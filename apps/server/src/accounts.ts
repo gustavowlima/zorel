@@ -3,7 +3,9 @@
 // reports for display (e-mail, plan). It never stores the token; for an extra Antigravity account it reads
 // only the e-mail field of the login file agy wrote (agy has no status command).
 import type { AccountProvider, AccountUsage, AccountWindow, ProviderAccount } from "@zorel/contracts"
-import { Context, Effect, Layer, Semaphore } from "effect"
+import { BunServices } from "@effect/platform-bun"
+import { Cache, Context, Deferred, Duration, Effect, Layer, Result, Semaphore } from "effect"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
 import { DataDir } from "./chat.ts"
@@ -12,9 +14,9 @@ import { ANTIGRAVITY_FILE_LOGIN, antigravityDir, antigravityGeminiDir, antigravi
 import { readClaudeLimits, readClaudeModels } from "./engines/claude-sdk.ts"
 import { readCodexLimits, readCodexModels } from "./engines/codex.ts"
 import { which } from "./cli/index.ts"
-import { capture } from "./proc.ts"
+import { runToEnd } from "./command.ts"
+import { runForkIn, staysRunning } from "./scoped-run.ts"
 
-const STATUS_TTL_MS = 30_000
 // Limit readings (ARCHITECTURE §10.2): cached 4 min; a failure waits 5, 10, 20, 40 min, then 1 h.
 const LIMITS_TTL_MS = 4 * 60_000
 const LIMITS_BACKOFF_MS = 5 * 60_000
@@ -22,10 +24,8 @@ const LIMITS_BACKOFF_MAX_MS = 60 * 60_000
 
 // The stored reading; older rows kept a single { usedPercent, resetsAt } and read as nothing.
 const usageOf = (a: AccountRow): AccountUsage | null => (a.usage && Array.isArray((a.usage as AccountUsage).windows) ? (a.usage as AccountUsage) : null)
-const URL_WAIT_MS = 8_000
 const SERVER = process.env.ZOREL_SERVER === "1"
 const SCREEN_MAX = 4000
-const SCREEN_SETTLE_MS = 600
 // A terminal's text without its colors and cursor moves, for the web to show as is.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching terminal escapes is the point
 const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\r/g, "").trim()
@@ -50,21 +50,25 @@ const processEnv = () => {
 interface Cli {
   readonly bin: string
   readonly env: (a: Pick<AccountRow, "home">) => Record<string, string>
-  readonly status: (a: AccountRow) => Promise<Status>
+  readonly status: (a: AccountRow) => Effect.Effect<Status, never, ChildProcessSpawner.ChildProcessSpawner>
   readonly login: (a: Pick<AccountRow, "home">) => string[]
   readonly logout: string[] | null // null: deleting the account's folder signs it out
   readonly pastesCode?: true // the sign-in always waits for a code pasted back (on a desktop too)
   readonly limits?: (a: AccountRow) => Promise<ReadonlyArray<AccountWindow>> // absent: the CLI reports no limits
 }
 
-async function run(a: AccountRow, args: string[]) {
+// One of its CLI's commands, run to the end (30 s at most): what it printed, and -1 when it isn't installed or gave no answer.
+const run = Effect.fnUntraced(function* (a: AccountRow, args: ReadonlyArray<string>) {
   const cli = CLIS[a.provider as AccountProvider]
   const bin = which(cli.bin)
   if (!bin) return { code: -1, out: "" }
   if (a.home) mkdirSync(a.home, { recursive: true })
-  const { code, out, err } = await capture([bin, ...args], { env: cli.env(a), timeoutMs: 30_000 })
-  return { code, out: `${out}\n${err}` }
-}
+  return yield* runToEnd(ChildProcess.make(bin, args, { stdin: "ignore", env: cli.env(a), forceKillAfter: "1 second" })).pipe(
+    Effect.timeout("30 seconds"),
+    Effect.map(({ code, out, err }) => ({ code, out: `${out}\n${err}` })),
+    Effect.catch((e) => Effect.as(Effect.logWarning(`accounts: ${cli.bin} ${args.join(" ")} gave no answer`, e.message), { code: -1, out: "" }))
+  )
+})
 
 // An extra Antigravity account is signed in when its .gemini holds agy's login file; who it is, that file's e-mail.
 export function antigravityFileStatus(geminiDir: string): Status {
@@ -83,15 +87,15 @@ const CLIS: Record<AccountProvider, Cli> = {
   claude: {
     bin: "claude",
     env: (a) => ({ ...processEnv(), ...(a.home && { CLAUDE_CONFIG_DIR: a.home }) }),
-    status: async (a) => {
-      const { out } = await run(a, ["auth", "status", "--json"])
-      try {
-        const s = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1))
-        return { loggedIn: !!s.loggedIn, identity: [s.email, s.subscriptionType].filter(Boolean).join(" · ") || null }
-      } catch {
-        return SIGNED_OUT
-      }
-    },
+    status: (a) =>
+      Effect.map(run(a, ["auth", "status", "--json"]), ({ out }) => {
+        try {
+          const s = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1))
+          return { loggedIn: !!s.loggedIn, identity: [s.email, s.subscriptionType].filter(Boolean).join(" · ") || null }
+        } catch {
+          return SIGNED_OUT
+        }
+      }),
     login: () => ["auth", "login", "--claudeai"],
     logout: ["auth", "logout"],
     limits: (a) => readClaudeLimits(a.home ?? undefined)
@@ -99,11 +103,11 @@ const CLIS: Record<AccountProvider, Cli> = {
   codex: {
     bin: "codex",
     env: (a) => ({ ...processEnv(), ...(a.home && { CODEX_HOME: a.home }) }),
-    status: async (a) => {
-      const { code, out } = await run(a, ["login", "status"])
-      const loggedIn = code === 0 && /logged in/i.test(out) && !/not logged in/i.test(out)
-      return { loggedIn, identity: loggedIn ? (/using (\w+)/i.exec(out)?.[1] ?? null) : null }
-    },
+    status: (a) =>
+      Effect.map(run(a, ["login", "status"]), ({ code, out }) => {
+        const loggedIn = code === 0 && /logged in/i.test(out) && !/not logged in/i.test(out)
+        return { loggedIn, identity: loggedIn ? (/using (\w+)/i.exec(out)?.[1] ?? null) : null }
+      }),
     login: () => ["login", ...(SERVER ? ["--device-auth"] : [])],
     logout: ["logout"],
     limits: (a) => readCodexLimits(a.home!)
@@ -113,7 +117,7 @@ const CLIS: Record<AccountProvider, Cli> = {
   antigravity: {
     bin: "agy",
     env: (a) => ({ ...processEnv(), ...(a.home && ANTIGRAVITY_FILE_LOGIN) }),
-    status: async (a) => (a.home ? antigravityFileStatus(antigravityGeminiDir(a.home)) : { loggedIn: parseAntigravityModels((await run(a, ["models"])).out).length > 0, identity: null }),
+    status: (a) => (a.home ? Effect.sync(() => antigravityFileStatus(antigravityGeminiDir(a.home!))) : Effect.map(run(a, ["models"]), ({ out }) => ({ loggedIn: parseAntigravityModels(out).length > 0, identity: null }))),
     login: (a) => ["acp", "--disable-telemetry", "--gemini-dir", antigravityDir(a.home ? antigravityGeminiDir(a.home) : undefined), "--login"],
     logout: null,
     pastesCode: true,
@@ -158,6 +162,14 @@ const CLI_MODELS_KEY = "cliModels"
 const CLI_MODELS_TTL_MS = 60 * 60_000
 const CLI_MODELS_RETRY_MS = 5 * 60_000
 
+// A sign-in under way: the link its CLI printed and, when it waits for a code pasted back, its terminal and what that shows.
+interface SigningIn {
+  link: string | null
+  screen: string
+  readonly pasted: boolean
+  terminal?: Bun.Terminal | undefined
+}
+
 export class Accounts extends Context.Service<Accounts, AccountsService>()("Accounts") {
   static layer = Layer.effect(
     Accounts,
@@ -171,29 +183,88 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       yield* store.ensureAccount({ id: defaultId("antigravity"), label: "Antigravity", kind: "subscription", provider: "antigravity", home: null, secret: null, baseUrl: null, identity: null })
       yield* store.ensureAccount({ id: defaultId("codex"), label: "Codex", kind: "subscription", provider: "codex", home: defaultHome("codex", root), secret: null, baseUrl: null, identity: null })
 
-      const cache = new Map<string, { at: number; status: Status }>()
+      const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
+      const fork = runForkIn(yield* Effect.scope)
+      const stays = yield* staysRunning
       const readingLock = yield* Semaphore.make(1) // one limit reading at a time, across accounts
       const failures = new Map<string, { count: number; next: number }>()
-      const logins = new Set<string>()
-      const terminals = new Map<string, ReturnType<typeof Bun.spawn>>() // server sign-ins waiting for a pasted code
-      const screens = new Map<string, string>() // what each of those CLIs printed (the tail)
-      const links = new Map<string, string>() // the sign-in link each of them printed
-      const status = (a: AccountRow) =>
-        Effect.promise(async () => {
-          const hit = cache.get(a.id)
-          if (hit && Date.now() - hit.at < STATUS_TTL_MS) return hit.status
-          const s = await CLIS[a.provider as AccountProvider].status(a)
-          cache.set(a.id, { at: Date.now(), status: s })
-          return s
-        })
+      const signingIn = new Map<string, SigningIn>()
+      // Who each account is signed in as, asked of its CLI at most every 30 s.
+      const statuses = yield* Cache.make({
+        capacity: 1000,
+        timeToLive: "30 seconds",
+        lookup: (id: string) => Effect.flatMap(store.account(id), (a): Effect.Effect<Status, never, ChildProcessSpawner.ChildProcessSpawner> => (a ? CLIS[a.provider as AccountProvider].status(a) : Effect.succeed(SIGNED_OUT)))
+      })
+      const status = (id: string) => Effect.provide(Cache.get(statuses, id), platform)
       const toPublic = (a: AccountRow) =>
-        Effect.map(status(a), (s): ProviderAccount => ({
+        Effect.map(status(a.id), (s): ProviderAccount => ({
           id: a.id, label: a.label, kind: a.kind, provider: a.provider, isDefault: a.id === defaultId(a.provider as AccountProvider),
-          installed: !!which(CLIS[a.provider as AccountProvider].bin), loggedIn: s.loggedIn, identity: s.identity ?? a.identity, loggingIn: logins.has(a.id),
+          installed: !!which(CLIS[a.provider as AccountProvider].bin), loggedIn: s.loggedIn, identity: s.identity ?? a.identity, loggingIn: signingIn.has(a.id),
           limitedUntil: a.limitedUntil && a.limitedUntil > Date.now() ? a.limitedUntil : null, usage: usageOf(a), createdAt: a.createdAt
         }))
       // Only folders Zorel created can be deleted.
       const owned = (home: string | null) => !!home && resolve(home).startsWith(root + sep)
+
+      // Runs the CLI's sign-in to its end, then reads who it is. `link`: the first one it prints, or null when it ends without.
+      const signInWith = (a: AccountRow, args: string[], now: SigningIn, link: Deferred.Deferred<string | null>) => {
+        const decoder = new TextDecoder()
+        const seen = (data: Uint8Array) => {
+          const text = decoder.decode(data, { stream: true })
+          now.screen = (now.screen + text).slice(-SCREEN_MAX)
+          const url = /https?:\/\/\S+/.exec(text)?.[0]
+          if (!url) return
+          now.link ??= url
+          Deferred.doneUnsafe(link, Effect.succeed(url))
+        }
+        const env = CLIS[a.provider as AccountProvider].env(a)
+        // Bun's own spawn: Effect's has no terminal to give.
+        const start = () =>
+          now.pasted
+            ? Bun.spawn(args, { env: { ...env, TERM: "dumb", BROWSER: "none" }, terminal: { cols: 200, rows: 50, data: (_t, data) => seen(new Uint8Array(data)) } })
+            : Bun.spawn(args, { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+        const scan = (s: ReadableStream<Uint8Array>) =>
+          Effect.forkScoped(Effect.promise(async () => {
+            for await (const chunk of s) seen(chunk)
+          }))
+        return Effect.gen(function* () {
+          const proc = yield* Effect.acquireRelease(Effect.sync(start), (p) => Effect.sync(() => {
+            p.kill()
+            p.terminal?.close()
+          }))
+          now.terminal = proc.terminal
+          if (proc.stdout instanceof ReadableStream) yield* scan(proc.stdout)
+          if (proc.stderr instanceof ReadableStream) yield* scan(proc.stderr)
+          yield* Effect.promise(() => proc.exited)
+        }).pipe(
+          Effect.scoped,
+          Effect.catchCause((cause) => Effect.logWarning(`accounts: the ${a.provider} sign-in didn't run`, cause)),
+          Effect.ensuring(Effect.suspend(() => {
+            signingIn.delete(a.id)
+            return Effect.andThen(Cache.invalidate(statuses, a.id), Deferred.succeed(link, null))
+          })),
+          Effect.andThen(status(a.id)),
+          Effect.flatMap((s) => (s.identity ? Effect.asVoid(store.updateAccount(a.id, { identity: s.identity })) : Effect.void))
+        )
+      }
+
+      // The models each default login offers, read from its CLI; one that fails keeps the list it had, and is tried again in 5 min.
+      const readModels = Effect.fnUntraced(function* (previous: CliModels) {
+        const of = <A extends ReadonlyArray<CliModel>>(id: keyof CliModels, read: () => Promise<A>) =>
+          Effect.tryPromise(read).pipe(
+            Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the models of ${id}`, e.cause instanceof Error ? e.cause.message : e.cause)),
+            Effect.result,
+            Effect.map((got) => ({ id, got }))
+          )
+        const all = yield* Effect.all([of("claude-cli", () => readClaudeModels(undefined)), of("codex-cli", () => readCodexModels(join(root, defaultId("codex")))), of("antigravity", readAntigravityModels)], { concurrency: "unbounded" })
+        const models: CliModels = { ...previous }
+        for (const { id, got } of all) if (Result.isSuccess(got) && got.success.length) models[id] = got.success
+        const at = Date.now() - (all.some(({ got }) => Result.isFailure(got)) ? CLI_MODELS_TTL_MS - CLI_MODELS_RETRY_MS : 0)
+        yield* store.setPreference(CLI_MODELS_KEY, JSON.stringify({ models, at }))
+        return models
+      })
+      // Asked again while a read is under way, it's the same read; nothing is kept after (the preference keeps it).
+      let known: CliModels = {}
+      const reading = yield* Cache.makeWith((_: "models") => Effect.suspend(() => readModels(known)), { capacity: 1, timeToLive: () => Duration.zero })
 
       const service: AccountsService = {
         list: Effect.flatMap(store.accounts(), (rows) => Effect.forEach(rows, toPublic, { concurrency: "unbounded" })),
@@ -212,10 +283,10 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             if (a.id === defaultId(a.provider as AccountProvider)) return "default" as const
             // Log out first so the CLI drops its stored credentials (e.g. the macOS keychain entry).
             const logout = CLIS[a.provider as AccountProvider].logout
-            if (logout) yield* Effect.promise(() => run(a, logout))
+            if (logout) yield* Effect.provide(run(a, logout), platform)
             if (owned(a.home) && existsSync(a.home!)) rmSync(a.home!, { recursive: true, force: true })
-            cache.delete(id)
             yield* store.removeAccount(id)
+            yield* Cache.invalidate(statuses, id)
             return "ok" as const
           }),
         login: (id) =>
@@ -223,62 +294,28 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             const a = yield* store.account(id)
             if (!a) return "not-found" as const
             // A sign-in already waiting for its pasted code shows again (the screen that asked for it was left).
-            if (logins.has(id)) return terminals.has(id) ? { url: links.get(id) ?? null, output: plain(screens.get(id) ?? "") } : ("busy" as const)
+            const under = signingIn.get(id)
+            if (under) return under.pasted ? { url: under.link, output: plain(under.screen) } : ("busy" as const)
             const cli = CLIS[a.provider as AccountProvider]
             const bin = which(cli.bin)
             if (!bin) return { url: null }
             if (a.home) mkdirSync(a.home, { recursive: true })
-            let resolveUrl: (u: string | null) => void = () => {}
-            const url = new Promise<string | null>((r) => {
-              resolveUrl = r
-            })
-            const seen = (text: string) => {
-              const m = /https?:\/\/\S+/.exec(text)
-              if (m) {
-                if (!links.has(id)) links.set(id, m[0])
-                resolveUrl(m[0])
-              }
-            }
-            const decoder = new TextDecoder()
-            const args = [bin, ...cli.login(a)]
             // On a server there's no browser to open: the CLI runs in a terminal of its own, shows the link (and a
             // device code), and reads the code the person pastes back (answer). On a desktop it opens the browser
             // itself, unless its sign-in always takes a pasted code (agy): then it runs in a terminal there too.
             const pasted = SERVER || !!cli.pastesCode
-            const proc = pasted
-              ? Bun.spawn(args, { env: { ...cli.env(a), TERM: "dumb", BROWSER: "none" }, terminal: { cols: 200, rows: 50, data: (_t, data) => {
-                  const text = decoder.decode(new Uint8Array(data), { stream: true })
-                  screens.set(id, ((screens.get(id) ?? "") + text).slice(-SCREEN_MAX))
-                  seen(text)
-                } } })
-              : Bun.spawn(args, { env: cli.env(a), stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-            logins.add(id)
-            if (pasted) terminals.set(id, proc)
-            const scan = async (s: ReadableStream) => {
-              for await (const chunk of s) seen(decoder.decode(chunk as Uint8Array, { stream: true }))
-            }
-            if (!pasted) {
-              void scan(proc.stdout as ReadableStream)
-              void scan(proc.stderr as ReadableStream)
-            }
-            void proc.exited.then(async () => {
-              logins.delete(id)
-              terminals.delete(id)
-              screens.delete(id)
-              links.delete(id)
-              cache.delete(id)
-              resolveUrl(null)
-              const s = await cli.status(a)
-              cache.set(id, { at: Date.now(), status: s })
-              if (s.identity) await Effect.runPromise(store.updateAccount(id, { identity: s.identity }))
-            })
-            const link = yield* Effect.promise(() => Promise.race([url, Bun.sleep(URL_WAIT_MS).then(() => null)]))
-            if (pasted) yield* Effect.promise(() => Bun.sleep(SCREEN_SETTLE_MS)) // the device code comes just after the link
-            return pasted ? { url: link, output: plain(screens.get(id) ?? "") } : { url: link }
+            const now: SigningIn = { link: null, screen: "", pasted }
+            signingIn.set(id, now)
+            const link = yield* Deferred.make<string | null>()
+            fork(signInWith(a, [bin, ...cli.login(a)], now, link)) // it goes on after this answer, until the CLI ends or Zorel does
+            const url = yield* Deferred.await(link).pipe(Effect.timeoutOrElse({ duration: "8 seconds", orElse: () => Effect.succeed(null) }))
+            if (!pasted) return { url }
+            yield* Effect.sleep("600 millis") // the device code comes just after the link
+            return { url, output: plain(now.screen) }
           }),
         answer: (id, code) =>
           Effect.sync(() => {
-            const t = terminals.get(id)?.terminal
+            const t = signingIn.get(id)?.terminal
             if (!t) return false
             t.write(`${code.trim()}\r`)
             return true
@@ -307,7 +344,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             const fresh = !force && cached && Date.now() - cached.readAt < LIMITS_TTL_MS
             const limits = CLIS[a.provider as AccountProvider].limits
             if (limits && !fresh && (!backoff || Date.now() >= backoff.next)) {
-              const windows = yield* readingLock.withPermits(1)(Effect.tryPromise(() => limits(a)).pipe(Effect.option))
+              const windows = yield* Semaphore.withPermit(readingLock)(Effect.tryPromise(() => limits(a)).pipe(Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the limits of ${a.provider}`, e.cause instanceof Error ? e.cause.message : e.cause)), Effect.option))
               if (windows._tag === "Some") {
                 failures.delete(id)
                 yield* store.updateAccount(id, { usage: { windows: windows.value, readAt: Date.now() } })
@@ -327,25 +364,15 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             saved = undefined // re-read below
           }
           if (saved && Date.now() - saved.at < CLI_MODELS_TTL_MS) return saved.models
-          const previous = saved?.models ?? {}
-          const read = Effect.promise(async () => {
-            const [claude, codex, antigravity] = await Promise.allSettled([readClaudeModels(undefined), readCodexModels(join(root, defaultId("codex"))), readAntigravityModels()])
-            const models: CliModels = { ...previous }
-            if (claude.status === "fulfilled" && claude.value.length) models["claude-cli"] = claude.value
-            if (codex.status === "fulfilled" && codex.value.length) models["codex-cli"] = codex.value
-            if (antigravity.status === "fulfilled" && antigravity.value.length) models.antigravity = antigravity.value
-            const failed = claude.status === "rejected" || codex.status === "rejected" || antigravity.status === "rejected"
-            return { models, at: failed ? Date.now() - CLI_MODELS_TTL_MS + CLI_MODELS_RETRY_MS : Date.now() }
-          }).pipe(Effect.tap((s) => store.setPreference(CLI_MODELS_KEY, JSON.stringify(s))))
-          if (saved) {
-            yield* Effect.forkDetach(read)
-            return previous
-          }
-          return (yield* read).models
+          known = saved?.models ?? {}
+          const read = stays(Cache.get(reading, "models"))
+          if (!saved) return yield* read
+          fork(read)
+          return known
         }),
         forgetCliModels: store.setPreference(CLI_MODELS_KEY, "")
       }
       return service
     })
-  )
+  ).pipe(Layer.provide(BunServices.layer))
 }

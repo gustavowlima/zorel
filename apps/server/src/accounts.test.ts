@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { Effect, Fiber, Layer } from "effect"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { antigravityFileStatus } from "./accounts.ts"
+import { delimiter, join } from "node:path"
+import { Accounts, antigravityFileStatus } from "./accounts.ts"
+import { DataDir } from "./chat.ts"
+import { Store } from "./db.ts"
 import { antigravityLoginFile } from "./engines.ts"
 
 test("An extra Antigravity account is signed in when its folder holds agy's login file, named by its e-mail", () => {
@@ -14,4 +17,91 @@ test("An extra Antigravity account is signed in when its folder holds agy's logi
   expect(antigravityFileStatus(dir)).toEqual({ loggedIn: true, identity: "someone@example.com" })
   writeFileSync(file, "not json")
   expect(antigravityFileStatus(dir)).toEqual({ loggedIn: false, identity: null })
+})
+
+// Stand-ins for the CLIs, first on the PATH: each signs in when told to, and says so when asked.
+const withClis = async <A, E>(test: (o: { dir: string; accounts: Accounts["Service"] }) => Effect.Effect<A, E>) => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-accounts-"))
+  const bin = join(dir, "bin")
+  mkdirSync(bin)
+  const program = (name: string, body: string) => {
+    writeFileSync(join(bin, name), `#!/bin/sh\ncd "${dir}"\n${body}\n`)
+    chmodSync(join(bin, name), 0o755)
+  }
+  program("claude", `case "$*" in
+"auth status --json") echo asked >> asked; if [ -f claude-in ]; then echo '{"loggedIn":true,"email":"ana@example.com","subscriptionType":"max"}'; else echo '{"loggedIn":false}'; fi ;;
+"auth login --claudeai") echo "Open https://claude.example/sign-in"; echo $$ > claude-pid; while [ ! -f claude-go ]; do sleep 0.05; done; touch claude-in ;;
+esac`)
+  program("agy", `case "$1" in
+models) if [ -f agy-in ]; then printf 'gemini-x\tGemini X\n'; else echo "signed out"; exit 1; fi ;;
+acp) echo "Go to https://google.example/code"; read -r code; echo "$code" > agy-code; touch agy-in ;;
+esac`)
+  const path = process.env.PATH
+  process.env.PATH = [bin, path].join(delimiter)
+  try {
+    const services = Layer.provide(Accounts.layer, Layer.mergeAll(Store.layer(join(dir, "zorel.db")), DataDir.layer(dir)))
+    return await Effect.runPromise(Effect.flatMap(Accounts, (accounts) => test({ dir, accounts })).pipe(Effect.provide(services), Effect.scoped))
+  } finally {
+    process.env.PATH = path
+  }
+}
+const until = (ready: () => boolean) => Effect.gen(function* () {
+  for (let i = 0; !ready() && i < 200; i++) yield* Effect.sleep("25 millis")
+})
+const named = (accounts: Accounts["Service"], id: string) => Effect.map(accounts.list, (all) => all.find((a) => a.id === id)!)
+const gone = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch {
+    return true
+  }
+}
+
+test.skipIf(process.platform === "win32")("a sign-in gives its link at once, goes on when the screen closes, and then says who it is", () =>
+  withClis(({ dir, accounts }) =>
+    Effect.gen(function* () {
+      expect(yield* named(accounts, "claude-default")).toMatchObject({ loggedIn: false, identity: null, loggingIn: false })
+      const screen = yield* Effect.forkChild(accounts.login("claude-default"))
+      expect(yield* Fiber.join(screen)).toEqual({ url: "https://claude.example/sign-in" })
+      expect(yield* accounts.login("claude-default")).toBe("busy")
+      expect((yield* named(accounts, "claude-default")).loggingIn).toBe(true)
+      writeFileSync(join(dir, "claude-go"), "")
+      yield* until(() => existsSync(join(dir, "claude-in")))
+      for (let i = 0; (yield* named(accounts, "claude-default")).loggingIn && i < 200; i++) yield* Effect.sleep("25 millis")
+      expect(yield* named(accounts, "claude-default")).toMatchObject({ loggedIn: true, identity: "ana@example.com · max" })
+      const asked = () => Bun.file(join(dir, "asked")).text()
+      const before = yield* Effect.promise(asked)
+      yield* accounts.list
+      expect(yield* Effect.promise(asked)).toBe(before) // remembered: the CLI isn't asked on every look
+    })
+  )
+)
+
+test.skipIf(process.platform === "win32")("a sign-in that waits for a pasted code shows again, and takes the code", () =>
+  withClis(({ dir, accounts }) =>
+    Effect.gen(function* () {
+      const first = yield* accounts.login("antigravity-default")
+      expect(first).toMatchObject({ url: "https://google.example/code" })
+      expect(yield* accounts.login("antigravity-default")).toMatchObject({ url: "https://google.example/code", output: expect.stringContaining("Go to") })
+      expect(yield* accounts.answer("antigravity-default", " 4/abc ")).toBe(true)
+      yield* until(() => existsSync(join(dir, "agy-in")))
+      for (let i = 0; (yield* named(accounts, "antigravity-default")).loggingIn && i < 200; i++) yield* Effect.sleep("25 millis")
+      expect((yield* Effect.promise(() => Bun.file(join(dir, "agy-code")).text())).trim()).toBe("4/abc")
+      expect((yield* named(accounts, "antigravity-default")).loggedIn).toBe(true)
+      expect(yield* accounts.answer("antigravity-default", "late")).toBe(false)
+    })
+  )
+)
+
+test.skipIf(process.platform === "win32")("closing Zorel ends a sign-in left open", async () => {
+  const pid = await withClis(({ dir, accounts }) =>
+    Effect.gen(function* () {
+      yield* accounts.login("claude-default")
+      yield* until(() => existsSync(join(dir, "claude-pid")))
+      return Number(yield* Effect.promise(() => Bun.file(join(dir, "claude-pid")).text()))
+    })
+  )
+  for (let i = 0; !gone(pid) && i < 100; i++) await Bun.sleep(20)
+  expect(gone(pid)).toBe(true)
 })
