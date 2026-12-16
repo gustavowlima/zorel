@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
 import { SocketKind, decodeSocket, encodeSocket } from "@zorel/contracts/relay-http"
 import { startClaim, startHandshake } from "@zorel/contracts/seal"
+import { Effect } from "effect"
 import { startRelay } from "../../relay/src/test-relay.ts"
+import { held } from "./held.ts"
 import { type BridgeKeys, connectRelay, createBridge, withoutControl } from "./relay-bridge.ts"
 
 const enc = new TextEncoder()
@@ -24,7 +26,7 @@ function echoServer() {
 }
 
 // The relay, the server connected to it, and a paired phone's session. Everything closes in `stop`.
-async function rig(localHeaders: Record<string, string> = {}, signature: () => Promise<"absent" | "valid" | "invalid"> = async () => "absent") {
+async function rig(localHeaders: Record<string, string> = {}, signature: "absent" | "valid" | "invalid" = "absent") {
   const serverSecret = p256.utils.randomSecretKey()
   const deviceSecret = p256.utils.randomSecretKey()
   const serverKey = p256.getPublicKey(serverSecret, false)
@@ -34,7 +36,7 @@ async function rig(localHeaders: Record<string, string> = {}, signature: () => P
   const echo = echoServer()
   const relay = await startRelay()
   const port = new URL(relay.url).port
-  const link = connectRelay(
+  const link = await held(connectRelay(
     `ws://127.0.0.1:${port}`,
     {
       serverId,
@@ -43,12 +45,11 @@ async function rig(localHeaders: Record<string, string> = {}, signature: () => P
       sign: async (text) => p256.sign(enc.encode(text), serverSecret),
       deviceKeyOf: (id) => (id === "phone-1" ? p256.getPublicKey(deviceSecret, false) : undefined),
       claim: () => false,
-      signature,
-      serve: async () => new Response("unused"),
+      signature: () => Effect.succeed(signature),
+      serve: () => Effect.succeed(new Response("unused")),
       local: { base: `ws://127.0.0.1:${echo.port}`, headers: () => localHeaders }
-    },
-    () => {}
-  )
+    }
+  ))
   // Until the server has signed in, the relay answers 503 to a phone.
   const url = `http://127.0.0.1:${port}/s/${serverId}/msg`
   const hs = startHandshake({ deviceId: "phone-1", deviceSecret, serverId })
@@ -63,7 +64,7 @@ async function rig(localHeaders: Record<string, string> = {}, signature: () => P
     channel,
     socketUrl: `ws://127.0.0.1:${port}/s/${serverId}/ws`,
     async stop() {
-      link.stop()
+      await link.stop()
       await relay.dispose()
       echo.stop(true)
     }
@@ -103,7 +104,7 @@ describe("the browser's control on an unsigned socket", () => {
 
 describe("signatures on sockets", () => {
   test("a browser socket opened without a signature only watches: the phone's frames don't reach it", async () => {
-    const r = await rig({}, async () => "absent")
+    const r = await rig({}, "absent")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
@@ -117,7 +118,7 @@ describe("signatures on sockets", () => {
   })
 
   test("a browser socket opened signed drives: its frames reach the browser", async () => {
-    const r = await rig({}, async () => "valid")
+    const r = await rig({}, "valid")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
@@ -131,7 +132,7 @@ describe("signatures on sockets", () => {
   })
 
   test("an unsigned socket that calls the decide RPC is closed", async () => {
-    const r = await rig({}, async () => "absent")
+    const r = await rig({}, "absent")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
@@ -144,7 +145,7 @@ describe("signatures on sockets", () => {
   })
 
   test("a socket whose signature doesn't check out is closed when it opens", async () => {
-    const r = await rig({}, async () => "invalid")
+    const r = await rig({}, "invalid")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
@@ -158,7 +159,7 @@ describe("signatures on sockets", () => {
 
 describe("sockets through the relay", () => {
   test("the phone's headers reach the server's socket, but the session secret is the server's own", async () => {
-    const r = await rig({ "x-zorel-token": "server-secret" }, async () => "valid")
+    const r = await rig({ "x-zorel-token": "server-secret" }, "valid")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
@@ -173,7 +174,7 @@ describe("sockets through the relay", () => {
   })
 
   test("a phone's socket reaches the server's socket, and each message comes back sealed, in order", async () => {
-    const r = await rig({}, async () => "valid")
+    const r = await rig({}, "valid")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
@@ -238,11 +239,11 @@ describe("who may open a socket", () => {
       serverId, publicPoint: serverKey, publicJwk: jwk,
       sign: async (text) => p256.sign(enc.encode(text), serverSecret),
       deviceKeyOf: (id) => (paired.has(id) ? p256.getPublicKey(deviceSecret, false) : undefined),
-      claim: () => false, signature: async () => signature, serve: async () => new Response("unused"),
+      claim: () => false, signature: () => Effect.succeed(signature), serve: () => Effect.succeed(new Response("unused")),
       local: { base: `ws://127.0.0.1:${echo.port}`, headers: () => ({}) }
     }
-    const bridge = createBridge(keys)
-    const session = async (hs: ReturnType<typeof startHandshake>) => hs.finish(await bridge.answer(hs.bytes))!
+    const { value: bridge, stop } = await held(createBridge(keys))
+    const session = async (hs: ReturnType<typeof startHandshake>) => hs.finish(await Effect.runPromise(bridge.answer(hs.bytes)))!
     let n = 0
     const open = (channel: NonNullable<ReturnType<ReturnType<typeof startHandshake>["finish"]>>, path: string) => {
       const key = String(n++)
@@ -253,7 +254,10 @@ describe("who may open a socket", () => {
       bridge.socketUp(key, channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path })))))
       return state
     }
-    return { bridge, opened, open, paired, hello: () => session(startHandshake({ deviceId: "phone-1", deviceSecret, serverId })), claim: () => session(startClaim({ deviceId: "phone-1", deviceSecret: p256.utils.randomSecretKey(), serverId })), stop: () => echo.stop(true) }
+    return { bridge, opened, open, paired, hello: () => session(startHandshake({ deviceId: "phone-1", deviceSecret, serverId })), claim: () => session(startClaim({ deviceId: "phone-1", deviceSecret: p256.utils.randomSecretKey(), serverId })), stop: async () => {
+      await stop()
+      await echo.stop(true)
+    } }
   }
 
   test("a phone that only claims, its code unchecked, opens nothing", async () => {
@@ -264,7 +268,7 @@ describe("who may open a socket", () => {
       await until(() => s.closed)
     }
     expect(b.opened).toEqual([])
-    b.stop()
+    await b.stop()
   })
 
   test("a terminal opens only signed, however its path is written; a path outside the three never does", async () => {
@@ -275,11 +279,11 @@ describe("who may open a socket", () => {
       await until(() => s.closed)
     }
     expect(b.opened).toEqual([])
-    b.stop()
+    await b.stop()
     const signed = await bench("valid")
     signed.open(await signed.hello(), "/api/terminals?chat=c1")
     await until(() => signed.opened.includes("/api/terminals"))
-    signed.stop()
+    await signed.stop()
   })
 
   test("an unsigned decide ends the socket in any shape: binary, in an array, unreadable", async () => {
@@ -291,7 +295,7 @@ describe("who may open a socket", () => {
       s.send(kind, text)
       await until(() => s.closed)
     }
-    b.stop()
+    await b.stop()
   })
 
   test("a phone taken back loses what it has open and can't open more", async () => {
@@ -305,6 +309,6 @@ describe("who may open a socket", () => {
     const again = b.open(channel, "/rpc")
     await until(() => again.closed)
     expect(b.opened.length).toBe(1)
-    b.stop()
+    await b.stop()
   })
 })

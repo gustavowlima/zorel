@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
 import { decodeResponse, encodeRequest } from "@zorel/contracts/relay-http"
 import { fingerprintOfPoint, startClaim, startHandshake } from "@zorel/contracts/seal"
+import { Effect, Scope } from "effect"
 import { startRelay } from "../../relay/src/test-relay.ts"
-import { type BridgeKeys, connectRelay, createBridge, type PairingClaim } from "./relay-bridge.ts"
+import { held } from "./held.ts"
+import { type Bridge, type BridgeKeys, connectRelay, createBridge, type PairingClaim } from "./relay-bridge.ts"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -27,12 +29,13 @@ function world(overrides: Partial<BridgeKeys> & { now?: () => number } = {}) {
     sign: async (text) => p256.sign(enc.encode(text), serverSecret),
     deviceKeyOf: (id) => (id === "phone-1" ? p256.getPublicKey(deviceSecret, false) : undefined),
     claim: () => false,
-    signature: async () => "absent",
-    serve: echoApp,
+    signature: () => Effect.succeed("absent"),
+    serve: (req) => Effect.promise(() => echoApp(req)),
     local: { base: "ws://127.0.0.1:1", headers: () => ({}) },
     ...overrides
   }
-  const bridge = createBridge(keys, overrides.now)
+  const made = Effect.runSync(Scope.provide(createBridge(keys, overrides.now), Scope.makeUnsafe()))
+  const bridge = { ...made, answer: (body: Uint8Array) => Effect.runPromise(made.answer(body)) }
   const pair = (deviceId = "phone-1", secret = deviceSecret) => startHandshake({ deviceId, deviceSecret: secret, serverId })
   return { bridge, pair, deviceSecret, serverId }
 }
@@ -58,7 +61,7 @@ describe("the bridge's answers", () => {
   })
 
   test("a request body reaches the app", async () => {
-    const w = world({ signature: async () => "valid" }) // a POST to the app is a decision: it needs the phone's signature
+    const w = world({ signature: () => Effect.succeed("valid") }) // a POST to the app is a decision: it needs the phone's signature
     const channel = await open(w)
     const sent = encodeRequest({ method: "POST", path: "/api/notes", headers: { "content-type": "text/plain" }, body: enc.encode("hello body") })
     const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(sent)))!)
@@ -91,9 +94,7 @@ describe("the bridge's answers", () => {
 
   test("a request the app fails on gets a sealed 500", async () => {
     const w = world({
-      serve: async () => {
-        throw new Error("boom")
-      }
+      serve: () => Effect.fail(new Error("boom"))
     })
     const channel = await open(w)
     const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)
@@ -130,14 +131,14 @@ describe("the signature of a phone's request", () => {
   })
 
   test("the same request, signed by an active device, goes through", async () => {
-    const w = world({ signature: async () => "valid" })
+    const w = world({ signature: () => Effect.succeed("valid") })
     const channel = await open(w)
     const decide = encodeRequest({ method: "POST", path: "/api/unlisted-decision", headers: {}, body: enc.encode("{}") })
     expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(decide)))!)?.status).toBe(200)
   })
 
   test("a signature that doesn't check out is refused, even on a read", async () => {
-    const w = world({ signature: async () => "invalid" })
+    const w = world({ signature: () => Effect.succeed("invalid") })
     const channel = await open(w)
     const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)
     expect(res?.status).toBe(403)
@@ -214,7 +215,7 @@ describe("through the relay", () => {
 
     const relay = await startRelay()
     const port = new URL(relay.url).port
-    const bridge = connectRelay(
+    const bridge = await held(connectRelay(
       `ws://127.0.0.1:${port}`,
       {
         serverId,
@@ -223,12 +224,11 @@ describe("through the relay", () => {
         sign: async (text) => p256.sign(enc.encode(text), serverSecret),
         deviceKeyOf: (id) => (id === "phone-1" ? p256.getPublicKey(deviceSecret, false) : undefined),
         claim: () => false,
-        signature: async () => "absent",
-        serve: echoApp,
+        signature: () => Effect.succeed("absent"),
+        serve: (req) => Effect.promise(() => echoApp(req)),
         local: { base: "ws://127.0.0.1:1", headers: () => ({}) }
-      },
-      () => {}
-    )
+      }
+    ))
     try {
       const phone = `http://127.0.0.1:${port}/s/${serverId}/msg`
       const hs = startHandshake({ deviceId: "phone-1", deviceSecret, serverId })
@@ -245,8 +245,39 @@ describe("through the relay", () => {
       expect(res?.status).toBe(200)
       expect(JSON.parse(dec.decode(res!.body)).query).toBe("?via=relay")
     } finally {
-      bridge.stop()
+      await bridge.stop()
       await relay.dispose()
     }
   })
+})
+
+test("a lost relay connection ends its phones' sockets here, and the server connects again; stopping it closes the connection for good", async () => {
+  const log: string[] = []
+  const bridge = { openSocket: (key: string) => log.push(`open ${key.slice(0, 2)}`), socketClosed: (key: string) => log.push(`closed ${key.slice(0, 2)}`) } as unknown as Bridge
+  let up = 0
+  // A relay that opens a phone's socket (id ab…, kind 2) and drops its first connection.
+  const relay = Bun.serve({
+    port: 0,
+    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+    websocket: {
+      open(ws) {
+        ws.send(Uint8Array.from([...new Array(16).fill(0xab), 2]))
+        if (++up === 1) ws.close()
+      },
+      message() {},
+      close: () => void log.push("down")
+    }
+  })
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 300 && !ok(); i++) await Bun.sleep(10)
+    expect(ok()).toBe(true)
+  }
+  const link = await held(connectRelay(`ws://127.0.0.1:${relay.port}`, { serverId: "s" } as BridgeKeys, bridge))
+  await until(() => log.filter((l) => l === "open ab").length === 2) // again, after its pause
+  expect(log.indexOf("closed ab")).toBeLessThan(log.lastIndexOf("open ab"))
+  await link.stop()
+  await until(() => log.filter((l) => l === "down").length === 2)
+  await Bun.sleep(1200) // longer than the pause: no third connection
+  expect(up).toBe(2)
+  await relay.stop(true)
 })

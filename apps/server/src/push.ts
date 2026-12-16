@@ -1,6 +1,7 @@
 // Spec 030 (D15): a minimal push to a person's paired phones for "Precisa de você" and "Sua vez". The notice carries
 // only the reason word, never what the agent asked or did, nor any name.
 import { Context, Effect } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { Repository } from "./db.ts"
 import { accountOwner } from "./visibility.ts"
 
@@ -14,13 +15,20 @@ export const isPushToken = (t: unknown): t is string => typeof t === "string" &&
 
 const noticesFor = (tokens: ReadonlyArray<string>, reason: PushReason): PushMessage[] => tokens.map((to) => ({ to, title: "Zorel", body: BODY[reason] }))
 
-const expoSend = async (messages: ReadonlyArray<PushMessage>) => {
-  const res = await fetch("https://exp.host/--/api/v2/push/send", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(messages) })
-  if (!res.ok) throw new Error(`expo push answered ${res.status}`)
-}
+// A failure names the status, never the tokens.
+const expoSend = (messages: ReadonlyArray<PushMessage>): Effect.Effect<void, { readonly message: string }> =>
+  HttpClientRequest.post("https://exp.host/--/api/v2/push/send").pipe(
+    HttpClientRequest.acceptJson,
+    HttpClientRequest.bodyJsonUnsafe(messages),
+    HttpClient.execute,
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.timeout("30 seconds"),
+    Effect.asVoid,
+    Effect.provide(FetchHttpClient.layer)
+  )
 
 // The sender; tests swap it for a fake.
-export const Push = Context.Reference<{ readonly send: (messages: ReadonlyArray<PushMessage>) => Promise<void> }>("Push", { defaultValue: () => ({ send: expoSend }) })
+export const Push = Context.Reference<{ readonly send: (messages: ReadonlyArray<PushMessage>) => Effect.Effect<void, { readonly message: string }> }>("Push", { defaultValue: () => ({ send: expoSend }) })
 
 // The one way a person hears from the server on their phone. runtime.ts calls it once per transition: a card waits for
 // them ("needs-you", where every approval is announced) and a hand-off came back done ("your-turn"). The person is the
@@ -31,5 +39,5 @@ export const notifyPerson = (store: Repository, chatId: string, reason: PushReas
     const tokens = yield* store.pushTokens(yield* accountOwner(store, chatId))
     if (!tokens.length) return
     const { send } = yield* Push
-    yield* Effect.sync(() => void send(noticesFor(tokens, reason)).catch((e) => console.warn("push failed", e instanceof Error ? e.message : e)))
+    yield* send(noticesFor(tokens, reason)).pipe(Effect.catch((e) => Effect.logWarning("push failed", e.message)), Effect.forkDetach({ startImmediately: true }))
   })
