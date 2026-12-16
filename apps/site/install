@@ -1,0 +1,118 @@
+#!/bin/sh
+# Installs or updates the Zorel app on macOS (Apple silicon) and Linux (x64):
+#   curl -fsSL https://zorel.dev/install | sh
+# On Windows: irm https://zorel.dev/install.ps1 | iex
+# macOS: Zorel.app goes into /Applications (or ~/Applications when that isn't writable), no password. A file fetched by
+# curl carries no "from the internet" mark, so the unsigned app opens without Gatekeeper's detour. Linux: the .deb with
+# apt on Debian and Ubuntu (asks for sudo), else the AppImage in ~/.local/bin/zorel (it needs libfuse2).
+# Every download is checked against the .sha256 its release lists, and nothing is installed when they differ. Run it
+# again to update. For the team's server: curl -fsSL https://zorel.dev/server | sh
+# `sh -s -- --plan` (or --dry-run) says what it would download and install, and stops: nothing is fetched or changed.
+# To try a build: ZOREL_LOCAL_DIR=<a folder with the release's files>, ZOREL_DEST=<where it installs>, and ZOREL_APPIMAGE=1
+# to take the AppImage on a Debian family system.
+# Everything is inside main, which the last line calls: a download cut short runs nothing.
+
+main() {
+  set -e
+  REPO=gustavowlima/zorel
+  LATEST="https://github.com/$REPO/releases/latest/download"
+
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in pt*) PT=1 ;; *) PT= ;; esac
+  say() { if [ -n "$PT" ]; then echo "$1"; else echo "$2"; fi; }
+  fail() { say "✗ $1" "✗ $2" >&2; exit 1; }
+
+  PLAN=
+  for arg in "$@"; do
+    case "$arg" in
+      --plan | --dry-run) PLAN=1 ;;
+      *) fail "Opção desconhecida: $arg" "Unknown option: $arg" ;;
+    esac
+  done
+
+  OS=$(uname -s)
+  case "$OS" in
+    Darwin)
+      # The chip, not uname: under Rosetta, uname says x86_64 on Apple silicon too.
+      [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || fail "O Zorel para Mac, por enquanto, só roda em Apple silicon." "Zorel for Mac only runs on Apple silicon for now."
+      NAME="Zorel-mac-arm64.dmg"
+      ;;
+    Linux)
+      case "$(uname -m)" in
+        x86_64 | amd64) ;;
+        *) fail "O app do Zorel para Linux, por enquanto, só existe para x64. Para o servidor da equipe: curl -fsSL https://zorel.dev/server | sh" "The Zorel app for Linux is x64 only for now. For the team's server: curl -fsSL https://zorel.dev/server | sh" ;;
+      esac
+      NAME="Zorel-linux-x64.AppImage"
+      if [ -z "${ZOREL_APPIMAGE:-}" ] && command -v apt-get >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then NAME="Zorel-linux-x64.deb"; fi
+      ;;
+    *) fail "Este instalador é para macOS e Linux. No Windows: irm https://zorel.dev/install.ps1 | iex" "This installer is for macOS and Linux. On Windows: irm https://zorel.dev/install.ps1 | iex" ;;
+  esac
+
+  if [ -n "$PLAN" ]; then
+    say "Isto só mostra o plano; nada é baixado nem alterado." "This only shows the plan; nothing is downloaded or changed."
+    say "1. Baixar ${ZOREL_LOCAL_DIR:-$LATEST}/$NAME e o $NAME.sha256 dele; se não baterem, nada é instalado" "1. Download ${ZOREL_LOCAL_DIR:-$LATEST}/$NAME and its $NAME.sha256; if they don't match, nothing is installed"
+    case "$NAME" in
+      *.dmg) say "2. Copiar o Zorel.app para ${ZOREL_DEST:-/Applications} (ou ~/Applications), fechando antes o Zorel que estiver aberto" "2. Copy Zorel.app into ${ZOREL_DEST:-/Applications} (or ~/Applications), closing a running Zorel first" ;;
+      *.deb) say "2. Instalar o pacote com apt-get (pede sudo se não for root)" "2. Install the package with apt-get (asks for sudo unless you are root)" ;;
+      *) say "2. Copiar o AppImage para ${ZOREL_DEST:-$HOME/.local/bin}/zorel" "2. Copy the AppImage to ${ZOREL_DEST:-$HOME/.local/bin}/zorel" ;;
+    esac
+    exit 0
+  fi
+
+  command -v curl >/dev/null 2>&1 || [ -n "${ZOREL_LOCAL_DIR:-}" ] || fail "Precisa do curl." "curl is needed."
+  TMP=$(mktemp -d)
+  trap 'hdiutil detach -quiet "$TMP/mnt" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
+
+  # fetch <name> <to>: the release's file, or the same name in ZOREL_LOCAL_DIR.
+  fetch() { if [ -n "${ZOREL_LOCAL_DIR:-}" ]; then cp "$ZOREL_LOCAL_DIR/$1" "$2"; else curl -fL --progress-bar -o "$2" "$LATEST/$1"; fi; }
+  sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi; }
+
+  say "Baixando ${NAME}…" "Downloading ${NAME}…"
+  fetch "$NAME" "$TMP/$NAME" || fail "Não consegui baixar $NAME. Nada foi instalado." "Couldn't download $NAME. Nothing was installed."
+  fetch "$NAME.sha256" "$TMP/$NAME.sha256" || fail "A versão mais recente não tem a soma de conferência de $NAME. Nada foi instalado." "The latest release has no checksum for $NAME. Nothing was installed."
+  WANT=$(awk 'NR == 1 { print $1 }' "$TMP/$NAME.sha256")
+  [ "${#WANT}" -eq 64 ] && [ "$(sha256 "$TMP/$NAME")" = "$WANT" ] || fail "O download veio diferente do publicado. Nada foi instalado." "The download doesn't match the release. Nothing was installed."
+  say "✓ Download conferido" "✓ Download checked"
+
+  case "$NAME" in
+    *.dmg)
+      DEST="${ZOREL_DEST:-/Applications}"
+      [ -w "$DEST" ] || [ -n "${ZOREL_DEST:-}" ] || DEST="$HOME/Applications"
+      mkdir -p "$DEST"
+      mkdir "$TMP/mnt"
+      hdiutil attach -nobrowse -readonly -quiet -mountpoint "$TMP/mnt" "$TMP/$NAME" >/dev/null || fail "Não consegui abrir o $NAME. Nada foi instalado." "Couldn't open $NAME. Nothing was installed."
+      [ -d "$TMP/mnt/Zorel.app" ] || fail "O arquivo baixado não tem o Zorel.app. Nada foi instalado." "The download doesn't contain Zorel.app. Nothing was installed."
+      # Copying over a running app breaks it: ask it to quit (it stops its server) and wait for it.
+      running() { pgrep -f "$DEST/Zorel.app/Contents/MacOS/" >/dev/null 2>&1; }
+      if running; then
+        say "Fechando o Zorel aberto…" "Closing the running Zorel…"
+        osascript -e 'tell application "Zorel" to quit' >/dev/null 2>&1 || true
+        i=0
+        while running && [ "$i" -lt 30 ]; do sleep 1; i=$((i + 1)); done
+        ! running || fail "O Zorel não fechou. Feche com ⌘Q e rode de novo." "Zorel didn't close. Quit it with ⌘Q and run this again."
+      fi
+      rm -rf "$DEST/Zorel.app"
+      ditto "$TMP/mnt/Zorel.app" "$DEST/Zorel.app"
+      xattr -cr "$DEST/Zorel.app" 2>/dev/null || true
+      say "✓ Zorel instalado em $DEST. Abra pelo Launchpad ou em Aplicativos." "✓ Zorel is installed in $DEST. Open it from Launchpad or Applications."
+      ;;
+    *.deb)
+      SUDO=
+      if [ "$(id -u)" != 0 ]; then
+        command -v sudo >/dev/null 2>&1 || fail "Rode como root, ou instale o sudo." "Run it as root, or install sudo."
+        SUDO=sudo
+        say "Para instalar o pacote, o sudo pode pedir a sua senha." "To install the package, sudo may ask for your password."
+      fi
+      $SUDO apt-get install -y "$TMP/$NAME" >/dev/null || fail "O apt não conseguiu instalar o pacote. Veja a mensagem acima." "apt couldn't install the package. See the message above."
+      say "✓ Zorel instalado. Abra pelo menu de aplicativos." "✓ Zorel is installed. Open it from the applications menu."
+      ;;
+    *)
+      DEST="${ZOREL_DEST:-$HOME/.local/bin}"
+      mkdir -p "$DEST"
+      install -m 755 "$TMP/$NAME" "$DEST/zorel"
+      say "✓ Zorel instalado em $DEST/zorel. Se não abrir, instale o libfuse2 (os AppImages precisam dele)." "✓ Zorel is installed at $DEST/zorel. If it doesn't open, install libfuse2 (AppImages need it)."
+      ;;
+  esac
+  say "  Para atualizar depois, rode este comando de novo (ou use a atualização dentro do app)." "  To update later, run this command again (or use the app's update)."
+}
+
+main "$@"
