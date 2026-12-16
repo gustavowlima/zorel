@@ -1,6 +1,8 @@
 import { discovered, pickedEntries, serializePicks } from "../file-skills.ts"
 import { Api, CliInstallFailed, DesktopInstallFailed, isTeammate, USAGE_DAYS, type UsageSample } from "@zorel/contracts"
-import { Effect, Schedule } from "effect"
+import { Cache, Duration, Effect, type FileSystem, Schedule } from "effect"
+import type { HttpClient } from "effect/http"
+import type { ChildProcessSpawner } from "effect/process"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -8,7 +10,7 @@ import { DataDir } from "../chat.ts"
 import { Store, type Repository } from "../db.ts"
 import { listModels } from "../engines.ts"
 import { API_KEYS, Secrets } from "../secrets.ts"
-import { cliName, cliStates, installCli } from "../cli/index.ts"
+import { cliName, makeClis } from "../cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "../desktop.ts"
 import { serverVersion } from "../server-version.ts"
 import { installedApps } from "../installed-apps.ts"
@@ -161,6 +163,12 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
       return yield* Effect.promise(() => measure(dataDir, { projects, chats, messages }))
     })
+    // Programs, files and downloads, for what runs on this computer.
+    const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | HttpClient.HttpClient>()
+    const onHere = Effect.provide(platform)
+    const clis = yield* makeClis
+    // A second press waits for the first and gets its answer; nothing is kept after.
+    const desktopInstall = yield* Cache.makeWith(installDesktop, { capacity: 1, timeToLive: () => Duration.zero })
     return h
       .handle("audit", ({ query }) => audit.list(query))
       .handle("storage", () => storageReport)
@@ -258,27 +266,30 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("eraseComputer", ({ params }) =>
         Effect.orDie(computers.erase(params.id)).pipe(Effect.tap(() => audit.record(Actions.computerErased, { target: { id: params.id, name: params.id } })))
       )
-      .handle("desktop", () => Effect.promise(() => desktopStatus(dataDir)))
+      .handle("desktop", () => onHere(desktopStatus(dataDir)))
       .handle("installDesktop", () =>
-        Effect.promise(() => installDesktop(dataDir)).pipe(
-          Effect.flatMap((r) => (r.ok ? Effect.promise(() => desktopStatus(dataDir)) : Effect.fail(new DesktopInstallFailed({ message: r.error })))),
+        Cache.get(desktopInstall, dataDir).pipe(
+          Effect.mapError((e) => new DesktopInstallFailed({ message: e.message })),
+          Effect.andThen(desktopStatus(dataDir)),
+          onHere,
           Effect.tap(() => audit.record(Actions.desktopInstalled, { target: { id: "agent-desktop", name: "agent-desktop" } }))
         )
       )
       .handle("serverVersion", () => version)
-      .handle("cliStatus", ({ query }) => Effect.promise(() => cliStates(query.fresh === "1")))
+      .handle("cliStatus", ({ query }) => clis.states(query.fresh === "1"))
       .handle("installCli", ({ params }) =>
-        Effect.promise(() => installCli(params.id)).pipe(
-          Effect.flatMap((r) => (r.ok ? accounts.forgetCliModels : Effect.fail(new CliInstallFailed({ message: r.error })))),
+        clis.install(params.id).pipe(
+          Effect.mapError((e) => new CliInstallFailed({ message: e.message })),
+          Effect.andThen(accounts.forgetCliModels),
           Effect.tap(() => audit.record(Actions.cliInstalled, { target: { id: params.id, name: cliName(params.id) } }))
         )
       )
       // macOS: opens System Settings with agent-desktop's guide to the Accessibility permission.
-      .handle("desktopGuide", () => Effect.promise(() => desktopCli(dataDir)(["permissions", "--guide"], 15_000)).pipe(Effect.asVoid))
+      .handle("desktopGuide", () => Effect.asVoid(onHere(desktopCli(dataDir)(["permissions", "--guide"], "15 seconds"))))
       // The apps open now (to pick from), never Zorel itself.
       .handle("installedApps", () => Effect.sync(() => installedApps()))
       .handle("desktopRunning", () =>
-        Effect.promise(() => desktopCli(dataDir)(["list-apps"], 20_000)).pipe(
+        onHere(desktopCli(dataDir)(["list-apps"], "20 seconds")).pipe(
           Effect.map((r) => [...new Set(((r.data?.apps ?? []) as Array<{ name?: string; presentation?: string }>).filter((a) => a.presentation === "foreground" && a.name && !isZorel(a.name)).map((a) => a.name!))].sort())
         )
       )

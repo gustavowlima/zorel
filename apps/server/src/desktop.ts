@@ -2,9 +2,12 @@
 // accessibility tree. Optional (spec 008): the person installs it from the app; Zorel downloads the official
 // release for this OS and processor, checks it against the release's checksums.txt and keeps it in its data
 // folder. No Node.js, no terminal. Pinned: a new version comes with a Zorel update, never unseen.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs"
+import { Data, type Duration, Effect, FileSystem, PlatformError } from "effect"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { capture } from "./proc.ts"
+import { runToEnd } from "./command.ts"
+import { fetchBytes, fetchText, matches, unpack } from "./download.ts"
 import { checksumFor } from "./setup/plan.ts"
 
 export const AGENT_DESKTOP_VERSION = "1.2.0"
@@ -39,54 +42,38 @@ export const desktopBin = (dataDir: string): string | undefined => {
   return existsSync(p) ? p : undefined
 }
 
-const download = async (url: string) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) })
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
-  return new Uint8Array(await res.arrayBuffer())
-}
+/** Why an install didn't happen, in words for the person. */
+export class InstallFailed extends Data.TaggedError("InstallFailed")<{ readonly message: string }> {}
 
-// Downloads, checks and unpacks this system's build. Errors are for the person ("isn't available for…").
-type Installed = { ok: true; version: string } | { ok: false; error: string }
-// One install at a time per data folder: a second press waits for the first and gets its answer.
-const installing = new Map<string, Promise<Installed>>()
-export function installDesktop(dataDir: string): Promise<Installed> {
-  const running = installing.get(dataDir)
-  if (running) return running
-  const job = install(dataDir).finally(() => installing.delete(dataDir))
-  installing.set(dataDir, job)
-  return job
-}
-
-async function install(dataDir: string): Promise<Installed> {
-  const target = targetOf()
-  if (!target) return { ok: false, error: `agent-desktop isn't available for ${process.platform} on ${process.arch}.` }
-  const file = archiveOf(target)
-  const base = `${releases()}/v${AGENT_DESKTOP_VERSION}`
-  const work = mkdtempSync(join(dataDir, "tools-"))
-  try {
-    const official = releases() === OFFICIAL
-    const [archive, sums] = await Promise.all([download(`${base}/${file}`), official ? undefined : download(`${base}/checksums.txt`)])
-    const want = official ? PINNED[target] : sums && checksumFor(new TextDecoder().decode(sums), file)
-    const got = new Bun.CryptoHasher("sha256").update(archive).digest("hex")
-    if (!want || want !== got) return { ok: false, error: "The download didn't match the release's checksum, so it wasn't installed." }
+/** Downloads, checks and unpacks this system's build. Its version. */
+export const installDesktop = Effect.fn("desktop.install")(
+  function* (dataDir: string) {
+    const fs = yield* FileSystem.FileSystem
+    const target = targetOf()
+    if (!target) return yield* new InstallFailed({ message: `agent-desktop isn't available for ${process.platform} on ${process.arch}.` })
+    const file = archiveOf(target)
+    const base = `${releases()}/v${AGENT_DESKTOP_VERSION}`
+    const pinned = releases() === OFFICIAL ? PINNED[target] : undefined
+    const [archive, want] = yield* Effect.all([fetchBytes(`${base}/${file}`, "2 minutes"), pinned ? Effect.succeed(pinned) : Effect.map(fetchText(`${base}/checksums.txt`), (sums) => checksumFor(sums, file))], { concurrency: 2 })
+    if (!want || !matches(archive, { algo: "sha256", hex: want })) return yield* new InstallFailed({ message: "The download didn't match the release's checksum, so it wasn't installed." })
+    const work = yield* fs.makeTempDirectoryScoped({ directory: dataDir, prefix: "tools-" })
     const into = join(work, "out")
-    mkdirSync(into)
-    await new Bun.Archive(archive).extract(into) // Bun's own tar.gz reader: no system tar needed, Windows included
-    if (!existsSync(join(into, exe()))) return { ok: false, error: "The release didn't hold the agent-desktop program." }
-    if (process.platform !== "win32") chmodSync(join(into, exe()), 0o755)
+    yield* fs.makeDirectory(into)
+    yield* unpack(archive, into)
+    if (!(yield* fs.exists(join(into, exe())))) return yield* new InstallFailed({ message: "The release didn't hold the agent-desktop program." })
+    if (process.platform !== "win32") yield* fs.chmod(join(into, exe()), 0o755)
     const dir = desktopDir(dataDir)
-    rmSync(dir, { recursive: true, force: true })
-    mkdirSync(join(dir, ".."), { recursive: true })
-    renameSync(into, dir) // the binary and its helper stay side by side, as agent-desktop needs
-    return { ok: true, version: AGENT_DESKTOP_VERSION }
-  } catch (e) {
-    // Windows keeps a running program's files locked: say what to do rather than the system's error code.
-    if ((e as { code?: string }).code === "EBUSY" || (e as { code?: string }).code === "EPERM") return { ok: false, error: "agent-desktop is running, so it couldn't be replaced. Let the agents finish, then try again." }
-    return { ok: false, error: `Couldn't install agent-desktop: ${e instanceof Error ? e.message : String(e)}` }
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
-}
+    // The binary and its helper stay side by side, as agent-desktop needs.
+    yield* Effect.uninterruptible(fs.remove(dir, { recursive: true, force: true }).pipe(Effect.andThen(fs.makeDirectory(join(dir, ".."), { recursive: true })), Effect.andThen(fs.rename(into, dir))))
+    return AGENT_DESKTOP_VERSION
+  },
+  Effect.scoped,
+  Effect.mapError((e) => (e._tag === "InstallFailed" ? e : new InstallFailed({ message: inUse(e) ? "agent-desktop is running, so it couldn't be replaced. Let the agents finish, then try again." : `Couldn't install agent-desktop: ${e.message}` })))
+)
+
+/** A running program's file, which can't be replaced: say what to do rather than the system's error (Windows answers that it isn't permitted). */
+export const inUse = (e: { readonly _tag: string; readonly message: string }) =>
+  e instanceof PlatformError.PlatformError && (e.reason._tag === "Busy" || (process.platform === "win32" && e.reason._tag === "PermissionDenied"))
 
 // agent-desktop prints one JSON envelope per command.
 export type Envelope = {
@@ -94,19 +81,19 @@ export type Envelope = {
   data?: Record<string, unknown>
   error?: { code?: string; message?: string; suggestion?: string; disposition?: { retry?: string }; recovery?: { retry_after_ms?: number } }
 }
-export type Cli = (args: ReadonlyArray<string>, timeoutMs?: number) => Promise<Envelope>
+export type Cli = (args: ReadonlyArray<string>, limit?: Duration.Input) => Effect.Effect<Envelope, never, ChildProcessSpawner.ChildProcessSpawner>
 
 export const desktopCli =
   (dataDir: string): Cli =>
-  async (args, timeoutMs = 45_000) => {
+  (args, limit = "45 seconds") => {
     const bin = desktopBin(dataDir)
-    if (!bin) return { ok: false, error: { code: "NOT_INSTALLED", message: "agent-desktop isn't installed." } }
-    const { out: stdout, err: stderr } = await capture([bin, ...args], { timeoutMs })
-    try {
-      return JSON.parse(stdout) as Envelope
-    } catch {
-      return { ok: false, error: { code: "BAD_OUTPUT", message: (stderr || stdout).trim().slice(0, 300) || "no answer" } }
-    }
+    if (!bin) return Effect.succeed({ ok: false, error: { code: "NOT_INSTALLED", message: "agent-desktop isn't installed." } })
+    const bad = (message: string): Envelope => ({ ok: false, error: { code: "BAD_OUTPUT", message: message.trim().slice(0, 300) || "no answer" } })
+    return runToEnd(ChildProcess.make(bin, args, { stdin: "ignore", forceKillAfter: "1 second" })).pipe(
+      Effect.timeout(limit),
+      Effect.flatMap(({ out, err }) => Effect.try({ try: () => JSON.parse(out) as Envelope, catch: () => ({ message: err || out }) })),
+      Effect.catch((e) => Effect.succeed(bad(e.message)))
+    )
   }
 
 export interface DesktopStatus {
@@ -116,10 +103,10 @@ export interface DesktopStatus {
   readonly accessibility: string | null // macOS: granted | denied | unknown
   readonly suggestion: string | null
 }
-export async function desktopStatus(dataDir: string, cli: Cli = desktopCli(dataDir)): Promise<DesktopStatus> {
+export const desktopStatus = Effect.fn("desktop.status")(function* (dataDir: string, cli: Cli = desktopCli(dataDir)): Effect.fn.Return<DesktopStatus, never, ChildProcessSpawner.ChildProcessSpawner> {
   const base = { supported: !!targetOf(), version: AGENT_DESKTOP_VERSION, accessibility: null, suggestion: null }
   if (!desktopBin(dataDir)) return { ...base, installed: false }
-  const s = await cli(["status"], 15_000)
+  const s = yield* cli(["status"], "15 seconds")
   const ax = (s.data?.permissions as { accessibility?: { state?: string; suggestion?: string } } | undefined)?.accessibility
   return { ...base, installed: true, accessibility: ax?.state ?? null, suggestion: ax?.state === "granted" ? null : (ax?.suggestion ?? null) }
-}
+})

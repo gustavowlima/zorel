@@ -3,6 +3,7 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { setLocale, t } from "@zorel/i18n"
 import { Console, Effect } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -18,11 +19,10 @@ const leave = (code: number) => Effect.sync(() => process.exit(code))
 const signIn = Effect.gen(function* () {
   const id = process.argv[3]
   if (id !== "claude" && id !== "codex") return yield* Effect.andThen(Console.error("zorel-server signin claude|codex"), leave(1))
-  const [{ terminalSignIn }, { installCli }, { addCliDirsToPath, which }] = yield* Effect.promise(() => Promise.all([import("../accounts.ts"), import("../cli/install.ts"), import("../cli/path.ts")]))
+  const [{ terminalSignIn }, { makeClis }, { addCliDirsToPath, which }] = yield* Effect.promise(() => Promise.all([import("../accounts.ts"), import("../cli/install.ts"), import("../cli/path.ts")]))
   addCliDirsToPath()
   yield* Console.log(`\n${t("setup.aiInstalling")}`)
-  const got = yield* Effect.promise(() => installCli(id))
-  if (!got.ok) return yield* Effect.andThen(Console.error(got.error), leave(1))
+  yield* Effect.flatMap(makeClis, (clis) => clis.install(id)).pipe(Effect.catch((e) => Effect.andThen(Console.error(e.message), leave(1))))
   const cli = terminalSignIn(id, process.env.ZOREL_HOME ?? join(homedir(), ".zorel"))
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   // In this terminal's own process group: it reads the code the person pastes.
@@ -30,4 +30,4 @@ const signIn = Effect.gen(function* () {
   yield* leave(code)
 })
 
-BunRuntime.runMain(signIn.pipe(Effect.provide(BunServices.layer)))
+BunRuntime.runMain(signIn.pipe(Effect.provide([BunServices.layer, FetchHttpClient.layer])))
