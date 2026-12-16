@@ -317,8 +317,7 @@ export const openCodexSession = Effect.fnUntraced(
           : Effect.succeed(false)
       )
 
-    const session: EngineSession = { turn, steer, alive: () => !rpc.exited() && !startFailed, pid: () => rpc.pid, close }
-    return session
+    return { turn, steer, alive: () => !rpc.exited() && !startFailed, pid: () => rpc.pid, close } satisfies EngineSession
   },
   Effect.catch((e) => Effect.succeed(e.message))
 )

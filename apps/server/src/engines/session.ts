@@ -3,6 +3,7 @@
 // seen yet (watermark), and closes it when the stable context, the provider or the account changes.
 import { Data, Effect, type Stream } from "effect"
 import type { Effort } from "@zorel/contracts"
+import { reasonOf } from "#server/command.ts"
 import type { ProposalOf } from "@zorel/contracts/events"
 import type { EngineEvent, TurnFile, TurnTools } from "#server/engines.ts"
 import type { ApprovalAbout } from "#server/approval-words.ts"
@@ -60,7 +61,7 @@ export const withoutAppEnv = <T extends Record<string, string | undefined>>(env:
 /** A CLI that couldn't be asked, or gave no answer. */
 export class CliFailed extends Data.TaggedError("CliFailed")<{ readonly message: string }> {}
 /** Getting ready to start one (its folders): what that throws is its failure. */
-export const prepared = (make: () => void) => Effect.try({ try: make, catch: (e) => new CliFailed({ message: e instanceof Error ? e.message : String(e) }) })
+export const prepared = (make: () => void) => Effect.try({ try: make, catch: (e) => new CliFailed({ message: reasonOf(e) }) })
 
 // Events of a turn the runtime hasn't taken yet: past it the engine waits (and its CLI with it) instead of piling up.
 export const EVENT_BUFFER = 1024
@@ -69,5 +70,5 @@ export const EVENT_BUFFER = 1024
 // tool-call timeouts for Zorel's gateway must outlast it, or a call dies while the card is still open.
 export const APPROVAL_MS = 30 * 60_000
 export const GATEWAY_TOOL_TIMEOUT_MS = APPROVAL_MS + 60_000
-// How long an interrupted turn gets to stop by itself before it is left behind.
+// How long an interrupted turn gets to stop by itself before its session is closed.
 export const INTERRUPT_GRACE_MS = 5_000

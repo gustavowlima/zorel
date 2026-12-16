@@ -4,7 +4,7 @@
 // takes stops the reading, so the program waits too.
 import { Cause, Data, Deferred, Effect, Fiber, Queue, Stream } from "effect"
 import { ChildProcess } from "effect/process"
-import { exitNumber, lastWords, lines, whyNotRun } from "../command.ts"
+import { exitNumber, lastWords, lines, reasonOf, whyNotRun } from "../command.ts"
 
 // biome-ignore lint/suspicious/noExplicitAny: a message's shape is the other program's; each reader checks the fields it uses
 export type Json = Record<string, any>
@@ -56,10 +56,7 @@ export const openRpc = Effect.fnUntraced(function* (command: ReadonlyArray<strin
   const answer = (id: unknown, method: string, params: Json) =>
     Effect.suspend(() => o.onRequest?.(method, params) ?? Effect.succeed(undefined)).pipe(
       Effect.map((result) => (result === undefined ? { id, error: { code: -32601, message: `Zorel does not handle ${method}` } } : { id, result })),
-      Effect.catchCause((cause) => {
-        const e = Cause.squash(cause)
-        return Effect.as(Effect.logWarning(`${o.name}: couldn't answer ${method}`, cause), { id, error: { code: -32603, message: e instanceof Error ? e.message : String(e) } })
-      }),
+      Effect.catchCause((cause) => Effect.as(Effect.logWarning(`${o.name}: couldn't answer ${method}`, cause), { id, error: { code: -32603, message: reasonOf(Cause.squash(cause)) } })),
       Effect.flatMap(write)
     )
 
@@ -85,10 +82,7 @@ export const openRpc = Effect.fnUntraced(function* (command: ReadonlyArray<strin
     Effect.forkScoped
   )
   const reading = yield* Stream.runForEach(lines(child.stdout), (line) => (line.trim() ? dispatch(line) : Effect.void)).pipe(
-    Effect.catchCause((cause) => {
-      const e = Cause.squash(cause)
-      return end(`${o.name}: ${e instanceof Error ? e.message : String(e)}`)
-    }),
+    Effect.catchCause((cause) => end(`${o.name}: ${reasonOf(Cause.squash(cause))}`)),
     Effect.forkScoped
   )
   // What it wrote last gets a moment to arrive (something it started may hold its output open: not forever).
