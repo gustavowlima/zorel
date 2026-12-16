@@ -87,7 +87,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
         return undefined
       }
     }
-    const save = (personId: string, s: Stored) => Effect.promise(async () => secrets.set(googleKey(personId), JSON.stringify(s)))
+    const save = (personId: string, s: Stored) => secrets.set(googleKey(personId), JSON.stringify(s))
 
     // An answer's body in the shape asked for; undefined when it has another (an error page, nothing).
     const bodyAs = <A>(res: HttpClientResponse.HttpClientResponse, shape: Schema.Codec<A, unknown>) => Effect.orElseSucceed(Effect.flatMap(res.json, Schema.decodeUnknownEffect(shape)), () => undefined)
@@ -145,8 +145,8 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
         const c = client()
         return { configured: !!c, clientId: c?.id ?? null, redirectUri: c?.redirect ?? googleRedirect(env), fromEnv: c?.fromEnv ?? false }
       },
-      setClient: (id: string, secret?: string) => Effect.promise(async () => secrets.set(GOOGLE_CLIENT_KEY, JSON.stringify({ id: id.trim(), ...(secret?.trim() && { secret: secret.trim() }) }))),
-      clearClient: Effect.promise(async () => secrets.set(GOOGLE_CLIENT_KEY, "")),
+      setClient: (id: string, secret?: string) => secrets.set(GOOGLE_CLIENT_KEY, JSON.stringify({ id: id.trim(), ...(secret?.trim() && { secret: secret.trim() }) })),
+      clearClient: secrets.set(GOOGLE_CLIENT_KEY, ""),
       /** What the app shows for a person: is it set up, are they connected, with which e-mail. */
       status: (personId: string) => {
         const email = account(personId)
@@ -177,7 +177,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
         yield* save(p.personId, s)
         return { personId: p.personId, email: s.email }
       }),
-      disconnect: (personId: string) => Effect.promise(async () => secrets.set(googleKey(personId), "")),
+      disconnect: (personId: string) => secrets.set(googleKey(personId), ""),
       list: Effect.fn("google.list")(function* (personId: string, from: number, to: number) {
         const urlParams = { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", timeZone: zone(), maxResults: "250" }
         const res = yield* api(personId, HttpClientRequest.get(CALENDAR, { urlParams }))

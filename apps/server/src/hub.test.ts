@@ -1,3 +1,4 @@
+import { Effect } from "effect"
 import { afterAll, expect, test } from "bun:test"
 import type { McpServer } from "@zorel/contracts"
 import { Hub } from "./tools.ts"
@@ -6,7 +7,7 @@ import { Hub } from "./tools.ts"
 const refusing = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("unauthorized", { status: 401 }) })
 afterAll(() => refusing.stop(true))
 
-const secrets = { get: () => undefined, set: async () => {}, fromEnv: () => false }
+const secrets = { get: () => undefined, set: () => Effect.void, fromEnv: () => false }
 const server = (id: string): McpServer => ({ id, projectId: null, name: "x", command: "", args: [], url: `http://127.0.0.1:${refusing.port}/mcp`, envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 
 test("a refused sign-in marks the server, and new credentials clear it", async () => {

@@ -110,7 +110,7 @@ export const makeStorage = (d: StorageDeps): Effect.Effect<StorageShape & { read
           const endpoint = parseEndpoint(input.endpoint.trim())
           if (!endpoint || !input.bucket.trim() || !input.accessKeyId.trim() || !input.secretAccessKey) return yield* Effect.fail(new StorageInvalid({ message: "endpoint, bucket and credentials are required" }))
           if (state.active === "s3" || state.migration.state === "running") return yield* Effect.fail(new StorageInvalid({ message: "switch back to disk before changing the S3 settings" }))
-          yield* Effect.promise(() => d.secrets.set(ARTIFACTS_S3_KEY, JSON.stringify({ accessKeyId: input.accessKeyId.trim(), secretAccessKey: input.secretAccessKey })))
+          yield* d.secrets.set(ARTIFACTS_S3_KEY, JSON.stringify({ accessKeyId: input.accessKeyId.trim(), secretAccessKey: input.secretAccessKey }))
           yield* set({ s3: { endpoint, bucket: input.bucket.trim(), region: input.region?.trim() || "us-east-1", tested: "untested" } })
           build()
           yield* audit("artifact.storage_configured", "s3")
@@ -153,7 +153,7 @@ export const ArtifactStorageLive = Layer.effect(
     const store = yield* Store
     // Without the server's Secrets (a test, a bare layer) the credentials live in memory only.
     const kept = new Map<string, string>()
-    const secrets: SecretStore = Option.getOrElse(yield* Effect.serviceOption(Secrets), () => ({ get: (n: string) => kept.get(n), fromEnv: () => false, set: (n: string, v: string) => (v ? kept.set(n, v) : kept.delete(n), Promise.resolve()) }))
+    const secrets: SecretStore = Option.getOrElse(yield* Effect.serviceOption(Secrets), () => ({ get: (n: string) => kept.get(n), fromEnv: () => false, set: (n: string, v: string) => Effect.sync(() => void (v ? kept.set(n, v) : kept.delete(n))) }))
     const disk = yield* BlobStore
     const m = yield* makeStorage({ store, secrets, disk })
     // ponytail: a plain loop; a missed run only delays cleanup. A run that fails is logged and the next one still happens.

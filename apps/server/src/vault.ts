@@ -113,7 +113,7 @@ export const VaultRoutes = HttpApiBuilder.group(Api, "vault", (h) =>
           const origin = loginOrigin(site)
           if (!origin) return yield* new HttpApiError.BadRequest()
           const id = crypto.randomUUID()
-          yield* Effect.promise(() => secrets.set(vaultKey(id), password)) // first: a row never promises a password that wasn't kept
+          yield* secrets.set(vaultKey(id), password) // first: a row never promises a password that wasn't kept
           const item = yield* store.addVaultItem({ id, ownerId: (yield* Actor).id, origin, ...fields })
           yield* audit.record(Actions.vaultCreated, { target: item, actor: yield* actor, after: { origin, agentIds: item.agentIds } })
           return viewOf(secrets, item)
@@ -125,7 +125,7 @@ export const VaultRoutes = HttpApiBuilder.group(Api, "vault", (h) =>
           if (password !== undefined) yield* open
           const origin = site === undefined ? before.origin : loginOrigin(site)
           if (!origin || (origin !== before.origin && password === undefined)) return yield* new HttpApiError.BadRequest()
-          if (password !== undefined) yield* Effect.promise(() => secrets.set(vaultKey(before.id), password))
+          if (password !== undefined) yield* secrets.set(vaultKey(before.id), password)
           const after = (yield* store.updateVaultItem(before.id, { ...fields, origin })) ?? (yield* notFound())
           yield* audit.record(Actions.vaultChanged, { target: after, actor: yield* actor, ...changed(before, after, FIELDS), ...(password !== undefined && { reason: "password replaced" }) })
           return viewOf(secrets, after)
@@ -134,7 +134,7 @@ export const VaultRoutes = HttpApiBuilder.group(Api, "vault", (h) =>
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
           const item = yield* mine(params.id)
-          yield* Effect.promise(() => secrets.set(vaultKey(item.id), ""))
+          yield* secrets.set(vaultKey(item.id), "")
           yield* store.removeVaultItem(item.id)
           yield* audit.record(Actions.vaultDeleted, { target: item, actor: yield* actor })
         })

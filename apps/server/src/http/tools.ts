@@ -28,7 +28,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           if (!(yield* projectOk(store, input.projectId))) return yield* notFound()
           if (input.auth === "oauth" && !input.url) return yield* new HttpApiError.BadRequest()
           const server = yield* store.createMcpServer({ ...input, auth: input.auth ?? "none", envKeys: Object.keys(env) })
-          if (Object.keys(env).length) yield* Effect.promise(() => secrets.set(mcpEnvName(server.id), JSON.stringify(env))) // values only in the keychain
+          if (Object.keys(env).length) yield* secrets.set(mcpEnvName(server.id), JSON.stringify(env)) // values only in the keychain
           yield* audit.record(Actions.mcpAdded, { target: server, after: { mode: server.mode, envKeys: Object.keys(env) } })
           return server
         })
@@ -41,11 +41,9 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           // Checked on the result: the address may come from what's stored, not from this request.
           if (next.auth === "oauth" && !next.url) return yield* new HttpApiError.BadRequest()
           const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id), env) // "" keeps the stored value (see mergeMcpEnv)
-          yield* Effect.promise(async () => {
-            await hub.close(params.id) // the open client may still use the old address or command; the next call connects again
-            if (forgetsTokens(before, next)) await secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
-            if (merged) await secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
-          })
+          yield* Effect.promise(() => hub.close(params.id)) // the open client may still use the old address or command; the next call connects again
+          if (forgetsTokens(before, next)) yield* secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
+          if (merged) yield* secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
           const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
           yield* audit.record(Actions.mcpUpdated, { target: after, ...changed(before, after, [...Object.keys(payload), ...(merged ? ["envKeys"] : [])]) })
           return after
@@ -54,11 +52,9 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
           const server = yield* store.mcpServer(params.id)
-          yield* Effect.promise(async () => {
-            await hub.close(params.id)
-            await secrets.set(mcpEnvName(params.id), "")
-            await secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
-          })
+          yield* Effect.promise(() => hub.close(params.id))
+          yield* secrets.set(mcpEnvName(params.id), "")
+          yield* secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
           yield* store.removeMcpServer(params.id)
           if (server) yield* audit.record(Actions.mcpRemoved, { target: server })
         })
