@@ -152,16 +152,15 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           )
           // Native calls that need the person go to the approval card of this turn.
           const key = rt.sessionKey(attemptRow)
-          rt.approvers.set(key, async (req) => {
-            approvalsWaiting++
-            try {
-              const outcome = await run(rt.askApproval(chat, attemptRow, agent, undefined, req))
-              return outcome === "approved" || outcome === "always"
-            } finally {
+          rt.approvers.set(key, (req) =>
+            Effect.suspend(() => {
+              approvalsWaiting++
+              return Effect.map(rt.askApproval(chat, attemptRow, agent, undefined, req), (outcome) => outcome === "approved" || outcome === "always")
+            }).pipe(Effect.ensuring(Effect.sync(() => {
               approvalsWaiting--
               lastActivity = Date.now()
-            }
-          })
+            })))
+          )
           yield* Effect.addFinalizer(() => Effect.sync(() => rt.approvers.delete(key)))
           // Native steps (reads, edits, commands): persisted, published, and kept on the reply.
           const stepsById = new Map<string, WorkStep>()

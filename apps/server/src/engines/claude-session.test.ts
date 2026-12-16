@@ -1,45 +1,22 @@
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { Effect, Fiber, Stream } from "effect"
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { delimiter, join } from "node:path"
+import { join } from "node:path"
 import type { Access } from "@zorel/contracts"
 import type { EngineEvent } from "#server/engines.ts"
 import { openClaudeSession } from "./claude-sdk.ts"
+import { FAKE_CLAUDE, gone, onPath, posix } from "./fixtures/programs.ts"
 import { reachOf } from "./fs-scope.ts"
 import type { EngineSession } from "./session.ts"
 
 // A `claude` on the PATH that is the fixture: the real SDK talks to it, no AI is reached.
-const posix = process.platform !== "win32"
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-claude-")))
-const path = process.env.PATH
-beforeAll(() => {
-  writeFileSync(join(dir, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dir, "fixtures", "fake-claude.ts")}" "$@"\n`)
-  chmodSync(join(dir, "claude"), 0o755)
-  process.env.PATH = `${dir}${delimiter}${path}`
-})
-afterAll(() => {
-  process.env.PATH = path
-  rmSync(dir, { recursive: true, force: true })
-})
-const open = (over: { access?: Access; approve?: () => Promise<boolean> } = {}) => {
-  const s = openClaudeSession({ model: "claude-cli/opus", system: "S", cwd: join(dir, "w"), reach: reachOf(join(dir, "data"), "c", undefined), web: false, nativeSkills: false, gatewayUrl: "http://127.0.0.1:9/mcp", access: over.access ?? "full", approve: over.approve ?? (async () => false) })
+const dir = onPath({ claude: FAKE_CLAUDE })
+const open = (over: { access?: Access; approve?: () => Effect.Effect<boolean> } = {}) => {
+  const s = openClaudeSession({ model: "claude-cli/opus", system: "S", cwd: join(dir, "w"), reach: reachOf(join(dir, "data"), "c", undefined), web: false, nativeSkills: false, gatewayUrl: "http://127.0.0.1:9/mcp", access: over.access ?? "full", approve: over.approve ?? (() => Effect.succeed(false)) })
   if (typeof s === "string") throw new Error(s)
   return s
 }
 const turn = (s: EngineSession, prompt: string) => Effect.runPromise(Stream.runCollect(s.turn({ model: "claude-cli/opus", prompt }))) as Promise<EngineEvent[]>
 
-const gone = async (pid: number) => {
-  for (let i = 0; i < 100; i++) {
-    try {
-      process.kill(pid, 0)
-    } catch {
-      return true
-    }
-    await Bun.sleep(20)
-  }
-  return false
-}
 const call = { inputTokens: 14, outputTokens: 2, cachedTokens: 4 }
 const twice = { inputTokens: 28, outputTokens: 4, cachedTokens: 8 }
 const read = (n: number, status: "running" | "ok", output: string): EngineEvent => ({ type: "step", step: { id: `t${n}`, kind: "read", title: "Read a.ts", detail: "a.ts", files: ["a.ts"], status, output } })
@@ -100,7 +77,7 @@ test.skipIf(!posix)("claude: a process that dies midway fails the turn and the s
 
 test.skipIf(!posix)("claude: a command that needs the person waits for their answer", async () => {
   for (const ok of [true, false]) {
-    const s = open({ access: "ask", approve: async () => ok })
+    const s = open({ access: "ask", approve: () => Effect.succeed(ok) })
     expect((await turn(s, "ask:rm -rf x"))[0]).toEqual({ type: "text", delta: `decision ${ok ? "allow" : "deny"}` })
     await Effect.runPromise(s.close)
   }

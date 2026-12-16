@@ -9,12 +9,12 @@ import { reachOf } from "./fs-scope.ts"
 import type { EngineSession } from "#server/engines/session.ts"
 
 const fake = join(import.meta.dir, "fixtures", "fake-codex-app-server.ts")
-const open = (env?: string, over: { access?: Access; approve?: () => Promise<boolean> } = {}) => {
+const open = (env?: string, over: { access?: Access; approve?: () => Effect.Effect<boolean> } = {}) => {
   if (env) process.env.FAKE_CODEX = env
   else delete process.env.FAKE_CODEX
   const s = openCodexSession({
     model: "codex-cli/default", system: "S", cwd: join(tmpdir(), "zorel-codex-test"), reach: reachOf(join(tmpdir(), "zorel-codex-data"), "c", undefined), home: join(tmpdir(), "zorel-codex-home"), web: false,
-    gatewayUrl: "http://127.0.0.1:9/mcp", access: over.access ?? "ask", approve: over.approve ?? (async () => false), command: [process.execPath, fake]
+    gatewayUrl: "http://127.0.0.1:9/mcp", access: over.access ?? "ask", approve: over.approve ?? (() => Effect.succeed(false)), command: [process.execPath, fake]
   })
   if (typeof s === "string") throw new Error(s)
   return s
@@ -89,10 +89,10 @@ test("on Windows, Codex below full access reads only: each write asks through Zo
 // shares (policy.ts): at Workspace a command in its sandbox runs without a card; a risky one ("send", "delete"…) asks.
 test("codex: commands go through the shared rules — allowed ones run without a card, risky ones ask", async () => {
   let cards = 0
-  const s = open(undefined, { access: "workspace", approve: async () => {
+  const s = open(undefined, { access: "workspace", approve: () => Effect.sync(() => {
     cards++
     return false
-  } })
+  }) })
   const text = (ev: EngineEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("")
   expect(text(await turn(s, "run:ls src"))).toBe("decision accept")
   expect(cards).toBe(0)

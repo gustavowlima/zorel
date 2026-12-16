@@ -1,7 +1,7 @@
 // A live engine session (ARCHITECTURE §6): kept across turns of the same (chat, agent).
 // The runtime owns the lifecycle: opens it on the first turn, sends only what the session has not
 // seen yet (watermark), and closes it when the stable context, the provider or the account changes.
-import { Data, type Effect, type Stream } from "effect"
+import { Data, Effect, type Stream } from "effect"
 import type { Effort } from "@zorel/contracts"
 import type { ProposalOf } from "@zorel/contracts/events"
 import type { EngineEvent, TurnFile, TurnTools } from "#server/engines.ts"
@@ -17,7 +17,7 @@ export interface SessionTurnInput {
 }
 
 // A native tool call that needs the person's OK (ARCHITECTURE §9.2). The runtime shows the approval card
-// and resolves true (allowed) or false (denied or expired).
+// and gives true (allowed) or false (denied or expired).
 export interface NativeApproval {
   readonly kind: "command" | "edit" | "tool" | "network" | "question"
   readonly tool: string
@@ -30,7 +30,10 @@ export interface NativeApproval {
   // What the runtime knows beyond the tool's name (a connector, a host), for the card's plain words. Engines leave it out.
   readonly about?: ApprovalAbout | undefined
 }
-export type Approver = (request: NativeApproval) => Promise<boolean>
+export type Approver = (request: NativeApproval) => Effect.Effect<boolean>
+/** Asks the person; a card that couldn't be shown is a no. */
+export const asked = (approve: Approver, request: NativeApproval): Effect.Effect<boolean> =>
+  Effect.catchCause(approve(request), (cause) => Effect.as(Effect.logWarning("an approval couldn't be asked", cause), false))
 
 export interface EngineSession {
   // Interrupting the stream interrupts the turn; the session stays usable.
@@ -54,8 +57,10 @@ export const withoutAppEnv = <T extends Record<string, string | undefined>>(env:
   return out
 }
 
-/** An account's reading (limits, models, commands) its CLI didn't give. */
-export class CliUnread extends Data.TaggedError("CliUnread")<{ readonly message: string }> {}
+/** A CLI that couldn't be asked, or gave no answer. */
+export class CliFailed extends Data.TaggedError("CliFailed")<{ readonly message: string }> {}
+/** Getting ready to start one (its folders): what that throws is its failure. */
+export const prepared = (make: () => void) => Effect.try({ try: make, catch: (e) => new CliFailed({ message: e instanceof Error ? e.message : String(e) }) })
 
 // Events of a turn the runtime hasn't taken yet: past it the engine waits (and its CLI with it) instead of piling up.
 export const EVENT_BUFFER = 1024

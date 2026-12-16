@@ -23,7 +23,7 @@ import type { Reach } from "#server/engines/fs-scope.ts"
 import { openCodexSession } from "#server/engines/codex.ts"
 import type { Approver } from "#server/engines/session.ts"
 import type { EngineSession } from "#server/engines/session.ts"
-import { CliUnread, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS } from "#server/engines/session.ts"
+import { CliFailed, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, prepared } from "#server/engines/session.ts"
 import { Secrets, type SecretStore } from "./secrets.ts"
 import { resultText, type Session, type ToolDef } from "./tools.ts"
 import { which } from "./cli/index.ts"
@@ -454,7 +454,7 @@ export function codexParser(): Parser {
 const runCli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser) =>
   Stream.unwrap(
     Effect.gen(function* () {
-      mkdirSync(cwd, { recursive: true })
+      yield* prepared(() => mkdirSync(cwd, { recursive: true }))
       const child = yield* ChildProcess.make(bin, args, { cwd, stdin: Stream.make(new TextEncoder().encode(stdin)), forceKillAfter: "1 second" })
       const stderr = yield* Effect.forkScoped(lastWords(child.stderr))
       const ending = Effect.map(Effect.all([child.exitStatus, Fiber.join(stderr)]), ([status, err]) => Stream.fromIterable(parser.end(exitNumber(status), err)))
@@ -636,7 +636,7 @@ export const parseAntigravityModels = (out: string): CliModel[] =>
 const runAgy = (args: ReadonlyArray<string>, limit: "20 seconds" | "90 seconds", env?: Record<string, string | undefined>) =>
   Effect.gen(function* () {
     const bin = which("agy")
-    if (!bin) return yield* new CliUnread({ message: "agy is not installed" })
+    if (!bin) return yield* new CliFailed({ message: "agy is not installed" })
     return yield* Effect.timeout(runToEnd(ChildProcess.make(bin, args, { stdin: "ignore", env, killSignal: "SIGKILL", windowsHide: true })), limit)
   })
 export const readAntigravityModels = Effect.suspend(() => (which("agy") ? Effect.map(runAgy(["models"], "20 seconds"), ({ out }) => parseAntigravityModels(out)) : Effect.succeed([])))
@@ -658,7 +658,7 @@ export const parseAntigravityUsage = (out: string): AccountWindow[] =>
 export const readAntigravityLimits = Effect.fnUntraced(function* (home: string | null) {
   const { out, err } = yield* runAgy(["-p", "/usage", "--print-timeout", "60s"], "90 seconds", home ? { ...process.env, HOME: home, USERPROFILE: home, ...ANTIGRAVITY_FILE_LOGIN } : undefined)
   const windows = parseAntigravityUsage(out)
-  if (!windows.length) return yield* new CliUnread({ message: `agy /usage gave no reading: ${(err || out).trim().slice(0, 200)}` })
+  if (!windows.length) return yield* new CliFailed({ message: `agy /usage gave no reading: ${(err || out).trim().slice(0, 200)}` })
   return windows
 })
 
@@ -668,17 +668,18 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
     Effect.gen(function* () {
       const secrets = yield* Secrets
       const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
+      const onPlatform = Stream.provideContext(platform)
       return {
         commands: yield* makeClaudeCommands,
         run: (turn: Turn) => {
           const t = sessionless(turn)
           const { provider } = splitModel(t.model)
           const own = CLI_ENGINES[provider]
-          if (own) return Stream.provideContext(own(t), platform)
+          if (own) return onPlatform(own(t))
           const acp = ACP[provider]
           if (acp) {
             const { model } = splitModel(t.model)
-            return acpRun({ ...acp(model, t.account?.home ?? null), model, cwd: t.cwd, reach: t.reach, prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`, access: t.access ?? "workspace", web: t.web ?? false, gatewayUrl: t.tools?.url, approve: t.approve })
+            return onPlatform(acpRun({ ...acp(model, t.account?.home ?? null), model, cwd: t.cwd, reach: t.reach, prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`, access: t.access ?? "workspace", web: t.web ?? false, gatewayUrl: t.tools?.url, approve: t.approve }))
           }
           // An API-key model in a chat turn runs in OpenCode (files, shell, edits, its tools) when it's installed;
           // internal tasks (summaries, titles) and machines without it keep the direct API engine.
@@ -688,7 +689,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
             const key = p.key ? secrets.get(p.key) : undefined
             if (p.key && !key) return one({ type: "error", message: `Set ${p.key} (in Settings or the environment) to use ${provider}.`, failure: { reason: "auth" } })
             const { model } = splitModel(t.model)
-            return acpRun({
+            return onPlatform(acpRun({
               ...ACP.opencode!("default", null),
               model: "default", // the injected config already names the model
               cwd: t.cwd,
@@ -699,7 +700,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
               gatewayUrl: t.tools.url,
               approve: t.approve,
               env: opencodeEnv(provider, model, { key, baseURL: COMPAT[provider]?.() })
-            })
+            }))
           }
           return api(secrets, t)
         },

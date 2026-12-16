@@ -15,7 +15,7 @@ import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type Na
 import { bwrapPath } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
-import { type Approver, CliUnread, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, CliFailed, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
 import { staysRunning } from "../scoped-run.ts"
 
@@ -144,7 +144,7 @@ export function permissions(access: Access, cwd: string, approve: Approver, web 
       request = approvalFor("tool", tool, `Read ${path ?? "outside the project"}`, input, cwd)
     } else return deny // not a tool Zorel turned on
     if (decision === "allow") return allow
-    return (await approve(request)) ? allow : deny
+    return (await Effect.runPromise(approve(request))) ? allow : deny
   }
 }
 
@@ -626,15 +626,15 @@ const CLAUDE_WINDOWS = ["five_hour", "seven_day", "seven_day_opus", "seven_day_s
 const withControl = <A>(configDir: string | undefined, read: (q: Query) => Promise<A>, cwd?: string) =>
   Effect.gen(function* () {
     const bin = which("claude")
-    if (!bin) return yield* new CliUnread({ message: "claude isn't installed or isn't on the PATH." })
+    if (!bin) return yield* new CliFailed({ message: "claude isn't installed or isn't on the PATH." })
     // With a folder: that project's settings load too (its commands); without, none (limits, models).
     const settings = cwd ? { ...SETTINGS, cwd } : { settingSources: [] }
     const q = yield* Effect.acquireRelease(
       Effect.sync(() => query({ prompt: Stream.toAsyncIterable(Stream.never), options: { pathToClaudeCodeExecutable: bin, tools: [], persistSession: false, env: childEnv(configDir), ...settings } })),
       (q) => Effect.sync(() => q.close())
     )
-    return yield* Effect.tryPromise({ try: () => read(q), catch: (e) => new CliUnread({ message: e instanceof Error ? e.message : String(e) }) })
-  }).pipe(Effect.scoped, Effect.timeoutOrElse({ duration: "20 seconds", orElse: () => Effect.fail(new CliUnread({ message: "Claude Code didn't answer." })) }))
+    return yield* Effect.tryPromise({ try: () => read(q), catch: (e) => new CliFailed({ message: e instanceof Error ? e.message : String(e) }) })
+  }).pipe(Effect.scoped, Effect.timeoutOrElse({ duration: "20 seconds", orElse: () => Effect.fail(new CliFailed({ message: "Claude Code didn't answer." })) }))
 
 export const readClaudeLimits = (configDir: string | undefined) =>
   Effect.map(
