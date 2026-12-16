@@ -39,8 +39,8 @@ export interface EngineSession {
   // Interrupting the stream interrupts the turn; the session stays usable.
   readonly turn: (input: SessionTurnInput) => Stream.Stream<EngineEvent>
   // Adds text to the turn that is running now (real steering). Absent when the engine can't do it:
-  // the runtime then queues the message as a normal turn. Resolves false if no turn is running.
-  readonly steer?: (text: string) => Promise<boolean>
+  // the runtime then queues the message as a normal turn. False if no turn is running.
+  readonly steer?: (text: string) => Effect.Effect<boolean>
   readonly alive: () => boolean
   readonly close: Effect.Effect<void>
   // The engine's process (Settings › Processes measures it and what it started), when there is one.

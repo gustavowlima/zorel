@@ -600,12 +600,13 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
 
   // Real steering: the message goes into the running turn (priority "next": at the next tool boundary), so the
   // CLI answers it as part of that turn. False when no turn is running.
-  const steer: NonNullable<EngineSession["steer"]> = async (text) => {
-    const uuid = crypto.randomUUID()
-    if (ended || !gate.accept(uuid)) return false
-    box.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, priority: "next", uuid })
-    return true
-  }
+  const steer: NonNullable<EngineSession["steer"]> = (text) =>
+    Effect.sync(() => {
+      const uuid = crypto.randomUUID()
+      if (ended || !gate.accept(uuid)) return false
+      box.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, priority: "next", uuid })
+      return true
+    })
 
   return {
     turn,

@@ -347,7 +347,7 @@ const Sessions = Layer.succeed(Engines, {
   open: (o) => {
     sessionLog.opened.push(o.system)
     sessionLog.homes.push(o.account?.home)
-    return {
+    return Effect.succeed({
       alive: () => true,
       close: Effect.void,
       turn: (input) => {
@@ -359,7 +359,7 @@ const Sessions = Layer.succeed(Engines, {
           )
         return Stream.make<EngineEvent[]>({ type: "text", delta: "ok" }, { type: "done", usage: { inputTokens: input.prompt.includes("big") ? 70_000 : 1, outputTokens: 1 } })
       }
-    }
+    })
   }
 })
 
@@ -474,19 +474,19 @@ const Steering = (steered: Array<[string, string]>, started: string[]) =>
     hasSession: () => true,
     open: (o) => {
       const who = o.system.includes("You are Bee") ? "bee" : "lee"
-      return {
+      return Effect.succeed({
         alive: () => true,
         close: Effect.void,
-        steer: async (text: string) => {
+        steer: (text: string) => Effect.sync(() => {
           steered.push([who, text])
           return true
-        },
+        }),
         turn: (input) => {
           started.push(who)
           if (input.prompt.trimEnd().endsWith("slow")) return Stream.concat(Stream.make<EngineEvent[]>({ type: "text", delta: "part @bee please" }), Stream.never) // only the last message counts: a new session's prompt carries the history
           return Stream.make<EngineEvent[]>({ type: "text", delta: `ok:${who}` }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
         }
-      }
+      })
     }
   })
 
@@ -658,14 +658,14 @@ const Steerable = Layer.succeed(Engines, {
   hasSession: () => true,
   open: () => {
     let steered: ((text: string) => void) | undefined
-    return {
+    return Effect.succeed({
       alive: () => true,
       close: Effect.void,
-      steer: async (text) => {
+      steer: (text) => Effect.sync(() => {
         if (!steered) return false
         steered(text)
         return true
-      },
+      }),
       turn: (input) =>
         input.prompt.includes("slow")
           ? Stream.concat(
@@ -676,7 +676,7 @@ const Steerable = Layer.succeed(Engines, {
               )
             )
           : Stream.make<EngineEvent[]>({ type: "text", delta: "ok" }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
-    }
+    })
   }
 })
 
@@ -1038,7 +1038,7 @@ const continuing = (script: Array<Drop | "ok">, prompts: string[], hasSession = 
   Layer.succeed(Engines, {
     run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
     hasSession: () => hasSession,
-    open: () => ({
+    open: () => Effect.succeed({
       alive: () => true,
       close: Effect.void,
       turn: (input) => {
@@ -2361,7 +2361,7 @@ test("Stop refuses the approval a native call of the turn still waits on, and cl
   const asking = Layer.succeed(Engines, {
     run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
     hasSession: () => true,
-    open: (o) => ({
+    open: (o) => Effect.succeed({
       alive: () => true,
       close: Effect.void,
       turn: () => {
@@ -2391,14 +2391,14 @@ const Places = (cwds: Record<string, string>, prompts: Record<string, string> = 
     open: (o) => {
       const who = o.system.includes("You are Bee") ? "bee" : "lee"
       cwds[who] = o.cwd
-      return {
+      return Effect.succeed({
         alive: () => true,
         close: Effect.void,
         turn: (t) => {
           prompts[who] = t.prompt
           return Stream.concat(Stream.make<EngineEvent[]>({ type: "text", delta: "part" }), Stream.never)
         }
-      }
+      })
     }
   })
 const twoWriters = (folder: string) =>

@@ -45,7 +45,7 @@ export const makeSessions = ({ store, engines, gateway, dataDir }: RuntimeBase) 
         return live ? live.session.close : Effect.void
       })
     yield* Effect.addFinalizer(() =>
-      Effect.forEach([...sessions.keys()], closeSession, { discard: true }).pipe(Effect.andThen(
+      Effect.forEach([...sessions.keys()], closeSession, { discard: true, concurrency: "unbounded" }).pipe(Effect.andThen(
           Effect.sync(() => {
             for (const g of gateways.values()) g.close()
           })
@@ -57,7 +57,7 @@ export const makeSessions = ({ store, engines, gateway, dataDir }: RuntimeBase) 
     // Running turns whose session can take a correction mid-turn (only while the turn streams).
     // The running turn's way to take a message mid-reply, and whose turn it is (a message goes in only for its own agent).
     // Keyed by chat and agent (several agents may be at work in one chat).
-    const steering = new Map<string, { agentId: string | null; steer: (text: string) => Promise<boolean> }>()
+    const steering = new Map<string, { agentId: string | null; steer: NonNullable<EngineSession["steer"]> }>()
     const steerKey = (chatId: string, agentId: string | null) => `${chatId}:${agentId ?? "-"}`
 
     // The approver of the turn each session is running now (a session outlives turns; approvals go to the current one).
@@ -95,18 +95,21 @@ export const makeSessions = ({ store, engines, gateway, dataDir }: RuntimeBase) 
         }
         if (!live) {
           const approve: Approver = (req) => approvers.get(key)?.(req) ?? Effect.succeed(false)
-          const opened = engines.open?.({
+          const opening = engines.open?.({
             model: row.model, system: turn.stable ?? turn.system, cwd: turn.cwd, reach: turn.reach, gatewayUrl: gatewayOf(key).url, dataDir, account: account && { id: account.id, home: account.home },
             access, web, nativeSkills, hosts: [...hosts], approve
-          })
+          }) ?? Effect.succeed(undefined)
+          // Opened and kept in one go: a Stop in between would leave a process nobody closes.
+          const opened = yield* Effect.uninterruptible(Effect.tap(opening, (session) => Effect.sync(() => {
+            if (typeof session === "object") sessions.set(key, { session, provider, stable, memories: new Map((turn.memories ?? []).map((m) => [m.id, m.text])), seen: 0, used: Date.now(), context: 0 })
+          })))
           if (opened === undefined) return engines.run({ ...turn, access, web, account: account && { id: account.id, home: account.home }, approve })
           if (typeof opened === "string") return Stream.make<EngineEvent[]>({ type: "error", message: opened })
-          if (sessions.size >= MAX_SESSIONS) {
+          if (sessions.size > MAX_SESSIONS) {
             const oldest = [...sessions.entries()].sort((a, b) => a[1].used - b[1].used)[0]
             if (oldest) yield* closeSession(oldest[0])
           }
-          live = { session: opened, provider, stable, memories: new Map((turn.memories ?? []).map((m) => [m.id, m.text])), seen: 0, used: Date.now(), context: 0 }
-          sessions.set(key, live)
+          live = sessions.get(key)!
         }
         const current = live
         current.used = Date.now()

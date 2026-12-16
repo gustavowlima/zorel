@@ -42,10 +42,10 @@ test.skipIf(!posix)("claude: a burst longer than any buffer arrives whole, even 
 
 test.skipIf(!posix)("claude: a steer joins the running turn; with none running it's refused", async () => {
   const s = open()
-  expect(await s.steer!("nobody home")).toBe(false)
+  expect(await Effect.runPromise(s.steer!("nobody home"))).toBe(false)
   const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "claude-cli/opus", prompt: "hang" })))
   await Bun.sleep(1000)
-  expect(await s.steer!("use src")).toBe(true)
+  expect(await Effect.runPromise(s.steer!("use src"))).toBe(true)
   const events = await Effect.runPromise(Fiber.join(fiber))
   expect(events).toEqual([{ type: "text", delta: "partial" }, { type: "text", delta: "\n\ncorrected: use src" }, { type: "call", usage: call }, { type: "usage", usage: call }, { type: "done", usage: call }])
   await Effect.runPromise(s.close)

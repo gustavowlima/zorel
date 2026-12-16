@@ -22,7 +22,7 @@ const argsOf = (n: NativeStep): string => {
 type Attempt = { failure: EngineFailure | undefined; acted: boolean }
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
-  const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run, budgets } = rt
+  const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, budgets } = rt
   // What the turn starts with. A restart put it back in the queue (spec 047): the reply keeps what was saved, and the
   // engine is told to go on from it (a fresh session, the original request is history). An agent over its token budget
   // for the period doesn't start: a refusal, and runTurn saves the failure. A budget is made only when it has tokens

@@ -45,7 +45,7 @@ const Dropping = (prompts: string[]) =>
   Layer.succeed(Engines, {
     run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
     hasSession: () => true,
-    open: () => ({
+    open: () => Effect.succeed({
       alive: () => true,
       close: Effect.void,
       turn: (input) => {
