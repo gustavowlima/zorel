@@ -22,7 +22,7 @@ WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # git for the projects' history; bubblewrap and socat for the agents' sandbox; the headless Chromium and the system
 # libraries it needs.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bubblewrap socat && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bubblewrap socat iproute2 && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app ./
 COPY apps/server apps/server
 COPY --from=web /app/apps/web/dist web

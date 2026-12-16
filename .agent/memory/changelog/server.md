@@ -277,3 +277,5 @@
 2026-12-16 | installing a CLI or agent-desktop goes on when the screen that asked closes (`staysRunning`, scoped-run.ts); asking again joins it | as Effects of the request they stopped with it
 2026-12-16 | provider accounts are Effects (accounts.ts): one map of sign-ins under way, a Cache for who is signed in; closing Zorel ends a sign-in left open; failed limit and model readings are logged | owner: Effect for all server code; an abandoned sign-in outlived Zorel, and the failures were silent
 2026-12-16 | commits, pushes, pull requests, branches, worktrees and an agent computer restart go on when the screen that asked closes (`staysRunning`); only closing Zorel stops them | as Effects of the request they stopped halfway: a merge done but the worktree still on record
+2026-12-16 | logs mask the longest secret first | a stored value that starts another left the rest of the longer one in the log (seen on Linux, where tests run in another order)
+2026-12-16 | the server image has iproute2 (`ss`) | without it previews never found their port and the Servers list stayed empty in Docker
