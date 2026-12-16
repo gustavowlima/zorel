@@ -346,6 +346,23 @@ test("connectors (M6): the service's return to the public URL reaches Zorel with
   expect(await back.text()).toContain("Not connected")
 })
 
+test("a sign-in at a service connects only once whoever agreed there says they are the person it goes to", async () => {
+  expect((await post("/api/agenda/google/client", { clientId: "id.apps.test", clientSecret: "s" }, owner, "PUT")).status).toBe(200)
+  const { authorizeUrl } = (await (await post("/api/agenda/google/connect", {}, owner)).json()) as { authorizeUrl: string }
+  const state = new URL(authorizeUrl).searchParams.get("state")!
+  // Opened by anyone (a colleague the link was sent to): it names the owner, can't be framed, and connects nothing.
+  for (let i = 0; i < 2; i++) {
+    const asked = await fetch(`${base}/api/oauth/google/callback?code=c&state=${state}`)
+    expect(asked.status).toBe(200)
+    expect(asked.headers.get("x-frame-options")).toBe("DENY")
+    const text = await asked.text()
+    expect(text).toContain("Connect to Owner's Zorel?")
+    expect(text).not.toContain("Connected")
+  }
+  expect(await (await fetch(`${base}/api/agenda/google`, { headers: owner })).json()).toMatchObject({ connected: false })
+  expect((await fetch(`${base}/api/oauth/google/callback?code=c&state=made-up`, { method: "POST" })).status).toBe(400)
+})
+
 test("SC-004 (M3): another person's memory by its id answers as missing; the server machine is admins' only", async () => {
   const made = (await (await post("/api/memories", { scope: "user", kind: "fact", title: "", text: "The owner's private plan" }, owner)).json()) as { id: string }
   const patch = (h: Record<string, string>) => post(`/api/memories/${made.id}`, { text: "changed" }, h, "PATCH")

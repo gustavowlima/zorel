@@ -24,7 +24,8 @@ const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT
 import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
 import { scopedRun } from "./scoped-run.ts"
-import { blockedDestination } from "./browser-guard.ts"
+import { openScheme } from "./browser-guard.ts"
+import { egressProxy } from "./egress-proxy.ts"
 import { Actions, Audit } from "./audit.ts"
 import { Store } from "./db.ts"
 import { closeWhenEnded } from "./live-sessions.ts"
@@ -118,12 +119,13 @@ export const seal = (key: Buffer, state: State) => sealText(key, JSON.stringify(
 export const unseal = (key: Buffer, bytes: Buffer): State => JSON.parse(unsealText(key, bytes)) as State
 
 // The first browser that starts, in CHANNELS order; with none, Playwright's Chromium is downloaded once and started.
-async function launch(): Promise<Browser> {
+// Behind a proxy nothing goes around it: loopback too (Playwright's default), and no UDP from WebRTC.
+async function launch(proxy?: string): Promise<Browser> {
   const first = async () => {
     let last: unknown
     for (const channel of CHANNELS) {
       try {
-        return await playwright().chromium.launch({ headless: true, ...(channel && { channel }) })
+        return await playwright().chromium.launch({ headless: true, ...(channel && { channel }), ...(proxy && { proxy: { server: proxy }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }) })
       } catch (e) {
         last = e
       }
@@ -167,7 +169,7 @@ export class Browsers {
   constructor(
     private readonly stateDir: string,
     private readonly key: Buffer,
-    private readonly publicOnly = process.env.ZOREL_SERVER === "1" // a team server's Chromium may not reach the host's own network (browser-guard.ts)
+    private readonly proxy?: string // a team server's: the only way out, which doesn't reach the host's own network (egress-proxy.ts)
   ) {
     // A downloaded Chromium lives with the data (the desktop app ships none); set before playwright first loads.
     process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(stateDir, "..", "engine")
@@ -196,7 +198,7 @@ export class Browsers {
   // Opened on first use and shared by every context.
   private open(): Promise<Browser> {
     this.lastUse = Date.now()
-    this.browser ??= launch().catch((e) => {
+    this.browser ??= launch(this.proxy).catch((e) => {
       this.browser = undefined
       throw e
     })
@@ -220,9 +222,8 @@ export class Browsers {
         const made = await browser.newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(storageState && { storageState }) })
         await made.exposeBinding("__zorelFocus", ({ page }, on: unknown) => this.focus(page, on === true))
         await made.addInitScript(FOCUS_SCRIPT)
-        // Every request of the context, redirects and subresources too, is checked where it goes.
-        // ponytail: the name is resolved here and again by Chromium; a rebinding name could still change in between. Upgrade: an egress proxy.
-        if (this.publicOnly) await made.route("**/*", async (route) => ((await blockedDestination(route.request().url())) ? route.abort("blockedbyclient") : route.continue()))
+        // Where a request goes is the proxy's to decide; what never goes through it (file:) isn't asked for.
+        if (this.proxy) await made.route("**/*", (route) => (openScheme(route.request().url()) ? route.continue() : route.abort("blockedbyclient")))
         return made
       })()
       ctx.catch(() => this.contexts.delete(profile))
@@ -632,8 +633,9 @@ export class BrowserService extends Context.Service<BrowserService, Browsers>()(
       // The key the saved logins are sealed with: made once, kept in the keychain.
       if (!secrets.get(BROWSER_KEY)) yield* Effect.promise(() => secrets.set(BROWSER_KEY, randomBytes(32).toString("hex")))
       const key = Buffer.from(secrets.get(BROWSER_KEY)!, "hex")
+      const proxy = process.env.ZOREL_SERVER === "1" ? yield* egressProxy() : undefined
       return yield* Effect.acquireRelease(
-        Effect.sync(() => new Browsers(join(dataDir, "browser", "state"), key)),
+        Effect.sync(() => new Browsers(join(dataDir, "browser", "state"), key, proxy)),
         (b) => Effect.promise(() => b.close())
       )
     })

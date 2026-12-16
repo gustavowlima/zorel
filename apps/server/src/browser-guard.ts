@@ -1,8 +1,10 @@
 // Where the server's own browser may go (security audit 2026-12-07, finding 5). On a team server the Chromium runs on the
 // server host, so a page (or an injected agent) asking for loopback, a private network, link-local or a cloud metadata
 // address would reach what only that host can. Only http(s) to a public address passes; data:, blob: and about: carry no
-// network. Run on every request of a context, redirects and subresources included (browser.ts). Not applied on a
-// computer's own Zorel, where an agent previewing its localhost dev server is the point.
+// network. Where a connection goes is decided where it is made, by the browser's way out (egress-proxy.ts): a redirect,
+// a WebSocket and a name that changes its answer all pass there. Not applied on a computer's own Zorel, where an agent
+// previewing its localhost dev server is the point.
+import { Data, Effect } from "effect"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 
@@ -43,25 +45,26 @@ const v6Unspecified = (g: number[]) => g.every((x) => x === 0) || (g.slice(0, 7)
 
 export const addressBlocked = (ip: string) => (isIP(ip) === 4 ? v4Blocked(ip) : isIP(ip) === 6 ? v6Blocked(ip) : true)
 
-const NO_NETWORK = new Set(["data:", "blob:", "about:"])
+// What a page may ask for at all: file: and the browser's own pages don't go through the proxy.
+const SCHEMES = new Set(["http:", "https:", "data:", "blob:", "about:"])
+export const openScheme = (raw: string) => SCHEMES.has(URL.parse(raw)?.protocol ?? "")
+
 const NAMES = ["localhost", "metadata.google.internal", "metadata"]
 const NAME_SUFFIXES = [".localhost", ".local", ".internal", ".localdomain", ".home.arpa"]
 
-/** Why a request must not go out, or undefined when it may. `resolve` is the DNS lookup (replaced in tests). */
-export async function blockedDestination(raw: string, resolve: (host: string) => Promise<ReadonlyArray<string>> = async (h) => (await lookup(h, { all: true })).map((a) => a.address)): Promise<string | undefined> {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return "not a URL"
-  }
-  if (NO_NETWORK.has(url.protocol)) return undefined
-  if (url.protocol !== "http:" && url.protocol !== "https:") return "only http and https"
-  const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase()
-  if (!host) return "no host"
-  if (isIP(host)) return addressBlocked(host) ? "a private or local address" : undefined
-  if (NAMES.includes(host) || NAME_SUFFIXES.some((s) => host.endsWith(s))) return "a local name"
-  const addresses = await resolve(host).catch(() => undefined)
-  if (!addresses?.length) return "the name does not resolve"
-  return addresses.some(addressBlocked) ? "a name that points to a private or local address" : undefined
-}
+/** A destination the server's browser may not reach. */
+export class Refused extends Data.TaggedError("Refused")<{ readonly reason: string }> {}
+export type Resolve = (host: string) => Effect.Effect<ReadonlyArray<string>, unknown>
+const dns: Resolve = (host) => Effect.tryPromise(async () => (await lookup(host, { all: true })).map((a) => a.address))
+
+/** The addresses of a host to connect to, all public; refused when any isn't (a name that points inside). */
+export const publicAddresses = (name: string, resolve: Resolve = dns): Effect.Effect<ReadonlyArray<string>, Refused> =>
+  Effect.gen(function* () {
+    const host = name.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase()
+    if (!host) return yield* new Refused({ reason: "no host" })
+    if (isIP(host)) return addressBlocked(host) ? yield* new Refused({ reason: "a private or local address" }) : [host]
+    if (NAMES.includes(host) || NAME_SUFFIXES.some((s) => host.endsWith(s))) return yield* new Refused({ reason: "a local name" })
+    const addresses = yield* resolve(host).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>))
+    if (!addresses.length) return yield* new Refused({ reason: "the name does not resolve" })
+    return addresses.some(addressBlocked) ? yield* new Refused({ reason: "a name that points to a private or local address" }) : addresses
+  })

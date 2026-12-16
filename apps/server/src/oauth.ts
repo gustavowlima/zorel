@@ -102,6 +102,9 @@ export async function startSignIn(secrets: SecretStore, serverId: string, server
   return result === "REDIRECT" ? (provider.authorizeUrl ?? null) : null
 }
 
+/** Whose sign-in a state is, while it waits. */
+export const startedBy = (state: string): string | undefined => pending.get(state)?.personId
+
 // The service sent the person back: check the state, exchange the code. Returns the server id it was for.
 export async function finishSignIn(secrets: SecretStore, state: string, code: string, urlOf: (serverId: string) => Promise<string | undefined>): Promise<{ serverId: string; personId: string }> {
   const p = pending.get(state)
