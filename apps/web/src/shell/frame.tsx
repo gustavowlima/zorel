@@ -2,7 +2,7 @@
 // shortcuts (the registry is shortcuts.ts): Mod+K the palette, Mod+B the sidebar, Mod+N a new chat, Mod+, Settings.
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
-import { Skeleton } from "@zorel/ui"
+import { Banner, Skeleton } from "@zorel/ui"
 import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
 import { ScreenBoundary } from "../components/screen-boundary"
@@ -12,6 +12,7 @@ import { Palette, type Target } from "./palette"
 import { updatePrefs, usePrefs } from "./prefs"
 import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
+import { usePaused } from "./sidebar-foot"
 import { ShellProvider } from "./store"
 import { TopBarSlot } from "./top-bar"
 
@@ -37,6 +38,7 @@ export function Frame() {
   const narrow = useNarrow()
   const [palette, setPalette] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const pause = usePaused()
   const folded = prefs.sidebarFolded || narrow
 
   useShortcut("palette", () => setPalette((open) => !open))
@@ -53,12 +55,13 @@ export function Frame() {
   return (
     <ShellProvider>
       <div className="flex h-full bg-frame">
-        <Sidebar folded={folded} onPalette={() => setPalette(true)} />
+        <Sidebar folded={folded} pause={pause} onPalette={() => setPalette(true)} />
         <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3">
           {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them. */}
           <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region>
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" data-tauri-drag-region />
           </div>
+          {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} className="mb-2 flex-none rounded-card border">{t("pause.banner")}</Banner>}
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
           <main className="min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
             <TopBarSlot.Provider value={slot}>

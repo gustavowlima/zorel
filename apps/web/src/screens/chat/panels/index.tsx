@@ -7,7 +7,7 @@
 // Opened tabs stay mounted (hidden) while the chat is open, so a shell, a browser or an unsaved file survives a switch.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Splitter, cx } from "@zorel/ui"
+import { Button, IconButton, Menu, SidePanel, Splitter, cx } from "@zorel/ui"
 import { Diff, Branch, PullRequest, Folder, Globe, Pin, Plus, TerminalWindow, People, Close, type ZIcon } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { read, write } from "../../../platform/local-store"
@@ -192,7 +192,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
 
   const offeredTabs = ALL_TABS.filter((tab) => offered(tab, at))
   return (
-    <aside className="relative flex h-full min-w-0 flex-none flex-col border-l border-border bg-canvas" style={{ width: wide }} aria-label={t("workspace.panel")}>
+    <SidePanel className="min-w-0 bg-canvas" style={{ width: wide }} aria-label={t("workspace.panel")}>
       <Splitter
         label={t("workspace.resizePanel")}
         edge="left"
@@ -255,7 +255,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
           items={[{ id: "pin", label: sidePinned(memory, menu.tab) ? t("workspace.unpin") : t("workspace.pin"), run: () => updateMemory((w) => toggleSidePin(w, menu.tab)) }]}
         />
       )}
-    </aside>
+    </SidePanel>
   )
 }
 

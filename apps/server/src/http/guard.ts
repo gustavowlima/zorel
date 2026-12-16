@@ -55,7 +55,7 @@ export function isLocalRequest(headers: Readonly<Record<string, string | undefin
 // Lists changed through the API (any person, any device): the `changes` stream tells every client which one, by the
 // path's first part. A team member's project list also changes when an admin adds them (/api/team/projects).
 // ponytail: one process, so one module-level hub.
-export const LIST_OF: Record<string, ListChanged["list"]> = { projects: "projects", chats: "chats", agents: "agents", teams: "teams", routines: "routines", memories: "memories", tasks: "tasks", team: "projects" }
+export const LIST_OF: Record<string, ListChanged["list"]> = { projects: "projects", chats: "chats", agents: "agents", teams: "teams", routines: "routines", memories: "memories", tasks: "tasks", team: "projects", pause: "pause" }
 
 export const Changes = HttpRouter.middleware(
   (app) =>

@@ -132,7 +132,7 @@
   --radius-sheet: 22px;
   --radius-dialog: 24px;
   --radius-panel: 24px;
-  --radius-row: 24px;
+  --radius-row: var(--radius-item); /* a list or navigation row: the same corner everywhere */
   --radius-control: var(--radius-item);
   --radius-control-sm: var(--radius-control);
   --segment-inset: 3px;

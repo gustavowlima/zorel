@@ -3,7 +3,7 @@ import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
-  changes: () => () => {},
+  changes: vi.fn((_told: (item: { list: string }) => void) => () => {}),
   workspaces: { paused: vi.fn(), setPaused: vi.fn() },
   usage: { accounts: vi.fn(), readLimits: vi.fn() }
 }))
@@ -57,4 +57,13 @@ test("Pause all agents asks the engine and turns into Resume; a refusal puts it 
   vi.spyOn(console, "error").mockImplementation(() => {})
   fireEvent.click(screen.getByRole("button", { name: "Resume" }))
   await waitFor(() => expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy())
+})
+
+test("a pause made in another window shows here too", async () => {
+  engine.changes.mockClear()
+  render(<Foot folded />)
+  expect(await screen.findByRole("button", { name: "Pause all agents" })).toBeTruthy()
+  engine.workspaces.paused.mockResolvedValue(true)
+  engine.changes.mock.calls[0]![0]({ list: "pause" })
+  expect(await screen.findByRole("button", { name: "Resume" })).toBeTruthy()
 })

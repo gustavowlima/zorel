@@ -180,8 +180,15 @@ describe("facts", () => {
     engine.memory.list.mockResolvedValue([fact("a", "user", "manual", "active", { text: "uses bun" })])
     open()
     await screen.findByText("uses bun")
-    fireEvent.change(screen.getByRole("searchbox", { name: t("memory.search") }), { target: { value: "xyz" } })
+    fireEvent.click(screen.getByRole("button", { name: t("memory.search") }))
+    const field = screen.getByRole("searchbox", { name: t("memory.search") })
+    expect(document.activeElement).toBe(field)
+    fireEvent.change(field, { target: { value: "xyz" } })
     expect(screen.getByText(t("memory.noMatch", { query: "xyz" }))).toBeTruthy()
+    // Closing the search clears it: the list comes back whole.
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(screen.queryByRole("searchbox")).toBeNull()
+    expect(screen.getByText("uses bun")).toBeTruthy()
   })
 })
 

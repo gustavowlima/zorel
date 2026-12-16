@@ -339,6 +339,7 @@ test("an empty folder says so; a folder that is not there offers the way back; s
   expect(await screen.findByText("Folder not found")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Go to Artifacts" }))
   await screen.findByRole("button", { name: /Contracts/ })
+  fireEvent.click(screen.getByRole("button", { name: "Search artifacts" }))
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "plan" } })
   await waitFor(() => expect(e.list).toHaveBeenLastCalledWith(expect.not.objectContaining({ folder: expect.anything() })))
 })

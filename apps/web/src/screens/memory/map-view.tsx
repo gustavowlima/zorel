@@ -6,7 +6,7 @@
 // Drawn as SVG by hand, not with FlowCanvas: that component is a node editor (it has no point selection, no per-point
 // look, no dashed bridges and lays nothing out by force), and this map is read-only with its own layout rules.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, EmptyState, IconButton, Menu, Segmented, cx } from "@zorel/ui"
+import { Button, EmptyState, IconButton, Menu, Segmented, cx, Presence, SidePanel } from "@zorel/ui"
 import { Link, Maximize, Minus, Plus, Unlink, Close } from "@zorel/icons"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router"
@@ -279,7 +279,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
         </div>
         <div className="mem-meta mem-map-count">{mapSummary(data.points.length, data.links.length)}</div>
       </div>
-      {point && (
+      <Presence show={point != null}>{point && (
         <PointPanel
           point={point}
           data={data}
@@ -290,7 +290,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
           onOpenList={() => navigate("/memory")}
           onChanged={reload}
         />
-      )}
+      )}</Presence>
     </div>
   )
 }
@@ -320,7 +320,7 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
   }
   const who = (f: Memory) => [f.origin === "manual" ? t("memory.youWrote") : t("memory.learned"), owners.chats.find((c) => c.id === f.chatId)?.title, formatAge(f.createdAt)].filter(Boolean).join(" · ")
   return (
-    <aside className="mem-panel" aria-label={point.name}>
+    <SidePanel className="mem-panel" aria-label={point.name}>
       <div className="mem-panel-head">
         <div>
           <div className="mem-kind-label" style={{ color: COLOR[point.type] }}>
@@ -375,6 +375,6 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
           {t("knowledge.saveFailed")}
         </div>
       )}
-    </aside>
+    </SidePanel>
   )
 }

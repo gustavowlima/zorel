@@ -5,7 +5,7 @@ import { Button, IconButton, type MeterTone, Popover, ProgressMeter, Tooltip, cx
 import { Bell, Chart, ChevronRight, Pause, Play, Refresh, Sliders } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
-import { useResource } from "../state/resource"
+import { subscribe, useResource } from "../state/resource"
 import { LIMIT_ALERT, windowLabel, windowsOf, type LimitWindow } from "../screens/usage/rules"
 import type { ProviderAccount } from "@zorel/client"
 import { defineMessages } from "../state/messages"
@@ -74,12 +74,15 @@ export function rowsOf(accounts: readonly ProviderAccount[], now: number): Accou
     .sort((a, b) => (b.worst?.pace.risk ?? -1) - (a.worst?.pace.risk ?? -1))
 }
 
-/** Paused state of the engine (all agents), read once and set by the button. */
+export type PauseState = ReturnType<typeof usePaused>
+/** Paused state of the engine (all agents): set by the button, read again when anyone changes it. */
 export function usePaused() {
   const [paused, setPaused] = useState(false)
-  const touched = useRef(false) // a press before the first read answers wins over it
+  const touched = useRef(false) // a press wins over a read that answers while it is being saved
   useEffect(() => {
-    engine.workspaces.paused().then((p) => !touched.current && setPaused(p), (e: unknown) => console.warn("pause: could not read", e))
+    const read = () => void engine.workspaces.paused().then((p) => !touched.current && setPaused(p), (e: unknown) => console.warn("pause: could not read", e))
+    read()
+    return subscribe((item) => item.list === "pause" && read())
   }, [])
   const toggle = () => {
     touched.current = true
@@ -88,7 +91,7 @@ export function usePaused() {
     engine.workspaces.setPaused(next).catch((e: unknown) => {
       console.error("pause:", e)
       setPaused(!next)
-    })
+    }).finally(() => { touched.current = false })
   }
   return { paused, toggle }
 }
@@ -97,7 +100,7 @@ export function PauseButton({ paused, onToggle }: { paused: boolean; onToggle: (
   const label = paused ? t("pause.resume") : t("pause.all")
   return (
     <Tooltip text={label}>
-      <IconButton icon={paused ? Play : Pause} label={label} onPress={onToggle} />
+      <IconButton icon={paused ? Play : Pause} label={label} className={paused ? "text-warning" : undefined} onPress={onToggle} />
     </Tooltip>
   )
 }
