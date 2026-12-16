@@ -59,6 +59,7 @@ interface ChatBrowser {
   sensitive: boolean // a password or card field has focus: only the holder gets the pictures
   readonly loading: Map<string, number> // per tab: frames still loading (a page's loads can overlap)
   readonly watchers: Set<Watcher>
+  notices: number // counts what the panels were told, so one overtaken by a newer change is dropped (notify)
   lastFrame?: Uint8Array | undefined // a still page sends no new frames: a panel that attaches gets this one
   dialogs: string[] // alerts/confirms/prompts the page opened since the last tool result (told to the agent)
   nextDialog?: { accept: boolean; text?: string | undefined } | undefined // how to answer the next one (default: dismiss)
@@ -83,10 +84,17 @@ const resizePage = (page: Page, size: { width: number; height: number }) =>
 const LEASE_MS = 2 * 60 * 1000 // control returns to the agents after this long without input from the holder
 const LEASE_NOTIFY_MS = 5_000 // how often the panels hear a renewed lease's new end
 const ACK_WAIT_MS = 500 // Chrome's next frame waits for the watchers to take this one, but never longer than this
-// In every page: whether the focused field holds a secret (a password, a card's number, date or code), told to Zorel.
+// Whether a field holds a secret: a password, or a card's number, date or code. Self-contained (it runs in the page). A
+// password field stays one after the page's "show password" turns it into plain text (FOCUS_SCRIPT remembers it).
+export const isSecretField = (e: unknown): boolean =>
+  e instanceof HTMLInputElement &&
+  (e.type === "password" || /-password|cc-|card|cvc|cvv|csc/i.test([e.autocomplete, e.name, e.id].join(" ")) || !!(window as unknown as { __zorelSecrets?: WeakSet<Element> }).__zorelSecrets?.has(e))
+// In every page: whether the focused field holds a secret, told to Zorel.
 const FOCUS_SCRIPT = `(() => {
-  const secret = (e) => e instanceof HTMLInputElement && (e.type === "password" || /cc-|card|cvc|cvv|csc/i.test([e.autocomplete, e.name, e.id].join(" ")))
-  addEventListener("focusin", (e) => window.__zorelFocus?.(secret(e.target)), true)
+  const isSecret = (window.__zorelSecret = ${isSecretField.toString()})
+  const seen = (window.__zorelSecrets = new WeakSet())
+  const secret = (e) => { const yes = isSecret(e); if (yes) seen.add(e); return yes }
+  addEventListener("focusin", (e) => window.__zorelFocus?.(secret(e.composedPath()[0])), true)
   addEventListener("focusout", () => window.__zorelFocus?.(false), true)
 })()`
 
@@ -236,7 +244,7 @@ export class Browsers {
   private chat(chatId: string): ChatBrowser {
     let c = this.chats.get(chatId)
     if (!c) {
-      c = { tabs: new Map(), profiles: new Map(), active: undefined, userControl: false, sensitive: false, loading: new Map(), watchers: new Set(), dialogs: [], actor: null }
+      c = { tabs: new Map(), profiles: new Map(), active: undefined, userControl: false, sensitive: false, loading: new Map(), watchers: new Set(), notices: 0, dialogs: [], actor: null }
       this.chats.set(chatId, c)
     }
     return c
@@ -300,8 +308,13 @@ export class Browsers {
   private async notify(chatId: string) {
     const c = this.chat(chatId)
     if (!c.watchers.size) return
+    // Reading the tabs takes a moment. One that a newer change overtook is dropped: sent late, it would bring back a tab
+    // that has closed since.
+    const turn = ++c.notices
+    const tabs = await this.tabs(chatId)
+    if (turn !== c.notices) return
     const viewport: PanelViewport = c.holder?.phone ? "phone" : "desktop"
-    const state = { tabs: await this.tabs(chatId), userControl: c.userControl, holder: c.holder?.person, masked: c.sensitive, leaseEndsAt: c.holder?.until ?? null, viewport }
+    const state = { tabs, userControl: c.userControl, holder: c.holder?.person, masked: c.sensitive, leaseEndsAt: c.holder?.until ?? null, viewport }
     for (const w of c.watchers) w.state(state)
   }
 
@@ -344,7 +357,12 @@ export class Browsers {
       c.tabs.delete(id)
       c.profiles.delete(id)
       c.loading.delete(id)
-      if (c.active === id) c.active = [...c.tabs.keys()].at(-1)
+      if (c.active === id) {
+        c.active = [...c.tabs.keys()].at(-1)
+        // What was on screen went with it: its last picture, and a password field that had focus.
+        c.lastFrame = undefined
+        c.sensitive = false
+      }
       void cdp?.detach().catch(() => undefined)
       void this.watch(chatId)
       changed()

@@ -3,7 +3,7 @@
 import { existsSync, realpathSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import type { Page } from "playwright-core"
-import { ACTION_MS, AIM_MS, type Browsers, BrowserError, NAV_MS, profileOf, VIEWPORT, webUrl } from "./browser.ts"
+import { ACTION_MS, AIM_MS, type Browsers, BrowserError, isSecretField, NAV_MS, profileOf, VIEWPORT, webUrl } from "./browser.ts"
 import { str } from "./tools.ts"
 
 // ---------- the agents' tools ----------
@@ -198,6 +198,37 @@ async function aim(b: Browsers, chatId: string, page: Page, ref: string, tool: B
   return target
 }
 
+const HIDDEN = "[hidden]"
+const FIELD_LINE = /^(\s*)- '?(?:textbox|searchbox|spinbutton|combobox)\b.*?\[ref=([^\]]+)\][^:]*/
+// Runs in the page, where FOCUS_SCRIPT left isSecretField.
+const secretValues = (els: Element[]) => els.filter((el) => (window as unknown as { __zorelSecret?: typeof isSecretField }).__zorelSecret?.(el)).map((el) => (el as HTMLInputElement).value)
+const SECRET_MIN = 6 // shorter values would hide common text elsewhere on the page
+
+/**
+ * The page as the agent reads it, without what is in its password and card fields: the model never needs the value, and
+ * a person may have typed it. A field that can't be checked (the page moved on) is hidden too.
+ */
+async function readPage(page: Page): Promise<string> {
+  const lines = (await page.ariaSnapshot({ mode: "ai" })).split("\n")
+  const indent = (line: string) => line.length - line.trimStart().length
+  const hidden = await Promise.all(
+    lines.map((line) => {
+      const ref = FIELD_LINE.exec(line)?.[2]
+      return ref ? page.getByRef(ref).evaluate(isSecretField, undefined, { timeout: 1000 }).catch(() => true) : false
+    })
+  )
+  const out: string[] = []
+  let under = -1 // the indent of the secret field whose own lines (placeholder, value) are being dropped
+  for (const [i, line] of lines.entries()) {
+    if (under >= 0 && indent(line) > under) continue
+    under = hidden[i] ? indent(line) : -1
+    out.push(hidden[i] ? `${FIELD_LINE.exec(line)![0]}: ${HIDDEN}` : line)
+  }
+  // The same value shown elsewhere on the page (a preview of what was typed).
+  const values = await Promise.all(page.frames().map((frame) => frame.locator("input").evaluateAll(secretValues).catch(() => [])))
+  return values.flat().reduce((text, value) => (value.length < SECRET_MIN ? text : text.replaceAll(value, HIDDEN)), out.join("\n"))
+}
+
 async function browserStep(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string): Promise<string> {
   const page_ = () => b.page(chatId, undefined, profile)
   b.act(chatId, { tool: name, target: ABOUT[name]?.(args) })
@@ -210,7 +241,7 @@ async function browserStep(b: Browsers, chatId: string, name: BrowserToolName, a
     }
     case "browser_snapshot": {
       const page = await page_()
-      const snap = await page.ariaSnapshot({ mode: "ai" })
+      const snap = await readPage(page)
       const head = `Page: ${await pageLine(page)}\n`
       return head + snap // a long page is shortened for the agent like any large result (tools.ts compact)
     }
