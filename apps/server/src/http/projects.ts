@@ -7,6 +7,7 @@ import { Store } from "../db.ts"
 import { cloneRepo, cloneTarget } from "../clone.ts"
 import { Actor } from "../access.ts"
 import { Actions, Audit, changed } from "../audit.ts"
+import { forgetConnector, Secrets } from "../secrets.ts"
 import { Tools } from "../tools.ts"
 import { notFound, seen } from "../route-helpers.ts"
 import { Workspace } from "../workspace.ts"
@@ -17,6 +18,7 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
     const { hub } = yield* Tools
+    const secrets = yield* Secrets
     const workspace = yield* Workspace
     const audit = yield* Audit
     // A folder is stored only after the Workspace accepts it (absolute, real, a directory, not root/home/data).
@@ -91,6 +93,7 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
         Effect.gen(function* () {
           const servers = (yield* store.mcpServers()).filter((s) => s.projectId === params.id)
           const project = yield* store.project(params.id)
+          yield* Effect.forEach(servers, (s) => forgetConnector(secrets, s.id), { discard: true })
           yield* store.removeProject(params.id)
           yield* Effect.forEach(servers, (s) => hub.close(s.id), { concurrency: "unbounded", discard: true }) // once they're gone, so no turn connects to them again
           if (project) yield* audit.record(Actions.projectDeleted, { target: project })

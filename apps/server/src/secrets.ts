@@ -22,6 +22,7 @@ export interface SecretStore {
   readonly get: (name: string) => string | undefined // synchronous: read from the cache loaded at startup
   readonly set: (name: string, value: string) => Effect.Effect<void> // empty deletes; runs to its end once started
   readonly fromEnv: (name: string) => boolean
+  readonly names: () => ReadonlyArray<string> // what's kept now
 }
 
 export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") {
@@ -105,6 +106,7 @@ function memoryStore(cache: Map<string, string>, persist: (name: string, value: 
   return {
     get: (name) => env(name) ?? cache.get(name),
     fromEnv: (name) => !!env(name),
+    names: () => [...cache.keys()],
     set: (name, value) =>
       Effect.suspend(() => {
         registerSecret(value)
@@ -125,6 +127,13 @@ export const mcpEnvName = (serverId: string) => `mcp:${serverId}`
 export const accountKey = (serverId: string, personId: string) => (personId === LOCAL_ACTOR.id ? serverId : `${serverId}@${personId}`)
 // An OAuth connector's client registration and tokens (oauth.ts), one set per person.
 export const oauthKey = (serverId: string, personId: string) => `mcp-oauth:${accountKey(serverId, personId)}`
+// Everyone's sign-in on a connector: kept, it would go to the connector's next address.
+export const forgetSignIns = (s: SecretStore, serverId: string) => {
+  const own = oauthKey(serverId, LOCAL_ACTOR.id)
+  return Effect.forEach(new Set([own, ...s.names().filter((n) => n.startsWith(`${own}@`))]), (n) => s.set(n, ""), { discard: true })
+}
+// All a removed connector had here.
+export const forgetConnector = (s: SecretStore, serverId: string) => Effect.andThen(s.set(mcpEnvName(serverId), ""), forgetSignIns(s, serverId))
 export const mcpEnv = (s: SecretStore, serverId: string): Record<string, string> => {
   try {
     return JSON.parse(s.get(mcpEnvName(serverId)) ?? "{}")

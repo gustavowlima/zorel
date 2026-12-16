@@ -3,8 +3,8 @@ import { Api, type ToolInfo } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Store } from "../db.ts"
-import { mcpEnv, mcpEnvName, mergeMcpEnv, oauthKey, Secrets } from "../secrets.ts"
-import { Actor, LOCAL_ACTOR } from "../access.ts"
+import { forgetConnector, forgetSignIns, mcpEnv, mcpEnvName, mergeMcpEnv, Secrets } from "../secrets.ts"
+import { Actor } from "../access.ts"
 import { Actions, Audit, changed } from "../audit.ts"
 import { Runtime } from "../runtime.ts"
 import { optionsOf, toolState } from "../flows.ts"
@@ -41,7 +41,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           // Checked on the result: the address may come from what's stored, not from this request.
           if (next.auth === "oauth" && !next.url) return yield* new HttpApiError.BadRequest()
           const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id), env) // "" keeps the stored value (see mergeMcpEnv)
-          if (forgetsTokens(before, next)) yield* secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
+          if (forgetsTokens(before, next)) yield* forgetSignIns(secrets, params.id)
           if (merged) yield* secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
           const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
           yield* hub.close(params.id) // the open client still uses the old address, command or credentials; once the new ones are stored, so a turn can't connect with the old in between
@@ -52,8 +52,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
           const server = yield* store.mcpServer(params.id)
-          yield* secrets.set(mcpEnvName(params.id), "")
-          yield* secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
+          yield* forgetConnector(secrets, params.id)
           yield* store.removeMcpServer(params.id)
           yield* hub.close(params.id) // once it's gone, so no turn connects to it again
           if (server) yield* audit.record(Actions.mcpRemoved, { target: server })

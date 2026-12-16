@@ -153,7 +153,7 @@ export const ArtifactStorageLive = Layer.effect(
     const store = yield* Store
     // Without the server's Secrets (a test, a bare layer) the credentials live in memory only.
     const kept = new Map<string, string>()
-    const secrets: SecretStore = Option.getOrElse(yield* Effect.serviceOption(Secrets), () => ({ get: (n: string) => kept.get(n), fromEnv: () => false, set: (n: string, v: string) => Effect.sync(() => void (v ? kept.set(n, v) : kept.delete(n))) }))
+    const secrets: SecretStore = Option.getOrElse(yield* Effect.serviceOption(Secrets), () => ({ get: (n: string) => kept.get(n), fromEnv: () => false, names: () => [...kept.keys()], set: (n: string, v: string) => Effect.sync(() => void (v ? kept.set(n, v) : kept.delete(n))) }))
     const disk = yield* BlobStore
     const m = yield* makeStorage({ store, secrets, disk })
     // ponytail: a plain loop; a missed run only delays cleanup. A run that fails is logged and the next one still happens.

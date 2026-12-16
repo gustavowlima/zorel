@@ -31,7 +31,7 @@ import { Actor } from "./access.ts"
 import { Runtime } from "./runtime.ts"
 import { bwrapPath } from "./engines/bwrap.ts"
 import { SANDBOX_EXEC } from "./engines/seatbelt.ts"
-import { oauthKey, Secrets, type SecretStore } from "./secrets.ts"
+import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
@@ -437,6 +437,24 @@ test("connector edit: every setting changes, oauth needs an address, a new addre
   expect(JSON.stringify(log)).not.toContain("rotated-secret")
   expect(JSON.stringify(log)).not.toContain("edit-secret")
   expect((await api((c) => c.tools.list())).find((s) => s.id === server.id)!.envKeys).toEqual(["Authorization"])
+})
+
+test("a connector's new address, its removal and its project's removal forget everyone's sign-in on it", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Sign-ins", brief: "" } }))
+  const add = () => api((c) => c.tools.create({ payload: { projectId: project.id, name: "shared", command: "", args: [], url: "http://127.0.0.1:9/mcp", env: { KEY: "v" }, mode: "read", auth: "oauth" } }))
+  const ways = {
+    "new address": (id: string) => api((c) => c.tools.update({ params: { id }, payload: { url: "http://127.0.0.1:10/mcp" } })),
+    removed: (id: string) => api((c) => c.tools.remove({ params: { id } })),
+    "project removed": () => api((c) => c.projects.remove({ params: { id: project.id } }))
+  }
+  for (const [way, act] of Object.entries(ways)) {
+    const { id } = await add()
+    const keys = [oauthKey(id, "local"), oauthKey(id, "someone-else")]
+    for (const k of keys) await Effect.runPromise(vault.set(k, "{}"))
+    await act(id)
+    expect([way, ...keys.map((k) => vault.get(k))]).toEqual([way, undefined, undefined])
+    if (way !== "new address") expect([way, vault.get(mcpEnvName(id))]).toEqual([way, undefined])
+  }
 })
 
 test("API keys: saved through the interface, never returned; unknown name 404", async () => {

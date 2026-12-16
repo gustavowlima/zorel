@@ -58,7 +58,7 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-const secrets = { get: () => undefined, set: () => Effect.void, fromEnv: () => false }
+const secrets = { get: () => undefined, set: () => Effect.void, fromEnv: () => false, names: () => [] }
 const server = (id: string, url = `http://127.0.0.1:${refusing.port}/mcp`): McpServer => ({ id, projectId: null, name: "x", command: "", args: [], url, envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 const local = (id: string, slow = 0) => {
   const log = join(dir, `${id}.log`)
