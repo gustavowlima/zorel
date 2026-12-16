@@ -9,6 +9,7 @@ import { dirname, join } from "node:path"
 import { runToEnd } from "../command.ts"
 import { InstallFailed, inUse } from "../desktop.ts"
 import { DownloadFailed, fetchBytes, matches, unpack } from "../download.ts"
+import { staysRunning } from "../scoped-run.ts"
 import { addCliDirsToPath, exe, home } from "./path.ts"
 import { CLI_IDS, type CliId, planFor, SOURCES } from "./sources.ts"
 import { cliState, latestOf, versionAt } from "./versions.ts"
@@ -88,7 +89,8 @@ const install = Effect.fn("cli.install")(
 export const makeClis = Effect.gen(function* () {
   // The latest version each source offers: kept 6 hours, a miss only 10 minutes. Checks that come while one is out wait for it.
   const latest = yield* Cache.makeWith(latestOf, { capacity: CLI_IDS.length, timeToLive: (read) => (Exit.isSuccess(read) && read.value ? "6 hours" : "10 minutes") })
-  // A second press waits for the first and gets its answer; nothing is kept after.
+  const stays = yield* staysRunning
+  // A second press waits for the first and gets its answer, and the install goes on if the screen closes; nothing is kept after.
   const installs = yield* Cache.makeWith((id: CliId) => Effect.flatMap(Cache.get(latest, id), (last) => install(id, last)), { capacity: CLI_IDS.length, timeToLive: () => Duration.zero })
   const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | HttpClient.HttpClient>()
   return {
@@ -100,6 +102,6 @@ export const makeClis = Effect.gen(function* () {
         { concurrency: "unbounded" }
       ).pipe(Effect.provide(platform)),
     /** The version it has now. */
-    install: (id: CliId) => Effect.provide(Cache.get(installs, id), platform)
+    install: (id: CliId) => stays(Effect.provide(Cache.get(installs, id), platform))
   } as const
 })

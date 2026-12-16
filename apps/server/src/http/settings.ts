@@ -32,6 +32,7 @@ import { projectFor } from "../chat.ts"
 import { osCommand } from "../fs-ops.ts"
 import { cpus, totalmem } from "node:os"
 import { type Proc, sample, subtree } from "../procs.ts"
+import { staysRunning } from "../scoped-run.ts"
 import { liveTerminals, serversUnder } from "../terminals.ts"
 import { badRequest, skillAgents, ownedBy } from "./shared.ts"
 
@@ -167,7 +168,8 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | HttpClient.HttpClient>()
     const onHere = Effect.provide(platform)
     const clis = yield* makeClis
-    // A second press waits for the first and gets its answer; nothing is kept after.
+    const stays = yield* staysRunning
+    // A second press waits for the first and gets its answer, and the install goes on if the screen closes; nothing is kept after.
     const desktopInstall = yield* Cache.makeWith(installDesktop, { capacity: 1, timeToLive: () => Duration.zero })
     return h
       .handle("audit", ({ query }) => audit.list(query))
@@ -268,7 +270,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       )
       .handle("desktop", () => onHere(desktopStatus(dataDir)))
       .handle("installDesktop", () =>
-        Cache.get(desktopInstall, dataDir).pipe(
+        stays(onHere(Cache.get(desktopInstall, dataDir))).pipe(
           Effect.mapError((e) => new DesktopInstallFailed({ message: e.message })),
           Effect.andThen(desktopStatus(dataDir)),
           onHere,

@@ -274,3 +274,4 @@
 2026-12-16 | `SecretStore.set` is an Effect that runs to its end once started; a keychain that cannot be read or cleared is logged (was silent) | owner: Effect for all server code; a keychain that failed looked the same as no key set
 2026-12-16 | people, sessions, devices and the server's identity are Effects (auth.ts, devices.ts; `startSession` makes every session) | owner: Effect for all server code; Better Auth and WebCrypto stay promises behind it
 2026-12-16 | once an invite or reset code is spent, joining, pairing and resetting run to their end even if the page or app leaves; a new password and the end of the other sessions go together | the request was cut when the browser left: the invite was spent with nobody signed in
+2026-12-16 | installing a CLI or agent-desktop goes on when the screen that asked closes (`staysRunning`, scoped-run.ts); asking again joins it | as Effects of the request they stopped with it

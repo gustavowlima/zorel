@@ -12,3 +12,6 @@ export const scopedRun = Effect.map(Effect.scope, (scope) => {
   const fork = runForkIn(scope)
   return (work: Effect.Effect<void, unknown>): void => void fork(Effect.ignore(work))
 })
+
+/** For work someone asks for and may not wait for (an install): it goes on in the enclosing scope when they leave. */
+export const staysRunning = Effect.map(Effect.scope, (scope) => <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => Effect.flatMap(Effect.forkIn(work, scope), Fiber.join))
