@@ -50,7 +50,8 @@ export function claimPhone(db: Database, c: PairingClaim): boolean {
     )
     replaceInstall(db, LOCAL_ACTOR.id, c.deviceId, c.installationId)
     return true
-  } catch {
+  } catch (e) {
+    console.warn("phone link: a phone with a good code wasn't stored", e instanceof Error ? e.message : e)
     return false
   }
 }

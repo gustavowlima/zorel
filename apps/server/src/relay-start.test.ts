@@ -3,9 +3,11 @@ import { Database } from "bun:sqlite"
 import { p256 } from "@noble/curves/nist.js"
 import { SocketKind, decodeResponse, decodeSocket, encodeRequest, encodeSocket } from "@zorel/contracts/relay-http"
 import { startClaim, startHandshake } from "@zorel/contracts/seal"
+import { Effect } from "effect"
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { held } from "./held.ts"
 import { claimPhone, revokePhone } from "./relay-devices.ts"
 import { startPhoneLink } from "./relay-start.ts"
 
@@ -34,7 +36,7 @@ async function post(url: string, body: Uint8Array) {
 describe("the desktop's phone link, on its network, with a phone on the other side", () => {
   test("the invite's code pairs a phone over the network, and the phone reads the desktop sealed; a revoked phone is refused", async () => {
     const { dir, dbPath } = dataFolder()
-    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0, log: () => {} })
+    const { value: link, stop } = await held(startPhoneLink({ dbPath, dataDir: dir, serveLocal: (req) => Effect.promise(() => echoApp(req)), localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0 }))
     const invite = link.invite("127.0.0.1")
     try {
       // The invite is a link a phone opens: its address, the one-time code and the fingerprint it checks.
@@ -73,13 +75,13 @@ describe("the desktop's phone link, on its network, with a phone on the other si
       const again = startHandshake({ deviceId: "phone-1", deviceSecret: phoneSecret, serverId: link.serverId })
       expect((await post(url, again.bytes)).body.length).toBe(0)
     } finally {
-      link.stop()
+      await stop()
     }
   })
 
   test("Settings › Phone's pairing: a QR for this computer's network address and the server's key, a code that works once; a phone that claims it is listed until it is taken back", async () => {
     const { dir, dbPath } = dataFolder()
-    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0, log: () => {} })
+    const { value: link, stop } = await held(startPhoneLink({ dbPath, dataDir: dir, serveLocal: (req) => Effect.promise(() => echoApp(req)), localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0 }))
     try {
       const pairing = link.pairing()
       // A computer with no network address has nothing a phone could reach: no pairing, and no phone listed.
@@ -104,7 +106,7 @@ describe("the desktop's phone link, on its network, with a phone on the other si
       expect(link.revoke("phone-a")).toBe(true)
       expect(link.phones()).toEqual([])
     } finally {
-      link.stop()
+      await stop()
     }
   })
 
@@ -120,7 +122,7 @@ describe("the desktop's phone link, on its network, with a phone on the other si
         }
       }
     })
-    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: `ws://127.0.0.1:${echo.port}`, localHeaders: () => ({}), port: 0, log: () => {} })
+    const { value: link, stop } = await held(startPhoneLink({ dbPath, dataDir: dir, serveLocal: (req) => Effect.promise(() => echoApp(req)), localBase: `ws://127.0.0.1:${echo.port}`, localHeaders: () => ({}), port: 0 }))
     const invite = link.invite("127.0.0.1")
     try {
       const url = `${invite.url}/msg`
@@ -140,19 +142,19 @@ describe("the desktop's phone link, on its network, with a phone on the other si
       expect(dec.decode(decodeSocket(channel.open(await inbox)!)!.payload)).toBe('echo:"hi"')
       ws.close()
     } finally {
-      link.stop()
+      await stop()
       echo.stop(true)
     }
   })
 
   test("the network port serves the sealed endpoints only: any other path is not found", async () => {
     const { dir, dbPath } = dataFolder()
-    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0, log: () => {} })
+    const { value: link, stop } = await held(startPhoneLink({ dbPath, dataDir: dir, serveLocal: (req) => Effect.promise(() => echoApp(req)), localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0 }))
     try {
       expect((await fetch(`http://127.0.0.1:${link.port}/api/chats`)).status).toBe(404)
       expect((await fetch(`http://127.0.0.1:${link.port}/s/someone-else/msg`, { method: "POST", body: new Uint8Array() })).status).toBe(404)
     } finally {
-      link.stop()
+      await stop()
     }
   })
 })

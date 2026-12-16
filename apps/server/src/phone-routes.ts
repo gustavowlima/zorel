@@ -1,15 +1,12 @@
 // Settings › Phone on this computer (desktop mode): a one-time code with its QR for a phone on the same network, the
 // phones this computer has let in, and taking one back. The phone link (relay-start.ts) keeps the codes and the phones;
 // these routes only hand them to the screen. A team server pairs phones through devices.ts instead, so these routes are
-// mounted in desktop mode only.
-import { Effect, Schema } from "effect"
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+// mounted in desktop mode only. With no link running (ZOREL_PHONE=off, or it couldn't start) they answer 503.
+import { Effect, Layer, Schema } from "effect"
+import { HttpRouter, HttpServerResponse } from "effect/http"
 import { LOCAL_ACTOR } from "./access.ts"
 import { clip } from "./pairing.ts"
-import type { PhoneLink } from "./relay-start.ts"
-
-/** The phone link once main.ts has started it (until then the routes say so, with 503). */
-export const phoneLink: { current?: PhoneLink | undefined } = {}
+import { type PhoneLink, Phones } from "./relay-start.ts"
 
 export type Answer = { readonly status: number; readonly body: unknown }
 
@@ -39,27 +36,21 @@ export function revokeAnswer(link: PhoneLink | undefined, id: string): Answer {
 
 const send = (answer: Answer) => HttpServerResponse.jsonUnsafe(answer.body, { status: answer.status })
 
-export const PhonePairing = HttpRouter.add(
-  "POST",
-  "/api/phone/pairing",
+export const PhoneRoutes = Layer.unwrap(
   Effect.gen(function* () {
-    const req = yield* HttpServerRequest.HttpServerRequest
-    const body = yield* Effect.orElseSucceed(req.json, () => ({}))
-    return send(pairingAnswer(phoneLink.current, body))
-  })
-)
-
-export const PhoneDevices = HttpRouter.add(
-  "GET",
-  "/api/phone/devices",
-  Effect.sync(() => send(devicesAnswer(phoneLink.current)))
-)
-
-export const PhoneRevoke = HttpRouter.add(
-  "DELETE",
-  "/api/phone/devices/:id",
-  Effect.gen(function* () {
-    const { id } = yield* HttpRouter.schemaPathParams(Schema.Struct({ id: Schema.String }))
-    return send(revokeAnswer(phoneLink.current, id))
+    const { link } = yield* Phones
+    return Layer.mergeAll(
+      HttpRouter.add("POST", "/api/phone/pairing", (req) => Effect.map(Effect.orElseSucceed(req.json, () => ({})), (body) => send(pairingAnswer(link, body)))),
+      HttpRouter.add(
+        "GET",
+        "/api/phone/devices",
+        Effect.sync(() => send(devicesAnswer(link)))
+      ),
+      HttpRouter.add(
+        "DELETE",
+        "/api/phone/devices/:id",
+        Effect.map(HttpRouter.schemaPathParams(Schema.Struct({ id: Schema.String })), ({ id }) => send(revokeAnswer(link, id)))
+      )
+    )
   })
 )

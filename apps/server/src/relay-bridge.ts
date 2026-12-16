@@ -8,6 +8,7 @@
 import { adminCheck, canonicalPath, phoneCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
+import { Effect, Fiber, type Scope } from "effect"
 import { clip } from "./pairing.ts"
 import { isPushToken } from "./push.ts"
 
@@ -36,13 +37,13 @@ export type BridgeKeys = {
   readonly serverId: string
   readonly publicPoint: Uint8Array // the identity key as a point: a reply carries it, the phone checks it against serverId
   readonly publicJwk: JsonWebKey
-  readonly sign: (text: string) => Promise<Uint8Array>
+  readonly sign: (text: string) => Promise<Uint8Array> // a promise: the shared sealing code (contracts/seal.ts) waits for one
   readonly deviceKeyOf: (deviceId: string) => Uint8Array | undefined
   readonly claim: (claim: PairingClaim) => boolean // stores the device when the code is good; false otherwise
   readonly seen?: (deviceId: string) => void // a phone signed in: its last use is now
   readonly pushToken?: (deviceId: string, token: string) => void // spec 030 (D15): the phone's Expo push token
-  readonly signature: (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array) => Promise<Signature>
-  readonly serve: (request: Request) => Promise<Response>
+  readonly signature: (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array) => Effect.Effect<Signature>
+  readonly serve: (request: Request) => Effect.Effect<Response, unknown>
   readonly local: { readonly base: string; readonly headers: () => Record<string, string> } // this server's own loopback, with the session secret
 }
 
@@ -100,25 +101,30 @@ const bodyJson = (bytes: Uint8Array): unknown => {
   }
 }
 
-// Bridge-level answers, without the socket: what the relay forwards as one request, and what goes back.
-export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
+// What a socket's callback starts runs as a fiber of the scope, with the scope's own logger.
+export const scopedFork = Effect.gen(function* () {
+  const scope = yield* Effect.scope
+  const run = Effect.runForkWith(yield* Effect.context<never>())
+  return <A, E>(work: Effect.Effect<A, E>): Fiber.Fiber<A, E> => Fiber.runIn(run(work), scope)
+})
+
+// Bridge-level answers, without the socket: what the relay forwards as one request, and what goes back. It lives in its
+// scope: closing it ends every socket a phone has open through it.
+export const createBridge = Effect.fnUntraced(function* (keys: BridgeKeys, now: () => number = Date.now) {
+  const fork = yield* scopedFork
   const sessions = new Map<string, Session>()
 
   // The request runs through the server's own app. A failure in it answers 500, sealed like any other answer.
-  async function serveRequest(r: RelayRequest): Promise<Uint8Array> {
+  const serveRequest = (r: RelayRequest): Effect.Effect<Uint8Array> => Effect.gen(function* () {
     const headers = Object.fromEntries(Object.entries(r.headers).filter(([name]) => !HOP_BY_HOP.has(name.toLowerCase())))
     const init: RequestInit = { method: r.method, headers }
     if (r.method !== "GET" && r.method !== "HEAD") init.body = new Uint8Array(r.body) // a copy with its own buffer, for fetch
-    try {
-      const res = await keys.serve(new Request(new URL(r.path, "http://zorel.local"), init))
-      return encodeResponse({ status: res.status, headers: Object.fromEntries(res.headers), body: new Uint8Array(await res.arrayBuffer()) })
-    } catch {
-      return encodeResponse({ status: 500, headers: {}, body: new Uint8Array() })
-    }
-  }
+    const res = yield* keys.serve(new Request(new URL(r.path, "http://zorel.local"), init))
+    return encodeResponse({ status: res.status, headers: Object.fromEntries(res.headers), body: new Uint8Array(yield* Effect.tryPromise(() => res.arrayBuffer())) })
+  }).pipe(Effect.catchCause((cause) => Effect.as(Effect.logWarning("phone link: the app didn't answer a phone's request", cause), encodeResponse({ status: 500, headers: {}, body: new Uint8Array() }))))
 
   // The claim: a pairing code and the name of the phone. Its answer is the only thing a claim session carries.
-  async function claimRequest(r: RelayRequest, s: { readonly claim: NonNullable<Session["claim"]> }): Promise<Uint8Array> {
+  function claimRequest(r: RelayRequest, s: { readonly claim: NonNullable<Session["claim"]> }): Uint8Array {
     let body: { code?: unknown; name?: unknown; kind?: unknown; model?: unknown; os?: unknown; installationId?: unknown }
     try {
       body = JSON.parse(new TextDecoder().decode(r.body))
@@ -145,18 +151,18 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
   }
 
   // The answer to one request the relay forwarded. An empty answer refuses it.
-  async function answer(body: Uint8Array): Promise<Uint8Array> {
+  const answer = Effect.fnUntraced(function* (body: Uint8Array): Effect.fn.Return<Uint8Array> {
     const t = now()
     for (const [key, s] of sessions) if (t - s.used > SESSION_MS) sessions.delete(key)
     if (body[0] === HELLO) {
-      const accepted = await acceptHandshake(body, keys)
+      const accepted = yield* Effect.promise(() => acceptHandshake(body, keys))
       if (!accepted) return REFUSED
       sessions.set(accepted.channel.id, { deviceId: accepted.deviceId, channel: accepted.channel, used: t })
       keys.seen?.(accepted.deviceId)
       return accepted.reply
     }
     if (body[0] === CLAIM) {
-      const accepted = await acceptClaim(body, keys)
+      const accepted = yield* Effect.promise(() => acceptClaim(body, keys))
       if (!accepted) return REFUSED
       sessions.set(accepted.channel.id, { deviceId: accepted.deviceId, channel: accepted.channel, used: t, claim: { deviceId: accepted.deviceId, publicKey: accepted.publicKey } })
       return accepted.reply
@@ -177,11 +183,11 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
       // A claim session carries one request: the claim. It is spent whatever the answer.
       sessions.delete(key)
       const isClaim = request.method === "POST" && request.path === "/relay/claim"
-      return isClaim ? session.channel.seal(await claimRequest(request, { claim: session.claim })) : REFUSED
+      return isClaim ? session.channel.seal(claimRequest(request, { claim: session.claim })) : REFUSED
     }
     // The same rules as the server's guard: a wrong signature is refused, and a request that decides for everyone needs
     // the phone's signature (the lock's proof).
-    const verdict = await keys.signature(session.deviceId, request.method, request.path, request.headers, request.body)
+    const verdict = yield* keys.signature(session.deviceId, request.method, request.path, request.headers, request.body)
     if (verdict === "invalid") return session.channel.seal(json(403, { error: "bad_signature" }))
     // Spec 030 (D15): the phone registers its push token for itself; only the session knows which device it is.
     if (request.method === "POST" && request.path === "/relay/push-token") return session.channel.seal(pushTokenRequest(request, session.deviceId))
@@ -195,8 +201,8 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     if (readOnly) return session.channel.seal(json(403, { error: readOnly }))
     const capability = capabilityOf(request.method, path, { body: bodyJson(request.body), deviceId: session.deviceId })
     if (SIGNED_CAPABILITIES.has(capability) && verdict !== "valid") return session.channel.seal(json(403, { error: "signature_required", capability }))
-    return session.channel.seal(await serveRequest(request))
-  }
+    return session.channel.seal(yield* serveRequest(request))
+  })
 
   // Sockets: a relay channel per phone socket. Its first message is sealed under a session and names the path to open
   // here; the server opens that path on its own loopback and carries messages both ways, each one sealed.
@@ -224,7 +230,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
   }
 
   // The first message: sealed under a session, OPEN with the path and the headers. Anything else ends the socket.
-  async function startSocket(key: string, sock: Socket, sealed: Uint8Array): Promise<void> {
+  const startSocket = Effect.fnUntraced(function* (key: string, sock: Socket, sealed: Uint8Array) {
     const session = sessions.get(hex(sealed.subarray(1, 1 + 16)))
     const plain = session?.channel.open(sealed)
     const first = plain ? decodeSocket(plain) : undefined
@@ -236,7 +242,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
       return
     }
     // The socket is opened as the phone's GET of its path: a wrong signature ends it; a valid one lets it drive.
-    const verdict = await keys.signature(session.deviceId, "GET", open.path, open.headers, new Uint8Array())
+    const verdict = yield* keys.signature(session.deviceId, "GET", open.path, open.headers, new Uint8Array())
     const needsSignature = SIGNED_CAPABILITIES.has(capabilityOf("GET", path, { upgrade: true })) // a terminal
     if (verdict === "invalid" || (needsSignature && verdict !== "valid") || !sockets.has(key)) {
       endSocket(key, true)
@@ -263,7 +269,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     })
     local.addEventListener("close", () => endSocket(key, true))
     local.addEventListener("error", () => endSocket(key, true))
-  }
+  })
 
   function openSocket(key: string, out: (payload: Uint8Array) => void, done: () => void): void {
     sockets.set(key, { signed: false, browser: false, starting: false, early: [], waiting: [], out, done })
@@ -279,12 +285,19 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     }
     if (!sock.session) {
       sock.starting = true
-      void startSocket(key, sock, sealed).then(() => {
-        const current = sockets.get(key)
-        if (!current) return
-        current.starting = false
-        for (const next of current.early.splice(0)) socketUp(key, next)
-      })
+      fork(
+        startSocket(key, sock, sealed).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              const current = sockets.get(key)
+              if (!current) return
+              current.starting = false
+              for (const next of current.early.splice(0)) socketUp(key, next)
+            })
+          ),
+          Effect.catchCause((cause) => Effect.andThen(Effect.logWarning("phone link: a phone's socket didn't open", cause), Effect.sync(() => endSocket(key, true))))
+        )
+      )
       return
     }
     const plain = sock.session.channel.open(sealed) // refuses a replayed or altered message
@@ -312,57 +325,79 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     for (const [key, sock] of sockets) if (sock.session?.deviceId === deviceId) endSocket(key, true)
   }
 
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      for (const key of [...sockets.keys()]) endSocket(key, true)
+    })
+  )
   return { answer, sessionCount: () => sessions.size, openSocket, socketUp, socketClosed: (key: string) => endSocket(key, false), forgetDevice }
-}
+})
+export type Bridge = Effect.Success<ReturnType<typeof createBridge>>
 
-// The outbound connection. It signs in when the relay asks, answers each request it forwards, and reconnects with a
-// growing pause. The relay keeps one connection per server: a newer sign-in replaces this one, and this one then stops
-// only if it is stopped (the pause still applies, so two copies can't fight in a tight loop).
-export function connectRelay(url: string, keys: BridgeKeys, log: (line: string) => void = (line) => console.log(line), shared?: ReturnType<typeof createBridge>) {
-  const bridge = shared ?? createBridge(keys) // a phone's sessions are the same whether it reaches this server by the relay or on the network
-  let stopped = false
+// The outbound connection, for as long as its scope lives. It signs in when the relay asks, answers each request it
+// forwards, and reconnects with a growing pause. The relay keeps one connection per server: a newer sign-in replaces this
+// one, and the pause still applies, so two copies can't fight in a tight loop.
+export const connectRelay = Effect.fnUntraced(function* (url: string, keys: BridgeKeys, shared?: Bridge) {
+  const bridge = shared ?? (yield* createBridge(keys)) // a phone's sessions are the same whether it reaches this server by the relay or on the network
+  const fork = yield* scopedFork
   let pause = 1000
-  let current: WebSocket | undefined
 
-  const signIn = async (ws: WebSocket, text: string) => {
+  const signIn = Effect.fnUntraced(function* (ws: WebSocket, text: string) {
     const message = JSON.parse(text) as { t?: string; nonce?: string; id?: string }
-    if (message.t === "hello" && message.nonce) {
-      const sig = Buffer.from(await keys.sign(message.nonce)).toString("base64url")
+    const { nonce } = message
+    if (message.t === "hello" && nonce) {
+      const sig = Buffer.from(yield* Effect.promise(() => keys.sign(nonce))).toString("base64url")
       ws.send(JSON.stringify({ t: "auth", jwk: keys.publicJwk, sig }))
     } else if (message.t === "ok") {
       pause = 1000
-      log(`relay: connected as ${keys.serverId.slice(0, 8)}`)
+      yield* Effect.logInfo(`relay: connected as ${keys.serverId.slice(0, 8)}`)
     }
-  }
+  })
 
-  const open = () => {
+  // One connection, until it closes. The relay ends its phones' sockets when the server's connection goes, so they end here too.
+  const connection = Effect.callback<void>((resume) => {
     const ws = new WebSocket(`${url}/register/${keys.serverId}`)
     ws.binaryType = "arraybuffer"
-    current = ws
+    const phones = new Set<string>()
+    const forget = (key: string) => {
+      phones.delete(key)
+      bridge.socketClosed(key)
+    }
+    const reply = (id: Uint8Array, payload: Uint8Array) =>
+      bridge.answer(payload).pipe(
+        Effect.catchCause((cause) => Effect.as(Effect.logWarning("relay: a phone's request failed", cause), REFUSED)),
+        Effect.andThen((bytes) => Effect.sync(() => ws.send(frame(id, RESPONSE, bytes))))
+      )
     ws.addEventListener("message", (e) => {
-      if (typeof e.data === "string") return void signIn(ws, e.data).catch(() => ws.close(4400, "bad sign-in"))
+      if (typeof e.data === "string") {
+        fork(signIn(ws, e.data).pipe(Effect.catchCause((cause) => Effect.andThen(Effect.logWarning("relay: the sign-in failed", cause), Effect.sync(() => ws.close(4400, "bad sign-in"))))))
+        return
+      }
       const bytes = new Uint8Array(e.data as ArrayBuffer)
       const kind = bytes[ID_BYTES]
       const id = bytes.slice(0, ID_BYTES)
+      const key = hex(id)
       const payload = bytes.subarray(ID_BYTES + 1)
-      if (kind === REQUEST) void bridge.answer(payload).then((reply) => ws.send(frame(id, RESPONSE, reply)))
-      else if (kind === OPEN) bridge.openSocket(hex(id), (out) => ws.send(frame(id, DOWN, out)), () => ws.send(frame(id, CLOSE)))
-      else if (kind === UP) bridge.socketUp(hex(id), payload)
-      else if (kind === CLOSE) bridge.socketClosed(hex(id))
+      if (kind === REQUEST) fork(reply(id, payload))
+      else if (kind === OPEN) {
+        phones.add(key)
+        bridge.openSocket(key, (out) => ws.send(frame(id, DOWN, out)), () => {
+          phones.delete(key)
+          ws.send(frame(id, CLOSE))
+        })
+      } else if (kind === UP) bridge.socketUp(key, payload)
+      else if (kind === CLOSE) forget(key)
     })
     ws.addEventListener("close", () => {
-      if (current === ws) current = undefined
-      if (stopped) return
-      setTimeout(open, pause)
-      pause = Math.min(pause * 2, 60_000)
+      for (const key of [...phones]) forget(key)
+      resume(Effect.void)
     })
-  }
-
-  open()
-  return {
-    stop() {
-      stopped = true
-      current?.close(1000, "stopped")
-    }
-  }
-}
+    return Effect.sync(() => ws.close(1000, "stopped"))
+  })
+  const wait = Effect.suspend(() => {
+    const now = pause
+    pause = Math.min(pause * 2, 60_000)
+    return Effect.sleep(now)
+  })
+  yield* Effect.forkScoped(Effect.forever(connection.pipe(Effect.catchCause((cause) => Effect.logWarning("relay: the connection failed", cause)), Effect.andThen(wait))))
+})

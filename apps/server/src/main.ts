@@ -19,8 +19,8 @@ import { type ServerMode, serverModeFrom } from "./server-mode.ts"
 import { serverRoutes } from "./server-routes.ts"
 import { SERVER_KEY, serverIdentity } from "./devices.ts"
 import { PHONE_PORT, RELAY_URL } from "./relay-address.ts"
-import { startPhoneLink } from "./relay-start.ts"
-import { PhoneDevices, PhonePairing, PhoneRevoke, phoneLink } from "./phone-routes.ts"
+import { Phones } from "./relay-start.ts"
+import { PhoneRoutes } from "./phone-routes.ts"
 import { addCliDirsToPath } from "./cli/index.ts"
 import { Computers } from "./computer.ts"
 import { TelegramChannel } from "./telegram.ts"
@@ -61,8 +61,9 @@ import { RoutinesGroup } from "./http/routines.ts"
 export { isLocalRequest, SESSION } from "./http/guard.ts"
 export { keepsAnAgent } from "./http/agents.ts"
 
-// `server`: server mode's guard and routes (server-routes.ts) in place of the local guard (LocalOnly).
-export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
+// `server`: server mode's guard and routes (server-routes.ts) in place of the local guard (LocalOnly). `phones`: this
+// computer's phone link, which only start() runs.
+export const AppLive = (server?: ReturnType<typeof serverRoutes>, phones: Layer.Layer<Phones, never, Store> = Phones.off) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
@@ -84,8 +85,8 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     BrowserPicture,
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
-    ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
-  ).pipe(Layer.provide([Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
+    ...(server ? [] : [PhoneRoutes])
+  ).pipe(Layer.provide([phones, Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {
@@ -98,15 +99,16 @@ export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<
 }
 
 // A phone's request through the relay, run through this server's own app: the local guard admits it with the session
-// secret, which only this process holds (the phone never gets it).
-async function serveLocally(req: Request, port: number): Promise<Response> {
-  const url = new URL(req.url)
-  const headers = new Headers(req.headers)
-  headers.set(SESSION_HEADER, SESSION)
-  const init: RequestInit = { method: req.method, headers }
-  if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer()
-  return fetch(`http://127.0.0.1:${port}${url.pathname}${url.search}`, init)
-}
+// secret, which only this process holds (the phone never gets it). Plain fetch: the app's answer goes back as it came.
+export const serveLocally = (port: number) => (req: Request) =>
+  Effect.tryPromise(async (signal) => {
+    const url = new URL(req.url)
+    const headers = new Headers(req.headers)
+    headers.set(SESSION_HEADER, SESSION)
+    const init: RequestInit = { method: req.method, headers, signal }
+    if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer()
+    return fetch(`http://127.0.0.1:${port}${url.pathname}${url.search}`, init)
+  })
 
 // Entry point also used by the desktop app.
 export async function start() {
@@ -131,7 +133,14 @@ export async function start() {
   if (imported) console.info("imported workspace applied")
   // A server keeps its secrets in the file vault (no keychain to rely on), the auth secret among them, made once.
   const server = mode && (await Effect.runPromise(serverSetup(mode, dataDir, dbPath)))
-  AppLive(server?.routes).pipe(
+  // A phone reaches this desktop sealed (specs/021-mobile-app/relay.md): on this computer's network, on PHONE_PORT, and
+  // through the relay when its address is set. Desktop mode only, and not with ZOREL_PHONE=off: the desktop's tests run
+  // engines on this computer, and they must not take PHONE_PORT or print a pairing code. The invite is printed here: open the link on the phone.
+  const phones =
+    mode || process.env.ZOREL_PHONE === "off"
+      ? Phones.off
+      : Phones.layer({ dbPath, dataDir, serveLocal: serveLocally(port), localBase: `ws://127.0.0.1:${port}`, localHeaders: () => ({ [SESSION_HEADER]: SESSION }), port: PHONE_PORT, relayUrl: RELAY_URL })
+  AppLive(server?.routes, phones).pipe(
     HttpRouter.serve,
     Layer.provide(services(dbPath, dataDir, mode ? Secrets.file(dataDir) : undefined)),
     Layer.provide(BunHttpServer.layer({ port, hostname: mode?.host ?? "127.0.0.1" })),
@@ -139,34 +148,6 @@ export async function start() {
     Layer.launch,
     BunRuntime.runMain
   )
-  // A phone reaches this desktop sealed (specs/021-mobile-app/relay.md): on this computer's network, on PHONE_PORT, and
-  // through the relay when its address is set. Desktop mode only, and not with ZOREL_PHONE=off: the desktop's tests run
-  // engines on this computer, and they must not take PHONE_PORT or print a pairing code. The invite is printed here: open the link on the phone.
-  if (!mode && process.env.ZOREL_PHONE !== "off")
-    void startPhoneLink({
-      dbPath,
-      dataDir,
-      serveLocal: (req) => serveLocally(req, port),
-      localBase: `ws://127.0.0.1:${port}`,
-      localHeaders: () => ({ [SESSION_HEADER]: SESSION }),
-      port: PHONE_PORT,
-      relayUrl: RELAY_URL,
-      log: (line) => console.info(line)
-    })
-      .then(async (link) => {
-        phoneLink.current = link // Settings › Phone asks for codes and phones through phone-routes.ts
-        // The pairing codes live in the database, which the store migrates as it opens: the invite waits for that (20 s at most).
-        for (let tries = 0; ; tries++) {
-          try {
-            console.info(`Zorel: to pair a phone on this network, open this link on it (the code works once, for 10 minutes):\n${link.invite().link}`)
-            return
-          } catch (e) {
-            if (tries >= 100) throw e
-            await Bun.sleep(200)
-          }
-        }
-      })
-      .catch((e: unknown) => console.error("phone link not started:", e))
   watchParent()
   addCliDirsToPath() // agent CLIs installed in their usual folders are found even when this process's PATH lacks them
   // The desktop app starts this server and names itself in ZOREL_PARENT_PID (watchParent). The server has no UI (D11).

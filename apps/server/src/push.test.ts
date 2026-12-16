@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { Store } from "./db.ts"
 import { notifyPerson, Push } from "./push.ts"
 
-const run = <A>(path: string, f: (r: typeof Store.Service) => Effect.Effect<A>, send?: (m: ReadonlyArray<unknown>) => Promise<void>) =>
+const run = <A>(path: string, f: (r: typeof Store.Service) => Effect.Effect<A>, send?: (m: ReadonlyArray<unknown>) => Effect.Effect<void>) =>
   Effect.runPromise(
     Effect.scoped(Effect.gen(function* () { return yield* f(yield* Store) }).pipe(Effect.provide(Store.layer(path)), send ? Effect.provideService(Push, { send }) : (e) => e))
   )
@@ -23,13 +23,13 @@ test("D15: the chat owner's active phones get the notice, with the reason word o
   add.run("d4", "ana", "phone", "active", null)
   db.close()
   const sent: unknown[][] = []
-  await run(path, (r) => Effect.andThen(notifyPerson(r, chatId, "needs-you"), notifyPerson(r, chatId, "your-turn")), async (m) => void sent.push([...m]))
+  await run(path, (r) => Effect.andThen(notifyPerson(r, chatId, "needs-you"), notifyPerson(r, chatId, "your-turn")), (m) => Effect.sync(() => void sent.push([...m])))
   expect(sent).toEqual([[{ to: "ExponentPushToken[ana1]", title: "Zorel", body: "Precisa de você" }], [{ to: "ExponentPushToken[ana1]", title: "Zorel", body: "Sua vez" }]])
   expect(JSON.stringify(sent)).not.toContain("Contrato")
 })
 
 test("no phone token: nothing is sent", async () => {
   let calls = 0
-  await run(":memory:", (r) => Effect.flatMap(r.createChat({ projectId: null, agentIds: [], model: "m", ownerId: "ana", title: "t" }), (c) => notifyPerson(r, c.id, "needs-you")), async () => void calls++)
+  await run(":memory:", (r) => Effect.flatMap(r.createChat({ projectId: null, agentIds: [], model: "m", ownerId: "ana", title: "t" }), (c) => notifyPerson(r, c.id, "needs-you")), () => Effect.sync(() => void calls++))
   expect(calls).toBe(0)
 })
