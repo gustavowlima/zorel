@@ -153,7 +153,7 @@ test("a tool still at work when its turn is interrupted stops: its step closes, 
       Stream.fromEffect(
         Effect.promise(async () => {
           heard = await t.tools!.call(ASK_TOOL.name, { question: "Which port?" })
-          return [{ type: "done", usage: { inputTokens: 0, outputTokens: 0 } }] satisfies EngineEvent[]
+          return { type: "done", usage: { inputTokens: 0, outputTokens: 0 } } satisfies EngineEvent
         })
       )
   })
