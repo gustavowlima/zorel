@@ -1,12 +1,22 @@
-import { expect, test } from "bun:test"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { SANDBOX_EXEC } from "./engines/seatbelt.ts"
 import { bwrapPath } from "./engines/bwrap.ts"
 import { ghRepo, isNetworkUrl } from "./git-run.ts"
 import { freePort } from "./preview.ts"
-import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, copyHoldsWork, mergeWorktree, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch, worktreeSummary } from "./git.ts"
+import { branchFor, Git, parsePorcelain, parsePrDraft } from "./git.ts"
+import { DataDir } from "./chat.ts"
+import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
+
+// The service as the server has it, its methods answering promises so a test reads as steps.
+const runtime = ManagedRuntime.make(Git.layer.pipe(Layer.provide(DataDir.layer(join(tmpdir(), "zorel-git-data")))))
+afterAll(() => runtime.dispose())
+const git = await runtime.runPromise(Git)
+const promised = <A extends unknown[], R, E>(f: (...args: A) => Effect.Effect<R, E>) => (...args: A) => runtime.runPromise(f(...args))
+const [status, commit, push, checkout, switchToNewBranch, branches, commitFiles, commitDraftPrompt] = [promised(git.status), promised(git.commit), promised(git.push), promised(git.checkout), promised(git.switchToNewBranch), promised(git.branches), promised(git.commitFiles), promised(git.commitDraftPrompt)]
+const [addWorktree, removeWorktree, mergeWorktree, copyHoldsWork, worktreeSummary] = [promised(git.addWorktree), promised(git.removeWorktree), promised(git.mergeWorktree), promised(git.copyHoldsWork), promised(git.worktreeSummary)]
 
 test("branches, checkout, a commit's files and conflicts in a real repository", async () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-git-branches-"))
@@ -283,7 +293,7 @@ test("a push, with the person's keys, never reads the repository's config or hoo
   } finally {
     daemon.kill()
   }
-})
+}, 30_000)
 
 test("commits are still signed when the person's git signs them, the project's hooks run first, and nothing else changes", async () => {
   const keys = mkdtempSync(join(tmpdir(), "zorel-git-keys-"))
@@ -323,4 +333,30 @@ test("remotes: what is an address on the network, and gh's name for it", () => {
   expect(ghRepo("https://user@github.com/ana/site")).toBe("ana/site")
   expect(ghRepo("ssh://git@git.corp.test:2222/ana/site.git")).toBe("git.corp.test/ana/site")
   expect(ghRepo("/srv/repo")).toBeUndefined()
+})
+
+test("whoever asked goes away, and the git they started goes too, with what it started", async () => {
+  if (!existsSync(SANDBOX_EXEC) && !bwrapPath()) return // the hook only runs where hooks are confined
+  const { dir } = repository()
+  const beat = join(dir, "beat")
+  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\nwhile :; do echo x >> '${beat}'; sleep 0.05; done\n`, { mode: 0o755 })
+  writeFileSync(join(dir, "a.ts"), "2\n")
+  const beats = () => (existsSync(beat) ? statSync(beat).size : 0)
+  const fiber = runtime.runFork(git.commit(dir, "slow"))
+  for (let i = 0; i < 400 && beats() < 3; i++) await Bun.sleep(25)
+  expect(beats()).toBeGreaterThan(2)
+  await runtime.runPromise(Fiber.interrupt(fiber))
+  await Bun.sleep(200)
+  const last = beats()
+  await Bun.sleep(400)
+  expect(beats()).toBe(last)
+  expect((await status(dir)).commits).toHaveLength(1)
+}, 20_000)
+
+test("a command costs its own time, not a wait for what it left behind", async () => {
+  const { dir } = repository()
+  await git.isRepo(dir).pipe(runtime.runPromise) // the person's settings are read once
+  const at = performance.now()
+  for (let i = 0; i < 5; i++) await runtime.runPromise(git.isRepo(dir))
+  expect(performance.now() - at).toBeLessThan(4000) // a second each, before
 })

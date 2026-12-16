@@ -220,6 +220,7 @@ export function dockerRunArgs(url: string, image: string, language: Language, ap
     CONTAINER,
     "--restart",
     "unless-stopped",
+    "--init", // reaps what agents, the browser and git leave behind: Zorel is process 1 and doesn't
     ...sandboxOpts(apparmor),
     "-p",
     `127.0.0.1:${PORT}:${PORT}`,

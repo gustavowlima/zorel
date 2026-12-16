@@ -7,6 +7,7 @@ import { ChatNeedsAgent, ChatNotFound } from "@zorel/contracts/events"
 import { Context, Effect, Layer, PubSub, Schedule, Stream } from "effect"
 import { mapEarlierFacts, members } from "./chat.ts"
 import type { Repository } from "./db.ts"
+import { Git } from "./git.ts"
 import { TASK_SHAPE } from "./tasks.ts"
 import { startVectors } from "./vectors.ts"
 import { previewUrl } from "./preview.ts"
@@ -209,7 +210,7 @@ const makeRuntime = Effect.gen(function* () {
 })
 
 export class Runtime extends Context.Service<Runtime, RuntimeService>()("Runtime") {
-  static layer = Layer.effect(Runtime, makeRuntime)
+  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provide(Git.layer))
 }
 
 export type { Turn }

@@ -63,6 +63,7 @@ describe("setup wizard: what a direct install writes", () => {
     expect(unitFile()).toContain("User=zorel\n")
     expect(unitFile()).toContain("Environment=HOME=/var/lib/zorel\n")
     const run = dockerRunArgs("https://z.example.com", "img", "en")
+    expect(run).toContain("--init")
     expect(run).toContain("127.0.0.1:4317:4317")
     expect(run).toContain("zorel-home:/home/bun") // the AI's sign-ins outlive an update
     expect(run).toContain("systempaths=unconfined") // the agents' sandbox starts in the container

@@ -11,7 +11,6 @@ import { isAbsolute, join, resolve, sep } from "node:path"
 import { DataDir, projectFor } from "./chat.ts"
 import { Store } from "./db.ts"
 import { which } from "./cli/index.ts"
-import { keepGitOutOf } from "./git-run.ts"
 
 const EXCLUDE = ["node_modules/", ".DS_Store"].join("\n")
 type Status = FileChange["status"]
@@ -38,7 +37,6 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
     Effect.gen(function* () {
       const dataDir = resolve(yield* DataDir)
       const gitBin = which("git")
-      keepGitOutOf(dataDir)
       const locks = new Map<string, Semaphore.Semaphore>()
       const lockOf = (id: string) => {
         let l = locks.get(id)

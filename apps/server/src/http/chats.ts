@@ -4,7 +4,7 @@ import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { consolidate, DataDir, prepare, projectFor } from "../chat.ts"
-import * as Git from "../git.ts"
+import { Git } from "../git.ts"
 import { MAX_AFTER, snippet } from "../context.ts"
 import { Store } from "../db.ts"
 import { pinnedAfter } from "../chat-model.ts"
@@ -36,6 +36,7 @@ const ChatCore = Effect.gen(function* () {
   const pricing = yield* Pricing
   const services = yield* Effect.context<Store | Engines | DataDir>()
   const runtime = yield* Runtime
+  const git = yield* Git
   return chatHandlers({
     list: () =>
       Effect.gen(function* () {
@@ -95,9 +96,9 @@ const ChatCore = Effect.gen(function* () {
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         if (!chat || !project?.path) return yield* notFound()
         const repo = project.path
-        const own = chat.worktree ? [{ agentId: null, path: chat.worktree, branch: (yield* Effect.promise(() => Git.status(chat.worktree!))).branch ?? "" }] : []
+        const own = chat.worktree ? [{ agentId: null, path: chat.worktree, branch: (yield* Effect.orDie(git.status(chat.worktree))).branch ?? "" }] : []
         const agents = Object.entries(chat.agentWorktrees).map(([agentId, w]) => ({ agentId, path: w.path, branch: w.branch }))
-        return yield* Effect.forEach([...own, ...agents], (w) => Effect.promise(() => Git.worktreeSummary(repo, w.path, w.branch).then((s) => ({ ...w, ...s }))), { concurrency: 4 })
+        return yield* Effect.forEach([...own, ...agents], (w) => Effect.map(Effect.orDie(git.worktreeSummary(repo, w.path, w.branch)), (s) => ({ ...w, ...s })), { concurrency: 4 })
       })
     ,
     remove: ({ params }) =>
@@ -108,7 +109,7 @@ const ChatCore = Effect.gen(function* () {
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         const trees = chat && project?.path ? [...Object.values(chat.agentWorktrees).map((w) => w.path), ...(chat.worktree ? [chat.worktree] : [])] : []
         for (const dir of trees) {
-          const removed = yield* Effect.promise(() => Git.removeWorktree(project!.path!, dir).catch(() => false))
+          const removed = yield* Effect.orElseSucceed(git.removeWorktree(project!.path!, dir), () => false)
           if (!removed) yield* Effect.logInfo("worktree kept: it has uncommitted changes", { chatId: params.id, worktree: dir })
         }
       }).pipe(

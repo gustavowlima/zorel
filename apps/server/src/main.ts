@@ -49,6 +49,7 @@ import { VaultRoutes } from "./vault.ts"
 import { AccountsGroup } from "./http/accounts.ts"
 import { Settings } from "./http/settings.ts"
 import { RpcRoute } from "./http/rpc.ts"
+import { Git } from "./git.ts"
 import { AttachmentUpload, WorkspaceExport, WorkspaceImport, OAuthCallback, GoogleCallback, AppOnly } from "./http/routes.ts"
 import { SESSION, Changes, LocalOnly } from "./http/guard.ts"
 import { PagesGroup } from "./http/pages.ts"
@@ -82,7 +83,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
-  )
+  ).pipe(Layer.provide(Git.layer))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {
