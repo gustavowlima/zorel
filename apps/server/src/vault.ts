@@ -148,7 +148,7 @@ export const VaultRoutes = HttpApiBuilder.group(Api, "vault", (h) =>
       .handle("signOut", ({ params, payload }) =>
         Effect.gen(function* () {
           const item = yield* mine(params.id)
-          yield* Effect.promise(() => browsers.forgetSite(profileOf(payload.agentId, item.ownerId), item.origin))
+          yield* Effect.orDie(browsers.forgetSite(profileOf(payload.agentId, item.ownerId), item.origin))
           yield* audit.record(Actions.vaultSignedOut, { target: item, actor: yield* actor, after: { agentId: payload.agentId } })
         })
       )

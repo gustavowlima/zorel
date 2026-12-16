@@ -1,10 +1,11 @@
+import { BunServices } from "@effect/platform-bun"
 import { afterAll, expect, test } from "bun:test"
 import { Effect, Exit, Scope } from "effect"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Browsers } from "./browser.ts"
+import { makeBrowsers } from "./browser.ts"
 import { dial, egressProxy, requestOf } from "./egress-proxy.ts"
 
 const scope = Scope.makeUnsafe()
@@ -73,9 +74,10 @@ test("a request is read whole or waited for; anything but CONNECT is refused", (
 })
 
 test("the server's browser reaches a public site and nothing inside, by redirect, name, WebSocket or beacon", async () => {
-  const b = new Browsers(mkdtempSync(join(tmpdir(), "zorel-egress-")), randomBytes(32), proxy)
+  const own = Scope.makeUnsafe()
+  const b = await Effect.runPromise(makeBrowsers(mkdtempSync(join(tmpdir(), "zorel-egress-")), randomBytes(32), proxy).pipe(Effect.provideService(Scope.Scope, own), Effect.provide(BunServices.layer)))
   try {
-    const page = await b.page("c1")
+    const page = await Effect.runPromise(b.page("c1"))
     await page.goto("http://site.test/")
     await page.waitForFunction("document.title.startsWith('done')", undefined, { timeout: 15_000 })
     expect(await page.title()).toBe(`done ${big.length} ${big.length}`) // megabytes pass whole, both ways
@@ -85,6 +87,6 @@ test("the server's browser reaches a public site and nothing inside, by redirect
     expect(inside).toEqual([])
     expect(dialled.every((a) => a === PUBLIC)).toBe(true) // it connects to the address it checked
   } finally {
-    await b.close()
+    await Effect.runPromise(Scope.close(own, Exit.void))
   }
 }, 60_000)

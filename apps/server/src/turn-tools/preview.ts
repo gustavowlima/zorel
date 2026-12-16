@@ -11,8 +11,8 @@ const previewCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, 
   if (typeof plan === "string") return textResult(plan, true)
   const show = Effect.fnUntraced(function* (at: number) {
     const url = previewUrl(at, args.path)
-    const opened = yield* Effect.tryPromise(() => browsers.newTab(chat.id, url, browserProfile)).pipe(
-      Effect.tap((tab) => (browsers.held(chat.id) ? Effect.void : Effect.tryPromise(() => browsers.select(chat.id, tab)))), // a person holding it keeps their tab
+    const opened = yield* browsers.newTab(chat.id, url, browserProfile).pipe(
+      Effect.tap((tab) => (browsers.held(chat.id) ? Effect.void : browsers.select(chat.id, tab))), // a person holding it keeps their tab
       Effect.isSuccess // no browser on this computer: the URL still works in the person's own
     )
     const look = opened ? ` It's open in this chat's Browser panel${perms.browser ? "; read it with your browser tools" : ""}.` : ""

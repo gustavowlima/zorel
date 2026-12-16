@@ -62,7 +62,7 @@ const login: TurnToolHandler = Effect.fnUntraced(function* (ctx, name, args) {
   // "Always" is kept per login. It doesn't hold for text from outside, nor for a button that commits to more than signing in.
   const alwaysKey = `vault:${item.id}`
   const submit = args.submit === true
-  const risky = submit && RISKY.test(yield* Effect.promise(() => actionNames(browsers, chat.id, "browser_type", { ref: args.password_ref, submit }, browserProfile)))
+  const risky = submit && RISKY.test(yield* actionNames(browsers, chat.id, "browser_type", { ref: args.password_ref, submit }, browserProfile))
   if (risky || row.outside || (askFirst && !perms.always.includes(alwaysKey))) {
     const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to sign in with ${item.name}`, args: `${item.origin}\n${item.username}`, cwd: null, params: args, about: { what: "vault", ask: "use", login: item.name, host: new URL(item.origin).host } }, risky || row.outside ? null : alwaysKey)
     if (outcome === "denied" || outcome === "expired") return yield* end("refused", "The user declined. Don't try again without asking.")
@@ -71,12 +71,12 @@ const login: TurnToolHandler = Effect.fnUntraced(function* (ctx, name, args) {
   const password = openItem(secrets, item.id)
   if (!password) return yield* end("error", "This login has no password saved on this computer. Ask the user to type it again in Settings › Vault.")
   onWrite()
-  const typed = yield* Effect.tryPromise({
-    try: () => fillLogin(browsers, chat.id, { origin: item.origin, username: item.username, password, passwordRef: str(args.password_ref), usernameRef: str(args.username_ref), submit }, browserProfile, agent.id),
+  const typed = yield* fillLogin(browsers, chat.id, { origin: item.origin, username: item.username, password, passwordRef: str(args.password_ref), usernameRef: str(args.username_ref), submit }, browserProfile, agent.id).pipe(
     // Only Zorel's own words: an error of the browser's may quote what was being typed.
-    catch: (e) => (e instanceof BrowserError ? e.message : "The login wasn't typed: the page changed or the field didn't take it. Read the page again.")
-  }).pipe(Effect.result)
-  return yield* Result.isSuccess(typed) ? end("ok", resultText(guarded(textResult(mask(typed.success)), "the browser"))) : end("error", typed.failure)
+    Effect.catchTag("PageFailed", () => Effect.fail(new BrowserError({ message: "The login wasn't typed: the page changed or the field didn't take it. Read the page again." }))),
+    Effect.result
+  )
+  return yield* Result.isSuccess(typed) ? end("ok", resultText(guarded(textResult(mask(typed.success)), "the browser"))) : end("error", typed.failure.message)
 })
 
 const request: TurnToolHandler = Effect.fnUntraced(function* (ctx, name, args) {
