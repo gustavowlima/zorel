@@ -81,7 +81,7 @@ export const page = (title: string, text: string, status = 200, close = true) =>
 const confirmPage = (service: string, name: string) =>
   HttpServerResponse.text(
     `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><form method="post" style="text-align:center;max-width:420px"><h1 style="font-size:20px;font-weight:600">Connect to ${Bun.escapeHTML(name)}'s Zorel?</h1><p style="opacity:.7">${Bun.escapeHTML(name)} and their agents will use the account you just approved at ${Bun.escapeHTML(service)}. If you are not ${Bun.escapeHTML(name)}, close this page.</p><button style="font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:10px;background:#eee;color:#111;cursor:pointer">I am ${Bun.escapeHTML(name)}, connect</button></form>`,
-    { contentType: "text/html; charset=utf-8", headers: { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", "x-frame-options": "DENY", "cache-control": "no-store", "referrer-policy": "no-referrer" } }
+    { contentType: "text/html; charset=utf-8", headers: { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", "x-frame-options": "DENY", "cache-control": "no-store", "referrer-policy": "same-origin" } } // not no-referrer: the form would then post with no Origin, which the guard refuses
   )
 
 // Shared by both callbacks: the page for an error, a missing code, the question, or the finished sign-in. `startedBy`:
