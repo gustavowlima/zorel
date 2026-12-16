@@ -94,11 +94,12 @@ export const makeSessions = ({ store, engines, gateway, dataDir }: RuntimeBase) 
           live = undefined
         }
         if (!live) {
+          const approve: Approver = (req) => approvers.get(key)?.(req) ?? Effect.succeed(false)
           const opened = engines.open?.({
             model: row.model, system: turn.stable ?? turn.system, cwd: turn.cwd, reach: turn.reach, gatewayUrl: gatewayOf(key).url, dataDir, account: account && { id: account.id, home: account.home },
-            access, web, nativeSkills, hosts: [...hosts], approve: (req) => (approvers.get(key) ?? (async () => false))(req)
+            access, web, nativeSkills, hosts: [...hosts], approve
           })
-          if (opened === undefined) return engines.run({ ...turn, access, web, account: account && { id: account.id, home: account.home }, approve: (req) => (approvers.get(key) ?? (async () => false))(req) })
+          if (opened === undefined) return engines.run({ ...turn, access, web, account: account && { id: account.id, home: account.home }, approve })
           if (typeof opened === "string") return Stream.make<EngineEvent[]>({ type: "error", message: opened })
           if (sessions.size >= MAX_SESSIONS) {
             const oldest = [...sessions.entries()].sort((a, b) => a[1].used - b[1].used)[0]

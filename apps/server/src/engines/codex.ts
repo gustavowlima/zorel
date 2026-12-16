@@ -13,7 +13,7 @@ import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type Engin
 import { dataFence } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit } from "#server/engines/policy.ts"
-import { type Approver, CliUnread, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, CliFailed, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, prepared, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
 import { openRpc, type Rpc as RpcClient, type RpcError } from "#server/engines/rpc.ts"
 import { lines } from "#server/proc.ts"
 import { which } from "../cli/index.ts"
@@ -236,13 +236,13 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
       const cwd = String(p.cwd ?? o.cwd)
       // A network request always asks (as before); a command the shared rules allow runs without a card.
       if (!p.networkApprovalContext && decideCommand(o.access, command, cwd, sandboxFor(o.access) === SANDBOX.workspace) === "allow") return { decision: "accept" }
-      const ok = await o.approve(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, String(p.cwd ?? o.cwd))).catch(() => false) // a failed approval declines
+      const ok = await Effect.runPromise(o.approve(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, String(p.cwd ?? o.cwd)))).catch(() => false) // a failed approval declines
       return { decision: ok ? "accept" : "decline" }
     }
     if (method === "item/fileChange/requestApproval") {
       const files = pendingFiles.get(String(p.itemId)) ?? []
       if (files.length && files.every((f) => decideEdit(o.access, o.cwd, f, [o.reach.workDir], box.read.deny) === "allow")) return { decision: "accept" }
-      const ok = await o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd)).catch(() => false)
+      const ok = await Effect.runPromise(o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd))).catch(() => false)
       return { decision: ok ? "accept" : "decline" }
     }
     return undefined
@@ -420,8 +420,8 @@ const READ_TIMEOUT_MS = 15_000
 const withAppServer = <A>(home: string, command: ReadonlyArray<string> | undefined, read: (rpc: RpcClient) => Effect.Effect<A, RpcError>) =>
   Effect.gen(function* () {
     const bin = command?.[0] ?? which("codex")
-    if (!bin) return yield* new CliUnread({ message: "codex isn't installed or isn't on the PATH." })
-    mkdirSync(home, { recursive: true })
+    if (!bin) return yield* new CliFailed({ message: "codex isn't installed or isn't on the PATH." })
+    yield* prepared(() => mkdirSync(home, { recursive: true }))
     const rpc = yield* openRpc([bin, ...(command?.slice(1) ?? ["app-server"])], { cwd: home, env: childEnv(home), name: APP_SERVER, timeoutMs: READ_TIMEOUT_MS })
     yield* rpc.request("initialize", HELLO)
     yield* rpc.notify("initialized")

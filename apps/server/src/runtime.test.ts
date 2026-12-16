@@ -2355,6 +2355,34 @@ test("release (spec 011): a deleted chat's open stream ends, and it can't be sub
     expect(Exit.isFailure(again)).toBe(true)
   })))
 
+// The session outlives the turn and asks on its own, as Codex and Claude do.
+test("Stop refuses the approval a native call of the turn still waits on, and closes its card", () => {
+  const answers: boolean[] = []
+  const asking = Layer.succeed(Engines, {
+    run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
+    hasSession: () => true,
+    open: (o) => ({
+      alive: () => true,
+      close: Effect.void,
+      turn: () => {
+        Effect.runFork(Effect.map(o.approve({ kind: "command", tool: "shell", summary: "Run x", args: "x", cwd: null }), (ok) => answers.push(ok)))
+        return Stream.never
+      }
+    })
+  })
+  return runWith(":memory:", asking, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "codex-cli/default" })
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "go" })
+    yield* waitFor(() => Effect.map(store.openApprovals(chat.id), (open) => open.length === 1))
+    yield* runtime.interrupt(chat.id)
+    yield* waitFor(() => Effect.sync(() => answers.length === 1))
+    expect(answers).toEqual([false])
+    expect(yield* store.openApprovals(chat.id)).toEqual([])
+  }))
+})
+
 // Sessions that hang after a word and remember the folder each agent was given, and the last prompt it got.
 const Places = (cwds: Record<string, string>, prompts: Record<string, string> = {}) =>
   Layer.succeed(Engines, {

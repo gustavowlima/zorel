@@ -1,13 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { Effect, Stream } from "effect"
+import { BunServices } from "@effect/platform-bun"
+import { Effect, Fiber, Stream } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { acpConfinement, acpRun, commandFor, kindOf, lineOfLocations, opencodeEnv, permission } from "./acp.ts"
+import type { EngineEvent } from "../engines.ts"
+import { gone } from "./fixtures/programs.ts"
 import { seatbeltProfile } from "./seatbelt.ts"
 import { bwrapArgs } from "./bwrap.ts"
 import { confinement, gitCommonDir, reachOf, real, within } from "./fs-scope.ts"
 
+const runTurn = <A, E>(turn: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>) => Effect.runPromise(Effect.provide(turn, BunServices.layer))
 const REACH = reachOf(join(tmpdir(), "zorel-acp-data"), "c", undefined)
 // Each later path must never be a folder holding an earlier one: applied in order (Seatbelt's last match, bubblewrap's
 // mounts), the narrowest rule wins.
@@ -232,10 +237,10 @@ describe("acp at Ask first", () => {
     chmodSync(bin, 0o755)
     const cards: string[] = []
     const turn = (ok: boolean) =>
-      Effect.runPromise(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd: dir, reach: REACH, prompt: "go", access: "ask", approve: async (r) => {
+      runTurn(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd: dir, reach: REACH, prompt: "go", access: "ask", approve: (r) => Effect.sync(() => {
             cards.push(`${r.kind}: ${r.summary}`)
             return ok
-          } })))
+          }) })))
     const text = (events: ReadonlyArray<{ type: string; delta?: string }>) => events.filter((e) => e.type === "text").map((e) => e.delta).join("")
     expect(text(await turn(true))).toContain('"optionId":"yes"')
     expect(text(await turn(false))).toContain('"outcome":"cancelled"')
@@ -249,9 +254,88 @@ describe("acp at Ask first", () => {
     chmodSync(bin, 0o755)
     const cwd = join(dir, "runs", "chat-1")
     expect(existsSync(cwd)).toBe(false)
-    const events = await Effect.runPromise(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd, reach: REACH, prompt: "go", access: "ask", approve: async () => true })))
+    const events = await runTurn(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd, reach: REACH, prompt: "go", access: "ask", approve: () => Effect.succeed(true) })))
     expect(events.some((e) => e.type === "error")).toBe(false)
     expect(existsSync(cwd)).toBe(true)
     rmSync(dir, { recursive: true, force: true })
+  }, 30_000)
+})
+
+// An agent that streams a whole turn. By prompt: "die" exits midway, "hang" waits (and asks for a permission first),
+// "flood" writes 3000 chunks; any other is a thought, a command with its result, words and the turn's tokens.
+const STREAMING_AGENT = `#!/usr/bin/env bun
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n")
+const update = (u) => send({ method: "session/update", params: { update: u } })
+const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } })
+for await (const line of console) {
+  const m = JSON.parse(line)
+  if (m.method === "initialize") send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } } } })
+  else if (m.method === "session/new") send({ id: m.id, result: { sessionId: "s" } })
+  else if (m.method === "session/set_model") send({ id: m.id, error: { code: -32601, message: "no such method" } })
+  else if (m.method === "session/prompt") {
+    const text = m.params.prompt[0].text
+    if (text === "refuse") {
+      send({ id: m.id, error: { code: 1, message: "please login" } })
+      continue
+    }
+    say("pid " + process.pid)
+    if (text === "die") {
+      console.error("boom")
+      process.exit(3)
+    }
+    if (text === "hang") {
+      send({ id: 99, method: "session/request_permission", params: { toolCall: { kind: "execute", title: "rm -rf build" }, options: [{ optionId: "yes", kind: "allow_once" }] } })
+      continue
+    }
+    if (text === "flood") for (let i = 0; i < 3000; i++) say(i + ",")
+    update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } })
+    update({ sessionUpdate: "tool_call", toolCallId: "t1", kind: "execute", title: "git status", locations: [{ path: "/w/a.ts", line: 4 }] })
+    update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ content: { text: "clean" } }] })
+    say("done")
+    send({ id: m.id, result: { stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 3, cachedReadTokens: 2 } } })
+  }
+}
+`
+describe.skipIf(process.platform === "win32")("acp: a turn", () => {
+  const dir = mkdtempSync(join(tmpdir(), "acp-turn-"))
+  const bin = join(dir, "fake-acp")
+  writeFileSync(bin, STREAMING_AGENT)
+  chmodSync(bin, 0o755)
+  const run = (prompt: string, approve: () => Effect.Effect<boolean> = () => Effect.succeed(true)) => acpRun({ bin, args: [], model: "m1", cwd: dir, reach: REACH, prompt, access: "full", gatewayUrl: "http://127.0.0.1:9/mcp", approve })
+  const collect = (prompt: string) => runTurn(Stream.runCollect(run(prompt)))
+  const pidOf = (events: ReadonlyArray<EngineEvent>) => Number(/^pid (\d+)$/.exec(events[0]?.type === "text" ? events[0].delta : "")?.[1])
+
+  test("its events come whole and in order, and the agent is gone after it", async () => {
+    const events = await collect("hi")
+    const step = { id: "t1", kind: "run", title: "Run git", detail: "git status" } as const
+    expect(events.slice(1)).toEqual([
+      { type: "thinking" },
+      { type: "step", step: { ...step, files: ["/w/a.ts"], line: 4, status: "running", output: "" } },
+      { type: "step", step: { ...step, files: [], status: "ok", output: "clean" } },
+      { type: "text", delta: "done" },
+      { type: "done", usage: { inputTokens: 7, outputTokens: 3, cachedTokens: 2 } }
+    ])
+    expect(await gone(pidOf(events))).toBe(true)
+  }, 30_000)
+  test("a burst longer than any buffer arrives whole, even to a slow reader", async () => {
+    const events = await runTurn(Stream.runCollect(run("flood").pipe(Stream.tap((e) => (e.type === "text" && e.delta.endsWith("00,") ? Effect.sleep("5 millis") : Effect.void)))))
+    expect(events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).slice(1, -1)).toEqual(Array.from({ length: 3000 }, (_, i) => `${i},`))
+    expect(events.at(-1)!.type).toBe("done")
+  }, 30_000)
+  test("an agent that dies midway fails the turn with what it wrote to stderr; one that refuses, with its words", async () => {
+    const died = await collect("die")
+    expect(died.at(-1)).toEqual({ type: "error", message: `${bin} exited (code 3).\nboom`, failure: { reason: "unavailable" } })
+    expect(died).toHaveLength(2)
+    expect(await collect("refuse")).toEqual([{ type: "error", message: `${bin}: please login`, failure: { reason: "auth" } }])
+    expect(await runTurn(Stream.runCollect(acpRun({ bin: "no-such-agent", args: [], model: "default", cwd: dir, reach: REACH, prompt: "x", access: "full" })))).toEqual([{ type: "error", message: "no-such-agent is not installed or not on the PATH.", failure: { reason: "unavailable" } }])
+  }, 30_000)
+  test("Stop ends it at once with a permission still asked, and the agent is gone", async () => {
+    const events: EngineEvent[] = []
+    const fiber = Effect.runFork(Effect.provide(Stream.runForEach(run("hang", () => Effect.never), (e) => Effect.sync(() => void events.push(e))), BunServices.layer))
+    while (!events.length) await Bun.sleep(10)
+    const at = Date.now()
+    await Effect.runPromise(Fiber.interrupt(fiber))
+    expect(Date.now() - at).toBeLessThan(1500)
+    expect(await gone(pidOf(events))).toBe(true)
   }, 30_000)
 })
