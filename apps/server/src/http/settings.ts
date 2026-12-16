@@ -26,7 +26,7 @@ import { profileOf, saveProfile, toContract } from "../time-profile.ts"
 import { Tools } from "../tools.ts"
 import { notFound, } from "../route-helpers.ts"
 import { billingOf } from "../pricing.ts"
-import { clean, measure } from "../storage.ts"
+import { clean, inUseOf, measure } from "../storage.ts"
 import { Workspace } from "../workspace.ts"
 import { projectFor } from "../chat.ts"
 import { osCommand } from "../fs-ops.ts"
@@ -162,13 +162,13 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     )
     // In the layer's scope: closing the server stops the samples before the database they read closes.
     yield* Effect.forkScoped(Effect.repeat(sampleUse, Schedule.spaced("5 minutes")))
-    const storageReport = Effect.gen(function* () {
-      const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
-      return yield* Effect.promise(() => measure(dataDir, { projects, chats, messages }))
-    })
     // Programs, files and downloads, for what runs on this computer.
     const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | HttpClient.HttpClient>()
     const onHere = Effect.provide(platform)
+    const storageReport = Effect.gen(function* () {
+      const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
+      return yield* onHere(measure(dataDir, { projects, chats, messages }, inUseOf(store)))
+    })
     const clis = yield* makeClis
     const stays = yield* staysRunning
     const desktopInstall = yield* sharedRun(installDesktop)
@@ -185,11 +185,10 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("closeConnection", ({ params }) => hub.close(params.id))
       .handle("cleanStorage", ({ params }) =>
         Effect.gen(function* () {
-          const before = yield* storageReport
-          const [chats, projects] = yield* Effect.all([store.chats(), store.projects()])
-          const removed = clean(dataDir, params.id, new Set(chats.map((c) => c.id)), new Set(projects.map((p) => p.id)))
-          const freed = before.cleanup.find((c) => c.id === params.id)?.bytes ?? 0
-          yield* audit.record(Actions.storageCleaned, { target: { id: params.id, name: params.id }, after: { items: removed, bytes: freed } })
+          // Goes on if the screen closes: what it freed is then in the activity log too.
+          yield* stays(
+            Effect.flatMap(onHere(clean(dataDir, params.id, inUseOf(store))), (freed) => audit.record(Actions.storageCleaned, { target: { id: params.id, name: params.id }, after: { ...freed } }))
+          )
           return yield* storageReport
         })
       )
