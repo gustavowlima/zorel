@@ -143,3 +143,4 @@
 2026-12-16 | Field has an `action` slot: an xs button centred inside the input (the password's Show) | it was placed by a fixed distance from the label and sat low
 2026-12-16 | the top bar's title, the crumbs and the sidebar's name sit on the icons' middle, and the first place starts where the panel does | letters were 1px low and the panel started 4px below the list
 2026-12-16 | one select: `PillSelect` is gone, `Select` takes `prefix` ("Agent:"), an option's `mark` and `group`; Tasks' filters, New task and the meeting form use it | filters and forms drew a second, rounder select with no check mark
+2026-12-16 | `SetupNotice` + `useMissing` (shell/setup-notice.tsx): with no AI connected or no agent, Home, an artifact's new conversation and the chat say so above the box with the step that solves it, and Send is blocked | a message could be written and sent only to fail with a generic error

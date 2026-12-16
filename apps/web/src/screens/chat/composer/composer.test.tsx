@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 const engineMock = vi.hoisted(() => ({
   composer: {
     commands: vi.fn(async () => [{ name: "review", description: "Review the diff", argumentHint: null }]),
-    models: vi.fn(async () => []),
+    models: vi.fn(async () => [{ id: "anthropic/claude", provider: "anthropic", kind: "api", available: true, hint: "" }]),
     accounts: vi.fn(async () => []),
     send: vi.fn(async () => ({ turnId: "t1" })),
     steer: vi.fn(async () => ({ joined: true })),

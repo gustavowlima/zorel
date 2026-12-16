@@ -18,6 +18,7 @@ import { people, skillScopes, skills } from "../chat/composer/sources"
 import { uploadFile } from "../chat/composer/upload"
 import { ModelPicker, choiceOfAgent, defaultChoice, type ModelChoice } from "../chat/model-picker"
 import { prefsGreeting } from "./greeting"
+import { SetupNotice, useMissing } from "../../shell/setup-notice"
 import { useShell } from "../../shell/store"
 import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
@@ -45,6 +46,7 @@ function nextRoutine(routines: readonly Routine[]): Routine | undefined {
 
 export default function Home() {
   const shell = useShell()
+  const missing = useMissing()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const agentParam = params.get("agent")
@@ -120,7 +122,7 @@ export default function Home() {
     [shell.agents, shell.teams, project, memories.state, members]
   )
   // An empty reason still blocks Send but shows no line: the "Who" picker beside the box already says who can answer.
-  const blocked = (text: string) => (nobody(lists, project, chosen, text) ? "" : null)
+  const blocked = (text: string) => (missing || nobody(lists, project, chosen, text) ? "" : null)
   // The model of the new chat: the person's pick, else Automatic (each agent with its own); the lead's, or the first named's.
   const choiceFor = (named: readonly string[]): ModelChoice => {
     if (picked) return picked
@@ -199,6 +201,7 @@ export default function Home() {
             <Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />
             <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
           </div>
+          {missing && <SetupNotice missing={missing} />}
           <MessageBox
             ref={box}
             large

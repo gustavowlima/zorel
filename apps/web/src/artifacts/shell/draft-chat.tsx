@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react"
 import { engine } from "../../engine"
 import { MessageBox, type Draft, type MessageBoxHandle } from "../../screens/chat/composer"
 import { uploadFile } from "../../screens/chat/composer/upload"
+import { SetupNotice, useMissing } from "../../shell/setup-notice"
 import { useShell } from "../../shell/store"
 import { m } from "./chat-panel-messages"
 import { useRef } from "react"
@@ -21,6 +22,7 @@ export interface DraftChatProps {
 
 export function DraftChat({ context, bar, create, onSent }: DraftChatProps) {
   const shell = useShell()
+  const missing = useMissing()
   const box = useRef<MessageBoxHandle>(null)
   const [busy, setBusy] = useState(false)
   const submit = (draft: Draft) => {
@@ -41,7 +43,8 @@ export function DraftChat({ context, bar, create, onSent }: DraftChatProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-2 px-3 pb-3">
       {bar}
-      <MessageBox ref={box} autoFocus placeholder={m("draftPlaceholder")} onSubmit={submit} />
+      {missing && <SetupNotice missing={missing} />}
+      <MessageBox ref={box} autoFocus placeholder={m("draftPlaceholder")} blocked={() => (missing ? "" : null)} onSubmit={submit} />
       {busy && <Spinner label={m("sending")} />}
     </div>
   )
