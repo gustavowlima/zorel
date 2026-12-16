@@ -126,18 +126,17 @@ const inside = (a: ZorelAuth) => Effect.promise(() => a.auth.$context)
 // session itself, however the token arrived, not from which header carried it.
 const DEVICE_SESSION = /^device:(.+)$/
 // The browser's session cookie, when this server serves the web app (spec 037): its token, else undefined.
-export function sessionCookie(a: ZorelAuth, headers: Headers | Readonly<Record<string, string | undefined>>): string | undefined {
+export function sessionCookie(a: ZorelAuth, headers: Readonly<Record<string, string | undefined>>): string | undefined {
   if (!a.cookie) return undefined
-  const raw = headers instanceof Headers ? headers.get("cookie") : headers.cookie
-  for (const part of (raw ?? "").split(";")) {
+  for (const part of (headers.cookie ?? "").split(";")) {
     const at = part.indexOf("=")
     if (at > 0 && part.slice(0, at).trim() === a.cookie) return part.slice(at + 1).trim() || undefined
   }
   return undefined
 }
-export const personOf = Effect.fn("auth.personOf")(function* (a: ZorelAuth, source: Headers): Effect.fn.Return<SignedIn | undefined> {
+export const personOf = Effect.fn("auth.personOf")(function* (a: ZorelAuth, source: Readonly<Record<string, string | undefined>>): Effect.fn.Return<SignedIn | undefined> {
   // Only what proves who it is: a bearer, or this server's own cookie turned into one. Ambient cookies never reach Better Auth.
-  const headers = new Headers(source)
+  const headers = new Headers(source as Record<string, string>)
   const token = headers.get("authorization") ? undefined : sessionCookie(a, source)
   headers.delete("cookie")
   if (token) headers.set("authorization", `Bearer ${token}`)

@@ -113,7 +113,7 @@ export function peerOf(mode: ServerMode, req: HttpServerRequest.HttpServerReques
 export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, live = new LiveSessions()) {
   const fresh = replayGuard()
   const limited = claimLimit()
-  const signedIn = (req: HttpServerRequest.HttpServerRequest) => personOf(a, new Headers(req.headers as Record<string, string>))
+  const signedIn = (req: HttpServerRequest.HttpServerRequest) => personOf(a, req.headers)
   // A code for another device of mine, asked by one of my active devices signing "<deviceId>.pair.<timestamp>.<nonce>":
   // a session alone (a stolen bearer) can't add devices. The new device starts active; the activity log has it.
   const Pair = HttpRouter.add("POST", "/api/devices/:id/pair", (req) =>
@@ -155,15 +155,14 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
           if (!used || (used.personId !== undefined && !roleOf(a, used.personId))) return reply({ error: "code_invalid" }, 404)
           const personId = used.role ? yield* addPerson(a, person, used.role) : used.personId
           if (used.role) auditRaw(a.db, { action: "team.joined", actorId: personId, target: { type: "person", id: personId, name: `${person} (${used.role})` } })
-          const row = { person_id: personId }
           const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
           const id = crypto.randomUUID()
           const named = used.name ?? name
           const installationId = clip(body.installationId, 80) ?? null
-          a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, installation_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)").run(id, row.person_id, named, kind, publicKey, Date.now(), installationId)
-          auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name: named } })
+          a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, installation_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)").run(id, personId, named, kind, publicKey, Date.now(), installationId)
+          auditRaw(a.db, { action: "device.paired", actorId: personId, target: { type: "device", id, name: named } })
           // A re-pair from the same install replaces the device it was: the older one is taken back, as Revoke does.
-          for (const old of replaceInstall(a.db, row.person_id, id, installationId ?? undefined)) {
+          for (const old of replaceInstall(a.db, personId, id, installationId ?? undefined)) {
             a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${old}`)
             live.end({ deviceId: old }, ENDED.removed)
           }

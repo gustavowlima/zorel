@@ -241,7 +241,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
     )
   )
 
-  const me = (req: HttpServerRequest.HttpServerRequest) => personOf(a, new Headers(req.headers as Record<string, string>))
+  const me = (req: HttpServerRequest.HttpServerRequest) => personOf(a, req.headers)
 
   // Who the cookie is (the app asks it on load; a 401 means show /login). Signed in by the guard already.
   const Whoami = HttpRouter.add("GET", "/api/web/session", (req) =>

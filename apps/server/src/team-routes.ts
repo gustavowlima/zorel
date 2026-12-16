@@ -14,7 +14,6 @@ const decodeRename = Schema.decodeUnknownOption(TeamRename)
 
 const ROLES = new Set<Role>(["owner", "admin", "member"])
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
-const headersOf = (req: HttpServerRequest.HttpServerRequest) => new Headers(req.headers as Record<string, string>)
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
 const INVITE_MS = 24 * 60 * 60 * 1000 // an invite lasts a day (FR-005)
 const owners = (a: ZorelAuth) => (a.db.query("SELECT COUNT(*) AS n FROM auth_members WHERE role LIKE '%owner%'").get() as { n: number }).n
@@ -24,7 +23,7 @@ const owners = (a: ZorelAuth) => (a.db.query("SELECT COUNT(*) AS n FROM auth_mem
 export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Effect.Effect<void> = () => Effect.void, live = new LiveSessions(), server?: { url: string; fp: string }) {
   // The signed-in person, else 401; an admin action also needs an admin.
   const who = (req: HttpServerRequest.HttpServerRequest, admin: boolean) =>
-    personOf(a, headersOf(req)).pipe(
+    personOf(a, req.headers).pipe(
       Effect.map((p): SignedIn | { error: number; code: string } => {
         if (!p) return { error: 401, code: "signed_out" }
         if (!admin) return p
