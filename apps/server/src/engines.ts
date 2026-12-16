@@ -584,7 +584,7 @@ const CLI_ENGINES: Record<string, (t: Turn) => Stream.Stream<EngineEvent, never,
 // Providers with a native session, and how each opens.
 type Platform = ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 const SESSION_OPENERS: Record<string, (o: OpenSession) => Effect.Effect<EngineSession | string, never, Platform>> = {
-  "claude-cli": (o) => Effect.sync(() => openClaudeSession({ ...o, configDir: o.account?.home ?? undefined })),
+  "claude-cli": (o) => openClaudeSession({ ...o, configDir: o.account?.home ?? undefined }),
   "codex-cli": (o) => openCodexSession({ ...o, home: o.account?.home ?? join(o.dataDir, "accounts", "codex-default") })
 }
 const NATIVE = new Set(Object.keys(SESSION_OPENERS))

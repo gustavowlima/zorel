@@ -5,9 +5,9 @@
 // (ARCHITECTURE §9.2); `canUseTool` applies the agent's access level and asks the person through Zorel.
 // The SDK runs the user's installed `claude` (pathToClaudeCodeExecutable): its bundled binary is never
 // used and never shipped, and Zorel never reads the CLI login (CLAUDE_CONFIG_DIR only picks the account).
-import { type CanUseTool, type HookInput, type HookJSONOutput, type Query, query, type SDKMessage, type SDKUserMessage, type SpawnedProcess } from "@anthropic-ai/claude-agent-sdk"
+import { type HookInput, type HookJSONOutput, type PermissionResult, type Query, query, type SDKMessage, type SDKUserMessage, type SpawnedProcess } from "@anthropic-ai/claude-agent-sdk"
 import type { Access, AccountWindow } from "@zorel/contracts"
-import { Cache, Duration, Effect, Exit, Queue, Stream } from "effect"
+import { Cache, Cause, Deferred, Duration, Effect, Exit, Option, Queue, Scope, Stream } from "effect"
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, relative, resolve } from "node:path"
@@ -15,9 +15,10 @@ import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type Na
 import { bwrapPath } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
-import { type Approver, CliFailed, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, asked, CliFailed, type EngineSession, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, prepared, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
-import { staysRunning } from "../scoped-run.ts"
+import { reasonOf } from "../command.ts"
+import { runForkIn, staysRunning } from "../scoped-run.ts"
 
 const GATEWAY = "zorel"
 // Claude Code's own tools Zorel turns on: files and shell, plus web search and fetch when the agent may use the web.
@@ -116,17 +117,17 @@ function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
   }
 }
 
-// canUseTool: the access level decides; what needs the person goes to Zorel's approval card.
+// What canUseTool answers: the access level decides; what needs the person goes to Zorel's approval card.
 // also: folders the agent may edit besides cwd (its own); hidden: closed ones that win inside them (fs-scope.ts).
-export function permissions(access: Access, cwd: string, approve: Approver, web = false, skills = false, confined = false, also: ReadonlyArray<string> = [], hidden: ReadonlyArray<string> = []): CanUseTool {
-  return async (tool, input, { blockedPath }) => {
-    const allow = { behavior: "allow" as const, updatedInput: input }
-    const deny = { behavior: "deny" as const, message: DENIED }
+export function permissions(access: Access, cwd: string, approve: Approver, web = false, skills = false, confined = false, also: ReadonlyArray<string> = [], hidden: ReadonlyArray<string> = []) {
+  return (tool: string, input: Record<string, unknown>, blockedPath?: string): Effect.Effect<PermissionResult> => {
+    const allow = Effect.succeed<PermissionResult>({ behavior: "allow", updatedInput: input })
+    const deny = Effect.succeed<PermissionResult>({ behavior: "deny", message: DENIED })
     if (tool.startsWith("mcp__")) return allow // the gateway applies the server's mode and its approvals
     if (WEB_TOOLS.includes(tool)) return web ? allow : deny // the agent's web permission
     if (tool === "Skill") return skills ? allow : deny // reading a skill; what it then does goes through the rules above
     // Read/Edit/Write name it file_path; Grep and Glob name it path.
-    const path = typeof input.file_path === "string" ? input.file_path : typeof input.path === "string" ? input.path : (blockedPath ?? undefined)
+    const path = typeof input.file_path === "string" ? input.file_path : typeof input.path === "string" ? input.path : blockedPath
     let decision: "allow" | "ask"
     let request: NativeApproval
     if (tool === "Bash") {
@@ -144,38 +145,7 @@ export function permissions(access: Access, cwd: string, approve: Approver, web 
       request = approvalFor("tool", tool, `Read ${path ?? "outside the project"}`, input, cwd)
     } else return deny // not a tool Zorel turned on
     if (decision === "allow") return allow
-    return (await Effect.runPromise(approve(request))) ? allow : deny
-  }
-}
-
-// Async iterable the SDK reads user messages from for the whole session.
-function inbox() {
-  const pending: SDKUserMessage[] = []
-  let wake: (() => void) | undefined
-  let closed = false
-  return {
-    push(m: SDKUserMessage) {
-      pending.push(m)
-      wake?.()
-    },
-    close() {
-      closed = true
-      wake?.()
-    },
-    async *[Symbol.asyncIterator](): AsyncGenerator<SDKUserMessage> {
-      while (true) {
-        const next = pending.shift()
-        if (next) {
-          yield next
-          continue
-        }
-        if (closed) return
-        await new Promise<void>((resolve) => {
-          wake = resolve
-        })
-        wake = undefined
-      }
-    }
+    return Effect.flatMap(asked(approve, request), (ok) => (ok ? allow : deny))
   }
 }
 
@@ -231,6 +201,7 @@ export const sandboxNotice = (response: unknown): string | undefined => {
   const block = sandboxBlock(outputText(response))
   return block ? sandboxNoticeText(block) : undefined
 }
+// Async because the SDK wants a promise.
 export const sandboxHook = async (input: HookInput): Promise<HookJSONOutput> => {
   if (input.hook_event_name === "PostToolUse") {
     const notice = sandboxNotice(input.tool_response)
@@ -257,6 +228,7 @@ const STEER_LIMIT_MS = 30_000
 //   CLI still sends is an orphan's: skipped until a frame shows the next turn's own uuid;
 // - steering is only accepted once the CLI has been seen stamping a uuid of ours, so a CLI that ignores uuids
 //   never gets a steer it could not account for (the runtime stops the turn and sends the message instead).
+// It runs nothing: a plain state machine with one timer, which `end` clears; what the limit does is the session's.
 export function steerGate(opts: { limitMs?: number; onLimit?: () => void } = {}) {
   const limitMs = opts.limitMs ?? STEER_LIMIT_MS
   let live = false
@@ -382,18 +354,21 @@ const SETTINGS = {
   managedSettings: { allowManagedPermissionRulesOnly: true, disableAllHooks: true }
 }
 
+// A promise of the SDK's or Bun's, its rejection as a failure.
+const attempt = <A>(ask: () => Promise<A>) => Effect.tryPromise({ try: ask, catch: (e) => new CliFailed({ message: reasonOf(e) }) })
+
 // Text plus images as content blocks (base64, read when the turn is sent). A CLI slash command goes last, as a
 // block of its own: Claude Code expands `/name …` only when it opens the message's last text block.
-async function userMessage(text: string, images: ReadonlyArray<TurnFile> = [], command?: string): Promise<SDKUserMessage> {
-  if (command) return { type: "user", message: { role: "user", content: [...(text ? [{ type: "text" as const, text }] : []), { type: "text" as const, text: command }] }, parent_tool_use_id: null }
-  if (!images.length) return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null }
-  const blocks = await Promise.all(
-    images.map(async (f) => ({
+const userMessage = (text: string, images: ReadonlyArray<TurnFile> = [], command?: string): Effect.Effect<SDKUserMessage, CliFailed> => {
+  const message = (content: SDKUserMessage["message"]["content"]): SDKUserMessage => ({ type: "user", message: { role: "user", content }, parent_tool_use_id: null })
+  if (command) return Effect.succeed(message([...(text ? [{ type: "text" as const, text }] : []), { type: "text", text: command }]))
+  if (!images.length) return Effect.succeed(message(text))
+  return Effect.forEach(images, (f) =>
+    Effect.map(attempt(() => Bun.file(f.path).bytes()), (bytes) => ({
       type: "image" as const,
-      source: { type: "base64" as const, media_type: f.mime as "image/png" | "image/jpeg" | "image/gif" | "image/webp", data: Buffer.from(await Bun.file(f.path).arrayBuffer()).toString("base64") }
+      source: { type: "base64" as const, media_type: f.mime as "image/png" | "image/jpeg" | "image/gif" | "image/webp", data: bytes.toBase64() }
     }))
-  )
-  return { type: "user", message: { role: "user", content: [{ type: "text", text }, ...blocks] }, parent_tool_use_id: null }
+  ).pipe(Effect.map((blocks) => message([{ type: "text", text }, ...blocks])))
 }
 
 // The SDK replaces the child env entirely: copy ours, minus undefined values.
@@ -425,31 +400,38 @@ interface ClaudeSessionOptions {
   readonly approve: Approver
 }
 
-export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | string {
+// The session has a scope of its own, inside the caller's: closing it ends Claude Code. A string: why it couldn't open.
+export const openClaudeSession = Effect.fnUntraced(function* (o: ClaudeSessionOptions) {
   const bin = which("claude")
   if (!bin) return "claude isn't installed or isn't on the PATH."
-  mkdirSync(o.cwd, { recursive: true })
-  ensureReach(o.reach)
+  yield* prepared(() => {
+    mkdirSync(o.cwd, { recursive: true })
+    ensureReach(o.reach)
+  })
   const files = sandboxFiles(o.cwd, o.reach, o.access)
-  const box = inbox()
   const confined = o.access !== "full" && canSandbox()
+  const permit = permissions(o.access, o.cwd, o.approve, o.web, o.nativeSkills, confined, [o.reach.workDir], files.denyRead)
+  const scope = yield* Effect.flatMap(Effect.scope, Scope.fork)
+  const close = Scope.close(scope, Exit.void)
+  const box = yield* Queue.bounded<SDKUserMessage, Cause.Done>(16) // what the SDK reads the person's messages from
   let model = splitModel(o.model).model
   let effort: string | null = null // the session starts at the model's default
-  let listener: ((m: SDKMessage | undefined) => void) | undefined // undefined message: process ended
+  let listener: ((m: SDKMessage | undefined) => Effect.Effect<unknown>) | undefined // undefined message: process ended
   let ended: string | undefined
   let pid: number | undefined
-  let limit: (() => void) | undefined // closes the running turn when a steer was never consumed (see steerGate)
+  let limit: Effect.Effect<unknown> | undefined // closes the running turn when a steer was never consumed (see steerGate)
   // A steer the CLI holds but never answered in this turn: after the turn the session closes, so the CLI can't run it
   // unseen (the runtime opens a new session for the next turn).
   let retire = false
-  const closeCli = (why: string) => {
-    ended ??= why
-    box.close()
-    q.close()
-  }
-  const gate = steerGate({ onLimit: () => limit?.() })
-  const q = query({
-    prompt: box,
+  const shut = (why: string) =>
+    Effect.suspend(() => {
+      ended ??= why
+      return close
+    })
+  const fork = runForkIn(scope)
+  const gate = steerGate({ onLimit: () => limit && void fork(limit) })
+  const q = yield* Effect.sync(() => query({
+    prompt: Stream.toAsyncIterable(Stream.fromQueue(box)),
     options: {
       model,
       systemPrompt: o.system,
@@ -458,7 +440,8 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
       // The Skill tool only when the person lets Claude Code use its own skills (Settings › Skills).
       tools: [...NATIVE_TOOLS, ...(o.web ? WEB_TOOLS : []), ...(o.nativeSkills ? ["Skill"] : [])],
       allowedTools: [`mcp__${GATEWAY}`], // the gateway applies policy and approvals
-      canUseTool: permissions(o.access, o.cwd, o.approve, o.web, o.nativeSkills, confined, [o.reach.workDir], files.denyRead),
+      // The SDK wants a promise. It outlives no turn: the runtime closes a turn's cards when it ends, which answers no.
+      canUseTool: (tool, input, { blockedPath }) => Effect.runPromise(permit(tool, input, blockedPath)),
       ...SETTINGS,
       // Policy tier (the user's own settings can't loosen it) plus the flag layer for what the tier would drop.
       ...settingsLayers(confined, o.hosts ?? [], files),
@@ -469,49 +452,47 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
       persistSession: false, // Zorel's context is the source of truth; resuming uses the checkpoint
       includePartialMessages: true,
       env: childEnv(o.configDir),
-      // The SDK's own spawn (no shell, hidden window on Windows), keeping the pid for Settings › Processes.
+      // The SDK's own spawn (no shell, hidden window on Windows), keeping the pid for Settings › Processes. Not Effect's:
+      // the SDK wants a Node child at once, and ends it itself (close).
       spawnClaudeCodeProcess: (s) => {
         const child = spawn(s.command, s.args, { cwd: s.cwd, env: s.env, signal: s.signal, stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
         pid = child.pid
         return child as unknown as SpawnedProcess // a Node ChildProcess is what the SDK spawns itself
       }
     }
-  })
+  }))
 
-  // Single reader for the whole session; each turn installs a listener until its `result`.
-  void (async () => {
-    try {
-      for await (const m of q) listener?.(m)
-      ended = "Claude Code ended the session."
-    } catch (e) {
-      ended = `Claude Code failed: ${e instanceof Error ? e.message : String(e)}`
-    }
-    listener?.(undefined)
-  })()
+  // Single reader for the whole session; each turn installs a listener until its `result`. Closed under a turn, that
+  // turn is told too.
+  yield* Stream.runForEach(Stream.fromAsyncIterable(q, (e) => e), (m) => listener?.(m) ?? Effect.void).pipe(
+    Effect.catchCause((cause) => Effect.sync(() => {
+      ended = `Claude Code failed: ${reasonOf(Cause.squash(cause))}`
+    })),
+    Effect.ensuring(Effect.suspend(() => {
+      ended ??= "Claude Code ended the session."
+      return listener?.(undefined) ?? Effect.void
+    })),
+    Effect.forkIn(scope)
+  )
+  yield* Scope.addFinalizer(scope, Effect.andThen(Queue.end(box), Effect.sync(() => q.close())))
 
   const turn: EngineSession["turn"] = (input) =>
     Stream.callback<EngineEvent>((out) => {
-      let finish: () => void = () => {}
-      const finished = new Promise<void>((resolve) => {
-        finish = resolve
-      })
-      const emit = (events: ReadonlyArray<EngineEvent>) => {
-        for (const e of events) Queue.offerUnsafe(out, e)
-      }
+      const finished = Deferred.makeUnsafe<void>()
+      const finish = Deferred.succeed(finished, undefined)
+      let sent = false // the CLI has this turn's message: from here on Stop must reach it
+      const emit = (events: ReadonlyArray<EngineEvent>) => Queue.offerAll(out, events)
       return Effect.gen(function* () {
-        if (ended) {
-          emit([{ type: "error", message: ended, failure: classifyMessage(ended) ?? { reason: "unavailable" } }])
-          return yield* Queue.end(out)
-        }
+        if (ended) return yield* new CliFailed({ message: ended })
         // Same session, new turn: follow the effort and the model if they changed.
         const nextEffort = input.effort ?? null
         if (nextEffort !== effort) {
-          yield* Effect.promise(() => q.applyFlagSettings({ effortLevel: nextEffort }))
+          yield* attempt(() => q.applyFlagSettings({ effortLevel: nextEffort }))
           effort = nextEffort
         }
         const next = splitModel(input.model).model
         if (next !== model) {
-          yield* Effect.promise(() => q.setModel(next))
+          yield* attempt(() => q.setModel(next))
           model = next
         }
         const parser = claudeParser()
@@ -541,84 +522,76 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
         // message arriving after the error would land on a turn the person already sees as failed, and the CLI's
         // remaining `result`s still have to be read so they don't end the next turn early.
         let failed = false
-        limit = () => {
+        limit = Effect.suspend(() => {
           retire = true
           const last = segments.pop()
-          if (last && !failed) line(mergeResults(segments, last))
-          else if (!failed) emit([{ type: "error", message: "Claude Code stopped answering.", failure: { reason: "unavailable" } }]) // nothing of this turn came through
-          finish()
-        }
+          if (failed) return finish
+          return Effect.andThen(last ? line(mergeResults(segments, last)) : emit([{ type: "error", message: "Claude Code stopped answering.", failure: { reason: "unavailable" } }]), finish) // none: nothing of this turn came through
+        })
         listener = (m) => {
           if (!m) {
             gate.end()
-            emit(parser.end(null, ended ?? ""))
-            return finish()
+            return Effect.andThen(emit(parser.end(null, ended ?? "")), finish)
           }
           const next = gate.see(m.type, consumedBy(m))
-          if (next === "skip") return
-          if (failed) return next === "finish" ? finish() : undefined
+          if (next === "skip") return Effect.void
+          const after = next === "finish" ? finish : Effect.void
+          if (failed) return after
           if (m.type !== "result") return line(m)
-          if (failedResult(m)) {
-            failed = true
-            line(m)
-          } else if (next === "segment") {
-            segments.push(m)
-            return
-          } else line(mergeResults(segments, m))
-          if (next === "finish") finish()
+          failed = failedResult(m)
+          if (failed) return Effect.andThen(line(m), after)
+          if (next !== "segment") return Effect.andThen(line(mergeResults(segments, m)), after)
+          segments.push(m)
+          return Effect.void
         }
         const own = crypto.randomUUID() // the CLI stamps this turn's frames with it
+        const message = yield* userMessage(input.prompt, input.images, input.command)
         gate.begin(own)
-        box.push({ ...(yield* Effect.promise(() => userMessage(input.prompt, input.images, input.command))), uuid: own })
-        yield* Effect.promise(() => finished)
+        sent = true
+        yield* Queue.offer(box, { ...message, uuid: own })
+        yield* Deferred.await(finished)
         gate.end()
         limit = undefined
         listener = undefined
-        if (retire) closeCli("a steer was never answered")
-        yield* Queue.end(out)
+        if (retire) yield* shut("a steer was never answered")
       }).pipe(
-        // Stopping mid-turn: interrupt Claude and wait for that turn's `result`, so it can't leak into the next one.
+        // Stopping mid-turn: interrupt Claude and wait for that turn's `result`, so it can't leak into the next one. A
+        // steer the CLI hasn't taken yet survives the interrupt and would run as a turn of its own, unseen, and so would
+        // a turn that doesn't stop in time: the session is closed then (Stop stops everything); the next turn opens a new one.
         Effect.onInterrupt(() =>
-          Effect.promise(async () => {
-            // A steer the CLI hasn't taken yet survives the interrupt and would run as a turn of its own, unseen: the
-            // session is closed instead (Stop stops everything); the next turn opens a new one.
+          Effect.gen(function* () {
             limit = undefined
             listener = (m) => {
               if (m) gate.consumed(consumedBy(m)) // one folded in before the stop is not an orphan
-              if (!m || m.type === "result") finish()
+              return !m || m.type === "result" ? finish : Effect.void
             }
-            await q.interrupt().catch(() => undefined)
-            await Promise.race([finished, Bun.sleep(INTERRUPT_GRACE_MS)])
+            yield* Queue.shutdown(out) // nobody reads it now, and an event waiting for room would hold the reading
+            const stopped = !sent || Option.isSome(yield* Effect.timeoutOption(Effect.andThen(Effect.ignore(attempt(() => q.interrupt())), Deferred.await(finished)), INTERRUPT_GRACE_MS))
             const left = gate.abandon()
             gate.end()
             listener = undefined
-            if (left) closeCli("stopped with a message still waiting")
+            if (left || !stopped) yield* shut("stopped with work still waiting")
           })
-        )
+        ),
+        Effect.catch((e) => {
+          listener = undefined
+          return emit([{ type: "error", message: e.message, failure: classifyMessage(e.message) ?? { reason: "unavailable" } }])
+        }),
+        Effect.andThen(Queue.end(out))
       )
-    })
+    }, { bufferSize: EVENT_BUFFER })
 
   // Real steering: the message goes into the running turn (priority "next": at the next tool boundary), so the
   // CLI answers it as part of that turn. False when no turn is running.
   const steer: NonNullable<EngineSession["steer"]> = (text) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       const uuid = crypto.randomUUID()
-      if (ended || !gate.accept(uuid)) return false
-      box.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, priority: "next", uuid })
-      return true
+      if (ended || !gate.accept(uuid)) return Effect.succeed(false)
+      return Effect.as(Queue.offer(box, { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, priority: "next", uuid }), true)
     })
 
-  return {
-    turn,
-    steer,
-    alive: () => !ended,
-    pid: () => pid,
-    close: Effect.sync(() => {
-      box.close()
-      q.close()
-    })
-  }
-}
+  return { turn, steer, alive: () => !ended, pid: () => pid, close } satisfies EngineSession
+}, Effect.catch((e) => Effect.succeed(e.message)))
 
 // Reads the subscription's limit windows on demand (Usage screen), through the SDK's /usage data. The SDK
 // marks it experimental: any failure just means "no reading now" (the passive rate_limit_event remains).
@@ -634,7 +607,7 @@ const withControl = <A>(configDir: string | undefined, read: (q: Query) => Promi
       Effect.sync(() => query({ prompt: Stream.toAsyncIterable(Stream.never), options: { pathToClaudeCodeExecutable: bin, tools: [], persistSession: false, env: childEnv(configDir), ...settings } })),
       (q) => Effect.sync(() => q.close())
     )
-    return yield* Effect.tryPromise({ try: () => read(q), catch: (e) => new CliFailed({ message: e instanceof Error ? e.message : String(e) }) })
+    return yield* attempt(() => read(q))
   }).pipe(Effect.scoped, Effect.timeoutOrElse({ duration: "20 seconds", orElse: () => Effect.fail(new CliFailed({ message: "Claude Code didn't answer." })) }))
 
 export const readClaudeLimits = (configDir: string | undefined) =>
