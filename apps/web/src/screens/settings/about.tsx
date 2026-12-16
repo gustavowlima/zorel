@@ -5,6 +5,7 @@ import { Check } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { platformText } from "../../platform/messages"
+import { ServerVersionRow } from "../../shell/server-update"
 import { InlineStatus, logFailure } from "./parts.tsx"
 import { shell, type UpdateAnswer } from "./shell.ts"
 
@@ -57,6 +58,7 @@ export function AboutGroup() {
           </>
         }
       />
+      <ServerVersionRow />
     </SettingsGroup>
   )
 }

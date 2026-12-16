@@ -137,3 +137,4 @@
 2026-12-16 | every menu takes the same entries (items, dividers, headings): Menu and ContextMenu share menu-entries.ts (icons of common actions by id, destructive rows apart); MenuGroup composes the typed menus; dropdownItems removed (it dropped the dividers) | owner: one menu style, as the board's
 2026-12-16 | the / and @ menus stay mounted and keep their size while the query narrows them (suggestion-menu.tsx `settled`: the plugin tells each key first with no items) | the menu closed and popped in again on every key
 2026-12-16 | Make a copy opens the copy with a note and a way back to the original (copy-toast.tsx) | owner request
+2026-12-16 | ServerUpdateBanner (frame) and ServerVersionRow (Settings > General): a newer server version, with the command to copy; Banner takes onDismiss | owner request

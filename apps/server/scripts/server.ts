@@ -10,6 +10,8 @@ const result = await Bun.build({
   entrypoints: [`${import.meta.dir}/../src/entry.ts`], // the server, or `zorel-server setup`
   compile: target ? { outfile: `${out}/zorel-server`, target } : { outfile: `${out}/zorel-server` },
   minify: true,
+  // The release's version, for the admin's update notice (src/server-version.ts).
+  ...(process.env.ZOREL_VERSION && { define: { "process.env.ZOREL_VERSION": JSON.stringify(process.env.ZOREL_VERSION) } }),
   external: ["chromium-bidi", "chromium-bidi/*", "playwright-core"],
   plugins: [
     {

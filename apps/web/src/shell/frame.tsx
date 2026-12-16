@@ -10,6 +10,7 @@ import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
 import { paths } from "./navigation"
 import { Palette, type Target } from "./palette"
 import { updatePrefs, usePrefs } from "./prefs"
+import { ServerUpdateBanner } from "./server-update"
 import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
 import { usePaused } from "./sidebar-foot"
@@ -62,6 +63,7 @@ export function Frame() {
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" data-tauri-drag-region />
           </div>
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} className="mb-2 flex-none rounded-card border">{t("pause.banner")}</Banner>}
+          <ServerUpdateBanner />
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
           <main className="min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
             <TopBarSlot.Provider value={slot}>

@@ -29,6 +29,9 @@ COPY --from=web /app/apps/web/dist web
 RUN bun apps/server/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /data && chown bun:bun /data
 USER bun
+# The release's version (CI passes it), for the admin's update notice.
+ARG VERSION=
+ENV ZOREL_VERSION=$VERSION
 ENV ZOREL_SERVER=1 ZOREL_HOME=/data ZOREL_LISTEN=0.0.0.0:4317 ZOREL_WEB_DIR=/app/web NODE_ENV=production
 VOLUME /data
 EXPOSE 4317

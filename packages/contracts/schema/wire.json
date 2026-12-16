@@ -15697,6 +15697,43 @@
         "$ref": "#/$defs/CliState"
       }
     },
+    "ServerVersion": {
+      "type": "object",
+      "properties": {
+        "current": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "behind": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "current",
+        "latest",
+        "behind"
+      ],
+      "additionalProperties": true
+    },
+    "SettingsServerVersionSuccess": {
+      "$ref": "#/$defs/ServerVersion"
+    },
     "SettingsDesktopRunningSuccess": {
       "type": "array",
       "items": {

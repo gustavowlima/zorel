@@ -8,8 +8,9 @@ import { type Language, setLocale, t } from "@zorel/i18n"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, IMAGE, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan.ts"
+import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan.ts"
 import * as sys from "./system.ts"
+import { forgetPrevious, hasPrevious, revert, update } from "./update.ts"
 
 const args = process.argv.slice(3) // zorel-server setup …
 
@@ -169,38 +170,80 @@ async function installFresh(arch: string, systemd: boolean, docker: boolean, lan
     url = await sys.setupTailscale().catch(fail) // no spinner: it prints links to open
   }
   if (!url) stop(t("setup.cancelled"))
-  const installed: Installed = { method, access, url, language }
+  const installed = withImage({ method, access, url, language })
   await put(installed, arch)
   if (access !== "tailscale") await step(t("setup.accessSetting"), t("setup.accessReady"), () => sys.setupAccess(access, { token, host, arch }))
   sys.saveInstall(installed)
   await finish(installed, true)
 }
 
-/** The program in place (downloaded, or pulled) and running, for a new install or an update. */
-async function put(i: Installed, arch: string) {
-  if (i.method === "docker") {
-    await step(t("setup.downloading"), t("setup.installed"), () => sys.startDocker(i.url, flag(args, "image") ?? IMAGE, i.language))
-    return
-  }
+/** The new version on this machine, nothing in use touched: the image pulled, or the bundle unpacked and what it needs installed. */
+async function fetchVersion(i: Installed, arch: string) {
+  if (i.method === "docker") return step(t("setup.downloading"), t("setup.downloaded"), () => sys.pullImage(i.image))
   const work = mkdtempSync(join(tmpdir(), "zorel-setup-"))
   try {
-    const bundle = await step(t("setup.downloading"), t("setup.downloaded"), () => sys.fetchBundle(arch, flag(args, "bundle"), work))
-    await step(t("setup.installing"), t("setup.installed"), async () => {
-      await sys.ensureUser()
-      await sys.installProgram(bundle)
-      const deps = await sys.browserDeps()
-      if (!deps.ok) log.warn(t("setup.browserDeps", { reason: deps.out.split("\n").at(-1) ?? "" }))
-      const box = await sys.sandboxDeps()
-      if (!box.ok) log.warn(t("setup.sandboxDeps", { reason: box.out.split("\n").at(-1) ?? "" }))
-      await sys.startDirect(i.url, i.language)
-    })
+    await step(t("setup.downloading"), t("setup.downloaded"), async () => sys.unpackProgram(await sys.fetchBundle(arch, flag(args, "bundle"), work)))
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
 }
 
+/** The first version in place and running. */
+async function put(i: Installed, arch: string) {
+  await fetchVersion(i, arch)
+  await step(t("setup.installing"), t("setup.installed"), async () => {
+    if (i.method === "docker") return sys.runContainer(i.url, i.image, i.language)
+    await sys.ensureUser()
+    sys.placeProgram()
+    await systemNeeds()
+    await sys.startDirect(i.url, i.language)
+  })
+}
+
+/** What a direct install takes from the system's packages. */
+async function systemNeeds() {
+  const deps = await sys.browserDeps()
+  if (!deps.ok) log.warn(t("setup.browserDeps", { reason: deps.out.split("\n").at(-1) ?? "" }))
+  const box = await sys.sandboxDeps()
+  if (!box.ok) log.warn(t("setup.sandboxDeps", { reason: box.out.split("\n").at(-1) ?? "" }))
+}
+
+/** A newer version in its place; the one in use comes back when the new one doesn't start. */
+async function upgrade(saved: Installed, arch: string) {
+  const i = withImage(saved)
+  await fetchVersion(i, arch)
+  const done = await step(t("setup.updating"), t("setup.updateTried"), () => update(i))
+  if (!done.ok) {
+    log.error(t("setup.updateUndone"))
+    note(done.reason, t("setup.updateWhy"))
+    process.exit(1)
+  }
+  if (i.method === "direct") await systemNeeds() // a new browser may need more
+  sys.saveInstall({ ...i, previous: { at: Date.now(), ...(saved.image && { image: saved.image }) } })
+  return finish(i)
+}
+
+/** The version before the last update, back with the database of that moment: what came after it is set aside, said first. */
+async function goBack({ previous, image: _, ...i }: Installed, when: string) {
+  log.warn(t("setup.revertWarning", { when }))
+  if (!(await yes(t("setup.revertConfirm"), false))) stop(t("setup.cancelled"))
+  const aside = await step(t("setup.reverting"), t("setup.reverted"), () => revert(i))
+  const back: Installed = { ...i, ...(previous?.image && { image: previous.image }) }
+  sys.saveInstall(back)
+  log.info(t("setup.revertKept", { where: aside }))
+  return finish(back)
+}
+
+/** `--image` is remembered: the next update takes the same one. */
+const withImage = (i: Installed): Installed => {
+  const image = flag(args, "image") ?? i.image
+  return image ? { ...i, image } : i
+}
+
 async function manage(i: Installed, arch: string) {
   log.info(t("setup.existing", { method: METHOD_LABEL[i.method](), url: i.url }))
+  const when = new Date(i.previous?.at ?? 0).toLocaleString(i.language, { dateStyle: "short", timeStyle: "short" })
+  const previous = i.previous !== undefined && (await hasPrevious(i.method))
   const action = answered(
     await select({
       message: t("setup.whatNow"),
@@ -208,18 +251,20 @@ async function manage(i: Installed, arch: string) {
       options: [
         { value: "update", label: t("setup.update"), hint: t("setup.updateHint") },
         { value: "code", label: t("setup.newCode"), hint: t("setup.newCodeHint") },
+        ...(previous ? [{ value: "revert", label: t("setup.revert"), hint: t("setup.revertHint", { when }) }] : []),
         { value: "uninstall", label: t("setup.uninstall"), hint: t("setup.uninstallHint") }
       ]
     })
   )
-  if (action === "update") {
-    await put(i, arch)
-    return finish(i)
-  }
+  if (action === "update") return upgrade(i, arch)
   if (action === "code") return pair(i)
+  if (action === "revert") return goBack(i, when)
   if (!(await yes(t("setup.uninstallConfirm"), false))) stop(t("setup.cancelled"))
   const deleteData = await yes(t("setup.deleteData"), false)
-  await step(t("setup.installing"), t("setup.uninstalled"), () => sys.uninstall(i, deleteData))
+  await step(t("setup.installing"), t("setup.uninstalled"), async () => {
+    await forgetPrevious(i.method, deleteData)
+    await sys.uninstall(i, deleteData)
+  })
   outro(deleteData ? t("setup.uninstalled") : t("setup.dataKept", { where: i.method === "docker" ? `${VOLUME}, ${HOME_VOLUME} (docker volume)` : DATA }))
 }
 

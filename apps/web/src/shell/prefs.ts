@@ -11,10 +11,12 @@ interface Prefs {
   expandedProjects: string[]
   places: string[]
   personName: string
+  /** The server version whose notice was dismissed. */
+  dismissedServerVersion: string
 }
 
 const KEY = "zorel.prefs"
-const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], personName: "" }
+const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], personName: "", dismissedServerVersion: "" }
 
 const read = (): Prefs => ({ ...DEFAULTS, ...readJson<Partial<Prefs>>(KEY, {}) })
 
