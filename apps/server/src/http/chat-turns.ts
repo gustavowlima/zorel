@@ -26,6 +26,8 @@ export const ChatTurns = Effect.gen(function* () {
       const message = row.messageId ? (yield* store.messages(row.chatId)).find((m) => m.id === row.messageId) : undefined
       return { row, projectId: chat.projectId, before: row.treeBefore, after: row.treeAfter, revertedAt: message?.revertedAt ?? null }
     })
+  // Undoing and rewinding write files, then what the chat says of them: never one without the other (left halfway, the
+  // files would be back but the turn not marked, and a second undo would refuse them as changed since).
   return chatHandlers({
     rewind: ({ params, payload }) =>
       Effect.gen(function* () {
@@ -51,7 +53,7 @@ export const ChatTurns = Effect.gen(function* () {
         if (chat.summaryUntil >= cut.at) yield* store.setSummary(chat.id, "", 0) // the summary covered what went
         yield* runtime.forget(chat.id)
         return { text: cut.text }
-      })
+      }).pipe(Effect.uninterruptible)
     ,
     diff: ({ params }) =>
       Effect.gen(function* () {
@@ -85,7 +87,7 @@ export const ChatTurns = Effect.gen(function* () {
         const files = yield* workspace.diff(t.projectId, t.before, t.after)
         yield* audit.record(Actions.turnUndone, { target: { id: t.row.id, name: (yield* store.chat(t.row.chatId))?.title ?? project.name }, before: { files: files.map((f) => f.path) } })
         return { turnId: t.row.id, files: yield* workspace.diff(t.projectId, t.before, t.after), revertedAt: Date.now() }
-      })
+      }).pipe(Effect.uninterruptible)
     ,
   })
 })
