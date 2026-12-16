@@ -272,3 +272,5 @@
 2026-12-16 | agent-desktop, the computer apps and the agent CLIs are Effects; downloads and their hash check are shared (download.ts); `makeClis` remembers the latest versions | owner: Effect for all server code; the two installers had copies of the same download
 2026-12-16 | a new CLI has 1 minute to start the first time (was 5 s) | macOS checks a big program on its first start (Codex: 294 MB, ~4 s): a busy Mac refused a good update
 2026-12-16 | `SecretStore.set` is an Effect that runs to its end once started; a keychain that cannot be read or cleared is logged (was silent) | owner: Effect for all server code; a keychain that failed looked the same as no key set
+2026-12-16 | people, sessions, devices and the server's identity are Effects (auth.ts, devices.ts; `startSession` makes every session) | owner: Effect for all server code; Better Auth and WebCrypto stay promises behind it
+2026-12-16 | once an invite or reset code is spent, joining, pairing and resetting run to their end even if the page or app leaves; a new password and the end of the other sessions go together | the request was cut when the browser left: the invite was spent with nobody signed in

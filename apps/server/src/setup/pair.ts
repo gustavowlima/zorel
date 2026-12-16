@@ -6,6 +6,7 @@
 // /etc/zorel/zorel.env; Docker runs it inside the container (docker exec).
 import { Database } from "bun:sqlite"
 import { setLocale, t } from "@zorel/i18n"
+import { Effect } from "effect"
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -27,7 +28,7 @@ const name = process.argv.slice(3).join(" ").trim()
 const address = URL.parse(env.ZOREL_PUBLIC_URL ?? "")?.origin ?? ""
 // The identity key the running server made (only read: a server that never ran has none yet, and then no link).
 const stored = existsSync(join(home, "vault.key")) ? fileVault(home).get(SERVER_KEY) : undefined
-const fp = stored ? (await serverIdentity(stored, async () => {})).fingerprint : undefined
+const fp = stored ? (await Effect.runPromise(serverIdentity(stored, () => Effect.void))).fingerprint : undefined
 const show = (title: string, made: { code: string; expiresAt: number }, how: string, browser = false) => {
   const link = address && fp ? `  ${t("setup.pairInvite")}  ${pairingOffer(made, { url: address, fp }).link}\n\n` : ""
   const web = browser && address ? `  ${t("setup.pairBrowser")}  ${address.replace(/\/$/, "")}/join?code=${made.code}\n\n` : "" // the web build's sign-up opens with the code filled in

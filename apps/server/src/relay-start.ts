@@ -42,15 +42,16 @@ export async function startPhoneLink(o: PhoneLinkStart) {
   const db = new Database(o.dbPath)
   db.exec("PRAGMA busy_timeout = 5000") // the app holds its own connection to the same file
   const vault = fileVault(o.dataDir)
-  const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => Effect.runPromise(vault.set(SERVER_KEY, jwk)))
+  const identity = await Effect.runPromise(serverIdentity(vault.get(SERVER_KEY), (jwk) => vault.set(SERVER_KEY, jwk)))
   const { x, y } = identity.publicJwk
   if (!x || !y) throw new Error("the server's identity key has no public point")
   const publicJwk: JsonWebKey = { kty: "EC", crv: "P-256", x, y }
+  const signatures = requestSignatures(db)
   const keys: BridgeKeys = {
     serverId: identity.fingerprint,
     publicPoint: Uint8Array.from([4, ...Buffer.from(x, "base64url"), ...Buffer.from(y, "base64url")]),
     publicJwk,
-    sign: async (text) => Buffer.from(await identity.sign(text), "base64url"),
+    sign: async (text) => Buffer.from(await Effect.runPromise(identity.sign(text)), "base64url"),
     deviceKeyOf: deviceKeys(db),
     claim: (c) => claimPhone(db, c),
     seen: (id) => {
@@ -59,7 +60,7 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     pushToken: (id, token) => {
       db.query("UPDATE devices SET push_token = ? WHERE id = ? AND state = 'active'").run(token, id)
     },
-    signature: requestSignatures(db),
+    signature: (...request) => Effect.runPromise(signatures(...request)),
     serve: o.serveLocal,
     local: { base: o.localBase, headers: o.localHeaders }
   }

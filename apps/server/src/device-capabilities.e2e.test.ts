@@ -46,8 +46,8 @@ const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
 
 beforeAll(async () => {
   a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
-  const identity = await serverIdentity(undefined, async () => {})
-  await migrateAuth(a)
+  const identity = await Effect.runPromise(serverIdentity(undefined, () => Effect.void))
+  await Effect.runPromise(migrateAuth(a))
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))

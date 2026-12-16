@@ -43,8 +43,8 @@ const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
 
 beforeAll(async () => {
   a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
-  identity = await serverIdentity(undefined, async () => {})
-  await migrateAuth(a)
+  identity = await Effect.runPromise(serverIdentity(undefined, () => Effect.void))
+  await Effect.runPromise(migrateAuth(a))
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
@@ -282,7 +282,7 @@ test("devices (M4): another computer by a code my device signs for; the server's
   expect(laptop.state).toBe("active")
   expect(laptop.server.fingerprint).toBe(scanned.fp)
   const keyHash = new Bun.CryptoHasher("sha256").update(JSON.stringify(laptop.publicKey)).digest("base64url")
-  expect(await verifyDevice(JSON.stringify(laptop.server.publicKey), `${laptop.deviceId}.${keyHash}`, laptop.server.signature)).toBe(true)
+  expect(await Effect.runPromise(verifyDevice(JSON.stringify(laptop.server.publicKey), `${laptop.deviceId}.${keyHash}`, laptop.server.signature))).toBe(true)
 
   const bearer = await laptop.signIn()
   expect((await fetch(`${base}/api/projects`, { headers: bearer })).status).toBe(200)

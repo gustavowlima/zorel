@@ -18,7 +18,7 @@ import { Store } from "./db.ts"
 import { type ServerIdentity, serverIdentity } from "./devices.ts"
 import { Engines } from "./engines.ts"
 import { AppLive } from "./main.ts"
-import { issueCode } from "./pairing.ts"
+import { issueCode, peekCode } from "./pairing.ts"
 import { Pricing } from "./pricing.ts"
 import { Runtime } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
@@ -56,8 +56,8 @@ beforeAll(async () => {
   symlinkSync(join(dir, "secret.txt"), join(webDir, "link.txt"))
   const m = mode()
   a = makeAuth({ dbPath, secret: "t".repeat(43), mode: m })
-  identity = await serverIdentity(undefined, async () => {})
-  await migrateAuth(a)
+  identity = await Effect.runPromise(serverIdentity(undefined, () => Effect.void))
+  await Effect.runPromise(migrateAuth(a))
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
@@ -293,7 +293,7 @@ test("reset code: an admin makes it, it sets the password, ends every session, a
   expect((await signIn("bia@x.test", PW, ip())).res.status).not.toBe(200) // the old password is gone (or the e-mail still locked)
 
   // A person a device brought in has only a placeholder: the reset code gives them an address and a password.
-  const devOnly = await addPerson(a, "Dev", "member")
+  const devOnly = await Effect.runPromise(addPerson(a, "Dev", "member"))
   const placeholder = (a.db.query("SELECT email FROM auth_users WHERE id = ?").get(devOnly) as { email: string }).email
   expect(placeholder.endsWith("@people.invalid")).toBe(true)
   const dcode = issueCode(a.db, { personId: devOnly }).code
@@ -439,4 +439,24 @@ test("the public link limit is per client address behind the trusted proxy, not 
   for (let i = 0; i < 240; i++) await open(noisy)
   expect(await open(noisy)).toBe(429)
   expect(await open(ip())).toBe(404) // another client behind the same proxy is not shut out
+})
+
+test("sign-up: a page closed halfway never spends the invitation with nobody signed in", async () => {
+  const joined = (email: string) =>
+    a.db.query("SELECT d.id FROM auth_users u JOIN auth_members m ON m.userId = u.id JOIN devices d ON d.person_id = u.id AND d.kind = 'browser' WHERE u.email = ?").get(email)
+  let spent = 0
+  for (const wait of [5, 15, 30, 45, 60]) {
+    const code = inviteCode()
+    const email = `gone-${wait}@example.com`
+    const gone = new AbortController()
+    const asked = fetch(`${base}/join`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json", "x-forwarded-for": ip(), ...ORIGIN }, body: JSON.stringify({ code, person: "Gone", email, password: PW }) }).catch(() => undefined)
+    await Bun.sleep(wait)
+    gone.abort()
+    await asked
+    await Bun.sleep(400) // what had started ends
+    if (peekCode(a.db, code)) continue // not spent: the link still works
+    spent++
+    expect(joined(email), `left after ${wait} ms`).toBeTruthy()
+  }
+  expect(spent).toBeGreaterThan(0) // at least one left with the code already spent
 })

@@ -38,8 +38,8 @@ let stop = () => Promise.resolve()
 
 beforeAll(async () => {
   const a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
-  const identity = await serverIdentity(undefined, async () => {})
-  await migrateAuth(a)
+  const identity = await Effect.runPromise(serverIdentity(undefined, () => Effect.void))
+  await Effect.runPromise(migrateAuth(a))
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)

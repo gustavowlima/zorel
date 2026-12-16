@@ -21,10 +21,10 @@ const owners = (a: ZorelAuth) => (a.db.query("SELECT COUNT(*) AS n FROM auth_mem
 
 // `live`: the open sockets (live-sessions.ts), cut when someone is removed or their role or projects change. `server`:
 // its address and identity key's fingerprint, for the QR and link of an invite or a code for a lost device.
-export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<void> = async () => {}, live = new LiveSessions(), server?: { url: string; fp: string }) {
+export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Effect.Effect<void> = () => Effect.void, live = new LiveSessions(), server?: { url: string; fp: string }) {
   // The signed-in person, else 401; an admin action also needs an admin.
   const who = (req: HttpServerRequest.HttpServerRequest, admin: boolean) =>
-    Effect.promise(() => personOf(a, headersOf(req))).pipe(
+    personOf(a, headersOf(req)).pipe(
       Effect.map((p): SignedIn | { error: number; code: string } => {
         if (!p) return { error: 401, code: "signed_out" }
         if (!admin) return p
@@ -136,7 +136,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       a.db.query("DELETE FROM auth_sessions WHERE userId = ?").run(userId)
       live.end({ personId: userId }, ENDED.removed) // and the sockets those sessions opened close now
 
-      yield* Effect.promise(() => onRemoved(userId).catch((e: unknown) => console.warn("removal cleanup failed", e)))
+      yield* onRemoved(userId).pipe(Effect.catchCause((cause) => Effect.logWarning("removal cleanup failed", cause)))
       log(me, "team.member_removed", { type: "person", id: userId, name: userId })
       return reply({ ok: true })
     })
