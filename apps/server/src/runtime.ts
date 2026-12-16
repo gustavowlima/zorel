@@ -114,7 +114,7 @@ const makeRuntime = Effect.gen(function* () {
         // Images can't join a running turn: with attachments the message goes as a turn of its own.
         const lives = attachmentIds?.length ? [] : [...to].flatMap((id) => steering.get(steerKey(chatId, id)) ?? [])
         const joined: Array<string | null> = []
-        for (const live of lives) if (yield* Effect.promise(() => live.steer(text))) joined.push(live.agentId)
+        for (const live of lives) if (yield* live.steer(text)) joined.push(live.agentId)
         yield* rt.addUserMessage(chatId, text, attachmentIds, false, personId ?? null) // it joins those running turns, or waits as the next turn
         yield* rt.enqueueRecipients(chat, plan, null, joined)
         return { joined: joined.length > 0 }

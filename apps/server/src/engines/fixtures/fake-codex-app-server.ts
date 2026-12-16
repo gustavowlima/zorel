@@ -1,9 +1,11 @@
 // Fake `codex app-server` for tests: answers the handshake and streams a scripted turn.
 // FAKE_CODEX=nologin: no account. Prompt "hang": waits for an interrupt or a steer. Prompt "die": exits.
+// "deaf": ignores the interrupt too. "flood": 3000 deltas.
 // Each turn echoes the effort it got, so tests can check it arrived. Prompt "run:<command>": asks Zorel to approve the
 // command and answers with the decision.
 const out = (m: object) => process.stdout.write(`${JSON.stringify(m)}\n`)
 let turn = 0
+let deaf = false
 const asked = new Map<string, string>() // approval request id → the turn waiting on it
 for await (const line of console) {
   const m = JSON.parse(line)
@@ -30,6 +32,13 @@ for await (const line of console) {
       out({ method: "turn/completed", params: { threadId: "th-1", turn: { id, status: "failed", error: { message: "stream disconnected before completion", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } } } } } })
       continue
     }
+    if (text.includes("flood")) {
+      for (let i = 0; i < 3000; i++) out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: `${i},` } })
+      out({ method: "turn/completed", params: { threadId: "th-1", turn: { id, status: "completed", error: null } } })
+      continue
+    }
+    deaf = text.includes("deaf")
+    if (deaf) continue
     if (text.includes("hang")) {
       out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: "partial" } })
       continue
@@ -45,7 +54,7 @@ for await (const line of console) {
     out({ method: "turn/completed", params: { threadId: "th-1", turn: { id: m.params.expectedTurnId, status: "completed", error: null } } })
   } else if (m.method === "turn/interrupt") {
     out({ id: m.id, result: {} })
-    out({ method: "turn/completed", params: { threadId: "th-1", turn: { id: m.params.turnId, status: "interrupted", error: null } } })
+    if (!deaf) out({ method: "turn/completed", params: { threadId: "th-1", turn: { id: m.params.turnId, status: "interrupted", error: null } } })
   } else if (m.id !== undefined) out({ id: m.id, result: {} })
 }
 

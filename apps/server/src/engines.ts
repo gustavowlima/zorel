@@ -11,7 +11,7 @@ import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import type { Access, AccountWindow, FailureReason, ModelInfo } from "@zorel/contracts"
 import { acpRun, opencodeEnv } from "./engines/acp.ts"
 import { BunServices } from "@effect/platform-bun"
-import { Context, Effect, Fiber, Layer, Queue, Redacted, Schema, Stream } from "effect"
+import { Context, Effect, Fiber, Layer, Queue, Redacted, Schema, type Scope, Stream } from "effect"
 import { LanguageModel, Prompt, Tool, Toolkit } from "effect/ai"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
@@ -570,7 +570,7 @@ interface EnginesService {
   // Stateless: every call gets the whole layered context (API engines, CLIs without a session, consolidation).
   readonly run: (turn: Turn) => Stream.Stream<EngineEvent>
   // Native session for providers that have one; undefined = use `run`; string = could not open (shown as the turn error).
-  readonly open?: (o: OpenSession) => EngineSession | string | undefined
+  readonly open?: (o: OpenSession) => Effect.Effect<EngineSession | string | undefined>
   readonly hasSession?: (model: string) => boolean
   // The slash commands Claude Code offers in a folder, with an account's login.
   readonly commands?: (configDir: string | undefined, cwd: string) => Effect.Effect<ReadonlyArray<EngineCommand>>
@@ -582,8 +582,9 @@ const CLI_ENGINES: Record<string, (t: Turn) => Stream.Stream<EngineEvent, never,
   "codex-cli": (t) => cli("codex", codexArgs(t), transcript(t.messages), t.cwd, codexParser())
 }
 // Providers with a native session, and how each opens.
-const SESSION_OPENERS: Record<string, (o: OpenSession) => EngineSession | string> = {
-  "claude-cli": (o) => openClaudeSession({ ...o, configDir: o.account?.home ?? undefined }),
+type Platform = ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+const SESSION_OPENERS: Record<string, (o: OpenSession) => Effect.Effect<EngineSession | string, never, Platform>> = {
+  "claude-cli": (o) => Effect.sync(() => openClaudeSession({ ...o, configDir: o.account?.home ?? undefined })),
   "codex-cli": (o) => openCodexSession({ ...o, home: o.account?.home ?? join(o.dataDir, "accounts", "codex-default") })
 }
 const NATIVE = new Set(Object.keys(SESSION_OPENERS))
@@ -667,7 +668,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
     Engines,
     Effect.gen(function* () {
       const secrets = yield* Secrets
-      const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
+      const platform = yield* Effect.context<Platform>() // the scope is this layer's: a session left open ends with it
       const onPlatform = Stream.provideContext(platform)
       return {
         commands: yield* makeClaudeCommands,
@@ -705,7 +706,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
           return api(secrets, t)
         },
         hasSession: (model: string) => NATIVE.has(splitModel(model).provider),
-        open: (o: OpenSession) => SESSION_OPENERS[splitModel(o.model).provider]?.(o)
+        open: (o: OpenSession) => Effect.provide(SESSION_OPENERS[splitModel(o.model).provider]?.(o) ?? Effect.succeed(undefined), platform)
       }
     })
   ).pipe(Layer.provide(BunServices.layer))
