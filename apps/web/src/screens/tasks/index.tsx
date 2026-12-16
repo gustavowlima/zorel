@@ -3,7 +3,7 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, PillSelect, Segmented, type PillOption, cx } from "@zorel/ui"
+import { Button, EmptyState, Segmented, Select, type SelectOption, cx } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
 import { ROW_LIST } from "../row-list"
 import { Toast } from "../toast"
@@ -216,8 +216,8 @@ function TasksBoard(p: BoardProps) {
 
   const board = view === "board"
   const everyone = { id: "", label: t("tasks.filter.everyone") }
-  const channels: PillOption[] = [everyone]
-  const agents: PillOption[] = [everyone]
+  const channels: SelectOption[] = [everyone]
+  const agents: SelectOption[] = [everyone]
   for (const task of [...data.open, ...data.closed]) {
     if (!channels.some((o) => o.id === task.chatId)) channels.push({ id: task.chatId, label: `# ${task.chatTitle}` })
     if (!agents.some((o) => o.id === task.agentId)) agents.push({ id: task.agentId, label: agentName(data.agents, task.agentId), mark: <Face agents={data.agents} id={task.agentId} size={16} /> })
@@ -227,17 +227,17 @@ function TasksBoard(p: BoardProps) {
 
   const filtersBar = (
     // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filters.
-    <div className="flex flex-none flex-wrap items-center gap-2 pr-(--page-pad) [&_.zr-pill-lead]:text-inherit [&_.zr-pill-trigger]:h-(--control-h) [&_.zr-pill-trigger]:gap-1 [&_.zr-pill-trigger]:px-3.5 [&_.zr-pill-trigger]:text-small" role="group" aria-label={m("filters")}>
-      <PillSelect
+    <div className="flex flex-none flex-wrap items-center gap-2 pr-(--page-pad)" role="group" aria-label={m("filters")}>
+      <Select
         label={t("tasks.filter.channel")}
-        lead={`${t("tasks.filter.channel")}:`}
+        prefix={`${t("tasks.filter.channel")}:`}
         options={channels}
         value={filters.channel ?? ""}
         onChange={(id) => p.setFilters({ ...filters, channel: id || null })}
       />
-      <PillSelect
+      <Select
         label={t("tasks.filter.agent")}
-        lead={`${t("tasks.filter.agent")}:`}
+        prefix={`${t("tasks.filter.agent")}:`}
         options={agents}
         value={filters.agent ?? ""}
         onChange={(id) => p.setFilters({ ...filters, agent: id || null })}

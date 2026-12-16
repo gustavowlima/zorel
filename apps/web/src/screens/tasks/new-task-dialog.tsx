@@ -3,7 +3,7 @@
 // there) and Start now. Ctrl/Cmd+Enter or Create sends POST /api/tasks; a refusal stays in the dialog. The rules
 // (defaults, limits, the body) are rules.ts; this is the form.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, PillSelect, Switch } from "@zorel/ui"
+import { Button, Dialog, Field, SelectField, Switch } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { useShortcut } from "../../shell/shortcuts"
@@ -103,33 +103,25 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
       >
         <Field label={t("tasks.new.titleField")} placeholder={t("tasks.new.titlePlaceholder")} value={title} onChange={setTitle} autoFocus />
         <Field label={t("tasks.new.detail")} description={t("tasks.new.detailHint")} multiline value={detail} onChange={setDetail} />
-        <div className="flex flex-col gap-1.5">
-          <span className="zr-field-label">{t("tasks.new.where")}</span>
-          <PillSelect
-            label={t("tasks.new.where")}
-            size="filled"
-            options={places}
-            value={place ? placeId(place) : null}
-            onChange={(id) => {
-              const next = placeOf(id)
-              setPlace(next)
-              setAgent((kept) => agentFor(agents, chats, projects, next, kept))
-            }}
-            placeholder={t("select.choose")}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="zr-field-label">{t("tasks.new.agent")}</span>
-          <PillSelect
-            label={t("tasks.new.agent")}
-            size="filled"
-            options={choices.map((a) => ({ id: a.id, label: a.name, mark: <Face agents={agents} id={a.id} size={18} /> }))}
-            value={agent}
-            onChange={setAgent}
-            placeholder={t("select.choose")}
-          />
-          {choices.length === 0 && place && <span className="zr-field-hint">{t("tasks.new.noAgent")}</span>}
-        </div>
+        <SelectField
+          label={t("tasks.new.where")}
+          options={places}
+          value={place ? placeId(place) : null}
+          onChange={(id) => {
+            const next = placeOf(id)
+            setPlace(next)
+            setAgent((kept) => agentFor(agents, chats, projects, next, kept))
+          }}
+          placeholder={t("select.choose")}
+        />
+        <SelectField
+          label={t("tasks.new.agent")}
+          description={choices.length === 0 && place ? t("tasks.new.noAgent") : undefined}
+          options={choices.map((a) => ({ id: a.id, label: a.name, mark: <Face agents={agents} id={a.id} size={18} /> }))}
+          value={agent}
+          onChange={setAgent}
+          placeholder={t("select.choose")}
+        />
         <div className="flex flex-col gap-1.5">
           <Switch isSelected={start} onChange={setStart}>
             {t("tasks.new.startNow")}

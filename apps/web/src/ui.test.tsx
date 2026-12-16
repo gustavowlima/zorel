@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { AgentFace, Button, Dialog, Field, IconButton, Menu, PillSelect, SearchField, Select, Switch, Tabs, hueColor } from "@zorel/ui"
+import { AgentFace, Button, Dialog, Field, IconButton, Menu, SearchField, Select, Switch, Tabs, hueColor } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { afterEach, expect, test, vi } from "vitest"
 
@@ -24,19 +24,27 @@ test("a field is labelled and shows its error", () => {
   expect(screen.getByText("Required")).toBeTruthy()
 })
 
-test("form controls share a shape while filter pills and actions stay distinct", () => {
+test("form controls and filters share a shape; actions have their own", () => {
   const choice = { options: [{ id: "a", label: "One" }], value: "a", onChange: vi.fn() }
   const { container } = render(<>
     <Field label="Name" /><Field label="Notes" multiline />
     <SearchField label="Search" value="" onChange={vi.fn()} />
-    <Select label="Model" {...choice} /><PillSelect label="Owner" size="filled" {...choice} />
-    <PillSelect label="Filter" {...choice} /><Button>Save</Button>
+    <Select label="Model" {...choice} /><Select label="Filter" prefix="Filter:" {...choice} /><Button>Save</Button>
   </>)
   const fields = container.querySelectorAll(".zr-input, .zr-search, .zr-select-trigger")
   expect([...fields].map((field) => field.className.match(/\brounded-[\w-]+/g))).toEqual([
-    ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-full"]
+    ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"]
   ])
   expect(screen.getByRole("button", { name: "Save" }).classList.contains("rounded-control")).toBe(true)
+})
+
+test("a select shows an option's mark and puts the options of a group under its heading", () => {
+  render(<Select label="Where" prefix="Where:" value="a" onChange={() => {}} options={[{ id: "a", label: "Ana", mark: <i data-testid="face" /> }, { id: "b", label: "Site", group: "Projects" }]} />)
+  const trigger = screen.getByRole("button", { name: /Where/ })
+  expect(trigger.textContent).toContain("Where:")
+  expect(trigger.querySelector("[data-testid=face]")).toBeTruthy()
+  fireEvent.click(trigger)
+  expect(screen.getByRole("group", { name: "Projects" }).textContent).toContain("Site")
 })
 
 test("a dialog shows its title when open and nothing when closed", () => {
