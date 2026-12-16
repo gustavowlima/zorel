@@ -18,7 +18,7 @@ import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBl
 import { type Approver, asked, CliFailed, type EngineSession, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, prepared, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
 import { reasonOf } from "../command.ts"
-import { runForkIn, staysRunning } from "../scoped-run.ts"
+import { scopedFork, staysRunning } from "../scoped-run.ts"
 
 const GATEWAY = "zorel"
 // Claude Code's own tools Zorel turns on: files and shell, plus web search and fetch when the agent may use the web.
@@ -428,7 +428,7 @@ export const openClaudeSession = Effect.fnUntraced(function* (o: ClaudeSessionOp
       ended ??= why
       return close
     })
-  const fork = runForkIn(scope)
+  const fork = yield* Scope.provide(scopedFork, scope)
   const gate = steerGate({ onLimit: () => limit && void fork(limit) })
   const q = yield* Effect.sync(() => query({
     prompt: Stream.toAsyncIterable(Stream.fromQueue(box)),

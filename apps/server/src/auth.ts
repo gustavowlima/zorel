@@ -8,6 +8,7 @@ import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
 import { bearer, organization } from "better-auth/plugins"
 import { Effect } from "effect"
+import { reasonOf } from "./command.ts"
 import { MAX_PASSWORD, MIN_PASSWORD } from "./passwords.ts"
 import type { ServerMode } from "./server-mode.ts"
 
@@ -140,7 +141,7 @@ export const personOf = Effect.fn("auth.personOf")(function* (a: ZorelAuth, sour
   const token = headers.get("authorization") ? undefined : sessionCookie(a, source)
   headers.delete("cookie")
   if (token) headers.set("authorization", `Bearer ${token}`)
-  const session = yield* Effect.tryPromise(() => a.auth.api.getSession({ headers })).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("a session couldn't be read: the request counts as signed out", e.cause instanceof Error ? e.cause.message : e.cause), null)))
+  const session = yield* Effect.tryPromise(() => a.auth.api.getSession({ headers })).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("a session couldn't be read: the request counts as signed out", reasonOf(e.cause)), null)))
   if (!session) return undefined
   const role = roleOf(a, session.user.id)
   const browserId = session.session.userAgent?.startsWith(WEB_AGENT) ? session.session.userAgent.slice(WEB_AGENT.length) : undefined

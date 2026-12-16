@@ -24,7 +24,7 @@ const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT
 import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
 import { runToEnd } from "./command.ts"
-import { runForkIn, scopedRun } from "./scoped-run.ts"
+import { scopedFork, scopedRun } from "./scoped-run.ts"
 import { openScheme } from "./browser-guard.ts"
 import { egressProxy } from "./egress-proxy.ts"
 import { Actions, Audit } from "./audit.ts"
@@ -165,7 +165,7 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
   const fs = yield* FileSystem.FileSystem
   const start = Effect.provide(launch(proxy), yield* Effect.context<Effect.Services<ReturnType<typeof launch>>>())
   // Playwright's events are callbacks: what they start are fibers of this scope.
-  const fork = runForkIn(yield* Effect.scope)
+  const fork = yield* scopedFork
   // A downloaded Chromium lives with the data (the desktop app ships none); set before playwright first loads.
   process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(stateDir, "..", "engine")
 

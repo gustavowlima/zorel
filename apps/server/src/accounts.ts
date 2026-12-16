@@ -4,7 +4,7 @@
 // only the e-mail field of the login file agy wrote (agy has no status command).
 import type { AccountProvider, AccountUsage, AccountWindow, ProviderAccount } from "@zorel/contracts"
 import { BunServices } from "@effect/platform-bun"
-import { Cache, Context, Deferred, Duration, Effect, Layer, Result, Semaphore } from "effect"
+import { Cache, Context, Deferred, Effect, Layer, Result, Semaphore } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
@@ -15,7 +15,7 @@ import { readClaudeLimits, readClaudeModels } from "./engines/claude-sdk.ts"
 import { readCodexLimits, readCodexModels } from "./engines/codex.ts"
 import { which } from "./cli/index.ts"
 import { runToEnd } from "./command.ts"
-import { runForkIn, staysRunning } from "./scoped-run.ts"
+import { scopedFork, sharedRun } from "./scoped-run.ts"
 
 // Limit readings (ARCHITECTURE §10.2): cached 4 min; a failure waits 5, 10, 20, 40 min, then 1 h.
 const LIMITS_TTL_MS = 4 * 60_000
@@ -186,8 +186,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       yield* store.ensureAccount({ id: defaultId("codex"), label: "Codex", kind: "subscription", provider: "codex", home: defaultHome("codex", root), secret: null, baseUrl: null, identity: null })
 
       const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
-      const fork = runForkIn(yield* Effect.scope)
-      const stays = yield* staysRunning
+      const fork = yield* scopedFork
       const readingLock = yield* Semaphore.make(1) // one limit reading at a time, across accounts
       const failures = new Map<string, { count: number; next: number }>()
       const signingIn = new Map<string, SigningIn>()
@@ -266,7 +265,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       })
       // Asked again while a read is under way, it's the same read; nothing is kept after (the preference keeps it).
       let known: CliModels = {}
-      const reading = yield* Cache.makeWith((_: "models") => Effect.suspend(() => Effect.provide(readModels(known), platform)), { capacity: 1, timeToLive: () => Duration.zero })
+      const reading = yield* sharedRun((_: "models") => Effect.provide(readModels(known), platform))
 
       const service: AccountsService = {
         list: Effect.flatMap(store.accounts(), (rows) => Effect.forEach(rows, toPublic, { concurrency: "unbounded" })),
@@ -367,7 +366,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
           }
           if (saved && Date.now() - saved.at < CLI_MODELS_TTL_MS) return saved.models
           known = saved?.models ?? {}
-          const read = stays(Cache.get(reading, "models"))
+          const read = reading("models")
           if (!saved) return yield* read
           fork(read)
           return known

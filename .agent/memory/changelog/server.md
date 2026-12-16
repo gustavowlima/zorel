@@ -294,3 +294,7 @@
 2026-12-16 | find.ts is Effects and stops when left; a vanished file is skipped | one removed file failed the whole search
 2026-12-16 | the S3 store has no async functions; version save, artifact removal, storage switch and S3 settings can't be left halfway; a broken migration says failed | a saved version could lose its object
 2026-12-16 | a preview asked again while it starts is the same server, also after leaving (sharedRun in runtime/previews.ts) | each Run started one more
+2026-12-16 | CLI readings (limits, models, commands) and one-shot turns are scoped Effects; JSON-RPC over stdio is one client (engines/rpc.ts) | Stop left a one-shot CLI running
+2026-12-16 | an ACP turn is a scoped Effect and Approver returns an Effect | Stop left a silent agent running; an approval that can't be asked is logged and refused
+2026-12-16 | Codex and Claude Code sessions are scoped Effects; a turn that ignores Stop closes its session; an unreadable image fails only its turn; proc.ts removed | a stopped turn could go on unseen
+2026-12-16 | runForkIn removed (scopedFork), accounts' model reading uses sharedRun, reasonOf in tools, secrets and auth | over-engineering review of the whole conversion
