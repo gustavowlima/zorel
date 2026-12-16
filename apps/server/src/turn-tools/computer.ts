@@ -19,7 +19,7 @@ const computerCall = async (ctx: TurnToolCtx, name: string, args: Record<string,
   // checked again: a folder can change since it was lent), read-only at "ask".
   const lents = [...new Set([...(project?.path ? [project.path] : []), ...(perms.lent ?? [])])].filter((p) => !checkFolder(p, { dataDir })).map((path) => ({ path, readOnly: askFirst }))
   if (WRITING_COMPUTER_TOOLS.has(name)) onWrite()
-  const r = guarded(await computers.call({ agentId: agent?.id ?? "none", projectId: chat.projectId, lents }, name, args), "your computer")
+  const r = guarded(await run(computers.call({ agentId: agent?.id ?? "none", projectId: chat.projectId, lents }, name, args)), "your computer")
   const out = resultText(r)
   keep({ tool: name, args: JSON.stringify(args).slice(0, 300), status: r.isError ? "error" : "ok", result: out.slice(0, STEP_RESULT_CHARS) })
   await finish(s, r.isError ? "error" : "ok", out)
