@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
 import { SocketKind, decodeSocket, encodeSocket } from "@zorel/contracts/relay-http"
-import { startHandshake } from "@zorel/contracts/seal"
+import { startClaim, startHandshake } from "@zorel/contracts/seal"
 import { startRelay } from "../../relay/src/test-relay.ts"
-import { connectRelay, withoutControl } from "./relay-bridge.ts"
+import { type BridgeKeys, connectRelay, createBridge, withoutControl } from "./relay-bridge.ts"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -158,12 +158,12 @@ describe("signatures on sockets", () => {
 
 describe("sockets through the relay", () => {
   test("the phone's headers reach the server's socket, but the session secret is the server's own", async () => {
-    const r = await rig({ "x-zorel-token": "server-secret" })
+    const r = await rig({ "x-zorel-token": "server-secret" }, async () => "valid")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
       const headers = { "x-probe": "from-phone", "x-zorel-token": "phone-tries" }
-      phone.send(r.channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/echo", headers })))))
+      phone.send(r.channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/rpc", headers })))))
       phone.send(r.channel.seal(encodeSocket(SocketKind.TEXT, enc.encode("headers?"))))
       expect(dec.decode(decodeSocket(r.channel.open(await phone.next())!)!.payload)).toBe("from-phone|server-secret")
       phone.close()
@@ -173,11 +173,11 @@ describe("sockets through the relay", () => {
   })
 
   test("a phone's socket reaches the server's socket, and each message comes back sealed, in order", async () => {
-    const r = await rig()
+    const r = await rig({}, async () => "valid")
     try {
       const phone = phoneSocket(r.socketUrl)
       await phone.opened
-      phone.send(r.channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/echo" })))))
+      phone.send(r.channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/rpc" })))))
       phone.send(r.channel.seal(encodeSocket(SocketKind.TEXT, enc.encode("hi"))))
       phone.send(r.channel.seal(encodeSocket(SocketKind.TEXT, enc.encode("again"))))
       const first = decodeSocket(r.channel.open(await phone.next())!)
@@ -212,5 +212,99 @@ describe("sockets through the relay", () => {
     } finally {
       await r.stop()
     }
+  })
+})
+
+// The bridge itself, without the relay in between: what a socket is refused, and what ends one already open.
+describe("who may open a socket", () => {
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++) await Bun.sleep(10)
+    expect(ok()).toBe(true)
+  }
+  async function bench(signature: "absent" | "valid" = "absent") {
+    const serverSecret = p256.utils.randomSecretKey()
+    const deviceSecret = p256.utils.randomSecretKey()
+    const serverKey = p256.getPublicKey(serverSecret, false)
+    const jwk = { kty: "EC", crv: "P-256", x: b64u(serverKey.slice(1, 33)), y: b64u(serverKey.slice(33, 65)) }
+    const imported = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"])
+    const serverId = b64u(await crypto.subtle.digest("SHA-256", await crypto.subtle.exportKey("spki", imported)))
+    const paired = new Set(["phone-1"])
+    const opened: string[] = []
+    const echo = Bun.serve({ port: 0, fetch: (req, srv) => {
+      opened.push(new URL(req.url).pathname)
+      return srv.upgrade(req) ? undefined : new Response("no", { status: 400 })
+    }, websocket: { message: (ws, m) => void ws.send(m) } })
+    const keys: BridgeKeys = {
+      serverId, publicPoint: serverKey, publicJwk: jwk,
+      sign: async (text) => p256.sign(enc.encode(text), serverSecret),
+      deviceKeyOf: (id) => (paired.has(id) ? p256.getPublicKey(deviceSecret, false) : undefined),
+      claim: () => false, signature: async () => signature, serve: async () => new Response("unused"),
+      local: { base: `ws://127.0.0.1:${echo.port}`, headers: () => ({}) }
+    }
+    const bridge = createBridge(keys)
+    const session = async (hs: ReturnType<typeof startHandshake>) => hs.finish(await bridge.answer(hs.bytes))!
+    let n = 0
+    const open = (channel: NonNullable<ReturnType<ReturnType<typeof startHandshake>["finish"]>>, path: string) => {
+      const key = String(n++)
+      const state = { closed: false, key, send: (kind: number, text: string) => bridge.socketUp(key, channel.seal(encodeSocket(kind, enc.encode(text)))) }
+      bridge.openSocket(key, () => {}, () => {
+        state.closed = true
+      })
+      bridge.socketUp(key, channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path })))))
+      return state
+    }
+    return { bridge, opened, open, paired, hello: () => session(startHandshake({ deviceId: "phone-1", deviceSecret, serverId })), claim: () => session(startClaim({ deviceId: "phone-1", deviceSecret: p256.utils.randomSecretKey(), serverId })), stop: () => echo.stop(true) }
+  }
+
+  test("a phone that only claims, its code unchecked, opens nothing", async () => {
+    const b = await bench("valid")
+    const channel = await b.claim()
+    for (const path of ["/rpc", "/api/terminals?chat=c1", "/api/browser?chat=c1"]) {
+      const s = b.open(channel, path)
+      await until(() => s.closed)
+    }
+    expect(b.opened).toEqual([])
+    b.stop()
+  })
+
+  test("a terminal opens only signed, however its path is written; a path outside the three never does", async () => {
+    const b = await bench("absent")
+    const channel = await b.hello()
+    for (const path of ["/api/terminals?chat=c1", "/API/Terminals?chat=c1", "/api//terminals/?chat=c1", "/api/live/a1", "/api/audit"]) {
+      const s = b.open(channel, path)
+      await until(() => s.closed)
+    }
+    expect(b.opened).toEqual([])
+    b.stop()
+    const signed = await bench("valid")
+    signed.open(await signed.hello(), "/api/terminals?chat=c1")
+    await until(() => signed.opened.includes("/api/terminals"))
+    signed.stop()
+  })
+
+  test("an unsigned decide ends the socket in any shape: binary, in an array, unreadable", async () => {
+    const decide = { _tag: "Request", id: "1", tag: "decide", payload: {} }
+    const b = await bench("absent")
+    const channel = await b.hello()
+    for (const [kind, text] of [[SocketKind.BINARY, JSON.stringify(decide)], [SocketKind.TEXT, JSON.stringify([{ tag: "status" }, decide])], [SocketKind.TEXT, `${JSON.stringify(decide)}\n{}`]] as const) {
+      const s = b.open(channel, "/rpc")
+      s.send(kind, text)
+      await until(() => s.closed)
+    }
+    b.stop()
+  })
+
+  test("a phone taken back loses what it has open and can't open more", async () => {
+    const b = await bench("valid")
+    const channel = await b.hello()
+    const s = b.open(channel, "/rpc")
+    await until(() => b.opened.length === 1)
+    b.paired.delete("phone-1")
+    b.bridge.forgetDevice("phone-1")
+    expect(s.closed).toBe(true)
+    const again = b.open(channel, "/rpc")
+    await until(() => again.closed)
+    expect(b.opened.length).toBe(1)
+    b.stop()
   })
 })

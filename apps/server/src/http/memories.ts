@@ -1,9 +1,9 @@
-import { Api, isTeammate } from "@zorel/contracts"
+import { Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Store, type Repository } from "../db.ts"
 import { Actor, LOCAL_ACTOR } from "../access.ts"
-import { notFound, seen } from "../route-helpers.ts"
+import { notFound, scopeOk, seen } from "../route-helpers.ts"
 import { badRequest, skillAgents, found } from "./shared.ts"
 
 // The point a scope's facts hang off on the map: its project or its agent (none for what's about you).
@@ -13,16 +13,6 @@ export const ownerPoint = (store: Repository, scope: string) =>
     const project = kind === "project" ? yield* store.project(id) : undefined
     const agent = kind === "agent" ? yield* store.agent(id) : undefined
     return project ? [{ id: project.id, name: project.name, type: "project" as const }] : agent ? [{ id: agent.id, name: agent.name, type: "agent" as const }] : []
-  })
-
-// A scope a memory can move to: you, a project that exists, or an agent that is a teammate.
-export const scopeExists = (store: Repository, scope: string) =>
-  Effect.gen(function* () {
-    if (scope === "user") return true
-    const [kind, id = ""] = scope.split(":")
-    if (kind === "project") return !!(yield* store.project(id))
-    const a = kind === "agent" ? yield* store.agent(id) : undefined
-    return !!a && isTeammate(a)
   })
 
 export const Memories = HttpApiBuilder.group(Api, "memories", (h) =>
@@ -57,6 +47,7 @@ export const Memories = HttpApiBuilder.group(Api, "memories", (h) =>
       // Written by the user: starts active. Duplicate: returns the existing one.
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
+          if (!(yield* scopeOk(store, payload.scope))) return yield* badRequest()
           if (payload.agents?.length && payload.kind !== "skill") return yield* badRequest() // only a skill is limited to agents
           const only = yield* skillAgents(store, payload.agents)
           if (!only) return yield* badRequest()
@@ -78,7 +69,7 @@ export const Memories = HttpApiBuilder.group(Api, "memories", (h) =>
             if (applied) return applied
           }
           // Moved to another owner: one that exists (you, a project, a teammate); its old one keeps nothing of it.
-          if (payload.scope !== undefined && before && payload.scope !== before.scope && !(yield* scopeExists(store, payload.scope))) return yield* badRequest()
+          if (payload.scope !== undefined && before && payload.scope !== before.scope && !(yield* scopeOk(store, payload.scope))) return yield* badRequest()
           // Edited or moved into the words of another memory of the scope: refused, not a crash on the unique key.
           if (before && (payload.text !== undefined || payload.scope !== undefined) && (yield* store.textTaken(before.id, payload.scope ?? before.scope, payload.text ?? before.text))) return yield* new HttpApiError.Conflict()
           const { agents: _, ...rest } = payload
@@ -99,12 +90,18 @@ export const Memories = HttpApiBuilder.group(Api, "memories", (h) =>
       .handle("connect", ({ payload }) =>
         Effect.gen(function* () {
           const [a, b] = [yield* store.entity(payload.a), yield* store.entity(payload.b)]
-          if (!a || !b) return yield* notFound()
+          if (!a || !b || !(yield* scopeOk(store, a.scope)) || !(yield* scopeOk(store, b.scope))) return yield* notFound()
           if (a.scope === b.scope || a.scope === "user" || b.scope === "user") return yield* badRequest() // a bridge is between projects (yours is on every map)
           yield* store.connectEntities(a.id, b.id)
         })
       )
-      .handle("disconnect", ({ payload }) => store.disconnectEntities(payload.a, payload.b))
+      .handle("disconnect", ({ payload }) =>
+        Effect.gen(function* () {
+          const [a, b] = [yield* store.entity(payload.a), yield* store.entity(payload.b)]
+          if (!a || !b || !(yield* scopeOk(store, a.scope)) || !(yield* scopeOk(store, b.scope))) return yield* notFound()
+          yield* store.disconnectEntities(a.id, b.id)
+        })
+      )
       .handle("versions", ({ params }) => Effect.flatMap(store.memory(params.id), (m) => (m ? store.memoryVersions(m.id) : notFound())))
       // An earlier text comes back (the current one is kept as a version too).
       .handle("restore", ({ params, payload }) =>

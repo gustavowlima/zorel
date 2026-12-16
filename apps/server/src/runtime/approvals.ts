@@ -12,6 +12,7 @@ import type { RuntimeCore } from "./core.ts"
 import { ACTION_CHANGED, actionHash } from "./action-hash.ts"
 import { type Decision, ev, QUESTION_LABEL } from "./policy.ts"
 import { effectiveAccess } from "../team.ts"
+import { PREVIEW_TOOL } from "../preview.ts"
 import type { RunStepApproval } from "./types.ts"
 
 export const makeApprovals = (rt: RuntimeCore) => {
@@ -67,9 +68,11 @@ export const makeApprovals = (rt: RuntimeCore) => {
     )
 
   // actionHash: the one the card was drawn from; a different one (a stale card) is refused and changes nothing.
-  // Whether a yes to this card gives an agent full access: it asks for it, or the proposed agent (with what the person
+  // Whether a yes to this card reaches the whole machine, which only an owner or admin may allow: it runs a command in a
+  // shell outside the sandbox (a preview), or gives an agent full access: it asks for it, or the proposed agent (with what the person
   // set on the card) has it.
   const givesFull = (a: Approval, overrides: ReadonlyArray<AgentOverride> = []) =>
+    a.tool === PREVIEW_TOOL.name ||
     a.title?.key === "approval.titles.accessFull" ||
     (a.proposal?.kind === "create" && a.proposal.agents.some((p, i) => effectiveAccess({ access: overrides[i]?.access ?? p.access, permissions: overrides[i]?.permissions ?? p.permissions }) === "full"))
 

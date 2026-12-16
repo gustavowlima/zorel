@@ -50,8 +50,21 @@ const seesProject = (v: Viewer, projectId: string, mine: ReadonlySet<string>) =>
 // project's. Any other: channelPolicy.
 const seesChat = (v: Viewer, c: ChatRef, mine: ReadonlySet<string>) => {
   if (c.ownerId === null && c.visibility !== "shared") return c.projectId ? seesProject(v, c.projectId, mine) : v.role === "owner"
-  return channelPolicy(c, v.id).sees
+  // A private chat in a project works in its folder: it closes to someone no longer in the project, its creator too.
+  const inProject = c.visibility === "shared" || c.projectId === null || seesProject(v, c.projectId, mine)
+  return inProject && channelPolicy(c, v.id).sees
 }
+
+// The open card a person may decide (spec 030): in a chat they see, and in a shared channel only the person whose turn
+// asked (a routine's: the channel's owners). Every way to decide asks here. Undefined: to them it doesn't exist.
+export const decidable = (v: Viewer, approvalId: string) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const card = (yield* store.openApprovals()).find((x) => x.id === approvalId)
+    const chat = card && (yield* store.chatAccess(card.chatId))
+    if (!card || !chat || !(yield* viewerScope(v)).chat(chat)) return undefined
+    return channelPolicy(chat, v.id).mayDecide(card.personId) ? card : undefined
+  })
 
 // The projects a person belongs to, and a checker bound to them.
 export const viewerScope = (v: Viewer) =>
@@ -114,17 +127,30 @@ const reachesRef = (v: Viewer, r: Ref, project: (id: string) => boolean) =>
     return true
   })
 
+// The chats whose words may be recalled into this one: those every reader of it reads too. Undefined locally (one person,
+// all chats theirs). A chat with no owner (made before people existed) belongs to its project's people: only its own kind.
+const recallable = (store: Pick<Repository, "chatAccess" | "chatAccessAll">, chatId: string, owner: string) =>
+  Effect.gen(function* () {
+    if (owner === LOCAL_ACTOR.id) return undefined
+    const here = yield* store.chatAccess(chatId)
+    const readers = here?.visibility === "shared" ? here.people.map((p) => p.personId) : [owner]
+    const open = (c: ChatRef) => (c.ownerId === null && c.visibility !== "shared" ? c.projectId !== null && here?.visibility !== "shared" : readers.every((id) => channelPolicy(c, id).sees))
+    return (yield* store.chatAccessAll()).filter(open).map((c) => c.id)
+  })
+
 // The store as one person's turn sees it (spec 014): every read of memories hears only that person's personal facts
-// (the user scope), and what it keeps is theirs. Everything else is the store itself. Locally the person is "local".
+// (the user scope), what it keeps is theirs, and what was said elsewhere comes only from chats that everyone who reads
+// this one may read. Everything else is the store itself. Locally the person is "local".
 export const ownedStore = <S extends OwnedMemories>(store: S, owner: string): S => ({
   ...store,
   memories: () => store.memories(owner),
   activeMemories: (scopes, kind, _o, forAgent) => store.activeMemories(scopes, kind, owner, forAgent),
   forgottenMemories: (scopes, limit) => store.forgottenMemories(scopes, limit, owner),
   factsAbout: (ids, scopes) => store.factsAbout(ids, scopes, owner),
+  recallMessages: (projectId, query, exclude, limit) => Effect.flatMap(recallable(store, exclude.chatId, owner), (ids) => store.recallMessages(projectId, query, exclude, limit, ids)),
   searchMemories: (scopes, query, exclude, limit, kind, _o, forAgent) => store.searchMemories(scopes, query, exclude, limit, kind, owner, forAgent),
   addMemory: (input) => store.addMemory({ ...input, owner }),
   keep: (input, by) => store.keep({ ...input, owner }, by)
 })
 import type { Repository } from "./db.ts"
-type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory" | "keep">
+type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory" | "keep" | "recallMessages" | "chatAccess" | "chatAccessAll">

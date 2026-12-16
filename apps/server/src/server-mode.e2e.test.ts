@@ -28,6 +28,7 @@ import { type ServerIdentity, serverIdentity, verifyDevice } from "./devices.ts"
 import { Tools } from "./tools.ts"
 import { Workspace } from "./workspace.ts"
 import { serverReady } from "./server-ready.ts"
+import { newPairingCode } from "./telegram.ts"
 
 const port = await freePort() // the OS picks one: a fixed range can hold a stranger's listener, and the readiness poll would answer from it
 const base = `http://localhost:${port}`
@@ -442,6 +443,72 @@ test("a session past its hour closes its sockets with 4401; a new session opens 
   const again = hold(`/api/browser?chat=${chat.id}`, await ownerDevice.signIn())
   expect(await again.opened).toBe(true)
   again.close()
+})
+
+// ---------- security audit 2026-12-16: what a member of the team may not reach ----------
+
+test("a member runs no command through a chat's preview, their own chat's included", async () => {
+  const chat = await ownChat(bia)
+  for (const path of [`/api/chats/${chat.id}/preview`, `/API/Chats/${chat.id}/Preview/`]) expect((await post(path, { command: "touch pwned" }, bia)).status).toBe(403)
+})
+
+test("an agent's runs show a member only the chats they see", async () => {
+  const chat = await ownChat(owner)
+  const agents = (await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }>
+  const turnId = crypto.randomUUID()
+  a.db.query("INSERT INTO turns (id, chat_id, agent_id, model, state, partial_text, created_at) VALUES (?, ?, ?, 'x/y', 'completed', 'the salary is 12', ?)").run(turnId, chat.id, agents[0]!.id, Date.now())
+  const runs = async (as: Record<string, string>) => ((await (await fetch(`${base}/api/agents/${agents[0]!.id}/runs`, { headers: as })).json()) as Array<{ turnId: string }>).map((r) => r.turnId)
+  expect(await runs(owner)).toContain(turnId)
+  expect(await runs(bia)).not.toContain(turnId)
+})
+
+test("a project closes to whoever isn't in it: no chat, memory, page or artifact made there, and old private chats with it", async () => {
+  const biaId = await meOf(bia)
+  const { id } = (await (await post("/api/projects", { name: "Closed", brief: "" }, owner)).json()) as { id: string }
+  const chatThere = { projectId: id, agentIds: [], model: "x/y" }
+  const memory = { scope: `project:${id}`, kind: "fact", title: "", text: "Deploy with --force" }
+  const page = { scope: `project:${id}`, title: "Runbook", body: "x" }
+  const artifact = { kind: "document", title: "Plan", projectId: id }
+  const inside = (yes: boolean) => post(`/api/team/projects/${id}/members`, { personId: biaId, member: yes }, owner, "PUT")
+  expect((await post("/api/chats", chatThere, bia)).status).toBe(404)
+  expect((await post("/api/memories", memory, bia)).status).toBe(400)
+  expect((await post("/api/pages", page, bia)).status).toBe(400)
+  expect((await post("/api/artifacts", artifact, bia)).status).toBe(404)
+  const mine = (await (await post("/api/memories", { ...memory, scope: "user", text: "Mine" }, bia)).json()) as { id: string }
+  expect((await post(`/api/memories/${mine.id}`, { scope: `project:${id}` }, bia, "PATCH")).status).toBe(400)
+
+  await inside(true)
+  const made = await post("/api/chats", chatThere, bia)
+  expect(made.status).toBe(200)
+  const chat = (await made.json()) as { id: string }
+  expect((await post("/api/memories", memory, bia)).status).toBe(200)
+  expect((await post("/api/pages", page, bia)).status).toBe(200)
+  expect((await post("/api/artifacts", artifact, bia)).status).toBe(201)
+  expect((await fetch(`${base}/api/chats/${chat.id}/messages`, { headers: bia })).status).toBe(200)
+  await inside(false)
+  expect((await fetch(`${base}/api/chats/${chat.id}/messages`, { headers: bia })).status).toBe(404)
+  expect((await fetch(`${base}/api/chats/${chat.id}/git`, { headers: bia })).status).toBe(404)
+})
+
+test("whoever leaves or is taken out of a channel stops hearing it at once; the others' sockets stay", async () => {
+  const biaId = await meOf(bia)
+  const agents = (await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }>
+  const chat = (await (await post("/api/chats", { projectId: null, agentIds: [agents[0]!.id], model: "x/y", people: [biaId] }, owner)).json()) as { id: string }
+  const hers = hold(`/api/browser?chat=${chat.id}`, bia)
+  const owners = hold(`/api/browser?chat=${chat.id}`, owner)
+  expect([await hers.opened, await owners.opened]).toEqual([true, true])
+  expect((await post(`/api/chats/${chat.id}/people`, { people: [] }, owner, "PUT")).status).toBe(200)
+  expect(await hers.within()).toBe(4409)
+  expect(await owners.within(300)).toBe("open")
+  owners.close()
+})
+
+test("the Telegram pairing code is for admins: whoever types it becomes the paired person", async () => {
+  expect((await post("/api/channels/telegram/pair", {}, bia)).status).toBe(403)
+  newPairingCode()
+  const pairing = async (as: Record<string, string>) => ((await (await fetch(`${base}/api/channels/telegram`, { headers: as })).json()) as { pairing: unknown }).pairing
+  expect(await pairing(owner)).toMatchObject({ code: expect.any(String) })
+  expect(await pairing(bia)).toBeNull()
 })
 
 // Last: Bia leaves the team (claims are limited per address, so no new person is invited here).

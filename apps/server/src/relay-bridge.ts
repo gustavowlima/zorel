@@ -26,6 +26,7 @@ const REFUSED = new Uint8Array() // the answer to a refused request: nothing
 const HOP_BY_HOP = new Set(["host", "connection", "content-length", "origin"])
 const SIGNED_RPC = new Set(["decide"]) // the RPC call that decides for everyone: a phone's socket that isn't signed is closed on it
 const BROWSER = "/api/browser" // the browser socket: a phone drives it only from a socket it opened signed
+const SOCKETS = new Set(["/rpc", BROWSER, "/api/terminals"]) // the only ones a phone opens
 
 export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone"; readonly model?: string | undefined; readonly os?: string | undefined; readonly installationId?: string | undefined }
 // "valid": signed by an active device and fresh; "invalid": signed, but wrong, stale, replayed or from an unknown device; "absent": not signed.
@@ -60,12 +61,14 @@ const openOf = (payload: Uint8Array): { path: string; headers: Record<string, st
   }
 }
 
-// Whether an RPC message (effect/rpc's JSON) calls one that decides for everyone.
+// Whether an RPC message (effect/rpc's JSON: one, or several in an array) calls one that decides for everyone. One that
+// can't be read here is taken as if it did: the server may read it some other way.
 const decidesForEveryone = (payload: Uint8Array): boolean => {
   try {
-    return SIGNED_RPC.has(String((JSON.parse(new TextDecoder().decode(payload)) as { tag?: unknown }).tag))
+    const messages = [JSON.parse(new TextDecoder().decode(payload)) as unknown].flat()
+    return messages.some((m) => SIGNED_RPC.has(String((m as { tag?: unknown } | null)?.tag)))
   } catch {
-    return false
+    return true
   }
 }
 
@@ -226,20 +229,23 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     const plain = session?.channel.open(sealed)
     const first = plain ? decodeSocket(plain) : undefined
     const open = first?.kind === SocketKind.OPEN ? openOf(first.payload) : undefined
-    if (!session || !open) {
+    // A claim session carries its claim and nothing else: its phone has not paired. Nor does a removed phone open one.
+    const path = open && canonicalPath(open.path)?.toLowerCase()
+    if (!session || session.claim || !keys.deviceKeyOf(session.deviceId) || !open || !path || !SOCKETS.has(path)) {
       endSocket(key, true)
       return
     }
     // The socket is opened as the phone's GET of its path: a wrong signature ends it; a valid one lets it drive.
     const verdict = await keys.signature(session.deviceId, "GET", open.path, open.headers, new Uint8Array())
-    if (verdict === "invalid" || !sockets.has(key)) {
+    const needsSignature = SIGNED_CAPABILITIES.has(capabilityOf("GET", path, { upgrade: true })) // a terminal
+    if (verdict === "invalid" || (needsSignature && verdict !== "valid") || !sockets.has(key)) {
       endSocket(key, true)
       return
     }
     session.used = now()
     sock.session = session
     sock.signed = verdict === "valid"
-    sock.browser = open.path.startsWith(BROWSER)
+    sock.browser = path === BROWSER
     const local = new LocalSocket(`${keys.local.base}${open.path}`, { headers: { ...open.headers, ...keys.local.headers() } })
     local.binaryType = "arraybuffer"
     sock.local = local
@@ -290,7 +296,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     sock.session.used = now()
     if (!sock.signed) {
       if (sock.browser) return // a phone's frames drive the browser only from a socket opened signed: the rest of it watches
-      if (message.kind === SocketKind.TEXT && decidesForEveryone(message.payload)) {
+      if (decidesForEveryone(message.payload)) {
         endSocket(key, true)
         return
       }
@@ -300,7 +306,13 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     else sock.waiting.push(body)
   }
 
-  return { answer, sessionCount: () => sessions.size, openSocket, socketUp, socketClosed: (key: string) => endSocket(key, false) }
+  // A phone taken back: what it has open ends now, its sessions with it.
+  function forgetDevice(deviceId: string): void {
+    for (const [key, s] of sessions) if (s.deviceId === deviceId) sessions.delete(key)
+    for (const [key, sock] of sockets) if (sock.session?.deviceId === deviceId) endSocket(key, true)
+  }
+
+  return { answer, sessionCount: () => sessions.size, openSocket, socketUp, socketClosed: (key: string) => endSocket(key, false), forgetDevice }
 }
 
 // The outbound connection. It signs in when the relay asks, answers each request it forwards, and reconnects with a

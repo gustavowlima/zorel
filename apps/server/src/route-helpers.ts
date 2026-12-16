@@ -1,4 +1,5 @@
 // What the HttpApi handlers of every group share (main.ts, suggestions.ts, agenda-routes.ts).
+import { isTeammate } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { Actor } from "./access.ts"
@@ -13,11 +14,16 @@ export const exists = <A>(e: Effect.Effect<A | undefined>) => Effect.map(e, (a) 
 export const seen = Effect.gen(function* () {
   return yield* viewerScope(yield* Actor)
 })
+// The chats the person sees, by id.
+export const visibleChats = Effect.gen(function* () {
+  const store = yield* Store
+  const v = yield* seen
+  return (yield* store.chatAccessAll()).filter((c) => v.chat(c)).map((c) => c.id)
+})
 // The routines whose chats the person sees (their runs, the week, the day's brief).
 export const visibleRoutines = Effect.gen(function* () {
   const store = yield* Store
-  const v = yield* seen
-  const shown = new Set((yield* store.chatAccessAll()).filter((c) => v.chat(c)).map((c) => c.id))
+  const shown = new Set(yield* visibleChats)
   return new Set((yield* store.routines()).filter((r) => shown.has(r.chatId)).map((r) => r.id))
 })
 
@@ -36,5 +42,16 @@ export const validAgents = (store: Repository, agentIds: ReadonlyArray<string>, 
     const as = yield* Effect.forEach(agentIds, store.agent)
     return as.every((a) => !!a && (crew === undefined || crew.includes(a.id)))
   })
-// Optional project that, if given, must exist.
-export const projectOk = (store: Repository, projectId: string | null) => (projectId ? exists(store.project(projectId)) : Effect.succeed(true))
+// Optional project that, if given, must exist and be one the person is in.
+export const projectOk = (store: Repository, projectId: string | null) =>
+  projectId ? Effect.flatMap(seen, (v) => (v.project(projectId) ? exists(store.project(projectId)) : Effect.succeed(false))) : Effect.succeed(true)
+
+// A scope the person may write memories and pages in: their own, a project they are in, or a teammate.
+export const scopeOk = (store: Repository, scope: string) =>
+  Effect.gen(function* () {
+    if (scope === "user") return true
+    const [kind, id = ""] = scope.split(":")
+    if (kind === "project") return id !== "" && (yield* projectOk(store, id))
+    const a = kind === "agent" ? yield* store.agent(id) : undefined
+    return !!a && isTeammate(a)
+  })

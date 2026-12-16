@@ -17,7 +17,7 @@ import { replaceInstall } from "./relay-devices.ts"
 import { Store } from "./db.ts"
 import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { Runtime } from "./runtime.ts"
-import { viewerScope } from "./visibility.ts"
+import { decidable } from "./visibility.ts"
 import type { ServerMode } from "./server-mode.ts"
 
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
@@ -257,12 +257,11 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
           : `${d.id}.approve-reason.${approvalId}.${outcome}.${createHash("sha256").update(reason, "utf8").digest("base64url")}.${timestamp}.${nonce}`
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, text, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const store = yield* Store
-      const open = (yield* store.openApprovals()).find((x) => x.id === approvalId)
-      const chat = open && (yield* store.chatAccess(open.chatId))
-      if (!chat || !(yield* viewerScope(me)).chat(chat)) return reply({ error: "not_found" }, 404)
+      if (!(yield* decidable(me, approvalId))) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
       const done = yield* runtime.decide(approvalId, outcome, reason, undefined, actionHash).pipe(Effect.as(true), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed(false), AdminsOnly: () => Effect.succeed("admins_only" as const) }))
       if (done === "admins_only") return reply({ error: done }, 403)
+      if (done) yield* store.setApprovalDecider(approvalId, me.id)
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })
       return done ? reply({ ok: true }) : reply({ error: "not_found" }, 404)
     })
