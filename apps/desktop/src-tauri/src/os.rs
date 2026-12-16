@@ -9,8 +9,9 @@ use tauri_plugin_opener::OpenerExt;
 use crate::shell::{awake::Awake, login_item};
 
 #[tauri::command]
-pub fn app_version() -> Result<String, String> {
-    Ok(env!("CARGO_PKG_VERSION").to_string())
+pub fn app_version(app: AppHandle) -> Result<String, String> {
+    // tauri.conf.json's version, which the release job sets from the tag (Cargo.toml's stays 0.0.0).
+    Ok(app.package_info().version.to_string())
 }
 
 #[tauri::command]
