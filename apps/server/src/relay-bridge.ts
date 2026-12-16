@@ -8,9 +8,10 @@
 import { adminCheck, canonicalPath, phoneCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
-import { Effect, Fiber, type Scope } from "effect"
+import { Effect } from "effect"
 import { clip } from "./pairing.ts"
 import { isPushToken } from "./push.ts"
+import { scopedFork } from "./scoped-run.ts"
 
 const HELLO = 0x01
 const SEALED = 0x03
@@ -100,13 +101,6 @@ const bodyJson = (bytes: Uint8Array): unknown => {
     return undefined
   }
 }
-
-// What a socket's callback starts runs as a fiber of the scope, with the scope's own logger.
-export const scopedFork = Effect.gen(function* () {
-  const scope = yield* Effect.scope
-  const run = Effect.runForkWith(yield* Effect.context<never>())
-  return <A, E>(work: Effect.Effect<A, E>): Fiber.Fiber<A, E> => Fiber.runIn(run(work), scope)
-})
 
 // Bridge-level answers, without the socket: what the relay forwards as one request, and what goes back. It lives in its
 // scope: closing it ends every socket a phone has open through it.

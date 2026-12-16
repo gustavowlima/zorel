@@ -4,7 +4,7 @@ import { type HttpApi, type HttpApiEndpoint, HttpApiError, type HttpApiGroup } f
 import type { Repository } from "../db.ts"
 import type { RuntimeService } from "../runtime.ts"
 import { notFound } from "../route-helpers.ts"
-import { liveTerminals } from "../terminals.ts"
+import type { Terminals } from "../terminals.ts"
 import { chatFolder } from "../workspace.ts"
 
 export const badRequest = () => Effect.fail(new HttpApiError.BadRequest())
@@ -20,9 +20,9 @@ export const skillAgents = (store: Repository, ids: ReadonlyArray<string> | unde
 export const found = <A, E, R>(e: Effect.Effect<A | undefined, E, R>) => Effect.flatMap(e, (a) => (a === undefined ? notFound() : Effect.succeed(a)))
 
 // The processes a chat started (its shells, its agent sessions) → the chat's folder, to place the servers they run.
-export function ownedBy(runtime: RuntimeService, folders: ReadonlyMap<string, string>): Map<number, string> {
+export function ownedBy(runtime: RuntimeService, terminals: Terminals["Service"], folders: ReadonlyMap<string, string>): Map<number, string> {
   const owned = new Map<number, string>()
-  for (const t of liveTerminals()) if (folders.has(t.chatId)) owned.set(t.pid, folders.get(t.chatId)!)
+  for (const t of terminals.live()) if (folders.has(t.chatId)) owned.set(t.pid, folders.get(t.chatId)!)
   for (const s of runtime.liveSessions()) if (s.pid && folders.has(s.chatId)) owned.set(s.pid, folders.get(s.chatId)!)
   return owned
 }

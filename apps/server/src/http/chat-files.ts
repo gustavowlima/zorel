@@ -10,8 +10,8 @@ import { notFound } from "../route-helpers.ts"
 import { Workspace } from "../workspace.ts"
 import { createFile, FsError, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "../fs-ops.ts"
 import { findIn, findPattern, globsOf } from "../find.ts"
-import { listProcs } from "../procs.ts"
-import { closeTerminal, scriptsOf, serversUnder, terminalsOf } from "../terminals.ts"
+import { Procs } from "../procs.ts"
+import { scriptsOf, serversUnder, Terminals } from "../terminals.ts"
 import { chatHandlers, chatRoot, ownedBy } from "./shared.ts"
 
 // The chat's folder at work: its shells, runs, scripts, servers, preview and the Files panel.
@@ -20,15 +20,17 @@ export const ChatFiles = Effect.gen(function* () {
   const dataDir = yield* DataDir
   const workspace = yield* Workspace
   const runtime = yield* Runtime
+  const procs = yield* Procs
+  const terminals = yield* Terminals
   // The servers of a chat's folder (terminals.ts), placed also by the chat's own shells and agent sessions.
   const chatServers = (chatId: string, root: string) =>
-    Effect.promise(() => serversUnder(ownedBy(runtime, new Map([[chatId, root]])))).pipe(Effect.map((list) => list.map(({ root: _root, ...s }) => s)))
+    serversUnder(ownedBy(runtime, terminals, new Map([[chatId, root]]))).pipe(Effect.provideService(Procs, procs), Effect.map((list) => list.map(({ root: _root, ...s }) => s)))
   return chatHandlers({
-    terminals: ({ params }) => Effect.flatMap(store.chat(params.id), (chat) => (chat ? Effect.promise(() => listProcs().then((procs) => terminalsOf(chat.id, procs))) : notFound())),
+    terminals: ({ params }) => Effect.flatMap(store.chat(params.id), (chat) => (chat ? Effect.map(procs.list, (table) => terminals.of(chat.id, table)) : notFound())),
     runs: ({ params }) => Effect.flatMap(store.chat(params.id), (chat) => (chat ? store.runsOf(chat.id) : notFound())),
     closeTerminal: ({ params }) =>
       Effect.sync(() => {
-        if (terminalsOf(params.id).some((s) => s.id === params.terminal)) closeTerminal(params.terminal)
+        if (terminals.get(params.terminal)?.chatId === params.id) terminals.close(params.terminal)
       })
     ,
     scripts: ({ params }) => Effect.map(chatRoot(params.id), scriptsOf),

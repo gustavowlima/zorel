@@ -1,6 +1,9 @@
 // The process table and ports on the three systems, from sample output of each (CI runs on macOS only).
 import { expect, test } from "bun:test"
-import { listeners, listProcs, parseCpuTime, parseNetstat, parseProcStat, parsePs, parseSs, parseWin, subtree } from "./procs.ts"
+import { BunServices } from "@effect/platform-bun"
+import { Effect, Fiber } from "effect"
+import { held } from "./held.ts"
+import { keptOpen, Procs, parseCpuTime, parseNetstat, parseProcStat, parsePs, parseSs, parseWin, subtree } from "./procs.ts"
 
 test("cpu time from ps: minutes, hours and days", () => {
   expect(parseCpuTime("0:01.50")).toBe(1500) // macOS
@@ -50,6 +53,36 @@ test("a process's tree, and this machine's table includes this process", async (
   ]
   expect(subtree(procs, 10).sort()).toEqual([10, 11, 12])
   expect(subtree(procs, 99)).toEqual([])
-  expect((await listProcs()).some((p) => p.pid === process.pid)).toBe(true)
-  expect(listeners()).toBeInstanceOf(Map) // this system's port tool runs and parses (CI: Linux, macOS, Windows)
+  const { table, ports, now } = await Effect.runPromise(
+    Effect.gen(function* () {
+      const { list, listeners, sample } = yield* Procs
+      return { table: yield* list, ports: yield* listeners, now: yield* sample }
+    }).pipe(Effect.provide(Procs.layer))
+  )
+  expect(table.some((p) => p.pid === process.pid)).toBe(true)
+  expect(now.cpu.has(process.pid)).toBe(true)
+  expect(ports).toBeInstanceOf(Map) // this system's port tool runs and parses (CI: Linux, macOS, Windows)
 }, 30_000) // the real system tools: a cold PowerShell on a Windows runner takes over 5 s (it timed out the 0.4.0 tag)
+
+// The program Windows' PowerShell is, with a shell in its place: what it answers, and when it starts and ends.
+test.skipIf(process.platform === "win32")("a program kept open answers one ask at a time, outlives who left halfway, starts again when it ended, and ends with its scope", async () => {
+  const script = `n=0; while read line; do n=$((n+1)); sleep 0.1; echo "$$ $n"; echo "<<end>>"; done`
+  const { value: ask, stop } = await held(Effect.provide(keptOpen("sh", ["-c", script]), BunServices.layer))
+  const read = async () => (await Effect.runPromise(ask)).split(" ").map(Number) as [number, number]
+  const [pid, first] = await read()
+  expect(first).toBe(1)
+  expect((await Promise.all([read(), read()])).map(([, n]) => n).sort()).toEqual([2, 3])
+  // Someone who leaves in the middle: their answer is read all the same, so the next ask gets its own.
+  const leaving = Effect.runFork(ask)
+  await Bun.sleep(30)
+  await Effect.runPromise(Fiber.interrupt(leaving))
+  expect(await read()).toEqual([pid, 5])
+  // It died: the next ask starts another.
+  process.kill(pid, "SIGKILL")
+  await Bun.sleep(100)
+  const [second, again] = await read()
+  expect(second).not.toBe(pid)
+  expect(again).toBe(1)
+  await stop()
+  expect(() => process.kill(second, 0)).toThrow()
+}, 20_000)

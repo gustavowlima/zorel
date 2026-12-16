@@ -701,6 +701,22 @@ test("terminal: opening a file only inside the chat folder; with no shells, the 
   expect(Exit.isFailure(await open("missing.txt"))).toBe(true)
 })
 
+test.skipIf(process.platform === "win32")("terminal: a shell opened over its socket is in the chat's list and in Processes, outlives the socket, and closes from the list", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  const LocalSocket = WebSocket as unknown as new (url: string, options: { headers: Record<string, string> }) => WebSocket // Bun's own: it takes headers
+  const ws = new LocalSocket(`${base.replace("http", "ws")}/api/terminals?chat=${chat.id}&cols=80&rows=24`, { headers: { [SESSION_HEADER]: SESSION } })
+  const hello = await new Promise<string>((resolve) => ws.addEventListener("message", (e) => typeof e.data === "string" && resolve(e.data)))
+  const { id } = JSON.parse(hello) as { id: string }
+  const closed = new Promise((resolve) => ws.addEventListener("close", resolve))
+  ws.close()
+  await closed
+  const listed = () => api((c) => c.chats.terminals({ params: { id: chat.id } }))
+  expect((await listed()).map((s) => [s.id, s.n, s.ended])).toEqual([[id, 1, false]])
+  expect((await api((c) => c.settings.processes())).terminals.map((s) => s.id)).toContain(id)
+  await api((c) => c.chats.closeTerminal({ params: { id: chat.id, terminal: id } }))
+  expect(await listed()).toEqual([])
+})
+
 test("find in files: the chat's folder only, .gitignore and node_modules respected, bad regex 400, signed-out refused", async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "zorel-find-route-")))
   mkdirSync(join(folder, "src"))

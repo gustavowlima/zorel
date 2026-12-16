@@ -6,7 +6,7 @@
 import { Effect, Schedule } from "effect"
 import { existsSync, statSync } from "node:fs"
 import { relative, resolve, sep } from "node:path"
-import { listeners, listProcs, subtree } from "./procs.ts"
+import { Procs, subtree } from "./procs.ts"
 
 export const PREVIEW_TOOL = {
   name: "zorel_preview",
@@ -23,7 +23,7 @@ const SCRIPT_NAME = /^[\w:.@/-]{1,100}$/
 const WAIT_MS = 90_000 // a first build can be slow (installing, compiling)
 
 // A port nothing listens on (the OS picks it), so a preview never collides with a server already running.
-export const freePort = async (): Promise<number> => {
+export const freePort = (): number => {
   const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } })
   const { port } = probe
   probe.stop(true)
@@ -66,12 +66,13 @@ export function previewUrl(port: number, path: unknown): string {
 
 // Waits until something started from the shell listens on a TCP port: the one it was given if it took it, else the
 // first one it opened (a server that ignores PORT). Undefined when the shell ended first or the time ran out.
-export const waitForPort = (shellPid: number, given: number, ended: () => boolean, ms = WAIT_MS): Effect.Effect<number | undefined> =>
+export const waitForPort = (shellPid: number, given: number, ended: () => boolean, ms = WAIT_MS): Effect.Effect<number | undefined, never, Procs> =>
   Effect.gen(function* () {
     if (ended()) return "ended" as const
-    const ports = listeners()
+    const { list, listeners } = yield* Procs
+    const ports = yield* listeners
     if (!ports.size) return undefined
-    const mine = new Set(subtree(yield* Effect.promise(() => listProcs()), shellPid))
+    const mine = new Set(subtree(yield* list, shellPid))
     const open = [...ports].filter(([pid]) => mine.has(pid)).flatMap(([, list]) => list)
     return open.includes(given) ? given : open.sort((a, b) => a - b)[0]
   }).pipe(

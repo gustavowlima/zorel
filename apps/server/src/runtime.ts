@@ -10,6 +10,8 @@ import { mapEarlierFacts, members } from "./chat.ts"
 import type { Repository } from "./db.ts"
 import { Computers } from "./computer.ts"
 import { Git } from "./git.ts"
+import { Procs } from "./procs.ts"
+import { Terminals } from "./terminals.ts"
 import { TASK_SHAPE } from "./tasks.ts"
 import { startVectors } from "./vectors.ts"
 import { previewUrl } from "./preview.ts"
@@ -210,7 +212,8 @@ const makeRuntime = Effect.gen(function* () {
 })
 
 export class Runtime extends Context.Service<Runtime, RuntimeService>()("Runtime") {
-  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provide([Git.layer, Computers.layer, BunServices.layer]))
+  // It hands on the processes and the shells it was made with: the routes must see the same ones.
+  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provideMerge(Layer.mergeAll(Procs.layer, Terminals.layer)), Layer.provide([Git.layer, Computers.layer, BunServices.layer]))
 }
 
 export type { Turn }
