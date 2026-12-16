@@ -41,7 +41,7 @@ beforeEach(() => {
   setLocale("en")
   ctl.rpcs = []
   ctl.requests = []
-  ctl.answers = { "/api/chats": [chat], "/api/agents": [agent("a1", "Ana"), agent("a2", "Rex")], "/api/chats/c1/context": { model: "claude-cli/sonnet", windowTokens: 200000, usedTokens: 50000, parts: [], messagesSinceSummary: 1, compactAfter: 80, lastInputTokens: null } }
+  ctl.answers = { "/api/models": [{ id: "anthropic/claude", provider: "anthropic", kind: "api", available: true, hint: "" }], "/api/chats": [chat], "/api/agents": [agent("a1", "Ana"), agent("a2", "Rex")], "/api/chats/c1/context": { model: "claude-cli/sonnet", windowTokens: 200000, usedTokens: 50000, parts: [], messagesSinceSummary: 1, compactAfter: 80, lastInputTokens: null } }
   // jsdom has no layout: the list needs a viewport and row heights to mount rows.
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 600 })
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 800 })

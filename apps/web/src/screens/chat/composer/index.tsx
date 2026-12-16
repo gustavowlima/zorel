@@ -5,6 +5,7 @@ import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import { engine } from "../../../engine"
+import { SetupNotice, useMissing } from "../../../shell/setup-notice"
 import { useResource } from "../../../state/resource"
 import { ModelPicker, type ModelChoice } from "../model-picker"
 import type { EffortLevel } from "../model-picker/rules"
@@ -82,6 +83,7 @@ function whyFailed(error: unknown, file?: string): string {
 function ChatComposer(props: ComposerProps) {
   const { chat, agents, teams, busy, onChatChanged, onCommand } = props
   const { bar, artifact } = useComposerExtras()
+  const noAi = useMissing() === "ai" // a chat with no agent has its own scene (needsAgent)
   const artifactRef = useRef(artifact)
   artifactRef.current = artifact
   const box = useRef<MessageBoxHandle>(null)
@@ -285,9 +287,11 @@ function ChatComposer(props: ComposerProps) {
         onRemove={(n) => save(queueRef.current.filter((_, i) => i !== n))}
       />
       {note && <p className="m-0 px-3 text-small text-fg-dim" role="status">{note}</p>}
+      {noAi && <SetupNotice missing="ai" />}
       <MessageBox
         ref={box}
         placeholder={placeholder}
+        blocked={() => (noAi ? "" : null)}
         sources={sources}
         more={more}
         queueing={busy}

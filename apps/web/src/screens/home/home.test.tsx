@@ -25,7 +25,7 @@ const quiet = { from: 1, needs: [], found: [], quiet: 0 }
 beforeEach(() => {
   for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts, engine.agenda]) for (const fn of Object.values(group)) fn.mockReset()
   uploadFile.mockReset()
-  engine.composer.models.mockResolvedValue([])
+  engine.composer.models.mockResolvedValue([{ id: "anthropic/claude", provider: "anthropic", kind: "api", available: true, hint: "" }])
   engine.composer.accounts.mockResolvedValue([])
   engine.chats.memories.mockResolvedValue([])
   engine.artifacts.list.mockResolvedValue([])
@@ -127,6 +127,13 @@ test("a send that fails keeps the message, and the retry goes on in the same cha
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/new"))
   expect(engine.workspaces.createChat).toHaveBeenCalledTimes(1)
   expect(engine.composer.send).toHaveBeenCalledTimes(2)
+})
+
+test("with no agent the box says so before anything is sent, with the step that solves it", async () => {
+  show({ agents: [] })
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hello" } })
+  expect(await screen.findByText("You have no agents yet.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
 })
 
 test("what needs you and what works now are sections with their counts", async () => {
