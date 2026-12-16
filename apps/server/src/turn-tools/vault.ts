@@ -1,6 +1,6 @@
 // The vault's tools (spec 048): which saved logins the agent may use, signing in with one, and asking the person for one.
 // No password ever passes through here as text for the model: only an item's id, name, site and username.
-import { VAULT_REQUEST_TOOL } from "@zorel/contracts"
+import { loginOrigin } from "@zorel/contracts"
 import { Actions } from "../audit.ts"
 import { actionNames, fillLogin } from "../browser-tools.ts"
 import { BrowserError } from "../browser.ts"
@@ -8,7 +8,7 @@ import { mask } from "../observability.ts"
 import { RISKY } from "../permissions.ts"
 import type { VaultRow } from "../repo/vault.ts"
 import { guarded, resultText, str, textResult } from "../tools.ts"
-import { loginOrigin, openItem, usableItems, type VaultAsk, vaultClosed } from "../vault.ts"
+import { openItem, usableItems, type VaultAsk, vaultClosed } from "../vault.ts"
 import type { TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context.ts"
 
 export const VAULT_TOOLS = [
@@ -27,7 +27,7 @@ export const VAULT_TOOLS = [
     }
   },
   {
-    name: VAULT_REQUEST_TOOL,
+    name: "zorel_vault_request",
     description:
       "Ask the user to save a login for a site so you can sign in. They fill it in on a card; you only learn whether they did. site: the address of the sign-in page itself (https://accounts.example.com), which may differ from the product's. Use it when zorel_vault_list has no login for that site.",
     inputSchema: { properties: { site: { type: "string" }, reason: { type: "string" } }, required: ["site", "reason"] }
@@ -42,7 +42,7 @@ const list: TurnToolHandler = async (ctx) => {
   const closed = await run(vaultClosed(store, askOf(ctx)))
   if (closed) return textResult(closed, true)
   const items = await run(usableItems(store, askOf(ctx)))
-  return textResult(items.length ? items.map(line).join("\n") : `No saved login for you here. ${VAULT_REQUEST_TOOL} asks the user for one.`)
+  return textResult(items.length ? items.map(line).join("\n") : "No saved login for you here. zorel_vault_request asks the user for one.")
 }
 
 const login: TurnToolHandler = async (ctx, name, args) => {
@@ -74,7 +74,6 @@ const login: TurnToolHandler = async (ctx, name, args) => {
   onWrite()
   try {
     const text = await fillLogin(browsers, chat.id, { origin: item.origin, username: item.username, password, passwordRef: str(args.password_ref), usernameRef: str(args.username_ref), submit }, browserProfile, agent.id)
-    await run(store.vaultItemUsed(item.id))
     return end("ok", resultText(guarded(textResult(mask(text)), "the browser")))
   } catch (e) {
     // Only Zorel's own words: an error of the browser's may quote what was being typed.
@@ -97,5 +96,5 @@ const request: TurnToolHandler = async (ctx, name, args) => {
   return item ? textResult(`The user saved it. Sign in with zorel_vault_login:\n${line(item)}`) : textResult("The user didn't save a login. Don't ask again for this site: say what you can do without it.", true)
 }
 
-const HANDLE: Readonly<Record<string, TurnToolHandler>> = { zorel_vault_list: list, zorel_vault_login: login, [VAULT_REQUEST_TOOL]: request }
+const HANDLE: Readonly<Record<string, TurnToolHandler>> = { zorel_vault_list: list, zorel_vault_login: login, zorel_vault_request: request }
 export const vault: TurnToolModule = { defs: VAULT_TOOLS, handle: (ctx, name, args) => HANDLE[name]!(ctx, name, args) }

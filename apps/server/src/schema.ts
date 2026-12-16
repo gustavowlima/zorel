@@ -733,8 +733,7 @@ export const vaultItems = sqliteTable(
     agentIds: text("agent_ids", { mode: "json" }).$type<ReadonlyArray<string>>().notNull().default([]),
     unattended: integer({ mode: "boolean" }).notNull().default(false), // also when no person asked (routines, webhooks)
     createdAt: integer("created_at").notNull(),
-    updatedAt: integer("updated_at").notNull(),
-    lastUsedAt: integer("last_used_at")
+    updatedAt: integer("updated_at").notNull()
   },
   (t) => [index("vault_by_owner").on(t.ownerId)]
 )

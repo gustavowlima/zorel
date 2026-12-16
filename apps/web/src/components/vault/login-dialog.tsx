@@ -1,6 +1,6 @@
 // A login of the vault (spec 048): the dialog that saves or edits one. The settings page and the chat's card use it. A
 // saved password is never shown: the field starts empty, and stays empty to keep it.
-import { EngineError } from "@zorel/client"
+import { EngineError, loginOrigin } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Button, Dialog, DialogActions, DialogForm, Field } from "@zorel/ui"
 import { useState } from "react"
@@ -8,12 +8,6 @@ import { engine } from "../../engine"
 import { ErrorLine } from "../../screens/settings/sections-b/ui"
 
 export type VaultItem = Awaited<ReturnType<typeof engine.vault.list>>[number]
-
-/** The address as the engine keeps it, as far as this needs to know: whether it is another one than the saved. */
-const sameSite = (typed: string, origin: string) => {
-  const text = typed.trim()
-  return (URL.parse(text.includes("://") ? text : `https://${text}`)?.origin ?? text) === origin
-}
 
 /** `item`: the one to edit (none: a new one). `site`: a new one's address, when an agent asked for it. `addAgent`: may use it once saved. */
 export function LoginDialog({ item, site: asked = "", addAgent, onClose, onSaved }: { item?: VaultItem | undefined; site?: string; addAgent?: string | undefined; onClose: () => void; onSaved: (item: VaultItem) => void }) {
@@ -23,7 +17,7 @@ export function LoginDialog({ item, site: asked = "", addAgent, onClose, onSaved
   const [password, setPassword] = useState("")
   const [error, setError] = useState<{ site?: string; other?: string }>({})
   const [busy, setBusy] = useState(false)
-  const keeps = item?.hasPassword === true && sameSite(site, item.origin)
+  const keeps = item?.hasPassword === true && loginOrigin(site) === item.origin
   const short = password !== "" && password.length < engine.vault.passwordMin
   const ready = !busy && name.trim() !== "" && site.trim() !== "" && !short && (password !== "" || keeps)
   const hint = keeps ? t("vault.passwordKeep") : item?.hasPassword ? t("vault.passwordAgain") : undefined

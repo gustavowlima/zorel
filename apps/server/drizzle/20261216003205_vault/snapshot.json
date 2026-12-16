@@ -4427,16 +4427,6 @@
       "entityType": "columns"
     },
     {
-      "table": "vault_items",
-      "name": "last_used_at",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "artifact_chats",
       "name": "artifact_id",
       "type": "text",
