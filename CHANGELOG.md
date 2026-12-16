@@ -6,10 +6,20 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **One command installs the app:** `curl -fsSL https://zorel.dev/install | sh` (macOS Apple silicon, Linux x64) and `irm https://zorel.dev/install.ps1 | iex` (Windows x64). Each checks its download against the release's `.sha256`, has `--plan` (what it would do, nothing changed) and runs nothing from a cut download.
+- **One command sets up a team server on Linux:** `curl -fsSL https://zorel.dev/server | sh` fetches the server bundle, checks it against `SHA256SUMS` and opens the `zorel-server setup` wizard (how people reach it, Docker or a direct install, the first owner's code); run again, it updates, rolls back or removes. Updates undo themselves when the new version doesn't start, and the admin sees a notice when one is out.
+- **The vault:** logins an agent signs in with and never sees.
+- **Google Calendar with Zorel's own client** in the desktop app, with the option to paste your own client id and secret; a hosted server uses the client its admin brings.
+- **Artifacts:** pictures pasted, dropped and resized in documents, comments as joined conversations with a search field, find in the board, replies that show the artifacts they made as cards.
+- **First run:** a workspace with no agent opens the guide, and the Home, chat and artifact chat say plainly when no AI or agent is set up.
+- One `Select` everywhere, one menu style with dividers, one search bar and one side panel.
+
 ### Changed
 
 - **The desktop app moved from the native GPUI client to a Tauri 2 shell with a React interface** (spec 036). The UI is shared: `apps/web` is the application; the shell (`apps/desktop`, Rust only) loads its build and a browser gets the same build from a server-mode engine (`ZOREL_WEB_DIR=apps/web/dist`, spec 037). The shell holds the engine's secret and talks to it with `crates/zorel-wire`; the page asks it over IPC. The GPUI app and the crates only it used (`flow-canvas`, `zorel-model`, `zorel-reactive`, `zorel-markdown`, `vendor/gpui-tray`) were removed on 2026-11-30. New root scripts: `dev:web`, `build:web`, `test:app`, `check:app`; `desktop:check` now gates the Tauri app and the web build; `check:native-ui`, `i18n:native`, `native:*` and `desktop:package` are gone.
-- Desktop releases will be unsigned and without auto-update for now (no code-signing certificates, no update feed): on macOS open a downloaded build with right-click then Open or `xattr -dr com.apple.quarantine`; Windows SmartScreen asks for More info, then Run anyway. The Velopack release job and `install.sh` were removed; a Tauri release job is being added.
+- Desktop releases will be unsigned and without auto-update for now (no code-signing certificates, no update feed): on macOS open a downloaded build with right-click then Open or `xattr -dr com.apple.quarantine`; Windows SmartScreen asks for More info, then Run anyway. The Velopack release job was removed; the Tauri release job publishes `Zorel-mac-arm64.dmg`, `Zorel-win-x64-Setup.exe`, `Zorel-linux-x64.deb` and `Zorel-linux-x64.AppImage`, each with a `.sha256`.
 
 - (Superseded by the first entry above.) The desktop app was the native client (GPUI). The web interface and the Electrobun shell are gone, and the server serves no web page. Features still being brought over from the web app are listed in `specs/022-native-client/parity/web-to-native.md`.
 
