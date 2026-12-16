@@ -5,6 +5,7 @@
 // ponytail: a TS walk, no ripgrep binary to ship per platform; fine for the tree's 5000-file cap. Swap in rg --json if
 // big folders get slow.
 import { type FindResult, MAX_FIND_FILES, MAX_FIND_MATCHES } from "@zorel/contracts"
+import { Effect, FileSystem } from "effect"
 import { lstatSync } from "node:fs"
 import { inside } from "./fs-ops.ts"
 
@@ -53,12 +54,14 @@ export function previewOf(line: string, found: ReadonlyArray<[number, number]>) 
   return { offset: bytes(line.slice(0, from)), preview, ranges }
 }
 
-export async function findIn(root: string, paths: ReadonlyArray<string>, pattern: RegExp, include: Bun.Glob[], exclude: Bun.Glob[], signal?: AbortSignal): Promise<FindResult> {
+// Interrupted (the client cancelled or went away), it stops at the file it is on.
+export const findIn = Effect.fn("find.in")(function* (root: string, paths: ReadonlyArray<string>, pattern: RegExp, include: Bun.Glob[], exclude: Bun.Glob[]): Effect.fn.Return<FindResult, never, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem
   const files: Array<FindResult["files"][number]> = []
   let matches = 0
   let truncated = false
   for (const path of paths) {
-    if (signal?.aborted || truncated) break
+    if (truncated) break
     if (include.length && !include.some((g) => g.match(path))) continue
     if (exclude.some((g) => g.match(path))) continue
     let abs: string
@@ -69,7 +72,9 @@ export async function findIn(root: string, paths: ReadonlyArray<string>, pattern
     } catch {
       continue // gone since it was listed, or outside the folder
     }
-    const raw = Buffer.from(await Bun.file(abs).arrayBuffer())
+    const read = yield* fs.readFile(abs).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("find: not read", path, e.message), undefined)))
+    if (!read) continue
+    const raw = Buffer.from(read)
     if (raw.subarray(0, 8000).includes(0)) continue // binary
     const lines: Array<FindResult["files"][number]["lines"][number]> = []
     const text = raw.toString("utf8").split(/\r?\n/)
@@ -96,4 +101,4 @@ export async function findIn(root: string, paths: ReadonlyArray<string>, pattern
     matches += here
   }
   return { files, matches, truncated }
-}
+})
