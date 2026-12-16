@@ -11,6 +11,7 @@ import { composerApi } from "./api/composer.ts"
 import { onboardingApi } from "./api/onboarding.ts"
 import { panelsApi } from "./api/panels.ts"
 import { settingsBApi } from "./api/settings-b.ts"
+import { vaultApi } from "./api/vault.ts"
 import { memoryApi } from "./api/memory.ts"
 import { artifactFoldersApi } from "./api/artifact-folders.ts"
 import { artifactsApi } from "./api/artifacts.ts"
@@ -72,6 +73,8 @@ export function createEngine(transport: Transport) {
     composer: composerApi(client),
     panels: panelsApi(client),
     settingsB: settingsBApi(client),
+    /** Spec 048: the saved logins agents may sign in with. */
+    vault: vaultApi(client),
     onboarding: onboardingApi(client),
     artifacts: artifactsApi(client),
     /** Spec 044 folders of the Artefatos screen. */

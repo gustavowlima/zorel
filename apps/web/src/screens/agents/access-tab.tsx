@@ -103,6 +103,7 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
 /** What an allowed-for-good call is called: the browser, or "<connector> · <tool>". */
 function alwaysLabel(key: string, servers: ReadonlyArray<{ id: string; name: string }>): string {
   if (key === "browser") return t("agent.perm.alwaysBrowser")
+  if (key.startsWith("vault:")) return t("vault.always")
   const at = key.indexOf(":")
   if (at < 0) return key
   const id = key.slice(0, at)

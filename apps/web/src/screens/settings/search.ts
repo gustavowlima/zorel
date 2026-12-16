@@ -83,9 +83,9 @@ export function step(at: number | null, count: number, down: boolean): number | 
   return down ? (at + 1) % count : (at + last) % count
 }
 
-export type SectionId = "general" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "suggestions" | "skills" | "processes" | "storage" | "audit" | "appearance"
+export type SectionId = "general" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "vault" | "suggestions" | "skills" | "processes" | "storage" | "audit" | "appearance"
 /** The prototype's order of the sections in the nav. */
-export const SECTION_ORDER: readonly SectionId[] = ["general", "notifications", "team", "devices", "phone", "providers", "connectors", "suggestions", "skills", "processes", "storage", "audit"]
+export const SECTION_ORDER: readonly SectionId[] = ["general", "notifications", "team", "devices", "phone", "providers", "connectors", "vault", "suggestions", "skills", "processes", "storage", "audit"]
 
 interface Spot {
   section: SectionId

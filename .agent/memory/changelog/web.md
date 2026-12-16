@@ -127,3 +127,4 @@
 2026-12-15 | Message box: radius block (18) = inset 8 + control radius 10, equal insets, tools row on the box's edges with the context ring at the right; returning to a "/" or "@" left in the box opens its list again | user: composer off the standard
 2026-12-15 | Open full page is an icon in the artifact panel's header (dialog and side panel), no longer a row of its "…" menu | user: needs a visible way to the document
 2026-12-15 | zorel_doc_edit replace_text reads `replace` as Markdown (marks in the line; several lines split the block); code keeps the text as given. Titles taken from the text drop the writer's "&#32;" | an agent's edit showed "**Data:**" in the document
+2026-12-15 | Settings › Vault (sections-b/vault.tsx), components/vault (login dialog, the chat and inbox card of zorel_vault_request, which answers yes only after the save); AgentSwitches shared with "used by" | spec 048

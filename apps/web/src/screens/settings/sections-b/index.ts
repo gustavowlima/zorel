@@ -12,6 +12,7 @@ import Places from "./places.tsx"
 import Processes from "./processes.tsx"
 import Skills from "./skills.tsx"
 import Team from "./team.tsx"
+import Vault from "./vault.tsx"
 
 interface SectionB {
   id: string
@@ -30,6 +31,7 @@ export const sectionsB: SectionB[] = [
   { id: "devices", labelKey: "settings.devices", Component: Devices, onlyOnTeamServer: true },
   { id: "phone", labelKey: "settings.phone.title", Component: Phone, needs: "phoneLink" },
   { id: "connectors", labelKey: "settings.mcp", Component: Connectors },
+  { id: "vault", labelKey: "vault.title", Component: Vault },
   { id: "skills", labelKey: "settings.skills", Component: Skills },
   { id: "processes", labelKey: "settings.processes", Component: Processes },
   { id: "channels", labelKey: "settings.channels", Component: Channels },

@@ -1,6 +1,6 @@
 # 048 Vault (logins an agent uses without seeing them)
 
-Status: draft, 2026-12-15, waiting for the owner's approval. Nothing here is built yet, except the first item of "Today".
+Status: approved by the owner on 2026-12-15 with the recommendations V1 to V4; built the same day (the four steps of "Order").
 
 ## Goal
 
@@ -10,7 +10,7 @@ password ever reaching the model, the chat, a log or a tool result.
 Not a goal: hiding the account from the agent. An agent that signs in can act in that account. The vault protects the
 password, not what is done after it.
 
-## Today
+## Before this spec
 
 - **Page reading (done 2026-12-15).** `readPage` (`apps/server/src/browser-tools.ts`) hides password and card fields from
   `browser_snapshot`. Before it, a password typed by a person could reach the model.
@@ -36,16 +36,23 @@ password, not what is done after it.
    as an element handle from the check to the typing, so a page that navigates in between fails instead of receiving it.
 6. **No second factor is stored.** For a code, the agent asks the person to take the browser, as today.
 7. **Every use is recorded:** item, agent, chat, site, result and time. Never the value.
+8. **Only in a chat nobody but its owner can see.** In a shared chat a teammate could steer the agent or edit a routine,
+   and so use a login that is not theirs. For the same reason, never in a browser that a project shares.
+9. **With nobody there, only items marked for it** (`unattended`, off by default). Nobody there: a routine (also "Run
+   now"), a webhook, a Telegram message. Text from outside always asks first; "Always" does not cover it.
+10. **A new address asks for the password again**, so nobody can point a saved password at another site.
+11. **A secret field can't be copied, cut or dragged**, also after "show password" turned it into plain text.
 
 ## Design
 
 ### Data
 
-Table `vault_items`: `id`, `owner_id`, `name`, `origin`, `username`, `agent_ids` (JSON), `created_at`, `updated_at`,
+Table `vault_items`: `id`, `owner_id`, `name`, `origin`, `username`, `agent_ids` (JSON), `unattended`, `created_at`, `updated_at`,
 `last_used_at`. The password is in `Secrets` under `vault:<id>`, never in the database. `Secrets.layer` preloads those
 names with the others. Deleting an item deletes its value first; a row without a value is shown as "password missing".
 
-Uses go to the existing audit log (`vault.used`, `vault.created`, `vault.changed`, `vault.deleted`, `vault.refused`).
+Uses go to the existing audit log (`vault.used`, `vault.created`, `vault.changed`, `vault.deleted`, `vault.refused`,
+`vault.signed_out`).
 
 ### Agent tools (`turn-tools/vault.ts`)
 
@@ -59,22 +66,25 @@ Uses go to the existing audit log (`vault.used`, `vault.created`, `vault.changed
   not a secret) and calls `zorel_vault_login` with only `password_ref` on the second.
 - Every browser tool result also goes through `mask`, so a site that prints the password back does not leak it. `mask`
   ignores values shorter than 6 characters, so the vault refuses passwords that short.
-- `browser_type` is refused on a field just filled by the vault, so the agent cannot copy a value by moving it around.
+- The agent cannot move a value around: rule 11.
 - The panel's picture is already hidden from other people while a password field has focus (`hiddenFrom`).
 
 ### Routes
 
-`GET /api/vault` (metadata), `POST /api/vault`, `PATCH /api/vault/:id`, `DELETE /api/vault/:id`. Each checks that the item
-is the person's. The request card posts the password to `POST /api/vault`, never as a chat message. Bodies of these
+`GET /api/vault` (metadata), `POST /api/vault`, `PATCH /api/vault/:id`, `DELETE /api/vault/:id`,
+`GET /api/vault/:id/uses`, `POST /api/vault/:id/sign-out` (an agent, out of the item's site). Each checks that the item
+is the person's. The request card posts the password to `POST /api/vault`, never as a chat message,
+and answers the card only after the save (a login already saved for that site opens to add the agent). Bodies of these
 routes are never logged.
 
 ### Screen
 
-**Settings › Vault** ("Cofre"): a list with name, site, username, the agents' faces and last use; the shared empty state
-with a scene; a dialog to add or edit (name, site, username, password, agents). The item's page lists its last uses.
+**Settings › Vault** ("Cofre"): a list with name, site, username and who uses it; the shared empty state with a scene; a
+dialog to add or edit (site, name, username, password). The item's page has a switch per agent, the one for "nobody
+there", and its last uses. On the phone, the request card only says to save the login on the computer.
 
 **Taking an agent off an item** stops new sign-ins at once, but the agent's browser may still be signed in. The same
-dialog therefore offers "Sign this agent out of this site", which clears that origin's cookies and storage from its
+page therefore offers "Sign this agent out of this site", which clears that origin's cookies and storage from its
 profile.
 
 ### Backups and moving
@@ -94,7 +104,7 @@ The workspace export carries the items without their passwords. After an import 
 | # | Question | Recommendation |
 |---|---|---|
 | V1 | Does an agent on an item's list ask before each sign-in? | Follow the agent's level: "ask" asks (with "Always"), the others do not. Adding it to the list is already a yes. |
-| V2 | May routines sign in with nobody present? | Yes, only with items whose owner made the routine and turned on "Use in routines" (off by default). |
+| V2 | May routines sign in with nobody present? | Yes, only with items whose owner turned it on (off by default). Built as rule 9. |
 | V3 | Keys for commands in the first version? | No. A command that receives a key can print or send it. |
 | V4 | Team items? | Later. First version: personal only. |
 
@@ -115,4 +125,5 @@ Later, each with its own decision: keys, team items, contacts, password managers
   password, a page that navigates between the check and the typing.
 - Refused: an agent off the list, a turn started by someone else, an agent removed while its turn runs.
 - A site that shows the password after the sign-in: the agent reads `***`.
-- Windows, macOS and Linux: storing and reading a value in each keychain, and the file vault.
+- Windows, macOS and Linux: storing and reading a value in each keychain, and the file vault. **Not done yet for the
+  keychains**: the tests run with the file vault; the vault adds only names to the storage the API keys already use.

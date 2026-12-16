@@ -18,6 +18,7 @@ import { desktopCli } from "../desktop.ts"
 import type { NativeApproval } from "../engines/session.ts"
 import { Engines, type TurnTools } from "../engines.ts"
 import { Pricing } from "../pricing.ts"
+import { Secrets } from "../secrets.ts"
 import { effectiveAccess } from "../team.ts"
 import { type GatewayHandle, Tools } from "../tools.ts"
 import { Workspace } from "../workspace.ts"
@@ -51,6 +52,7 @@ export const makeBase = Effect.gen(function* () {
     audit: yield* Audit,
     engines: yield* Engines,
     browsers: yield* BrowserService,
+    secrets: yield* Secrets,
     services: yield* Effect.context<Store | Engines | DataDir>(),
     desktop: new DesktopApps(desktopCli(dataDir)), // the computer apps' last numbered lists (spec 008)
     computers: computersFor(dataDir), // agents' own Linux computers (spec 009)

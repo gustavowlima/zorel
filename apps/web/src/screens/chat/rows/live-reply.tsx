@@ -1,10 +1,11 @@
 // The reply being written: its steps as they happen, the text revealed smoothly, and what it does now (a light sweeps
 // across it; plainly while it waits), the time only after 5 s, and Stop beside it. Only this row draws per token.
 import { ConnectCard } from "./connect-card"
+import { LoginRequestCard } from "../../../components/vault/login-request"
 import { ApprovalCard } from "../../inbox/approval-card"
 import { AskedCard } from "./asked-card"
 import { PageCard, isPage } from "./page-card"
-import { isConnect, isQuestion } from "../../../shell/rules"
+import { isConnect, isLoginRequest, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
 import { IconButton } from "@zorel/ui"
 import { SHIMMER } from "./parts"
@@ -54,11 +55,12 @@ export function LiveReply({ turnId }: { turnId: string }) {
   const proposalOut = mine.some((a) => a.id === proposalOf(ctx.chat.approvals)?.id)
   // A Connect card for this turn sits in the reply itself.
   const connect = mine.find(isConnect)
+  const login = mine.find(isLoginRequest)
   const page = mine.find(isPage)
   const questions = mine.filter(isQuestion)
   const asking = questions.length > 0
   // With an agent proposal or a Connect card out, its waiting step is the card itself: not repeated as a step or a status.
-  const carded = proposalOut || !!connect || !!page || asking
+  const carded = proposalOut || !!connect || !!login || !!page || asking
   // A step a pending card points to waits for the person (a clock, no pulse), even when a reload brought it as "running".
   const pending = new Set(mine.flatMap((a) => (a.stepId ? [a.stepId] : [])))
   const marked = live.steps.map((s) => (pending.has(s.id) && s.status === "running" ? { ...s, status: "waiting" as const } : s))
@@ -102,9 +104,10 @@ export function LiveReply({ turnId }: { turnId: string }) {
       ))}
       {thought.now && !carded && lastWords(thought.text, 240) ? <p className="m-0 line-clamp-2 text-small text-fg-dim">{lastWords(thought.text, 240)}</p> : null}
       {/* The agent's reason says why, in its own voice, when it wrote nothing else first. */}
-      {connect && text.trim() === "" && connect.args.trim() ? <Markdown text={connect.args} bubble /> : null}
+      {text.trim() === "" && (connect ?? login)?.args.trim() ? <Markdown text={(connect ?? login)!.args} bubble /> : null}
       {questions.map((a) => <ApprovalCard key={a.id} approval={a} face={false} onDecide={ctx.actions.decide} draft={ctx.drafts[a.id]} onDraft={(d) => ctx.actions.draft(a.id, d)} />)}
       {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate("/settings/connectors"))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
+      {login ? <LoginRequestCard approval={login} onDecide={(outcome) => ctx.actions.decide(login.id, outcome)} /> : null}
       {page ? <PageCard approval={page} onSave={() => ctx.actions.decide(page.id, "approved")} onIgnore={() => ctx.actions.decide(page.id, "denied")} /> : null}
       {!carded ? (
         <div className="flex min-h-(--control-h-sm) items-center gap-2 text-small" role="status">

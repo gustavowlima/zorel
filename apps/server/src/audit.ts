@@ -36,6 +36,12 @@ export const Actions = {
   mcpAdded: action("mcp_server.added", "mcp_server"),
   mcpUpdated: action("mcp_server.updated", "mcp_server"),
   mcpRemoved: action("mcp_server.removed", "mcp_server"),
+  vaultCreated: action("vault.created", "login"),
+  vaultChanged: action("vault.changed", "login"),
+  vaultDeleted: action("vault.deleted", "login"),
+  vaultUsed: action("vault.used", "login"), // an agent signed in with it
+  vaultRefused: action("vault.refused", "login"),
+  vaultSignedOut: action("vault.signed_out", "login"),
   failoverTermsAccepted: action("failover_terms.accepted", "preference"),
   approvalApproved: action("approval.approved", "approval"),
   approvalDenied: action("approval.denied", "approval"),
@@ -83,7 +89,7 @@ interface AuditFilter {
 const KIND_PREFIXES: Record<Exclude<AuditKind, "all">, ReadonlyArray<string>> = {
   providers: ["account", "api_key", "failover_terms"],
   projects: ["project", "agent", "chat", "git"],
-  tools: ["mcp_server"],
+  tools: ["mcp_server", "vault"],
   approvals: ["approval", "turn"]
 }
 

@@ -86,6 +86,7 @@ function Preview({ text }: { text: string }) {
 
 /** A service to connect (`zorel_connect`, summary = its name): connecting happens on the computer, so the phone says
  * where and offers Not now; once connected there, the agent goes on by itself. */
+const VAULT_TOOL = "zorel_vault_request" // a site's login (summary: the site), saved on the computer too
 function ConnectCard({ approval: a, chatTitle }: { approval: Approval } & Where) {
   const { agents, report } = useLink()
   const { decide } = usePending()
@@ -100,7 +101,7 @@ function ConnectCard({ approval: a, chatTitle }: { approval: Approval } & Where)
             {t("chat.connect.asks", { agent: agentName(agents, a.agentId), name: a.summary })}
           </T>
           <T kind="body" tone="secondary">
-            {t("chat.connect.onComputer", { name: a.summary })}
+            {t(a.tool === VAULT_TOOL ? "vault.onComputer" : "chat.connect.onComputer", { name: a.summary })}
           </T>
           {chatTitle !== undefined && (
             <T kind="small" tone="muted" numberOfLines={1}>
@@ -115,7 +116,7 @@ function ConnectCard({ approval: a, chatTitle }: { approval: Approval } & Where)
 }
 
 export function RequestCard({ approval: a, chatTitle, withFace = true, tray }: { approval: Approval; tray?: TrayNav | undefined } & Where) {
-  if (a.tool === "zorel_connect") return <ConnectCard approval={a} chatTitle={chatTitle} />
+  if (a.tool === "zorel_connect" || a.tool === VAULT_TOOL) return <ConnectCard approval={a} chatTitle={chatTitle} />
   return <ActionCard approval={a} chatTitle={chatTitle} withFace={withFace} tray={tray} />
 }
 

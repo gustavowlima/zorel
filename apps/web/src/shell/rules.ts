@@ -27,6 +27,8 @@ export const isAskMe = (a: Approval) => a.kind === "question" && !!a.runStepId
 /** A service an agent needs that is not connected (the server's `zorel_connect` approval; summary: its name): a Connect card, not a yes or no. */
 export const CONNECT_TOOL = "zorel_connect"
 export const isConnect = (a: Approval) => a.tool === CONNECT_TOOL
+/** A login an agent needs for a site (summary: the site): a card that saves it, not a yes or no. */
+export const isLoginRequest = (a: Approval) => a.tool === "zorel_vault_request"
 
 /** A server phrase (an approval's title or consequence) in the interface language. */
 export function actionOf(phrase: NonNullable<Approval["title"]>): string {

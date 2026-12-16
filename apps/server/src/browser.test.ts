@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type BrowserAct, Browsers, parsePanelFrame, seal, unseal, webUrl } from "./browser.ts"
-import { actionNames, runBrowserTool, stepOf } from "./browser-tools.ts"
+import { actionNames, fillLogin, runBrowserTool, stepOf } from "./browser-tools.ts"
 
 const KEY = randomBytes(32)
 
@@ -266,3 +266,100 @@ test("viewport: the phone's size is the holder's view: taken and handed back by 
   expect(sizes.at(-1)).toEqual({ width: 1280, height: 800 })
   expect(sizes.length).toBe(4) // phone, computer (released), phone (taken again), computer (control ended)
 })
+
+// Spec 048: typing a saved login. The site shows what it was sent; `evil` is the same page at another origin.
+const signIn = (req: Request) => {
+  const url = new URL(req.url)
+  const go = url.searchParams.get("go")
+  return new Response(
+    url.pathname === "/frame"
+      ? `<title>Frame</title><iframe src="${url.searchParams.get("src")}"></iframe>`
+      : `<title>Sign in</title><form method="get" action="/done"><label>User <input name="u" ${go ? `oninput="location='${go}'"` : ""}></label><label>Password <input id="p" name="p" type="password"></label><button>Enter</button></form>
+         <label>Note <input id="note"></label><button onclick="p.type='text'">Show</button><p>${url.searchParams.get("p") ?? ""}</p>`,
+    { headers: { "content-type": "text/html", "set-cookie": "sid=in; Path=/; Max-Age=3600" } }
+  )
+}
+const evilAsked: string[] = []
+const home = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: signIn })
+const evil = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => (evilAsked.push(req.url), signIn(req)) })
+afterAll(() => (home.stop(true), evil.stop(true)))
+const origin = (s: { port?: number | undefined }) => `http://127.0.0.1:${s.port}`
+const PASSWORD = "hunter2 & ção"
+const refOf = (snap: string, name: string) => new RegExp(`textbox "${name}"[^\\n]*\\[ref=([^\\]]+)\\]`).exec(snap)![1]!
+const at = async (chat: string, url: string) => {
+  await runBrowserTool(b, chat, "browser_navigate", { url }, undefined, "agent-v")
+  const snap = await runBrowserTool(b, chat, "browser_snapshot", {}, undefined, "agent-v")
+  return (over: { submit?: boolean; passwordRef?: string } = {}) =>
+    fillLogin(b, chat, { origin: origin(home), username: "ana", password: PASSWORD, passwordRef: refOf(snap, "Password"), usernameRef: refOf(snap, "User"), submit: false, ...over }, "agent-v", "agent-v")
+}
+
+test.skipIf(!chrome)(
+  "a saved login is typed only at its own site, into a password field, in the frame that holds it",
+  async () => {
+    expect(await (await at("v1", `${origin(home)}/`))()).toBe("Typed.")
+    expect(await (await b.page("v1")).locator("#p").inputValue()).toBe(PASSWORD)
+    // The same page at another port; a frame of another origin inside the right page; the right site inside another page.
+    await expect((await at("v1", `${origin(evil)}/`))()).rejects.toThrow("nothing was typed")
+    await expect((await at("v1", `${origin(home)}/frame?src=${origin(evil)}/`))()).rejects.toThrow("nothing was typed")
+    expect(await (await at("v1", `${origin(evil)}/frame?src=${origin(home)}/`))()).toBe("Typed.")
+    const fill = await at("v1", `${origin(home)}/`)
+    const snap = await runBrowserTool(b, "v1", "browser_snapshot", {}, undefined, "agent-v")
+    await expect(fill({ passwordRef: refOf(snap, "Note") })).rejects.toThrow("isn't a password field")
+    // The person has control: nothing is typed under their hands.
+    b.setControl("v1", true)
+    await expect(fill()).rejects.toThrow(/has control of the browser/)
+    b.setControl("v1", false)
+  },
+  60_000
+)
+
+test.skipIf(!chrome)(
+  "a page that leaves for another site between the check and the typing never gets the password",
+  async () => {
+    const fill = await at("v2", `${origin(home)}/?go=${encodeURIComponent(`${origin(evil)}/`)}`)
+    await fill().catch(() => undefined)
+    await Bun.sleep(500)
+    const page = await b.page("v2")
+    if (page.url().startsWith(origin(evil))) expect(await page.locator("#p").inputValue()).toBe("")
+    expect(evilAsked.join(" ")).not.toContain("hunter2")
+  },
+  60_000
+)
+
+test.skipIf(!chrome)(
+  "a password shown as plain text can't be copied into another field",
+  async () => {
+    await (await at("v3", `${origin(home)}/`))()
+    const page = await b.page("v3")
+    const copyTo = async (from: string, to: string) => {
+      await page.locator(from).focus()
+      for (const key of ["ControlOrMeta+A", "ControlOrMeta+C"]) await page.keyboard.press(key)
+      await page.locator(to).focus()
+      await page.keyboard.press("ControlOrMeta+V")
+      return page.locator(to).inputValue()
+    }
+    await page.locator("[name=u]").fill("plain")
+    expect(await copyTo("[name=u]", "#note")).toBe("plain") // copying works here, so the next line means something
+    await page.locator("#note").fill("")
+    await page.getByText("Show").click()
+    expect(await copyTo("#p", "#note")).not.toContain("hunter2")
+  },
+  60_000
+)
+
+test.skipIf(!chrome)(
+  "signing a profile out of a site clears its cookies there and nowhere else",
+  async () => {
+    await runBrowserTool(b, "v4", "browser_navigate", { url: `${origin(home)}/` }, undefined, "agent-w")
+    const ctx = (await b.page("v4")).context()
+    await ctx.addCookies([{ name: "other", value: "kept", domain: "example.com", path: "/" }])
+    await (await b.page("v4")).evaluate(() => localStorage.setItem("token", "in"))
+    expect((await ctx.cookies()).map((c) => c.name).sort()).toEqual(["other", "sid"])
+    await runBrowserTool(b, "v4", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }, undefined, "agent-w")
+    await b.forgetSite("agent-w", origin(home))
+    expect((await ctx.cookies()).map((c) => c.name)).toEqual(["other"])
+    await runBrowserTool(b, "v4", "browser_navigate", { url: `${origin(home)}/` }, undefined, "agent-w")
+    expect(await (await b.page("v4")).evaluate(() => localStorage.getItem("token"))).toBeNull()
+  },
+  60_000
+)

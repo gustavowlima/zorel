@@ -45,6 +45,7 @@ import { Agents } from "./http/agents.ts"
 import { Chats } from "./http/chats.ts"
 import { Memories } from "./http/memories.ts"
 import { ToolsGroup } from "./http/tools.ts"
+import { VaultRoutes } from "./vault.ts"
 import { AccountsGroup } from "./http/accounts.ts"
 import { Settings } from "./http/settings.ts"
 import { RpcRoute } from "./http/rpc.ts"
@@ -63,7 +64,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     server ?? LocalOnly,
     Changes,
     // The scheduler provides RoutineFibers to the routines' routes (they run flows in the scheduler's scope).
-    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes])), RoutineScheduler),
+    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes])), RoutineScheduler),
     SuggestionRunner,
     TelegramChannel,
     RpcRoute,

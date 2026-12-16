@@ -99,7 +99,7 @@ const makeRuntime = Effect.gen(function* () {
     // lead when no one is) and the engine takes it; the others named in it are queued. Otherwise it is queued as the
     // recipient's next turn: ahead of the hand-offs agents queued for one another (depth > 0), and nothing is stopped.
     // Stop is the only thing that interrupts a reply.
-    steer: (chatId, text, attachmentIds) =>
+    steer: (chatId, text, attachmentIds, personId) =>
       Effect.gen(function* () {
         const chat = yield* store.chat(chatId)
         if (!chat) return yield* new ChatNotFound({ chatId })
@@ -110,7 +110,7 @@ const makeRuntime = Effect.gen(function* () {
         const lives = attachmentIds?.length ? [] : [...to].flatMap((id) => steering.get(steerKey(chatId, id)) ?? [])
         const joined: Array<string | null> = []
         for (const live of lives) if (yield* Effect.promise(() => live.steer(text))) joined.push(live.agentId)
-        yield* rt.addUserMessage(chatId, text, attachmentIds) // it joins those running turns, or waits as the next turn
+        yield* rt.addUserMessage(chatId, text, attachmentIds, false, personId ?? null) // it joins those running turns, or waits as the next turn
         yield* rt.enqueueRecipients(chat, plan, null, joined)
         return { joined: joined.length > 0 }
       }),
