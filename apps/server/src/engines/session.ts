@@ -1,7 +1,7 @@
 // A live engine session (ARCHITECTURE §6): kept across turns of the same (chat, agent).
 // The runtime owns the lifecycle: opens it on the first turn, sends only what the session has not
 // seen yet (watermark), and closes it when the stable context, the provider or the account changes.
-import type { Effect, Stream } from "effect"
+import { Data, type Effect, type Stream } from "effect"
 import type { Effort } from "@zorel/contracts"
 import type { ProposalOf } from "@zorel/contracts/events"
 import type { EngineEvent, TurnFile, TurnTools } from "#server/engines.ts"
@@ -53,6 +53,12 @@ export const withoutAppEnv = <T extends Record<string, string | undefined>>(env:
   for (const k of APP_ONLY_ENV) delete out[k]
   return out
 }
+
+/** An account's reading (limits, models, commands) its CLI didn't give. */
+export class CliUnread extends Data.TaggedError("CliUnread")<{ readonly message: string }> {}
+
+// Events of a turn the runtime hasn't taken yet: past it the engine waits (and its CLI with it) instead of piling up.
+export const EVENT_BUFFER = 1024
 
 // How long an approval card waits for the person (ARCHITECTURE §9.2); then it counts as a denial. The engines'
 // tool-call timeouts for Zorel's gateway must outlast it, or a call dies while the card is still open.

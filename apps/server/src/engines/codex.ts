@@ -13,7 +13,8 @@ import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type Engin
 import { dataFence } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit } from "#server/engines/policy.ts"
-import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, CliUnread, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
+import { openRpc, type Rpc as RpcClient, type RpcError } from "#server/engines/rpc.ts"
 import { lines } from "#server/proc.ts"
 import { which } from "../cli/index.ts"
 
@@ -412,30 +413,31 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
   }
 }
 
-// Reads the account's limit windows on demand: a short-lived app-server on the account's CODEX_HOME.
-// A short-lived app-server for one read (limits, models); killed afterwards.
-async function withAppServer<A>(home: string, command: ReadonlyArray<string> | undefined, read: (rpc: Rpc) => Promise<A>): Promise<A> {
-  const bin = command?.[0] ?? which("codex")
-  if (!bin) throw new Error("codex isn't installed or isn't on the PATH.")
-  mkdirSync(home, { recursive: true })
-  const rpc = Rpc.start([bin, ...(command?.slice(1) ?? ["app-server"])], { cwd: home, env: childEnv(home), name: APP_SERVER, timeoutMs: REQUEST_TIMEOUT_MS })
-  try {
-    await rpc.request("initialize", { clientInfo: { name: "zorel", title: "Zorel", version: "0.1.0" }, capabilities: null }, 15_000)
-    rpc.notify("initialized")
-    return await read(rpc)
-  } finally {
-    rpc.kill()
-  }
-}
+const HELLO = { clientInfo: { name: "zorel", title: "Zorel", version: "0.1.0" }, capabilities: null }
+const READ_TIMEOUT_MS = 15_000
 
-export const readCodexLimits = (home: string, command?: ReadonlyArray<string>): Promise<AccountWindow[]> =>
-  withAppServer(home, command, async (rpc) => windowsOf((await rpc.request("account/rateLimits/read", {}, 15_000))?.rateLimits))
+// A short-lived app-server on the account's CODEX_HOME for one read (limits, models); ended afterwards.
+const withAppServer = <A>(home: string, command: ReadonlyArray<string> | undefined, read: (rpc: RpcClient) => Effect.Effect<A, RpcError>) =>
+  Effect.gen(function* () {
+    const bin = command?.[0] ?? which("codex")
+    if (!bin) return yield* new CliUnread({ message: "codex isn't installed or isn't on the PATH." })
+    mkdirSync(home, { recursive: true })
+    const rpc = yield* openRpc([bin, ...(command?.slice(1) ?? ["app-server"])], { cwd: home, env: childEnv(home), name: APP_SERVER, timeoutMs: READ_TIMEOUT_MS })
+    yield* rpc.request("initialize", HELLO)
+    yield* rpc.notify("initialized")
+    return yield* read(rpc)
+  }).pipe(Effect.scoped)
+
+// The account's limit windows, on demand.
+export const readCodexLimits = (home: string, command?: ReadonlyArray<string>) =>
+  withAppServer(home, command, (rpc) => Effect.map(rpc.request("account/rateLimits/read", {}), (r) => windowsOf(r?.rateLimits)))
 
 // The models this Codex login offers, with their display names.
-export const readCodexModels = (home: string, command?: ReadonlyArray<string>): Promise<CliModel[]> =>
-  withAppServer(home, command, async (rpc) => {
-    const r = await rpc.request("model/list", {}, 15_000)
-    return ((r?.data ?? []) as Json[])
-      .filter((m) => typeof m.model === "string" && !m.hidden)
-      .map((m) => ({ id: m.model, name: typeof m.displayName === "string" ? m.displayName : m.model, note: typeof m.description === "string" ? m.description : "" }))
-  })
+export const readCodexModels = (home: string, command?: ReadonlyArray<string>) =>
+  withAppServer(home, command, (rpc) =>
+    Effect.map(rpc.request("model/list", {}), (r) =>
+      ((r?.data ?? []) as Json[])
+        .filter((m) => typeof m.model === "string" && !m.hidden)
+        .map((m): CliModel => ({ id: m.model, name: typeof m.displayName === "string" ? m.displayName : m.model, note: typeof m.description === "string" ? m.description : "" }))
+    )
+  )

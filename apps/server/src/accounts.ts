@@ -46,6 +46,8 @@ const processEnv = () => {
   return env
 }
 
+type Unread = { readonly message: string } // why a CLI gave no reading
+
 // What each provider's CLI needs: the account's environment, and its status, login and logout commands.
 interface Cli {
   readonly bin: string
@@ -54,7 +56,7 @@ interface Cli {
   readonly login: (a: Pick<AccountRow, "home">) => string[]
   readonly logout: string[] | null // null: deleting the account's folder signs it out
   readonly pastesCode?: true // the sign-in always waits for a code pasted back (on a desktop too)
-  readonly limits?: (a: AccountRow) => Promise<ReadonlyArray<AccountWindow>> // absent: the CLI reports no limits
+  readonly limits?: (a: AccountRow) => Effect.Effect<ReadonlyArray<AccountWindow>, Unread, ChildProcessSpawner.ChildProcessSpawner> // absent: the CLI reports no limits
 }
 
 // One of its CLI's commands, run to the end (30 s at most): what it printed, and -1 when it isn't installed or gave no answer.
@@ -249,13 +251,13 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
 
       // The models each default login offers, read from its CLI; one that fails keeps the list it had, and is tried again in 5 min.
       const readModels = Effect.fnUntraced(function* (previous: CliModels) {
-        const of = <A extends ReadonlyArray<CliModel>>(id: keyof CliModels, read: () => Promise<A>) =>
-          Effect.tryPromise(read).pipe(
-            Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the models of ${id}`, e.cause instanceof Error ? e.cause.message : e.cause)),
+        const of = (id: keyof CliModels, read: Effect.Effect<ReadonlyArray<CliModel>, Unread, ChildProcessSpawner.ChildProcessSpawner>) =>
+          read.pipe(
+            Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the models of ${id}`, e.message)),
             Effect.result,
             Effect.map((got) => ({ id, got }))
           )
-        const all = yield* Effect.all([of("claude-cli", () => readClaudeModels(undefined)), of("codex-cli", () => readCodexModels(join(root, defaultId("codex")))), of("antigravity", readAntigravityModels)], { concurrency: "unbounded" })
+        const all = yield* Effect.all([of("claude-cli", readClaudeModels(undefined)), of("codex-cli", readCodexModels(join(root, defaultId("codex")))), of("antigravity", readAntigravityModels)], { concurrency: "unbounded" })
         const models: CliModels = { ...previous }
         for (const { id, got } of all) if (Result.isSuccess(got) && got.success.length) models[id] = got.success
         const at = Date.now() - (all.some(({ got }) => Result.isFailure(got)) ? CLI_MODELS_TTL_MS - CLI_MODELS_RETRY_MS : 0)
@@ -264,7 +266,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       })
       // Asked again while a read is under way, it's the same read; nothing is kept after (the preference keeps it).
       let known: CliModels = {}
-      const reading = yield* Cache.makeWith((_: "models") => Effect.suspend(() => readModels(known)), { capacity: 1, timeToLive: () => Duration.zero })
+      const reading = yield* Cache.makeWith((_: "models") => Effect.suspend(() => Effect.provide(readModels(known), platform)), { capacity: 1, timeToLive: () => Duration.zero })
 
       const service: AccountsService = {
         list: Effect.flatMap(store.accounts(), (rows) => Effect.forEach(rows, toPublic, { concurrency: "unbounded" })),
@@ -344,7 +346,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             const fresh = !force && cached && Date.now() - cached.readAt < LIMITS_TTL_MS
             const limits = CLIS[a.provider as AccountProvider].limits
             if (limits && !fresh && (!backoff || Date.now() >= backoff.next)) {
-              const windows = yield* Semaphore.withPermit(readingLock)(Effect.tryPromise(() => limits(a)).pipe(Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the limits of ${a.provider}`, e.cause instanceof Error ? e.cause.message : e.cause)), Effect.option))
+              const windows = yield* Semaphore.withPermit(readingLock)(limits(a).pipe(Effect.provide(platform), Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the limits of ${a.provider}`, e.message)), Effect.option))
               if (windows._tag === "Some") {
                 failures.delete(id)
                 yield* store.updateAccount(id, { usage: { windows: windows.value, readAt: Date.now() } })

@@ -10,22 +10,24 @@ import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic"
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import type { Access, AccountWindow, FailureReason, ModelInfo } from "@zorel/contracts"
 import { acpRun, opencodeEnv } from "./engines/acp.ts"
-import { Context, Effect, Layer, Queue, Redacted, Stream } from "effect"
+import { BunServices } from "@effect/platform-bun"
+import { Context, Effect, Fiber, Layer, Queue, Redacted, Schema, Stream } from "effect"
 import { LanguageModel, Prompt, Tool, Toolkit } from "effect/ai"
-import { FetchHttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient } from "effect/http"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { openClaudeSession } from "#server/engines/claude-sdk.ts"
+import { type EngineCommand, makeClaudeCommands, openClaudeSession } from "#server/engines/claude-sdk.ts"
 import type { Reach } from "#server/engines/fs-scope.ts"
 import { openCodexSession } from "#server/engines/codex.ts"
 import type { Approver } from "#server/engines/session.ts"
 import type { EngineSession } from "#server/engines/session.ts"
-import { GATEWAY_TOOL_TIMEOUT_MS } from "#server/engines/session.ts"
+import { CliUnread, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS } from "#server/engines/session.ts"
 import { Secrets, type SecretStore } from "./secrets.ts"
 import { resultText, type Session, type ToolDef } from "./tools.ts"
 import { which } from "./cli/index.ts"
-import { lines } from "./proc.ts"
+import { exitNumber, lastWords, lines, runToEnd, whyNotRun } from "./command.ts"
 
 export interface TurnFile {
   readonly name: string
@@ -229,16 +231,14 @@ export function engineLabel(id: string): string {
 }
 
 // Models a local OpenAI-compatible server lists; undefined if it doesn't respond.
-async function probe(url: string): Promise<string[] | undefined> {
-  try {
-    const r = await fetch(`${url}/models`, { signal: AbortSignal.timeout(500) })
-    if (!r.ok) return undefined
-    const body = (await r.json()) as { data?: Array<{ id: unknown }> }
-    return (body.data ?? []).map((m) => String(m.id))
-  } catch {
-    return undefined
-  }
-}
+const Listed = Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.Unknown }))) })
+const probe = (url: string) =>
+  HttpClient.get(`${url}/models`).pipe(
+    Effect.flatMap((r) => (r.status < 300 ? Effect.flatMap(r.json, Schema.decodeUnknownEffect(Listed)) : Effect.succeed(undefined))),
+    Effect.map((body) => body && (body.data ?? []).map((m) => String(m.id))),
+    Effect.timeout("500 millis"),
+    Effect.catch((e) => Effect.as(Effect.logDebug(`no local models at ${url}`, e.message), undefined)) // the usual case: it isn't running
+  )
 
 // A model a subscription CLI offers today, as the CLI names it ("opus" → "Opus 5.5").
 export interface CliModel {
@@ -248,10 +248,10 @@ export interface CliModel {
 }
 
 // Known suggestions (or those the local server lists) + free "<provider>/…": any model can be typed.
-export async function listModels(secrets: SecretStore, cli: Partial<Record<string, ReadonlyArray<CliModel>>> = {}): Promise<ModelInfo[]> {
+export const listModels = Effect.fnUntraced(function* (secrets: SecretStore, cli: Partial<Record<string, ReadonlyArray<CliModel>>> = {}) {
   const entries = Object.entries(PROVIDERS)
-  const found = await Promise.all(entries.map(([id, p]) => (p.local ? probe(COMPAT[id]!()) : Promise.resolve(undefined))))
-  return entries.flatMap(([provider, p], i) => {
+  const found = yield* Effect.forEach(entries, ([id, p]) => (p.local ? probe(COMPAT[id]!()) : Effect.succeed(undefined)), { concurrency: "unbounded" })
+  return entries.flatMap(([provider, p], i): ModelInfo[] => {
     const local = found[i]
     const available = p.local ? !!local : p.key ? !!secrets.get(p.key) : !!which(p.bin!)
     const named = cli[provider]
@@ -263,7 +263,7 @@ export async function listModels(secrets: SecretStore, cli: Partial<Record<strin
     const suggestions = local?.length ? local : p.suggestions
     return (suggestions.length ? suggestions : ["…"]).map((m) => ({ id: `${provider}/${m}`, provider, kind: p.kind, available, hint: p.hint }))
   })
-}
+}, Effect.provide(FetchHttpClient.layer))
 
 // ---------- CLIs ----------
 
@@ -450,23 +450,27 @@ export function codexParser(): Parser {
   }
 }
 
-// Runs the CLI and turns each stdout line into events. Interrupting the stream kills the process.
-async function* runCli(bin: string, args: string[], stdin: string, cwd: string, parser: Parser): AsyncGenerator<EngineEvent> {
-  mkdirSync(cwd, { recursive: true })
-  const proc = Bun.spawn([bin, ...args], { cwd, stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" })
-  const stderr = new Response(proc.stderr).text()
-  try {
-    for await (const line of lines(proc.stdout)) yield* parser.line(line)
-    yield* parser.end(await proc.exited, await stderr)
-  } finally {
-    if (proc.exitCode === null) proc.kill()
-  }
-}
+// Runs the CLI and turns each stdout line into events. It lives in the stream's scope: Stop ends it and what it started.
+const runCli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser) =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      mkdirSync(cwd, { recursive: true })
+      const child = yield* ChildProcess.make(bin, args, { cwd, stdin: Stream.make(new TextEncoder().encode(stdin)), forceKillAfter: "1 second" })
+      const stderr = yield* Effect.forkScoped(lastWords(child.stderr))
+      const ending = Effect.map(Effect.all([child.exitStatus, Fiber.join(stderr)]), ([status, err]) => Stream.fromIterable(parser.end(exitNumber(status), err)))
+      return Stream.concat(Stream.flatMap(lines(child.stdout), (line) => Stream.fromIterable(parser.line(line))), Stream.unwrap(ending))
+    })
+  )
 
-const cli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser): Stream.Stream<EngineEvent> => {
+const cli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser): Stream.Stream<EngineEvent, never, ChildProcessSpawner.ChildProcessSpawner> => {
   const path = which(bin)
   if (!path) return one({ type: "error", message: `${bin} isn't installed or isn't on the PATH.`, failure: { reason: "unavailable" } })
-  return Stream.fromAsyncIterable(runCli(path, args, stdin, cwd, parser), (e) => e).pipe(Stream.catch((e) => one({ type: "error", message: String(e), failure: classifyMessage(String(e)) })))
+  return runCli(path, args, stdin, cwd, parser).pipe(
+    Stream.catch((e) => {
+      const message = e._tag === "PlatformError" ? whyNotRun(e) : e.message
+      return one({ type: "error", message, failure: classifyMessage(message) })
+    })
+  )
 }
 
 // ---------- API (effect/ai) ----------
@@ -501,48 +505,47 @@ const api = (secrets: SecretStore, t: Turn): Stream.Stream<EngineEvent> => {
   const { provider, model } = splitModel(t.model)
   const layer = apiLayer(secrets, provider, model)
   if (typeof layer === "string") return one({ type: "error", message: layer, failure: { reason: "auth" } }) // missing key
-  return Stream.callback<EngineEvent>((q) =>
-    Effect.gen(function* () {
-      const toolkit = t.tools?.defs.length ? yield* toolkitOf(t.tools) : undefined
-      let prompt = Prompt.make([{ role: "system", content: t.system }, ...t.messages.map((m) => ({ role: m.role, content: m.text }))])
-      const usage = { inputTokens: 0, outputTokens: 0 }
-      let wrote = false
-      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-        const parts: any[] = []
-        let reason = "stop"
-        let first = true
-        yield* ((toolkit ? LanguageModel.streamText({ prompt, toolkit }) : LanguageModel.streamText({ prompt })) as Stream.Stream<any, any, LanguageModel.LanguageModel>).pipe(
-          Stream.runForEach((part: any) =>
-            Effect.sync(() => {
-              parts.push(part)
-              if (part.type === "text-delta") {
-                Queue.offerUnsafe(q, { type: "text", delta: (first && wrote ? "\n\n" : "") + part.delta })
-                first = false
-                wrote = true
-              } else if (part.type === "error") Queue.offerUnsafe(q, { type: "error", message: String(part.error), failure: classifyMessage(String(part.error)) })
-              else if (part.type === "finish") {
-                reason = part.reason
-                usage.inputTokens += part.usage.inputTokens.total ?? 0
-                usage.outputTokens += part.usage.outputTokens.total ?? 0
-              }
-            })
-          )
-        )
-        if (reason !== "tool-calls" || !toolkit) break
-        prompt = Prompt.concat(prompt, Prompt.fromResponseParts(parts))
-      }
-      Queue.offerUnsafe(q, { type: "done", usage })
-      yield* Queue.end(q)
-    }).pipe(
-      Effect.provide(layer),
-      Effect.catch((e: any) =>
-        Effect.sync(() => {
+  return Stream.callback<EngineEvent>(
+    (q) =>
+      Effect.gen(function* () {
+        const toolkit = t.tools?.defs.length ? yield* toolkitOf(t.tools) : undefined
+        let prompt = Prompt.make([{ role: "system", content: t.system }, ...t.messages.map((m) => ({ role: m.role, content: m.text }))])
+        const usage = { inputTokens: 0, outputTokens: 0 }
+        let wrote = false
+        for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+          const parts: any[] = []
+          let reason = "stop"
+          let first = true
+          const take = (part: any): Effect.Effect<unknown> => {
+            parts.push(part)
+            if (part.type === "text-delta") {
+              const delta = (first && wrote ? "\n\n" : "") + part.delta
+              first = false
+              wrote = true
+              return Queue.offer(q, { type: "text", delta })
+            }
+            if (part.type === "error") return Queue.offer(q, { type: "error", message: String(part.error), failure: classifyMessage(String(part.error)) })
+            if (part.type === "finish") {
+              reason = part.reason
+              usage.inputTokens += part.usage.inputTokens.total ?? 0
+              usage.outputTokens += part.usage.outputTokens.total ?? 0
+            }
+            return Effect.void
+          }
+          yield* Stream.runForEach((toolkit ? LanguageModel.streamText({ prompt, toolkit }) : LanguageModel.streamText({ prompt })) as Stream.Stream<any, any, LanguageModel.LanguageModel>, take)
+          if (reason !== "tool-calls" || !toolkit) break
+          prompt = Prompt.concat(prompt, Prompt.fromResponseParts(parts))
+        }
+        yield* Queue.offer(q, { type: "done", usage })
+      }).pipe(
+        Effect.provide(layer),
+        Effect.catch((e: any) => {
           const message = e?.message ?? String(e)
-          Queue.offerUnsafe(q, { type: "error", message, failure: classifyMessage(`${message} ${e?.reason?.status ?? e?.status ?? ""}`) })
-          Queue.endUnsafe(q)
-        })
-      )
-    )
+          return Queue.offer(q, { type: "error", message, failure: classifyMessage(`${message} ${e?.reason?.status ?? e?.status ?? ""}`) })
+        }),
+        Effect.andThen(Queue.end(q))
+      ),
+    { bufferSize: EVENT_BUFFER }
   )
 }
 
@@ -569,10 +572,12 @@ interface EnginesService {
   // Native session for providers that have one; undefined = use `run`; string = could not open (shown as the turn error).
   readonly open?: (o: OpenSession) => EngineSession | string | undefined
   readonly hasSession?: (model: string) => boolean
+  // The slash commands Claude Code offers in a folder, with an account's login.
+  readonly commands?: (configDir: string | undefined, cwd: string) => Effect.Effect<ReadonlyArray<EngineCommand>>
 }
 
 // The CLIs run stateless (one process per turn), by provider.
-const CLI_ENGINES: Record<string, (t: Turn) => Stream.Stream<EngineEvent>> = {
+const CLI_ENGINES: Record<string, (t: Turn) => Stream.Stream<EngineEvent, never, ChildProcessSpawner.ChildProcessSpawner>> = {
   "claude-cli": (t) => cli("claude", claudeArgs(t), transcript(t.messages), t.cwd, claudeParser()),
   "codex-cli": (t) => cli("codex", codexArgs(t), transcript(t.messages), t.cwd, codexParser())
 }
@@ -628,13 +633,13 @@ export const parseAntigravityModels = (out: string): CliModel[] =>
     const m = /^([a-z0-9][a-z0-9.-]*)\t(.+)$/i.exec(line.trim())
     return m ? [{ id: m[1]!, name: m[2]!.trim(), note: "" }] : []
   })
-export async function readAntigravityModels(): Promise<CliModel[]> {
-  const bin = which("agy")
-  if (!bin) return []
-  const proc = Bun.spawn([bin, "models"], { stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 20_000, killSignal: "SIGKILL", windowsHide: true })
-  const [out] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
-  return parseAntigravityModels(out)
-}
+const runAgy = (args: ReadonlyArray<string>, limit: "20 seconds" | "90 seconds", env?: Record<string, string | undefined>) =>
+  Effect.gen(function* () {
+    const bin = which("agy")
+    if (!bin) return yield* new CliUnread({ message: "agy is not installed" })
+    return yield* Effect.timeout(runToEnd(ChildProcess.make(bin, args, { stdin: "ignore", env, killSignal: "SIGKILL", windowsHide: true })), limit)
+  })
+export const readAntigravityModels = Effect.suspend(() => (which("agy") ? Effect.map(runAgy(["models"], "20 seconds"), ({ out }) => parseAntigravityModels(out)) : Effect.succeed([])))
 
 // `agy -p /usage` prints "<group>\t<window> Limit Remaining\t<n>%\t<ISO reset>" per line (its official quota
 // command; no model call). Each becomes a window "<minutes>m:<group>" (a length scoped to a model group) with the
@@ -650,28 +655,26 @@ export const parseAntigravityUsage = (out: string): AccountWindow[] =>
     return [{ id: minutes ? `${minutes}m:${group}` : `model:${group} · ${m[2]}`, usedPercent: Math.max(0, Math.min(100, 100 - Number(m[3]))), resetsAt: Number.isFinite(resets) ? resets : null }]
   })
 // An extra account (home) runs with HOME there and its file login (ANTIGRAVITY_FILE_LOGIN); null: the keychain login.
-export async function readAntigravityLimits(home: string | null): Promise<AccountWindow[]> {
-  const bin = which("agy")
-  if (!bin) throw new Error("agy is not installed")
-  const env = home ? { ...process.env, HOME: home, USERPROFILE: home, ...ANTIGRAVITY_FILE_LOGIN } : process.env
-  const proc = Bun.spawn([bin, "-p", "/usage", "--print-timeout", "60s"], { env, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 90_000, killSignal: "SIGKILL", windowsHide: true })
-  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+export const readAntigravityLimits = Effect.fnUntraced(function* (home: string | null) {
+  const { out, err } = yield* runAgy(["-p", "/usage", "--print-timeout", "60s"], "90 seconds", home ? { ...process.env, HOME: home, USERPROFILE: home, ...ANTIGRAVITY_FILE_LOGIN } : undefined)
   const windows = parseAntigravityUsage(out)
-  if (!windows.length) throw new Error(`agy /usage gave no reading: ${(err || out).trim().slice(0, 200)}`)
+  if (!windows.length) return yield* new CliUnread({ message: `agy /usage gave no reading: ${(err || out).trim().slice(0, 200)}` })
   return windows
-}
+})
 
 export class Engines extends Context.Service<Engines, EnginesService>()("Engines") {
   static layer = Layer.effect(
     Engines,
     Effect.gen(function* () {
       const secrets = yield* Secrets
+      const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
       return {
+        commands: yield* makeClaudeCommands,
         run: (turn: Turn) => {
           const t = sessionless(turn)
           const { provider } = splitModel(t.model)
           const own = CLI_ENGINES[provider]
-          if (own) return own(t)
+          if (own) return Stream.provideContext(own(t), platform)
           const acp = ACP[provider]
           if (acp) {
             const { model } = splitModel(t.model)
@@ -704,5 +707,5 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
         open: (o: OpenSession) => SESSION_OPENERS[splitModel(o.model).provider]?.(o)
       }
     })
-  )
+  ).pipe(Layer.provide(BunServices.layer))
 }

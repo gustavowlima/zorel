@@ -4,7 +4,7 @@ import type { Access, Effort } from "@zorel/contracts"
 import { Effect, Stream } from "effect"
 import { memoryNote } from "../context.ts"
 import type { AccountRow, TurnRow } from "../db.ts"
-import { claudeCommands, commandOf } from "../engines/claude-sdk.ts"
+import { commandOf } from "../engines/claude-sdk.ts"
 import type { Approver, EngineSession } from "../engines/session.ts"
 import { type EngineEvent, isImage, splitModel, transcript, type Turn as EngineTurn } from "../engines.ts"
 import { type GatewayHandle, NO_TOOLS } from "../tools.ts"
@@ -114,7 +114,7 @@ export const makeSessions = ({ store, engines, gateway, dataDir }: RuntimeBase) 
         // expand; the context and the earlier new messages go before it.
         const last = fresh.at(-1)
         const command =
-          provider === "claude-cli" && last?.role === "user" && last.text.trimStart().startsWith("/") && commandOf(last.text, yield* Effect.promise(() => claudeCommands(account?.home ?? undefined, turn.cwd)))
+          provider === "claude-cli" && last?.role === "user" && last.text.trimStart().startsWith("/") && commandOf(last.text, yield* engines.commands?.(account?.home ?? undefined, turn.cwd) ?? Effect.succeed([]))
             ? last.text.trim()
             : undefined
         const told = command ? fresh.slice(0, -1) : fresh
