@@ -134,3 +134,6 @@
 2026-12-16 | agents paused show a banner above every page with Resume; a pause made in another window arrives as the `pause` list change | the pause had no sign but the button
 2026-12-16 | one SidePanel (packages/ui) for every side panel, always inside Presence; Presence keeps the last content while it leaves | the chat's panel opened and closed with no transition
 2026-12-16 | --radius-row is the item radius; a sidebar row's tools are always in view; the folded sidebar shows the mark; brand/favicon.svg is the mark alone, brand/icon.svg removed | owner review
+2026-12-16 | every menu takes the same entries (items, dividers, headings): Menu and ContextMenu share menu-entries.ts (icons of common actions by id, destructive rows apart); MenuGroup composes the typed menus; dropdownItems removed (it dropped the dividers) | owner: one menu style, as the board's
+2026-12-16 | the / and @ menus stay mounted and keep their size while the query narrows them (suggestion-menu.tsx `settled`: the plugin tells each key first with no items) | the menu closed and popped in again on every key
+2026-12-16 | Make a copy opens the copy with a note and a way back to the original (copy-toast.tsx) | owner request

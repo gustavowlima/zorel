@@ -7,7 +7,7 @@ import { t } from "@zorel/i18n"
 import { ChevronDown, ChevronUp, Plus, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
 import { Lines, Problem, Surface } from "../parts"
-import { detail, KindTile, missing, title } from "./kinds"
+import { detail, kindIcon, KindTile, missing, title } from "./kinds"
 import { ADDABLE, canMove, insertAfter, moved, order, remove, splits, validate, type Branch, type Graph, type Item } from "./model"
 import { StepFields } from "./step-fields"
 import type { FlowEditorState } from "./use-flow-editor"
@@ -29,6 +29,7 @@ function AddMenu({ ed, item }: { ed: FlowEditorState; item: Item }) {
   const entries = paths.flatMap((path) =>
     ADDABLE.map((kind) => ({
       id: `${path ?? ""}:${kind}`,
+      icon: kindIcon(kind),
       label: path ? t("flows.list.addOn", { kind: tk(`flows.kind.${kind}`), path: tk(`flows.branch.${path}`) }) : tk(`flows.kind.${kind}`)
     }))
   )

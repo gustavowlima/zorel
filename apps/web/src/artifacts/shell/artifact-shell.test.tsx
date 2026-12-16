@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes, useParams } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { sameShare, shareError, withRow } from "./share-draft"
 
@@ -169,4 +169,22 @@ test("Chat, Pages and Expand live in the More menu, only where the artifact has 
   show()
   await screen.findByRole("heading", { name: "Plan" })
   expect(await chatItem()).toBeTruthy()
+})
+
+const CopyPage = () => {
+  const { id = "d1" } = useParams()
+  return <ArtifactShell key={id} id={id} mode="page" />
+}
+
+test("Make a copy opens the copy, says so, and goes back to the original on request", async () => {
+  e.copyVersion.mockResolvedValue({ ...meta, id: "d2", title: "Copy of Plan" })
+  render(<MemoryRouter initialEntries={["/artifacts/d1"]}><Routes><Route path="/artifacts/:id" element={<CopyPage />} /></Routes></MemoryRouter>)
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Make a copy" }))
+  expect(await screen.findByText("You are looking at the copy.")).toBeTruthy()
+  expect(e.copyVersion).toHaveBeenCalledWith("d1", 3, "Copy of Plan")
+  await waitFor(() => expect(e.get).toHaveBeenLastCalledWith("d2"))
+  fireEvent.click(await screen.findByRole("button", { name: "Open the original" }))
+  await waitFor(() => expect(screen.queryByText("You are looking at the copy.")).toBeNull())
+  expect(e.get).toHaveBeenLastCalledWith("d1")
 })

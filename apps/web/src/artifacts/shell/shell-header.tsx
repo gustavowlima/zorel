@@ -8,7 +8,7 @@ import { ArtifactTitle } from "./artifact-title"
 import { TopBar, TopBarEnd, TopBarRow } from "../../shell/top-bar"
 import { menuIcon } from "../shared/menu-icons"
 import { usePagesOpen } from "../shared/pages-open"
-import { dropdownItems, headerMenu } from "./menus"
+import { headerMenu } from "./menus"
 import { m as cm } from "../comments/messages"
 import { m } from "./messages"
 import { requestFind } from "../shared/find/find-bus"
@@ -43,7 +43,7 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
   const pagesOpen = usePagesOpen()
   // Pages and Chat live in the "…" (their state is the check); the header keeps people, Comments, Share, the full page and Close.
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
-  const moreItems = dropdownItems(headerMenu(artifact, { chat: onChat !== undefined }), menuIcon).map((item) => (checked[item.id] ? { ...item, checked: true } : item))
+  const moreItems = headerMenu(artifact, { chat: onChat !== undefined }).map((entry) => (entry.type === "item" && checked[entry.id] ? { ...entry, checked: true } : entry))
   const others = participants.length - 1
   const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} />
   const status = (
@@ -76,7 +76,7 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
         </Button>
       )}
       {canShare && <Button size="sm" variant="secondary" className="@max-[620px]/topbar:hidden" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
-      <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={moreItems} onAction={onMenu} />
+      <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" iconOf={menuIcon} items={moreItems} onAction={onMenu} />
       {mode === "panel" && onExpand && <Tooltip text={m("expand")}><IconButton icon={Maximize} label={m("expand")} onPress={onExpand} /></Tooltip>}
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}
     </>

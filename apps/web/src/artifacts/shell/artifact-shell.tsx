@@ -17,6 +17,7 @@ import { DraftBox } from "../comments/draft-box"
 import { CommentsProvider, useCommentsHost } from "../comments/use-comments"
 import { menuIcon } from "../shared/menu-icons"
 import { togglePagesOpen } from "../shared/pages-open"
+import { CopyToast, useOpenCopy } from "./copy-toast"
 import { agentAvatarMenu } from "./menus"
 import { m } from "./messages"
 import type { ArtifactFacts, EditorFocus } from "./types"
@@ -45,6 +46,7 @@ const ChatPanel = lazy(() => import("./chat-panel").then((mod) => ({ default: mo
 
 function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <Suspense fallback={<CenterSpinner label={m("loading")} />}><ChatPanel {...c} /></Suspense> }: Props & { artifact: ArtifactMeta }) {
   const navigate = useNavigate()
+  const openCopy = useOpenCopy(artifact)
   const comments = useCommentsHost()
   const who = useWho()
   const versions = useResource(() => engine.artifacts.versions(artifact.id), ["artifacts"])
@@ -87,13 +89,13 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
     if (!comments.panelOpen && panel) { closeHistory(); setChat(false) }
     comments.togglePanel()
   }
-  const run = (work: Promise<unknown>) => void work.catch(() => undefined)
+  const run = (work: Promise<unknown>) => void work.catch((e: unknown) => console.error("artifact action:", e))
   const act = (id: string) => {
     if (id === "history") openHistory()
     else if (id === "share") setSharing(true)
     else if (id === "pages") togglePagesOpen()
     else if (id === "chat") openChat(!chat)
-    else if (id === "copy") run(engine.artifacts.copyVersion(artifact.id, artifact.currentVersion, m("copyOf", { title: artifact.title })))
+    else if (id === "copy") run(openCopy(artifact.currentVersion))
     else if (id === "as-sheet") run(engine.artifacts.openAsSheet(artifact.id).then((made) => navigate(`${ARTIFACTS}/${made.id}`)))
     else if (id === "download" && artifact.kind === "board") setExporting(true)
     else if (id === "download") run(downloadArtifact(artifact.id, viewerName(artifact), "application/octet-stream"))
@@ -103,7 +105,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   // `ash` is the hook of artifact-shell.css (the side panels overlay in `panel` mode).
 
   return (
-    <section className="ash group/ash flex h-full min-h-0 min-w-0 flex-col" data-mode={mode} aria-label={artifact.title}>
+    <section className="ash group/ash relative flex h-full min-h-0 min-w-0 flex-col" data-mode={mode} aria-label={artifact.title}>
       <ShellHeader
         artifact={artifact}
         mode={mode}
@@ -156,6 +158,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         <Presence show={history}>{history && <VersionDrawer artifact={artifact} versions={list} selected={viewing} whoOf={who.find} onSelect={setViewing} onClose={closeHistory} onDone={() => setViewing(null)} />}</Presence>
         <Presence show={chat}>{chat && chatPanel({ artifact, selection, close: () => setChat(false), clearSelection: () => setSelection(null) })}</Presence>
       </div>
+      {mode === "page" && <CopyToast />}
       {sharing && <ShareDialog artifact={artifact} onClose={() => setSharing(false)} />}
       {exporting && <ExportDialog artifact={artifact} onClose={() => setExporting(false)} />}
       {menu && (

@@ -73,6 +73,7 @@ export function PlaceSwitcher({ onNew, folded, places: { places, current, switch
       label: [nameOf(p), ...placeNotes(p, current).map((key) => t(key))].join(" · "),
       checked: p.id === current
     })),
+    { type: "separator" as const },
     { id: "new", label: t("workspaces.new") },
     ...(connectServer ? [{ id: "connect", label: t("workspaces.connect") }] : [])
   ]

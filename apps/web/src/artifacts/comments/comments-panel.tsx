@@ -95,7 +95,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
             { id: "view:open", label: `${m("filterOpen")} · ${snapshot.counts.open}`, checked: view === "open" },
             { id: "view:resolved", label: `${m("filterResolved")} · ${snapshot.counts.resolved}`, checked: view === "resolved" },
             { id: "view:mine", label: `${m("filterMine")} · ${mine.length}`, checked: view === "mine" },
-            ...(ui ? [{ id: "order:recent", label: m("orderTime"), checked: order !== "position" }, { id: "order:position", label: m("orderPosition"), checked: order === "position" }] : [])
+            ...(ui ? [{ type: "separator" as const }, { id: "order:recent", label: m("orderTime"), checked: order !== "position" }, { id: "order:position", label: m("orderPosition"), checked: order === "position" }] : [])
           ]}
           lead="check"
           onAction={(id) => (id.startsWith("view:") ? setView(id.slice(5) as View) : setOrder(id.slice(6) as ThreadOrder))}

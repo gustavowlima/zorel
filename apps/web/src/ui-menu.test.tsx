@@ -1,6 +1,6 @@
 // The shared menu pieces of @zorel/ui (floating panel, list, row, inline input, prompt dialog): render, keyboard, hover, dismiss.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { ContextMenu, FloatingPanel, InlineInput, MenuList, MenuRow, PromptDialog } from "@zorel/ui"
+import { Button, ContextMenu, FloatingPanel, InlineInput, Menu, MenuGroup, MenuList, MenuRow, PromptDialog } from "@zorel/ui"
 import { Pencil } from "@zorel/icons"
 import { afterEach, expect, test, vi } from "vitest"
 
@@ -110,4 +110,28 @@ test("a tall context menu uses extra columns only while the viewport needs them"
   fireEvent.resize(window)
   expect(menu.style.columnCount).toBe("")
   expect(menu.hasAttribute("data-compact")).toBe(false)
+})
+
+test("a button's menu and the pointer's menu draw the same entries alike: icons by action, the destructive rows apart", async () => {
+  const entries = [{ type: "item" as const, id: "rename", label: "Rename" }, { type: "item" as const, id: "delete", label: "Delete", danger: true }]
+  render(<Menu trigger={<Button>Open</Button>} items={entries} onAction={() => {}} />)
+  fireEvent.click(screen.getByRole("button", { name: "Open" }))
+  const menu = await screen.findByRole("menu")
+  expect(menu.querySelectorAll(".zr-context-sep")).toHaveLength(1)
+  expect(menu.querySelectorAll(".zr-menu-lead svg")).toHaveLength(2)
+  cleanup()
+  render(<ContextMenu at={{ x: 5, y: 5 }} label="M" onAction={() => {}} onClose={() => {}} entries={entries} />)
+  expect(screen.getByRole("menu").querySelectorAll(".zr-context-sep")).toHaveLength(1)
+  expect(screen.getByRole("menu").querySelectorAll(".zr-menu-lead svg")).toHaveLength(2)
+})
+
+test("a picker's menu has headings and no icon column; a group names itself", async () => {
+  render(<Menu trigger={<Button>Pick</Button>} items={[{ id: "all", label: "All", checked: true }, { type: "section", label: "Agents" }, { id: "a", label: "Rita", checked: false, trailing: 3 }]} onAction={() => {}} />)
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }))
+  const menu = await screen.findByRole("menu")
+  expect(screen.getByText("Agents")).toBeTruthy()
+  expect(menu.querySelector(".zr-menu-lead")).toBeNull()
+  cleanup()
+  render(<MenuList label="L" role="listbox"><MenuGroup label="Lists"><MenuRow role="option" label="Bullets" onPress={() => {}} /></MenuGroup></MenuList>)
+  expect(screen.getByRole("group", { name: "Lists" })).toBeTruthy()
 })

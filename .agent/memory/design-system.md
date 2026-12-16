@@ -174,3 +174,4 @@ updated: 2026-12-07
 - Top-bar breadcrumb: compose `<Crumbs><Crumbs.Link/><Crumbs.Current/></Crumbs>` (apps/web/src/shell/crumbs.tsx) as TopBar `crumbs`; page actions go in TopBar children, not in the page body. No kind icon in the header.
 - className: always `cx("base", cond && "mod", className)` from @zorel/ui; never a template literal (user rule).
 - Menu panels are composed from the kit parts (MenuList role "group" for mixed panels, MenuSearch, MenuSection, MenuRow with `trailing`, MenuCheckboxItem, MenuSeparator, MenuFooter; Popover `body="menu"` drops the form padding; `menuScrollStyles` is the one scroll look); no bespoke menu rows or CSS in a screen.
+- shared shells (2026-12-16): search = SearchBar (screens: `useScreenSearch`); side panel = SidePanel inside Presence; menus = the same entries in Menu and ContextMenu (`type: separator | section`), icon by id from `actionIcon`, destructive rows last with their own divider; typed menus compose MenuGroup

@@ -221,7 +221,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
             )
           })}
         </div>
-        {tabs.length > 0 && <Menu trigger={<IconButton icon={Plus} label={t("workspace.openTab")} />} items={offeredTabs.map((tab) => ({ id: tab, label: LABELS[tab]() }))} onAction={(id) => open(id as Tab)} />}
+        {tabs.length > 0 && <Menu trigger={<IconButton icon={Plus} label={t("workspace.openTab")} />} items={offeredTabs.map((tab) => ({ id: tab, label: LABELS[tab](), icon: ICONS[tab] }))} onAction={(id) => open(id as Tab)} />}
         <IconButton icon={Close} label={t("workspace.closePanel")} onPress={onClose} />
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -252,7 +252,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
           y={menu.y}
           label={t("workspace.panel")}
           onClose={() => setMenu(null)}
-          items={[{ id: "pin", label: sidePinned(memory, menu.tab) ? t("workspace.unpin") : t("workspace.pin"), run: () => updateMemory((w) => toggleSidePin(w, menu.tab)) }]}
+          items={[{ id: sidePinned(memory, menu.tab) ? "unpin" : "pin", label: sidePinned(memory, menu.tab) ? t("workspace.unpin") : t("workspace.pin"), run: () => updateMemory((w) => toggleSidePin(w, menu.tab)) }]}
         />
       )}
     </SidePanel>

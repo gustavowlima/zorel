@@ -59,7 +59,3 @@ export const headerMenu = (a: ArtifactMeta, extras: HeaderExtras = {}): MenuEntr
 
 /** The header's avatars: one row per agent that is here. */
 export const agentAvatarMenu = (agents: ReadonlyArray<{ id: string; name: string }>): MenuEntry[] => agents.map((agent) => item(`agent:${agent.id}`, m("viewAgent", { name: agent.name })))
-
-/** The rows of the dropdown `Menu` (it has its own simpler entry shape): items only. */
-export const dropdownItems = (entries: readonly MenuEntry[], iconOf: (id: string) => ZIcon | undefined) =>
-  entries.flatMap((entry) => (entry.type === "item" ? [{ id: entry.id, label: entry.label, icon: iconOf(entry.id), ...(entry.danger && { danger: true }), ...(entry.disabled && { disabled: true }) }] : []))

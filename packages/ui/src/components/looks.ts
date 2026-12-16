@@ -12,6 +12,9 @@ export const menuStyles = "zr-menu flex max-h-(--menu-max-h) flex-col gap-0.5 ov
 /** The scroll look of any list inside a floating card (thin scrollbar in the border colour). */
 export const menuScrollStyles = "overflow-y-auto [scrollbar-color:var(--color-border-strong)_transparent] [scrollbar-gutter:auto] [scrollbar-width:thin]"
 
+/** The heading over a group of rows. */
+export const menuSectionStyles = "zr-context-section px-2 pt-1.5 pb-0.5 text-label leading-label font-semibold text-fg-muted"
+
 /** A row of a menu or listbox. `data-focused` / `data-hovered` / `data-selected` / `data-checked` drive it; the current choice has the subtle selected fill. */
 export const menuItemStyles = cva(
   [

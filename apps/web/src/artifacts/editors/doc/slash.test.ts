@@ -190,3 +190,19 @@ test("Data table sits beside the simple Table: both answer 'tabela', and picking
   expect(dataTable).toHaveBeenCalledOnce()
   expect(editor.getJSON().content?.some((n) => n.type === "table")).toBeFalsy()
 })
+
+test("typing the query never closes the menu on the way to its new items", async () => {
+  const editor = setup()
+  await type(editor, "/")
+  const seen: (number | null)[] = []
+  const props = shown!
+  expect(props.loading).toBe(false)
+  for (const letter of "head") {
+    editor.commands.insertContent(letter)
+    seen.push(shown?.items.length ?? null) // before the items of this key came
+    await tick()
+  }
+  expect(seen).not.toContain(null)
+  expect(seen).not.toContain(0)
+  expect(labels()).toEqual(["h1", "h2", "h3"])
+})

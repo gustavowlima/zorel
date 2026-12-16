@@ -16,6 +16,7 @@ const rooms = Effect.runSync(
     level: () => Effect.succeed(level.v),
     fromSnapshot: () => Effect.void,
     empty: () => new Uint8Array(),
+    current: () => Effect.succeed(undefined),
     load: () => Effect.succeed({ state: undefined, updates: [] }),
     append: () => Effect.succeed(1),
     compact: () => Effect.void,
