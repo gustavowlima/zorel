@@ -169,7 +169,8 @@ export const buildArtifactService = (d: Deps) => {
           authorType: input.author.type, authorId: input.author.id, runId: input.author.runId ?? null, createdAt: at
         }
         const patch = { currentVersion: n, updatedAt: at, ...(input.excerpt !== undefined && { excerpt: input.excerpt }) }
-        yield* d.store.addArtifactVersion(version, patch).pipe(Effect.onError(() => Effect.ignore(d.blobs.of(storage).delete(key))))
+        // Not left here: a row already saved would be taken for a failure, and its object deleted.
+        yield* d.store.addArtifactVersion(version, patch).pipe(Effect.onError(() => Effect.ignore(d.blobs.of(storage).delete(key))), Effect.uninterruptible)
         return version
       })
     )
@@ -292,7 +293,7 @@ export const buildArtifactService = (d: Deps) => {
         if (OWNERS.has(row.kind)) for (const kid of yield* d.store.artifactChildren(id)) yield* Effect.ignore(writer.remove(who, kid.id))
         yield* d.store.deleteArtifact(id)
         yield* changed(id, row.currentVersion)
-      }),
+      }).pipe(Effect.uninterruptible), // left halfway, it would still be listed with its files gone
     upload: (who, input) =>
       Effect.gen(function* () {
         yield* placeable(who, input.chatId, input.projectId, input.folderId)

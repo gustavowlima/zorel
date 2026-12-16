@@ -20,7 +20,7 @@ const code = (e: unknown) => (e as { code?: string })?.code
 const toIo = (e: unknown): BlobError =>
   e instanceof BlobTooLarge || e instanceof BlobMismatch || e instanceof BlobNotFound ? e : ["NoSuchKey", "NotFound"].includes(code(e) ?? "") ? new BlobNotFound() : new BlobIo({ message: code(e) ?? "io" })
 /** The thin edge to Bun's S3Client: a rejection becomes a typed blob error carrying only a short code. */
-const s3 = <A>(call: () => Promise<A>): Effect.Effect<A, BlobError> => Effect.tryPromise({ try: call, catch: toIo })
+const s3 = <A>(call: () => A | Promise<A>): Effect.Effect<A, BlobError> => Effect.tryPromise({ try: () => Promise.resolve(call()), catch: toIo })
 /** Cleanup that must not hide the error that caused it: a failure is logged, not thrown. */
 const quietly = (what: string, work: Effect.Effect<unknown, BlobError>) => Effect.catch(work, (e) => Effect.logWarning(`s3 blob store: ${what} failed`, e))
 
@@ -44,7 +44,7 @@ export const s3BlobStore = (cfg: S3Config): BlobStoreShape => {
             yield* Effect.try({ try: () => writer.write(chunk), catch: toIo })
             pending += chunk.byteLength
             if (pending >= PART) {
-              yield* s3(async () => writer.flush()) // the part upload is the back-pressure
+              yield* s3(() => writer.flush()) // the part upload is the back-pressure
               pending = 0
             }
           })
@@ -52,32 +52,24 @@ export const s3BlobStore = (cfg: S3Config): BlobStoreShape => {
         const sha256 = hash.digest("hex")
         if (o.size !== undefined && o.size !== size) return yield* new BlobMismatch({ what: "size" })
         if (o.sha256 !== undefined && o.sha256.toLowerCase() !== sha256) return yield* new BlobMismatch({ what: "sha256" })
-        yield* s3(async () => writer.end())
+        yield* s3(() => writer.end())
         return { size, sha256 }
       }).pipe(
         // ponytail: Bun's writer has no abort, so what was sent is closed and then deleted; a failed multipart upload may
         // leave parts the service's own lifecycle rule (AbortIncompleteMultipartUpload) should clean.
-        Effect.onError(() => quietly("closing the writer", s3(async () => writer.end())).pipe(Effect.andThen(quietly("deleting the refused object", s3(() => client.delete(key))))))
+        Effect.onError(() => quietly("closing the writer", s3(() => writer.end())).pipe(Effect.andThen(quietly("deleting the refused object", s3(() => client.delete(key))))))
       )
     })
 
   return {
     put: (key, body, o) => keyed(key, (k) => write(k, body, o)),
     get: (key, range) =>
-      keyed(key, (k) =>
-        s3(async () => {
-          const file = client.file(k)
-          const { size } = await file.stat() // a missing key is NoSuchKey here, before any body is promised
-          return { size, body: (range ? file.slice(range.start, range.end + 1) : file).stream() }
-        })
-      ),
-    head: (key) =>
-      keyed(key, (k) =>
-        s3(async () => {
-          const stat = await client.file(k).stat()
-          return { size: stat.size, modifiedAt: stat.lastModified.getTime() }
-        })
-      ),
+      keyed(key, (k) => {
+        const file = client.file(k)
+        // A missing key is NoSuchKey here, before any body is promised.
+        return Effect.map(s3(() => file.stat()), ({ size }) => ({ size, body: (range ? file.slice(range.start, range.end + 1) : file).stream() }))
+      }),
+    head: (key) => keyed(key, (k) => Effect.map(s3(() => client.file(k).stat()), (stat) => ({ size: stat.size, modifiedAt: stat.lastModified.getTime() }))),
     delete: (key) => keyed(key, (k) => s3(() => client.delete(k))),
     list: (prefix) => {
       if (prefix !== "" && !validKey(prefix)) return Effect.fail(new BlobBadKey())

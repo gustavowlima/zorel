@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
 import { People } from "../access.ts"
 import { Store } from "../db.ts"
 import { ARTIFACTS_S3_KEY } from "../secrets.ts"
@@ -132,4 +132,30 @@ test("reconciler: an old object with no row goes, a young one stays, a row witho
   expect(await run(store.artifact(trashed.id))).toBeUndefined()
   expect(done.orphans.map((o) => o.key).sort()).toEqual(["w/ghost/v1", "w/ghost/v2"]) // eight days on, the young one is old too
   expect(await Effect.runPromise(disk.list("w/ghost"))).toEqual([])
+})
+
+test("a switch whose screen closes still starts its job, and a job that breaks doesn't count as running", async () => {
+  await run(storage.configureS3(settings()))
+  await run(storage.testS3())
+  const real = store.setPreference
+  // The request is left while its settings are being saved.
+  const asked = Promise.withResolvers<void>()
+  const slow = { ...store, setPreference: (k: string, v: string) => Effect.sync(asked.resolve).pipe(Effect.andThen(Effect.sleep("50 millis")), Effect.andThen(real(k, v))), versionsNotIn: () => Effect.die("broken") } as typeof store
+  const own = await run(makeStorage({ store: slow, disk, secrets: { get: (n) => kept.get(n), fromEnv: () => false, set: () => Effect.void } }).pipe(Effect.provideService(Scope.Scope, scope)))
+  const fiber = Effect.runFork(own.activate("s3"))
+  await asked.promise
+  await Effect.runPromise(Fiber.interrupt(fiber))
+  for (let i = 0; i < 100 && (await run(own.status())).migration.state === "running"; i++) await Bun.sleep(20)
+  expect((await run(own.status())).migration).toMatchObject({ state: "failed", reason: "unexpected" })
+})
+
+test("a version already saved keeps its object when who asked leaves at that moment", async () => {
+  const a = await run(svc.writer.create(ana, { kind: "document", title: "Left" }))
+  const saved = Promise.withResolvers<void>()
+  const slow = { ...store, addArtifactVersion: (...args: Parameters<typeof store.addArtifactVersion>) => Effect.tap(store.addArtifactVersion(...args), () => Effect.andThen(Effect.sync(saved.resolve), Effect.sleep("50 millis"))) } as typeof store
+  const other = buildArtifactService({ store: slow, blobs: storage.backends, dataDir: root, chatRoot: () => Effect.succeed(undefined) })
+  const fiber = Effect.runFork(other.writer.writeVersion(ana, a.id, { bytes: bytes("kept"), contentType: "text/markdown", author: { type: "person", id: "ana" } }).pipe(Effect.provideService(People, { exists: () => true })))
+  await saved.promise
+  await Effect.runPromise(Fiber.interrupt(fiber))
+  expect(await read(a.id)).toBe("kept")
 })
