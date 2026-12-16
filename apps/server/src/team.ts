@@ -8,6 +8,7 @@ import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, ty
 import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
 import { handleOf } from "./context.ts"
 import { PROVIDERS } from "./engines.ts"
+import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "./setup/plan.ts"
 
 // What a proposed agent may reach: the least the work needs. connectors: MCP servers here by name,
 // each read or write (any not listed: no access); reason: why this agent, in a sentence. The person reviews and can change all of it before it is created.
@@ -448,7 +449,7 @@ export const INSTALLER = {
     "3. Check the computer in one command: uname -sm; head -3 /etc/os-release; command -v docker git; docker info --format '{{.ServerVersion}}' 2>&1 | head -1.",
     "4. It needs Linux (amd64 or arm64) and a working Docker; git only for step 5's fallback. If something is missing, say what and offer the official way (Docker: curl -fsSL https://get.docker.com | sh) only after they agree in the chat; or they install it and tell you. Use sudo only when the user isn't root and sudo needs no password; if it asks for one, stop and ask them to run that step themselves.",
     "5. Get the image: docker pull ghcr.io/gustavowlima/zorel:latest . Only if that fails (no access to the image), build it from the code instead: git clone --depth 1 https://github.com/gustavowlima/zorel.git ~/zorel (or git -C ~/zorel pull), then cd ~/zorel && docker build -t ghcr.io/gustavowlima/zorel:latest . ; if git asks for credentials, stop and ask them to give the computer read access (a deploy key) instead of passing a token.",
-    "6. Run it: docker run -d --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 -v zorel-data:/data -e ZOREL_PUBLIC_URL=<their https address> ghcr.io/gustavowlima/zorel:latest . Never publish the port on 0.0.0.0. If a container named zorel exists, ask before replacing it (its data stays in the zorel-data volume).",
+    `6. Run it, with their https address in ZOREL_PUBLIC_URL: docker ${dockerRunArgs("https://zorel.example.com", IMAGE, "en").join(" ")} . If /proc/sys/kernel/apparmor_restrict_unprivileged_userns there is 1 (Ubuntu 23.10 and later), first, as root, write ${APPARMOR} with the text between the lines, run apparmor_parser -r ${APPARMOR}, and use apparmor=${PROFILE} in that command instead of apparmor=unconfined:\n---\n${apparmorProfile("docker")}---\nNever publish the port on 0.0.0.0. If a container named zorel exists, ask before replacing it (its data stays in the zorel-data and zorel-home volumes).`,
     "7. Make the first owner's one-time code (valid one hour): docker exec zorel bun apps/server/src/entry.ts pair . It prints the address and a code like XXXX-XXXX-XXXX.",
     "8. Finish in a few lines: Zorel runs on that computer on 127.0.0.1:4317 only; once their address reaches it, they choose Add a server… in this app, type the address, the code and their name, and become its owner. Give them the code."
   ].join("\n"),

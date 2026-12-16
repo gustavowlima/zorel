@@ -6,17 +6,16 @@
 // /etc/zorel/zorel.env; Docker runs it inside the container (docker exec).
 import { Database } from "bun:sqlite"
 import { setLocale, t } from "@zorel/i18n"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { SERVER_KEY, serverIdentity } from "../devices.ts"
 import { issueCode, pairingOffer } from "../pairing.ts"
 import { fileVault } from "../secrets.ts"
-import { ETC, envOf, languageOf } from "./plan.ts"
+import { serviceEnv } from "./system.ts"
 
-const file = join(ETC, "zorel.env")
-const env = { ...(existsSync(file) ? envOf(readFileSync(file, "utf8")) : {}), ...process.env }
-setLocale(languageOf(env) ?? "en")
+const { env, language } = serviceEnv()
+setLocale(language)
 const home = env.ZOREL_HOME ?? join(homedir(), ".zorel")
 const db = new Database(join(home, "zorel.db"))
 db.exec("PRAGMA busy_timeout = 5000")

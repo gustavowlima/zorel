@@ -8,6 +8,11 @@ curl -fsSL https://zorel.dev/install | sh
 
 Este documento descreve cada tela do instalador, os textos em pt-BR e em inglês, o que já vem marcado e as mensagens de erro. A implementação fica com o backend: `apps/site/install` (sh POSIX) e o assistente `zorel-server setup` (`apps/server/src/setup/main.ts`, textos em `packages/i18n`).
 
+> **Estado (2026-12-16):** o assistente do servidor (`zorel-server setup`) já segue este roteiro em acesso, token,
+> resumo e "nada muda antes da confirmação". Duas decisões do dono mudaram o texto abaixo: **"Como instalar?" continua
+> sendo uma pergunta, com o Docker marcado** (e instalado pelo assistente quando falta), e há um passo opcional para
+> entrar na conta de IA. O comando único `install` (tela M1) ainda não existe: o servidor usa `zorel.dev/server`.
+
 ## Princípios
 
 1. **Enter sempre funciona.** Toda pergunta tem um padrão sensato. Quem só aperta Enter chega a um Zorel funcionando, desde que entre na conta do Tailscale pelo link que aparece.

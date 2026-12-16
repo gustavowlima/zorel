@@ -3,12 +3,12 @@
 // service (or in Docker), reached through a tunnel that keeps the machine's IP hidden by default, ending with the
 // first owner's code to type in the Zorel app. Run again, it updates, makes a new code or uninstalls. Flags: --lang, --bundle (a local
 // or other server bundle), --image (another Docker image).
-import { cancel, confirm, intro, isCancel, log, note, outro, select, spinner, text } from "@clack/prompts"
+import { cancel, confirm, intro, isCancel, log, note, outro, password, select, spinner, text } from "@clack/prompts"
 import { type Language, setLocale, t } from "@zorel/i18n"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Access, archOf, DATA, flag, hostOf, httpsOrigin, IMAGE, type Installed, languageFlag, languageOf, type Method, pairCommand, VOLUME } from "./plan.ts"
+import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, IMAGE, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan.ts"
 import * as sys from "./system.ts"
 
 const args = process.argv.slice(3) // zorel-server setup …
@@ -21,6 +21,9 @@ function answered<T>(value: T): Exclude<T, symbol> {
   }
   return value as Exclude<T, symbol>
 }
+
+/** A yes or no, in the person's language (the library's own words are English only). */
+const yes = async (message: string, initialValue: boolean) => answered(await confirm({ message, initialValue, active: t("setup.yes"), inactive: t("setup.no") }))
 
 function stop(message: string): never {
   cancel(message)
@@ -49,6 +52,11 @@ const ACCESS_LABEL: Record<Access, () => string> = {
 }
 const METHOD_LABEL: Record<Method, () => string> = { direct: () => t("setup.direct"), docker: () => t("setup.docker") }
 
+function fail(e: unknown): never {
+  const reason = e instanceof Error ? e.message : String(e)
+  stop(reason === "checksum" ? t("setup.badChecksum") : t("setup.failed", { reason }))
+}
+
 /** Runs `work` under a spinner; a failure ends the wizard with what went wrong. */
 async function step<T>(start: string, done: string, work: () => Promise<T>): Promise<T> {
   const s = spinner()
@@ -58,19 +66,21 @@ async function step<T>(start: string, done: string, work: () => Promise<T>): Pro
     s.stop(done)
     return value
   } catch (e) {
-    const reason = e instanceof Error ? e.message : String(e)
-    s.error(reason === "checksum" ? t("setup.badChecksum") : t("setup.failed", { reason }))
-    process.exit(1)
+    s.error(start)
+    return fail(e)
   }
 }
 
-/** Waits for Zorel, then prints the first owner's code while there's no owner. */
-async function finish(i: Installed) {
+/** Waits for Zorel, checks the agents' sandbox, offers the AI's sign-in, then prints the first owner's code while there's no owner. */
+async function finish(i: Installed, fresh = false) {
   const info = await step(t("setup.starting"), t("setup.started"), async () => {
     const up = await sys.waitUp()
     if (!up) throw new Error(t("setup.notStarted", { logs: sys.logsCommand(i.method) }))
     return up
   })
+  const box = await step(t("setup.sandboxChecking"), t("setup.sandboxChecked"), () => sys.trySandbox(i.method))
+  if (!box.ok) log.warn(t("setup.sandboxOff", { reason: box.out.split("\n").at(-1) ?? "" }))
+  if (fresh) await signIn(i)
   if (i.access === "domain") log.info(t("setup.dnsNote", { host: new URL(i.url).host }))
   if (info.needsOwner) await pair(i)
   log.info(t("setup.pairTip", { cmd: pairCommand(i.method) }))
@@ -79,36 +89,50 @@ async function finish(i: Installed) {
 
 /** `zorel-server pair` as the server runs it: the first owner's code, or the owner's for a new computer. */
 async function pair(i: Installed) {
-  if (!(await sys.run(pairCommand(i.method).split(" "), { show: true })).ok) log.warn(t("setup.pairFailed", { cmd: pairCommand(i.method) }))
+  if (!(await sys.run(asService(i.method, "pair"), { show: true })).ok) log.warn(t("setup.pairFailed", { cmd: pairCommand(i.method) }))
+}
+
+/** The AI the agents run on, signed in from this terminal: one after the other, or later in the app. */
+async function signIn(i: Installed) {
+  const left = new Map([["claude", "Claude"], ["codex", "Codex (ChatGPT)"]])
+  while (left.size) {
+    const ai = answered(
+      await select<string>({
+        message: left.size === 2 ? t("setup.ai") : t("setup.aiMore"),
+        showInstructions: false,
+        initialValue: "later",
+        options: [{ value: "later", label: t("setup.aiLater"), hint: t("setup.aiLaterHint") }, ...[...left].map(([value, label]) => ({ value, label }))]
+      })
+    )
+    if (ai === "later") return
+    if ((await sys.run(asService(i.method, "signin", ai), { show: true })).ok) left.delete(ai)
+    else log.warn(t("setup.aiFailed"))
+  }
 }
 
 async function installFresh(arch: string, systemd: boolean, docker: boolean, language: Language) {
+  const easiest: Access = Bun.which("cloudflared") ? "cloudflare" : "tailscale" // one link to open, unless Cloudflare is here already
   const access = answered(
     await select<Access>({
       message: t("setup.access"),
-      initialValue: "cloudflare",
-      options: [
-        { value: "cloudflare", label: t("setup.cloudflare"), hint: `${t("setup.cloudflareHint")} · ${t("setup.recommended")}` },
-        { value: "tailscale", label: t("setup.tailscale"), hint: t("setup.tailscaleHint") },
-        { value: "domain", label: t("setup.domain"), hint: t("setup.domainHint") },
-        { value: "proxy", label: t("setup.proxy"), hint: t("setup.proxyHint") }
-      ]
+      showInstructions: false,
+      initialValue: easiest,
+      options: (["tailscale", "cloudflare", "domain", "proxy"] as const).map((value) => ({
+        value,
+        label: ACCESS_LABEL[value](),
+        hint: value === easiest ? `${t(`setup.${value}Hint`)} · ${t("setup.recommended")}` : t(`setup.${value}Hint`)
+      }))
     })
   )
   // What each way needs to know; Tailscale finds its own address once the machine is on the tailnet.
   let url: string | undefined
   let token: string | undefined
   let host: string | undefined
-  let installTailscale = false
   if (access === "cloudflare") {
     note(t("setup.cloudflareSteps"), t("setup.cloudflare"))
-    token = answered(await text({ message: t("setup.cloudflareToken"), validate: (v) => (v?.trim() ? undefined : t("setup.required")) })).trim()
+    token = tunnelToken(answered(await password({ message: t("setup.cloudflareToken"), validate: (v) => (tunnelToken(v ?? "") ? undefined : t("setup.badToken")) })))
     host = answered(await text({ message: t("setup.cloudflareHost"), placeholder: "zorel.example.com", validate: (v) => (hostOf(v ?? "") ? undefined : t("setup.badHost")) }))
     url = `https://${hostOf(host)}`
-  }
-  if (access === "tailscale" && !Bun.which("tailscale")) {
-    installTailscale = answered(await confirm({ message: t("setup.tailscaleInstall") }))
-    if (!installTailscale) stop(t("setup.cancelled"))
   }
   if (access === "domain") {
     host = hostOf(answered(await text({ message: t("setup.domainName"), placeholder: "zorel.example.com", validate: (v) => (hostOf(v ?? "") ? undefined : t("setup.badHost")) })))
@@ -119,26 +143,37 @@ async function installFresh(arch: string, systemd: boolean, docker: boolean, lan
   const method = answered(
     await select<Method>({
       message: t("setup.method"),
-      initialValue: systemd ? "direct" : "docker",
+      showInstructions: false,
+      initialValue: "docker",
       options: [
-        { value: "direct", label: t("setup.direct"), hint: systemd ? `${t("setup.directHint")} · ${t("setup.recommended")}` : t("setup.needsSystemd"), disabled: !systemd },
-        { value: "docker", label: t("setup.docker"), hint: docker ? t("setup.dockerHint") : t("setup.needsDocker"), disabled: !docker }
+        { value: "docker", label: t("setup.docker"), hint: `${docker ? t("setup.dockerHint") : t("setup.dockerMissing")} · ${t("setup.recommended")}` },
+        { value: "direct", label: t("setup.direct"), hint: systemd ? t("setup.directHint") : t("setup.needsSystemd"), disabled: !systemd }
       ]
     })
   )
+  const installsDocker = method === "docker" && !docker
+  const also = [...(installsDocker ? ["Docker (get.docker.com)"] : []), ...(access === "tailscale" && !Bun.which("tailscale") ? ["Tailscale (tailscale.com)"] : [])]
+  note(
+    [
+      t("setup.summary", { url: url ?? t("setup.summaryTailscaleUrl"), access: ACCESS_LABEL[access](), method: METHOD_LABEL[method]() }),
+      ...(also.length ? [t("setup.summaryAlso", { what: also.join(", ") })] : []),
+      ...(access === "tailscale" ? [t("setup.summaryTailscale")] : [])
+    ].join("\n")
+  )
+  if (!(await yes(t("setup.confirm"), true))) stop(t("setup.cancelled"))
+
+  // Nothing on the machine changes before this point.
+  if (installsDocker) await step(t("setup.dockerInstalling"), t("setup.dockerInstalled"), sys.installDocker)
   if (access === "tailscale") {
     log.step(t("setup.tailscaleUp"))
-    url = await step(t("setup.accessSetting"), t("setup.accessReady"), () => sys.setupTailscale(installTailscale))
+    url = await sys.setupTailscale().catch(fail) // no spinner: it prints links to open
   }
   if (!url) stop(t("setup.cancelled"))
-  note(t("setup.summary", { url, access: ACCESS_LABEL[access](), method: METHOD_LABEL[method]() }))
-  if (!answered(await confirm({ message: t("setup.confirm") }))) stop(t("setup.cancelled"))
-
   const installed: Installed = { method, access, url, language }
   await put(installed, arch)
   if (access !== "tailscale") await step(t("setup.accessSetting"), t("setup.accessReady"), () => sys.setupAccess(access, { token, host, arch }))
   sys.saveInstall(installed)
-  await finish(installed)
+  await finish(installed, true)
 }
 
 /** The program in place (downloaded, or pulled) and running, for a new install or an update. */
@@ -169,6 +204,7 @@ async function manage(i: Installed, arch: string) {
   const action = answered(
     await select({
       message: t("setup.whatNow"),
+      showInstructions: false,
       options: [
         { value: "update", label: t("setup.update"), hint: t("setup.updateHint") },
         { value: "code", label: t("setup.newCode"), hint: t("setup.newCodeHint") },
@@ -181,10 +217,10 @@ async function manage(i: Installed, arch: string) {
     return finish(i)
   }
   if (action === "code") return pair(i)
-  if (!answered(await confirm({ message: t("setup.uninstallConfirm"), initialValue: false }))) stop(t("setup.cancelled"))
-  const deleteData = answered(await confirm({ message: t("setup.deleteData"), initialValue: false }))
+  if (!(await yes(t("setup.uninstallConfirm"), false))) stop(t("setup.cancelled"))
+  const deleteData = await yes(t("setup.deleteData"), false)
   await step(t("setup.installing"), t("setup.uninstalled"), () => sys.uninstall(i, deleteData))
-  outro(deleteData ? t("setup.uninstalled") : t("setup.dataKept", { where: i.method === "docker" ? `volume ${VOLUME}` : DATA }))
+  outro(deleteData ? t("setup.uninstalled") : t("setup.dataKept", { where: i.method === "docker" ? `${VOLUME}, ${HOME_VOLUME} (docker volume)` : DATA }))
 }
 
 async function main() {

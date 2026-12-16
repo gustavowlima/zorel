@@ -254,3 +254,6 @@
 2026-12-15 | on a server the vault closes while an agent could read its file (vaultBlock, vault.ts; GET /api/vault/status) | the passwords and their key are both in the data folder
 2026-12-16 | ListChanged has `pause`: PUT pause tells every open window | the paused banner
 2026-12-16 | a live room with no state starts from the artifact's saved version (RoomsDeps.current), not from the empty document | a copy opened empty and the first key overwrote it
+2026-12-16 | setup wizard: Docker is the default (installed from get.docker.com when missing), Tailscale the default access, nothing changes before the one confirmation, the agents' sandbox is tried as the service (AppArmor profile zorel-agents: bwrap alone in a direct install, Zorel's container by name in Docker, where a host path profile doesn't reach), optional `zorel-server signin claude|codex` | owner: one interactive curl that sets everything up
+2026-12-16 | the Linux bundle ships the web app (ZOREL_WEB_DIR); Docker keeps the home in the zorel-home volume | a direct install had no web, and a container update lost the AI's sign-ins and ~ projects
+2026-12-16 | bootstrap opens /dev/tty inside sudo; zorel.env belongs to root:zorel | on Ubuntu 24.04 (sudo use_pty) the wizard never got a key; `pair` as zorel could not read the file

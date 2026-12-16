@@ -49,9 +49,9 @@ const processEnv = () => {
 // What each provider's CLI needs: the account's environment, and its status, login and logout commands.
 interface Cli {
   readonly bin: string
-  readonly env: (a: AccountRow) => Record<string, string>
+  readonly env: (a: Pick<AccountRow, "home">) => Record<string, string>
   readonly status: (a: AccountRow) => Promise<Status>
-  readonly login: (a: AccountRow) => string[]
+  readonly login: (a: Pick<AccountRow, "home">) => string[]
   readonly logout: string[] | null // null: deleting the account's folder signs it out
   readonly pastesCode?: true // the sign-in always waits for a code pasted back (on a desktop too)
   readonly limits?: (a: AccountRow) => Promise<ReadonlyArray<AccountWindow>> // absent: the CLI reports no limits
@@ -121,6 +121,16 @@ const CLIS: Record<AccountProvider, Cli> = {
   }
 }
 
+// Codex's default account always has a folder of Zorel's; Claude's and Antigravity's are the CLI's own login.
+const defaultHome = (p: AccountProvider, root: string) => (p === "codex" ? join(root, defaultId(p)) : null)
+
+/** A default account's sign-in for a terminal (`zorel-server signin`): the arguments and the environment its CLI takes. */
+export function terminalSignIn(p: AccountProvider, dataDir: string): { bin: string; args: string[]; env: Record<string, string> } {
+  const a = { home: defaultHome(p, resolve(dataDir, "accounts")) }
+  if (a.home) mkdirSync(a.home, { recursive: true })
+  return { bin: CLIS[p].bin, args: CLIS[p].login(a), env: { ...CLIS[p].env(a), BROWSER: "none" } }
+}
+
 interface AccountsService {
   readonly list: Effect.Effect<ProviderAccount[]>
   readonly create: (provider: AccountProvider, label: string) => Effect.Effect<ProviderAccount>
@@ -159,7 +169,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       // app-server would load the user's config.toml otherwise; see engines/codex.ts).
       yield* store.ensureAccount({ id: defaultId("claude"), label: "Claude", kind: "subscription", provider: "claude", home: null, secret: null, baseUrl: null, identity: null })
       yield* store.ensureAccount({ id: defaultId("antigravity"), label: "Antigravity", kind: "subscription", provider: "antigravity", home: null, secret: null, baseUrl: null, identity: null })
-      yield* store.ensureAccount({ id: defaultId("codex"), label: "Codex", kind: "subscription", provider: "codex", home: join(root, defaultId("codex")), secret: null, baseUrl: null, identity: null })
+      yield* store.ensureAccount({ id: defaultId("codex"), label: "Codex", kind: "subscription", provider: "codex", home: defaultHome("codex", root), secret: null, baseUrl: null, identity: null })
 
       const cache = new Map<string, { at: number; status: Status }>()
       const readingLock = yield* Semaphore.make(1) // one limit reading at a time, across accounts

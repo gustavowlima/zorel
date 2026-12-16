@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, tailscaleUrl, unitFile } from "./plan.ts"
+import { apparmorProfile, archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, sandboxProbe, tailscaleUrl, tunnelToken, unitFile } from "./plan.ts"
 
 describe("setup wizard: the language", () => {
   test("follows LC_ALL, then LC_MESSAGES, then LANG; C, POSIX or none is asked", () => {
@@ -33,6 +33,13 @@ describe("setup wizard: what is typed and read", () => {
     expect(archOf("aarch64")).toBe("arm64")
     expect(archOf("riscv64")).toBeUndefined()
   })
+  test("the tunnel's key, out of Cloudflare's whole command or alone", () => {
+    const key = `eyJ${"aB3_-".repeat(12)}==`
+    expect(tunnelToken(`sudo cloudflared service install ${key}`)).toBe(key)
+    expect(tunnelToken(`docker run cloudflare/cloudflared tunnel run --token ${key}\n`)).toBe(key)
+    expect(tunnelToken(key)).toBe(key)
+    expect(tunnelToken("sudo cloudflared service install")).toBeUndefined()
+  })
   test("the tailnet name, a checksum", () => {
     expect(tailscaleUrl(JSON.stringify({ Self: { DNSName: "box.tail1234.ts.net." } }))).toBe("https://box.tail1234.ts.net")
     expect(tailscaleUrl("not json")).toBeUndefined()
@@ -49,6 +56,7 @@ describe("setup wizard: what a direct install writes", () => {
     expect(env).toContain("ZOREL_LISTEN=127.0.0.1:4317\n")
     expect(env).toContain("ZOREL_TRUSTED_PROXIES=127.0.0.1\n")
     expect(env).toContain("ZOREL_HOME=/var/lib/zorel/data\n") // apart from the home, where project folders go
+    expect(env).toContain("ZOREL_WEB_DIR=/opt/zorel/web\n") // people open it in the browser too
     expect(env).toContain("LANG=pt_BR.UTF-8\n")
   })
   test("the service runs as zorel, never root; Docker listens on the loopback only", () => {
@@ -56,6 +64,19 @@ describe("setup wizard: what a direct install writes", () => {
     expect(unitFile()).toContain("Environment=HOME=/var/lib/zorel\n")
     const run = dockerRunArgs("https://z.example.com", "img", "en")
     expect(run).toContain("127.0.0.1:4317:4317")
+    expect(run).toContain("zorel-home:/home/bun") // the AI's sign-ins outlive an update
     expect(run).toContain("systempaths=unconfined") // the agents' sandbox starts in the container
+  })
+  test("AppArmor: bubblewrap alone in a direct install, Zorel's container by name in Docker", () => {
+    expect(apparmorProfile("direct")).toContain("profile zorel-agents /usr/bin/bwrap flags=(unconfined) {")
+    expect(apparmorProfile("docker")).toContain("profile zorel-agents flags=(unconfined) {")
+    expect(dockerRunArgs("https://z.example.com", "img", "en")).toContain("apparmor=unconfined")
+    expect(dockerRunArgs("https://z.example.com", "img", "en", "zorel-agents")).toContain("apparmor=zorel-agents")
+  })
+  test("the sandbox is tried under the service's own limits", () => {
+    for (const limit of ["NoNewPrivileges=true", "ProtectSystem=full", "PrivateTmp=true"]) {
+      expect(sandboxProbe("direct")).toContain(limit)
+      expect(unitFile()).toContain(`${limit}\n`)
+    }
   })
 })

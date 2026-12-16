@@ -46,4 +46,6 @@ case "${ZOREL_BUNDLE:-}" in
 esac
 tar -xzf "$TMP/$FILE" -C "$TMP"
 # The wizard runs from the unpacked bundle and installs it from there.
-$SUDO env LANG="${LANG:-}" LC_ALL="${LC_ALL:-}" LC_MESSAGES="${LC_MESSAGES:-}" "$TMP/zorel-server/zorel-server" setup "$@" </dev/tty
+# The terminal is opened inside sudo: sudo may run it in a terminal of its own (use_pty, Ubuntu 24.04's default), and one
+# opened outside would show the questions but never the keys.
+$SUDO env LANG="${LANG:-}" LC_ALL="${LC_ALL:-}" LC_MESSAGES="${LC_MESSAGES:-}" sh -c 'exec "$0" setup "$@" </dev/tty' "$TMP/zorel-server/zorel-server" "$@"
