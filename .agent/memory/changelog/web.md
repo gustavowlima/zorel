@@ -148,3 +148,4 @@
 2026-12-16 | first run: in a browser it doesn't ask for opening at login, Accessibility or an invitation; the steps scroll under a footer that stays put; "I found your AIs" only once one is | those rows did nothing in a browser, and content showed under the footer's buttons
 2026-12-16 | Agenda: no skeleton over the calendar; the grid stays, a small ring by "Routines" says it is loading, and what was read stays while another window loads | four grey bars pushed the calendar down on every change of week
 2026-12-16 | Settings › Your accounts uses the Agenda's Google sign-in and client dialog | it was a second copy, and it locked the fields when a default client existed
+2026-12-16 | macOS: the sidebar's mark, search, pause and fold sit below the window controls (top padding), not beside them | the head shared a row with the controls and the 76px left gap read as crowded
