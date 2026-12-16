@@ -144,8 +144,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - run: bun install --frozen-lockfile
+      # The tag's version (v0.8.0 -> 0.8.0) goes into the app (About) and the engine (ZOREL_VERSION).
+      - shell: bash
+        run: bun -e 'const f="apps/desktop/src-tauri/tauri.conf.json",c=JSON.parse(await Bun.file(f).text());c.version=process.env.TAG.replace(/^v/,"");await Bun.write(f,JSON.stringify(c,null,2)+"\n")'
+        env:
+          TAG: ${{ github.ref_name }}
       - run: bun run desktop:build
         env:
+          ZOREL_VERSION: ${{ github.ref_name }}
           ZOREL_GOOGLE_CLIENT_ID: ${{ secrets.ZOREL_GOOGLE_CLIENT_ID }} # Zorel's Desktop client; unset, Connect asks for the person's own
           ZOREL_GOOGLE_CLIENT_SECRET: ${{ secrets.ZOREL_GOOGLE_CLIENT_SECRET }}
       # Each file under a name that does not change with the version, with the .sha256 the install scripts check it against.
