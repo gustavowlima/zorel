@@ -38,7 +38,7 @@ export interface ToolPorts {
 }
 /** What the live core registers with the runtime: the ports and the end of a turn's holds. */
 export interface ArtifactPorts extends ToolPorts {
-  finishTurn(turnId: string): Promise<void>
+  finishTurn(turnId: string): Effect.Effect<void>
 }
 
 export interface TurnToolCtx {

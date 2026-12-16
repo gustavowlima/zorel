@@ -1,7 +1,7 @@
 // The tool ports backed by one Rooms: write needs edit and shows presence, read needs view, a turn's hold ends with the turn.
 import { afterAll, expect, test } from "bun:test"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
-import { Effect, Exit, Scope } from "effect"
+import { Effect, Exit, Fiber, Scope } from "effect"
 import type { TurnToolCtx } from "../turn-tools/context.ts"
 import { agentTools } from "./agent-tools.ts"
 import { makeRooms, type RoomsDeps } from "./rooms.ts"
@@ -35,7 +35,7 @@ test("a write opens a session with the run id; presence shows and clears; finish
   expect(opened._tag).toBe("Success")
   await Effect.runPromise(tools.docs.presence(ctx("t1"), "a1", { target: "s1", action: "editing" }))
   expect(cuts).toEqual(["t1"]) // the start version
-  await tools.finishTurn("t1")
+  await Effect.runPromise(tools.finishTurn("t1"))
   expect(cuts).toEqual(["t1", "t1"])
   expect(rooms.open).toBe(0)
 })
@@ -48,6 +48,20 @@ test("view access reads and cannot write; an unknown artifact is not found", asy
   expect(refusal(await run(tools.docs.open(ctx("t2"), "nope", "read")))).toBe("That artifact was not found, or you may not open it.")
   const boardRead = await run(Effect.scoped(tools.boards.open(ctx("t2"), "a1", false)))
   expect(boardRead._tag).toBe("Success")
-  await tools.finishTurn("t2")
+  await Effect.runPromise(tools.finishTurn("t2"))
+  expect(rooms.open).toBe(0)
+})
+
+test("a turn stopped while one artifact was opening lets its other holds go all the same", async () => {
+  level.v = "edit"
+  const opening: string[] = []
+  const held = { ...rooms, agent: (who: never, id: string, run: string) => (id === "stuck" ? Effect.andThen(Effect.sync(() => void opening.push(id)), Effect.never) : rooms.agent(who, id, run)) }
+  const own = agentTools(held as unknown as typeof rooms)
+  const stuck = Effect.runFork(own.docs.open(ctx("t3"), "stuck", "write"))
+  expect(opening).toEqual(["stuck"])
+  expect((await run(own.docs.open(ctx("t3"), "a1", "write")))._tag).toBe("Success")
+  expect(rooms.open).toBe(1)
+  await Effect.runPromise(Fiber.interrupt(stuck))
+  await Effect.runPromise(own.finishTurn("t3"))
   expect(rooms.open).toBe(0)
 })

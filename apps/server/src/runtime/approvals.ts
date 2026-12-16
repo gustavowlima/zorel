@@ -39,7 +39,7 @@ export const makeApprovals = (rt: RuntimeCore) => {
     Effect.gen(function* () {
       const now = Date.now()
       const hash = req.kind === "question" || req.params === undefined ? null : actionHash(req.tool, req.params)
-      const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
+      const { words, preview, summary, args } = yield* describe(req) // summary and args masked
       const approval = yield* store.addApproval({
         chatId: chat.id, turnId: row.id, stepId: s?.id ?? null, agentId: agent?.id ?? null, kind: req.kind, tool: req.tool,
         summary, args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS,
@@ -101,7 +101,7 @@ export const makeApprovals = (rt: RuntimeCore) => {
     Effect.gen(function* () {
       const wait = req.expiresMs ?? APPROVAL_MS
       const hash = req.kind === "question" || req.params === undefined ? null : actionHash(req.tool, req.params)
-      const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
+      const { words, preview, summary, args } = yield* describe(req) // summary and args masked
       const approval = yield* store.addApproval({
         chatId: req.chatId, turnId: null, runStepId: req.runStepId, stepId: null, agentId: req.agentId, kind: req.kind, tool: req.tool,
         summary, args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait,

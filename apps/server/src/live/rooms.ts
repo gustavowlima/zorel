@@ -16,7 +16,7 @@ import { Data, Deferred, Effect, Exit, Option, Semaphore, type Fiber, type Scope
 import * as awarenessProtocol from "y-protocols/awareness"
 import * as Y from "yjs"
 import type { Principal } from "../artifacts/service.ts"
-import { runForkIn } from "../scoped-run.ts"
+import { scopedFork } from "../scoped-run.ts"
 import { accessFrame, awarenessFrame, parse, readAwareness, syncStep1, syncUpdate, writeAwareness } from "./protocol.ts"
 
 /** The store, the access check or a kind adapter failed under a room (the cause is for the log, never for a client). */
@@ -110,9 +110,8 @@ interface AgentHold { readonly who: Principal }
 /** Rooms that live as long as `scope`: closing it interrupts every fiber a room started (the idle cuts, the row writes). */
 export const makeRooms = (deps: RoomsDeps): Effect.Effect<Rooms, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const scope = yield* Effect.scope
     // The doors Yjs and the sockets knock on are synchronous: what they start runs as a fiber of the scope.
-    const fork = runForkIn(scope)
+    const fork = yield* scopedFork
     return new Rooms(deps, fork)
   })
 

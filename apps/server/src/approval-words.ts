@@ -8,6 +8,7 @@
 // look harmless. What the agent wrote is the preview: shown as it is, with secrets masked.
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import type { MessageKey } from "@zorel/i18n"
+import { Effect } from "effect"
 import type { NativeApproval } from "./engines/session.ts"
 import type { AccessPhrase } from "./permissions.ts"
 import { redact } from "./observability.ts"
@@ -117,15 +118,15 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
   return words("approval.titles.tool", "approval.consequences.tool")
 }
 
+const masked = (text: string) => Effect.promise(() => redact(text)) // the secret rules' library answers with a promise
+
 // Exactly what will be done or sent (the question, for a question), secrets masked, at most PREVIEW_MAX characters.
 const clip = (text: string) => (text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text)
-export async function previewOf(req: Pick<ApprovalRequest, "kind" | "summary" | "args">): Promise<string> {
-  return clip(await redact(req.kind === "question" ? req.summary : req.args))
-}
+export const previewOf = (req: Pick<ApprovalRequest, "kind" | "summary" | "args">) => Effect.map(masked(req.kind === "question" ? req.summary : req.args), clip)
 
 // What a new card stores: its plain words, the preview, and its summary and args masked in full (the card's text is
 // for reading; the action itself runs with what the agent passed). Every client then gets them masked, the phone too.
-export async function describe(req: ApprovalRequest) {
-  const [summary, args] = await Promise.all([redact(req.summary), redact(req.args)])
+export const describe = Effect.fnUntraced(function* (req: ApprovalRequest) {
+  const [summary, args] = yield* Effect.all([masked(req.summary), masked(req.args)], { concurrency: 2 })
   return { words: wordsFor(req), preview: clip(req.kind === "question" ? summary : args), summary, args }
-}
+})
