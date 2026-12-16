@@ -10,7 +10,8 @@ import { Store } from "../db.ts"
 import { pinnedAfter } from "../chat-model.ts"
 import { type Engines, splitModel } from "../engines.ts"
 import { claudeCommands } from "../engines/claude-sdk.ts"
-import { channelPolicy } from "../visibility.ts"
+import { channelPolicy, ownedStore } from "../visibility.ts"
+import { ENDED, OpenSockets } from "../live-sessions.ts"
 import { Actor, People } from "../access.ts"
 import { Actions, Audit, changed } from "../audit.ts"
 import { Runtime } from "../runtime.ts"
@@ -63,6 +64,10 @@ const ChatCore = Effect.gen(function* () {
         const directory = yield* People
         if (payload.people.some((p) => !directory.exists(p.personId))) return yield* notFound()
         yield* store.setChatPeople(params.id, payload.people)
+        // Who left stops hearing it now: what they have open (its stream, its documents) was checked when it opened.
+        const now = yield* store.chatAccess(params.id)
+        const sockets = yield* OpenSockets
+        for (const { personId } of access.people) if (!now || !channelPolicy(now, personId).sees) sockets?.end({ personId }, ENDED.changed)
         return yield* found(store.chat(params.id))
       })
     ,
@@ -150,7 +155,7 @@ const ChatCore = Effect.gen(function* () {
         const chat = yield* store.chat(params.id)
         if (!chat) return yield* notFound()
         const lead = chat.agentIds[0] ? yield* store.agent(chat.agentIds[0]) : undefined
-        const turn = yield* prepare(store, chat, lead, chat.model, dataDir, undefined)
+        const turn = yield* prepare(ownedStore(store, (yield* Actor).id), chat, lead, chat.model, dataDir, undefined)
         const since = yield* store.messagesAfter(chat.id, chat.summaryUntil)
         const tokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN)
         const sizes = turn.parts ?? { instructions: turn.system.length, memories: 0, skills: 0, summary: 0 }

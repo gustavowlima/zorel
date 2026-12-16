@@ -74,15 +74,14 @@ export const teamsRepo = ({ db, first, pageLock, removePageFiles, setTeamMembers
           )
         )
     ),
-  // Newest first.
-  // An agent's runs, newest first (the last `limit`): the turn, and its reply's steps and first words.
-  agentRuns: (agentId: string, limit = 200) =>
+  // An agent's runs in `chatIds` (the chats the reader sees), newest first (the last `limit`): the turn, and its reply's steps and first words.
+  agentRuns: (agentId: string, chatIds: ReadonlyArray<string>, limit = 200) =>
     Effect.orDie(
       db
         .select({ t: turns, steps: messages.steps, text: messages.text })
         .from(turns)
         .leftJoin(messages, eq(messages.id, turns.messageId))
-        .where(and(eq(turns.agentId, agentId), ne(turns.state, "queued")))
+        .where(and(eq(turns.agentId, agentId), ne(turns.state, "queued"), sql`${turns.chatId} IN (SELECT value FROM json_each(${JSON.stringify(chatIds)}))`))
         .orderBy(desc(turns.createdAt))
         .limit(limit)
         .pipe(

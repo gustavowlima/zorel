@@ -121,7 +121,11 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     },
     // The phones Settings › Phone lists: those not taken back (as the team's devices list keeps them).
     phones: () => listPhones(db).filter((p) => p.state !== "revoked"),
-    revoke: (id: string) => revokePhone(db, id).changes > 0,
+    revoke: (id: string) => {
+      const revoked = revokePhone(db, id).changes > 0
+      if (revoked) bridge.forgetDevice(id)
+      return revoked
+    },
     stop() {
       relay?.stop()
       lan.stop(true)

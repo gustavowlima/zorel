@@ -11,6 +11,7 @@ import { optionsOf, toolState } from "../flows.ts"
 import { permissionsOf } from "../permissions.ts"
 import { resultText, Tools } from "../tools.ts"
 import { notFound, projectOk } from "../route-helpers.ts"
+import { decidable } from "../visibility.ts"
 import { found } from "./shared.ts"
 
 export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
@@ -105,8 +106,9 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("decide", ({ params, payload }) =>
         Effect.gen(function* () {
           const actor = yield* Actor
-          if (actor.device && !actor.signed) return yield* notFound()
-          return yield* runtime.decide(params.id, payload.approve ? "approved" : "denied", undefined, undefined, payload.actionHash).pipe(Effect.catchTag("ApprovalNotFound", () => notFound()))
+          if ((actor.device && !actor.signed) || !(yield* decidable(actor, params.id))) return yield* notFound()
+          yield* runtime.decide(params.id, payload.approve ? "approved" : "denied", undefined, undefined, payload.actionHash).pipe(Effect.catchTag("ApprovalNotFound", () => notFound()))
+          yield* store.setApprovalDecider(params.id, actor.id)
         })
       )
       // Spec 013: the step picker's list, each tool with whether this agent can use it now.

@@ -3,7 +3,7 @@ import { changes } from "../changes.ts"
 import { Effect, Layer, Stream } from "effect"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Store } from "../db.ts"
-import { channelPolicy } from "../visibility.ts"
+import { decidable } from "../visibility.ts"
 import { Actor } from "../access.ts"
 import { Runtime } from "../runtime.ts"
 import { notices } from "../routines.ts"
@@ -50,13 +50,9 @@ export const RpcHandlers = ZorelRpc.toLayer(
       retry: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.retry(p.chatId, p.messageId))),
       decide: (p) =>
         Effect.gen(function* () {
-          const a = (yield* store.openApprovals()).find((x) => x.id === p.approvalId)
-          if (a && !(yield* visibleIds).has(a.chatId)) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
           const actor = yield* Actor
-          if (actor.device) return yield* new ApprovalNotFound({ approvalId: p.approvalId }) // a device approves only signed (spec 014 FR-014)
-          // Spec 030: in a shared channel only the person who started the turn decides; a routine's, the channel's owners.
-          const access = a && (yield* store.chatAccess(a.chatId))
-          if (access && !channelPolicy(access, actor.id).mayDecide(a.personId)) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
+          // A device approves only signed (spec 014 FR-014).
+          if (actor.device || !(yield* decidable(actor, p.approvalId))) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
           yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides, p.actionHash)
           yield* store.setApprovalDecider(p.approvalId, actor.id)
         }),

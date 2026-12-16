@@ -1291,7 +1291,7 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
     expect(seen.at(-1)?.waits).toEqual([])
     expect((yield* store.chats()).find((c) => c.id !== chat.id)?.access).toBeNull() // no chat level to carry: the teammate works at its own
     expect((yield* store.chats()).find((c) => c.id !== chat.id)?.parentId).toBe(chat.id) // still under the asking chat after it reported back
-    const runs = yield* store.agentRuns(lead.id) // its sessions' runs, newest first: the wrap-up, then the delegation
+    const runs = yield* store.agentRuns(lead.id, (yield* store.chats()).map((c) => c.id)) // its sessions' runs, newest first: the wrap-up, then the delegation
     expect(runs.map((r) => [r.chatId, r.state, r.preview])).toEqual([[chat.id, "completed", "thanks, got it"], [chat.id, "completed", "started"]])
   })))
 
@@ -1631,6 +1631,7 @@ test("a card that gives an agent full access takes an owner's or admin's yes; an
     expect(yield* decide(full.id, "admin")).toBe("ok") // still waiting after the refusal
     expect(yield* decide((yield* card(words("approval.titles.accessFull"))).id, "member", "denied")).toBe("ok")
     expect(yield* decide((yield* card(words("approval.titles.accessWeb"))).id, "member")).toBe("ok")
+    expect(yield* decide((yield* card({ tool: "zorel_preview" })).id, "member")).toBe("AdminsOnly") // it runs a command in a shell of the server
     const team = yield* card(proposal)
     expect(yield* decide(team.id, "member", "approved", [{ access: "full" }])).toBe("AdminsOnly") // raised on the card itself
     expect(yield* decide(team.id, "member")).toBe("ok")

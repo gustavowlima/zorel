@@ -10,7 +10,7 @@ import { teamRoutes } from "./team-routes.ts"
 import { canonicalPath, capabilityOf, phoneCheck, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
 import { deviceKindOf, deviceRoutes, peerOf, requestSignatures, type ServerIdentity } from "./devices.ts"
 import { FolderRoots } from "./folders.ts"
-import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
+import { CLOSE_GRACE_MS, LiveSessions, OpenSockets, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
 import { GOOGLE_CALLBACK } from "./google.ts"
 import { CSRF_HEADER, webRoutes } from "./web.ts"
@@ -103,7 +103,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         const device = person.deviceId ? yield* deviceCheck(req, person.deviceId, path) : undefined
         if (device && "denied" in device) return device.denied
         const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
-        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, { exists: (id: string) => roleOf(a, id) !== undefined, role: (id: string) => roleOf(a, id) }), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)))
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, { exists: (id: string) => roleOf(a, id) !== undefined, role: (id: string) => roleOf(a, id) }), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)), Effect.provideService(OpenSockets, live))
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.

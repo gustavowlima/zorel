@@ -2,7 +2,8 @@ import { Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Store } from "../db.ts"
-import { notFound, seen } from "../route-helpers.ts"
+import { notFound, scopeOk, seen } from "../route-helpers.ts"
+import { badRequest } from "./shared.ts"
 
 // Knowledge pages (phase 3b): CRUD, pin, versions and restore. Every edit is a version.
 export const PagesGroup = HttpApiBuilder.group(Api, "pages", (h) =>
@@ -10,7 +11,7 @@ export const PagesGroup = HttpApiBuilder.group(Api, "pages", (h) =>
     const store = yield* Store
     return h
       .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.pages(), (all) => all.filter((p) => !p.scope.startsWith("project:") || v.project(p.scope.slice(8))))))
-      .handle("create", ({ payload }) => store.savePage(payload))
+      .handle("create", ({ payload }) => Effect.flatMap(scopeOk(store, payload.scope), (ok) => (ok ? store.savePage(payload) : badRequest())))
       .handle("update", ({ params, payload }) =>
         Effect.gen(function* () {
           const p = yield* store.page(params.id)

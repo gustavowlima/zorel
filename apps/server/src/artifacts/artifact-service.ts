@@ -16,7 +16,7 @@ import { type BlobError, blobOf, bytesOf, streamOf } from "./blob-store/blob-sto
 import { ArtifactStorage } from "./storage.ts"
 import { blobKey, type Deps, MAX_ARTIFACT_BYTES } from "./deps.ts"
 import { artifactKindOf, indexAttachment, indexChatAttachments, indexChatFile } from "./lazy-index.ts"
-import { levelFor, readsChat } from "./levels.ts"
+import { levelFor, readsChat, worksIn } from "./levels.ts"
 import { locate } from "./locate.ts"
 import { holdsRefs, indexRefs } from "./refs/refs-index.ts"
 import type { ArtifactRow, ShareRowRecord, VersionRow } from "./repo.ts"
@@ -143,7 +143,7 @@ export const buildArtifactService = (d: Deps) => {
     Effect.gen(function* () {
       if (folderId !== undefined && !mayFileIn(yield* foldersSeenBy(d, who), folderId)) return yield* Effect.fail(new FolderNotFound())
       if (chatId !== undefined && !(yield* inChat(who, chatId))) return yield* gone
-      if (projectId !== undefined && !(yield* d.store.project(projectId))) return yield* gone
+      if (projectId !== undefined && (!(yield* d.store.project(projectId)) || !(yield* worksIn(d, who, projectId)))) return yield* gone
     })
 
   const newRow = (who: Principal, base: Pick<ArtifactRow, "kind" | "title"> & { chatId?: string | undefined; projectId?: string | undefined; parentId?: string | undefined; folderId?: string | undefined }): ArtifactRow => {

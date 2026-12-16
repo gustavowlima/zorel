@@ -10,7 +10,7 @@ import { Runtime } from "../runtime.ts"
 import { effectiveAccess, INSTALLER } from "../team.ts"
 import { draftAgents, improveInstructions } from "../agent-draft.ts"
 import { handleClash, invalidMembers, teamHandle } from "../agent-teams.ts"
-import { notFound, projectOk, seen } from "../route-helpers.ts"
+import { notFound, projectOk, seen, visibleChats } from "../route-helpers.ts"
 import { found } from "./shared.ts"
 
 // The person's last agent can't go (archived or deleted): every chat needs one to answer. One check at a time, so two
@@ -160,7 +160,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           return (yield* store.updateChat(chat.id, { title: "Install Zorel on another computer" }))!
         })
       )
-      .handle("runs", ({ params }) => Effect.flatMap(store.agent(params.id), (a) => (a ? store.agentRuns(a.id) : notFound())))
+      .handle("runs", ({ params }) => Effect.flatMap(store.agent(params.id), (a) => (a ? Effect.flatMap(visibleChats, (ids) => store.agentRuns(a.id, ids)) : notFound())))
       .handle("versions", ({ params }) =>
         Effect.flatMap(store.agent(params.id), (a) => (a ? Effect.map(store.agentVersions(a.id), (vs) => vs.map(({ agentId: _, ...v }) => v)) : notFound()))
       )

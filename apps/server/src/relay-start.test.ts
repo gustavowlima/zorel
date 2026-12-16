@@ -135,9 +135,9 @@ describe("the desktop's phone link, on its network, with a phone on the other si
       ws.binaryType = "arraybuffer"
       const inbox = new Promise<Uint8Array>((resolve) => ws.addEventListener("message", (e) => resolve(new Uint8Array(e.data as ArrayBuffer))))
       await new Promise<void>((resolve) => ws.addEventListener("open", () => resolve()))
-      ws.send(new Uint8Array(channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/echo" }))))))
-      ws.send(new Uint8Array(channel.seal(encodeSocket(SocketKind.TEXT, enc.encode("hi")))))
-      expect(dec.decode(decodeSocket(channel.open(await inbox)!)!.payload)).toBe("echo:hi")
+      ws.send(new Uint8Array(channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/rpc" }))))))
+      ws.send(new Uint8Array(channel.seal(encodeSocket(SocketKind.TEXT, enc.encode('"hi"')))))
+      expect(dec.decode(decodeSocket(channel.open(await inbox)!)!.payload)).toBe('echo:"hi"')
       ws.close()
     } finally {
       link.stop()

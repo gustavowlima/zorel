@@ -21,6 +21,13 @@ export const readsChat = (d: Deps, who: Extract<Principal, { type: "person" }>, 
     return (yield* viewerScope({ id: who.id, role: who.role })).chat(access)
   }).pipe(Effect.provideService(Store, d.store))
 
+/** Whether someone works in a project: a person who is in it; an agent, from a chat of it. */
+export const worksIn = (d: Deps, who: Principal, projectId: string) =>
+  Effect.gen(function* () {
+    if (who.type === "agent") return who.chatId !== null && (yield* d.store.chatAccess(who.chatId))?.projectId === projectId
+    return (yield* viewerScope({ id: who.id, role: who.role })).project(projectId)
+  }).pipe(Effect.provideService(Store, d.store))
+
 const agentFacts = (d: Deps, row: Row, who: Extract<Principal, { type: "agent" }>) =>
   Effect.gen(function* () {
     const inChat = row.chatId !== null && who.chatId === row.chatId

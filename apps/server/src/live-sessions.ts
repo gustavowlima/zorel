@@ -66,6 +66,9 @@ export class LiveSessions {
   }
 }
 
+// The team's open sockets, for a handler that changes what someone sees. Undefined: a local server, no sessions.
+export const OpenSockets = Context.Reference<LiveSessions | undefined>("OpenSockets", { defaultValue: () => undefined })
+
 // The socket handler's own end (the browser's and the terminals' sockets close with the code; the guard also cuts the
 // request after CLOSE_GRACE_MS for any handler that doesn't, like the RPC's). Undefined: a local server, no sessions.
 export const SocketEnd = Context.Reference<Promise<EndReason> | undefined>("SocketEnd", { defaultValue: () => undefined })
