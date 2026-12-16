@@ -1,7 +1,6 @@
 // Fake `claude` for tests: speaks the Agent SDK's stream-json protocol and never reaches an AI. By prompt:
 // "hang" waits for an interrupt or a steer; "deaf" waits and ignores the interrupt; "die" exits; "flood" writes 3000
 // deltas; "ask:<command>" asks Zorel to allow a Bash call and answers with the decision; any other is echoed, with a read.
-// FAKE_CLAUDE=mute: never answers a control request.
 export {}
 
 type Json = Record<string, any>
@@ -34,7 +33,6 @@ const CONTROL: Record<string, () => Json> = {
 for await (const line of console) {
   const m: Json = JSON.parse(line)
   if (m.type === "control_request") {
-    if (process.env.FAKE_CLAUDE === "mute") continue
     out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: CONTROL[m.request.subtype]?.() ?? {} } })
     if (m.request.subtype === "interrupt" && hanging === "hang") result({ subtype: "error_during_execution", is_error: true, errors: [] })
   } else if (m.type === "control_response") reply(`decision ${m.response.response?.behavior}`)
