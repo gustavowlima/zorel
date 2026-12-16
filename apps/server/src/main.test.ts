@@ -2006,3 +2006,20 @@ test("a meeting being created isn't cancelled when the screen that asked for it 
   await api((c) => c.tools.remove({ params: { id: server.id } }))
   void calendar.stop(true)
 }, 30_000)
+
+test("a project from a repository given up while it clones leaves no folder and no project", async () => {
+  const reached = Promise.withResolvers<void>()
+  const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { open: () => reached.resolve(), data: () => undefined } }) // a host that never answers
+  const path = join(realpathSync(mkdtempSync(join(tmpdir(), "zorel-cloning-"))), "app")
+  const gone = new AbortController()
+  const body = JSON.stringify({ name: "Cloning", brief: "", path, repository: `https://127.0.0.1:${silent.port}/me/app.git` })
+  const asked = fetch(`${base}/api/projects`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json" }, body }).then((r) => r.status, () => "left")
+  await reached.promise
+  expect(existsSync(path)).toBe(true)
+  gone.abort()
+  expect(await asked).toBe("left")
+  for (let i = 0; i < 400 && existsSync(path); i++) await Bun.sleep(25)
+  expect(existsSync(path)).toBe(false)
+  expect((await api((c) => c.projects.list())).some((p) => p.name === "Cloning")).toBe(false)
+  silent.stop(true)
+}, 30_000)

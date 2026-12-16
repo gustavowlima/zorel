@@ -1,6 +1,7 @@
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "../folders.ts"
-import { Api, GitFailed, isTeammate, WorkspaceInvalid } from "@zorel/contracts"
-import { Effect } from "effect"
+import { Api, isTeammate, WorkspaceInvalid } from "@zorel/contracts"
+import { Effect, type FileSystem } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import { HttpApiBuilder } from "effect/http-api"
 import { DataDir } from "../chat.ts"
 import { Store } from "../db.ts"
@@ -24,15 +25,8 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
     // A folder is stored only after the Workspace accepts it (absolute, real, a directory, not root/home/data).
     const withPath = <T extends { path?: string | null | undefined }>(input: T) =>
       input.path ? Effect.map(workspace.validate(input.path), (path) => ({ ...input, path })) : Effect.succeed(input)
-    // With a repository: cloned first (clone.ts limits what it may reach), and the clone is the project's folder.
     const dataDir = yield* DataDir
-    const cloned = <T extends { path?: string | null | undefined; repository?: string | null | undefined }>(input: T) =>
-      input.repository
-        ? Effect.flatMap(
-            Effect.promise(() => cloneRepo(input.repository!, cloneTarget(input.path, input.repository!), { server: process.env.ZOREL_SERVER === "1", dataDir })),
-            (r) => ("error" in r ? Effect.fail(new GitFailed({ message: r.error })) : Effect.succeed({ ...input, path: r.path }))
-          )
-        : Effect.succeed(input)
+    const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>()
     // A team server (QA C1): a project's folder, picked or cloned into, is an admin's choice and lies inside the roots
     // the folder picker lists (folders.ts), judged by its real path; else its agents would read and write wherever a
     // member pointed them (~/.ssh, /etc). Checked before anything is cloned. Sending the folder it already has (the
@@ -60,10 +54,16 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
         })
       )
       .handle("create", ({ payload }) =>
-        folderChoice(payload).pipe(
-          Effect.andThen(Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject))),
-          Effect.tap((p) => audit.record(Actions.projectCreated, { target: p, after: { name: p.name, path: p.path } }))
-        )
+        Effect.gen(function* () {
+          yield* folderChoice(payload)
+          const make = (input: typeof payload) =>
+            Effect.flatMap(withPath(input), store.createProject).pipe(Effect.tap((p) => audit.record(Actions.projectCreated, { target: p, after: { name: p.name, path: p.path } })))
+          if (!payload.repository) return yield* Effect.uninterruptible(make(payload))
+          // With a repository: cloned first (clone.ts limits what it may reach), and the clone is the project's folder.
+          // Who leaves while it clones gives it up: nothing stays on the disk, and asking again works.
+          const opts = { server: process.env.ZOREL_SERVER === "1", dataDir }
+          return yield* cloneRepo(payload.repository, cloneTarget(payload.path, payload.repository), opts, (path) => make({ ...payload, path })).pipe(Effect.provide(platform))
+        })
       )
       .handle("update", ({ params, payload }) =>
         Effect.gen(function* () {
