@@ -67,6 +67,16 @@ test("the week shows a meeting as a block and the next meeting in the strip with
   expect(screen.getByText(/Google Calendar · only you see this/)).toBeTruthy()
 })
 
+test("while another week loads, the calendar stays where it is and only a small ring says so", async () => {
+  show()
+  await screen.findByTestId("agenda-strip")
+  e.list.mockReturnValue(new Promise(() => {}))
+  fireEvent.click(screen.getByRole("button", { name: "Next week" }))
+  expect(await screen.findByRole("status", { name: "Loading" })).toBeTruthy()
+  expect(screen.getByTestId("agenda-strip")).toBeTruthy()
+  expect(screen.queryByTestId("agenda-block-m1")).toBeNull()
+})
+
 test("the strip steps through the meetings and stays inside the list", async () => {
   // Relative to now, not to noon: a meeting that has already ended is not where the strip opens.
   const first = Date.now() + 3_600_000

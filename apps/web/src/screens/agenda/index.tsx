@@ -4,7 +4,7 @@
 // grid, the next meeting in one strip with arrows and Join. Add and edit are one dialog; without an account a dialog offers
 // to connect one.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Segmented, Skeleton, cx } from "@zorel/ui"
+import { Button, IconButton, Menu, Segmented, Spinner, cx } from "@zorel/ui"
 import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
@@ -30,8 +30,6 @@ import "../motion.css"
 const SPANS = ["day", "week", "month"] as const
 const SHOWN = ["shown", "hidden"] as const
 
-type Loaded = { kind: "loading" } | { kind: "ready"; data: AgendaData } | { kind: "failed" }
-
 const minutesOfClock = (text: string): number => {
   const [h, mm] = text.split(":").map(Number)
   return (h ?? 0) * 60 + (mm ?? 0)
@@ -45,7 +43,9 @@ export default function Agenda() {
   const [slide, setSlide] = useState(0)
   const [strip, setStrip] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" })
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading")
+  // Kept while another window loads: the grid is the screen's own placeholder, and it only draws what falls in its days.
+  const [data, setData] = useState<AgendaData | null>(null)
   const [detail, setDetail] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item: AgendaItem | null; slot?: Slot } | null>(null)
   const [connect, setConnect] = useState(false)
@@ -72,21 +72,20 @@ export default function Agenda() {
   // Reads the shown days; a slow answer for a window the person left never replaces the current one.
   useEffect(() => {
     let live = true
-    setLoaded({ kind: "loading" })
+    setStatus("loading")
     const to = Math.min(startOfDay(addDays(dayOf(from), days)), from + MAX_WINDOW_MS)
     engine.agenda
       .list(from, to)
-      .then((data) => live && setLoaded({ kind: "ready", data }))
+      .then((data) => live && (setData(data), setStatus("ready")))
       .catch((error) => {
         console.error("agenda:", error)
-        if (live) setLoaded({ kind: "failed" })
+        if (live) setStatus("failed")
       })
     return () => {
       live = false
     }
   }, [from, days, tick])
 
-  const data = loaded.kind === "ready" ? loaded.data : null
   useEffect(() => {
     if (data && data.account === null && !askedConnect.current) {
       askedConnect.current = true
@@ -167,6 +166,7 @@ export default function Agenda() {
           </span>
         </div>
         <div className="ml-auto flex items-center gap-2 text-small text-fg-muted">
+          {status === "loading" && <Spinner label={t("common.loading")} />}
           {accountLine && (
             <span className={cx("inline-flex items-center gap-1.5", accountLine.bad && "text-danger")}>
               <Calendar size={16} aria-hidden /> {accountLine.text}
@@ -199,14 +199,13 @@ export default function Agenda() {
 
       <Strip meetings={meetings} id={strip} now={now} onId={setStrip} onOpen={setDetail} />
 
-      {loaded.kind === "loading" && <Skeleton rows={4} label={t("common.loading")} />}
       {span === "month" ? (
         <MonthGrid month={fromDay} today={dayOf(now)} items={items} onPick={pick} onDay={goToDay} />
       ) : (
         <Grid from={from} days={days} items={items} face={face} dayStart={dayStart} quiet={quiet} now={now} onPick={pick} onSlot={(slot) => setForm({ item: null, slot })} slide={slide} slideKey={`${span}-${offset}`} />
       )}
       <Legend routines={showRoutines} />
-      {loaded.kind === "failed" && (
+      {status === "failed" && (
         <div className="flex items-center gap-3 text-body text-danger" role="alert">
           <span>{t("agenda.loadFailed")}</span>
           <Button size="sm" onPress={reload}>
