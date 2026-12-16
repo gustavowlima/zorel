@@ -35,7 +35,8 @@ const WAITING = "flex-none rounded-full px-0 text-center text-label leading-smal
 const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pt-10 motion-reduce:transition-none"
 // Its first row: the mark, search, pause and the fold button (folded, the mark over the button); on macOS the controls take the first 76px.
 const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-3 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:gap-0.5 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pr-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pl-19"
-const SCROLL = "min-h-0 w-full flex-1 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+// The first place starts where the screen's panel does: 8px + the head + 8px is the top bar's height.
+const SCROLL = "min-h-0 w-full flex-1 overflow-y-auto overscroll-contain pt-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 const EMPTY = "m-0 pl-9 pr-3 py-1 text-label leading-label text-fg-muted"
 
 // Folding the sidebar: the labels that come back fade in.
@@ -246,7 +247,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
           <span className="grid h-(--control-h) place-items-center text-fg" role="img" aria-label={t("app.name")}><BrandMark className="size-5" /></span>
         ) : (
           <>
-            <span className={cx("inline-flex min-w-0 flex-1 items-center gap-2 text-lead font-bold tracking-[-0.02em] whitespace-nowrap text-fg", FADE)}><BrandMark className="size-4 flex-none" />{t("app.name")}</span>
+            <span className={cx("inline-flex min-w-0 flex-1 items-center gap-2 text-lead font-bold tracking-[-0.02em] whitespace-nowrap text-fg", FADE)}><BrandMark className="size-4 flex-none" /><span className="relative -top-px">{t("app.name")}</span></span>
             <Tooltip text={searchLabel}>
             <IconButton icon={Search} label={searchLabel} className={cx(FADE, "text-fg-secondary")} onPress={onPalette} />
             </Tooltip>

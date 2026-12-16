@@ -21,9 +21,10 @@ export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
 export function TopBar({ title, crumbs, children }: { title: string; crumbs?: ReactNode; children?: ReactNode }) {
   const slot = useContext(TopBarSlot)
+  // -top-px, here, in the crumbs and on the sidebar's name: letters sit 1px low in their line, and these share a row with icons.
   const body = (
     <TopBarRow>
-      {crumbs ?? <h1 className="m-0 ml-2 truncate text-body font-semibold tracking-[-0.01em] text-fg">{title}</h1>}
+      {crumbs ?? <h1 className="relative -top-px m-0 ml-2 truncate text-body font-semibold tracking-[-0.01em] text-fg">{title}</h1>}
       <TopBarEnd>{children}</TopBarEnd>
     </TopBarRow>
   )
