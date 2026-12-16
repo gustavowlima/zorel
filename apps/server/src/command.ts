@@ -18,6 +18,8 @@ export const runToEnd = (command: ChildProcess.Command): Effect.Effect<Ran, Plat
     return { code, out, err }
   }).pipe(Effect.scoped)
 
+/** What a thrown value says. */
+export const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 /** Why a program couldn't run, without its arguments (they may carry a whole prompt). */
 export const whyNotRun = (e: PlatformError.PlatformError): string => (e.reason.cause instanceof Error ? e.reason.cause.message : e.message)
 
