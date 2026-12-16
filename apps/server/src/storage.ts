@@ -31,20 +31,13 @@ const sizeOf = (path: string): Effect.Effect<Size, never, FileSystem.FileSystem>
 
 const sum = (paths: ReadonlyArray<string>) => Effect.map(Effect.forEach(paths, sizeOf, { concurrency: 8 }), (all) => all.reduce((n, s) => n + s.bytes, 0))
 
-/** The ids whose folders are in use: every chat's and every project's. */
-export interface InUse {
-  readonly chats: ReadonlySet<string>
-  readonly projects: ReadonlySet<string>
-}
-// Not `chats()`: that one leaves out the hidden conversations (the Builder's), whose files are in use too.
-export const inUseOf = (store: Repository): Effect.Effect<InUse> =>
-  Effect.map(Effect.all([store.chatAccessAll(), store.projects()]), ([chats, projects]) => ({ chats: new Set(chats.map((c) => c.id)), projects: new Set(projects.map((p) => p.id)) }))
-
 type Cleanup = "backups" | "orphans"
+type Ids = Pick<Repository, "chatAccessAll" | "projects">
 
 // What each cleanup may remove. The folders are listed before asking what is in use: a chat made meanwhile has no folder
-// in the list, so it can't be taken for a deleted one.
-const removable = (dataDir: string, id: Cleanup, inUse: Effect.Effect<InUse>): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem> =>
+// in the list, so it can't be taken for a deleted one. Not `chats()`: that one leaves out the hidden conversations (the
+// Builder's), whose files are in use too.
+const removable = (dataDir: string, id: Cleanup, store: Ids): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     if (id === "backups") return backupsOf(dataDir).slice(0, -1)
     const fs = yield* FileSystem.FileSystem
@@ -55,7 +48,8 @@ const removable = (dataDir: string, id: Cleanup, inUse: Effect.Effect<InUse>): E
       )
     const chatDirs = (yield* Effect.forEach(["attachments", "runs"], list)).flat().filter((f) => !f.name.startsWith("_"))
     const snapshots = (yield* list("workspaces")).filter((f) => f.name.endsWith(".git"))
-    const { chats, projects } = yield* inUse
+    const chats = new Set((yield* store.chatAccessAll()).map((c) => c.id))
+    const projects = new Set((yield* store.projects()).map((p) => p.id))
     return [...chatDirs.filter((f) => !chats.has(f.name)), ...snapshots.filter((f) => !projects.has(f.name.slice(0, -4)))].map((f) => join(dataDir, f.dir, f.name))
   })
 
@@ -66,7 +60,7 @@ export const measure = Effect.fn("storage.measure")(function* (
     chats: ReadonlyArray<{ id: string; title: string; projectId: string | null }>
     messages: ReadonlyMap<string, number>
   },
-  inUse: Effect.Effect<InUse>
+  store: Ids
 ): Effect.fn.Return<StorageReport, never, FileSystem.FileSystem> {
   const db = yield* sum(["zorel.db", "zorel.db-wal", "zorel.db-shm", "zero.db", "zero.db-wal", "zero.db-shm"].map((f) => join(dataDir, f)))
   const categories = {
@@ -110,18 +104,18 @@ export const measure = Effect.fn("storage.measure")(function* (
     projects: projects.sort((a, b) => b.bytes - a.bytes),
     chats: chats.filter((c) => c.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 8),
     cleanup: [
-      { id: "backups" as const, bytes: yield* sum(yield* removable(dataDir, "backups", inUse)) },
-      { id: "orphans" as const, bytes: yield* sum(yield* removable(dataDir, "orphans", inUse)) }
+      { id: "backups" as const, bytes: yield* sum(yield* removable(dataDir, "backups", store)) },
+      { id: "orphans" as const, bytes: yield* sum(yield* removable(dataDir, "orphans", store)) }
     ]
   }
 })
 
 // Frees one cleanup item; returns what it removed. One that can't be removed is said, and the others still go.
-export const clean = Effect.fn("storage.clean")(function* (dataDir: string, id: Cleanup, inUse: Effect.Effect<InUse>) {
+export const clean = Effect.fn("storage.clean")(function* (dataDir: string, id: Cleanup, store: Ids) {
   const fs = yield* FileSystem.FileSystem
   let items = 0
   let bytes = 0
-  for (const path of yield* removable(dataDir, id, inUse)) {
+  for (const path of yield* removable(dataDir, id, store)) {
     const size = yield* sizeOf(path)
     const gone = yield* fs.remove(path, { recursive: true, force: true }).pipe(
       Effect.as(true),

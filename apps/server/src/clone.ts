@@ -124,7 +124,8 @@ export const gitClone = Effect.fn("clone.git")(function* <A, E, R>(url: string, 
   const remove = (name: string) => quietly("removing its work folder", fs.remove(join(root, name), { recursive: true, force: true }))
   yield* Effect.forEach(readdirSync(root).filter((f) => f.startsWith(WORK)), remove)
   const name = `${WORK}${crypto.randomUUID()}`
-  const work = yield* Effect.acquireRelease(Effect.succeed(join(root, name)), () => remove(name))
+  const work = join(root, name)
+  yield* Effect.addFinalizer(() => remove(name))
 
   const { code, err } = yield* runToEnd(
     ChildProcess.make(git, ["clone", "--", url, work], {

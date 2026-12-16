@@ -26,7 +26,7 @@ import { profileOf, saveProfile, toContract } from "../time-profile.ts"
 import { Tools } from "../tools.ts"
 import { notFound, } from "../route-helpers.ts"
 import { billingOf } from "../pricing.ts"
-import { clean, inUseOf, measure } from "../storage.ts"
+import { clean, measure } from "../storage.ts"
 import { Workspace } from "../workspace.ts"
 import { projectFor } from "../chat.ts"
 import { osCommand } from "../fs-ops.ts"
@@ -167,7 +167,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     const onHere = Effect.provide(platform)
     const storageReport = Effect.gen(function* () {
       const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
-      return yield* onHere(measure(dataDir, { projects, chats, messages }, inUseOf(store)))
+      return yield* onHere(measure(dataDir, { projects, chats, messages }, store))
     })
     const clis = yield* makeClis
     const stays = yield* staysRunning
@@ -187,7 +187,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         Effect.gen(function* () {
           // Goes on if the screen closes: what it freed is then in the activity log too.
           yield* stays(
-            Effect.flatMap(onHere(clean(dataDir, params.id, inUseOf(store))), (freed) => audit.record(Actions.storageCleaned, { target: { id: params.id, name: params.id }, after: { ...freed } }))
+            Effect.flatMap(onHere(clean(dataDir, params.id, store)), (freed) => audit.record(Actions.storageCleaned, { target: { id: params.id, name: params.id }, after: { ...freed } }))
           )
           return yield* storageReport
         })
