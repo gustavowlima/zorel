@@ -1,9 +1,14 @@
+import { BunServices } from "@effect/platform-bun"
 import { expect, test } from "bun:test"
 import { MAX_FIND_FILES, MAX_FIND_MATCHES } from "@zorel/contracts"
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
+import { Effect, Fiber, FileSystem } from "effect"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { findIn, findPattern, globsOf, previewOf } from "./find.ts"
+import * as find from "./find.ts"
+import { findPattern, globsOf, previewOf } from "./find.ts"
+
+const findIn = (...args: Parameters<typeof find.findIn>) => Effect.runPromise(Effect.provide(find.findIn(...args), BunServices.layer))
 
 const fixture = () => {
   const root = mkdtempSync(join(tmpdir(), "zorel-find-"))
@@ -74,8 +79,19 @@ test("caps: matches and files stop the search and say so", async () => {
   expect(files.truncated).toBe(true)
 })
 
-test("an aborted search stops", async () => {
+test("a search that is left stops; a file gone since it was listed is skipped", async () => {
   const { root, paths } = fixture()
-  const r = await findIn(root, paths, findPattern({ text: "foo" }), [], [], AbortSignal.abort())
-  expect(r.files).toEqual([])
+  const reads: string[] = []
+  const first = Promise.withResolvers<void>()
+  const slow = Effect.map(FileSystem.FileSystem, (fs) => ({ ...fs, readFile: (p: string) => Effect.suspend(() => (reads.push(p), first.resolve(), Effect.andThen(Effect.sleep("50 millis"), fs.readFile(p)))) }))
+  const fiber = Effect.runFork(find.findIn(root, paths, findPattern({ text: "foo" }), [], []).pipe(Effect.provideServiceEffect(FileSystem.FileSystem, slow), Effect.provide(BunServices.layer)))
+  await first.promise
+  await Effect.runPromise(Fiber.interrupt(fiber))
+  await Bun.sleep(120)
+  expect(reads).toHaveLength(1)
+
+  const vanishing = Effect.map(FileSystem.FileSystem, (fs) => ({ ...fs, readFile: (p: string) => (p.endsWith("a.js") ? Effect.sync(() => rmSync(p)) : Effect.void).pipe(Effect.andThen(fs.readFile(p))) }))
+  const r = await Effect.runPromise(find.findIn(root, paths, findPattern({ text: "foo" }), [], []).pipe(Effect.provideServiceEffect(FileSystem.FileSystem, vanishing), Effect.provide(BunServices.layer)))
+  expect(where(r)).not.toContain("dist/a.js:1")
+  expect(where(r)).toContain("src/a.ts:1")
 })

@@ -95,7 +95,8 @@ export const SheetFile = HttpRouter.add(
     if (root === undefined) return HttpServerResponse.empty({ status: 404 })
     const abs = yield* Effect.try(() => rawPath(root, path, rule.maxBytes)).pipe(Effect.orElseSucceed(() => undefined))
     if (!abs) return HttpServerResponse.empty({ status: 404 })
-    const preview = yield* Effect.tryPromise(async () => readSheet(new Uint8Array(await Bun.file(abs).arrayBuffer()), kind)).pipe(
+    const preview = yield* Effect.tryPromise(() => Bun.file(abs).bytes()).pipe(
+      Effect.flatMap((bytes) => Effect.try(() => readSheet(bytes, kind))),
       Effect.tapError((error) => Effect.logWarning(`sheet preview failed: ${String(error)}`)),
       Effect.orElseSucceed(() => undefined)
     )

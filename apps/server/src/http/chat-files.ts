@@ -1,5 +1,5 @@
 import { PreviewFailed } from "@zorel/contracts"
-import { Effect } from "effect"
+import { Effect, FileSystem } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
@@ -22,6 +22,7 @@ export const ChatFiles = Effect.gen(function* () {
   const runtime = yield* Runtime
   const procs = yield* Procs
   const terminals = yield* Terminals
+  const files = yield* FileSystem.FileSystem
   // The servers of a chat's folder (terminals.ts), placed also by the chat's own shells and agent sessions.
   const chatServers = (chatId: string, root: string) =>
     serversUnder(ownedBy(runtime, terminals, new Map([[chatId, root]]))).pipe(Effect.provideService(Procs, procs), Effect.map((list) => list.map(({ root: _root, ...s }) => s)))
@@ -76,8 +77,7 @@ export const ChatFiles = Effect.gen(function* () {
         const listed = project ? yield* workspace.files(project, null) : []
         const root = workspace.cwdOf(chat.id, project)
         const paths = listed.filter((f) => f.status !== "deleted").map((f) => f.path)
-        // Interrupted (the client cancelled or went away): the signal stops the walk at the next file.
-        return yield* Effect.promise((signal) => findIn(root, paths, pattern, globsOf(query.include), globsOf(query.exclude), signal))
+        return yield* Effect.provideService(findIn(root, paths, pattern, globsOf(query.include), globsOf(query.exclude)), FileSystem.FileSystem, files)
       })
     ,
     // The Files panel's editor: saves a file it opened (inside the chat's folder, text, within the view limit).
