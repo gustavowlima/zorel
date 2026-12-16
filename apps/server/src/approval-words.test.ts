@@ -4,6 +4,7 @@ import { expect, test } from "bun:test"
 import { DEFAULT_PERMISSIONS } from "@zorel/contracts"
 import type { Phrase } from "@zorel/contracts/events"
 import { type MessageKey, setLocale, t } from "@zorel/i18n"
+import { Effect } from "effect"
 import { actionOf, type ApprovalRequest, describe, PREVIEW_MAX, previewOf, wordsFor } from "./approval-words.ts"
 import { DESKTOP_TOOL_NAMES } from "./desktop-apps.ts"
 import { registerSecret } from "./observability.ts"
@@ -113,25 +114,25 @@ test("values in a sentence: one line, no invisible format characters, and a cut 
 
 test("the preview is what will be done, secrets masked, at most 2000 characters; a question's is the question", async () => {
   registerSecret("sk-zorel-test-1234567890")
-  const masked = await previewOf({ kind: "command", summary: "", args: "curl -H 'Authorization: sk-zorel-test-1234567890' https://api.example.com\nthe password is hunter2" })
+  const masked = await Effect.runPromise(previewOf({ kind: "command", summary: "", args: "curl -H 'Authorization: sk-zorel-test-1234567890' https://api.example.com\nthe password is hunter2" }))
   expect(masked).not.toContain("sk-zorel-test-1234567890")
   expect(masked).not.toContain("hunter2")
   expect(masked).toContain("https://api.example.com")
-  const long = await previewOf({ kind: "edit", summary: "", args: "x".repeat(5000) })
+  const long = await Effect.runPromise(previewOf({ kind: "edit", summary: "", args: "x".repeat(5000) }))
   expect(long.length).toBe(PREVIEW_MAX)
   expect(long.endsWith("…")).toBe(true)
-  expect(await previewOf({ kind: "question", summary: "Which photo goes first?", args: '{"options":["a","b"]}' })).toBe("Which photo goes first?")
+  expect(await Effect.runPromise(previewOf({ kind: "question", summary: "Which photo goes first?", args: '{"options":["a","b"]}' }))).toBe("Which photo goes first?")
 })
 
 test("a new card's args and summary are stored masked, in full: every client gets them that way, the phone included", async () => {
   registerSecret("sk-zorel-test-1234567890")
   const args = JSON.stringify({ url: "https://api.example.com", token: "sk-zorel-test-1234567890", note: "x".repeat(3000) })
-  const card = await describe({ kind: "tool", tool: "x", summary: "Ana wants to call it with sk-zorel-test-1234567890", args })
+  const card = await Effect.runPromise(describe({ kind: "tool", tool: "x", summary: "Ana wants to call it with sk-zorel-test-1234567890", args }))
   expect(card.args).not.toContain("sk-zorel-test-1234567890")
   expect(card.summary).not.toContain("sk-zorel-test-1234567890")
   expect(card.args).toContain("https://api.example.com")
   expect(card.args.length).toBeGreaterThan(PREVIEW_MAX) // masked, not cut: the computer still shows it all
-  const plain = await describe({ kind: "question", tool: ASK_TOOL.name, summary: "Which port?", args: '{"options":["3000","8080"]}' })
+  const plain = await Effect.runPromise(describe({ kind: "question", tool: ASK_TOOL.name, summary: "Which port?", args: '{"options":["3000","8080"]}' }))
   expect([plain.summary, plain.args]).toEqual(["Which port?", '{"options":["3000","8080"]}'])
 })
 

@@ -2,7 +2,7 @@
 // (`DocsPort`, `SheetHost`, `BoardAccess`) and this file backs all three with the one `Rooms` instance. Access is the
 // room's: `agent` needs edit (`writable`), `reader` needs view. A turn holds one session per artifact (presence, the two
 // version cuts with the turn's run id) and `finishTurn` ends them when the turn closes (turn-tools/open.ts).
-import { Deferred, Effect, Option } from "effect"
+import { Deferred, Effect, Exit, Option } from "effect"
 import type * as Y from "yjs"
 import { docVersion } from "../artifacts/kinds/board.ts"
 import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
@@ -152,14 +152,18 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
   const comments: CommentsPort | undefined = api?.comments && commentsPort(api.comments)
   const artifacts = api && artifactsPort(api, (ctx, id) => Effect.map(open(ctx, id, "read"), ({ doc }) => ({ doc })))
 
+  // A hold that never came to be (its call stopped with the turn) has nothing to let go, and must not keep the others from it.
+  const letGo = <A>(hold: Hold<A> | undefined, end: (held: A) => Effect.Effect<unknown>) =>
+    hold ? Effect.flatMap(Effect.exit(Deferred.await(hold)), (made) => (Exit.isSuccess(made) ? end(made.value) : Effect.void)).pipe(Effect.catchCause((cause) => Effect.logWarning("live: could not end a turn's hold", cause))) : Effect.void
+
   /** The turn is over: clear the agent's presence, cut the end version and let the rooms go. */
-  const finish = (turnId: string) =>
+  const finishTurn = (turnId: string) =>
     Effect.gen(function* () {
       const mine = turns.get(turnId)
       turns.delete(turnId)
       for (const held of mine?.values() ?? []) {
-        if (held.writer) yield* Deferred.await(held.writer).pipe(Effect.flatMap((s) => s.finish), Effect.catch((e) => Effect.logWarning("live: could not end an agent's hold", e)))
-        if (held.reader) yield* Deferred.await(held.reader).pipe(Effect.flatMap((r) => r.release), Effect.catch((e) => Effect.logWarning("live: could not release an agent's read hold", e)))
+        yield* letGo(held.writer, (session) => session.finish)
+        yield* letGo(held.reader, (read) => read.release)
       }
     })
 
@@ -171,6 +175,6 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
     ...(artifacts && { artifacts }),
     ...(api?.refs && { refs: api.refs }),
     ...(comments && { comments }),
-    finishTurn: (turnId) => Effect.runPromise(finish(turnId))
+    finishTurn
   }
 }

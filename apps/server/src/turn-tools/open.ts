@@ -162,6 +162,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // The one place a tool runs: the engines call it and wait for a promise. A refusal is an answer; anything else that
     // goes wrong rejects, as a handler that throws would. When the turn is over, what its tools were doing stops too.
     const over = new AbortController()
+    const runFork = Effect.runForkWith(yield* Effect.context<never>())
     const call: Session["call"] = (name, args) =>
       Effect.runPromiseExit(answer(dispatch(name, args)), { signal: over.signal }).then((end) => {
         if (Exit.isSuccess(end)) return end.value
@@ -169,10 +170,11 @@ export const makeOpenTools = (rt: RuntimeCore) => {
         throw Cause.squash(end.cause)
       })
     const ctx: TurnToolCtx = { rt, ports: rt.artifactPorts.current ?? {}, chat, row, agent, person, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call: dispatch }
-    // The turn is over: the live rooms the agent held let go. A failure is logged, never thrown into the close.
+    // The turn is over: the live rooms the agent held let go. It logs what fails.
     const release = () => {
       over.abort()
-      void rt.artifactPorts.current?.finishTurn(row.id).catch((e: unknown) => console.warn("artifact holds not released for turn", row.id, e))
+      const held = rt.artifactPorts.current
+      if (held) runFork(held.finishTurn(row.id))
     }
     if (fixed) {
       fixed.update({ tools: defs, call })
