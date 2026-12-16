@@ -4,6 +4,7 @@ import { I18nProvider } from "react-aria-components"
 import { createHashRouter, RouterProvider } from "react-router"
 import { routes } from "./routes"
 import Home from "./screens/home"
+import { FirstRun } from "./shell/first-run"
 import { Frame } from "./shell/frame"
 import { withViewTransitions } from "./shell/view-transitions"
 
@@ -12,7 +13,7 @@ export const router = withViewTransitions(createHashRouter([
   {
     path: "/",
     element: <Frame />,
-    children: [{ index: true, element: <Home /> }, ...routes.map((route) => ({ path: route.path, element: <route.Component /> }))]
+    children: [{ index: true, element: <FirstRun><Home /></FirstRun> }, ...routes.map((route) => ({ path: route.path, element: <route.Component /> }))]
   }
 ]))
 

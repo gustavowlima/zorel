@@ -1,6 +1,7 @@
 // Permissions: what the app asks of this computer, each with what it unlocks and its own move. HACK: the webview has no native
 // folder picker or system-settings opener yet (they come with the shell's plugins), so the work folder is typed and
 // Accessibility opens by link; both stay in place for the shell to swap.
+import { platform } from "../../platform"
 import { BrandMark } from "../../shell/brand-mark"
 import { IS_MAC } from "../../shell/platform"
 import { t } from "@zorel/i18n"
@@ -23,7 +24,9 @@ export const NO_PERMS: Perms = { notifications: false, login: false, folder: "" 
 export const ACCESSIBILITY_PAGE = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 
 export function PermsStep({ perms, onPerms, agentName, home, onAllowNotices, onOpenAccessibility }: { perms: Perms; onPerms: (p: Perms) => void; agentName: string; home?: string; onAllowNotices: () => void; onOpenAccessibility: () => void }) {
-  const mac = IS_MAC
+  // A browser may be on another computer than Zorel: what opens or reaches that computer is asked only in the app.
+  const app = platform.supports("openAtLogin")
+  const mac = IS_MAC && app
   const name = agentName === "" ? t("firstRun.defaultName") : agentName
   const loginKey = mac ? "loginMac" : "loginOther"
   const folder = perms.folder.trim()
@@ -66,12 +69,12 @@ export function PermsStep({ perms, onPerms, agentName, home, onAllowNotices, onO
               control={<Button variant="secondary" size="sm" onPress={onOpenAccessibility}>{t("firstRun.permOpenSettings")}</Button>}
             />
           )}
-          <Row
+          {app && <Row
             tile={<Tile color="var(--color-success)"><Bolt size={20} /></Tile>}
             title={t(`firstRun.perms.${loginKey}.title`)}
             hint={t(`firstRun.perms.${loginKey}.hint`)}
             control={<Switch isSelected={perms.login} onChange={(login) => onPerms({ ...perms, login })} aria-label={t(`firstRun.perms.${loginKey}.title`)}>{""}</Switch>}
-          />
+          />}
         </CardRows>
       </div>
     </>

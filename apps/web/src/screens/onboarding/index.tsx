@@ -8,19 +8,20 @@
 import { EngineError } from "@zorel/client"
 import type { Agent } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button } from "@zorel/ui"
-import { HUES } from "@zorel/ui"
+import { Button, HUES, cx } from "@zorel/ui"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { newAgentHref } from "../agents/new-agent/new-agent-host"
 import { engine } from "../../engine"
+import { platform } from "../../platform"
 import { AskStep, type FirstAgent } from "./ask-step"
 import { Footer, Island } from "./chrome"
 import { HelloStep } from "./hello-step"
 import { OrbitBackdrop } from "./orbit"
 import { NO_PERMS, ACCESSIBILITY_PAGE, PermsStep, type Perms } from "./perms-step"
-import { personName, saveFirstRunSkipped, saveOpenAtLogin, savePersonName } from "./prefs"
+import { personName, saveFirstRunDone, saveOpenAtLogin, savePersonName } from "./prefs"
 import { Ready } from "./ready"
+import { SCROLL } from "./rows"
 import { DEFAULT_TRUST, FALLBACK_MODEL, GENERAL, STEPS, TEMPLATES, builderModel, canAdvance, folderName, nextStep, prevStep, primary, takesKeys, templateFor, trustAfterKey, type CliId, type Move, type Step, type Trust } from "./rules"
 import { ScanStep } from "./scan-step"
 import { SuggestStep } from "./suggest-step"
@@ -29,7 +30,7 @@ import { useScan } from "./use-scan"
 import "./onboarding.css"
 
 /** The first run covers the whole window on the black frame; it takes the keys on the steps without a field. */
-const ONB = "fixed inset-0 z-10 flex flex-col items-center overflow-auto bg-frame outline-none"
+const ONB = "fixed inset-0 z-10 flex flex-col items-center overflow-hidden bg-frame outline-none"
 
 /** How long "Copied" stays on its button. */
 export const COPIED_MS = 1200
@@ -54,7 +55,7 @@ export default function Onboarding() {
   const [first, setFirst] = useState<FirstAgent>({ picked: null, wish: "", name: "", hue: null })
   const wish = first.wish
   const [level, setLevel] = useState<Trust>(DEFAULT_TRUST)
-  const [perms, setPerms] = useState<Perms>({ ...NO_PERMS, login: true })
+  const [perms, setPerms] = useState<Perms>({ ...NO_PERMS, login: platform.supports("openAtLogin") })
   const [installing, setInstalling] = useState<ReadonlySet<CliId>>(new Set())
   const [links, setLinks] = useState<Record<string, string>>({})
   const [copied, setCopied] = useState(false)
@@ -113,6 +114,7 @@ export default function Onboarding() {
         }
       }
       saveOpenAtLogin(perms.login)
+      saveFirstRunDone()
       setDone(agent)
     } catch (failure) {
       console.error("first run:", failure)
@@ -143,7 +145,7 @@ export default function Onboarding() {
   const skip = () => {
     if (busy) return
     if (name.trim() !== "") savePersonName(name.trim())
-    saveFirstRunSkipped()
+    saveFirstRunDone()
     navigate("/")
   }
 
@@ -227,7 +229,7 @@ export default function Onboarding() {
       <OrbitBackdrop step={step} />
       <Island at={at} />
       <div className="absolute top-4.5 right-6 z-5"><Button variant="ghost" size="sm" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button></div>
-      <div className="zr-onb-slide relative z-2 flex w-full flex-col items-center px-6 pt-24 pb-35" key={visits}>
+      <div className={cx("zr-onb-slide", SCROLL)} key={visits}>
         {step === "hello" && <HelloStep name={name} onName={setName} invite={invite} onInvite={setInvite} onUseInvite={() => invite.trim() !== "" && navigate(`/settings/places?invite=${encodeURIComponent(invite.trim())}`)} onEnter={advance} />}
         {step === "scan" && (
           <ScanStep
