@@ -92,9 +92,10 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const finish = (s: WorkStep, status: WorkStep["status"], output = "", cap = 300) =>
       store.finishStep(s, { status, output: output.slice(0, cap) }).pipe(Effect.tap((done) => rt.publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done))))
     for (const s of (yield* store.mcpServersFor(chat.projectId))) {
-      const listed = yield* Effect.tryPromise({ try: () => connectors.tools(s), catch: (e) => `Didn't connect: ${e instanceof Error ? e.message : e}` }).pipe(
-        Effect.catch((msg) =>
+      const listed = yield* connectors.tools(s).pipe(
+        Effect.catch((e) =>
           Effect.gen(function* () {
+            const msg = `Didn't connect: ${e.message}`
             keep({ tool: s.name, args: "", status: "error", result: msg })
             yield* finish(yield* step(`Connect ${s.name}`, s.name), "error", msg)
             return []

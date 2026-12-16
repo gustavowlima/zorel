@@ -26,8 +26,8 @@ export const routeCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, ro
     }
   }
   if (route.writes) onWrite() // even a failed call may have changed something
-  const r = yield* Effect.tryPromise({ try: () => connectors.call(server, route.tool, args), catch: (e) => String(e instanceof Error ? e.message : e) }).pipe(
-    Effect.catch((why) => Effect.succeed(textResult(why, true))),
+  const r = yield* connectors.call(server, route.tool, args).pipe(
+    Effect.catch((e) => Effect.succeed(textResult(e.message, true))),
     Effect.withSpan("tool.call", { attributes: { tool: name, server: server.name, turnId: row.id } })
   )
   const shownResult = guarded(r, `${server.name} (${route.tool})`) // the warning, if any, shows in the step too

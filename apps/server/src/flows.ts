@@ -187,9 +187,9 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
       for (let attempt = step.attempt; ; attempt++) {
         if (attempt > step.attempt) yield* store.updateRunStep(step.id, { attempt })
         // Listing connects: a failure here sent nothing.
-        const listed = yield* Effect.tryPromise({ try: () => connectors.tools(server), catch: (e) => e }).pipe(Effect.result)
+        const listed = yield* Effect.result(connectors.tools(server))
         let failure: { error: unknown; phase: CallPhase; ranWithError: boolean; message: string }
-        if (listed._tag === "Failure") failure = { error: listed.failure, phase: "connect", ranWithError: false, message: `Didn't connect to ${server.name}: ${messageOf(listed.failure)}` }
+        if (listed._tag === "Failure") failure = { error: listed.failure.cause, phase: "connect", ranWithError: false, message: `Didn't connect to ${server.name}: ${messageOf(listed.failure)}` }
         else {
           const tool = listed.success.find((t) => t.name === c.tool)
           if (!tool) return { kind: "failed", error: `${server.name} no longer has the tool ${c.tool}.` } as const
@@ -210,7 +210,7 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
             if (outcome === "expired") return { kind: "stop", end: { outcome: "needs", summary: `${c.tool} waited too long for your OK: nothing was sent`, report: "" } } as const
           }
           if (writes) yield* store.updateRunStep(step.id, { mayHaveWritten: true })
-          const called = yield* Effect.tryPromise({ try: () => connectors.call(server, c.tool, args), catch: (e) => e }).pipe(Effect.result)
+          const called = yield* Effect.result(connectors.call(server, c.tool, args))
           if (called._tag === "Success" && !called.success.isError) {
             if (writes) {
               ctx.wrote.value = true
@@ -221,7 +221,7 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
           failure =
             called._tag === "Success"
               ? { error: undefined, phase: "call", ranWithError: true, message: resultText(called.success as CallToolResult).slice(0, 500) || "The tool reported an error." }
-              : { error: called.failure, phase: "call", ranWithError: false, message: messageOf(called.failure) }
+              : { error: called.failure.cause, phase: "call", ranWithError: false, message: messageOf(called.failure) }
           const retry = mayRetry(writes, failure)
           // Surely not sent: nothing may have been written.
           if (writes && retry) yield* store.updateRunStep(step.id, { mayHaveWritten: false })
@@ -461,7 +461,7 @@ export const testToolStep = (r: RoutineRow, node: Extract<FlowNode, { kind: "too
     const agent = yield* store.agent(r.agentId)
     if (!server?.enabled || !agent) return { output: "", dry: false, error: "The connector is missing or turned off." }
     const connectors = hub.as(yield* accountOwner(store, r.chatId))
-    const listed = yield* Effect.tryPromise({ try: () => connectors.tools(server), catch: (e) => e }).pipe(Effect.result)
+    const listed = yield* Effect.result(connectors.tools(server))
     if (listed._tag === "Failure") return { output: "", dry: false, error: `Didn't connect to ${server.name}: ${messageOf(listed.failure)}` }
     const tool = listed.success.find((t) => t.name === node.config.tool)
     if (!tool) return { output: "", dry: false, error: `${server.name} has no tool ${node.config.tool}.` }
@@ -471,7 +471,7 @@ export const testToolStep = (r: RoutineRow, node: Extract<FlowNode, { kind: "too
     if (tool.cls !== "read") return { output: shown, dry: true, error: null }
     const problem = argsProblem(tool.inputSchema, args)
     if (problem) return { output: "", dry: false, error: problem }
-    const called = yield* Effect.tryPromise({ try: () => connectors.call(server, tool.name, args), catch: (e) => e }).pipe(Effect.result)
+    const called = yield* Effect.result(connectors.call(server, tool.name, args))
     if (called._tag === "Failure") return { output: "", dry: false, error: messageOf(called.failure) }
     const text = yield* Effect.promise(() => redact(resultText(called.success as CallToolResult)))
     return { output: text.slice(0, 20_000), dry: false, error: called.success.isError ? text.slice(0, 300) : null }
@@ -499,13 +499,13 @@ export const testTrigger = (r: Pick<RoutineRow, "watch" | "watchSeen" | "agentId
     const connectors = hub.as((yield* Actor).id) // the accounts of whoever tests it
     const server = yield* store.mcpServer(c.serverId)
     if (!server?.enabled) return { ...none, note: "The connector is missing or turned off." }
-    const listed = yield* Effect.tryPromise({ try: () => connectors.tools(server), catch: (e) => e }).pipe(Effect.result)
+    const listed = yield* Effect.result(connectors.tools(server))
     if (listed._tag === "Failure") return { ...none, note: `Didn't connect to ${server.name}: ${messageOf(listed.failure)}` }
     const tool = listed.success.find((t) => t.name === c.tool)
     if (tool?.cls !== "read") return { ...none, note: `${c.tool} isn't a tool that only reads.` }
     const items: unknown[] = []
     for (const args of [c.args ?? {}, ...(c.more ?? [])]) {
-      const called = yield* Effect.tryPromise({ try: () => connectors.call(server, tool.name, { ...args }), catch: (e) => e }).pipe(Effect.result)
+      const called = yield* Effect.result(connectors.call(server, tool.name, { ...args }))
       if (called._tag === "Failure") return { ...none, note: messageOf(called.failure) }
       if (called.success.isError) return { ...none, note: resultText(called.success as CallToolResult).slice(0, 300) }
       items.push(...watchItems(resultText(called.success as CallToolResult)))
@@ -551,7 +551,10 @@ export const deliverToConnector = (routine: RoutineRow, run: RunRow, index: numb
     if (dest.inThread) {
       const owner = yield* accountOwner(store, r.chatId)
       const server = yield* store.mcpServer(dest.serverId)
-      const tool = server ? (yield* Effect.promise(() => hub.tools(server, owner).catch(() => []))).find((x) => x.name === dest.tool) : undefined
+      const listed = server
+        ? yield* hub.tools(server, owner).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer; the result goes outside the thread", { server: server.name, error: e.message }), [])))
+        : []
+      const tool = listed.find((x) => x.name === dest.tool)
       const field = Object.keys((tool?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {}).find((k) => THREAD_FIELD.test(k))
       const item = Array.isArray(run.payload) ? run.payload[0] : run.payload
       const id = item && typeof item === "object" ? THREAD_KEYS.map((k) => (item as Record<string, unknown>)[k]).find((v) => typeof v === "string" || typeof v === "number") : undefined
@@ -585,8 +588,8 @@ export const connectorTool = (serverId: string, toolName: string, me: string) =>
     const { hub } = yield* Tools
     const server = yield* store.mcpServer(serverId)
     if (!server) return { server }
-    const tools = yield* Effect.tryPromise(() => hub.tools(server, me)).pipe(
-      Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer while checking a save", { server: server.name, cause: String(e.cause ?? e) }), undefined))
+    const tools = yield* hub.tools(server, me).pipe(
+      Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer while checking a save", { server: server.name, cause: e.message }), undefined))
     )
     return { server, tools, tool: tools?.find((t) => t.name === toolName) }
   })

@@ -180,7 +180,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         Effect.flatMap(processes, (p) => (p.servers.some((s) => s.pid === params.pid) ? Effect.sync(() => void process.kill(params.pid, "SIGTERM")) : notFound()))
       )
       .handle("closeSession", ({ params }) => runtime.closeSession(params.key))
-      .handle("closeConnection", ({ params }) => Effect.promise(() => hub.close(params.id)))
+      .handle("closeConnection", ({ params }) => hub.close(params.id))
       .handle("cleanStorage", ({ params }) =>
         Effect.gen(function* () {
           const before = yield* storageReport

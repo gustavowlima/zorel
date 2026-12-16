@@ -384,14 +384,14 @@ export const watches = Effect.gen(function* () {
     const server = yield* store.mcpServer(w.serverId)
     const connectors = hub.as(yield* accountOwner(store, r.chatId)) // the routine creator's accounts (spec 030)
     // Every channel it watches (spec 013: the same tool with other inputs), read in turn.
-    const polled = yield* Effect.promise(async () => {
+    const polled = yield* Effect.gen(function* () {
       if (!server?.enabled) return { error: "connector missing or off" }
-      const tool = (await connectors.tools(server)).find((t) => t.name === w.tool)
+      const tool = (yield* connectors.tools(server)).find((t) => t.name === w.tool)
       if (!tool) return { error: `no tool ${w.tool}` }
       if (tool.cls !== "read") return { error: `${w.tool} isn't read-only` }
       const items: unknown[] = []
       for (const args of [w.args, ...(w.more ?? [])]) {
-        const res = await connectors.call(server, w.tool, { ...args })
+        const res = yield* connectors.call(server, w.tool, { ...args })
         if (res.isError) return { error: resultText(res).slice(0, 200) }
         items.push(...watchItems(resultText(res)))
       }

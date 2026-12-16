@@ -9,12 +9,12 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
 import { Api, type Message } from "@zorel/contracts"
 import { type Approval, type ChatEvent, type Notice, ZorelRpc } from "@zorel/contracts/events"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer, Stream } from "effect"
+import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Stream } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DataDir, DbPath } from "./chat.ts"
@@ -31,7 +31,7 @@ import { Actor } from "./access.ts"
 import { Runtime } from "./runtime.ts"
 import { bwrapPath } from "./engines/bwrap.ts"
 import { SANDBOX_EXEC } from "./engines/seatbelt.ts"
-import { Secrets } from "./secrets.ts"
+import { oauthKey, Secrets, type SecretStore } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
@@ -151,7 +151,7 @@ globalThis.WebSocket = class extends RawWebSocket {
 
 beforeAll(async () => {
   const store = Store.layer(":memory:")
-  const secrets = Layer.provideMerge(Secrets.memory(), store)
+  const secrets = Layer.provideMerge(Secrets.memory().pipe(Layer.tap((c) => Effect.sync(() => { vault = Context.get(c, Secrets) }))), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(FakeEngines, Tools.layer), secrets), DataDir.layer(join(tmpdir(), "zorel-test")), DbPath.layer(":memory:"))
   const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), core)), Actor.local)
   const server = AppLive().pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port })))
@@ -168,6 +168,7 @@ beforeAll(async () => {
   PLAIN = (await api((c) => c.agents.create({ payload: { name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
 }, 20_000)
 let PLAIN = ""
+let vault: SecretStore // the server's own, to sign a connector in without a browser
 // An agent put in a project's crew (spec 041: agents act only where they were added); null: in no place yet.
 const agentIn = async (projectId: string | null, payload: Parameters<HttpApiClient.ForApi<typeof Api>["agents"]["create"]>[0]["payload"]) => {
   const a = await api((c) => c.agents.create({ payload }))
@@ -1902,4 +1903,72 @@ test("a commit goes on when the screen that asked for it closes", async () => {
   const log = () => sh("log", "--format=%s").trim().split("\n")
   for (let i = 0; i < 200 && log().length < 2; i++) await Bun.sleep(25)
   expect(log()).toEqual(["second", "first"])
+}, 30_000)
+
+test("removing a connector goes on when the screen that asked for it closes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-slow-end-"))
+  // A local server that takes a while to end once its input closes.
+  const script = join(dir, "server.js")
+  writeFileSync(script, `
+const { writeFileSync } = require("node:fs")
+const results = { initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } }, "tools/list": { tools: [] } }
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line)
+  if (results[m.method]) process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: results[m.method] }) + "\\n")
+}).on("close", () => { writeFileSync(process.argv[2], ""); setTimeout(() => process.exit(0), 700) })
+`)
+  const ending = join(dir, "ending")
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "slow-end", command: process.execPath, args: [script, ending], url: "", env: {}, mode: "read" } }))
+  expect((await api((c) => c.tools.inspect({ params: { id: server.id } }))).error).toBeNull()
+  const gone = new AbortController()
+  const asked = fetch(`${base}/api/mcp/${server.id}`, { method: "DELETE", signal: gone.signal }).then((r) => r.status, () => "left")
+  for (let i = 0; i < 400 && !existsSync(ending); i++) await Bun.sleep(10)
+  gone.abort()
+  expect(await asked).toBe("left")
+  const removed = async () => (await api((c) => c.settings.audit({ query: {} }))).entries.some((e) => e.action === "mcp_server.removed" && e.target.id === server.id)
+  for (let i = 0; i < 80 && !(await removed()); i++) await Bun.sleep(25)
+  expect(await removed()).toBe(true) // the last step
+  expect((await api((c) => c.tools.list())).some((s) => s.id === server.id)).toBe(false)
+  rmSync(dir, { recursive: true, force: true })
+}, 30_000)
+
+test("a meeting being created isn't cancelled when the screen that asked for it closes", async () => {
+  const heard: string[] = []
+  const answer = Promise.withResolvers<void>()
+  const calendar = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      if (req.method !== "POST") return new Response(null, { status: 405 })
+      const m = (await req.json()) as { id?: number; method: string; params?: { name?: string } }
+      heard.push(m.params?.name ?? m.method)
+      if (m.id === undefined) return new Response(null, { status: 202 })
+      const tool = (name: string) => ({ name, inputSchema: { type: "object" } })
+      if (m.params?.name === "create_event") await answer.promise
+      const results: Record<string, unknown> = {
+        initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } },
+        "tools/list": { tools: [tool("list_events"), tool("create_event")] },
+        "tools/call": { content: [{ type: "text", text: m.params?.name === "list_events" ? "[]" : "{}" }] }
+      }
+      return Response.json({ jsonrpc: "2.0", id: m.id, result: results[m.method] })
+    }
+  })
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "cal", command: "", args: [], url: calendar.url.href, env: {}, mode: "approve", auth: "oauth" } }))
+  await Effect.runPromise(vault.set(oauthKey(server.id, "local"), JSON.stringify({ tokens: { access_token: "t", token_type: "bearer" } })))
+  const times = (name: string) => heard.filter((x) => x === name).length
+  const week = () => fetch(`${base}/api/agenda?from=0&to=86400000`).then((r) => r.status)
+  expect(await week()).toBe(200)
+  const gone = new AbortController()
+  const start = Date.now() + 3_600_000
+  const asked = fetch(`${base}/api/agenda/meetings`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Sync", start, end: start + 1_800_000 }) }).then((r) => r.status, () => "left")
+  for (let i = 0; i < 400 && !times("create_event"); i++) await Bun.sleep(10)
+  gone.abort()
+  expect(await asked).toBe("left")
+  await Bun.sleep(200) // the server hears that the screen left
+  expect(times("notifications/cancelled")).toBe(0)
+  answer.resolve()
+  for (let i = 0; i < 100 && times("list_events") < 2; i++) await week().then(() => Bun.sleep(20))
+  expect(times("list_events")).toBe(2) // and the week was read again: the remembered one didn't have the meeting
+  await api((c) => c.tools.remove({ params: { id: server.id } }))
+  void calendar.stop(true)
 }, 30_000)
