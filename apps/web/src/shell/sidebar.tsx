@@ -31,10 +31,10 @@ const ROW_TOOL = "flex-none rounded-inset text-fg-muted group-hover/row:text-fg-
 // A badge at the end of a row: how many chats wait for you in a collapsed group (the section) or in a project.
 const WAITING = "flex-none rounded-full px-0 text-center text-label leading-small font-semibold text-warning"
 
-// The sidebar: 268px, 56px folded; the width eases and the screen follows. On macOS (overlay title bar) the window controls sit in its first row.
-const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pt-10 motion-reduce:transition-none"
-// Its first row: the mark, search, pause and the fold button (folded, the mark over the button); on macOS the controls take the first 76px.
-const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-3 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:gap-0.5 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pr-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pl-19"
+// The sidebar: 268px, 56px folded; the width eases and the screen follows. On macOS (overlay title bar) the window controls sit above its first row (the top padding).
+const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:pt-10 motion-reduce:transition-none"
+// Its first row: the mark, search, pause and the fold button (folded, the mark over the button); on macOS the controls sit above it, in the top padding.
+const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-3 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0"
 // The first place starts where the screen's panel does: 8px + the head + 8px is the top bar's height.
 const SCROLL = "min-h-0 w-full flex-1 overflow-y-auto overscroll-contain pt-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 const EMPTY = "m-0 pl-9 pr-3 py-1 text-label leading-label text-fg-muted"
