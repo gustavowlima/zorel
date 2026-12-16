@@ -49,13 +49,21 @@ test("stepOf: browser_run steps to tools; anything else is refused", () => {
   expect(stepOf({ eval: "1" })).toBeUndefined()
 })
 
-// A real Chrome (skipped when the machine has none): read, type and click by ref, and the person's hold.
-const chrome = existsSync("/Applications/Google Chrome.app")
+// A real Chrome, or the Chromium in PLAYWRIGHT_BROWSERS_PATH (skipped when the machine has none): read, type and click by ref, and the person's hold.
+const chrome = existsSync("/Applications/Google Chrome.app") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
 const site = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: (req) =>
-    new URL(req.url).pathname === "/login"
+    new URL(req.url).pathname === "/secrets"
+      ? new Response(
+          `<title>Sign in</title><label>User <input value="ana"></label><label>Password <input id="p" type="password"></label><label>Again <input type="password" placeholder="Repeat: it"></label>
+          <label>Card <input autocomplete="cc-number" value="4111111111111111"></label><label>Note <input placeholder="Any" value="plain note"></label>
+          <button onclick="p.type='text'">Show</button><p id="echo"></p><script>p.oninput = () => (echo.textContent = "typed " + p.value)</script>
+          <iframe srcdoc="<label>Inner <input type=password value=frame-secret></label>"></iframe>`,
+          { headers: { "content-type": "text/html" } }
+        )
+      : new URL(req.url).pathname === "/login"
       ? new Response("<title>In</title>signed in", { headers: { "content-type": "text/html", "set-cookie": "sid=agent-a; Path=/; Max-Age=3600" } })
       : new Response(`<title>Shop</title><h1>Shop</h1><label>Email <input></label><button onclick="document.querySelector('h1').textContent='ok '+document.querySelector('input').value">Buy</button><button onclick="document.querySelector('h1').textContent=confirm('Sure?')?'yes':'no'">Ask</button><input type="password" id="pw">`, {
       headers: { "content-type": "text/html" }
@@ -94,6 +102,43 @@ test.skipIf(!chrome)(
     expect(await runBrowserTool(b, "chat-1", "browser_snapshot", {})).toContain("Shop")
   },
   30_000
+)
+
+test.skipIf(!chrome)(
+  "what is in a password or card field never reaches the agent: shown as text, with a placeholder, in a frame or repeated on the page",
+  async () => {
+    await runBrowserTool(b, "chat-s", "browser_navigate", { url: `http://127.0.0.1:${site.port}/secrets` })
+    const page = await b.page("chat-s")
+    await page.locator("#p").fill("first-secret")
+    await page.getByLabel("Again").fill("second-secret")
+    await page.getByText("Show").click()
+    const snap = await runBrowserTool(b, "chat-s", "browser_snapshot", {})
+    for (const secret of ["first-secret", "second-secret", "frame-secret", "4111111111111111"]) expect(snap).not.toContain(secret)
+    expect(snap.match(/: \[hidden\]/g)?.length).toBe(4)
+    expect(snap).toContain("typed [hidden]")
+    for (const kept of ["ana", "plain note", 'textbox "Password"', 'button "Show"']) expect(snap).toContain(kept)
+    expect(/textbox "Password"[^\n]*\[ref=e\d+\]/.test(snap)).toBe(true) // still a field the agent can act on
+  },
+  30_000
+)
+
+test.skipIf(!chrome)(
+  "closing the only tab: the panels end with no tabs, even when an older notice was still being read",
+  async () => {
+    for (let i = 0; i < 5; i++) {
+      const seen: number[] = []
+      const detach = await b.attach("chat-c", { person: "ana", state: (s) => seen.push(s.tabs.length), frame: () => {}, act: () => {} })
+      const id = await b.newTab("chat-c", `http://127.0.0.1:${site.port}/`)
+      // What the panel's X does: the person takes control (a notice starts) and the tab closes under it.
+      const closing = b.closeTab("chat-c", id)
+      b.setControl("chat-c", true, { person: "ana" })
+      await closing
+      await Bun.sleep(300)
+      expect(seen.at(-1)).toBe(0)
+      detach()
+    }
+  },
+  60_000
 )
 
 test.skipIf(!chrome)(

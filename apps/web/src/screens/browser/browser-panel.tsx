@@ -102,6 +102,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         if (m.t === "state") {
           const list = (m.tabs as Tab[]) ?? []
           setTabs(list)
+          if (!list.length) setFrame(null) // the last tab's picture goes with it
           setHeld(m.userControl === true)
           setYours(m.yours !== false)
           setMasked(m.masked === true)

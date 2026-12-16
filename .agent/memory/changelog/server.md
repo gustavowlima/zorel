@@ -244,3 +244,5 @@
 2026-12-15 | live/rooms.ts forks through scoped-run.ts runForkIn(scope), which scopedRun is built on | one fork primitive instead of two copies
 2026-12-15 | /login no longer links to /join; invites carry a browser link (`/join?code=`) | joining happens from an invite made in the platform, not by typing a code
 2026-12-15 | sign-in pages are React routes served by the SPA fallback; POST /login /join /reset answer JSON ({ok:true} or {error}); web-copy.ts and the server-rendered pages removed | the app owns the screens and their words
+2026-12-15 | browser_snapshot (readPage, browser-tools.ts) hides what is in password and card fields as "[hidden]" (isSecretField, browser.ts): also with a placeholder, in a frame, after "show password", and repeated on the page (values of 6+ characters). Any new text an agent reads from a page must go through readPage | the agent could read a password typed by a person
+2026-12-15 | Browsers.notify drops a notice overtaken by a newer one; closing the shown tab clears its last picture and its secret-field flag | closing the only tab left it in the panel, and clicking it answered "No tab"
