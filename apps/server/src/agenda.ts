@@ -111,7 +111,7 @@ export const makeAgenda = (hub: CalendarHub, google: Pick<typeof GoogleCalendar.
     const find = Effect.fnUntraced(function* (personId: string) {
       let refused: { account: AgendaAccount } | undefined
       for (const s of yield* signedOf(personId)) {
-        const listed = yield* Effect.result(Effect.tryPromise({ try: () => hub.tools(s.server, personId), catch: asFailure }))
+        const listed = yield* Effect.result(Effect.mapError(hub.tools(s.server, personId), asFailure))
         if (Result.isFailure(listed)) {
           refused = { account: { connector: s.server.name, email: s.email, error: listed.failure.message } }
           continue
@@ -123,7 +123,8 @@ export const makeAgenda = (hub: CalendarHub, google: Pick<typeof GoogleCalendar.
     })
     // A connector's answer, its own complaint as the failure.
     const call = (s: Signed, tool: string, args: Record<string, unknown>, personId: string) =>
-      Effect.tryPromise({ try: () => hub.call(s.server, tool, args, personId), catch: asFailure }).pipe(
+      hub.call(s.server, tool, args, personId).pipe(
+        Effect.mapError(asFailure),
         Effect.flatMap((r) => {
           const error = failure(r)
           return error ? Effect.fail(new CalendarFailed({ message: error })) : Effect.succeed(r)

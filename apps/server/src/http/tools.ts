@@ -41,32 +41,30 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           // Checked on the result: the address may come from what's stored, not from this request.
           if (next.auth === "oauth" && !next.url) return yield* new HttpApiError.BadRequest()
           const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id), env) // "" keeps the stored value (see mergeMcpEnv)
-          yield* Effect.promise(() => hub.close(params.id)) // the open client may still use the old address or command; the next call connects again
           if (forgetsTokens(before, next)) yield* secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
           if (merged) yield* secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
           const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
+          yield* hub.close(params.id) // the open client still uses the old address, command or credentials; once the new ones are stored, so a turn can't connect with the old in between
           yield* audit.record(Actions.mcpUpdated, { target: after, ...changed(before, after, [...Object.keys(payload), ...(merged ? ["envKeys"] : [])]) })
           return after
-        })
+        }).pipe(Effect.uninterruptible) // credentials, record and open client change together
       )
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
           const server = yield* store.mcpServer(params.id)
-          yield* Effect.promise(() => hub.close(params.id))
           yield* secrets.set(mcpEnvName(params.id), "")
           yield* secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
           yield* store.removeMcpServer(params.id)
+          yield* hub.close(params.id) // once it's gone, so no turn connects to it again
           if (server) yield* audit.record(Actions.mcpRemoved, { target: server })
-        })
+        }).pipe(Effect.uninterruptible)
       )
       .handle("inspect", ({ params }) =>
         Effect.flatMap(Effect.all([found(store.mcpServer(params.id)), Actor]), ([server, me]) =>
-          Effect.promise(() =>
-            hub.tools(server, me.id).then(
-              (tools) => ({ tools: tools.map(({ name, description, cls }): ToolInfo => ({ name, description, cls })), error: null }),
-              (e: unknown) => ({ tools: [], error: e instanceof Error ? e.message : String(e) })
-            )
-          )
+          Effect.match(hub.tools(server, me.id), {
+            onSuccess: (tools) => ({ tools: tools.map(({ name, description, cls }): ToolInfo => ({ name, description, cls })), error: null }),
+            onFailure: (e) => ({ tools: [], error: e.message })
+          })
         )
       )
       .handle("signIn", ({ params }) =>
@@ -79,7 +77,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
             Effect.tapError((e) => Effect.logWarning("oauth sign-in failed", server.name, e)),
             Effect.mapError(() => new HttpApiError.BadRequest())
           )
-          yield* Effect.promise(() => hub.close(server.id, me))
+          yield* hub.close(server.id, me)
           return { authorizeUrl }
         })
       )
@@ -114,12 +112,10 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           const agent = yield* found(store.agent(query.agentId))
           const perms = permissionsOf(agent)
           const connectors = hub.as((yield* Actor).id)
-          return yield* Effect.promise(() =>
-            connectors.tools(server).then(
-              (tools) => ({ tools: tools.map((t) => ({ name: t.name, description: t.description, cls: t.cls, inputSchema: t.inputSchema, ...(t.outputSchema && { outputSchema: t.outputSchema }), state: toolState(server, connectors.refused(server.id), t, perms) })), error: null }),
-              (e: unknown) => ({ tools: [], error: e instanceof Error ? e.message : String(e) })
-            )
-          )
+          return yield* Effect.match(connectors.tools(server), {
+            onSuccess: (tools) => ({ tools: tools.map((t) => ({ name: t.name, description: t.description, cls: t.cls, inputSchema: t.inputSchema, ...(t.outputSchema && { outputSchema: t.outputSchema }), state: toolState(server, connectors.refused(server.id), t, perms) })), error: null }),
+            onFailure: (e) => ({ tools: [], error: e.message })
+          })
         })
       )
       // Ids picked by name: what a read tool lists. A tool that may change something is refused.
@@ -128,9 +124,9 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           const server = yield* found(store.mcpServer(params.id))
           if (!server.enabled) return yield* new HttpApiError.BadRequest()
           const connectors = hub.as((yield* Actor).id)
-          const tool = (yield* Effect.tryPromise(() => connectors.tools(server)).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))).find((t) => t.name === payload.tool)
+          const tool = (yield* connectors.tools(server).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))).find((t) => t.name === payload.tool)
           if (tool?.cls !== "read") return yield* new HttpApiError.BadRequest()
-          const res = yield* Effect.tryPromise(() => connectors.call(server, tool.name, { ...payload.args })).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))
+          const res = yield* connectors.call(server, tool.name, { ...payload.args }).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))
           return res.isError ? [] : optionsOf(resultText(res)).slice(0, 500)
         })
       )

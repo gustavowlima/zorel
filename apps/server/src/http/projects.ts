@@ -90,11 +90,11 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
           const servers = (yield* store.mcpServers()).filter((s) => s.projectId === params.id)
-          yield* Effect.promise(() => Promise.all(servers.map((s) => hub.close(s.id))))
           const project = yield* store.project(params.id)
           yield* store.removeProject(params.id)
+          yield* Effect.forEach(servers, (s) => hub.close(s.id), { concurrency: "unbounded", discard: true }) // once they're gone, so no turn connects to them again
           if (project) yield* audit.record(Actions.projectDeleted, { target: project })
-        })
+        }).pipe(Effect.uninterruptible)
       )
       .handle("reorder", ({ payload }) => Effect.flatMap(seen, (v) => store.reorderProjects(payload.ids.filter(v.project))))
   })

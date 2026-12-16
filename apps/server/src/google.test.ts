@@ -121,7 +121,7 @@ run("what Google refuses is told in its own words; an answer that isn't JSON, by
 run("the agenda prefers Google when connected: events mapped (Meet link), writes through events.insert/patch", () => Effect.gen(function* () {
   const { fetch, calls } = fakeGoogle()
   const g = yield* googleOf(secretsOf(), ENV, fetch)
-  const agenda = yield* makeAgenda({ tools: async () => [], call: async () => ({ content: [] }) }, g, () => Effect.succeed([]))
+  const agenda = yield* makeAgenda({ tools: () => Effect.succeed([]), call: () => Effect.succeed({ content: [] }) }, g, () => Effect.succeed([]))
   expect((yield* agenda.meetings("ana", 0, Date.parse("2027-01-01"))).account).toBeNull()
   yield* signIn(g, "ana", "ana")
   const r = yield* agenda.meetings("ana", 0, Date.parse("2027-01-01"))

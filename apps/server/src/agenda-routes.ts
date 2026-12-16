@@ -10,6 +10,7 @@ import { GoogleCalendar } from "./google.ts"
 import { Store } from "./db.ts"
 import { visibleRoutines } from "./route-helpers.ts"
 import { plannedRuns } from "./routine-runs.ts"
+import { staysRunning } from "./scoped-run.ts"
 import { profileOf } from "./time-profile.ts"
 
 export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>
@@ -20,7 +21,9 @@ export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>
     const told = Effect.mapError((e: { readonly message: string }) => new AgendaFailed({ message: e.message }))
     // One client per Zorel; on a team server only owners/admins set it (also enforced by adminCheck).
     const clientInfo = Effect.map(Actor, (a) => ({ ...google.clientInfo(), team: a.id !== LOCAL_ACTOR.id, canEdit: a.role !== "member" }))
-    const write = (patch: Parameters<typeof agenda.write>[1], id?: string) => Effect.flatMap(Actor, (me) => told(agenda.write(me.id, patch, id)))
+    const stays = yield* staysRunning
+    // Once sent, the calendar may have it: leaving halfway neither cancels it nor keeps the old week in memory.
+    const write = (patch: Parameters<typeof agenda.write>[1], id?: string) => Effect.flatMap(Actor, (me) => told(stays(agenda.write(me.id, patch, id))))
     return h
       .handle("list", ({ query }) =>
         Effect.gen(function* () {

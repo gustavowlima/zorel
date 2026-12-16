@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { makeAgenda, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda.ts"
 import { plannedRuns } from "./routine-runs.ts"
+import { ConnectorFailed } from "./tools.ts"
 
 const server = (id: string, name: string): McpServer => ({ id, projectId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
 const tool = (name: string, properties: Record<string, unknown> = {}) => ({ name, description: "", cls: "read" as const, inputSchema: { type: "object", properties } })
@@ -18,11 +19,11 @@ const event = { id: "e1", summary: "Sync", start: { dateTime: "2026-11-24T13:00:
 function fakeHub(answer: (name: string, args: Record<string, unknown>) => CallToolResult) {
   const calls: Array<{ server: string; name: string; args: Record<string, unknown>; personId: string }> = []
   const hub: CalendarHub = {
-    tools: async (s) => (s.id === "gcal" ? [tool("search_threads"), tool("list_events", { calendarId: {}, timeMin: {}, timeMax: {} }), tool("create_event", { summary: {}, start: { type: "object" }, end: { type: "object" }, attendees: { type: "array", items: { type: "string" } } }), tool("update_event", { eventId: {}, summary: {} })] : [tool("search_threads")]),
-    call: async (s, name, args, personId) => {
+    tools: (s) => Effect.succeed(s.id === "gcal" ? [tool("search_threads"), tool("list_events", { calendarId: {}, timeMin: {}, timeMax: {} }), tool("create_event", { summary: {}, start: { type: "object" }, end: { type: "object" }, attendees: { type: "array", items: { type: "string" } } }), tool("update_event", { eventId: {}, summary: {} })] : [tool("search_threads")]),
+    call: (s, name, args, personId) => Effect.sync(() => {
       calls.push({ server: s.id, name, args, personId })
       return answer(name, args)
-    }
+    })
   }
   return { hub, calls }
 }
@@ -70,7 +71,7 @@ run("no calendar sign-in: account null; a connector error is reported, not throw
   const agenda = yield* agendaOf(hub)
   expect(yield* (yield* agendaOf(hub, [signed[0]!])).meetings("ana", FROM, FROM + H)).toEqual({ account: null, items: [] })
   expect(yield* agenda.meetings("ana", FROM, FROM + H)).toEqual({ account: { connector: "Google Agenda", email: "ana@x.com", error: "token expired" }, items: [] })
-  const broken: CalendarHub = { tools: async () => { throw new Error("offline") }, call: async () => text("") }
+  const broken: CalendarHub = { tools: () => Effect.fail(new ConnectorFailed({ message: "offline", cause: new Error("offline") })), call: () => Effect.succeed(text("")) }
   expect((yield* (yield* agendaOf(broken)).meetings("ana", FROM, FROM + H)).account?.error).toBe("offline")
 }))
 

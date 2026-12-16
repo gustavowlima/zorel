@@ -113,7 +113,7 @@ export const OAuthCallback = callbackPage("/api/oauth/callback", "the service", 
     const secrets = yield* Secrets
     const { hub } = yield* Tools
     return yield* finishSignIn(secrets, state, code, (id) => Effect.map(store.mcpServer(id), (s) => s?.url ?? undefined)).pipe(
-      Effect.tap(({ serverId, personId }) => Effect.promise(() => hub.close(serverId, personId)))
+      Effect.tap(({ serverId, personId }) => hub.close(serverId, personId))
     )
   })
 )
