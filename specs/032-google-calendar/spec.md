@@ -16,6 +16,7 @@ Google OAuth app (Google Cloud project `zorel-app-8821`, Calendar API enabled). 
 | G5 | When connected, Google is the agenda's source (Calendar API v3 on `primary`); MCP calendar connectors stay the fallback. Same 5-min per-person cache. |
 | G6 | Outlook stays "Em breve". |
 | G7 | (Owner, later 2026-11-25) No .env needed: each person (locally) or a team server's admin brings their **own** Google OAuth client, pasted in the app (Client ID + masked secret) and kept in the secrets under `google-client`. The env vars of G2/G3 are only a dev fallback. The secret is never returned. Guide: `docs/guides/google-calendar.md`. |
+| G8 | (Owner, 2026-12-16) The desktop app comes with Zorel's own Desktop client, written in when it is built; the person may paste theirs instead. Whoever hosts a server brings their own client. No service of Zorel's in between. |
 
 ## User stories
 

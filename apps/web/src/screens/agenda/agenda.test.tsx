@@ -264,6 +264,17 @@ test("a team member cannot set the team's client and is told to ask an admin", a
   expect(await screen.findByText("Ask an admin to set up Google for the team.")).toBeTruthy()
 })
 
+test("with Zorel's own client, Connect goes straight to Google", async () => {
+  e.list.mockResolvedValue({ account: null, items: [] })
+  e.client.mockResolvedValue({ configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, team: false, canEdit: true })
+  e.connect.mockResolvedValue({ authorizeUrl: "https://accounts.google.com/x" })
+  e.google.mockResolvedValue({ configured: true, connected: true, email: "me@x.com" })
+  await showFresh()
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(e.open).toHaveBeenCalledWith("https://accounts.google.com/x"))
+  expect(screen.queryByRole("dialog", { name: "Your Google client" })).toBeNull()
+})
+
 test("a refused sign-in shows the engine's words", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
   e.client.mockResolvedValue({ configured: true, clientId: "id", redirectUri: "x", fromEnv: false, team: false, canEdit: true })

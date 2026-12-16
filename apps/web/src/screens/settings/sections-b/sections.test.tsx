@@ -202,6 +202,18 @@ test("Connectors: a sign-in that fails to start says so", async () => {
   expect(await screen.findByText(t("connectors.failed"))).toBeTruthy()
 })
 
+test("Connectors: with Zorel's own Google client, the person can still type theirs", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: true, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.googleClient = { configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, team: false, canEdit: true }
+  view(<Connectors />)
+  click(await screen.findByTestId("google-client"))
+  const id = (await screen.findByLabelText(t("google.clientId"))) as HTMLInputElement
+  expect([id.value, id.disabled]).toEqual(["", false])
+  expect(screen.getByText(t("google.setupLedeOwn"))).toBeTruthy()
+})
+
 test("Team: an admin changes roles and invites; a member sees only the people", async () => {
   const members = [{ userId: "me", name: "Bia", role: "admin", since: 1 }, { userId: "ana", name: "Ana", role: "member", since: 2 }]
   fake.answer.team = { me: { id: "me", role: "admin" }, name: null, members, invitations: [{ id: "i1", role: "member", expiresAt: 1 }] }

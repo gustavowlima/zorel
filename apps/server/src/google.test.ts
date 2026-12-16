@@ -53,6 +53,22 @@ test("the Desktop client locally, the Web client on a public origin", () => {
   expect(googleClient({ ZOREL_ORIGIN: "https://zorel.team.com", ZOREL_GOOGLE_WEB_CLIENT_ID: "web", ZOREL_GOOGLE_WEB_CLIENT_SECRET: "s" })).toEqual({ id: "web", secret: "s", redirect: "https://zorel.team.com/api/oauth/google/callback", fromEnv: true })
 })
 
+test("Zorel's own client serves the computer's app when nothing else is set, and never a hosted server", () => {
+  const own = { id: "zorel-id", secret: "z" }
+  expect(googleClient({ ZOREL_ORIGIN: "http://127.0.0.1:5000" }, undefined, own)).toMatchObject({ id: "zorel-id", secret: "z", fromEnv: true })
+  expect(googleClient(ENV, undefined, own)).toMatchObject({ id: "desk-id", secret: undefined }) // never one's id with the other's secret
+  expect(googleClient({ ZOREL_ORIGIN: "https://zorel.team.com" }, undefined, own)).toBeUndefined()
+})
+
+run("another client can't use the account connected with the one before: it reads as not connected, and is back with it", () => Effect.gen(function* () {
+  const g = yield* googleOf(secretsOf(), ENV)
+  yield* signIn(g, "ana", "ana")
+  yield* g.setClient("mine", "shh")
+  expect(g.status("ana").connected).toBe(false)
+  yield* g.clearClient
+  expect(g.status("ana").connected).toBe(true)
+}))
+
 run("not configured: connect says so", () => Effect.gen(function* () {
   const g = yield* googleOf(secretsOf(), {})
   expect(g.configured()).toBe(false)

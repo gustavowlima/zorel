@@ -1,5 +1,5 @@
-// Spec 032: Zorel's own Google Calendar sign-in, for the Agenda's "Connect your calendar". The Google OAuth client is the
-// person's own (or the team server admin's): with none, Connect first opens the setup dialog (Client ID, masked secret,
+// Spec 032: Zorel's own Google Calendar sign-in, for the Agenda's "Connect your calendar" and Settings' "Your accounts". The app comes with
+// Zorel's Google OAuth client; a server uses its admin's. With none, Connect first opens the setup dialog (Client ID, masked secret,
 // the redirect URI to register with Copy, the guide), then signs in; the browser opens Google and the engine is asked
 // every 2 s (up to 5 min) until the account is connected.
 import { t } from "@zorel/i18n"
@@ -70,7 +70,7 @@ export function useGoogleConnect(onConnected: () => void) {
 interface GoogleClientDialogProps {
   info: GoogleClientInfo
   onClose: () => void
-  /** The client was saved; the caller signs in. */
+  /** The client was saved or removed. */
   onSaved: () => void
 }
 
@@ -109,7 +109,7 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
   const remove = () => {
     engine.agenda
       .clearGoogleClient()
-      .then(onClose)
+      .then(onSaved)
       .catch((e) => {
         console.error("google client remove:", e)
         setError(t("google.saveFailed"))
@@ -118,7 +118,7 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
 
   return (
     <Dialog title={t("google.setupTitle")} isOpen onClose={onClose}>
-      <p className="zr-dialog-body">{t(info.team ? "google.setupLedeTeam" : "google.setupLede")}</p>
+      <p className="zr-dialog-body">{t(info.fromEnv ? "google.setupLedeOwn" : info.team ? "google.setupLedeTeam" : "google.setupLede")}</p>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {

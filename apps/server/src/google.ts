@@ -2,7 +2,8 @@
 // Google account (authorization code + PKCE, state checked); the tokens live in the secrets (keychain or file vault),
 // one set per person under `google-calendar:<person>`, refreshed with the refresh_token. The agenda reads and writes
 // Calendar API v3 directly. Locally the Desktop client is used (loopback redirect); a team server (a public origin)
-// uses the Web client. Nothing here runs without ZOREL_GOOGLE_CLIENT_ID (or the Web pair on a server).
+// uses the Web client. The desktop app is built with Zorel's own Desktop client, so Connect just works there; whoever
+// hosts a server brings their own client, and anyone can use theirs instead of Zorel's.
 import { createHash, randomBytes } from "node:crypto"
 import type { MeetingPatch } from "@zorel/contracts"
 import { Clock, Context, Data, Effect, Layer, Schema, Semaphore } from "effect"
@@ -16,7 +17,8 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token"
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 export const GOOGLE_CALLBACK = "/api/oauth/google/callback"
 
-type Stored = { access_token: string; refresh_token?: string; expires_at: number; email: string | null }
+// `client`: the Google client that issued the tokens; another one can't refresh them.
+type Stored = { client?: string; access_token: string; refresh_token?: string; expires_at: number; email: string | null }
 
 type Client = { id: string; secret?: string | undefined; redirect: string; fromEnv: boolean }
 // The client the person (or a team server's admin) pasted in the app (spec 032), kept in the secrets; one per Zorel.
@@ -31,17 +33,19 @@ const pastedOf = (secrets: SecretStore): Pasted | undefined => {
 }
 const googleOrigin = (env: Record<string, string | undefined> = process.env) => env.ZOREL_ORIGIN ?? "http://127.0.0.1:4317"
 const googleRedirect = (env: Record<string, string | undefined> = process.env) => `${googleOrigin(env)}${GOOGLE_CALLBACK}`
-// The pasted client first; else the environment (a dev override): loopback origin → the Desktop client (Google
-// accepts any loopback port), a public origin → the Web client.
-export function googleClient(env: Record<string, string | undefined> = process.env, secrets?: SecretStore): Client | undefined {
+// Zorel's own Desktop client, written into the desktop app's engine when it is built (scripts/server.ts); a server's build
+// has none. Google doesn't treat a Desktop client's secret as confidential: PKCE is what protects the sign-in.
+const ZOREL_CLIENT = { id: process.env.ZOREL_GOOGLE_CLIENT_ID, secret: process.env.ZOREL_GOOGLE_CLIENT_SECRET }
+// The pasted client first. Else, on a loopback origin, the environment's Desktop client or Zorel's own (Google accepts any
+// loopback port); on a public origin only the environment's Web client: Google sends people back to registered addresses only.
+export function googleClient(env: Record<string, string | undefined> = process.env, secrets?: SecretStore, own: { id?: string | undefined; secret?: string | undefined } = ZOREL_CLIENT): Client | undefined {
   const redirect = googleRedirect(env)
   const pasted = secrets && pastedOf(secrets)
   if (pasted) return { id: pasted.id, secret: pasted.secret || undefined, redirect, fromEnv: false }
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(googleOrigin(env)).hostname)
-  const id = (loopback ? env.ZOREL_GOOGLE_CLIENT_ID : env.ZOREL_GOOGLE_WEB_CLIENT_ID)?.trim()
-  if (!id) return undefined
-  const secret = (loopback ? env.ZOREL_GOOGLE_CLIENT_SECRET : env.ZOREL_GOOGLE_WEB_CLIENT_SECRET)?.trim() || undefined
-  return { id, secret, redirect, fromEnv: true }
+  const desktop = env.ZOREL_GOOGLE_CLIENT_ID ? { id: env.ZOREL_GOOGLE_CLIENT_ID, secret: env.ZOREL_GOOGLE_CLIENT_SECRET } : own
+  const { id, secret } = loopback ? desktop : { id: env.ZOREL_GOOGLE_WEB_CLIENT_ID, secret: env.ZOREL_GOOGLE_WEB_CLIENT_SECRET }
+  return id?.trim() ? { id: id.trim(), secret: secret?.trim() || undefined, redirect, fromEnv: true } : undefined
 }
 
 const emailOf = (idToken: unknown): string | null => {
@@ -79,10 +83,11 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
     // state → the person signing in and their PKCE verifier, for sign-ins started and not yet finished.
     const pending = new Map<string, { personId: string; verifier: string; redirect: string; at: number }>()
 
+    // Tokens another client issued read as not connected: the person connects again with the one in use now.
     const read = (personId: string): Stored | undefined => {
       try {
         const s = JSON.parse(secrets.get(googleKey(personId)) ?? "null") as Stored | null
-        return s?.access_token ? s : undefined
+        return s?.access_token && (!s.client || s.client === client()?.id) ? s : undefined
       } catch {
         return undefined
       }
@@ -102,7 +107,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
       if (res.status >= 300 || !j?.access_token) return yield* failed(j?.error_description ?? j?.error ?? `Google answered ${res.status}`)
       const refresh = j.refresh_token ?? before?.refresh_token
       const now = yield* Clock.currentTimeMillis
-      return { access_token: j.access_token, ...(refresh && { refresh_token: refresh }), expires_at: now + (j.expires_in ?? 3600) * 1000, email: emailOf(j.id_token) ?? before?.email ?? null } satisfies Stored
+      return { client: c.id, access_token: j.access_token, ...(refresh && { refresh_token: refresh }), expires_at: now + (j.expires_in ?? 3600) * 1000, email: emailOf(j.id_token) ?? before?.email ?? null } satisfies Stored
     })
 
     // A working access token: refreshed a minute before it expires, once for all who ask meanwhile.
