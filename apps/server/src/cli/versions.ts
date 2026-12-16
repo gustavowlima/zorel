@@ -4,7 +4,7 @@
 // - "you": another copy comes first on the PATH (Homebrew, npm): it's the person's, updated where it came from. Zorel
 //   never runs another tool's updater.
 // The latest versions are read without downloading anything; install.ts remembers them.
-import { Effect } from "effect"
+import { type Duration, Effect } from "effect"
 import { ChildProcess } from "effect/process"
 import { dirname } from "node:path"
 import { runToEnd } from "../command.ts"
@@ -14,10 +14,10 @@ import { type CliId, planFor, SOURCES } from "./sources.ts"
 // The first x.y.z in a text ("codex-cli 0.167.1", "2.1.322 (Claude Code)", "v1.4.0").
 export const versionOf = (text: string): string | undefined => /\d+\.\d+\.\d+/.exec(text)?.[0]
 
-/** The version a program reports (undefined when it doesn't start, fails or takes over 5 s). */
-export const versionAt = (path: string) =>
+/** The version a program reports (undefined when it doesn't start, fails or takes over `limit`). */
+export const versionAt = (path: string, limit: Duration.Input = "5 seconds") =>
   runToEnd(ChildProcess.make(path, ["--version"], { stdin: "ignore", forceKillAfter: "1 second" })).pipe(
-    Effect.timeout("5 seconds"),
+    Effect.timeout(limit),
     Effect.map(({ code, out }) => (code === 0 ? versionOf(out) : undefined)),
     Effect.catch((e) => Effect.as(Effect.logWarning(`cli: ${path} --version failed`, e.message), undefined)) // not runnable (permissions, a broken link): shown as "?"
   )

@@ -270,3 +270,4 @@
 2026-12-16 | `GoogleCalendar` and `Agenda` are services (one each per server); Google goes through HttpClient with a 30 s limit, an expired token is refreshed once for all who ask; a connector sign-in is an Effect | owner: Effect for all server code; Google could hang a request forever
 2026-12-16 | the agents' browser is made by `makeBrowsers` in a scope (no `Browsers` class); its page events start fibers of that scope; its tools are a table of Effects and stop between steps when the turn ends | owner: Effect for all server code
 2026-12-16 | agent-desktop, the computer apps and the agent CLIs are Effects; downloads and their hash check are shared (download.ts); `makeClis` remembers the latest versions | owner: Effect for all server code; the two installers had copies of the same download
+2026-12-16 | a new CLI has 1 minute to start the first time (was 5 s) | macOS checks a big program on its first start (Codex: 294 MB, ~4 s): a busy Mac refused a good update
