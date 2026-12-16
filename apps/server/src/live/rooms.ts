@@ -32,6 +32,8 @@ export interface RoomsDeps {
   /** The first state of a new artifact (the kind adapter's `empty()`). */
   empty(kind: EditableKind): Uint8Array
   load(artifactId: string): Effect.Effect<{ readonly state: Uint8Array | undefined; readonly updates: ReadonlyArray<{ readonly id: number; readonly update: Uint8Array }> }, LiveIo>
+  /** The artifact's saved version, when it has one: where a room with no live state yet starts. */
+  current(artifactId: string): Effect.Effect<{ readonly bytes: Uint8Array; readonly by: Principal } | undefined, LiveIo>
   append(artifactId: string, update: Uint8Array): Effect.Effect<number, LiveIo>
   compact(artifactId: string, state: Uint8Array, upTo: number): Effect.Effect<void, LiveIo>
   /** Puts a saved version's bytes into the room's document (the kind adapter's `fromSnapshot`); fails when they are not readable. */
@@ -324,9 +326,12 @@ export class Rooms {
       room.pending = saved.updates.length
       if (!saved.state && saved.updates.length === 0) {
         const first = this.deps.empty(kind)
-        if (first.length) {
-          Y.applyUpdate(room.doc, first, "load")
-          room.lastRow = yield* this.deps.append(id, first)
+        if (first.length) Y.applyUpdate(room.doc, first, "load")
+        // An artifact that was made from a saved version (a copy) starts from it, never from the empty document.
+        const made = yield* this.deps.current(id)
+        if (made) yield* this.deps.fromSnapshot(kind, room.doc, made.bytes, made.by)
+        if (first.length || made) {
+          room.lastRow = yield* this.deps.append(id, made ? Y.encodeStateAsUpdate(room.doc) : first)
           room.pending = 1
         }
       }

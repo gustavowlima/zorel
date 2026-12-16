@@ -31,6 +31,7 @@ const harness = (idleMs = 60_000, compactEvery = 200) => {
     level: (who) => Effect.succeed(levels.get(who.id) ?? "none"),
     fromSnapshot: (_kind, doc, bytes) => Effect.sync(() => void doc.transact(() => doc.getText("t").applyDelta([{ delete: doc.getText("t").length }, { insert: new TextDecoder().decode(bytes) }]))),
     empty: () => new Uint8Array(),
+    current: () => Effect.succeed(undefined),
     load: () => Effect.sync(() => ({ state, updates: [...rows] })),
     append: (_id, update) => Effect.sync(() => (rows.push({ id: rows.length + 1 + 1000 * (state ? 1 : 0), update }), rows[rows.length - 1]!.id)),
     compact: (_id, s, upTo) =>

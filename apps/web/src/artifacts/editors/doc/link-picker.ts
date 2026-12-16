@@ -8,6 +8,7 @@ import Suggestion, { type SuggestionProps } from "@tiptap/suggestion"
 import { formatRef, type Heading, type PageEntry } from "@zorel/doc-core"
 import { stepIndex } from "@zorel/ui"
 import { m } from "./messages"
+import { settled } from "./suggestion-menu"
 import { pageLabel } from "./pages/page-model"
 
 export interface LinkTarget {
@@ -77,11 +78,11 @@ export const LinkPicker = Extension.create<PickerOptions>({
             onStart: (next) => {
               props = next
               at = 0
-              show()
+              if (!next.loading) show() // the items come right after, in onUpdate
             },
             onUpdate: (next) => {
-              props = next
-              at = Math.min(at, Math.max(0, next.items.length - 1))
+              props = settled(next, props)
+              at = Math.min(at, Math.max(0, props.items.length - 1))
               show()
             },
             onExit: () => {

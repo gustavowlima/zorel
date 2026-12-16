@@ -9,7 +9,7 @@ import { useNavigate, useSearchParams } from "react-router"
 import { ArtifactShell } from "../../artifacts/shell/artifact-shell"
 import { downloadArtifact } from "../../artifacts/shell/bytes"
 import { menuIcon } from "../../artifacts/shared/menu-icons"
-import { emptyAreaMenu, dropdownItems, folderMenu, listItemMenu, newMenu, trashItemMenu } from "../../artifacts/shell/menus"
+import { emptyAreaMenu, folderMenu, listItemMenu, newMenu, trashItemMenu } from "../../artifacts/shell/menus"
 import { m as shell } from "../../artifacts/shell/messages"
 import { ShareDialog } from "../../artifacts/shell/share-dialog"
 import { viewerName } from "../../artifacts/shell/use-source"
@@ -169,7 +169,9 @@ export function ArtifactsHome() {
           items={[
             { id: "type:all", label: m("all"), checked: chip === null },
             ...CHIPS.map((each) => ({ id: `type:${each}`, label: CHIP_LABEL[each](), checked: chip === each })),
+            { type: "separator" },
             ...OWNERS.map((id) => ({ id: `owner:${id}`, label: m(OWNER_LABEL[id]), checked: owner === id })),
+            { type: "separator" },
             { id: "owned", label: m("ownedTables"), checked: owned }
           ]}
           lead="check"
@@ -184,7 +186,7 @@ export function ArtifactsHome() {
         />
         <IconButton iconSize={20} className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
         {current?.canManage && <IconButton iconSize={20} icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
-        <Menu trigger={<Button variant="primary" size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" items={dropdownItems(newMenu(), menuIcon).map((item) => ({ ...item, kindId: NEW_KIND[item.id] }))} onAction={newAction} />
+        <Menu trigger={<Button variant="primary" size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
       </TopBar>
       <input ref={picker} type="file" multiple hidden aria-hidden tabIndex={-1} onChange={(event) => {
         const files = [...(event.target.files ?? [])]

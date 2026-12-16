@@ -245,7 +245,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       ? [
           { id: "add", label: t("workspace.addToChat"), run: () => onAddToChat(selected.map((p) => `\`${p}\``).join("\n")) },
           { id: "copy", label: t("explorer.copyPaths"), run: () => copy(selected.map(fullPath).join("\n")) },
-          { id: "delete", label: t("explorer.delete"), danger: true, separator: true, run: () => trash(selected) }
+          { id: "delete", label: t("explorer.delete"), danger: true, run: () => trash(selected) }
         ]
       : [
           ...(row.folder ? [] : [{ id: "open", label: t("explorer.open"), run: () => openFile(row.path) }]),
@@ -254,10 +254,10 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           ...(local ? [{ id: "reveal", label: t("explorer.reveal"), run: () => void fs({ op: "reveal", path: row.path }) }] : []),
           { id: "new", label: t("explorer.newFileHere"), separator: true, run: () => newFileIn(row.folder ? row.path : parentOf(row.path)) },
           { id: "rename", label: t("explorer.rename"), run: () => renameIn(row.path) },
-          { id: "delete", label: t("explorer.delete"), danger: true, run: () => trash(paths) },
           { id: "add", label: t("workspace.addToChat"), separator: true, run: () => onAddToChat(`\`${row.path}\``) },
           { id: "copy", label: t("explorer.copyPath"), run: () => copy(fullPath(row.path)) },
-          { id: "rel", label: t("explorer.copyRelative"), run: () => copy(row.path) }
+          { id: "rel", label: t("explorer.copyRelative"), run: () => copy(row.path) },
+          { id: "delete", label: t("explorer.delete"), danger: true, run: () => trash(paths) }
         ]
     setOverlay({ kind: "menu", x: event.clientX, y: event.clientY, items })
   }

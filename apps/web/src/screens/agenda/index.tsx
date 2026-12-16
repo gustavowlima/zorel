@@ -180,7 +180,7 @@ export default function Agenda() {
                 <ChevronDown size={16} aria-hidden />
               </Button>
             }
-            items={[{ id: "toggle", label: `${showRoutines ? "✓ " : ""}${t("agenda.showRoutines")}` }]}
+            items={[{ id: "toggle", label: t("agenda.showRoutines"), checked: showRoutines }]}
             onAction={() => setRoutinesPref(showRoutines ? "hidden" : "shown")}
           />
         </div>

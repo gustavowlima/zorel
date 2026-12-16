@@ -2,6 +2,8 @@
 // artifact is a 404 before any upgrade. Its own server and data folder.
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { joinRoom, type LiveBridge } from "../../../../packages/client/src/live.ts"
+import { emptyBoard } from "@zorel/board-core"
+import { elementsOf, readBoard, writeBoard } from "@zorel/board-core/yjs"
 import { BunHttpServer } from "@effect/platform-bun"
 import { SESSION_HEADER } from "@zorel/contracts/session"
 import { Cause, Effect, Fiber, Layer, Stream } from "effect"
@@ -94,4 +96,30 @@ test("the first edits of a new artifact are version 2: version 1 is the empty st
     versions = (await (await api(`/api/artifacts/${id}/versions`)).json()) as { n: number }[]
   }
   expect(versions.map((v) => v.n).sort()).toEqual([1, 2])
+})
+
+test("a copy opens with the content it was made from, and the first edit keeps it", async () => {
+  const json = { "content-type": "application/json" }
+  const made = await api("/api/artifacts", { method: "POST", headers: json, body: JSON.stringify({ kind: "board", title: "Quadro" }) })
+  const { id } = (await made.json()) as { id: string }
+  const open = (at: string) => joinRoom(at, { open: (_p, e) => bridge.open(`/api/live/${at}`, e) })
+  const a = open(id)
+  await until(() => a.status() === "open" && a.writable(), "open and writable")
+  const note = { id: "n1", type: "note", x: 0, y: 0, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "default" }, text: "hello" }
+  writeBoard(a.doc, emptyBoard(), { ...emptyBoard(), elements: [note as never] }, "test")
+  await Bun.sleep(100)
+  a.destroy()
+  let n = 0
+  for (let i = 0; i < 100 && n < 2; i++) {
+    await Bun.sleep(30)
+    n = ((await (await api(`/api/artifacts/${id}`)).json()) as { currentVersion: number }).currentVersion
+  }
+  const copy = (await (await api(`/api/artifacts/${id}/versions/${n}/copy`, { method: "POST", headers: json, body: "{}" })).json()) as { id: string }
+  const b = open(copy.id)
+  await until(() => elementsOf(b.doc).size === 1, "the copy has the note")
+  expect(readBoard(b.doc).elements[0]).toMatchObject({ id: "n1", text: "hello" })
+  b.destroy()
+  const again = open(copy.id) // the live state was stored once, not added twice
+  await until(() => again.status() === "open" && elementsOf(again.doc).size === 1, "still one note")
+  again.destroy()
 })

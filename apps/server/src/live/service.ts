@@ -43,6 +43,15 @@ export const LiveRoomsLive = Layer.effect(
       fromSnapshot: (kind, doc, bytes, by) => io(KIND_ADAPTERS[kind].fromSnapshot(doc, bytes, { type: by.type, id: by.id })),
       empty: (kind) => KIND_ADAPTERS[kind].empty(),
       load: (id) => store.liveLoad(id),
+      current: (id) =>
+        io(
+          Effect.gen(function* () {
+            const row = yield* store.artifact(id)
+            if (!row || row.currentVersion === 0) return undefined
+            const opened = yield* reader.openShared(id)
+            return { bytes: yield* Effect.flatMap(opened.body(), bytesOf), by: row.ownerType === "agent" ? { type: "agent" as const, id: row.ownerId, chatId: null } : { type: "person" as const, id: row.ownerId, role: "member" as const } }
+          })
+        ),
       append: (id, update) => store.liveAppend(id, update, Date.now()),
       compact: (id, state, upTo) => store.liveCompact(id, state, upTo, Date.now()),
       cut: (id, kind, doc, by, runId) =>

@@ -11,6 +11,7 @@ import { fieldText } from "../../shell/field-text"
 import { COMMANDS, type CommandId, insertTable } from "./commands"
 import { keys } from "../../shared/shortcut"
 import { m } from "./messages"
+import { settled } from "./suggestion-menu"
 import type { Panel } from "./panels"
 import { stepIndex } from "@zorel/ui"
 
@@ -131,11 +132,11 @@ export const SlashCommand = Extension.create<SlashOptions>({
             onStart: (next) => {
               props = next
               at = 0
-              show()
+              if (!next.loading) show() // the items come right after, in onUpdate
             },
             onUpdate: (next) => {
-              props = next
-              at = Math.min(at, Math.max(0, next.items.length - 1))
+              props = settled(next, props)
+              at = Math.min(at, Math.max(0, props.items.length - 1))
               show()
             },
             onExit: () => {

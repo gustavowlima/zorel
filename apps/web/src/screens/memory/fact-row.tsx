@@ -2,7 +2,7 @@
 // came from, and its actions by state (spec 036; the port of fact_row, origin_line and fact_actions).
 import { t, type MessageKey } from "@zorel/i18n"
 import { Button, IconButton, Menu, cx } from "@zorel/ui"
-import { More, Minus, Pin, Plus, Trash, Undo } from "@zorel/icons"
+import { ArrowRight, More, Minus, Pin, Plus, Trash, Undo } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
 import { m } from "./messages"
@@ -128,7 +128,7 @@ function FactActions({ fact, owners, now, onEdit, onPatch, onForget, onDelete }:
   const places = destinations(fact.scope, owners)
   const entries = [
     { id: "edit", label: t("common.edit") },
-    ...places.map((scope) => ({ id: `move:${scope}`, label: `${t("memory.moveTo")} ${ownerName(scope, owners)}` })),
+    ...places.map((scope) => ({ id: `move:${scope}`, label: `${t("memory.moveTo")} ${ownerName(scope, owners)}`, icon: ArrowRight })),
     { id: "forget", label: t("knowledge.forget"), danger: true }
   ]
   const act = (id: string) => {

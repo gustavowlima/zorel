@@ -41,6 +41,8 @@ export { ContextMenu, type ContextEntry, type ContextMenuProps } from "./compone
 export { FloatingPanel, type FloatingAnchor, type FloatingPanelProps, type FloatingPoint, type FloatingRect } from "./components/floating-panel.tsx"
 export { MenuList, type MenuListProps } from "./components/menu-list.tsx"
 export { MenuRow, type MenuRowProps } from "./components/menu-row.tsx"
+export { MenuGroup } from "./components/menu-group.tsx"
+export type { MenuRule } from "./components/menu-entries.ts"
 export { MenuSection } from "./components/menu-section.tsx"
 export { MenuSeparator } from "./components/menu-separator.tsx"
 export { Presence } from "./components/presence.tsx"

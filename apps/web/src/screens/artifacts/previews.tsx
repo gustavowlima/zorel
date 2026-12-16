@@ -48,7 +48,7 @@ export function runsOf(source: string): Run[] {
 export function linesOf(markdown: string): Line[] {
   return markdown
     .split("\n")
-    .map((raw) => raw.trim())
+    .map((raw) => raw.replace(/&#32;/g, " ").trim()) // how the writer keeps a space at the edge of a line
     .filter((raw) => raw !== "" && !/^```|^<!--|^---+$/.test(raw))
     .slice(0, MAX_LINES)
     .map((raw) => {

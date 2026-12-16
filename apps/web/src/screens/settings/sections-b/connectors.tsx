@@ -122,7 +122,8 @@ export default function Connectors() {
                     const state = rowState(s, sign, waiting)
                     const attention = state === "attention" || state === "notSignedIn"
                     const entries = [
-                      ...MODES.map((m) => ({ id: `mode:${m}`, label: `${m === s.mode ? "✓ " : ""}${t(`mcp.modes.${m}` as const)}` })),
+                      ...MODES.map((m) => ({ id: `mode:${m}`, label: t(`mcp.modes.${m}` as const), checked: m === s.mode })),
+                      { type: "separator" as const },
                       { id: "test", label: t("connectors.test") },
                       ...(c.auth !== "none" ? [{ id: "reconnect", label: t("connectors.reconnect") }] : []),
                       { id: "disconnect", label: t("connectors.disconnect"), danger: true }

@@ -1,5 +1,6 @@
 import type { MenuEntry } from "@zorel/contracts/artifacts"
 import { type FloatingAnchor, FloatingPanel } from "./floating-panel.tsx"
+import { actionIcon, apart } from "./menu-entries.ts"
 import { MenuList } from "./menu-list.tsx"
 import { MenuRow } from "./menu-row.tsx"
 import { MenuSection } from "./menu-section.tsx"
@@ -17,7 +18,7 @@ export interface ContextMenuProps {
   at: FloatingAnchor
   placement?: Placement
   entries: readonly MenuEntry[]
-  /** The icon of a row by its id (a neutral dot when none): every row has the icon column. */
+  /** The icon of a row by its id, before the table of common actions (a neutral dot when neither has one): every row has the icon column. */
   iconOf?: (id: string) => ZIcon | undefined
   label: string
   /** The id of the chosen item; the menu closes right after. Danger rows belong last in `entries`. */
@@ -29,8 +30,9 @@ type Item = Extract<MenuEntry, { type: "item" }>
 const isItem = (entry: MenuEntry): entry is Item => entry.type === "item"
 
 /** A menu at the pointer or a button: arrows, Home, End and typing move, Enter runs, Escape or a press elsewhere closes it. */
-export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, label, onAction, onClose }: ContextMenuProps) {
+export function ContextMenu({ at, placement = "bottom-start", entries: given, iconOf, label, onAction, onClose }: ContextMenuProps) {
   const list = useRef<HTMLUListElement>(null)
+  const entries = apart(given)
   useLayoutEffect(() => {
     const menu = list.current
     const panel = menu?.parentElement
@@ -57,7 +59,7 @@ export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, l
     fit()
     window.addEventListener("resize", fit)
     return () => window.removeEventListener("resize", fit)
-  }, [entries])
+  }, [given])
   const items = entries.filter(isItem)
   const [active, setActive] = useState(() => items.findIndex((item) => !item.disabled))
   useEffect(() => {
@@ -77,7 +79,7 @@ export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, l
             <MenuRow
               key={entry.id}
               label={entry.label}
-              icon={iconOf?.(entry.id)}
+              icon={iconOf?.(entry.id) ?? actionIcon(entry.id)}
               shortcut={entry.shortcut}
               tone={entry.danger ? "danger" : "default"}
               disabled={entry.disabled}

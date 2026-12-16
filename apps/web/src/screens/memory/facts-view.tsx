@@ -4,10 +4,9 @@
 // view) and the facts in groups, each with where it came from and what can be done with it. What leaves the list leaves
 // a receipt with Undo.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Page, Segmented } from "@zorel/ui"
+import { Button, Dialog, EmptyState, Menu, Page, Segmented } from "@zorel/ui"
 import { ChevronDown, Clock, Plus, Trash } from "@zorel/icons"
 import { useMemo, useState } from "react"
-import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover } from "react-aria-components"
 import { VirtualRows } from "../../components/virtual-rows"
 import { useFactActions } from "./actions"
 import { useMemoryData } from "./data"
@@ -230,32 +229,22 @@ function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memo
     { heading: t("nav.agents"), prefix: "agent:" }
   ].map((section) => ({ ...section, scopes: ownersOf(facts).filter((scope) => scope.startsWith(section.prefix)) }))
   return (
-    <MenuTrigger>
-      <Button size="sm" variant={filter ? "primary" : "secondary"} className="mem-owner-filter" aria-label={t("memory.owners")}>
-        {filter ? ownerName(filter, owners) : t("memory.owners")}
-        <ChevronDown size={16} aria-hidden />
-      </Button>
-      <Popover className="zr-popover" placement="bottom start">
-        <Menu className="zr-menu" selectionMode="single" selectedKeys={[filter ?? "all"]} onAction={(key) => onPick(String(key))}>
-          <MenuItem id="all" className="zr-menu-item">
-            {t("memory.everyone")}
-          </MenuItem>
-          {sections
-            .filter((section) => section.scopes.length > 0)
-            .map((section) => (
-              <MenuSection key={section.prefix}>
-                <Header className="mem-menu-heading">{section.heading}</Header>
-                {section.scopes.map((scope) => (
-                  <MenuItem key={scope} id={scope} className="zr-menu-item">
-                    <span className="mem-grow">{ownerName(scope, owners)}</span>
-                    <span className="mem-count">{kept(facts, scope)}</span>
-                  </MenuItem>
-                ))}
-              </MenuSection>
-            ))}
-        </Menu>
-      </Popover>
-    </MenuTrigger>
+    <Menu
+      trigger={
+        <Button size="sm" variant={filter ? "primary" : "secondary"} className="mem-owner-filter" aria-label={t("memory.owners")}>
+          {filter ? ownerName(filter, owners) : t("memory.owners")}
+          <ChevronDown size={16} aria-hidden />
+        </Button>
+      }
+      items={[
+        { id: "all", label: t("memory.everyone"), checked: filter === null },
+        ...sections.filter((section) => section.scopes.length > 0).flatMap((section) => [
+          { type: "section" as const, label: section.heading },
+          ...section.scopes.map((scope) => ({ id: scope, label: ownerName(scope, owners), checked: filter === scope, trailing: kept(facts, scope) }))
+        ])
+      ]}
+      onAction={onPick}
+    />
   )
 }
 
