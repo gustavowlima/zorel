@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createFile, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "./fs-ops.ts"
@@ -64,4 +64,24 @@ test("open and reveal use each system's command", () => {
   expect(osCommand("reveal", "C:\\p\\a.ts", "win32")).toEqual(["explorer", "/select,C:\\p\\a.ts"])
   expect(osCommand("open", "/p/a.ts", "linux")).toEqual(["xdg-open", "/p/a.ts"])
   expect(osCommand("open", "C:\\p\\a&calc", "win32")[0]).not.toBe("cmd") // & in a name is a command separator for cmd
+})
+
+test("git's own folder is changed only through git: its config names programs git runs", () => {
+  const root = folder()
+  mkdirSync(join(root, ".git"))
+  writeFileSync(join(root, ".git", "config"), "[core]\n")
+  symlinkSync(join(root, ".git"), join(root, "g"))
+  const refused = "git keeps this folder"
+  expect(() => createFile(root, ".git/hooks/pre-commit")).toThrow(refused)
+  expect(() => createFile(root, "sub/.GIT/config")).toThrow(refused)
+  expect(() => createFile(root, "g/hooks")).toThrow(refused) // a link that leads into it
+  expect(() => writeText(root, ".git/config", "x")).toThrow(refused)
+  expect(() => writeText(root, "g/config", "x")).toThrow(refused)
+  expect(() => renamePath(root, "src", ".git")).toThrow(refused)
+  expect(() => renamePath(root, ".git", "old")).toThrow(refused)
+  expect(() => moveInto(root, ["b.ts"], ".git")).toThrow(refused)
+  expect(() => moveInto(root, ["b.ts"], "g")).toThrow(refused)
+  expect(() => trash(root, [".git"], mkdtempSync(join(tmpdir(), "zorel-trash-")))).toThrow(refused)
+  expect(readText(root, ".git/config").contents).toBe("[core]\n") // reading stays
+  createFile(root, ".gitignore")
 })

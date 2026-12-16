@@ -82,6 +82,9 @@ export const within = (root: string, path: string) => {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
 }
 
+/** Whether a path inside a project is git's own: Zorel writes there only through git. */
+export const inDotGit = (path: string) => path.split(/[\\/]/).some((s) => /^(\.git|git~1)$/i.test(s.trim().replace(/[. ]+$/, "") || s))
+
 // A git worktree keeps its index and refs in the main repository's .git: commits there need it writable. cwd/.git is
 // a file the agent itself can write, so its "gitdir:" is believed only for a real worktree: <repo>/.git/worktrees/<name>
 // whose own gitdir file (outside cwd, out of the agent's reach) points back at this .git. A .git folder (a normal repo)

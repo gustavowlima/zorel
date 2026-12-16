@@ -4,7 +4,7 @@
 import { closeSync, constants, cpSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
-import { real, SECRET_PATHS, within } from "./engines/fs-scope.ts"
+import { inDotGit, real, SECRET_PATHS, within } from "./engines/fs-scope.ts"
 
 export class FsError extends Error {}
 
@@ -56,11 +56,17 @@ function openFile(root: string, path: string, flags: number): { fd: number; size
   throw new FsError("not found")
 }
 
+// git's own folder (its config names programs git runs): changed only through git. By text and by real path.
+function notGit(root: string, abs: string) {
+  if (inDotGit(relative(root, abs)) || inDotGit(relative(real(root), join(real(dirname(abs)), basename(abs))))) throw new FsError("git keeps this folder")
+}
+
 // The absolute path of an entry ITSELF (rename, move, delete, restore act on a link, never its target): its own
 // location must be inside, i.e. its parent folder by real path.
 function entry(root: string, path: string): string {
   const abs = lexical(root, path)
   if (!within(real(root), real(dirname(abs)))) throw new FsError("outside the folder")
+  notGit(root, abs)
   return abs
 }
 
@@ -96,6 +102,7 @@ const outermost = (paths: ReadonlyArray<string>) => paths.filter((p) => !paths.s
 // Into a folder of the tree ("" is the root). A folder can't go into itself.
 export function moveInto(root: string, paths: ReadonlyArray<string>, folder: string) {
   const target = folder ? inside(root, folder) : root
+  notGit(root, join(real(target), "x"))
   for (const p of outermost(paths)) {
     const from = entry(root, p)
     const to = join(target, basename(from))
@@ -170,6 +177,8 @@ export function writeText(root: string, path: string, contents: string): { size:
   if (bytes.length > MAX_VIEW_BYTES) throw new FsError("too large")
   let opened: { fd: number }
   try {
+    notGit(root, inside(root, path))
+    notGit(root, real(inside(root, path)))
     opened = openFile(root, path, constants.O_WRONLY) // no O_CREAT: only a file that exists; truncated once checked
   } catch (e) {
     throw e instanceof FsError ? e : new FsError("not found")

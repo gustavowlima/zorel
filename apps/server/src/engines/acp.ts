@@ -21,6 +21,7 @@ import type { Access } from "@zorel/contracts"
 import { Stream } from "effect"
 import { commandStep, type EngineEvent, type NativeStep, STEP_DETAIL_MAX, STEP_TITLE_MAX } from "../engines.ts"
 import { bwrapArgs, bwrapPath } from "./bwrap.ts"
+import { SANDBOX_EXEC, seatbeltProfile } from "./seatbelt.ts"
 import { CACHE_PATHS, type Confinement, confinement, ensureReach, type Reach, real, type Rule, within } from "./fs-scope.ts"
 import { approvalFor, decideCommand } from "./policy.ts"
 import { type Approver, type NativeApproval, withoutAppEnv } from "./session.ts"
@@ -84,8 +85,6 @@ export function permission(options: ReadonlyArray<{ optionId: string; kind: stri
   return allow ? { outcome: { outcome: "selected", optionId: allow.optionId } } : { outcome: { outcome: "cancelled" } }
 }
 
-const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-const quote = (p: string) => JSON.stringify(p) // Seatbelt strings use the same escapes as JSON
 
 // What a confined ACP agent may write besides the project and its own folder: tmp, toolchain caches, the CLI's state.
 const writeExtra = (state: ReadonlyArray<string>) => [tmpdir(), "/tmp", "/private/tmp", ...CACHE_PATHS, ...state]
@@ -101,24 +100,6 @@ const cliFolders = (path: string, home = real(homedir())): string[] => {
 /** The rules of an ACP turn (fs-scope.ts confinement with what the CLI itself needs). */
 export const acpConfinement = (path: string, t: Pick<AcpTurn, "access" | "cwd" | "state" | "reach">, home = homedir()): Confinement =>
   confinement({ cwd: t.cwd, reach: t.reach, access: t.access, read: cliFolders(path, real(home)), write: writeExtra(t.state ?? []), home })
-
-// Seatbelt profile: everything allowed except writing outside the open folders (and the terminal devices a shell
-// needs). Reads: file-read-data (contents and listings) is closed under a hidden folder and opened again under an open
-// one; stat stays open so a path through a closed folder still resolves. Seatbelt applies the LAST rule that matches, so
-// the rules go out a folder before what lies inside it: the narrowest wins.
-const SEATBELT: Record<Rule["mode"], (p: string) => string[]> = {
-  hide: (p) => [`(deny file-read-data (subpath ${p}))`, `(deny file-write* (subpath ${p}))`],
-  read: (p) => [`(allow file-read-data (subpath ${p}))`, `(deny file-write* (subpath ${p}))`],
-  write: (p) => [`(allow file-read-data (subpath ${p}))`, `(allow file-write* (subpath ${p}))`]
-}
-export const seatbeltProfile = (box: Confinement): string =>
-  [
-    "(version 1)",
-    "(allow default)",
-    "(deny file-write*)",
-    ...box.rules.flatMap((r) => SEATBELT[r.mode](quote(r.path))),
-    '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))'
-  ].join("\n")
 
 // The command line for a turn: confined below "full"; undefined when it can't be confined here.
 export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state" | "reach">, platform = process.platform, bwrap: string | null | undefined = bwrapPath(), home = homedir()): string[] | undefined {
