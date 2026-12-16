@@ -1,14 +1,13 @@
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Fiber, Scope, Stream } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { delimiter, join } from "node:path"
+import { join } from "node:path"
 import { Engines, type EngineEvent, readAntigravityLimits, readAntigravityModels } from "../engines.ts"
 import { Secrets } from "../secrets.ts"
 import { makeClaudeCommands, readClaudeLimits, readClaudeModels } from "./claude-sdk.ts"
 import { readCodexLimits, readCodexModels } from "./codex.ts"
+import { FAKE_CLAUDE, gone, onPath, posix } from "./fixtures/programs.ts"
 import { reachOf } from "./fs-scope.ts"
 import { openRpc } from "./rpc.ts"
 
@@ -31,32 +30,7 @@ if (process.argv[2] === "models") console.log("Fetching…\\ngemini-a\\tGemini A
 else if (process.env.HOME.endsWith("extra")) console.log("Gemini models\\tWeekly Limit Remaining\\t75%\\t2027-01-01T00:00:00Z")
 else console.error("not signed in")
 `
-const posix = process.platform !== "win32"
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-one-shot-")))
-const path = process.env.PATH
-beforeAll(() => {
-  writeFileSync(join(dir, "codex"), CODEX)
-  chmodSync(join(dir, "codex"), 0o755)
-  writeFileSync(join(dir, "agy"), AGY)
-  writeFileSync(join(dir, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dir, "fixtures", "fake-claude.ts")}" "$@"\n`)
-  for (const name of ["agy", "claude"]) chmodSync(join(dir, name), 0o755)
-  process.env.PATH = `${dir}${delimiter}${path}`
-})
-afterAll(() => {
-  process.env.PATH = path
-  rmSync(dir, { recursive: true, force: true })
-})
-const gone = async (pid: number) => {
-  for (let i = 0; i < 100; i++) {
-    try {
-      process.kill(pid, 0)
-    } catch {
-      return true
-    }
-    await Bun.sleep(20)
-  }
-  return false
-}
+const dir = onPath({ codex: CODEX, agy: AGY, claude: FAKE_CLAUDE })
 const pidOf = (events: ReadonlyArray<EngineEvent>) => Number(/^pid (\d+)$/.exec(events[0]?.type === "text" ? events[0].delta : "")?.[1])
 
 // `use` gets the one-shot turn; the engines live while it runs.
