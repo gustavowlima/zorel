@@ -5,11 +5,9 @@
 // or other server bundle), --image (another Docker image).
 import { cancel, confirm, intro, isCancel, log, note, outro, password, select, spinner, text } from "@clack/prompts"
 import { type Language, setLocale, t } from "@zorel/i18n"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { Cause, Deferred, Effect, Exit, type FileSystem, ManagedRuntime } from "effect"
 import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan.ts"
-import * as sys from "./system.ts"
+import { type BadChecksum, hasSystemd, isRoot, logsCommand, Machine, SetupFailed } from "./system.ts"
 import { forgetPrevious, hasPrevious, revert, update } from "./update.ts"
 
 const args = process.argv.slice(3) // zorel-server setup …
@@ -53,33 +51,56 @@ const ACCESS_LABEL: Record<Access, () => string> = {
 }
 const METHOD_LABEL: Record<Method, () => string> = { direct: () => t("setup.direct"), docker: () => t("setup.docker") }
 
-function fail(e: unknown): never {
-  const reason = e instanceof Error ? e.message : String(e)
-  stop(reason === "checksum" ? t("setup.badChecksum") : t("setup.failed", { reason }))
+// The questions are this file's; what they lead to are Effects on the machine (system.ts, update.ts), run here.
+type Work<A> = Effect.Effect<A, SetupFailed | BadChecksum, Machine | FileSystem.FileSystem>
+const runtime = ManagedRuntime.make(Machine.layer)
+const machine = await runtime.runPromise(Machine)
+
+function fail(cause: Cause.Cause<SetupFailed | BadChecksum>): never {
+  const e = Cause.squash(cause)
+  stop((e as { _tag?: string })._tag === "BadChecksum" ? t("setup.badChecksum") : t("setup.failed", { reason: e instanceof Error ? e.message : String(e) }))
 }
 
-/** Runs `work` under a spinner; a failure ends the wizard with what went wrong. */
-async function step<T>(start: string, done: string, work: () => Promise<T>): Promise<T> {
+/** Work with nothing shown of its own, as when it prints links to open; a failure ends the wizard with what went wrong. */
+async function doing<A>(work: Work<A>): Promise<A> {
+  const end = await runtime.runPromiseExit(work)
+  return Exit.isSuccess(end) ? end.value : fail(end.cause)
+}
+
+/** Runs `work` under a spinner. Ctrl+C leaves at once: only for what can be left halfway and done again. */
+async function step<A>(start: string, done: string, work: Work<A>): Promise<A> {
   const s = spinner()
   s.start(start)
-  try {
-    const value = await work()
-    s.stop(done)
-    return value
-  } catch (e) {
+  const end = await runtime.runPromiseExit(work)
+  if (Exit.isFailure(end)) {
     s.error(start)
-    return fail(e)
+    return fail(end.cause)
+  }
+  s.stop(done)
+  return end.value
+}
+
+const LEAVING = ["SIGINT", "SIGTERM", "SIGHUP"] as const // Ctrl+C, a stop, a connection that dropped
+/**
+ * Work that must not be left halfway: no spinner (it exits on Ctrl+C, whatever is going on). Asked to leave, the wizard
+ * stays until the work has undone itself, or finished: the work is told, and says which.
+ */
+async function guarded<A>(start: string, work: (leaving: Effect.Effect<void>) => Work<A>): Promise<A> {
+  log.step(start)
+  const asked = Deferred.makeUnsafe<void>()
+  const leave = () => void Deferred.doneUnsafe(asked, Exit.void)
+  for (const signal of LEAVING) process.on(signal, leave)
+  try {
+    return await doing(work(Deferred.await(asked)))
+  } finally {
+    for (const signal of LEAVING) process.off(signal, leave)
   }
 }
 
 /** Waits for Zorel, checks the agents' sandbox, offers the AI's sign-in, then prints the first owner's code while there's no owner. */
 async function finish(i: Installed, fresh = false) {
-  const info = await step(t("setup.starting"), t("setup.started"), async () => {
-    const up = await sys.waitUp()
-    if (!up) throw new Error(t("setup.notStarted", { logs: sys.logsCommand(i.method) }))
-    return up
-  })
-  const box = await step(t("setup.sandboxChecking"), t("setup.sandboxChecked"), () => sys.trySandbox(i.method))
+  const info = await step(t("setup.starting"), t("setup.started"), Effect.flatMap(machine.waitUp(), (up) => (up ? Effect.succeed(up) : Effect.fail(new SetupFailed({ reason: t("setup.notStarted", { logs: logsCommand(i.method) }) })))))
+  const box = await step(t("setup.sandboxChecking"), t("setup.sandboxChecked"), machine.trySandbox(i.method))
   if (!box.ok) log.warn(t("setup.sandboxOff", { reason: box.out.split("\n").at(-1) ?? "" }))
   if (fresh) await signIn(i)
   if (i.access === "domain") log.info(t("setup.dnsNote", { host: new URL(i.url).host }))
@@ -90,7 +111,7 @@ async function finish(i: Installed, fresh = false) {
 
 /** `zorel-server pair` as the server runs it: the first owner's code, or the owner's for a new computer. */
 async function pair(i: Installed) {
-  if (!(await sys.run(asService(i.method, "pair"), { show: true })).ok) log.warn(t("setup.pairFailed", { cmd: pairCommand(i.method) }))
+  if (!(await doing(machine.run(asService(i.method, "pair"), { show: true }))).ok) log.warn(t("setup.pairFailed", { cmd: pairCommand(i.method) }))
 }
 
 /** The AI the agents run on, signed in from this terminal: one after the other, or later in the app. */
@@ -106,7 +127,7 @@ async function signIn(i: Installed) {
       })
     )
     if (ai === "later") return
-    if ((await sys.run(asService(i.method, "signin", ai), { show: true })).ok) left.delete(ai)
+    if ((await doing(machine.run(asService(i.method, "signin", ai), { show: true }))).ok) left.delete(ai)
     else log.warn(t("setup.aiFailed"))
   }
 }
@@ -164,62 +185,53 @@ async function installFresh(arch: string, systemd: boolean, docker: boolean, lan
   if (!(await yes(t("setup.confirm"), true))) stop(t("setup.cancelled"))
 
   // Nothing on the machine changes before this point.
-  if (installsDocker) await step(t("setup.dockerInstalling"), t("setup.dockerInstalled"), sys.installDocker)
+  if (installsDocker) await step(t("setup.dockerInstalling"), t("setup.dockerInstalled"), machine.installDocker)
   if (access === "tailscale") {
     log.step(t("setup.tailscaleUp"))
-    url = await sys.setupTailscale().catch(fail) // no spinner: it prints links to open
+    url = await doing(machine.setupTailscale) // no spinner: it prints links to open
   }
   if (!url) stop(t("setup.cancelled"))
   const installed = withImage({ method, access, url, language })
   await put(installed, arch)
-  if (access !== "tailscale") await step(t("setup.accessSetting"), t("setup.accessReady"), () => sys.setupAccess(access, { token, host, arch }))
-  sys.saveInstall(installed)
+  if (access !== "tailscale") await step(t("setup.accessSetting"), t("setup.accessReady"), machine.setupAccess(access, { token, host, arch }))
+  await doing(machine.saveInstall(installed))
   await finish(installed, true)
 }
 
 /** The new version on this machine, nothing in use touched: the image pulled, or the bundle unpacked and what it needs installed. */
-async function fetchVersion(i: Installed, arch: string) {
-  if (i.method === "docker") return step(t("setup.downloading"), t("setup.downloaded"), () => sys.pullImage(i.image))
-  const work = mkdtempSync(join(tmpdir(), "zorel-setup-"))
-  try {
-    await step(t("setup.downloading"), t("setup.downloaded"), async () => sys.unpackProgram(await sys.fetchBundle(arch, flag(args, "bundle"), work)))
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
-}
+const fetchVersion = (i: Installed, arch: string) =>
+  step(t("setup.downloading"), t("setup.downloaded"), i.method === "docker" ? machine.pullImage(i.image) : machine.fetchProgram(arch, flag(args, "bundle")))
 
 /** The first version in place and running. */
 async function put(i: Installed, arch: string) {
   await fetchVersion(i, arch)
-  await step(t("setup.installing"), t("setup.installed"), async () => {
-    if (i.method === "docker") return sys.runContainer(i.url, i.image, i.language)
-    await sys.ensureUser()
-    sys.placeProgram()
-    await systemNeeds()
-    await sys.startDirect(i.url, i.language)
-  })
+  await step(t("setup.installing"), t("setup.installed"), i.method === "docker" ? machine.runContainer(i.url, i.image, i.language) : placeDirect(i))
 }
+const placeDirect = (i: Installed) => machine.ensureUser.pipe(Effect.andThen(machine.placeProgram()), Effect.andThen(systemNeeds), Effect.andThen(machine.startDirect(i.url, i.language)))
 
 /** What a direct install takes from the system's packages. */
-async function systemNeeds() {
-  const deps = await sys.browserDeps()
-  if (!deps.ok) log.warn(t("setup.browserDeps", { reason: deps.out.split("\n").at(-1) ?? "" }))
-  const box = await sys.sandboxDeps()
-  if (!box.ok) log.warn(t("setup.sandboxDeps", { reason: box.out.split("\n").at(-1) ?? "" }))
-}
+const systemNeeds = Effect.gen(function* () {
+  const last = (out: string) => out.split("\n").at(-1) ?? ""
+  const deps = yield* machine.browserDeps
+  if (!deps.ok) yield* Effect.sync(() => log.warn(t("setup.browserDeps", { reason: last(deps.out) })))
+  const box = yield* machine.sandboxDeps
+  if (!box.ok) yield* Effect.sync(() => log.warn(t("setup.sandboxDeps", { reason: last(box.out) })))
+})
 
 /** A newer version in its place; the one in use comes back when the new one doesn't start. */
 async function upgrade(saved: Installed, arch: string) {
   const i = withImage(saved)
   await fetchVersion(i, arch)
-  const done = await step(t("setup.updating"), t("setup.updateTried"), () => update(i))
+  const done = await guarded(t("setup.updating"), (leaving) => update(i, leaving))
+  if (!done.ok && done.left) stop(t("setup.updateLeft"))
   if (!done.ok) {
     log.error(t("setup.updateUndone"))
     note(done.reason, t("setup.updateWhy"))
     process.exit(1)
   }
-  if (i.method === "direct") await systemNeeds() // a new browser may need more
-  sys.saveInstall({ ...i, previous: { at: Date.now(), ...(saved.image && { image: saved.image }) } })
+  log.success(t("setup.updateTried"))
+  await doing(machine.saveInstall({ ...i, previous: { at: Date.now(), ...(saved.image && { image: saved.image }) } }))
+  if (i.method === "direct") await doing(systemNeeds) // a new browser may need more
   return finish(i)
 }
 
@@ -227,9 +239,10 @@ async function upgrade(saved: Installed, arch: string) {
 async function goBack({ previous, image: _, ...i }: Installed, when: string) {
   log.warn(t("setup.revertWarning", { when }))
   if (!(await yes(t("setup.revertConfirm"), false))) stop(t("setup.cancelled"))
-  const aside = await step(t("setup.reverting"), t("setup.reverted"), () => revert(i))
+  const aside = await guarded(t("setup.reverting"), () => revert(i))
   const back: Installed = { ...i, ...(previous?.image && { image: previous.image }) }
-  sys.saveInstall(back)
+  await doing(machine.saveInstall(back))
+  log.success(t("setup.reverted"))
   log.info(t("setup.revertKept", { where: aside }))
   return finish(back)
 }
@@ -243,7 +256,7 @@ const withImage = (i: Installed): Installed => {
 async function manage(i: Installed, arch: string) {
   log.info(t("setup.existing", { method: METHOD_LABEL[i.method](), url: i.url }))
   const when = new Date(i.previous?.at ?? 0).toLocaleString(i.language, { dateStyle: "short", timeStyle: "short" })
-  const previous = i.previous !== undefined && (await hasPrevious(i.method))
+  const previous = i.previous !== undefined && (await doing(hasPrevious(i.method)))
   const action = answered(
     await select({
       message: t("setup.whatNow"),
@@ -261,26 +274,23 @@ async function manage(i: Installed, arch: string) {
   if (action === "revert") return goBack(i, when)
   if (!(await yes(t("setup.uninstallConfirm"), false))) stop(t("setup.cancelled"))
   const deleteData = await yes(t("setup.deleteData"), false)
-  await step(t("setup.installing"), t("setup.uninstalled"), async () => {
-    await forgetPrevious(i.method, deleteData)
-    await sys.uninstall(i, deleteData)
-  })
+  await step(t("setup.installing"), t("setup.uninstalled"), Effect.andThen(forgetPrevious(i.method, deleteData), machine.uninstall(i, deleteData)))
   outro(deleteData ? t("setup.uninstalled") : t("setup.dataKept", { where: i.method === "docker" ? `${VOLUME}, ${HOME_VOLUME} (docker volume)` : DATA }))
 }
 
 async function main() {
-  const existing = sys.installed()
+  const existing = await doing(machine.installed)
   const language = existing?.language ?? (await chooseLanguage())
   setLocale(language)
   intro(t("setup.title"))
   if (process.platform !== "linux") stop(t("setup.notLinux"))
-  if (!sys.isRoot()) stop(t("setup.notRoot"))
+  if (!isRoot()) stop(t("setup.notRoot"))
   const arch = archOf(process.arch)
   if (!arch) stop(t("setup.notLinux"))
   const s = spinner()
   s.start(t("setup.checking"))
-  const systemd = sys.hasSystemd()
-  const docker = await sys.hasDocker()
+  const systemd = hasSystemd()
+  const docker = await doing(machine.hasDocker)
   s.stop(t("setup.checked", { arch, extras: [systemd ? "systemd" : t("setup.noSystemd"), docker ? "Docker" : t("setup.noDocker")].join(" · ") }))
   if (!systemd && !docker) stop(t("setup.needsSystemd"))
   if (existing) return manage(existing, arch)
@@ -288,3 +298,4 @@ async function main() {
 }
 
 await main()
+await runtime.dispose()
