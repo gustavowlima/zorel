@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { canonical, sameName, Store, twins } from "./db.ts"
-import { LEGACY_MIGRATIONS } from "./migrate.ts"
+import { backupsOf, LEGACY_MIGRATIONS } from "./migrate.ts"
 import { recall } from "./chat.ts"
 import { setEmbedder, settled } from "./vectors.ts"
 import { mappedOf } from "./context.ts"
@@ -173,6 +173,8 @@ test("backup: one a day even with no pending migration, and only the 7 newest st
     require("node:fs").writeFileSync(f, "")
     require("node:fs").utimesSync(f, old, old)
   }
+  writeFileSync(join(dir, "backups", "zorel-2099-01-01T00-00-00-000Z.db.part"), "cut short") // Zorel was killed while copying
+  expect(backupsOf(dir)).toHaveLength(8) // never taken for the newest backup
   await run(path, (r) => r.projects())
   const files = readdirSync(join(dir, "backups")).sort()
   expect(files).toHaveLength(7)
