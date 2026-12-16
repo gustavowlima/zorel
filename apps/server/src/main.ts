@@ -125,12 +125,9 @@ export async function start() {
   const port = mode?.port ?? Number(process.env.PORT ?? 4317)
   if (mode) process.env.ZOREL_ORIGIN = mode.publicUrl.origin // OAuth services send people back to the public URL
   process.env.ZOREL_ORIGIN ??= `http://127.0.0.1:${port}` // where OAuth services send the person back (oauth.ts)
-  const dbPath = process.env.ZOREL_DB ?? dbPathIn(dataDir)
-  const imported = await applyPendingImport(dataDir, dbPath).catch((e: unknown) => {
-    console.error("import not applied:", e)
-    return false
-  })
-  if (imported) console.info("imported workspace applied")
+  const dbPathNow = () => process.env.ZOREL_DB ?? dbPathIn(dataDir)
+  await Effect.runPromise(importPending(dataDir, dbPathNow()))
+  const dbPath = dbPathNow() // asked again: an import cut in the middle may have had the old zero.db out of the way
   // A server keeps its secrets in the file vault (no keychain to rely on), the auth secret among them, made once.
   const server = mode && (await Effect.runPromise(serverSetup(mode, dataDir, dbPath)))
   // A phone reaches this desktop sealed (specs/021-mobile-app/relay.md): on this computer's network, on PHONE_PORT, and
@@ -155,6 +152,16 @@ export async function start() {
   else if (!process.env.ZOREL_PARENT_PID) console.info(`Zorel's server is up at http://127.0.0.1:${port}`)
   return `http://127.0.0.1:${port}`
 }
+
+// An import left pending (transfer.ts), before anything opens the database. One that can't be applied leaves the data as
+// it was and Zorel opens with it; one stuck halfway stops the start, or an empty database would be made in its place.
+const importPending = (dataDir: string, dbPath: string) =>
+  applyPendingImport(dataDir, dbPath).pipe(
+    Effect.tap((applied) => Effect.sync(() => { if (applied) console.info("imported workspace applied") })),
+    Effect.catchTag("ImportHalfway", (e) => Effect.sync(() => { console.error(e.message); process.exit(1) })),
+    Effect.catch((e) => Effect.sync(() => console.error("import not applied:", e))),
+    Effect.provide(BunServices.layer)
+  )
 
 // Server mode's identity (auth.ts): its secret from the vault (made once), its tables, the routes and guard.
 const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataDir: string, dbPath: string) {

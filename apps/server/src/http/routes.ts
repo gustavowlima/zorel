@@ -4,9 +4,8 @@ import { finishSignIn, startedBy } from "../oauth.ts"
 import { LOCAL_ACTOR, People } from "../access.ts"
 import { MAX_ATTACHMENT_BYTES } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { DataDir, DbPath } from "../chat.ts"
 import { Store } from "../db.ts"
@@ -33,9 +32,15 @@ export const AttachmentUpload = HttpRouter.add(
     const mime = (req.headers["content-type"] ?? "application/octet-stream").split(";")[0]!.trim().slice(0, 100)
     const id = crypto.randomUUID()
     const dir = join(dataDir, "attachments", chatId)
-    mkdirSync(dir, { recursive: true })
-    yield* Effect.promise(() => Bun.write(join(dir, id), body))
-    return HttpServerResponse.jsonUnsafe(yield* store.addAttachment({ id, chatId, name, mime, size: body.length, path: join(dir, id) }))
+    const fs = yield* FileSystem.FileSystem
+    const path = join(dir, id)
+    // The file and its row go together: leaving halfway, or a row that fails, must not leave a file nothing names.
+    const saved = fs.makeDirectory(dir, { recursive: true }).pipe(
+      Effect.andThen(fs.writeFile(path, body)),
+      Effect.andThen(store.addAttachment({ id, chatId, name, mime, size: body.length, path })),
+      Effect.onError(() => Effect.ignore(fs.remove(path, { force: true })))
+    )
+    return HttpServerResponse.jsonUnsafe(yield* Effect.uninterruptible(saved))
   }).pipe(Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "bad_request" }, { status: 400 }))), Effect.orDie)
 )
 
@@ -46,10 +51,11 @@ export const WorkspaceExport = HttpRouter.add(
   "/api/workspace/export",
   Effect.gen(function* () {
     const [dbPath, dataDir] = [yield* DbPath, yield* DataDir]
-    const bytes = yield* Effect.promise(() => exportWorkspace(dbPath, dataDir))
+    const bytes = yield* exportWorkspace(dbPath, dataDir).pipe(Effect.catchTag("ExportTooLarge", () => Effect.succeed(undefined)))
+    if (!bytes) return HttpServerResponse.jsonUnsafe({ error: "too_large" }, { status: 413 })
     const name = `zorel-workspace-${new Date().toISOString().slice(0, 10)}.tar.gz`
     return HttpServerResponse.uint8Array(bytes, { contentType: "application/gzip", headers: { "content-disposition": `attachment; filename="${name}"` } })
-  })
+  }).pipe(Effect.orDie)
 )
 
 export const WorkspaceImport = HttpRouter.add(
@@ -58,14 +64,14 @@ export const WorkspaceImport = HttpRouter.add(
   Effect.gen(function* () {
     const req = yield* HttpServerRequest.HttpServerRequest
     const dataDir = yield* DataDir
-    if (req.method === "GET") return HttpServerResponse.jsonUnsafe({ pending: pendingImport(dataDir) } satisfies WorkspaceImportState)
-    if (req.method === "DELETE") return yield* Effect.sync(() => cancelImport(dataDir)).pipe(Effect.as(HttpServerResponse.empty({ status: 204 })))
+    if (req.method === "GET") return HttpServerResponse.jsonUnsafe({ pending: yield* pendingImport(dataDir) } satisfies WorkspaceImportState)
+    if (req.method === "DELETE") return yield* cancelImport(dataDir).pipe(Effect.as(HttpServerResponse.empty({ status: 204 })))
     if (req.method !== "POST") return HttpServerResponse.empty({ status: 405 })
     if (Number(req.headers["content-length"] ?? 0) > MAX_IMPORT_BYTES) return HttpServerResponse.jsonUnsafe({ error: "too_large" }, { status: 413 })
     const body = new Uint8Array(yield* req.arrayBuffer)
-    return yield* Effect.tryPromise(() => stageImport(body, dataDir)).pipe(
+    return yield* stageImport(body, dataDir).pipe(
       Effect.map((counts) => HttpServerResponse.jsonUnsafe({ pending: true, ...counts } satisfies WorkspaceImportState)),
-      Effect.catch((e) => Effect.as(Effect.logWarning("workspace import refused", String(e.cause ?? e)), HttpServerResponse.jsonUnsafe({ error: "not_an_export" }, { status: 400 })))
+      Effect.catchTag("NotAnExport", (e) => Effect.as(Effect.logWarning("workspace import refused", String(e.cause ?? e)), HttpServerResponse.jsonUnsafe({ error: "not_an_export" }, { status: 400 })))
     )
   }).pipe(Effect.orDie)
 )
