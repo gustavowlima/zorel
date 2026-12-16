@@ -1,8 +1,13 @@
 # Conectar o Google Agenda ao Zorel
 
-O Zorel lê e escreve na agenda do Google com um **cliente OAuth seu**, criado no Google Cloud. O cliente é configurado
-**uma vez por Zorel**: no seu computador, por você; num servidor de equipe, por um owner/admin, e vale para a equipe
-toda. Depois **cada pessoa** clica em **Conectar** e entra com a **própria** conta Google (cada uma tem seus tokens). O Client secret fica no chaveiro do sistema (ou no cofre do servidor), nunca no banco.
+**No aplicativo do computador, não é preciso configurar nada**: ele vem com o cliente do Zorel, basta clicar em
+**Conectar**. Este guia é para dois casos:
+
+- **Você hospeda o Zorel num servidor**: o cliente OAuth é seu, criado no Google Cloud por um owner/admin, e vale para a
+  equipe toda (o Google só devolve a pessoa para endereços cadastrados no cliente).
+- **Você prefere usar o seu próprio cliente** no computador, no lugar do cliente do Zorel.
+
+O cliente é configurado **uma vez por Zorel**. Depois **cada pessoa** clica em **Conectar** e entra com a **própria** conta Google (cada uma tem seus tokens). O Client secret fica no chaveiro do sistema (ou no cofre do servidor), nunca no banco.
 
 ## 1. Criar o projeto
 
@@ -45,7 +50,8 @@ Copie o **Client ID** e o **Client secret**.
 2. Cole o Client ID e o Client secret, confira a URI de redirecionamento (botão **Copiar**) e clique em **Salvar**.
 3. O navegador abre o Google: escolha a conta e permita. A aba diz que pode ser fechada e a Agenda já mostra seus eventos.
 
-Para trocar ou remover o cliente: Ajustes › Conectores › Suas contas › **Cliente Google**.
+Para trocar ou remover o cliente: Ajustes › Conectores › Suas contas › **Cliente Google**. Depois de trocar, cada pessoa
+conecta de novo. Removido no computador, volta a valer o cliente do Zorel.
 
 ## Modo de teste: validade de 7 dias
 
@@ -58,3 +64,7 @@ conexão não expira.
 
 As variáveis `ZOREL_GOOGLE_CLIENT_ID` / `ZOREL_GOOGLE_CLIENT_SECRET` (computador) e `ZOREL_GOOGLE_WEB_CLIENT_ID` /
 `ZOREL_GOOGLE_WEB_CLIENT_SECRET` (servidor) servem de alternativa quando nenhum cliente foi salvo no app.
+
+`bun run desktop:build` grava o cliente do Zorel (tipo **App para computador**) no aplicativo a partir de
+`ZOREL_GOOGLE_CLIENT_ID` / `ZOREL_GOOGLE_CLIENT_SECRET`; na release, dos segredos de mesmo nome no GitHub. Sem eles, o
+aplicativo pede o cliente da pessoa.

@@ -6,12 +6,14 @@
 // (apps/server/scripts/release-linux.ts); by default this machine's, under apps/server/dist.
 const out = process.env.ZOREL_BUILD_DIR ?? `${import.meta.dir}/../dist`
 const target = process.env.ZOREL_TARGET as Bun.Build.CompileTarget | undefined
+// Written into the binary when set: the release's version, for the admin's update notice (src/server-version.ts), and Zorel's
+// own Google client (src/google.ts), which only the desktop app's build sets.
+const BUILT_IN = ["ZOREL_VERSION", "ZOREL_GOOGLE_CLIENT_ID", "ZOREL_GOOGLE_CLIENT_SECRET"]
 const result = await Bun.build({
   entrypoints: [`${import.meta.dir}/../src/entry.ts`], // the server, or `zorel-server setup`
   compile: target ? { outfile: `${out}/zorel-server`, target } : { outfile: `${out}/zorel-server` },
   minify: true,
-  // The release's version, for the admin's update notice (src/server-version.ts).
-  ...(process.env.ZOREL_VERSION && { define: { "process.env.ZOREL_VERSION": JSON.stringify(process.env.ZOREL_VERSION) } }),
+  define: Object.fromEntries(BUILT_IN.flatMap((name) => (process.env[name] ? [[`process.env.${name}`, JSON.stringify(process.env[name])]] : []))),
   external: ["chromium-bidi", "chromium-bidi/*", "playwright-core"],
   plugins: [
     {
