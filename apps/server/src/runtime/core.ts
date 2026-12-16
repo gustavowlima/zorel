@@ -14,7 +14,7 @@ import { BrowserService } from "../browser.ts"
 import { DataDir } from "../chat.ts"
 import { Computers } from "../computer.ts"
 import { type Repository, Store, type TurnRow } from "../db.ts"
-import { DesktopApps } from "../desktop-apps.ts"
+import { makeDesktopApps } from "../desktop-apps.ts"
 import { desktopCli } from "../desktop.ts"
 import type { NativeApproval } from "../engines/session.ts"
 import { Engines, type TurnTools } from "../engines.ts"
@@ -58,7 +58,7 @@ export const makeBase = Effect.gen(function* () {
     browsers: yield* BrowserService,
     secrets: yield* Secrets,
     services: yield* Effect.context<Store | Engines | DataDir>(),
-    desktop: new DesktopApps(desktopCli(dataDir)), // the computer apps' last numbered lists (spec 008)
+    desktop: makeDesktopApps(desktopCli(dataDir)), // the computer apps' last numbered lists (spec 008)
     computers: yield* Computers, // agents' own Linux computers (spec 009)
     inBackground: <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.forkIn(work, background),
     // ponytail: in memory per chat, lost on restart (the agent just reads the page again)

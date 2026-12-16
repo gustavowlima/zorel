@@ -1,8 +1,8 @@
-import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
+import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Api } from "@zorel/contracts"
 import { SESSION_HEADER } from "@zorel/contracts/session"
 import { Layer } from "effect"
-import { HttpRouter } from "effect/http"
+import { FetchHttpClient, HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync } from "node:fs"
@@ -85,7 +85,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
-  ).pipe(Layer.provide([Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer]))
+  ).pipe(Layer.provide([Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {

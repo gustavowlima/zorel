@@ -30,12 +30,13 @@ const computerCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string
 const desktopCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, apps, askFirst, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { desktop, askApproval, nameOf } = rt
   const s = yield* step(`${name.replace("desktop_", "")} ${typeof args.app === "string" ? args.app : ""}`.trim(), name)
-  const ask = async (summary: string) => { // the apps' own code asks in promises (desktop-apps.ts)
-    const outcome = await rt.run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${summary}`, args: JSON.stringify(args, null, 2).slice(0, 4000), cwd: null, params: args, about: { what: "zorel", tool: "desktop" } }))
-    return outcome === "approved" || outcome === "always"
-  }
+  const ask = (summary: string) =>
+    Effect.map(
+      askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${summary}`, args: JSON.stringify(args, null, 2).slice(0, 4000), cwd: null, params: args, about: { what: "zorel", tool: "desktop" } }),
+      (outcome) => outcome === "approved" || outcome === "always"
+    )
   if (CHANGING_DESKTOP_TOOLS.has(name)) onWrite()
-  const r = guarded(yield* Effect.promise(() => desktop.call({ key: `${chat.id}:${agent?.id ?? "-"}`, apps, ask, askAll: askFirst }, name, args)), `the app ${typeof args.app === "string" ? args.app : ""}`)
+  const r = guarded(yield* Effect.provide(desktop.call({ key: `${chat.id}:${agent?.id ?? "-"}`, apps, ask, askAll: askFirst }, name, args), rt.platform), `the app ${typeof args.app === "string" ? args.app : ""}`)
   const out = resultText(r)
   keep({ tool: name, args: JSON.stringify(args).slice(0, 300), status: r.isError ? "error" : "ok", result: out.slice(0, STEP_RESULT_CHARS) })
   yield* finish(s, r.isError ? "error" : "ok", out)

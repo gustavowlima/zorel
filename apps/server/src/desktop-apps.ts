@@ -5,6 +5,8 @@
 // third-party code (Apache-2.0, see NOTICE).
 import type { DesktopApp } from "@zorel/contracts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import { Effect } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { normalize } from "./db.ts"
 import type { Cli, Envelope } from "./desktop.ts"
 import { RISKY } from "./permissions.ts"
@@ -143,114 +145,118 @@ export function desktopTools(apps: ReadonlyArray<DesktopApp>): ToolDef[] {
 }
 
 // Retries a command when agent-desktop says that's safe (an app still opening), at most three times.
-async function retried(cli: Cli, args: ReadonlyArray<string>): Promise<Envelope> {
-  let out: Envelope = { ok: false }
-  for (let i = 0; i < 3; i++) {
-    out = await cli(args)
-    if (out.ok || out.error?.disposition?.retry !== "safe") return out
-    await new Promise((r) => setTimeout(r, Math.min(Math.max(out.error?.recovery?.retry_after_ms ?? 400, 250), 2_000)))
-  }
-  return out
-}
+const retried = (cli: Cli, args: ReadonlyArray<string>, left = 3): ReturnType<Cli> =>
+  Effect.flatMap(cli(args), (out) =>
+    out.ok || left === 1 || out.error?.disposition?.retry !== "safe"
+      ? Effect.succeed(out)
+      : Effect.delay(Effect.suspend(() => retried(cli, args, left - 1)), Math.min(Math.max(out.error?.recovery?.retry_after_ms ?? 400, 250), 2_000))
+  )
 const failure = (e: Envelope) => [e.error?.message, e.error?.suggestion].filter(Boolean).join(" ") || "failed"
 const fail = (text: string) => textResult(text, true)
 
 // On a Mac, apps made with Chromium (Spotify, Slack…) show their screen to accessibility only when started with it
 // on; `open -a` also brings an open app forward. Elsewhere agent-desktop launches it.
-const openMac = async (app: string) => (await Bun.spawn(["open", "-a", app, "--args", "--force-renderer-accessibility"], { stdout: "ignore", stderr: "ignore", timeout: 15_000 }).exited) === 0
+const openMac: Open = (app) =>
+  Effect.flatMap(ChildProcessSpawner.ChildProcessSpawner, (spawner) => spawner.exitCode(ChildProcess.make("open", ["-a", app, "--args", "--force-renderer-accessibility"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }))).pipe(
+    Effect.timeout("15 seconds"),
+    Effect.map((code) => code === 0),
+    Effect.orElseSucceed(() => false)
+  )
+type Open = (app: string) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner>
 
 interface DesktopCall {
   readonly key: string // whose last list this is (chat + agent)
   readonly apps: ReadonlyArray<DesktopApp>
-  readonly ask: (summary: string) => Promise<boolean> // the person's approval
+  readonly ask: (summary: string) => Effect.Effect<boolean> // the person's approval
   readonly askAll: boolean // the "ask" access level: every change asks
 }
 
-// One runtime's state: the last numbered list per chat and agent.
-export class DesktopApps {
-  private lists = new Map<string, { app: string; items: Item[] }>()
-  constructor(
-    private readonly cli: Cli,
-    private readonly platform: string = process.platform,
-    private readonly open: (app: string) => Promise<boolean> = openMac
-  ) {}
+type Doing = Effect.Effect<CallToolResult, never, ChildProcessSpawner.ChildProcessSpawner>
 
-  private async read(key: string, app: string, extra: ReadonlyArray<string> = []): Promise<CallToolResult> {
-    const r = await retried(this.cli, ["snapshot", "--app", app, "-i", "--compact", ...extra])
+/** One runtime's computer apps. It keeps the last numbered list per chat and agent. */
+export const makeDesktopApps = (cli: Cli, platform: string = process.platform, open: Open = openMac) => {
+  const lists = new Map<string, { app: string; items: Item[] }>()
+
+  const read = Effect.fnUntraced(function* (key: string, app: string, extra: ReadonlyArray<string> = []) {
+    const r = yield* retried(cli, ["snapshot", "--app", app, "-i", "--compact", ...extra])
     if (!r.ok) return fail(`Couldn't read ${app}: ${failure(r)}`)
     const { items, lines, more } = itemize(r.data?.tree as Node | undefined)
-    this.lists.set(key, { app, items })
+    lists.set(key, { app, items })
     const win = clean((r.data?.window as { title?: string } | undefined)?.title)
     const tail = more ? `\n+${more} elements not listed: read a group with desktop_read area=#n.` : ""
     return textResult(`${app}${win && win !== app ? ` · ${win}` : ""}\n${lines.join("\n") || "(nothing to click in this window)"}${tail}`)
-  }
+  })
 
-  private item(key: string, app: string, target: unknown): Item | { error: string } {
-    const last = this.lists.get(key)
+  const itemOf = (key: string, app: string, target: unknown): Item | { error: string } => {
+    const last = lists.get(key)
     if (!last || normalize(last.app) !== normalize(app)) return { error: `Read ${app} first with desktop_read or desktop_menu.` }
     return pick(String(target ?? ""), last.items)
   }
 
   // What each tool does, once the app is known to be given at the right level.
-  private readonly handlers: Record<Exclude<DesktopToolName, "desktop_apps">, (c: DesktopCall, app: string, args: Record<string, unknown>) => Promise<CallToolResult>> = {
-    desktop_open: async (c, app) => {
-      const opened = this.platform === "darwin" && (await this.open(app))
-      const r: Envelope = opened ? { ok: true } : await retried(this.cli, ["launch", app, "--activate", "--timeout", "25000"])
+  const handlers: Record<Exclude<DesktopToolName, "desktop_apps">, (c: DesktopCall, app: string, args: Record<string, unknown>) => Doing> = {
+    desktop_open: Effect.fnUntraced(function* (c, app) {
+      const opened = platform === "darwin" && (yield* open(app))
+      const r: Envelope = opened ? { ok: true } : yield* retried(cli, ["launch", app, "--activate", "--timeout", "25000"])
       if (!r.ok && r.error?.code !== "TIMEOUT") return fail(`${app} didn't open: ${failure(r)}`)
       for (let i = 0; i < 10; i++) {
-        const w = await this.cli(["list-windows", "--app", app], 15_000)
+        const w = yield* cli(["list-windows", "--app", app], "15 seconds")
         const list = Array.isArray(w.data) ? w.data : ((w.data?.windows as unknown[] | undefined) ?? [])
-        if (w.ok && list.length) return this.read(c.key, app)
-        await new Promise((res) => setTimeout(res, 1_500))
+        if (w.ok && list.length) return yield* read(c.key, app)
+        yield* Effect.sleep("1.5 seconds")
       }
       return fail(`${app} opened, but its window didn't show. Try desktop_read in a moment.`)
-    },
-    desktop_read: async (c, app, args) => {
+    }),
+    desktop_read: (c, app, args) => {
       const area = String(args.area ?? "").trim()
-      if (!area) return this.read(c.key, app)
-      const it = this.item(c.key, app, area)
-      return "error" in it ? fail(it.error) : this.read(c.key, app, ["--root", it.ref])
+      if (!area) return read(c.key, app)
+      const it = itemOf(c.key, app, area)
+      return "error" in it ? Effect.succeed(fail(it.error)) : read(c.key, app, ["--root", it.ref])
     },
     // Windows and Linux keep the menu bar inside the window: it's in the window's list.
-    desktop_menu: (c, app) => this.read(c.key, app, this.platform === "darwin" ? ["--surface", "menubar"] : []),
-    desktop_click: async (c, app, args) => {
-      const it = this.item(c.key, app, args.target)
+    desktop_menu: (c, app) => read(c.key, app, platform === "darwin" ? ["--surface", "menubar"] : []),
+    desktop_click: Effect.fnUntraced(function* (c, app, args) {
+      const it = itemOf(c.key, app, args.target)
       if ("error" in it) return fail(it.error)
       const label = it.name || `#${it.n}`
-      if ((c.askAll || riskyClick(it.name)) && !(await c.ask(`click "${label}" in ${app}`))) return fail("The user declined this click. Don't try it again without asking.")
-      const r = await retried(this.cli, ["click", it.ref])
-      return r.ok ? this.read(c.key, app) : fail(`The click on "${label}" didn't go through: ${failure(r)}`)
-    },
-    desktop_type: async (c, app, args) => {
-      const it = this.item(c.key, app, args.target)
+      if ((c.askAll || riskyClick(it.name)) && !(yield* c.ask(`click "${label}" in ${app}`))) return fail("The user declined this click. Don't try it again without asking.")
+      const r = yield* retried(cli, ["click", it.ref])
+      return r.ok ? yield* read(c.key, app) : fail(`The click on "${label}" didn't go through: ${failure(r)}`)
+    }),
+    desktop_type: Effect.fnUntraced(function* (c, app, args) {
+      const it = itemOf(c.key, app, args.target)
       if ("error" in it) return fail(it.error)
       const text = String(args.text ?? "")
       // A line break typed into a chat or mail field is Return: it may send, so it asks like the key would.
-      if ((c.askAll || /[\r\n]/.test(text)) && !(await c.ask(`write "${text.slice(0, 200)}" into "${it.name || `#${it.n}`}" in ${app}`))) return fail("The user declined.")
-      let r = await retried(this.cli, ["set-value", it.ref, text])
-      if (!r.ok && this.platform !== "win32") r = await retried(this.cli, ["type", it.ref, text])
-      return r.ok ? this.read(c.key, app) : fail(`Couldn't write into "${it.name || `#${it.n}`}": ${failure(r)}`)
-    },
-    desktop_key: async (c, app, args) => {
-      const combo = keyFor(String(args.key ?? "").trim(), this.platform)
+      if ((c.askAll || /[\r\n]/.test(text)) && !(yield* c.ask(`write "${text.slice(0, 200)}" into "${it.name || `#${it.n}`}" in ${app}`))) return fail("The user declined.")
+      let r = yield* retried(cli, ["set-value", it.ref, text])
+      if (!r.ok && platform !== "win32") r = yield* retried(cli, ["type", it.ref, text])
+      return r.ok ? yield* read(c.key, app) : fail(`Couldn't write into "${it.name || `#${it.n}`}": ${failure(r)}`)
+    }),
+    desktop_key: Effect.fnUntraced(function* (c, app, args) {
+      const combo = keyFor(String(args.key ?? "").trim(), platform)
       if (!combo) return fail("Missing the key.")
-      if ((c.askAll || riskyKey(combo)) && !(await c.ask(`press ${combo} in ${app}`))) return fail("The user declined this key. Don't try it again without asking.")
-      const r = await retried(this.cli, ["press", combo, "--app", app])
-      return r.ok ? this.read(c.key, app) : fail(`The key didn't go through: ${failure(r)}`)
-    }
+      if ((c.askAll || riskyKey(combo)) && !(yield* c.ask(`press ${combo} in ${app}`))) return fail("The user declined this key. Don't try it again without asking.")
+      const r = yield* retried(cli, ["press", combo, "--app", app])
+      return r.ok ? yield* read(c.key, app) : fail(`The key didn't go through: ${failure(r)}`)
+    })
   }
 
-  async call(c: DesktopCall, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    if (name === "desktop_apps") {
-      const running = await this.cli(["list-apps"], 20_000)
+  const listed = (c: DesktopCall): Doing =>
+    Effect.map(cli(["list-apps"], "20 seconds"), (running) => {
       const open = new Set(((running.data?.apps ?? []) as Array<{ name?: string }>).map((a) => normalize(a.name ?? "")))
       return textResult(c.apps.map((a) => `- ${a.name}: ${a.level === "use" ? "read and use" : "read only"}${open.has(normalize(a.name)) ? " · open" : ""}`).join("\n") || "No apps given.")
+    })
+
+  return {
+    call: (c: DesktopCall, name: string, args: Record<string, unknown>): Doing => {
+      if (name === "desktop_apps") return listed(c)
+      const refuse = (why: string) => Effect.succeed(fail(why))
+      const given = c.apps.find((a) => normalize(a.name) === normalize(String(args.app ?? "")))
+      if (!given) return refuse(`That app isn't given to you. Given: ${c.apps.map((a) => a.name).join(", ") || "none"}.`)
+      if (isZorel(given.name)) return refuse("Zorel itself can't be used as an app by an agent.")
+      if (CHANGES.has(name) && given.level !== "use") return refuse(`You may only read ${given.name}.`)
+      return handlers[name as keyof typeof handlers]?.(c, given.name, args) ?? refuse(`Unknown tool: ${name}`)
     }
-    const given = c.apps.find((a) => normalize(a.name) === normalize(String(args.app ?? "")))
-    if (!given) return fail(`That app isn't given to you. Given: ${c.apps.map((a) => a.name).join(", ") || "none"}.`)
-    if (isZorel(given.name)) return fail("Zorel itself can't be used as an app by an agent.")
-    if (CHANGES.has(name) && given.level !== "use") return fail(`You may only read ${given.name}.`)
-    const handler = this.handlers[name as keyof typeof this.handlers]
-    return handler ? handler(c, given.name, args) : fail(`Unknown tool: ${name}`)
-  }
+  } as const
 }

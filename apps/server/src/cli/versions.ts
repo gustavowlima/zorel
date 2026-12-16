@@ -3,53 +3,32 @@
 // - "zorel": it lives where the official installer puts it (cliDirs), so Zorel updates it from the same source;
 // - "you": another copy comes first on the PATH (Homebrew, npm): it's the person's, updated where it came from. Zorel
 //   never runs another tool's updater.
-// The latest versions are read at most every LATEST_TTL_MS (or now, when asked), without downloading anything.
+// The latest versions are read without downloading anything; install.ts remembers them.
+import { Effect } from "effect"
+import { ChildProcess } from "effect/process"
 import { dirname } from "node:path"
-import { capture } from "../proc.ts"
+import { runToEnd } from "../command.ts"
 import { cliDirs, which } from "./path.ts"
-import { CLI_IDS, type CliId, planFor, SOURCES } from "./sources.ts"
-
-const LATEST_TTL_MS = 6 * 60 * 60 * 1000
-const VERSION_MS = 5000
+import { type CliId, planFor, SOURCES } from "./sources.ts"
 
 // The first x.y.z in a text ("codex-cli 0.167.1", "2.1.322 (Claude Code)", "v1.4.0").
 export const versionOf = (text: string): string | undefined => /\d+\.\d+\.\d+/.exec(text)?.[0]
 
-// The version a program reports (undefined when it doesn't start, fails or takes over VERSION_MS). Asynchronous:
-// a probe never blocks the server.
-export async function versionAt(path: string): Promise<string | undefined> {
-  try {
-    const { code, out } = await capture([path, "--version"], { timeoutMs: VERSION_MS })
-    return code === 0 ? versionOf(out) : undefined
-  } catch (e) {
-    console.warn(`[cli] ${path} --version failed`, e) // not runnable (permissions, a broken link): shown as "?"
-    return undefined
-  }
-}
+/** The version a program reports (undefined when it doesn't start, fails or takes over 5 s). */
+export const versionAt = (path: string) =>
+  runToEnd(ChildProcess.make(path, ["--version"], { stdin: "ignore", forceKillAfter: "1 second" })).pipe(
+    Effect.timeout("5 seconds"),
+    Effect.map(({ code, out }) => (code === 0 ? versionOf(out) : undefined)),
+    Effect.catch((e) => Effect.as(Effect.logWarning(`cli: ${path} --version failed`, e.message), undefined)) // not runnable (permissions, a broken link): shown as "?"
+  )
 
-// The program the PATH finds, and the version it reports.
-export async function running(bin: string): Promise<{ path: string; version: string | undefined } | undefined> {
-  const path = which(bin)
-  return path ? { path, version: await versionAt(path) } : undefined
-}
-
-// The latest version each source offers, remembered until `until` (LATEST_TTL_MS; a miss only MISS_MS). The read
-// itself is shared: checks that come while one is out wait for it.
-const MISS_MS = 10 * 60 * 1000
-const latestSeen = new Map<CliId, { until: number; version: Promise<string | undefined> }>()
-export function latest(id: CliId, fresh = false): Promise<string | undefined> {
-  const seen = latestSeen.get(id)
-  if (seen && (!fresh || seen.until === Number.POSITIVE_INFINITY) && Date.now() < seen.until) return seen.version
-  const version = planFor(id)
-    .then((plan) => (typeof plan === "string" ? undefined : versionOf(plan.version)))
-    .catch((e) => {
-      console.warn(`[cli] couldn't read the latest ${id}`, e)
-      return undefined
-    })
-  latestSeen.set(id, { until: Number.POSITIVE_INFINITY, version }) // in flight
-  void version.then((v) => latestSeen.set(id, { until: Date.now() + (v ? LATEST_TTL_MS : MISS_MS), version }))
-  return version
-}
+/** The latest version a source offers (undefined when it couldn't be read, or has no build for this system). */
+export const latestOf = (id: CliId) =>
+  planFor(id).pipe(
+    Effect.map((plan) => versionOf(plan.version)),
+    Effect.catchTag("InstallFailed", () => Effect.succeed(undefined)),
+    Effect.catch((e) => Effect.as(Effect.logWarning(`cli: couldn't read the latest ${id}`, e.message), undefined))
+  )
 
 export type CliState = {
   id: CliId
@@ -61,9 +40,11 @@ export type CliState = {
   update: boolean // and Zorel can bring it there (its keeper is Zorel)
 }
 
-export async function cliState(id: CliId, fresh = false): Promise<CliState> {
+/** What runs here against `last`, the latest its source offers. */
+export const cliState = Effect.fnUntraced(function* (id: CliId, last: string | undefined) {
   const source = SOURCES[id]
-  const [now, last] = await Promise.all([running(source.bin), latest(id, fresh)])
+  const path = which(source.bin)
+  const now = path ? { path, version: yield* versionAt(path) } : undefined
   const ours = !!now && cliDirs().includes(dirname(now.path))
   const keeper = source.selfUpdates ? "self" : !now || ours ? "zorel" : "you"
   const behind = !!now?.version && !!last && Bun.semver.order(last, now.version) === 1
@@ -75,7 +56,5 @@ export async function cliState(id: CliId, fresh = false): Promise<CliState> {
     keeper,
     behind,
     update: keeper === "zorel" && behind
-  }
-}
-
-export const cliStates = (fresh = false) => Promise.all(CLI_IDS.map((id) => cliState(id, fresh)))
+  } satisfies CliState
+})

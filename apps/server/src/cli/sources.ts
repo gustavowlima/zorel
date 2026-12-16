@@ -6,19 +6,23 @@
 // - Antigravity (agy): Google's release manifest (the one antigravity.google/cli/install.sh reads), with a SHA-512;
 // - OpenCode: the latest GitHub release of anomalyco/opencode (the one opencode.ai/install reads), SHA-256 digests.
 // Gemini CLI isn't here: it ships as an npm package that needs Node.js (only unsigned macOS builds otherwise).
+import { Effect, Schema } from "effect"
+import type { HttpClient } from "effect/http"
 import { existsSync } from "node:fs"
+import { InstallFailed } from "../desktop.ts"
+import { type DownloadFailed, fetchJson, fetchText, type Hash } from "../download.ts"
 import { DIRS, exe } from "./path.ts"
 
 export type CliId = "claude" | "codex" | "antigravity" | "opencode"
 export const CLI_IDS: ReadonlyArray<CliId> = ["claude", "codex", "antigravity", "opencode"]
-export type Plan = { url: string; hash: { algo: "sha512" | "sha256"; hex: string }; kind: "tar.gz" | "zip" | "exe"; inside: string; version: string }
+export type Plan = { url: string; hash: Hash; kind: "tar.gz" | "zip" | "exe"; inside: string; version: string }
 export type Source = {
   name: string
   bin: string
   dir: (home: string, platform: string) => string // where its installer puts it
   selfInstall?: true // the checked program puts itself in place (`<program> install`) instead of Zorel copying it
   selfUpdates?: true // it keeps itself up to date: Zorel only shows the version
-  plan: (platform: string, arch: string, musl: boolean) => Promise<Plan | string> // a string: why there's none
+  plan: (platform: string, arch: string, musl: boolean) => Effect.Effect<Plan, InstallFailed | DownloadFailed, HttpClient.HttpClient> // InstallFailed: why there's none
 }
 
 const AGY_MANIFESTS = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests"
@@ -28,7 +32,6 @@ const OPENCODE_BUILDS = "https://github.com/anomalyco/opencode/releases/download
 const CLAUDE_RELEASES = "https://downloads.claude.ai/claude-code-releases"
 const CODEX_LATEST = "https://api.github.com/repos/openai/codex/releases/latest"
 const CODEX_BUILDS = "https://github.com/openai/codex/releases/download/"
-const FETCH_MS = 30_000
 
 const isMusl = () => process.platform === "linux" && (existsSync("/lib/libc.musl-x86_64.so.1") || existsSync("/lib/libc.musl-aarch64.so.1"))
 
@@ -61,21 +64,22 @@ export function opencodeAsset(platform: string, arch: string, musl: boolean): st
 }
 
 // ---------- reading a source ----------
-const getJson = async (url: string) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_MS), headers: { accept: "application/json" } })
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
-  return (await res.json()) as unknown
-}
+const none = (message: string) => new InstallFailed({ message })
+const maybe = Schema.optional(Schema.Unknown) // what a source sends is checked field by field, with its own words
+const Release = Schema.Struct({ tag_name: maybe, assets: Schema.optional(Schema.Array(Schema.Struct({ name: maybe, browser_download_url: maybe, digest: maybe }))) })
+const ClaudeManifest = Schema.Struct({ platforms: Schema.optional(Schema.Record(Schema.String, Schema.Struct({ binary: maybe, checksum: maybe }))) })
+const AgyManifest = Schema.Struct({ version: maybe, url: maybe, sha512: maybe })
+
 // One asset of a GitHub release, with the SHA-256 digest GitHub publishes for it.
-async function githubAsset(latest: string, builds: string, file: string, name: string) {
-  const rel = (await getJson(latest)) as { tag_name?: unknown; assets?: ReadonlyArray<{ name?: unknown; browser_download_url?: unknown; digest?: unknown }> }
+const githubAsset = Effect.fnUntraced(function* (latest: string, builds: string, file: string, name: string) {
+  const rel = yield* fetchJson(latest, Release)
   const asset = rel.assets?.find((a) => a.name === file)
   const digest = typeof asset?.digest === "string" ? /^sha256:([0-9a-f]{64})$/i.exec(asset.digest)?.[1] : undefined
   const url = asset?.browser_download_url
-  if (typeof url !== "string" || !digest) return `${name}'s latest release has no checked build for this system.`
-  if (!url.startsWith(builds)) return `${name}'s release pointed somewhere unexpected, so nothing was downloaded.`
-  return { url, digest: digest.toLowerCase(), version: String(rel.tag_name ?? "").replace(/^(rust-)?v/, "") }
-}
+  if (typeof url !== "string" || !digest) return yield* none(`${name}'s latest release has no checked build for this system.`)
+  if (!url.startsWith(builds)) return yield* none(`${name}'s release pointed somewhere unexpected, so nothing was downloaded.`)
+  return { url, hash: { algo: "sha256", hex: digest.toLowerCase() } as const, version: String(rel.tag_name ?? "").replace(/^(rust-)?v/, "") }
+})
 
 export const SOURCES: Readonly<Record<CliId, Source>> = {
   claude: {
@@ -84,55 +88,52 @@ export const SOURCES: Readonly<Record<CliId, Source>> = {
     dir: DIRS.local,
     selfInstall: true,
     selfUpdates: true,
-    plan: async (platform, arch, musl) => {
+    plan: Effect.fnUntraced(function* (platform, arch, musl) {
       const name = claudePlatform(platform, arch, musl)
-      if (!name) return `Claude Code isn't available for ${platform} on ${arch}.`
-      const res = await fetch(`${CLAUDE_RELEASES}/latest`, { signal: AbortSignal.timeout(FETCH_MS) })
-      const version = res.ok ? (await res.text()).trim() : ""
-      if (!/^\d+\.\d+\.\d+$/.test(version)) return "Claude Code's latest version couldn't be read."
-      const m = (await getJson(`${CLAUDE_RELEASES}/${version}/manifest.json`)) as { platforms?: Record<string, { binary?: unknown; checksum?: unknown }> }
+      if (!name) return yield* none(`Claude Code isn't available for ${platform} on ${arch}.`)
+      const version = (yield* Effect.orElseSucceed(fetchText(`${CLAUDE_RELEASES}/latest`), () => "")).trim()
+      if (!/^\d+\.\d+\.\d+$/.test(version)) return yield* none("Claude Code's latest version couldn't be read.")
+      const m = yield* fetchJson(`${CLAUDE_RELEASES}/${version}/manifest.json`, ClaudeManifest)
       const entry = m.platforms?.[name]
       const binary = entry?.binary === "claude" || entry?.binary === "claude.exe" ? entry.binary : undefined
-      if (!binary || typeof entry?.checksum !== "string" || !/^[0-9a-f]{64}$/i.test(entry.checksum)) return "Claude Code's release manifest has no checked build for this system."
+      if (!binary || typeof entry?.checksum !== "string" || !/^[0-9a-f]{64}$/i.test(entry.checksum)) return yield* none("Claude Code's release manifest has no checked build for this system.")
       return { url: `${CLAUDE_RELEASES}/${version}/${name}/${binary}`, hash: { algo: "sha256", hex: entry.checksum.toLowerCase() }, kind: "exe", inside: binary, version }
-    }
+    })
   },
   codex: {
     name: "Codex",
     bin: "codex",
     dir: DIRS.local,
-    plan: async (platform, arch) => {
+    plan: Effect.fnUntraced(function* (platform, arch) {
       const file = codexAsset(platform, arch)
-      if (!file) return `Codex isn't available for ${platform} on ${arch}.`
-      const a = await githubAsset(CODEX_LATEST, CODEX_BUILDS, file, "Codex")
-      if (typeof a === "string") return a
-      return { url: a.url, hash: { algo: "sha256", hex: a.digest }, kind: platform === "win32" ? "zip" : "tar.gz", inside: file.replace(/\.(tar\.gz|zip)$/, ""), version: a.version }
-    }
+      if (!file) return yield* none(`Codex isn't available for ${platform} on ${arch}.`)
+      const a = yield* githubAsset(CODEX_LATEST, CODEX_BUILDS, file, "Codex")
+      return { ...a, kind: platform === "win32" ? "zip" : "tar.gz", inside: file.replace(/\.(tar\.gz|zip)$/, "") }
+    })
   },
   antigravity: {
     name: "Antigravity",
     bin: "agy",
     dir: DIRS.agy,
-    plan: async (platform, arch, musl) => {
+    plan: Effect.fnUntraced(function* (platform, arch, musl) {
       const name = agyPlatform(platform, arch, musl)
-      if (!name) return `Antigravity isn't available for ${platform} on ${arch}.`
-      const m = (await getJson(`${AGY_MANIFESTS}/${name}.json`)) as { version?: unknown; url?: unknown; sha512?: unknown }
-      if (typeof m.url !== "string" || typeof m.sha512 !== "string" || !/^[0-9a-f]{128}$/i.test(m.sha512)) return "Antigravity's release manifest couldn't be read."
-      if (!m.url.startsWith(AGY_BUILDS)) return "Antigravity's release manifest pointed somewhere unexpected, so nothing was downloaded."
+      if (!name) return yield* none(`Antigravity isn't available for ${platform} on ${arch}.`)
+      const m = yield* fetchJson(`${AGY_MANIFESTS}/${name}.json`, AgyManifest)
+      if (typeof m.url !== "string" || typeof m.sha512 !== "string" || !/^[0-9a-f]{128}$/i.test(m.sha512)) return yield* none("Antigravity's release manifest couldn't be read.")
+      if (!m.url.startsWith(AGY_BUILDS)) return yield* none("Antigravity's release manifest pointed somewhere unexpected, so nothing was downloaded.")
       return { url: m.url, hash: { algo: "sha512", hex: m.sha512.toLowerCase() }, kind: m.url.endsWith(".tar.gz") ? "tar.gz" : "exe", inside: "antigravity", version: String(m.version ?? "") }
-    }
+    })
   },
   opencode: {
     name: "OpenCode",
     bin: "opencode",
     dir: DIRS.opencode,
-    plan: async (platform, arch, musl) => {
+    plan: Effect.fnUntraced(function* (platform, arch, musl) {
       const file = opencodeAsset(platform, arch, musl)
-      if (!file) return `OpenCode isn't available for ${platform} on ${arch}.`
-      const a = await githubAsset(OPENCODE_LATEST, OPENCODE_BUILDS, file, "OpenCode")
-      if (typeof a === "string") return a
-      return { url: a.url, hash: { algo: "sha256", hex: a.digest }, kind: file.endsWith(".zip") ? "zip" : "tar.gz", inside: exe("opencode", platform), version: a.version }
-    }
+      if (!file) return yield* none(`OpenCode isn't available for ${platform} on ${arch}.`)
+      const a = yield* githubAsset(OPENCODE_LATEST, OPENCODE_BUILDS, file, "OpenCode")
+      return { ...a, kind: file.endsWith(".zip") ? "zip" : "tar.gz", inside: exe("opencode", platform) }
+    })
   }
 }
 
