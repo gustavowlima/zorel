@@ -12,6 +12,7 @@ import { CallToolRequestSchema, CallToolResultSchema, ListToolsRequestSchema, ty
 import type { McpServer, ToolInfo } from "@zorel/contracts"
 import { Context, Data, Duration, Effect, Exit, Layer, Schedule, ScopedCache, Stream } from "effect"
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
+import { reasonOf } from "./command.ts"
 import { McpOAuth } from "./oauth.ts"
 import { LOCAL_ACTOR } from "./access.ts"
 import { scopedRun } from "./scoped-run.ts"
@@ -147,7 +148,7 @@ export interface RemoteTool extends ToolInfo {
 
 /** A connector that didn't connect or answer. `cause`: what the MCP SDK threw (flows.ts reads its code). */
 export class ConnectorFailed extends Data.TaggedError("ConnectorFailed")<{ readonly message: string; readonly cause: unknown }> {}
-const failed = (cause: unknown) => new ConnectorFailed({ message: cause instanceof Error ? cause.message : String(cause), cause })
+const failed = (cause: unknown) => new ConnectorFailed({ message: reasonOf(cause), cause })
 
 // What a failed request says about the connection, by HTTP status.
 const statusOf = ({ cause }: ConnectorFailed) => (cause instanceof UnauthorizedError ? 401 : (cause as { code?: unknown } | null | undefined)?.code)

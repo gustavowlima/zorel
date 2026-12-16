@@ -5,6 +5,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { join } from "node:path"
+import { reasonOf } from "./command.ts"
 import { registerSecret } from "./observability.ts"
 import { Context, Effect, Layer } from "effect"
 import { Store } from "./db.ts"
@@ -37,7 +38,7 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
       const cache = new Map<string, string>()
       const failed: string[] = []
       const read = (service: string, name: string) =>
-        Effect.tryPromise(() => Bun.secrets.get({ service, name })).pipe(Effect.catch((e) => Effect.sync(() => void failed.push(e.cause instanceof Error ? e.cause.message : String(e.cause)))))
+        Effect.tryPromise(() => Bun.secrets.get({ service, name })).pipe(Effect.catch((e) => Effect.sync(() => void failed.push(reasonOf(e.cause)))))
       yield* Effect.forEach(
         names,
         Effect.fnUntraced(function* (name) {
