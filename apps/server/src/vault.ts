@@ -1,18 +1,47 @@
 // The vault (spec 048): a person's site logins. The rows are in the database, the passwords only in Secrets. A password
 // leaves from one place, `openItem`, and goes only into the page (browser-tools.ts fillLogin).
-import { Api, loginOrigin, type VaultItem } from "@zorel/contracts"
+import { Api, loginOrigin, type VaultBlock, type VaultItem } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Actor, LOCAL_ACTOR } from "./access.ts"
 import { Actions, Audit, changed } from "./audit.ts"
 import { BrowserService, profileOf } from "./browser.ts"
 import { type Repository, Store } from "./db.ts"
+import { bwrapPath } from "./engines/bwrap.ts"
+import { canSandbox } from "./engines/claude-sdk.ts"
+import { splitModel } from "./engines.ts"
 import { registerSecret } from "./observability.ts"
 import type { VaultRow } from "./repo/vault.ts"
 import { notFound } from "./route-helpers.ts"
 import { type SecretStore, Secrets, vaultKey } from "./secrets.ts"
+import { effectiveAccess } from "./team.ts"
 
 export const viewOf = (secrets: SecretStore, { ownerId: _, ...row }: VaultRow): VaultItem => ({ ...row, hasPassword: !!secrets.get(vaultKey(row.id)) })
+
+const CLOSED: Record<VaultBlock["why"], string> = {
+  sandbox: "this server can't run agents in a sandbox",
+  full: "an agent on this server has full access",
+  codex: "an agent on this server uses Codex, which can't be fenced here"
+}
+
+/**
+ * On a server the passwords are in a file with its key beside it (secrets.ts), which every agent's process could open:
+ * the vault works only while each one is kept from the data folder. A desktop has the system keychain.
+ */
+export const vaultBlock = (store: Repository, server = process.env.ZOREL_SERVER === "1", confined = canSandbox(), fenced = !!bwrapPath()) =>
+  Effect.gen(function* () {
+    if (!server) return undefined
+    if (!confined) return { why: "sandbox", agentIds: [] } satisfies VaultBlock
+    const team = (yield* store.agents()).filter((a) => a.archivedAt === null)
+    const full = team.filter((a) => effectiveAccess(a) === "full")
+    if (full.length) return { why: "full", agentIds: full.map((a) => a.id) } satisfies VaultBlock
+    if (fenced) return undefined
+    // Any agent may answer with a model a chat is pinned to.
+    const pinned = new Set((yield* store.chats()).filter((c) => c.modelPinned && isCodex(c.model)).flatMap((c) => c.agentIds))
+    const codex = team.filter((a) => pinned.has(a.id) || [a.model, ...a.failover.map((f) => f.model)].some(isCodex))
+    return codex.length ? ({ why: "codex", agentIds: codex.map((a) => a.id) } satisfies VaultBlock) : undefined
+  })
+const isCodex = (model: string) => splitModel(model).provider === "codex-cli"
 
 /** Who is asking for an item: the turn's agent, for the person it works for. */
 export interface VaultAsk {
@@ -30,6 +59,8 @@ export interface VaultAsk {
 export const vaultClosed = (store: Repository, ask: VaultAsk) =>
   Effect.gen(function* () {
     if (!ask.agentId) return "Only an agent can use the vault."
+    const block = yield* vaultBlock(store)
+    if (block) return `Saved logins are off: ${CLOSED[block.why]}. An admin can change that; tell the user.`
     const chat = yield* store.chatAccess(ask.chatId)
     const own = chat && chat.visibility !== "shared" && (chat.ownerId === ask.person || (chat.ownerId === null && !chat.projectId && ask.person === LOCAL_ACTOR.id))
     if (!own) return "Saved logins work only in a chat that nobody but their owner can see."
@@ -70,11 +101,15 @@ export const VaultRoutes = HttpApiBuilder.group(Api, "vault", (h) =>
         return item && item.ownerId === (yield* Actor).id ? item : yield* notFound()
       })
     const actor = Effect.map(Actor, (me) => ({ type: "user" as const, id: me.id }))
+    // No new password goes into a file an agent could read.
+    const open = Effect.flatMap(vaultBlock(store), (block) => (block ? Effect.fail(new HttpApiError.Conflict()) : Effect.void))
     const FIELDS = ["name", "origin", "username", "agentIds", "unattended"]
     return h
       .handle("list", () => Effect.flatMap(Actor, (me) => Effect.map(store.vaultItems(me.id), (rows) => rows.map((r) => viewOf(secrets, r)))))
+      .handle("status", () => Effect.map(vaultBlock(store), (block) => ({ block: block ?? null })))
       .handle("create", ({ payload: { site, password, ...fields } }) =>
         Effect.gen(function* () {
+          yield* open
           const origin = loginOrigin(site)
           if (!origin) return yield* new HttpApiError.BadRequest()
           const id = crypto.randomUUID()
@@ -87,6 +122,7 @@ export const VaultRoutes = HttpApiBuilder.group(Api, "vault", (h) =>
       .handle("update", ({ params, payload: { site, password, ...fields } }) =>
         Effect.gen(function* () {
           const before = yield* mine(params.id)
+          if (password !== undefined) yield* open
           const origin = site === undefined ? before.origin : loginOrigin(site)
           if (!origin || (origin !== before.origin && password === undefined)) return yield* new HttpApiError.BadRequest()
           if (password !== undefined) yield* Effect.promise(() => secrets.set(vaultKey(before.id), password))

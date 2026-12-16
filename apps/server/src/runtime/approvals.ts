@@ -1,8 +1,9 @@
 // Approval cards: one waits for the person's decision (an approval, or a question's answer); expiry counts as denial.
 import type { Agent, Chat } from "@zorel/contracts"
-import { type AgentOverride, ApprovalNotFound, type ApprovalOutcome, type WorkStep } from "@zorel/contracts/events"
+import { type AgentOverride, ApprovalNotFound, type Approval, type ApprovalOutcome, type WorkStep } from "@zorel/contracts/events"
 import { Deferred, Duration, Effect } from "effect"
 import { describe } from "../approval-words.ts"
+import { mayGiveFull } from "../access.ts"
 import { Actions } from "../audit.ts"
 import type { TurnRow } from "../db.ts"
 import { APPROVAL_MS, type NativeApproval } from "../engines/session.ts"
@@ -10,6 +11,7 @@ import { permissionsOf, withAlways } from "../permissions.ts"
 import type { RuntimeCore } from "./core.ts"
 import { ACTION_CHANGED, actionHash } from "./action-hash.ts"
 import { type Decision, ev, QUESTION_LABEL } from "./policy.ts"
+import { effectiveAccess } from "../team.ts"
 import type { RunStepApproval } from "./types.ts"
 
 export const makeApprovals = (rt: RuntimeCore) => {
@@ -65,8 +67,16 @@ export const makeApprovals = (rt: RuntimeCore) => {
     )
 
   // actionHash: the one the card was drawn from; a different one (a stale card) is refused and changes nothing.
+  // Whether a yes to this card gives an agent full access: it asks for it, or the proposed agent (with what the person
+  // set on the card) has it.
+  const givesFull = (a: Approval, overrides: ReadonlyArray<AgentOverride> = []) =>
+    a.title?.key === "approval.titles.accessFull" ||
+    (a.proposal?.kind === "create" && a.proposal.agents.some((p, i) => effectiveAccess({ access: overrides[i]?.access ?? p.access, permissions: overrides[i]?.permissions ?? p.permissions }) === "full"))
+
   const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) =>
     Effect.gen(function* () {
+      const open = outcome === "denied" ? undefined : (yield* store.openApprovals()).find((x) => x.id === approvalId)
+      if (open) yield* mayGiveFull(givesFull(open, overrides))
       const a = yield* store.resolveApproval(approvalId, outcome, reason ?? null, "user", actionHash)
       if (!a) return yield* new ApprovalNotFound({ approvalId })
       yield* audit.record(outcome === "denied" ? Actions.approvalDenied : Actions.approvalApproved, {

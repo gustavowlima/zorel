@@ -91,11 +91,22 @@ profile.
 
 The workspace export carries the items without their passwords. After an import they show "password missing".
 
+### On a server
+
+The passwords are in a file with its key beside it, so every agent must be kept out of the data folder
+(`vaultBlock`, `vault.ts`). The vault is closed (no sign-in, no new password; `GET /api/vault/status` and the screen say
+why) while the sandbox can't start, an agent has full access, or an agent may use Codex where it can't be fenced. On
+Linux Codex runs behind a fence that hides the data folder (`dataFence`, `engines/bwrap.ts`). Only an owner or admin
+gives full access (`mayGiveFull`, `access.ts`): on the agent, on a past version of it, or on an approval card.
+
+Later, with its own spec: agents run as another user of the system, with no access to the data folder at any level.
+
 ## What it does not protect from
 
 - An agent acting badly inside an account it may use. Risky clicks still ask (`RISKY`); accounts with few permissions
   are the real limit. The screen says so when an agent is added.
-- An agent with **full access**: adding one shows a warning that commands on this computer could reach the vault.
+- An agent with **full access**: adding one shows a warning that commands on this computer could reach the vault. On a
+  server it could read the passwords already saved, with the key beside them; see "On a server".
 - The site itself, or a script running on it: it receives the password, as with any sign-in.
 - Someone with access to the computer's user account.
 

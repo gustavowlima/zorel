@@ -4,7 +4,8 @@
 // guard provided a person for (a path the guard missed, a new middleware) acts as nobody, never as the owner (security
 // audit 2026-12-07, finding 1). Handlers read the request's own value (a service captured when the routes were built
 // would be one value for every request).
-import { Context, Layer, Option } from "effect"
+import { AdminsOnly } from "@zorel/contracts"
+import { Context, Effect, Layer, Option } from "effect"
 import type { HttpServerRequest } from "effect/http"
 
 interface ActorInfo {
@@ -14,6 +15,10 @@ interface ActorInfo {
   readonly deviceKind?: "phone" | "computer" | undefined // what the device said it is (a phone signs more)
   readonly signed?: boolean // this request carried the device's valid signature (capabilities.ts)
 }
+
+/** Full access reaches everything on the machine, other people's included: only an owner or admin gives it. `had`: the agent has it already. */
+export const mayGiveFull = (full: boolean, had = false) =>
+  Effect.flatMap(Actor, (me) => (full && !had && me.role === "member" ? Effect.fail(new AdminsOnly()) : Effect.void))
 
 export const LOCAL_ACTOR: ActorInfo = { id: "local", role: "owner" }
 // Nobody: the lowest role and an id no person has, so it owns nothing and sees no private chat or project.

@@ -63,6 +63,7 @@ Each release publishes the image (amd64 and arm64) to `ghcr.io/gustavowlima/zore
 ```sh
 docker pull ghcr.io/gustavowlima/zorel:latest
 docker run -d --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
   -v zorel-data:/data \
   -e ZOREL_PUBLIC_URL=https://zorel.example.com \
   -e ZOREL_TRUSTED_PROXIES=172.17.0.1 \
@@ -75,6 +76,32 @@ Or build it from the code: `docker build -t ghcr.io/gustavowlima/zorel:latest .`
 
 In the Zorel app, **Add a server…**: the address, the code and your name make the first owner. Run `pair` again for a
 new code if it expired.
+
+## The agents' sandbox
+
+Below Full access, agents run in bubblewrap (with socat): they write only where they may and can't open Zorel's data
+folder. The image and the installer bring both programs, but the machine must let them make namespaces:
+
+- **Docker** refuses that by default; the three `--security-opt` above allow it. They loosen the container's own walls
+  to put a wall around each agent inside it, so use this container for Zorel only. A container made before they were
+  added keeps working without them, with the limits below: remove it and run the command above (the data is in the volume).
+- **Without Docker**, install `bubblewrap` and `socat`. Ubuntu 24.04 and later also limit namespaces with AppArmor: if
+  the log says bubblewrap can't start a sandbox, allow `bwrap` there.
+
+When the sandbox can't start, the log says so (`[bwrap] …`), Claude's commands are limited to reading, the agents that
+need it are refused, and the vault is closed.
+
+## The vault on a server
+
+The saved logins are in `vault.json`, and the key that opens it is beside it. So the vault works only while every agent
+is kept out of that folder, and closes by itself (Settings › Vault says why) when:
+
+- an agent has **Full access**. Only an owner or admin can give it, on the agent's page or on an approval card;
+- an agent may use **Codex** where Zorel can't fence it (any system but Linux);
+- the sandbox can't start.
+
+Closed means no agent signs in and no new password is saved. It does not protect what was saved before: an agent with
+Full access could read it. Delete the logins before giving it.
 
 ## Reaching it
 

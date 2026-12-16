@@ -3,7 +3,8 @@ import { Effect, Stream } from "effect"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { acpConfinement, acpRun, bwrapArgs, commandFor, kindOf, lineOfLocations, opencodeEnv, permission, seatbeltProfile } from "./acp.ts"
+import { acpConfinement, acpRun, commandFor, kindOf, lineOfLocations, opencodeEnv, permission, seatbeltProfile } from "./acp.ts"
+import { bwrapArgs } from "./bwrap.ts"
 import { confinement, gitCommonDir, reachOf, real, within } from "./fs-scope.ts"
 
 const REACH = reachOf(join(tmpdir(), "zorel-acp-data"), "c", undefined)

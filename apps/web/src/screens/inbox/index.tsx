@@ -56,7 +56,7 @@ export default function Inbox() {
 
   const decide = (id: string, outcome: "approved" | "always" | "denied", reason?: string) => {
     setProblem(undefined)
-    engine.approvals.decide(id, outcome, reason, shell.needsYou.find((a) => a.id === id)?.actionHash).then(shell.reloadApprovals, (e: Error) => setProblem(e.message))
+    engine.approvals.decide(id, outcome, reason, shell.needsYou.find((a) => a.id === id)?.actionHash).then(shell.reloadApprovals, (e: Error) => setProblem(engine.chats.isAdminsOnly(e) ? t("agent.perm.adminsOnly") : e.message))
   }
   const openChat = (chatId: string) => navigate(paths.chat(chatId))
 

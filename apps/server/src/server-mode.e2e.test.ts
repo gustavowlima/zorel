@@ -160,6 +160,23 @@ test("what stays a person's own (M3): private chats, projects by membership, per
   const hers = await api<{ id: string }>("/api/chats", bia, { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" })
   expect((await get(`/api/chats/${hers.id}/messages`, owner)).status).toBe(404)
 
+  // Full access is an owner's or admin's to give, whichever way it is said; a member may still change the rest.
+  const REFUSED = [403, { _tag: "AdminsOnly" }]
+  const said = async (path: string, body: object, as: Record<string, string>, method = "POST") => { const r = await post(path, body, as, method); return [r.status, await r.json()] }
+  const blank = { instructions: "", model: "x/y" }
+  const host = { web: false, browser: false, grants: {}, always: [], computer: "host" }
+  expect(await said("/api/agents", { ...blank, name: "Full", access: "full" }, bia)).toEqual(REFUSED)
+  expect(await said("/api/agents", { ...blank, name: "Host", permissions: host }, bia)).toEqual(REFUSED)
+  const widened = await api<{ id: string }>("/api/agents", bia, { ...blank, name: "Hers", access: "workspace" })
+  expect(await said(`/api/agents/${widened.id}`, { access: "full" }, bia, "PATCH")).toEqual(REFUSED)
+  expect(await said(`/api/agents/${widened.id}`, { permissions: host }, bia, "PATCH")).toEqual(REFUSED)
+  expect((await post(`/api/agents/${widened.id}`, { access: "full" }, owner, "PATCH")).status).toBe(200)
+  expect((await post(`/api/agents/${widened.id}`, { name: "Still hers", access: "full" }, bia, "PATCH")).status).toBe(200)
+  const versions = await api<Array<{ n: number; profile: { access: string } }>>(`/api/agents/${widened.id}/versions`, owner, undefined, "GET")
+  const wide = versions.find((v) => v.profile.access === "full")!
+  expect((await post(`/api/agents/${widened.id}`, { access: "ask" }, bia, "PATCH")).status).toBe(200)
+  expect(await said(`/api/agents/${widened.id}/versions/${wide.n}/restore`, {}, bia)).toEqual(REFUSED)
+
   // A project: invisible to Bia until an admin adds her.
   const project = await api<{ id: string }>("/api/projects", owner, { name: "Site", brief: "" })
   await api(`/api/projects/${project.id}`, owner, { agentIds: [agent.id] }, "PATCH") // its crew (spec 041)

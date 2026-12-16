@@ -8,8 +8,9 @@
 // What this covers and what it does not, honestly:
 // - Covered: ACP agents (Seatbelt on macOS, bubblewrap on Linux) for their whole process; Claude Code's sandboxed shell
 //   (its `filesystem` settings) and its Read/Glob/Grep/Edit tools (policy.ts, by real path).
-// - Codex: only its writes follow these rules (writable_roots). Its reads are NOT narrowed: a Codex agent can read the
-//   home folder, including ~/.ssh, like any process of the person's.
+// - Codex: only its writes follow these rules (writable_roots). On Linux with bubblewrap Zorel's data
+//   folder is hidden from it (bwrap.ts dataFence); no other read is narrowed: a Codex agent can read the home folder,
+//   including ~/.ssh, like any process of the person's.
 // - Outside the home folder nothing is closed: a project on another disk (/Volumes/x), in /opt or /srv, and shared
 //   folders such as /Users/Shared stay readable to every agent; so do /etc and the rest of the system, which the shell's
 //   own tools need. "Can't read another project" holds only for projects inside the home folder.

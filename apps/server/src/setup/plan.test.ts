@@ -54,6 +54,8 @@ describe("setup wizard: what a direct install writes", () => {
   test("the service runs as zorel, never root; Docker listens on the loopback only", () => {
     expect(unitFile()).toContain("User=zorel\n")
     expect(unitFile()).toContain("Environment=HOME=/var/lib/zorel\n")
-    expect(dockerRunArgs("https://z.example.com", "img", "en")).toContain("127.0.0.1:4317:4317")
+    const run = dockerRunArgs("https://z.example.com", "img", "en")
+    expect(run).toContain("127.0.0.1:4317:4317")
+    expect(run).toContain("systempaths=unconfined") // the agents' sandbox starts in the container
   })
 })

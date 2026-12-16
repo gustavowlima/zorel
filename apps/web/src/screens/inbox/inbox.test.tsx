@@ -3,6 +3,7 @@ import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
+  chats: { isAdminsOnly: () => false },
   changes: () => () => {},
   approvals: { closedTasks: vi.fn(), expired: vi.fn(), uncertainSteps: vi.fn(), decide: vi.fn(), closeTask: vi.fn() },
   workspaces: { routines: vi.fn() }

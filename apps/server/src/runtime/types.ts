@@ -1,6 +1,7 @@
 // The runtime's public interface: what the HTTP routes, routines, flows and tests call.
 import type { Agent, Chat, Memory } from "@zorel/contracts"
 import type { SelectionContext } from "@zorel/contracts/artifacts"
+import type { AdminsOnly } from "@zorel/contracts"
 import type { AgentOverride, Approval, ApprovalNotFound, ApprovalOutcome, ChatEvent, ChatNeedsAgent, ChatNotFound, ChatStatus } from "@zorel/contracts/events"
 import type { Effect, Stream } from "effect"
 import type { ApprovalAbout } from "../approval-words.ts"
@@ -44,7 +45,7 @@ export interface RuntimeService {
   readonly setPaused: (paused: boolean) => Effect.Effect<void>
   readonly setMaxRunning: (max: number) => Effect.Effect<void>
   readonly setMaxPerChat: (max: number) => Effect.Effect<void>
-  readonly decide: (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) => Effect.Effect<void, ApprovalNotFound>
+  readonly decide: (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) => Effect.Effect<void, ApprovalNotFound | AdminsOnly>
   // Spec 013: a routine flow's step waits for the person (a write, an "Ask me"), with no turn behind it. The card goes
   // to the routine's chat and Needs you like any other; "Always allow" saves the rule on the agent.
   readonly requestApproval: (req: RunStepApproval) => Effect.Effect<{ readonly outcome: ApprovalOutcome; readonly reason: string | null }>

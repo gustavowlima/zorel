@@ -155,6 +155,8 @@ async function put(i: Installed, arch: string) {
       await sys.installProgram(bundle)
       const deps = await sys.browserDeps()
       if (!deps.ok) log.warn(t("setup.browserDeps", { reason: deps.out.split("\n").at(-1) ?? "" }))
+      const box = await sys.sandboxDeps()
+      if (!box.ok) log.warn(t("setup.sandboxDeps", { reason: box.out.split("\n").at(-1) ?? "" }))
       await sys.startDirect(i.url, i.language)
     })
   } finally {

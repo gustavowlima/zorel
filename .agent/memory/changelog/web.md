@@ -129,3 +129,4 @@
 2026-12-15 | zorel_doc_edit replace_text reads `replace` as Markdown (marks in the line; several lines split the block); code keeps the text as given. Titles taken from the text drop the writer's "&#32;" | an agent's edit showed "**Data:**" in the document
 2026-12-15 | Settings › Vault (sections-b/vault.tsx), components/vault (login dialog, the chat and inbox card of zorel_vault_request, which answers yes only after the save); AgentSwitches shared with "used by" | spec 048
 2026-12-15 | NeedCard (inbox/approval-card.tsx) is the one row for a service to connect and a login to save | over-engineering review
+2026-12-15 | Settings › Vault says why a server's vault is closed and disables Add; an AdminsOnly refusal has its own words on the agent page, the chat and the inbox | full access is an admin's to give

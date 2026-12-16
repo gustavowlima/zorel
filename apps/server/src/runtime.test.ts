@@ -1,5 +1,6 @@
 // Phase 1 criteria (ARCHITECTURE §13): resend doesn't duplicate, interrupt keeps the partial,
 // kill -9 mid-turn becomes `interrupted` with the partial text on the next boot.
+import { Actor } from "./access.ts"
 import { expect, test } from "bun:test"
 import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
@@ -1609,6 +1610,30 @@ test("self task: a lone lead's long work runs in its own chat, its answer comes 
     const inner = yield* store.messages(own.id)
     expect(inner.at(-1)!.text).toContain("refused: ")
     expect(inner.at(-1)!.text).toContain("This chat is a task already")
+  })))
+
+test("a card that gives an agent full access takes an owner's or admin's yes; anyone may say no", () =>
+  runWith(":memory:", SelfTask, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const agent = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "x/y" })
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "full-1", text: "hi" })
+    for (let i = 0; i < 300 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    const card = (over: object) =>
+      store.addApproval({ chatId: chat.id, turnId, stepId: null, agentId: agent.id, kind: "tool", tool: "t", summary: "s", args: "", cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000, ...over } as never)
+    const words = (key: string) => ({ words: { title: { key } } })
+    const proposal = { proposal: { kind: "create", agents: [{ name: "New", title: "", description: "", instructions: "", model: "x/y", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } }] } }
+    const decide = (id: string, role: "member" | "admin", outcome: "approved" | "denied" = "approved", overrides?: ReadonlyArray<{ access: "full" }>) =>
+      runtime.decide(id, outcome, undefined, overrides).pipe(Effect.as("ok"), Effect.catch((e) => Effect.succeed(e._tag)), Effect.provideService(Actor, { id: "bia", role }))
+    const full = yield* card(words("approval.titles.accessFull"))
+    expect(yield* decide(full.id, "member")).toBe("AdminsOnly")
+    expect(yield* decide(full.id, "admin")).toBe("ok") // still waiting after the refusal
+    expect(yield* decide((yield* card(words("approval.titles.accessFull"))).id, "member", "denied")).toBe("ok")
+    expect(yield* decide((yield* card(words("approval.titles.accessWeb"))).id, "member")).toBe("ok")
+    const team = yield* card(proposal)
+    expect(yield* decide(team.id, "member", "approved", [{ access: "full" }])).toBe("AdminsOnly") // raised on the card itself
+    expect(yield* decide(team.id, "member")).toBe("ok")
   })))
 
 test("self task from an outside text asks no approval: the task runs at the level that turn has", () =>

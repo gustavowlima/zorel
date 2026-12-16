@@ -1,5 +1,5 @@
 // The vault (spec 048): the person's saved logins. A password only goes in; no answer carries one.
-import { type NewVaultItem, VAULT_PASSWORD_MIN, VaultItem, type VaultItemPatch, VaultUse } from "@zorel/contracts"
+import { type NewVaultItem, VAULT_PASSWORD_MIN, VaultBlock, VaultItem, type VaultItemPatch, VaultUse } from "@zorel/contracts"
 import { Schema } from "effect"
 import type { Client } from "../client.ts"
 
@@ -10,6 +10,8 @@ export const vaultApi = (client: Client) => ({
   /** The shortest password kept. */
   passwordMin: VAULT_PASSWORD_MIN,
   list: () => client.get("/api/vault", Schema.Array(VaultItem)),
+  /** Why this server keeps the vault closed; null when it is open. */
+  block: () => client.get("/api/vault/status", Schema.Struct({ block: Schema.NullOr(VaultBlock) })).then((r) => r.block),
   add: (item: NewVaultItem) => client.post("/api/vault", item, VaultItem),
   change: (id: string, patch: VaultItemPatch) => client.patch(at(id), patch, VaultItem),
   remove: (id: string) => client.remove(at(id)),

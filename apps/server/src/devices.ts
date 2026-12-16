@@ -261,7 +261,8 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const chat = open && (yield* store.chatAccess(open.chatId))
       if (!chat || !(yield* viewerScope(me)).chat(chat)) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
-      const done = yield* runtime.decide(approvalId, outcome, reason, undefined, actionHash).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
+      const done = yield* runtime.decide(approvalId, outcome, reason, undefined, actionHash).pipe(Effect.as(true), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed(false), AdminsOnly: () => Effect.succeed("admins_only" as const) }))
+      if (done === "admins_only") return reply({ error: done }, 403)
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })
       return done ? reply({ ok: true }) : reply({ error: "not_found" }, 404)
     })

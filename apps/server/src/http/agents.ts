@@ -4,10 +4,10 @@ import { HttpApiBuilder } from "effect/http-api"
 import { DataDir } from "../chat.ts"
 import { Store, type Repository } from "../db.ts"
 import { checkFolder, computersFor } from "../computer.ts"
-import { Actor } from "../access.ts"
+import { Actor, mayGiveFull } from "../access.ts"
 import { Actions, Audit, changed } from "../audit.ts"
 import { Runtime } from "../runtime.ts"
-import { INSTALLER } from "../team.ts"
+import { effectiveAccess, INSTALLER } from "../team.ts"
 import { draftAgents, improveInstructions } from "../agent-draft.ts"
 import { handleClash, invalidMembers, teamHandle } from "../agent-teams.ts"
 import { notFound, projectOk, seen } from "../route-helpers.ts"
@@ -48,6 +48,7 @@ export const dropZorel = (store: Repository, runtime: { readonly release: (chatI
     yield* Effect.logInfo("removed the old built-in Zorel agent", { agents: gone.length })
   })
 
+const isFull = (a: Parameters<typeof effectiveAccess>[0]) => effectiveAccess(a) === "full"
 export const AGENT_FIELDS = ["name", "title", "description", "instructions", "model", "accountId", "effort", "failover", "access", "permissions", "archivedAt", "tokenBudget", "budgetPeriod", "replyTokens", "memory", "knowledge", "color"] as const
 
 export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
@@ -112,6 +113,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
           const { teamIds, ...input } = payload
+          yield* mayGiveFull(isFull({ access: payload.access ?? "workspace", permissions: payload.permissions }))
           yield* agentTeamsOk({}, payload.name, teamIds)
           yield* lentOk(payload.permissions?.lent)
           const a = yield* store.createAgent(input)
@@ -125,6 +127,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           const before = yield* store.agent(params.id)
           // "archived" is a switch; the row keeps when (null: not archived). Archiving again keeps the first time.
           const { archived, teamIds, ...rest } = payload
+          if (before) yield* mayGiveFull(isFull({ access: rest.access ?? before.access, permissions: rest.permissions ?? before.permissions }), isFull(before))
           yield* lentOk(payload.permissions?.lent)
           if (before) yield* agentTeamsOk({ id: before.id }, rest.name, teamIds)
           const archivedAt = archived === undefined ? undefined : archived ? (before?.archivedAt ?? Date.now()) : null
@@ -167,6 +170,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           const before = yield* store.agent(params.id)
           const v = before && (yield* store.agentVersions(before.id)).find((x) => x.n === params.n)
           if (!before || !v) return yield* notFound()
+          yield* mayGiveFull(isFull({ access: v.profile.access, permissions: v.profile.permissions ?? before.permissions }), isFull(before))
           const after = yield* found(store.updateAgent(before.id, v.profile))
           yield* audit.record(Actions.agentUpdated, { target: after, ...changed(before, after, AGENT_FIELDS), reason: `restored version ${v.n}` })
           return after

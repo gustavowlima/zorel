@@ -1352,8 +1352,30 @@
       ],
       "additionalProperties": true
     },
+    "zorel/AdminsOnlyEncoded": {
+      "type": "object",
+      "properties": {
+        "_tag": {
+          "type": "string",
+          "enum": [
+            "AdminsOnly"
+          ]
+        }
+      },
+      "required": [
+        "_tag"
+      ],
+      "additionalProperties": true
+    },
     "DecideError": {
-      "$ref": "#/$defs/ApprovalNotFoundEncoded"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApprovalNotFoundEncoded"
+        },
+        {
+          "$ref": "#/$defs/zorel~1AdminsOnlyEncoded"
+        }
+      ]
     },
     "SubscribeChatPayload": {
       "type": "object",
@@ -12930,6 +12952,49 @@
       "items": {
         "$ref": "#/$defs/VaultItem"
       }
+    },
+    "VaultBlock": {
+      "type": "object",
+      "properties": {
+        "why": {
+          "type": "string",
+          "enum": [
+            "sandbox",
+            "full",
+            "codex"
+          ]
+        },
+        "agentIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "why",
+        "agentIds"
+      ],
+      "additionalProperties": true
+    },
+    "VaultStatusSuccess": {
+      "type": "object",
+      "properties": {
+        "block": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VaultBlock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "block"
+      ],
+      "additionalProperties": true
     },
     "VaultCreateSuccess": {
       "$ref": "#/$defs/VaultItem"
