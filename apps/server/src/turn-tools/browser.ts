@@ -18,7 +18,7 @@ const browserCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, 
   const s = yield* step(stepTitle, name)
   // Listing tabs only reads; opening, switching or closing one acts.
   const writes = builtin.writes || (name === "browser_tabs" && (args.action ?? "list") !== "list")
-  const gate = browserRoute(perms, args, writes, askFirst, yield* Effect.promise(() => actionNames(browsers, chat.id, name as BrowserToolName, args, browserProfile)))
+  const gate = browserRoute(perms, args, writes, askFirst, yield* actionNames(browsers, chat.id, name as BrowserToolName, args, browserProfile))
   if (gate.approve) {
     const card = cardText(JSON.stringify(args, null, 2))
     if (!card) return textResult(TOO_LARGE, true)
@@ -32,9 +32,9 @@ const browserCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, 
   if (writes) onWrite()
   const root = workspace.cwdOf(chat.id, projectFor(chat, chat.projectId ? (yield* store.project(chat.projectId)) : undefined, agent?.id))
   const r = guarded(
-    yield* Effect.tryPromise({ try: () => runBrowserTool(browsers, chat.id, name as BrowserToolName, args, root, browserProfile, agent?.id ?? null), catch: (e) => (e instanceof Error ? e.message.split("\n")[0]! : String(e)) }).pipe(
+    yield* runBrowserTool(browsers, chat.id, name as BrowserToolName, args, root, browserProfile, agent?.id ?? null).pipe(
       // A page may show a saved password back (an echo, its address after a form): the agent reads it masked.
-      Effect.match({ onSuccess: (text) => textResult(mask(text)), onFailure: (why) => textResult(mask(why), true) })
+      Effect.match({ onSuccess: (text) => textResult(mask(text)), onFailure: (e) => textResult(mask(e.message), true) })
     ),
     `the browser (${name})`
   ) // the warning, if any, shows in the step too

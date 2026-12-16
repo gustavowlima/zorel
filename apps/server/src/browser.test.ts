@@ -3,17 +3,36 @@ import { randomBytes } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type BrowserAct, Browsers, parsePanelFrame, seal, unseal, webUrl } from "./browser.ts"
+import { BunServices } from "@effect/platform-bun"
+import { Effect, Exit, Fiber, Scope } from "effect"
+import { type BrowserAct, type Browsers, makeBrowsers, parsePanelFrame, seal, unseal, type Watcher, webUrl } from "./browser.ts"
 import { actionNames, fillLogin, runBrowserTool, stepOf } from "./browser-tools.ts"
 
 const KEY = randomBytes(32)
+const run = Effect.runPromise
+/** A browser of the test's own, and how to close it. */
+const open = async (dir: string, key = KEY) => {
+  const scope = Scope.makeUnsafe()
+  const browsers = await run(makeBrowsers(dir, key).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(BunServices.layer)))
+  return [browsers, () => run(Scope.close(scope, Exit.void))] as const
+}
+const unused = () => open(join(tmpdir(), "zorel-unused"))
+/** A panel on a chat, and how to close it. */
+const attach = async (chat: string, w: Watcher) => {
+  const scope = Scope.makeUnsafe()
+  await run(Effect.provideService(b.attach(chat, w), Scope.Scope, scope))
+  return () => run(Scope.close(scope, Exit.void))
+}
+const me = { person: "local" }
 
 test("agents open web addresses only, in a new tab too (file: would read this computer)", async () => {
-  expect(webUrl("example.com")).toBe("https://example.com")
-  expect(webUrl("http://127.0.0.1:3000/")).toBe("http://127.0.0.1:3000/")
-  for (const u of ["file:///etc/hosts", "chrome://settings", "view-source:https://a.b", "javascript:alert(1)"]) expect(() => webUrl(u)).toThrow("Only http and https")
+  expect(await run(webUrl("example.com"))).toBe("https://example.com")
+  expect(await run(webUrl("http://127.0.0.1:3000/"))).toBe("http://127.0.0.1:3000/")
+  for (const u of ["file:///etc/hosts", "chrome://settings", "view-source:https://a.b", "javascript:alert(1)"]) await expect(run(webUrl(u))).rejects.toThrow("Only http and https")
   // Refused before the browser even starts.
-  await expect(new Browsers(join(tmpdir(), "zorel-unused"), KEY).newTab("c", "file:///etc/hosts")).rejects.toThrow("Only http and https")
+  const [none, close] = await unused()
+  await expect(run(none.newTab("c", "file:///etc/hosts"))).rejects.toThrow("Only http and https")
+  await close()
 })
 
 test("saved logins are sealed: the file shows nothing and opens only with its key", () => {
@@ -69,37 +88,37 @@ const site = Bun.serve({
       headers: { "content-type": "text/html" }
     })
 })
-const b = new Browsers(mkdtempSync(join(tmpdir(), "zorel-browser-")), KEY)
+const [b, closeB] = await open(mkdtempSync(join(tmpdir(), "zorel-browser-")))
 afterAll(async () => {
-  await b.close()
+  await closeB()
   site.stop(true)
 })
 
 test.skipIf(!chrome)(
   "browser tools: navigate, snapshot with refs, type and click by ref; a person's hold refuses the agent",
   async () => {
-    expect(await runBrowserTool(b, "chat-1", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` })).toContain("Shop")
-    const snap = await runBrowserTool(b, "chat-1", "browser_snapshot", {})
+    expect(await run(runBrowserTool(b, "chat-1", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }))).toContain("Shop")
+    const snap = await run(runBrowserTool(b, "chat-1", "browser_snapshot", {}))
     const input = /textbox "Email" \[ref=(e\d+)\]/.exec(snap)?.[1]
     const button = /button "Buy" \[ref=(e\d+)\]/.exec(snap)?.[1]
     expect(input && button).toBeTruthy()
-    await runBrowserTool(b, "chat-1", "browser_type", { ref: input, text: "a@b.c" })
-    await runBrowserTool(b, "chat-1", "browser_click", { ref: button })
-    expect(await runBrowserTool(b, "chat-1", "browser_snapshot", {})).toContain('heading "ok a@b.c"')
-    expect((await b.tabs("chat-2")).length).toBe(0) // another chat has its own tabs
+    await run(runBrowserTool(b, "chat-1", "browser_type", { ref: input, text: "a@b.c" }))
+    await run(runBrowserTool(b, "chat-1", "browser_click", { ref: button }))
+    expect(await run(runBrowserTool(b, "chat-1", "browser_snapshot", {}))).toContain('heading "ok a@b.c"')
+    expect((await run(b.tabs("chat-2"))).length).toBe(0) // another chat has its own tabs
 
     // One call, several steps; a confirm is dismissed by default and reported, or accepted when asked.
-    const ask = /button "Ask" \[ref=(e\d+)\]/.exec(await runBrowserTool(b, "chat-1", "browser_snapshot", {}))?.[1]
-    const run = await runBrowserTool(b, "chat-1", "browser_run", { steps: [{ click: ask }] })
-    expect(run).toContain('heading "no"')
-    expect(run).toContain('Dialogs: confirm "Sure?" → dismissed')
-    await runBrowserTool(b, "chat-1", "browser_dialog", { accept: true })
-    expect(await runBrowserTool(b, "chat-1", "browser_run", { steps: [{ click: ask }] })).toContain('heading "yes"')
+    const ask = /button "Ask" \[ref=(e\d+)\]/.exec(await run(runBrowserTool(b, "chat-1", "browser_snapshot", {})))?.[1]
+    const did = await run(runBrowserTool(b, "chat-1", "browser_run", { steps: [{ click: ask }] }))
+    expect(did).toContain('heading "no"')
+    expect(did).toContain('Dialogs: confirm "Sure?" → dismissed')
+    await run(runBrowserTool(b, "chat-1", "browser_dialog", { accept: true }))
+    expect(await run(runBrowserTool(b, "chat-1", "browser_run", { steps: [{ click: ask }] }))).toContain('heading "yes"')
 
-    b.setControl("chat-1", true)
-    await expect(runBrowserTool(b, "chat-1", "browser_snapshot", {})).rejects.toThrow(/has control of the browser/)
-    b.setControl("chat-1", false)
-    expect(await runBrowserTool(b, "chat-1", "browser_snapshot", {})).toContain("Shop")
+    await run(b.takeControl("chat-1", me))
+    await expect(run(runBrowserTool(b, "chat-1", "browser_snapshot", {}))).rejects.toThrow(/has control of the browser/)
+    await run(b.handBack("chat-1"))
+    expect(await run(runBrowserTool(b, "chat-1", "browser_snapshot", {}))).toContain("Shop")
   },
   30_000
 )
@@ -107,12 +126,12 @@ test.skipIf(!chrome)(
 test.skipIf(!chrome)(
   "what is in a password or card field never reaches the agent: shown as text, with a placeholder, in a frame or repeated on the page",
   async () => {
-    await runBrowserTool(b, "chat-s", "browser_navigate", { url: `http://127.0.0.1:${site.port}/secrets` })
-    const page = await b.page("chat-s")
+    await run(runBrowserTool(b, "chat-s", "browser_navigate", { url: `http://127.0.0.1:${site.port}/secrets` }))
+    const page = await run(b.page("chat-s"))
     await page.locator("#p").fill("first-secret")
     await page.getByLabel("Again").fill("second-secret")
     await page.getByText("Show").click()
-    const snap = await runBrowserTool(b, "chat-s", "browser_snapshot", {})
+    const snap = await run(runBrowserTool(b, "chat-s", "browser_snapshot", {}))
     for (const secret of ["first-secret", "second-secret", "frame-secret", "4111111111111111"]) expect(snap).not.toContain(secret)
     expect(snap.match(/: \[hidden\]/g)?.length).toBe(4)
     expect(snap).toContain("typed [hidden]")
@@ -123,19 +142,36 @@ test.skipIf(!chrome)(
 )
 
 test.skipIf(!chrome)(
+  "a turn that ends in the middle of several steps: the next ones never happen, and the panel sees the work end",
+  async () => {
+    const acts: BrowserAct[] = []
+    const detach = await attach("chat-i", { state: () => {}, frame: () => Effect.void, act: (a) => acts.push(a) })
+    const steps = [{ navigate: `http://127.0.0.1:${site.port}/` }, { wait: 5 }, { navigate: `http://127.0.0.1:${site.port}/login` }]
+    const work = Effect.runFork(runBrowserTool(b, "chat-i", "browser_run", { steps }))
+    while (acts.at(-1)?.tool !== "browser_wait") await Bun.sleep(20)
+    await run(Fiber.interrupt(work))
+    expect(acts.at(-1)).toMatchObject({ tool: "browser_run", done: true })
+    await Bun.sleep(200)
+    expect((await run(b.tabs("chat-i"))).map((t) => t.title)).toEqual(["Shop"])
+    await detach()
+  },
+  30_000
+)
+
+test.skipIf(!chrome)(
   "closing the only tab: the panels end with no tabs, even when an older notice was still being read",
   async () => {
     for (let i = 0; i < 5; i++) {
       const seen: number[] = []
-      const detach = await b.attach("chat-c", { person: "ana", state: (s) => seen.push(s.tabs.length), frame: () => {}, act: () => {} })
-      const id = await b.newTab("chat-c", `http://127.0.0.1:${site.port}/`)
+      const detach = await attach("chat-c", { person: "ana", state: (s) => seen.push(s.tabs.length), frame: () => Effect.void, act: () => {} })
+      const id = await run(b.newTab("chat-c", `http://127.0.0.1:${site.port}/`))
       // What the panel's X does: the person takes control (a notice starts) and the tab closes under it.
-      const closing = b.closeTab("chat-c", id)
-      b.setControl("chat-c", true, { person: "ana" })
+      const closing = run(b.closeTab("chat-c", id))
+      await run(b.takeControl("chat-c", { person: "ana" }))
       await closing
       await Bun.sleep(300)
       expect(seen.at(-1)).toBe(0)
-      detach()
+      await detach()
     }
   },
   60_000
@@ -145,23 +181,23 @@ test.skipIf(!chrome)(
   "each agent browses in its own context; its logins survive a restart, sealed on disk",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "zorel-browser-state-"))
-    const one = new Browsers(dir, KEY)
+    const [one, closeOne] = await open(dir)
     const site_ = `http://127.0.0.1:${site.port}`
-    await runBrowserTool(one, "c", "browser_navigate", { url: `${site_}/login` }, undefined, "agent-a")
+    await run(runBrowserTool(one, "c", "browser_navigate", { url: `${site_}/login` }, undefined, "agent-a"))
     const cookie = async (br: Browsers, chat: string, profile: string) => {
-      await runBrowserTool(br, chat, "browser_navigate", { url: `${site_}/` }, undefined, profile)
-      return (await (await br.page(chat)).context().cookies()).find((c) => c.name === "sid")?.value
+      await run(runBrowserTool(br, chat, "browser_navigate", { url: `${site_}/` }, undefined, profile))
+      return (await (await run(br.page(chat))).context().cookies()).find((c) => c.name === "sid")?.value
     }
     expect(await cookie(one, "c", "agent-a")).toBe("agent-a")
     expect(await cookie(one, "other", "agent-b")).toBeUndefined() // another agent doesn't see it
-    await one.close()
+    await closeOne()
     expect(readFileSync(join(dir, "agent-a.bin")).toString("utf8")).not.toContain("agent-a\"")
-    const two = new Browsers(dir, KEY)
+    const [two, closeTwo] = await open(dir)
     expect(await cookie(two, "c", "agent-a")).toBe("agent-a")
-    await two.close()
-    const wrongKey = new Browsers(dir, randomBytes(32))
+    await closeTwo()
+    const [wrongKey, closeWrong] = await open(dir, randomBytes(32))
     expect(await cookie(wrongKey, "c", "agent-a")).toBeUndefined() // starts empty, doesn't fail
-    await wrongKey.close()
+    await closeWrong()
   },
   60_000
 )
@@ -170,14 +206,14 @@ test.skipIf(!chrome)(
   "a watching panel sees the agent: who, the element's name, where (fractions), then done; risky names come from the page",
   async () => {
     const acts: BrowserAct[] = []
-    const detach = await b.attach("chat-3", { state: () => {}, frame: () => {}, act: (a) => acts.push(a) })
-    await runBrowserTool(b, "chat-3", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }, undefined, "agent-a", "agent-a")
-    const buy = /button "Buy" \[ref=(e\d+)\]/.exec(await runBrowserTool(b, "chat-3", "browser_snapshot", {}, undefined, "agent-a", "agent-a"))?.[1]
+    const detach = await attach("chat-3", { state: () => {}, frame: () => Effect.void, act: (a) => acts.push(a) })
+    await run(runBrowserTool(b, "chat-3", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }, undefined, "agent-a", "agent-a"))
+    const buy = /button "Buy" \[ref=(e\d+)\]/.exec(await run(runBrowserTool(b, "chat-3", "browser_snapshot", {}, undefined, "agent-a", "agent-a")))?.[1]
     // The agent's own label says "button"; the page says Buy (RISKY), for a click and inside browser_run.
-    expect(await actionNames(b, "chat-3", "browser_click", { ref: buy, element: "button" }, "agent-a")).toBe("Buy")
-    expect(await actionNames(b, "chat-3", "browser_run", { steps: [{ click: buy }] }, "agent-a")).toBe("Buy")
+    expect(await run(actionNames(b, "chat-3", "browser_click", { ref: buy, element: "button" }, "agent-a"))).toBe("Buy")
+    expect(await run(actionNames(b, "chat-3", "browser_run", { steps: [{ click: buy }] }, "agent-a"))).toBe("Buy")
     acts.length = 0
-    await runBrowserTool(b, "chat-3", "browser_click", { ref: buy }, undefined, "agent-a", "agent-a")
+    await run(runBrowserTool(b, "chat-3", "browser_click", { ref: buy }, undefined, "agent-a", "agent-a"))
     const aimed = acts.find((a) => a.x !== undefined)
     expect(aimed).toMatchObject({ agentId: "agent-a", tool: "browser_click", target: "Buy" })
     expect(aimed!.x).toBeGreaterThan(0)
@@ -186,44 +222,45 @@ test.skipIf(!chrome)(
     expect(JSON.stringify(acts)).not.toContain("a@b.c") // what's typed never travels
 
     // Another agent in the same chat works in a tab of its own, not agent-a's.
-    await runBrowserTool(b, "chat-3", "browser_snapshot", {}, undefined, "agent-b", "agent-b")
+    await run(runBrowserTool(b, "chat-3", "browser_snapshot", {}, undefined, "agent-b", "agent-b"))
     expect(b.activeProfile("chat-3")).toBe("agent-b")
-    const tabA = (await b.tabs("chat-3")).find((t) => !t.active)!.id
-    await expect(runBrowserTool(b, "chat-3", "browser_tabs", { action: "close", id: tabA }, undefined, "agent-b", "agent-b")).rejects.toThrow("isn't yours")
+    const tabA = (await run(b.tabs("chat-3"))).find((t) => !t.active)!.id
+    await expect(run(runBrowserTool(b, "chat-3", "browser_tabs", { action: "close", id: tabA }, undefined, "agent-b", "agent-b"))).rejects.toThrow("isn't yours")
 
     // A person took over and the panel went away: the browser goes back to the agents.
-    b.setControl("chat-3", true)
-    detach()
+    await run(b.takeControl("chat-3", me))
+    await detach()
     expect(b.held("chat-3")).toBe(false)
   },
   30_000
 )
 
-test("control (spec 014): one holder at a time, a lease, taking and returning logged", () => {
+test("control (spec 014): one holder at a time, a lease, taking and returning logged", async () => {
   const log: string[] = []
-  const lb = new Browsers(join(tmpdir(), "zorel-unused"), KEY)
-  lb.setControl("c", true, { person: "ana", log: (taken) => log.push(taken ? "taken" : "returned") })
-  lb.setControl("c", true, { person: "ana" }) // her next input renews, no second entry
-  expect(() => lb.setControl("c", true, { person: "bia" })).toThrow("Someone else has control")
-  lb.setControl("c", false)
+  const [lb, close] = await unused()
+  await run(lb.takeControl("c", { person: "ana", log: (taken) => log.push(taken ? "taken" : "returned") }))
+  await run(lb.takeControl("c", { person: "ana" })) // her next input renews, no second entry
+  await expect(run(lb.takeControl("c", { person: "bia" }))).rejects.toThrow("Someone else has control")
+  await run(lb.handBack("c"))
   expect(lb.held("c")).toBe(false)
-  lb.setControl("c", true, { person: "bia", log: () => log.push("bia") })
-  lb.setControl("c", false)
+  await run(lb.takeControl("c", { person: "bia", log: () => log.push("bia") }))
+  await run(lb.handBack("c"))
   expect(log).toEqual(["taken", "returned", "bia", "bia"])
+  await close()
 })
 
 test.skipIf(!chrome)(
   "a focused password field: only the person in control gets the pictures; the others are told it's hidden",
   async () => {
-    await runBrowserTool(b, "chat-4", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` })
+    await run(runBrowserTool(b, "chat-4", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }))
     const frames = { ana: 0, bia: 0 }
     let masked = false
     const off = [
-      await b.attach("chat-4", { person: "ana", state: () => {}, frame: () => void frames.ana++, act: () => {} }),
-      await b.attach("chat-4", { person: "bia", state: (s) => (masked = s.masked), frame: () => void frames.bia++, act: () => {} })
+      await attach("chat-4", { person: "ana", state: () => {}, frame: () => Effect.sync(() => frames.ana++), act: () => {} }),
+      await attach("chat-4", { person: "bia", state: (s) => (masked = s.masked), frame: () => Effect.sync(() => frames.bia++), act: () => {} })
     ]
-    b.setControl("chat-4", true, { person: "ana" })
-    const page = await b.page("chat-4")
+    await run(b.takeControl("chat-4", { person: "ana" }))
+    const page = await run(b.page("chat-4"))
     await page.focus("#pw")
     for (let i = 0; i < 50 && !masked; i++) await Bun.sleep(20)
     expect(masked).toBe(true)
@@ -235,8 +272,8 @@ test.skipIf(!chrome)(
     await page.focus("input:not([type])")
     for (let i = 0; i < 50 && masked; i++) await Bun.sleep(20)
     expect(masked).toBe(false)
-    b.setControl("chat-4", false)
-    for (const f of off) f()
+    await run(b.handBack("chat-4"))
+    for (const f of off) await f()
   },
   30_000
 )
@@ -244,27 +281,28 @@ test.skipIf(!chrome)(
 test("viewport: the phone's size is the holder's view: taken and handed back by them, kept on renewal, undone when control ends", async () => {
   const sizes: Array<{ width: number; height: number }> = []
   const page = { setViewportSize: async (size: { width: number; height: number }) => void sizes.push(size), viewportSize: () => null }
-  const vb = new Browsers(join(tmpdir(), "zorel-unused"), KEY)
-  // A tab of the chat, standing in for a page (this test starts no browser); the chat's state is read the same way.
-  const chat = (vb as unknown as { chat(id: string): { tabs: Map<string, unknown>; holder?: { phone: boolean } } }).chat("v")
-  chat.tabs.set("t1", page)
-  await expect(vb.takeViewport("v", { person: "ana" })).rejects.toThrow("Take control first.") // no one holds control yet
-  vb.setControl("v", true, { person: "ana" })
-  await vb.takeViewport("v", { person: "ana" })
-  await vb.takeViewport("v", { person: "ana" }) // already the phone's: nothing sent
+  const [vb, close] = await unused()
+  // A tab of the chat, standing in for a page (this test starts no browser).
+  const chat = vb.chat("v")
+  chat.tabs.set("t1", page as never)
+  await expect(run(vb.takeViewport("v", { person: "ana" }))).rejects.toThrow("Take control first.") // no one holds control yet
+  await run(vb.takeControl("v", { person: "ana" }))
+  await run(vb.takeViewport("v", { person: "ana" }))
+  await run(vb.takeViewport("v", { person: "ana" })) // already the phone's: nothing sent
   expect(sizes).toEqual([{ width: 390, height: 844 }])
   expect(chat.holder?.phone).toBe(true)
-  vb.setControl("v", true, { person: "ana" }) // a renewal (her next input) keeps her view
+  await run(vb.takeControl("v", { person: "ana" })) // a renewal (her next input) keeps her view
   expect(chat.holder?.phone).toBe(true)
-  await expect(vb.takeViewport("v", { person: "bia" })).rejects.toThrow("Take control first.") // not her lease
-  await vb.releaseViewport("v", { person: "ana" })
+  await expect(run(vb.takeViewport("v", { person: "bia" }))).rejects.toThrow("Take control first.") // not her lease
+  await run(vb.releaseViewport("v", { person: "ana" }))
   expect(sizes.at(-1)).toEqual({ width: 1280, height: 800 })
   expect(chat.holder?.phone).toBe(false)
-  await vb.takeViewport("v", { person: "ana" })
-  vb.setControl("v", false) // handed back, or the lease ran out: the agent's size again
+  await run(vb.takeViewport("v", { person: "ana" }))
+  await run(vb.handBack("v")) // handed back, or the lease ran out: the agent's size again
   await Bun.sleep(0)
   expect(sizes.at(-1)).toEqual({ width: 1280, height: 800 })
   expect(sizes.length).toBe(4) // phone, computer (released), phone (taken again), computer (control ended)
+  await close()
 })
 
 // Spec 048: typing a saved login. The site shows what it was sent; `evil` is the same page at another origin.
@@ -287,28 +325,28 @@ const origin = (s: { port?: number | undefined }) => `http://127.0.0.1:${s.port}
 const PASSWORD = "hunter2 & ção"
 const refOf = (snap: string, name: string) => new RegExp(`textbox "${name}"[^\\n]*\\[ref=([^\\]]+)\\]`).exec(snap)![1]!
 const at = async (chat: string, url: string) => {
-  await runBrowserTool(b, chat, "browser_navigate", { url }, undefined, "agent-v")
-  const snap = await runBrowserTool(b, chat, "browser_snapshot", {}, undefined, "agent-v")
+  await run(runBrowserTool(b, chat, "browser_navigate", { url }, undefined, "agent-v"))
+  const snap = await run(runBrowserTool(b, chat, "browser_snapshot", {}, undefined, "agent-v"))
   return (over: { submit?: boolean; passwordRef?: string } = {}) =>
-    fillLogin(b, chat, { origin: origin(home), username: "ana", password: PASSWORD, passwordRef: refOf(snap, "Password"), usernameRef: refOf(snap, "User"), submit: false, ...over }, "agent-v", "agent-v")
+    run(fillLogin(b, chat, { origin: origin(home), username: "ana", password: PASSWORD, passwordRef: refOf(snap, "Password"), usernameRef: refOf(snap, "User"), submit: false, ...over }, "agent-v", "agent-v"))
 }
 
 test.skipIf(!chrome)(
   "a saved login is typed only at its own site, into a password field, in the frame that holds it",
   async () => {
     expect(await (await at("v1", `${origin(home)}/`))()).toBe("Typed.")
-    expect(await (await b.page("v1")).locator("#p").inputValue()).toBe(PASSWORD)
+    expect(await (await run(b.page("v1"))).locator("#p").inputValue()).toBe(PASSWORD)
     // The same page at another port; a frame of another origin inside the right page; the right site inside another page.
     await expect((await at("v1", `${origin(evil)}/`))()).rejects.toThrow("nothing was typed")
     await expect((await at("v1", `${origin(home)}/frame?src=${origin(evil)}/`))()).rejects.toThrow("nothing was typed")
     expect(await (await at("v1", `${origin(evil)}/frame?src=${origin(home)}/`))()).toBe("Typed.")
     const fill = await at("v1", `${origin(home)}/`)
-    const snap = await runBrowserTool(b, "v1", "browser_snapshot", {}, undefined, "agent-v")
+    const snap = await run(runBrowserTool(b, "v1", "browser_snapshot", {}, undefined, "agent-v"))
     await expect(fill({ passwordRef: refOf(snap, "Note") })).rejects.toThrow("isn't a password field")
     // The person has control: nothing is typed under their hands.
-    b.setControl("v1", true)
+    await run(b.takeControl("v1", me))
     await expect(fill()).rejects.toThrow(/has control of the browser/)
-    b.setControl("v1", false)
+    await run(b.handBack("v1"))
   },
   60_000
 )
@@ -319,7 +357,7 @@ test.skipIf(!chrome)(
     const fill = await at("v2", `${origin(home)}/?go=${encodeURIComponent(`${origin(evil)}/`)}`)
     await fill().catch(() => undefined)
     await Bun.sleep(500)
-    const page = await b.page("v2")
+    const page = await run(b.page("v2"))
     if (page.url().startsWith(origin(evil))) expect(await page.locator("#p").inputValue()).toBe("")
     expect(evilAsked.join(" ")).not.toContain("hunter2")
   },
@@ -330,7 +368,7 @@ test.skipIf(!chrome)(
   "a password shown as plain text can't be copied into another field",
   async () => {
     await (await at("v3", `${origin(home)}/`))()
-    const page = await b.page("v3")
+    const page = await run(b.page("v3"))
     const copyTo = async (from: string, to: string) => {
       await page.locator(from).focus()
       for (const key of ["ControlOrMeta+A", "ControlOrMeta+C"]) await page.keyboard.press(key)
@@ -350,16 +388,16 @@ test.skipIf(!chrome)(
 test.skipIf(!chrome)(
   "signing a profile out of a site clears its cookies there and nowhere else",
   async () => {
-    await runBrowserTool(b, "v4", "browser_navigate", { url: `${origin(home)}/` }, undefined, "agent-w")
-    const ctx = (await b.page("v4")).context()
+    await run(runBrowserTool(b, "v4", "browser_navigate", { url: `${origin(home)}/` }, undefined, "agent-w"))
+    const ctx = (await run(b.page("v4"))).context()
     await ctx.addCookies([{ name: "other", value: "kept", domain: "example.com", path: "/" }])
-    await (await b.page("v4")).evaluate(() => localStorage.setItem("token", "in"))
+    await (await run(b.page("v4"))).evaluate(() => localStorage.setItem("token", "in"))
     expect((await ctx.cookies()).map((c) => c.name).sort()).toEqual(["other", "sid"])
-    await runBrowserTool(b, "v4", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }, undefined, "agent-w")
-    await b.forgetSite("agent-w", origin(home))
+    await run(runBrowserTool(b, "v4", "browser_navigate", { url: `http://127.0.0.1:${site.port}/` }, undefined, "agent-w"))
+    await run(b.forgetSite("agent-w", origin(home)))
     expect((await ctx.cookies()).map((c) => c.name)).toEqual(["other"])
-    await runBrowserTool(b, "v4", "browser_navigate", { url: `${origin(home)}/` }, undefined, "agent-w")
-    expect(await (await b.page("v4")).evaluate(() => localStorage.getItem("token"))).toBeNull()
+    await run(runBrowserTool(b, "v4", "browser_navigate", { url: `${origin(home)}/` }, undefined, "agent-w"))
+    expect(await (await run(b.page("v4"))).evaluate(() => localStorage.getItem("token"))).toBeNull()
   },
   60_000
 )

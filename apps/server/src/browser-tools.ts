@@ -3,7 +3,8 @@
 import { existsSync, realpathSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import type { Page } from "playwright-core"
-import { ACTION_MS, AIM_MS, type Browsers, BrowserError, isSecretField, NAV_MS, profileOf, VIEWPORT, webUrl } from "./browser.ts"
+import { Effect } from "effect"
+import { ACTION_MS, AIM_MS, type Browsers, BrowserError, isSecretField, NAV_MS, type PageFailed, profileOf, quiet, use, VIEWPORT, webUrl } from "./browser.ts"
 import { str } from "./tools.ts"
 
 // ---------- the agents' tools ----------
@@ -114,18 +115,20 @@ export const BROWSER_TOOLS = [
 
 export type BrowserToolName = (typeof BROWSER_TOOLS)[number]["name"]
 
-const pageLine = async (page: Page) => `${(await page.title().catch(() => "")) || "(untitled)"} — ${page.url()}`
+const pageLine = (page: Page) => Effect.map(quiet(() => page.title()), (title) => `${title || "(untitled)"} — ${page.url()}`)
 
-// One tool call on the chat's browser; the text the model gets back (with any dialog the page opened meanwhile).
-// root: the chat's folder (uploads come only from inside it). profile: whose context a tab the agent opens uses.
-export async function runBrowserTool(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string, agentId: string | null = null): Promise<string> {
-  b.guard(chatId)
+/**
+ * One tool call on the chat's browser; the text the model gets back (with any dialog the page opened meanwhile).
+ * root: the chat's folder (uploads come only from inside it). profile: whose context a tab the agent opens uses.
+ */
+export const runBrowserTool = Effect.fn("browser.tool")(function* (b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string, agentId: string | null = null) {
+  yield* b.guard(chatId)
   b.setActor(chatId, agentId)
-  const text = await browserStep(b, chatId, name, args, root, profile).finally(() => b.act(chatId, { tool: name, done: true }))
-  if (BROWSER_TOOLS.find((t) => t.name === name)?.writes) void b.save(b.activeProfile(chatId) ?? profileOf(undefined)) // a sign-in it just did stays
+  const text = yield* Effect.ensuring(browserStep(b, chatId, name, args, root, profile), Effect.sync(() => b.act(chatId, { tool: name, done: true })))
+  if (BROWSER_TOOLS.find((t) => t.name === name)?.writes) yield* b.keep(b.activeProfile(chatId) ?? profileOf(undefined)) // a sign-in it just did stays
   const dialogs = b.takeDialogs(chatId)
   return dialogs.length ? `${text}\nDialogs: ${dialogs.join("; ")}` : text
-}
+})
 
 // A browser_run step to the tool it stands for.
 export function stepOf(step: Record<string, unknown>): { name: BrowserToolName; args: Record<string, unknown> } | undefined {
@@ -156,47 +159,45 @@ const nameOf = (el: Element) =>
 // The real names of what an action would commit to, read from the page (never the agent's own label): the element
 // a click lands on, the submit button of the form a typed Enter or a pressed Enter would send. browserRoute tests
 // them against RISKY, for browser_run's steps too.
-export async function actionNames(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, profile?: string): Promise<string> {
+export const actionNames = Effect.fnUntraced(function* (b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, profile?: string) {
   const steps = name === "browser_run" ? (Array.isArray(args.steps) ? args.steps : []).slice(0, 20).flatMap((raw) => stepOf((raw ?? {}) as Record<string, unknown>) ?? []) : [{ name, args }]
   if (!steps.some((s) => s.name === "browser_click" || s.name === "browser_press" || (s.name === "browser_type" && s.args.submit === true))) return ""
-  const page = await b.page(chatId, undefined, profile).catch(() => undefined)
+  const page = yield* Effect.orElseSucceed(b.page(chatId, undefined, profile), () => undefined)
   if (!page) return ""
   const submitOf = (el: Element | null) => {
     const form = el && "form" in el ? (el as HTMLInputElement).form : el?.closest("form")
     const button = form?.querySelector("button[type=submit], input[type=submit], button:not([type])")
     return button ? (button.getAttribute("aria-label") || (button as HTMLInputElement).value || button.textContent || "").trim() : ""
   }
-  const names = await Promise.all(
-    steps.map(async (s) => {
-      if (s.name === "browser_click") return page.getByRef(str(s.args.ref)).evaluate(nameOf).catch(() => "")
-      if (s.name === "browser_type" && s.args.submit === true) return page.getByRef(str(s.args.ref)).evaluate(submitOf).catch(() => "")
-      if (s.name === "browser_press" && /^(Enter|Space| )$/i.test(str(s.args.key)))
-        return page.evaluate(() => {
-          // Self-contained (it runs in the page): the focused element's name and its form's submit button.
-          const el = document.activeElement
-          const form = el?.closest("form")
-          const button = form?.querySelector("button[type=submit], input[type=submit], button:not([type])")
-          const own = el?.getAttribute("aria-label") || el?.textContent || ""
-          return `${own} ${button ? button.getAttribute("aria-label") || (button as HTMLInputElement).value || button.textContent || "" : ""}`.trim()
-        }).catch(() => "")
-      return ""
-    })
-  )
-  return names.join(" ").trim()
-}
+  // Self-contained (it runs in the page): the focused element's name and its form's submit button.
+  const focused = () => {
+    const el = document.activeElement
+    const form = el?.closest("form")
+    const button = form?.querySelector("button[type=submit], input[type=submit], button:not([type])")
+    const own = el?.getAttribute("aria-label") || el?.textContent || ""
+    return `${own} ${button ? button.getAttribute("aria-label") || (button as HTMLInputElement).value || button.textContent || "" : ""}`.trim()
+  }
+  const commits = ({ name, args }: { name: BrowserToolName; args: Record<string, unknown> }) => {
+    if (name === "browser_click") return quiet(() => page.getByRef(str(args.ref)).evaluate(nameOf))
+    if (name === "browser_type" && args.submit === true) return quiet(() => page.getByRef(str(args.ref)).evaluate(submitOf))
+    if (name === "browser_press" && /^(Enter|Space| )$/i.test(str(args.key))) return quiet(() => page.evaluate(focused))
+    return Effect.succeed("")
+  }
+  return (yield* Effect.forEach(steps, commits, { concurrency: "unbounded" })).map((n) => n ?? "").join(" ").trim()
+})
 
 // Points the agent's cursor at an element (scrolled into view first, as the action itself would) and, when a panel
 // watches, waits a moment so the cursor is seen arriving before the page changes.
-async function aim(b: Browsers, chatId: string, page: Page, ref: string, tool: BrowserToolName) {
+const aim = Effect.fnUntraced(function* (b: Browsers, chatId: string, page: Page, ref: string, tool: BrowserToolName) {
   const target = page.getByRef(ref)
-  await target.scrollIntoViewIfNeeded({ timeout: ACTION_MS }).catch(() => undefined)
-  const [box, name] = await Promise.all([target.boundingBox({ timeout: ACTION_MS }).catch(() => null), target.evaluate(nameOf).catch(() => "")])
+  yield* quiet(() => target.scrollIntoViewIfNeeded({ timeout: ACTION_MS }))
+  const [box, name] = yield* Effect.all([quiet(() => target.boundingBox({ timeout: ACTION_MS })), quiet(() => target.evaluate(nameOf))], { concurrency: 2 })
   const size = page.viewportSize() ?? VIEWPORT
   const fraction = (v: number, of: number) => Math.min(1, Math.max(0, v / of))
   b.act(chatId, { tool, target: name || undefined, ...(box && { x: fraction(box.x + box.width / 2, size.width), y: fraction(box.y + box.height / 2, size.height) }) })
-  if (box && b.watched(chatId)) await page.waitForTimeout(AIM_MS)
+  if (box && b.watched(chatId)) yield* Effect.sleep(AIM_MS)
   return target
-}
+})
 
 const HIDDEN = "[hidden]"
 const FIELD_LINE = /^(\s*)- '?(?:textbox|searchbox|spinbutton|combobox)\b.*?\[ref=([^\]]+)\][^:]*/
@@ -208,14 +209,16 @@ const SECRET_MIN = 6 // shorter values would hide common text elsewhere on the p
  * The page as the agent reads it, without what is in its password and card fields: the model never needs the value, and
  * a person may have typed it. A field that can't be checked (the page moved on) is hidden too.
  */
-async function readPage(page: Page): Promise<string> {
-  const lines = (await page.ariaSnapshot({ mode: "ai" })).split("\n")
+const readPage = Effect.fnUntraced(function* (page: Page) {
+  const lines = (yield* use(() => page.ariaSnapshot({ mode: "ai" }))).split("\n")
   const indent = (line: string) => line.length - line.trimStart().length
-  const hidden = await Promise.all(
-    lines.map((line) => {
+  const hidden = yield* Effect.forEach(
+    lines,
+    (line) => {
       const ref = FIELD_LINE.exec(line)?.[2]
-      return ref ? page.getByRef(ref).evaluate(isSecretField, undefined, { timeout: 1000 }).catch(() => true) : false
-    })
+      return ref ? Effect.orElseSucceed(use(() => page.getByRef(ref).evaluate(isSecretField, undefined, { timeout: 1000 })), () => true) : Effect.succeed(false)
+    },
+    { concurrency: "unbounded" }
   )
   const out: string[] = []
   let under = -1 // the indent of the secret field whose own lines (placeholder, value) are being dropped
@@ -225,9 +228,9 @@ async function readPage(page: Page): Promise<string> {
     out.push(hidden[i] ? `${FIELD_LINE.exec(line)![0]}: ${HIDDEN}` : line)
   }
   // The same value shown elsewhere on the page (a preview of what was typed).
-  const values = await Promise.all(page.frames().map((frame) => frame.locator("input").evaluateAll(secretValues).catch(() => [])))
-  return values.flat().reduce((text, value) => (value.length < SECRET_MIN ? text : text.replaceAll(value, HIDDEN)), out.join("\n"))
-}
+  const values = yield* Effect.forEach(page.frames(), (frame) => quiet(() => frame.locator("input").evaluateAll(secretValues)), { concurrency: "unbounded" })
+  return values.flatMap((v) => v ?? []).reduce((text, value) => (value.length < SECRET_MIN ? text : text.replaceAll(value, HIDDEN)), out.join("\n"))
+})
 
 /** A saved login to type (spec 048). The refs are from the agent; everything else from the vault. */
 export interface Login {
@@ -245,146 +248,159 @@ const isUsername = (el: Node) => el instanceof HTMLInputElement && ["text", "ema
 /**
  * Types a saved login into the page. The password goes only into a password field of a frame that is at the login's
  * exact origin. The field is held from the check to the typing: if the frame goes elsewhere meanwhile, its element is
- * gone and nothing is typed. What it throws besides BrowserError may quote the password: the caller never shows it.
+ * gone and nothing is typed. A PageFailed here may quote the password: the caller never shows it.
  */
-export async function fillLogin(b: Browsers, chatId: string, login: Login, profile: string, agentId: string): Promise<string> {
-  b.guard(chatId)
+export const fillLogin = Effect.fn("browser.fillLogin")(function* (b: Browsers, chatId: string, login: Login, profile: string, agentId: string) {
+  yield* b.guard(chatId)
   b.setActor(chatId, agentId)
-  try {
-    const page = await b.page(chatId, undefined, profile)
-    const hold = async (ref: string, fits: (el: Node) => boolean, what: string) => {
-      const field = await (await aim(b, chatId, page, ref, "browser_type")).elementHandle({ timeout: ACTION_MS }).catch(() => null)
-      if (!field || !(await field.evaluate(fits))) throw new BrowserError(`${ref} isn't a ${what} field. Read the page again.`)
-      const frame = await field.ownerFrame()
+  const type = Effect.gen(function* () {
+    const page = yield* b.page(chatId, undefined, profile)
+    const hold = Effect.fnUntraced(function* (ref: string, fits: (el: Node) => boolean, what: string) {
+      const target = yield* aim(b, chatId, page, ref, "browser_type")
+      const field = yield* quiet(() => target.elementHandle({ timeout: ACTION_MS }))
+      if (!field || !(yield* use(() => field.evaluate(fits)))) return yield* new BrowserError({ message: `${ref} isn't a ${what} field. Read the page again.` })
+      const frame = yield* use(() => field.ownerFrame())
       const at = frame ? (URL.parse(frame.url())?.origin ?? "another page") : "another page"
-      if (at !== login.origin) throw new BrowserError(`This login is for ${login.origin} and the field is at ${at}: nothing was typed. If that is the right sign-in page, ask the user to save a login for it.`)
+      if (at !== login.origin) return yield* new BrowserError({ message: `This login is for ${login.origin} and the field is at ${at}: nothing was typed. If that is the right sign-in page, ask the user to save a login for it.` })
       return { field, frame }
-    }
-    const password = await hold(login.passwordRef, isPassword, "password")
-    const username = login.usernameRef ? await hold(login.usernameRef, isUsername, "username") : undefined
-    if (username && username.frame !== password.frame) throw new BrowserError("The two fields are in different parts of the page: nothing was typed.")
-    b.guard(chatId) // the person may have taken over meanwhile
-    await username?.field.fill(login.username, { timeout: ACTION_MS })
-    await password.field.fill(login.password, { timeout: ACTION_MS })
+    })
+    const password = yield* hold(login.passwordRef, isPassword, "password")
+    const username = login.usernameRef ? yield* hold(login.usernameRef, isUsername, "username") : undefined
+    if (username && username.frame !== password.frame) return yield* new BrowserError({ message: "The two fields are in different parts of the page: nothing was typed." })
+    yield* b.guard(chatId) // the person may have taken over meanwhile
+    if (username) yield* use(() => username.field.fill(login.username, { timeout: ACTION_MS }))
+    yield* use(() => password.field.fill(login.password, { timeout: ACTION_MS }))
     if (!login.submit) return "Typed."
-    await password.field.press("Enter", { timeout: ACTION_MS })
-    await page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }).catch(() => undefined)
-    return `Typed and submitted. Now: ${await pageLine(page)}`
-  } finally {
-    b.act(chatId, { tool: "browser_type", done: true })
-    void b.save(profile)
-  }
-}
+    yield* use(() => password.field.press("Enter", { timeout: ACTION_MS }))
+    yield* quiet(() => page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }))
+    return `Typed and submitted. Now: ${yield* pageLine(page)}`
+  })
+  return yield* Effect.ensuring(type, Effect.andThen(Effect.sync(() => b.act(chatId, { tool: "browser_type", done: true })), b.keep(profile)))
+})
 
-async function browserStep(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string): Promise<string> {
-  const page_ = () => b.page(chatId, undefined, profile)
-  b.act(chatId, { tool: name, target: ABOUT[name]?.(args) })
-  switch (name) {
-    case "browser_navigate": {
-      const page = await page_()
-      const url = webUrl(str(args.url))
-      await page.goto(url, { timeout: NAV_MS, waitUntil: "domcontentloaded" })
-      return `Opened ${await pageLine(page)}`
+const browserStep = (b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string): Effect.Effect<string, BrowserError | PageFailed> =>
+  Effect.suspend(() => {
+    b.act(chatId, { tool: name, target: ABOUT[name]?.(args) })
+    return STEPS[name]({ b, chatId, name, args, root, profile, page: b.page(chatId, undefined, profile) })
+  })
+
+interface Step {
+  readonly b: Browsers
+  readonly chatId: string
+  readonly name: BrowserToolName
+  readonly args: Record<string, unknown>
+  readonly root: string | undefined
+  readonly profile: string | undefined
+  readonly page: Effect.Effect<Page, BrowserError | PageFailed> // the agent's tab, opened when it has none
+}
+type Do = (s: Step) => Effect.Effect<string, BrowserError | PageFailed>
+const aimed = (s: Step) => Effect.flatMap(s.page, (page) => Effect.map(aim(s.b, s.chatId, page, str(s.args.ref), s.name), (target) => ({ page, target })))
+
+// What each tool does on the page.
+const STEPS: Record<BrowserToolName, Do> = {
+  browser_navigate: Effect.fnUntraced(function* (s) {
+    const url = yield* webUrl(str(s.args.url))
+    const page = yield* s.page
+    yield* use(() => page.goto(url, { timeout: NAV_MS, waitUntil: "domcontentloaded" }))
+    return `Opened ${yield* pageLine(page)}`
+  }),
+  browser_snapshot: Effect.fnUntraced(function* (s) {
+    const page = yield* s.page
+    const snap = yield* readPage(page)
+    return `Page: ${yield* pageLine(page)}\n${snap}` // a long page is shortened for the agent like any large result (tools.ts compact)
+  }),
+  browser_click: Effect.fnUntraced(function* (s) {
+    const { page, target } = yield* aimed(s)
+    yield* use(() => target.click({ timeout: ACTION_MS }))
+    yield* quiet(() => page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }))
+    return `Clicked. Now: ${yield* pageLine(page)}`
+  }),
+  browser_type: Effect.fnUntraced(function* (s) {
+    const { page, target } = yield* aimed(s)
+    yield* use(() => target.fill(str(s.args.text), { timeout: ACTION_MS }))
+    if (s.args.submit !== true) return "Typed."
+    yield* use(() => target.press("Enter", { timeout: ACTION_MS }))
+    return `Typed and submitted. Now: ${yield* pageLine(page)}`
+  }),
+  browser_press: Effect.fnUntraced(function* (s) {
+    const page = yield* s.page
+    yield* use(() => page.keyboard.press(str(s.args.key)))
+    return `Pressed ${str(s.args.key)}. Now: ${yield* pageLine(page)}`
+  }),
+  browser_wait: Effect.fnUntraced(function* (s) {
+    const page = yield* s.page
+    const text = str(s.args.text)
+    if (text) {
+      yield* use(() => page.getByText(text).first().waitFor({ state: "visible", timeout: ACTION_MS }))
+      return `"${text}" is on the page.`
     }
-    case "browser_snapshot": {
-      const page = await page_()
-      const snap = await readPage(page)
-      const head = `Page: ${await pageLine(page)}\n`
-      return head + snap // a long page is shortened for the agent like any large result (tools.ts compact)
+    const seconds = Math.min(10, Math.max(0, Number(s.args.seconds) || 1))
+    yield* Effect.sleep(seconds * 1000)
+    return `Waited ${seconds} s.`
+  }),
+  browser_tabs: Effect.fnUntraced(function* ({ b, chatId, args, profile }) {
+    const action = str(args.action) || "list"
+    const id = str(args.id)
+    if (action === "new") yield* b.newTab(chatId, str(args.url) || undefined, profile)
+    if (action === "select" || action === "close") {
+      if (profile) yield* b.ownTab(chatId, id, profile)
+      yield* action === "select" ? b.select(chatId, id) : b.closeTab(chatId, id)
     }
-    case "browser_click": {
-      const page = await page_()
-      await (await aim(b, chatId, page, str(args.ref), name)).click({ timeout: ACTION_MS })
-      await page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }).catch(() => undefined)
-      return `Clicked. Now: ${await pageLine(page)}`
-    }
-    case "browser_type": {
-      const page = await page_()
-      const field = await aim(b, chatId, page, str(args.ref), name)
-      await field.fill(str(args.text), { timeout: ACTION_MS })
-      if (args.submit === true) await field.press("Enter", { timeout: ACTION_MS })
-      return args.submit === true ? `Typed and submitted. Now: ${await pageLine(page)}` : "Typed."
-    }
-    case "browser_press": {
-      const page = await page_()
-      await page.keyboard.press(str(args.key))
-      return `Pressed ${str(args.key)}. Now: ${await pageLine(page)}`
-    }
-    case "browser_wait": {
-      const page = await page_()
-      if (str(args.text)) {
-        await page.getByText(str(args.text)).first().waitFor({ state: "visible", timeout: ACTION_MS })
-        return `"${str(args.text)}" is on the page.`
-      }
-      const s = Math.min(10, Math.max(0, Number(args.seconds) || 1))
-      await page.waitForTimeout(s * 1000)
-      return `Waited ${s} s.`
-    }
-    case "browser_tabs": {
-      const action = str(args.action) || "list"
-      if (action === "new") await b.newTab(chatId, str(args.url) || undefined, profile)
-      else if (action === "select" || action === "close") {
-        if (profile) b.ownTab(chatId, str(args.id), profile)
-        await (action === "select" ? b.select(chatId, str(args.id)) : b.closeTab(chatId, str(args.id)))
-      }
-      const tabs = await b.tabs(chatId)
-      return tabs.length ? tabs.map((t) => `${t.active ? "*" : " "} ${t.id}  ${t.title || "(untitled)"} — ${t.url}`).join("\n") : "No tabs."
-    }
-    case "browser_back": {
-      const page = await page_()
-      await page.goBack({ timeout: NAV_MS, waitUntil: "domcontentloaded" })
-      return `Back. Now: ${await pageLine(page)}`
-    }
-    case "browser_hover": {
-      const page = await page_()
-      await (await aim(b, chatId, page, str(args.ref), name)).hover({ timeout: ACTION_MS })
-      return "Hovered."
-    }
-    case "browser_select": {
-      const page = await page_()
-      const values = Array.isArray(args.values) ? args.values.map(String) : [str(args.values)]
-      const chosen = await (await aim(b, chatId, page, str(args.ref), name)).selectOption(values, { timeout: ACTION_MS })
-      return `Selected ${chosen.join(", ") || "nothing"}.`
-    }
-    case "browser_scroll": {
-      const page = await page_()
-      await page.mouse.wheel(0, Number(args.dy) || 0)
-      return "Scrolled."
-    }
-    case "browser_upload": {
-      if (!root) throw new BrowserError("Uploads need a chat folder.")
-      // Real paths: a link inside the folder can't point the upload at a file outside it.
-      const real = (p: string) => (existsSync(p) ? realpathSync(p) : p)
-      const base = real(root)
-      const paths = (Array.isArray(args.paths) ? args.paths : []).map((p) => real(resolve(root, String(p))))
-      const outside = paths.find((p) => !(p === base || p.startsWith(base + sep)) || !existsSync(p))
-      if (!paths.length || outside) throw new BrowserError(`Only existing files inside the chat's folder${outside ? ` (not ${outside})` : ""}.`)
-      const page = await page_()
-      const target = await aim(b, chatId, page, str(args.ref), name)
-      // A file input takes the files directly; a button that opens a picker gets them through the chooser.
-      await target.setInputFiles(paths, { timeout: ACTION_MS }).catch(async () => {
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: ACTION_MS }), target.click({ timeout: ACTION_MS })])
-        await chooser.setFiles(paths)
-      })
-      return `Attached ${paths.length} file${paths.length > 1 ? "s" : ""}.`
-    }
-    case "browser_dialog": {
+    const tabs = yield* b.tabs(chatId)
+    return tabs.length ? tabs.map((t) => `${t.active ? "*" : " "} ${t.id}  ${t.title || "(untitled)"} — ${t.url}`).join("\n") : "No tabs."
+  }),
+  browser_back: Effect.fnUntraced(function* (s) {
+    const page = yield* s.page
+    yield* use(() => page.goBack({ timeout: NAV_MS, waitUntil: "domcontentloaded" }))
+    return `Back. Now: ${yield* pageLine(page)}`
+  }),
+  browser_hover: Effect.fnUntraced(function* (s) {
+    const { target } = yield* aimed(s)
+    yield* use(() => target.hover({ timeout: ACTION_MS }))
+    return "Hovered."
+  }),
+  browser_select: Effect.fnUntraced(function* (s) {
+    const values = Array.isArray(s.args.values) ? s.args.values.map(String) : [str(s.args.values)]
+    const { target } = yield* aimed(s)
+    const chosen = yield* use(() => target.selectOption(values, { timeout: ACTION_MS }))
+    return `Selected ${chosen.join(", ") || "nothing"}.`
+  }),
+  browser_scroll: Effect.fnUntraced(function* (s) {
+    const page = yield* s.page
+    yield* use(() => page.mouse.wheel(0, Number(s.args.dy) || 0))
+    return "Scrolled."
+  }),
+  browser_upload: Effect.fnUntraced(function* (s) {
+    const { root } = s
+    if (!root) return yield* new BrowserError({ message: "Uploads need a chat folder." })
+    // Real paths: a link inside the folder can't point the upload at a file outside it.
+    const real = (p: string) => (existsSync(p) ? realpathSync(p) : p)
+    const base = real(root)
+    const paths = (Array.isArray(s.args.paths) ? s.args.paths : []).map((p) => real(resolve(root, String(p))))
+    const outside = paths.find((p) => !(p === base || p.startsWith(base + sep)) || !existsSync(p))
+    if (!paths.length || outside) return yield* new BrowserError({ message: `Only existing files inside the chat's folder${outside ? ` (not ${outside})` : ""}.` })
+    const { page, target } = yield* aimed(s)
+    // A file input takes the files directly; a button that opens a picker gets them through the chooser.
+    const pick = Effect.flatMap(
+      Effect.all([use(() => page.waitForEvent("filechooser", { timeout: ACTION_MS })), use(() => target.click({ timeout: ACTION_MS }))], { concurrency: 2 }),
+      ([chooser]) => use(() => chooser.setFiles(paths))
+    )
+    yield* Effect.catch(use(() => target.setInputFiles(paths, { timeout: ACTION_MS })), () => pick)
+    return `Attached ${paths.length} file${paths.length > 1 ? "s" : ""}.`
+  }),
+  browser_dialog: ({ b, chatId, args }) =>
+    Effect.sync(() => {
       b.setNextDialog(chatId, args.accept === true, typeof args.text === "string" ? args.text : undefined)
       return args.accept === true ? "The next dialog will be accepted." : "The next dialog will be dismissed."
+    }),
+  browser_run: Effect.fnUntraced(function* ({ b, chatId, args, root, profile }) {
+    const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 20)
+    for (const [i, raw] of steps.entries()) {
+      yield* b.guard(chatId) // the person may take over between two steps
+      const step = stepOf((raw ?? {}) as Record<string, unknown>)
+      if (!step || step.name === "browser_run") return yield* new BrowserError({ message: `Step ${i + 1} is not one of navigate, click, type, press, hover, select, scroll, wait.` })
+      yield* Effect.mapError(browserStep(b, chatId, step.name, step.args, root, profile), (e) => new BrowserError({ message: `Step ${i + 1} (${step.name.replace("browser_", "")}) failed: ${e.message}` }))
     }
-    case "browser_run": {
-      const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 20)
-      for (const [i, raw] of steps.entries()) {
-        b.guard(chatId) // the person may take over between two steps
-        const step = stepOf((raw ?? {}) as Record<string, unknown>)
-        if (!step || step.name === "browser_run") throw new BrowserError(`Step ${i + 1} is not one of navigate, click, type, press, hover, select, scroll, wait.`)
-        try {
-          await browserStep(b, chatId, step.name, step.args, root, profile)
-        } catch (e) {
-          throw new BrowserError(`Step ${i + 1} (${step.name.replace("browser_", "")}) failed: ${e instanceof Error ? e.message.split("\n")[0] : e}`)
-        }
-      }
-      return `Did ${steps.length} step${steps.length === 1 ? "" : "s"}.\n${await browserStep(b, chatId, "browser_snapshot", {}, root, profile)}`
-    }
-  }
+    return `Did ${steps.length} step${steps.length === 1 ? "" : "s"}.\n${yield* browserStep(b, chatId, "browser_snapshot", {}, root, profile)}`
+  })
 }
