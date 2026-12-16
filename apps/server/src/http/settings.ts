@@ -12,7 +12,7 @@ import { cliName, cliStates, installCli } from "../cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "../desktop.ts"
 import { serverVersion } from "../server-version.ts"
 import { installedApps } from "../installed-apps.ts"
-import { checkFolder, computersFor } from "../computer.ts"
+import { checkFolder, Computers } from "../computer.ts"
 import { isZorel } from "../desktop-apps.ts"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "../telegram.ts"
 import { Accounts } from "../accounts.ts"
@@ -71,6 +71,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     const audit = yield* Audit
     const runtime = yield* Runtime
     const version = yield* serverVersion()
+    const computers = yield* Computers
     const telegramStatus = Effect.gen(function* () {
       const users = yield* telegramUsers.pipe(Effect.provideService(Store, store))
       const chosen = yield* store.preference(TELEGRAM_AGENT)
@@ -225,8 +226,8 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
           preferencesOf(store)
         )
       )
-      .handle("computer", () => Effect.promise(() => computersFor(dataDir).status(true)))
-      .handle("computerState", ({ params }) => Effect.flatMap(store.agent(params.id), (a) => (a ? Effect.promise(() => computersFor(dataDir).state(a.id)) : notFound())))
+      .handle("computer", () => computers.status(true))
+      .handle("computerState", ({ params }) => Effect.flatMap(store.agent(params.id), (a) => (a ? computers.state(a.id) : notFound())))
       .handle("computerStart", ({ params }) =>
         Effect.gen(function* () {
           const a = yield* store.agent(params.id)
@@ -234,28 +235,28 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
           // Outside any chat: only the folders lent to it (each checked), read-only when it works at "ask".
           const p = permissionsOf(a)
           const lents = (p.lent ?? []).filter((path) => !checkFolder(path, { dataDir })).map((path) => ({ path, readOnly: a.access === "ask" }))
-          computersFor(dataDir).start({ agentId: a.id, lents })
-          return yield* Effect.promise(() => computersFor(dataDir).state(a.id))
+          yield* computers.start({ agentId: a.id, lents })
+          return yield* computers.state(a.id)
         })
       )
       .handle("computerRestart", ({ params }) =>
         Effect.gen(function* () {
           const a = yield* store.agent(params.id)
           if (!a) return yield* notFound()
-          yield* Effect.tryPromise(() => computersFor(dataDir).restart(a.id)).pipe(Effect.catch((e) => Effect.logWarning("restarting an agent's computer failed", { agentId: a.id, cause: String(e.cause ?? e) })))
-          return yield* Effect.promise(() => computersFor(dataDir).state(a.id))
+          yield* computers.restart(a.id).pipe(Effect.catch((e) => Effect.logWarning("restarting an agent's computer failed", { agentId: a.id, cause: e.message })))
+          return yield* computers.state(a.id)
         })
       )
       .handle("computerOpen", ({ params }) =>
         Effect.gen(function* () {
           const a = yield* store.agent(params.id)
           if (!a) return yield* notFound()
-          const folder = computersFor(dataDir).workFolder(a.id)
+          const folder = yield* Effect.orDie(computers.workFolder(a.id))
           yield* Effect.sync(() => Bun.spawn(osCommand("open", folder), { stdout: "ignore", stderr: "ignore", windowsHide: true } as never))
         })
       )
       .handle("eraseComputer", ({ params }) =>
-        Effect.promise(() => computersFor(dataDir).erase(params.id)).pipe(Effect.tap(() => audit.record(Actions.computerErased, { target: { id: params.id, name: params.id } })))
+        Effect.orDie(computers.erase(params.id)).pipe(Effect.tap(() => audit.record(Actions.computerErased, { target: { id: params.id, name: params.id } })))
       )
       .handle("desktop", () => Effect.promise(() => desktopStatus(dataDir)))
       .handle("installDesktop", () =>

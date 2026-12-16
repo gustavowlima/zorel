@@ -22,7 +22,7 @@ import { PHONE_PORT, RELAY_URL } from "./relay-address.ts"
 import { startPhoneLink } from "./relay-start.ts"
 import { PhoneDevices, PhonePairing, PhoneRevoke, phoneLink } from "./phone-routes.ts"
 import { addCliDirsToPath } from "./cli/index.ts"
-import { computersFor } from "./computer.ts"
+import { Computers } from "./computer.ts"
 import { TelegramChannel } from "./telegram.ts"
 import { Accounts } from "./accounts.ts"
 import { Actor } from "./access.ts"
@@ -83,7 +83,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
-  ).pipe(Layer.provide(Git.layer))
+  ).pipe(Layer.provide([Git.layer, Computers.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {
@@ -167,7 +167,6 @@ export async function start() {
       .catch((e: unknown) => console.error("phone link not started:", e))
   watchParent()
   addCliDirsToPath() // agent CLIs installed in their usual folders are found even when this process's PATH lacks them
-  process.on("exit", () => computersFor(dataDir).stopAll()) // the containers this run used don't outlive it
   // The desktop app starts this server and names itself in ZOREL_PARENT_PID (watchParent). The server has no UI (D11).
   if (mode) console.info(server?.needsOwner ? `Zorel needs its first owner: run \`zorel-server pair\` on this machine for their code.` : `Zorel is up at ${mode.publicUrl.origin}`)
   else if (!process.env.ZOREL_PARENT_PID) console.info(`Zorel's server is up at http://127.0.0.1:${port}`)

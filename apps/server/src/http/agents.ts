@@ -3,7 +3,7 @@ import { Effect, Semaphore } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { DataDir } from "../chat.ts"
 import { Store, type Repository } from "../db.ts"
-import { checkFolder, computersFor } from "../computer.ts"
+import { checkFolder, Computers } from "../computer.ts"
 import { Actor, mayGiveFull } from "../access.ts"
 import { Actions, Audit, changed } from "../audit.ts"
 import { Runtime } from "../runtime.ts"
@@ -54,6 +54,7 @@ export const AGENT_FIELDS = ["name", "title", "description", "instructions", "mo
 export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
+    const computers = yield* Computers
     const runtime = yield* Runtime
     const audit = yield* Audit
     const dataDir = yield* DataDir
@@ -136,7 +137,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           if (teamIds) yield* store.setAgentTeams(after.id, teamIds)
           if (before) yield* audit.record(Actions.agentUpdated, { target: after, ...changed(before, after, AGENT_FIELDS) })
           // Archived: its computers stop (their files stay for a restore).
-          if (archived) yield* Effect.tryPromise(() => computersFor(dataDir).stopAgent(params.id)).pipe(Effect.catch((e) => Effect.logWarning("stopping an archived agent's computer failed", { agentId: params.id, cause: String(e.cause ?? e) })))
+          if (archived) yield* computers.stopAgent(params.id)
           return after
         })
       )
