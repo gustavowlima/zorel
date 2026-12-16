@@ -1,7 +1,7 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Api } from "@zorel/contracts"
 import { SESSION_HEADER } from "@zorel/contracts/session"
-import { Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { randomBytes } from "node:crypto"
@@ -181,12 +181,12 @@ async function serverSetup(mode: ServerMode, dataDir: string, dbPath: string) {
   let secret = vault.get(AUTH_SECRET)
   if (!secret) {
     secret = randomBytes(32).toString("base64url")
-    await vault.set(AUTH_SECRET, secret)
+    await Effect.runPromise(vault.set(AUTH_SECRET, secret))
   }
   const a = makeAuth({ dbPath, secret, mode })
   await migrateAuth(a)
   // The server's identity key (devices check it at pairing), made once into the vault.
-  const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => vault.set(SERVER_KEY, jwk))
+  const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => Effect.runPromise(vault.set(SERVER_KEY, jwk)))
   // Someone removed (FR-008, FR-019): their routines pause and they leave every project; their sessions and devices
   // are already gone (team-routes.ts).
   const onRemoved = async (personId: string) => {

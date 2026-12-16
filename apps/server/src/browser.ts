@@ -620,7 +620,7 @@ export class BrowserService extends Context.Service<BrowserService, Browsers>()(
       const dataDir = yield* DataDir
       const secrets = yield* Secrets
       // The key the saved logins are sealed with: made once, kept in the keychain.
-      if (!secrets.get(BROWSER_KEY)) yield* Effect.promise(() => secrets.set(BROWSER_KEY, randomBytes(32).toString("hex")))
+      if (!secrets.get(BROWSER_KEY)) yield* secrets.set(BROWSER_KEY, randomBytes(32).toString("hex"))
       const key = Buffer.from(secrets.get(BROWSER_KEY)!, "hex")
       const proxy = process.env.ZOREL_SERVER === "1" ? yield* egressProxy() : undefined
       return yield* makeBrowsers(join(dataDir, "browser", "state"), key, proxy)

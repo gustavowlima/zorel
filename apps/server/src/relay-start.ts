@@ -3,6 +3,7 @@
 // relay address is set, keeps an outbound connection to the relay too. The invite is made here: the address, the
 // server's fingerprint and a one-time pairing code, as a zorel://pair link the phone opens or scans.
 import { Database } from "bun:sqlite"
+import { Effect } from "effect"
 import { networkInterfaces } from "node:os"
 import { SERVER_KEY, requestSignatures, serverIdentity } from "./devices.ts"
 import { type BridgeKeys, connectRelay, createBridge } from "./relay-bridge.ts"
@@ -41,7 +42,7 @@ export async function startPhoneLink(o: PhoneLinkStart) {
   const db = new Database(o.dbPath)
   db.exec("PRAGMA busy_timeout = 5000") // the app holds its own connection to the same file
   const vault = fileVault(o.dataDir)
-  const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => vault.set(SERVER_KEY, jwk))
+  const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => Effect.runPromise(vault.set(SERVER_KEY, jwk)))
   const { x, y } = identity.publicJwk
   if (!x || !y) throw new Error("the server's identity key has no public point")
   const publicJwk: JsonWebKey = { kty: "EC", crv: "P-256", x, y }

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
+import { Effect } from "effect"
 import { fileVault } from "./secrets.ts"
 import { serverModeFrom } from "./server-mode.ts"
 
@@ -29,11 +30,11 @@ test("server mode: projects' folders are picked inside ZOREL_FOLDER_ROOTS, the h
 test("file vault: values sealed on disk, readable again with the key, the key file only the user's", async () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-vault-"))
   const vault = fileVault(dir)
-  await vault.set("AUTH_SECRET", "s3cret-value")
+  Effect.runSync(vault.set("AUTH_SECRET", "s3cret-value"))
   expect(readFileSync(join(dir, "vault.json"), "utf8")).not.toContain("s3cret-value")
   expect(fileVault(dir).get("AUTH_SECRET")).toBe("s3cret-value") // a restart reads it back
   if (process.platform !== "win32") expect(statSync(join(dir, "vault.key")).mode & 0o777).toBe(0o600)
-  await vault.set("AUTH_SECRET", "")
+  Effect.runSync(vault.set("AUTH_SECRET", ""))
   expect(fileVault(dir).get("AUTH_SECRET")).toBeUndefined()
 })
 

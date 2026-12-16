@@ -20,7 +20,7 @@ export const BROWSER_KEY = "browser-state-key" // the key the agents' saved brow
 
 export interface SecretStore {
   readonly get: (name: string) => string | undefined // synchronous: read from the cache loaded at startup
-  readonly set: (name: string, value: string) => Promise<void> // empty deletes
+  readonly set: (name: string, value: string) => Effect.Effect<void> // empty deletes; runs to its end once started
   readonly fromEnv: (name: string) => boolean
 }
 
@@ -33,23 +33,29 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
       const servers = yield* store.mcpServers()
       const logins = yield* store.vaultIds()
       const names = [...API_KEYS, ...logins.map(vaultKey), BROWSER_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
-      return yield* Effect.promise(async () => {
-        const cache = new Map<string, string>()
-        await Promise.all(
-          names.map(async (name) => {
-            let v = await Bun.secrets.get({ service: SERVICE, name }).catch(() => null)
-            if (!v) {
-              v = await Bun.secrets.get({ service: LEGACY_SERVICE, name }).catch(() => null)
-              if (v) await Bun.secrets.set({ service: SERVICE, name, value: v }).catch(() => {})
-            }
-            if (v) cache.set(name, v)
-          })
-        )
-        return memoryStore(cache, async (name, value) => {
-          if (value) await Bun.secrets.set({ service: SERVICE, name, value })
-          else await Bun.secrets.delete({ service: SERVICE, name }).catch(() => false)
-        })
-      })
+      const cache = new Map<string, string>()
+      const failed: string[] = []
+      const read = (service: string, name: string) =>
+        Effect.tryPromise(() => Bun.secrets.get({ service, name })).pipe(Effect.catch((e) => Effect.sync(() => void failed.push(e.cause instanceof Error ? e.cause.message : String(e.cause)))))
+      yield* Effect.forEach(
+        names,
+        Effect.fnUntraced(function* (name) {
+          const now = yield* read(SERVICE, name)
+          const value = now || (yield* read(LEGACY_SERVICE, name))
+          if (!value) return
+          cache.set(name, value)
+          if (!now) yield* Effect.ignore(Effect.tryPromise(() => Bun.secrets.set({ service: SERVICE, name, value }))) // copied again next time
+        }),
+        { concurrency: "unbounded", discard: true }
+      )
+      // Said once: what it couldn't read looks the same as not set.
+      if (failed.length) yield* Effect.logWarning(`the system keychain couldn't be read (${failed.length} tries)`, failed[0])
+      return memoryStore(cache, (name, value) =>
+        value
+          ? Effect.promise(() => Bun.secrets.set({ service: SERVICE, name, value }))
+          : // Not a failure: without a keychain there's nothing to take out, and removing a connector must still work.
+            Effect.tryPromise(() => Bun.secrets.delete({ service: SERVICE, name })).pipe(Effect.catch((e) => Effect.logWarning("a secret couldn't be taken out of the system keychain", e.cause)))
+      )
     })
   )
 
@@ -71,13 +77,13 @@ export function fileVault(dataDir: string): SecretStore {
   if (key.length !== 32) throw new Error(`${keyFile} isn't a vault key (32 bytes).`)
   const sealed: Record<string, string> = existsSync(vaultFile) ? JSON.parse(readFileSync(vaultFile, "utf8")) : {}
   const cache = new Map(Object.entries(sealed).map(([name, box]) => [name, unseal(key, Buffer.from(box, "base64"))]))
-  return memoryStore(cache, async (name, value) => {
+  return memoryStore(cache, (name, value) => Effect.sync(() => {
     if (value) sealed[name] = seal(key, value).toString("base64")
     else delete sealed[name]
     const tmp = `${vaultFile}.tmp`
     writeFileSync(tmp, JSON.stringify(sealed), { mode: 0o600 })
     renameSync(tmp, vaultFile) // never half-written
-  })
+  }))
 }
 // AES-256-GCM: a 12-byte nonce, the 16-byte tag, then the text. Opening with another key (or a changed box) throws.
 export const seal = (key: Buffer, value: string): Buffer => {
@@ -92,19 +98,21 @@ export const unseal = (key: Buffer, raw: Buffer): string => {
   return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8")
 }
 
-function memoryStore(cache: Map<string, string>, persist: (name: string, value: string) => Promise<unknown> = async () => {}): SecretStore {
+function memoryStore(cache: Map<string, string>, persist: (name: string, value: string) => Effect.Effect<unknown> = () => Effect.void): SecretStore {
   const env = (name: string) => process.env[name]?.trim() || undefined
   for (const v of cache.values()) registerSecret(v)
   for (const name of API_KEYS) registerSecret(env(name))
   return {
     get: (name) => env(name) ?? cache.get(name),
     fromEnv: (name) => !!env(name),
-    set: async (name, value) => {
-      registerSecret(value)
-      await persist(name, value)
-      if (value) cache.set(name, value)
-      else cache.delete(name)
-    }
+    set: (name, value) =>
+      Effect.suspend(() => {
+        registerSecret(value)
+        return persist(name, value)
+      }).pipe(
+        Effect.andThen(Effect.sync(() => void (value ? cache.set(name, value) : cache.delete(name)))),
+        Effect.uninterruptible // a person who leaves the page can't leave it saved in one place and not the other
+      )
   }
 }
 

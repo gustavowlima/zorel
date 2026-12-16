@@ -308,7 +308,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       // The value never reaches the audit log: only which key was set or cleared.
       .handle("setKey", ({ params, payload }) =>
         (API_KEYS as ReadonlyArray<string>).includes(params.name)
-          ? Effect.promise(() => secrets.set(params.name, payload.value.trim())).pipe(
+          ? secrets.set(params.name, payload.value.trim()).pipe(
               Effect.tap(() => audit.record(payload.value.trim() ? Actions.apiKeySet : Actions.apiKeyCleared, { target: { id: params.name, name: params.name } }))
             )
           : notFound()

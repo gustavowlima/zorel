@@ -31,8 +31,12 @@ export class McpOAuth implements OAuthClientProvider {
       return {}
     }
   }
+  // The SDK waits for a promise.
+  private save(value: string) {
+    return Effect.runPromise(this.secrets.set(oauthKey(this.serverId, this.personId), value))
+  }
   private write(patch: Stored) {
-    return this.secrets.set(oauthKey(this.serverId, this.personId), JSON.stringify({ ...this.read(), ...patch }))
+    return this.save(JSON.stringify({ ...this.read(), ...patch }))
   }
   get redirectUrl() {
     return callbackUrl()
@@ -68,7 +72,7 @@ export class McpOAuth implements OAuthClientProvider {
   }
   // The service rejected what Zorel has: start over from what it says is stale.
   invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery") {
-    if (scope === "all") return this.secrets.set(oauthKey(this.serverId, this.personId), "")
+    if (scope === "all") return this.save("")
     if (scope === "client") return this.write({ client: undefined, tokens: undefined })
     if (scope === "tokens") return this.write({ tokens: undefined })
     if (scope === "verifier") return this.write({ verifier: undefined })

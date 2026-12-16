@@ -5,7 +5,7 @@ import { oauthKey, type SecretStore } from "./secrets.ts"
 
 const memory = (): SecretStore => {
   const m = new Map<string, string>()
-  return { get: (n) => m.get(n), set: async (n, v) => void (v ? m.set(n, v) : m.delete(n)), fromEnv: () => false }
+  return { get: (n) => m.get(n), set: (n, v) => Effect.sync(() => void (v ? m.set(n, v) : m.delete(n))), fromEnv: () => false }
 }
 const url = () => Effect.succeed("https://example.invalid/mcp")
 
