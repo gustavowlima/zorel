@@ -212,13 +212,12 @@ export const makeHub = Effect.fnUntraced(function* (secrets: SecretStore) {
   const drop = (slot: Slot, client: Client) => ScopedCache.invalidateWhen(clients, slot, (c) => c === client).pipe(Effect.asVoid)
 
   // One request on the shared connection. When the caller stops, the server is told to stop too (the signal).
-  const request = <A>(slot: Slot, send: (client: Client, signal: AbortSignal) => Promise<A>) =>
-    Effect.flatMap(ScopedCache.get(clients, slot), (client) =>
-      Effect.tryPromise({ try: (signal) => send(client, signal), catch: failed }).pipe(
-        Effect.tapError(noteRefusal(slot)),
-        Effect.tapError((e) => (signInRefused(e) || sessionGone(e) ? drop(slot, client) : Effect.void)) // the next call connects again
-      )
+  const request = Effect.fnUntraced(function* <A>(slot: Slot, send: (client: Client, signal: AbortSignal) => Promise<A>) {
+    const client = yield* ScopedCache.get(clients, slot)
+    return yield* Effect.tryPromise({ try: (signal) => send(client, signal), catch: failed }).pipe(
+      Effect.tapError((e) => Effect.andThen(noteRefusal(slot)(e), signInRefused(e) || sessionGone(e) ? drop(slot, client) : Effect.void)) // the next call connects again
     )
+  })
 
   const tools = Effect.fnUntraced(function* (s: McpServer, personId: string) {
     const slot = slotOf(s, personId)
@@ -346,21 +345,19 @@ export const makeGateway = Effect.gen(function* () {
     }
   }
 })
-export type Gateway = Effect.Success<typeof makeGateway>
 
 // An SSE body with a comment line (": ping") every `every` until it ends; `onEnd` when it ends, fails or is cancelled.
 export const withPings = (body: ReadableStream<Uint8Array>, onEnd: Effect.Effect<void>, every: Duration.Input = "30 seconds"): ReadableStream<Uint8Array> =>
   Stream.fromReadableStream({ evaluate: () => body, onError: (e) => e }).pipe(
-    Stream.merge(Stream.map(Stream.fromSchedule(Schedule.spaced(every)), () => PING), { haltStrategy: "left" }),
+    Stream.merge(Stream.map(Stream.fromSchedule(Schedule.spaced(every)), () => new TextEncoder().encode(": ping\n\n")), { haltStrategy: "left" }),
     Stream.ensuring(onEnd),
     Stream.toReadableStream()
   )
-const PING = new TextEncoder().encode(": ping\n\n")
 
 // Exposed name: only [a-zA-Z0-9_-], up to 64 characters (common provider limit).
 export const exposedName = (server: string, tool: string) => `${server}__${tool}`.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 64)
 
-export class Tools extends Context.Service<Tools, { readonly hub: Hub; readonly gateway: Gateway }>()("Tools") {
+export class Tools extends Context.Service<Tools, { readonly hub: Hub; readonly gateway: Effect.Success<typeof makeGateway> }>()("Tools") {
   // The gateway stops first, then the connections close.
   static layer = Layer.effect(Tools, Effect.gen(function* () {
     return { hub: yield* makeHub(yield* Secrets), gateway: yield* makeGateway }

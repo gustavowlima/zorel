@@ -8,7 +8,7 @@ import { Store } from "./db.ts"
 import { CalendarFailed, GoogleCalendar } from "./google.ts"
 import { accountOf, isSignedIn } from "./oauth.ts"
 import { Secrets } from "./secrets.ts"
-import { type Hub, type RemoteTool, Tools } from "./tools.ts"
+import { type ConnectorFailed, type Hub, type RemoteTool, Tools } from "./tools.ts"
 
 export type CalendarHub = Pick<Hub, "tools" | "call">
 
@@ -85,7 +85,7 @@ export function eventsOf(r: CallToolResult): AgendaItem[] {
 }
 
 const failure = (r: CallToolResult) => (r.isError ? textOf(r).slice(0, 300) || "the calendar failed" : undefined)
-const asFailure = (e: unknown) => new CalendarFailed({ message: (e instanceof Error ? e.message : String(e)).slice(0, 300) })
+const asFailure = (e: ConnectorFailed) => new CalendarFailed({ message: e.message.slice(0, 300) })
 
 // ---------- the reader ----------
 export type AgendaAccount = { connector: string; email: string | null; error?: string }
