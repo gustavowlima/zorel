@@ -1,7 +1,7 @@
 // Agenda's dialogs: a meeting's detail, New meeting / Edit (one form), and "Connect your calendar" for a person with no
 // calendar account. A save the calendar refuses keeps its dialog open with the calendar's own words.
 import { formatDuration, t } from "@zorel/i18n"
-import { Button, DatePicker, Dialog, Field, PillSelect } from "@zorel/ui"
+import { Button, DatePicker, Dialog, Field, SelectField } from "@zorel/ui"
 import { Calendar, Link, Lock } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
@@ -184,27 +184,20 @@ export function MeetingForm({ item, slot, now, onClose, onSaved }: EditProps) {
         <Field label={t("agenda.fieldTitle")} value={title} onChange={setTitle} autoFocus />
         <DatePicker label={t("agenda.fieldDay")} value={form.day} onChange={(day) => setForm((f) => ({ ...f, day }))} />
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="zr-field-label">{t("agenda.fieldStart")}</span>
-            <PillSelect
-              label={t("agenda.fieldStart")}
-              size="filled"
-              options={timeOptions(form.start)}
-              value={String(form.start)}
-              onChange={(id) =>
-                // The end keeps the meeting's length while the start moves.
-                setForm((f) => {
-                  const length = Math.max(f.end - f.start, agenda.STEP)
-                  const start = Number(id)
-                  return { ...f, start, end: Math.min(start + length, LAST) }
-                })
-              }
-            />
-          </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="zr-field-label">{t("agenda.fieldEnd")}</span>
-            <PillSelect label={t("agenda.fieldEnd")} size="filled" options={timeOptions(form.end)} value={String(form.end)} onChange={(id) => setForm((f) => ({ ...f, end: Number(id) }))} />
-          </div>
+          <SelectField
+            label={t("agenda.fieldStart")}
+            options={timeOptions(form.start)}
+            value={String(form.start)}
+            onChange={(id) =>
+              // The end keeps the meeting's length while the start moves.
+              setForm((f) => {
+                const length = Math.max(f.end - f.start, agenda.STEP)
+                const start = Number(id)
+                return { ...f, start, end: Math.min(start + length, LAST) }
+              })
+            }
+          />
+          <SelectField label={t("agenda.fieldEnd")} options={timeOptions(form.end)} value={String(form.end)} onChange={(id) => setForm((f) => ({ ...f, end: Number(id) }))} />
         </div>
         <Field label={t("agenda.fieldPeople")} description={t("agenda.peopleHint")} value={people} onChange={setPeople} />
         <Field label={t("agenda.fieldLink")} value={link} onChange={setLink} />

@@ -2,15 +2,26 @@ import { Check, ChevronDown, type ZIcon } from "@zorel/icons"
 import { buttonStyles } from "./button"
 import { cx } from "../cx"
 import { MenuLead } from "./menu-lead"
-import { menuItemStyles, menuStyles, popoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks"
-import type { CSSProperties } from "react"
+import { menuItemStyles, menuSectionStyles, menuStyles, popoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks"
+import type { CSSProperties, ReactNode } from "react"
 import type { ControlSize } from "./control-size"
-import { Button, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
+import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
+
+export interface SelectOption {
+  id: string
+  label: string
+  /** How the option itself is drawn (a font list shows each name in its own family). */
+  style?: CSSProperties
+  icon?: ZIcon
+  /** A small mark before the label, in the list and in the closed select (an agent's face). */
+  mark?: ReactNode
+  /** The heading the option sits under; options of a group come together, in the order they are given. */
+  group?: string
+}
 
 export interface SelectProps {
   label: string
-  /** `style`: how the option itself is drawn (a font list shows each name in its own family). */
-  options: Array<{ id: string; label: string; style?: CSSProperties; icon?: ZIcon }>
+  options: SelectOption[]
   value: string | null
   onChange: (id: string) => void
   placeholder?: string
@@ -21,31 +32,47 @@ export interface SelectProps {
   minWidth?: number
   /** What the closed select says, when it is not the label of the chosen option (the value in effect, "Mixed"). */
   display?: string
+  /** Text before the value in the closed select, for a filter with no label of its own ("Agent:"). */
+  prefix?: string
   /** The first column of the list: each option's icon, or a check mark on the chosen one (a pure value pick: sizes, levels). */
   lead?: "icon" | "check"
   className?: string
 }
 
-export function Select({ label, options, value, onChange, placeholder, size = "md", variant = "field", minWidth, display, lead = "check", className }: SelectProps) {
+export function Select({ label, options, value, onChange, placeholder, size = "md", variant = "field", minWidth, display, prefix, lead = "check", className }: SelectProps) {
+  const row = (option: SelectOption) => (
+    <ListBoxItem key={option.id} id={option.id} textValue={option.label} className={menuItemStyles()} style={option.style}>
+      {({ isSelected }) => (
+        <>
+          <MenuLead lead={lead} icon={option.icon} selected={isSelected} />
+          {option.mark}
+          <span className="zr-menu-label min-w-0 flex-1">{option.label}</span>
+          {isSelected && lead === "icon" && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
+        </>
+      )}
+    </ListBoxItem>
+  )
+  const groups = [...new Set(options.map((o) => o.group))]
   return (
     <AriaSelect aria-label={label} selectedKey={value} onSelectionChange={(key) => key !== null && onChange(String(key))} placeholder={placeholder} className={cx("zr-select", className)} data-variant={variant}>
       <Button className={cx(buttonStyles({ variant: "secondary", size: "md" }), selectTriggerStyles({ variant, size }))} data-size={size} data-variant={variant} style={minWidth ? { minWidth } : undefined} {...{ title: label }}>
-        {display !== undefined ? <span className="zr-select-display">{display}</span> : <SelectValue className="zr-select-value inline-flex min-w-0 items-center gap-2" />}
+        {prefix && <span className="flex-none text-fg-muted">{prefix}</span>}
+        {display !== undefined ? <span className="zr-select-display mr-auto">{display}</span> : <SelectValue className="zr-select-value mr-auto inline-flex min-w-0 items-center gap-2" />}
         <ChevronDown size={16} aria-hidden className={selectChevronStyles} />
       </Button>
       <Popover className={cx(popoverStyles, "zr-select-pop min-w-(--trigger-width)")} offset={4}>
         <ListBox className={menuStyles}>
-          {options.map((option) => (
-            <ListBoxItem key={option.id} id={option.id} textValue={option.label} className={menuItemStyles()} style={option.style}>
-              {({ isSelected }) => (
-                <>
-                  <MenuLead lead={lead} icon={option.icon} selected={isSelected} />
-                  <span className="zr-menu-label min-w-0 flex-1">{option.label}</span>
-                  {isSelected && lead === "icon" && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
-                </>
-              )}
-            </ListBoxItem>
-          ))}
+          {groups.map((group) => {
+            const items = options.filter((o) => o.group === group).map(row)
+            return group === undefined ? (
+              items
+            ) : (
+              <ListBoxSection key={group}>
+                <Header className={menuSectionStyles}>{group}</Header>
+                {items}
+              </ListBoxSection>
+            )
+          })}
         </ListBox>
       </Popover>
     </AriaSelect>
