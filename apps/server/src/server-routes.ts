@@ -41,7 +41,7 @@ const jsonOf = (raw: Uint8Array): unknown => {
   }
 }
 
-export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Promise<void>, live = new LiveSessions()) {
+export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Effect.Effect<void>, live = new LiveSessions()) {
   const origin = mode.publicUrl.origin
   const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
   const signatures = requestSignatures(a.db)
@@ -62,7 +62,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       // The body counts in the signature, and some rules read it (what a change sets): read once, cached for the handler.
       const withBody = !upgrade && !SAFE.has(req.method) && (signedHeader || typeof rule?.capability === "function")
       const raw = withBody ? new Uint8Array(yield* Effect.orElseSucceed(req.arrayBuffer, () => new ArrayBuffer(0))) : new Uint8Array()
-      const check = yield* Effect.promise(() => signatures(deviceId, req.method, url.pathname + url.search, req.headers, raw))
+      const check = yield* signatures(deviceId, req.method, url.pathname + url.search, req.headers, raw)
       if (check === "invalid") return { denied: deny(403, "bad_signature") }
       const kind = deviceKindOf(a.db, deviceId)
       if (kind === "phone" && phoneCheck(req.method, path)) return { denied: deny(403, "read_only_on_phone") }
@@ -96,7 +96,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
           if (unsafe && req.headers[CSRF_HEADER] !== "1") return deny(403, "csrf")
           if (isUpgrade(req) && !req.headers.origin) return deny(403, "no_origin")
         }
-        const person = yield* Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
+        const person = yield* personOf(a, new Headers(req.headers as Record<string, string>))
         if (!person) return deny(401, "signed_out")
         const refused = adminCheck(req.method, path, person)
         if (refused) return deny(403, refused)

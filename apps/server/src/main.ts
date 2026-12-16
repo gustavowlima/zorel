@@ -130,7 +130,7 @@ export async function start() {
   })
   if (imported) console.info("imported workspace applied")
   // A server keeps its secrets in the file vault (no keychain to rely on), the auth secret among them, made once.
-  const server = mode && (await serverSetup(mode, dataDir, dbPath))
+  const server = mode && (await Effect.runPromise(serverSetup(mode, dataDir, dbPath)))
   AppLive(server?.routes).pipe(
     HttpRouter.serve,
     Layer.provide(services(dbPath, dataDir, mode ? Secrets.file(dataDir) : undefined)),
@@ -176,26 +176,26 @@ export async function start() {
 }
 
 // Server mode's identity (auth.ts): its secret from the vault (made once), its tables, the routes and guard.
-async function serverSetup(mode: ServerMode, dataDir: string, dbPath: string) {
+const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataDir: string, dbPath: string) {
   const vault = fileVault(dataDir)
   let secret = vault.get(AUTH_SECRET)
   if (!secret) {
     secret = randomBytes(32).toString("base64url")
-    await Effect.runPromise(vault.set(AUTH_SECRET, secret))
+    yield* vault.set(AUTH_SECRET, secret)
   }
   const a = makeAuth({ dbPath, secret, mode })
-  await migrateAuth(a)
+  yield* migrateAuth(a)
   // The server's identity key (devices check it at pairing), made once into the vault.
-  const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => Effect.runPromise(vault.set(SERVER_KEY, jwk)))
+  const identity = yield* serverIdentity(vault.get(SERVER_KEY), (jwk) => vault.set(SERVER_KEY, jwk))
   // Someone removed (FR-008, FR-019): their routines pause and they leave every project; their sessions and devices
   // are already gone (team-routes.ts).
-  const onRemoved = async (personId: string) => {
+  const onRemoved = (personId: string) => Effect.sync(() => {
     a.db.query("UPDATE routines SET enabled = 0 WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = ?)").run(personId)
     a.db.query("DELETE FROM project_members WHERE person_id = ?").run(personId)
     a.db.query("UPDATE devices SET state = 'revoked' WHERE person_id = ?").run(personId)
-  }
+  })
   return { routes: serverRoutes(mode, a, identity, onRemoved), needsOwner: !hasOwner(a) }
-}
+})
 
 const AUTH_SECRET = "auth-secret"
 

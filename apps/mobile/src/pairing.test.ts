@@ -42,8 +42,8 @@ beforeAll(async () => {
   const dbPath = join(dir, "zorel.db")
   const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: URL_, ZOREL_LISTEN: "127.0.0.1:4317" })!
   a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
-  const identity = await serverIdentity(undefined, async () => {})
-  await migrateAuth(a)
+  const identity = await Effect.runPromise(serverIdentity(undefined, () => Effect.void))
+  await Effect.runPromise(migrateAuth(a))
   // What the routes ask for on each request: the store (the server's tables, migrated here) and the runtime, which
   // only an approval reaches.
   const services = await Effect.runPromise(Layer.buildWithScope(Layer.mergeAll(Store.layer(dbPath), FakeRuntime), scope))

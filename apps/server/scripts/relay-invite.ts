@@ -3,6 +3,7 @@
 // The invite is the zorel://pair link the phone opens (or the same three values in a QR): the relay address of this
 // server, a one-time pairing code, and the server's fingerprint.
 import { Database } from "bun:sqlite"
+import { Effect } from "effect"
 import { join } from "node:path"
 import { SERVER_KEY, serverIdentity } from "../src/devices.ts"
 import { RELAY_URL } from "../src/relay-address.ts"
@@ -15,7 +16,7 @@ if (!dataDir) throw new Error("ZOREL_HOME must name the data folder the desktop 
 const vault = fileVault(dataDir)
 const stored = vault.get(SERVER_KEY)
 if (!stored) throw new Error("no server identity yet: start the desktop server once with this ZOREL_HOME")
-const identity = await serverIdentity(stored, async () => {})
+const identity = await Effect.runPromise(serverIdentity(stored, () => Effect.void))
 const db = new Database(join(dataDir, "zorel.db"))
 db.exec("PRAGMA busy_timeout = 5000")
 const code = phoneCode(db).code

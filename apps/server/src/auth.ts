@@ -7,6 +7,7 @@ import { Database } from "bun:sqlite"
 import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
 import { bearer, organization } from "better-auth/plugins"
+import { Effect } from "effect"
 import { MAX_PASSWORD, MIN_PASSWORD } from "./passwords.ts"
 import type { ServerMode } from "./server-mode.ts"
 
@@ -115,7 +116,10 @@ export const sessionCookieName = (mode: ServerMode) => (mode.publicUrl.protocol 
 export type ZorelAuth = ReturnType<typeof makeAuth>
 
 // Its own tables, created or updated at start (after Zorel's migrations; Zorel never writes them).
-export const migrateAuth = async (a: ZorelAuth) => (await getMigrations(a.auth.options)).runMigrations()
+export const migrateAuth = (a: ZorelAuth) => Effect.promise(async () => (await getMigrations(a.auth.options)).runMigrations())
+
+// Better Auth's own writes and reads, past its HTTP routes.
+const inside = (a: ZorelAuth) => Effect.promise(() => a.auth.$context)
 
 // Who a request is: its session (cookie, or a device's bearer) and their role in the team; none when signed out or no
 // longer a member (removed people keep no access even if a session survived). Whether it's a device comes from the
@@ -131,38 +135,43 @@ export function sessionCookie(a: ZorelAuth, headers: Headers | Readonly<Record<s
   }
   return undefined
 }
-export async function personOf(a: ZorelAuth, source: Headers): Promise<SignedIn | undefined> {
+export const personOf = Effect.fn("auth.personOf")(function* (a: ZorelAuth, source: Headers): Effect.fn.Return<SignedIn | undefined> {
   // Only what proves who it is: a bearer, or this server's own cookie turned into one. Ambient cookies never reach Better Auth.
   const headers = new Headers(source)
   const token = headers.get("authorization") ? undefined : sessionCookie(a, source)
   headers.delete("cookie")
   if (token) headers.set("authorization", `Bearer ${token}`)
-  const session = await a.auth.api.getSession({ headers }).catch(() => null)
+  const session = yield* Effect.tryPromise(() => a.auth.api.getSession({ headers })).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("a session couldn't be read: the request counts as signed out", e.cause instanceof Error ? e.cause.message : e.cause), null)))
   if (!session) return undefined
   const role = roleOf(a, session.user.id)
   const browserId = session.session.userAgent?.startsWith(WEB_AGENT) ? session.session.userAgent.slice(WEB_AGENT.length) : undefined
-  if (browserId !== undefined && !(await webLifetime(a, session.session, browserId))) return undefined
+  if (browserId !== undefined && !(yield* webLifetime(a, session.session, browserId))) return undefined
   const deviceId = DEVICE_SESSION.exec(session.session.userAgent ?? "")?.[1]
   const live = { id: session.session.id, expiresAt: new Date(session.session.expiresAt).getTime() }
   return role ? { id: session.user.id, role, name: session.user.name, ...(deviceId && { deviceId }), ...(browserId && { browserId }), session: live } : undefined
-}
+})
 // A browser's session lives idle 12 h and 7 days at most: past the end it's gone; a use pushes the idle end (once a minute).
 // Its device row (spec 037) must still be active: a revoked browser is out even if its session row survived.
-async function webLifetime(a: ZorelAuth, s: { token: string; createdAt: Date | string | number; expiresAt: Date | string | number }, deviceId: string): Promise<boolean> {
-  const ctx = await a.auth.$context
+const webLifetime = Effect.fnUntraced(function* (a: ZorelAuth, s: { token: string; createdAt: Date | string | number; expiresAt: Date | string | number }, deviceId: string) {
+  const ctx = yield* inside(a)
   const now = Date.now()
   const device = a.db.query("SELECT state FROM devices WHERE id = ?").get(deviceId) as { state: string } | null
   if (device?.state !== "active" || now - new Date(s.createdAt).getTime() > WEB_ABSOLUTE_MS) {
-    await ctx.internalAdapter.deleteSession(s.token)
+    yield* Effect.promise(() => ctx.internalAdapter.deleteSession(s.token))
     if (device?.state === "active") a.db.query("UPDATE devices SET state = 'revoked' WHERE id = ?").run(deviceId)
     return false
   }
   if (new Date(s.expiresAt).getTime() - now < WEB_IDLE_MS - 60_000) {
-    await ctx.internalAdapter.updateSession(s.token, { expiresAt: new Date(now + WEB_IDLE_MS) })
+    yield* Effect.promise(() => ctx.internalAdapter.updateSession(s.token, { expiresAt: new Date(now + WEB_IDLE_MS) }))
     a.db.query("UPDATE devices SET used_at = ? WHERE id = ?").run(now, deviceId)
   }
   return true
-}
+})
+/** A session for a person's device or browser (`userAgent` names which), until `expiresAt`. */
+export const startSession = Effect.fn("auth.startSession")(function* (a: ZorelAuth, personId: string, o: { expiresAt: Date; userAgent: string }) {
+  const ctx = yield* inside(a)
+  return yield* Effect.promise(() => ctx.internalAdapter.createSession(personId, false, o, true))
+})
 export function roleOf(a: ZorelAuth, userId: string): Role | undefined {
   const row = a.db.query("SELECT role FROM auth_members WHERE userId = ? LIMIT 1").get(userId) as { role: string } | null
   const role = row?.role.split(",")[0]
@@ -192,39 +201,46 @@ export function normalizeEmail(v: unknown): string | undefined {
 // account, hashed by Better Auth's scrypt); from a device, with nothing to sign in with (their device is), and Better
 // Auth's schema wants an address, so that one gets a placeholder (.invalid is reserved) until a reset code gives a real
 // one. The first one makes the team, as its owner.
-export async function addPerson(a: ZorelAuth, name: string, role: Role, login?: { email: string; password: string }): Promise<string> {
-  const ctx = await a.auth.$context
-  const user = await ctx.internalAdapter.createUser({ name, email: login?.email ?? `${crypto.randomUUID()}@people.invalid`, emailVerified: false }, { method: "admin" })
-  if (login) await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: await ctx.password.hash(login.password) })
-  const team = teamId(a)
-  if (team) await a.auth.api.addMember({ body: { userId: user.id, role, organizationId: team } })
-  else await a.auth.api.createOrganization({ body: { name: UNNAMED_TEAM, slug: "team", userId: user.id } })
-  return user.id
-}
+// Runs to its end once started: never a person without their team, or without the password they chose.
+export const addPerson = Effect.fn("auth.addPerson")(function* (a: ZorelAuth, name: string, role: Role, login?: { email: string; password: string }) {
+  const ctx = yield* inside(a)
+  return yield* Effect.promise(async () => {
+    const user = await ctx.internalAdapter.createUser({ name, email: login?.email ?? `${crypto.randomUUID()}@people.invalid`, emailVerified: false }, { method: "admin" })
+    if (login) await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: await ctx.password.hash(login.password) })
+    const team = teamId(a)
+    if (team) await a.auth.api.addMember({ body: { userId: user.id, role, organizationId: team } })
+    else await a.auth.api.createOrganization({ body: { name: UNNAMED_TEAM, slug: "team", userId: user.id } })
+    return user.id
+  })
+}, Effect.uninterruptible)
 
-export const emailTaken = async (a: ZorelAuth, email: string) => !!(await (await a.auth.$context).internalAdapter.findUserByEmail(email))
+export const emailTaken = (a: ZorelAuth, email: string) => Effect.flatMap(inside(a), (ctx) => Effect.promise(async () => !!(await ctx.internalAdapter.findUserByEmail(email))))
 export const hasPlaceholderEmail = (a: ZorelAuth, userId: string) => PLACEHOLDER_EMAIL.test((a.db.query("SELECT email FROM auth_users WHERE id = ?").get(userId) as { email: string } | null)?.email ?? "")
 
 // The person an e-mail and password belong to, else undefined. The same work (and so about the same time) whether the
 // address exists or not: an unknown one is checked against a throwaway hash.
-let dummy: Promise<string> | undefined
-export async function checkPassword(a: ZorelAuth, email: string, password: string): Promise<string | undefined> {
-  const ctx = await a.auth.$context
-  const found = await ctx.internalAdapter.findUserByEmail(email, { includeAccounts: true })
+let dummy: string | undefined
+export const checkPassword = Effect.fn("auth.checkPassword")(function* (a: ZorelAuth, email: string, password: string) {
+  const ctx = yield* inside(a)
+  const found = yield* Effect.promise(() => ctx.internalAdapter.findUserByEmail(email, { includeAccounts: true }))
   const hash = found?.accounts.find((x) => x.providerId === "credential")?.password
-  dummy ??= ctx.password.hash("not-anyones-password")
-  const ok = await ctx.password.verify({ hash: hash ?? (await dummy), password })
+  dummy ??= yield* Effect.promise(() => ctx.password.hash("not-anyones-password"))
+  const against = hash ?? dummy
+  const ok = yield* Effect.promise(() => ctx.password.verify({ hash: against, password }))
   return ok && hash && found ? found.user.id : undefined
-}
-// A new password (a credential account made if the person has none), and the e-mail when one is given.
-export async function setCredential(a: ZorelAuth, userId: string, password: string, email?: string) {
-  const ctx = await a.auth.$context
-  const hash = await ctx.password.hash(password)
-  const has = a.db.query("SELECT 1 FROM auth_accounts WHERE userId = ? AND providerId = 'credential'").get(userId)
-  if (has) await ctx.internalAdapter.updatePassword(userId, hash)
-  else await ctx.internalAdapter.linkAccount({ userId, providerId: "credential", accountId: userId, password: hash })
-  if (email) await ctx.internalAdapter.updateUser(userId, { email, emailVerified: false })
-}
+})
+// A new password (a credential account made if the person has none), and the e-mail when one is given. Runs to its end
+// once started: never the new password with the old address.
+export const setCredential = Effect.fn("auth.setCredential")(function* (a: ZorelAuth, userId: string, password: string, email?: string) {
+  const ctx = yield* inside(a)
+  yield* Effect.promise(async () => {
+    const hash = await ctx.password.hash(password)
+    const has = a.db.query("SELECT 1 FROM auth_accounts WHERE userId = ? AND providerId = 'credential'").get(userId)
+    if (has) await ctx.internalAdapter.updatePassword(userId, hash)
+    else await ctx.internalAdapter.linkAccount({ userId, providerId: "credential", accountId: userId, password: hash })
+    if (email) await ctx.internalAdapter.updateUser(userId, { email, emailVerified: false })
+  })
+}, Effect.uninterruptible)
 // Ends a person's sessions (all, or all but one); the ids that went, for closing their sockets.
 // The browsers among them are devices that end with their session (spec 037): their rows are marked revoked.
 export function dropSessions(a: ZorelAuth, personId: string, except?: string): string[] {

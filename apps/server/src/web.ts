@@ -10,7 +10,7 @@ import { realpathSync, statSync } from "node:fs"
 import { extname, join, sep } from "node:path"
 import { Effect, Layer } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth.ts"
+import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, startSession, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth.ts"
 import { MAX_PASSWORD, passwordProblem, throttle } from "./passwords.ts"
 import { claimLimit, peerOf } from "./devices.ts"
 import { ENDED, type LiveSessions } from "./live-sessions.ts"
@@ -119,13 +119,12 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
   // named from its User-Agent, and the session names the device.
   const signedIn = (personId: string, req: HttpServerRequest.HttpServerRequest) =>
     Effect.gen(function* () {
-      const ctx = yield* Effect.promise(() => a.auth.$context)
       const deviceId = crypto.randomUUID()
       const name = browserName(req.headers["user-agent"])
       const now = Date.now()
       a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, used_at) VALUES (?, ?, ?, 'browser', '', 'active', ?, ?)").run(deviceId, personId, name, now, now)
       auditRaw(a.db, { action: "device.created", actorId: personId, target: { type: "device", id: deviceId, name } })
-      const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(personId, false, { expiresAt: new Date(now + WEB_IDLE_MS), userAgent: `${WEB_AGENT}${deviceId}` }, true))
+      const session = yield* startSession(a, personId, { expiresAt: new Date(now + WEB_IDLE_MS), userAgent: `${WEB_AGENT}${deviceId}` })
       return json({ ok: true }, 200, { "set-cookie": `${cookie}=${session.token}; ${attrs}; Max-Age=${WEB_ABSOLUTE_MS / 1000}` })
     })
   const endSessions = (personId: string, except?: string) => {
@@ -148,7 +147,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         const ek = `e:${typed}`
         const pk = `p:${peerOf(mode, req)}`
         if (byEmail.locked(ek) || byPeer.locked(pk)) return refuse("locked", 429)
-        const id = password.length > MAX_PASSWORD ? undefined : yield* Effect.promise(() => checkPassword(a, email ?? "nobody@example.invalid", password))
+        const id = password.length > MAX_PASSWORD ? undefined : yield* checkPassword(a, email ?? "nobody@example.invalid", password)
         if (!id || !email || !roleOf(a, id)) {
           const l1 = byEmail.fail(ek)
           const l2 = byPeer.fail(pk)
@@ -186,12 +185,17 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         if (peeked.email && peeked.email !== email) return refuse("wrong_address") // not spent
         const weak = passwordProblem(password, email)
         if (weak) return refuse(weak)
-        if (yield* Effect.promise(() => emailTaken(a, email))) return refuse("email_unusable")
-        const used = useCode(a.db, code)
-        if (!used?.role) return refuse("code_invalid", 401)
-        const personId = yield* Effect.promise(() => addPerson(a, name, used.role, { email, password }))
-        auditRaw(a.db, { action: "team.joined", actorId: personId, target: { type: "person", id: personId, name: `${name} (${used.role})` } })
-        return yield* signedIn(personId, req)
+        if (yield* emailTaken(a, email)) return refuse("email_unusable")
+        // The code is spent: the rest runs to its end even if the page is gone.
+        return yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            const used = useCode(a.db, code)
+            if (!used?.role) return refuse("code_invalid", 401)
+            const personId = yield* addPerson(a, name, used.role, { email, password })
+            auditRaw(a.db, { action: "team.joined", actorId: personId, target: { type: "person", id: personId, name: `${name} (${used.role})` } })
+            return yield* signedIn(personId, req)
+          })
+        )
       })
     )
   )
@@ -221,18 +225,23 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         const current = (a.db.query("SELECT email FROM auth_users WHERE id = ?").get(personId) as { email: string }).email
         const weak = passwordProblem(password, email ?? current)
         if (weak) return refuse(weak)
-        if (email && (yield* Effect.promise(() => emailTaken(a, email)))) return refuse("email_unusable")
-        if (!useCode(a.db, code)) return refuse("code_invalid", 401)
-        yield* Effect.promise(() => setCredential(a, personId, password, email))
-        endSessions(personId)
-        live.end({ personId }, ENDED.expired)
-        audit("web.password_reset", personId, "reset code")
-        return json({ ok: true })
+        if (email && (yield* emailTaken(a, email))) return refuse("email_unusable")
+        // The code is spent: the rest runs to its end even if the page is gone.
+        return yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            if (!useCode(a.db, code)) return refuse("code_invalid", 401)
+            yield* setCredential(a, personId, password, email)
+            endSessions(personId)
+            live.end({ personId }, ENDED.expired)
+            audit("web.password_reset", personId, "reset code")
+            return json({ ok: true })
+          })
+        )
       })
     )
   )
 
-  const me = (req: HttpServerRequest.HttpServerRequest) => Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
+  const me = (req: HttpServerRequest.HttpServerRequest) => personOf(a, new Headers(req.headers as Record<string, string>))
 
   // Who the cookie is (the app asks it on load; a 401 means show /login). Signed in by the guard already.
   const Whoami = HttpRouter.add("GET", "/api/web/session", (req) =>
@@ -286,25 +295,32 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
           const row = a.db.query("SELECT email FROM auth_users WHERE id = ?").get(p.id) as { email: string }
           if (byPerson.locked(p.id)) return json({ error: "locked" }, 429)
           if (hasPlaceholderEmail(a, p.id)) return json({ error: "no_password" }, 400) // no credential yet: ask an admin for a reset code
-          if ((yield* Effect.promise(() => checkPassword(a, row.email, current))) !== p.id) {
+          if ((yield* checkPassword(a, row.email, current)) !== p.id) {
             const l = byPerson.fail(p.id)
             audit(`web.${what}_refused`, p.id, "wrong current password", "failure")
             if (l.justLocked) audit("web.locked", p.id, "own changes", "denied")
             return json({ error: "wrong_password" }, l.locked ? 429 : 403)
           }
           byPerson.release(p.id)
+          const keep = p.session.id
+          // Both or neither, even if the page is gone: the other sessions end with the old password.
+          const changed = (password: string, email?: string) =>
+            Effect.uninterruptible(
+              Effect.andThen(setCredential(a, p.id, password, email), Effect.sync(() => {
+                endSessions(p.id, keep)
+                audit(`web.${what}_changed`, p.id, "own account")
+              }))
+            )
           if (what === "password") {
             const weak = passwordProblem(body.next, row.email)
             if (weak) return json({ error: weak }, 400)
-            yield* Effect.promise(() => setCredential(a, p.id, body.next as string))
+            yield* changed(body.next as string)
           } else {
             const email = normalizeEmail(body.email)
             if (!email) return json({ error: "bad_email" }, 400)
-            if (email !== row.email && (yield* Effect.promise(() => emailTaken(a, email)))) return json({ error: "email_unusable" }, 400)
-            yield* Effect.promise(() => setCredential(a, p.id, current, email))
+            if (email !== row.email && (yield* emailTaken(a, email))) return json({ error: "email_unusable" }, 400)
+            yield* changed(current, email)
           }
-          endSessions(p.id, p.session.id)
-          audit(`web.${what}_changed`, p.id, "own account")
           return json({ ok: true })
         })
       )
@@ -316,7 +332,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
   const serveApp = (req: HttpServerRequest.HttpServerRequest) =>
     safe(
       "static",
-      Effect.promise(async () => {
+      Effect.gen(function* () {
         const path = new URL(req.url, "http://x").pathname
         if (path.startsWith("/api/") || path === "/rpc") return json({ error: "not_found" }, 404)
         const file = resolveStatic(root, path)
@@ -324,7 +340,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         if (!target) return json({ error: "not_found" }, 404)
         const index = !file || file.endsWith(`${sep}index.html`)
         const asset = Bun.file(target)
-        return HttpServerResponse.uint8Array(new Uint8Array(await asset.arrayBuffer()), { contentType: asset.type, headers: { ...headers, "cache-control": index ? "no-cache" : cacheOf(path) } })
+        return HttpServerResponse.uint8Array(new Uint8Array(yield* Effect.promise(() => asset.arrayBuffer())), { contentType: asset.type, headers: { ...headers, "cache-control": index ? "no-cache" : cacheOf(path) } })
       })
     )
   // Whether this server still waits for its first owner: the sign-up page hides its "sign in" link then, as /login would

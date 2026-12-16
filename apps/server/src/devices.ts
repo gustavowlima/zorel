@@ -9,7 +9,7 @@ import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilit
 import { createHash } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } from "./auth.ts"
+import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, startSession, type ZorelAuth } from "./auth.ts"
 import { pathId } from "./http/path-id.ts"
 import { hashOf } from "./page-files.ts"
 import { clip, issueCode, pairingOffer, peekCode, useCode } from "./pairing.ts"
@@ -31,34 +31,29 @@ export const SERVER_KEY = "server-identity-key"
 
 // The server's identity: a P-256 key kept in the vault, made once. Its fingerprint (SHA-256 of the public key, SPKI)
 // goes in every pairing QR.
-export async function serverIdentity(stored: string | undefined, save: (jwk: string) => Promise<void>) {
-  let jwk = stored ? (JSON.parse(stored) as JsonWebKey) : undefined
-  if (!jwk) {
-    const pair = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"])
-    jwk = await crypto.subtle.exportKey("jwk", pair.privateKey)
-    await save(JSON.stringify(jwk))
-  }
-  const privateKey = await crypto.subtle.importKey("jwk", jwk, ECDSA, false, ["sign"])
+export const serverIdentity = Effect.fn("devices.serverIdentity")(function* (stored: string | undefined, save: (jwk: string) => Effect.Effect<void>) {
+  const made = Effect.promise(async () => crypto.subtle.exportKey("jwk", (await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"])).privateKey))
+  const jwk = stored ? (JSON.parse(stored) as JsonWebKey) : yield* Effect.tap(made, (key) => save(JSON.stringify(key)))
   const { d: _d, ...pub } = jwk
-  const publicKey = await crypto.subtle.importKey("jwk", { ...pub, key_ops: ["verify"] }, ECDSA, true, ["verify"])
-  const spki = await crypto.subtle.exportKey("spki", publicKey)
+  const [privateKey, spki] = yield* Effect.all([
+    Effect.promise(() => crypto.subtle.importKey("jwk", jwk, ECDSA, false, ["sign"])),
+    Effect.promise(async () => crypto.subtle.exportKey("spki", await crypto.subtle.importKey("jwk", { ...pub, key_ops: ["verify"] }, ECDSA, true, ["verify"])))
+  ])
   return {
     publicJwk: { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y },
     fingerprint: b64u(createHash("sha256").update(new Uint8Array(spki)).digest()),
-    sign: async (text: string) => b64u(await crypto.subtle.sign(SIGN, privateKey, new TextEncoder().encode(text)))
+    sign: (text: string) => Effect.map(Effect.promise(() => crypto.subtle.sign(SIGN, privateKey, new TextEncoder().encode(text))), b64u)
   }
-}
-export type ServerIdentity = Awaited<ReturnType<typeof serverIdentity>>
+})
+export type ServerIdentity = Effect.Success<ReturnType<typeof serverIdentity>>
 
-// A device's signature over `text` with the public key it registered (JWK, P-256).
-export async function verifyDevice(publicKey: string, text: string, signature: string): Promise<boolean> {
-  try {
+// A device's signature over `text` with the public key it registered (JWK, P-256). Anything that doesn't read as a key
+// or a signature is a wrong one.
+export const verifyDevice = (publicKey: string, text: string, signature: string): Effect.Effect<boolean> =>
+  Effect.tryPromise(async () => {
     const key = await crypto.subtle.importKey("jwk", JSON.parse(publicKey) as JsonWebKey, ECDSA, false, ["verify"])
-    return await crypto.subtle.verify(SIGN, key, Buffer.from(signature, "base64url"), new TextEncoder().encode(text))
-  } catch {
-    return false
-  }
-}
+    return crypto.subtle.verify(SIGN, key, Buffer.from(signature, "base64url"), new TextEncoder().encode(text))
+  }).pipe(Effect.orElseSucceed(() => false))
 
 // A signed request's freshness: its time near the server's, its nonce never seen before (kept for the skew window).
 function replayGuard(now = () => Date.now()) {
@@ -82,7 +77,7 @@ export const deviceKindOf = (db: Database, id: string): "phone" | "computer" => 
 // it carries none; "invalid" for a wrong, stale or replayed one, or a device that isn't active.
 export function requestSignatures(db: Database) {
   const fresh = replayGuard()
-  return async (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array): Promise<"absent" | "valid" | "invalid"> => {
+  return Effect.fnUntraced(function* (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array): Effect.fn.Return<"absent" | "valid" | "invalid"> {
     const signature = headers[SIGNATURE_HEADERS.signature]
     if (!signature) return "absent"
     const d = deviceOf(db, deviceId)
@@ -91,8 +86,8 @@ export function requestSignatures(db: Database) {
     if (d?.state !== "active") return "invalid"
     const text = signedRequestText({ deviceId, method, path, bodySha256: createHash("sha256").update(body).digest("base64url"), signedAt, nonce })
     // The nonce is spent only once the signature checks, so a forged request can't burn a real one.
-    return (await verifyDevice(d.public_key, text, signature)) && fresh(signedAt, nonce) ? "valid" : "invalid"
-  }
+    return (yield* verifyDevice(d.public_key, text, signature)) && fresh(signedAt, nonce) ? "valid" : "invalid"
+  })
 }
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
@@ -118,7 +113,7 @@ export function peerOf(mode: ServerMode, req: HttpServerRequest.HttpServerReques
 export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, live = new LiveSessions()) {
   const fresh = replayGuard()
   const limited = claimLimit()
-  const signedIn = (req: HttpServerRequest.HttpServerRequest) => Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
+  const signedIn = (req: HttpServerRequest.HttpServerRequest) => personOf(a, new Headers(req.headers as Record<string, string>))
   // A code for another device of mine, asked by one of my active devices signing "<deviceId>.pair.<timestamp>.<nonce>":
   // a session alone (a stolen bearer) can't add devices. The new device starts active; the activity log has it.
   const Pair = HttpRouter.add("POST", "/api/devices/:id/pair", (req) =>
@@ -130,7 +125,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
       if (!me || d?.state !== "active" || d.person_id !== me.id) return reply({ error: "not_allowed" }, 403)
-      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.pair.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      if (!(yield* verifyDevice(d.public_key, `${d.id}.pair.${timestamp}.${nonce}`, signature)) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const { code, expiresAt } = issueCode(a.db, { personId: me.id }, undefined, clip(body.name, 60))
       auditRaw(a.db, { action: "device.code_made", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
       return reply(pairingOffer({ code, expiresAt }, { url: mode.publicUrl.origin, fp: identity.fingerprint }))
@@ -152,25 +147,30 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       // An invite makes a person: their name first, before the code is spent.
       const peeked = peekCode(a.db, code)
       if (peeked?.role && !person) return reply({ error: "name_needed" }, 400)
-      // Used at once, whatever happens next: a code works one time.
-      const used = useCode(a.db, code)
-      if (!used || (used.personId !== undefined && !roleOf(a, used.personId))) return reply({ error: "code_invalid" }, 404)
-      const personId = used.role ? yield* Effect.promise(() => addPerson(a, person, used.role)) : used.personId
-      if (used.role) auditRaw(a.db, { action: "team.joined", actorId: personId, target: { type: "person", id: personId, name: `${person} (${used.role})` } })
-      const row = { person_id: personId }
-      const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
-      const id = crypto.randomUUID()
-      const named = used.name ?? name
-      const installationId = clip(body.installationId, 80) ?? null
-      a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, installation_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)").run(id, row.person_id, named, kind, publicKey, Date.now(), installationId)
-      auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name: named } })
-      // A re-pair from the same install replaces the device it was: the older one is taken back, as Revoke does.
-      for (const old of replaceInstall(a.db, row.person_id, id, installationId ?? undefined)) {
-        a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${old}`)
-        live.end({ deviceId: old }, ENDED.removed)
-      }
-      const signature = yield* Effect.promise(() => identity.sign(`${id}.${hashOf(publicKey)}`))
-      return reply({ deviceId: id, state: "active", server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
+      // Used at once, whatever happens next: a code works one time. So the rest runs to its end even if the app leaves:
+      // the code is never spent with nobody in.
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const used = useCode(a.db, code)
+          if (!used || (used.personId !== undefined && !roleOf(a, used.personId))) return reply({ error: "code_invalid" }, 404)
+          const personId = used.role ? yield* addPerson(a, person, used.role) : used.personId
+          if (used.role) auditRaw(a.db, { action: "team.joined", actorId: personId, target: { type: "person", id: personId, name: `${person} (${used.role})` } })
+          const row = { person_id: personId }
+          const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
+          const id = crypto.randomUUID()
+          const named = used.name ?? name
+          const installationId = clip(body.installationId, 80) ?? null
+          a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, installation_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)").run(id, row.person_id, named, kind, publicKey, Date.now(), installationId)
+          auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name: named } })
+          // A re-pair from the same install replaces the device it was: the older one is taken back, as Revoke does.
+          for (const old of replaceInstall(a.db, row.person_id, id, installationId ?? undefined)) {
+            a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${old}`)
+            live.end({ deviceId: old }, ENDED.removed)
+          }
+          const signature = yield* identity.sign(`${id}.${hashOf(publicKey)}`)
+          return reply({ deviceId: id, state: "active", server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
+        })
+      )
     })
   )
 
@@ -223,9 +223,8 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
       if (d?.state !== "active" || d.kind === "browser" || !roleOf(a, d.person_id)) return reply({ error: "device_not_active" }, 403) // a browser has no key to sign with
-      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.session.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
-      const ctx = yield* Effect.promise(() => a.auth.$context)
-      const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(d.person_id, false, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` }, true))
+      if (!(yield* verifyDevice(d.public_key, `${d.id}.session.${timestamp}.${nonce}`, signature)) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      const session = yield* startSession(a, d.person_id, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` })
       a.db.query("UPDATE devices SET used_at = ? WHERE id = ?").run(Date.now(), d.id)
       return reply({ token: session.token, expiresAt: new Date(session.expiresAt).getTime() })
     })
@@ -255,7 +254,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         reason === undefined
           ? `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`
           : `${d.id}.approve-reason.${approvalId}.${outcome}.${createHash("sha256").update(reason, "utf8").digest("base64url")}.${timestamp}.${nonce}`
-      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, text, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      if (!(yield* verifyDevice(d.public_key, text, signature)) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const store = yield* Store
       if (!(yield* decidable(me, approvalId))) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
