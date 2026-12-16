@@ -10,6 +10,7 @@ import { Actor } from "../access.ts"
 import { Actions, Audit } from "../audit.ts"
 import { Runtime } from "../runtime.ts"
 import { notFound } from "../route-helpers.ts"
+import { staysRunning } from "../scoped-run.ts"
 import { chatHandlers, chatRoot } from "./shared.ts"
 
 // The chat's git: status, drafts, commits, branches, PRs and its worktrees (its own and its agents').
@@ -20,6 +21,8 @@ export const ChatGit = Effect.gen(function* () {
   const services = yield* Effect.context<Store | Engines | DataDir>()
   const runtime = yield* Runtime
   const git = yield* Git
+  // What changes a repository goes on when the screen that asked closes: never half a merge, or a worktree gone and still on record.
+  const stays = yield* staysRunning
   // A git step in the audit log, on the chat's project.
   const gitAudit = (chatId: string, a: (typeof Actions)[keyof typeof Actions], after: Record<string, unknown>) =>
     Effect.gen(function* () {
@@ -57,34 +60,34 @@ export const ChatGit = Effect.gen(function* () {
       })
     ,
     gitCommit: ({ params, payload }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
         const sha = yield* git.commit(root, payload.message)
         yield* gitAudit(params.id, Actions.gitCommitted, { commit: sha, message: payload.message.split("\n")[0] })
         return { sha }
-      })
+      }))
     ,
     gitPush: ({ params }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
         yield* git.push(root)
         yield* gitAudit(params.id, Actions.gitPushed, {})
-      })
+      }))
     ,
     gitPr: ({ params, payload }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
         const url = yield* git.createPr(root, payload.title, payload.body)
         yield* gitAudit(params.id, Actions.gitPrCreated, { url, title: payload.title })
         return { url }
-      })
+      }))
     ,
     gitBranch: ({ params, payload }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
         yield* git.switchToNewBranch(root, payload.name)
         yield* gitAudit(params.id, Actions.gitBranched, { branch: payload.name })
-      })
+      }))
     ,
     gitBranches: ({ params }) =>
       Effect.gen(function* () {
@@ -93,10 +96,10 @@ export const ChatGit = Effect.gen(function* () {
       })
     ,
     gitCheckout: ({ params, payload }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
         yield* git.checkout(root, payload.name)
-      })
+      }))
     ,
     gitCommitFiles: ({ params }) =>
       Effect.gen(function* () {
@@ -107,7 +110,7 @@ export const ChatGit = Effect.gen(function* () {
     // The chat moves to a new worktree of its project, on a new branch from where the project is now. The next turn
     // opens its engine session there (the session key carries the folder).
     enterWorktree: ({ params, payload }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const chat = yield* store.chat(params.id)
         if (!chat) return yield* notFound()
         const project = chat.projectId ? yield* store.project(chat.projectId) : undefined
@@ -119,11 +122,11 @@ export const ChatGit = Effect.gen(function* () {
         yield* git.addWorktree(project.path!, dir, branch)
         yield* store.setWorktree(chat.id, dir)
         yield* gitAudit(chat.id, Actions.gitBranched, { branch, worktree: dir })
-      })
+      }))
     ,
     // Back to the project folder. The worktree goes only when nothing in it is uncommitted; its branch stays.
     leaveWorktree: ({ params }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const chat = yield* store.chat(params.id)
         if (!chat) return yield* notFound()
         if (!chat.worktree) return
@@ -132,26 +135,26 @@ export const ChatGit = Effect.gen(function* () {
         const removed = project?.path ? yield* git.removeWorktree(project.path!, chat.worktree!) : true
         if (!removed) return yield* new GitFailed({ message: "The worktree has uncommitted changes: commit them (or discard them) first." })
         yield* store.setWorktree(chat.id, null)
-      })
+      }))
     ,
     // An agent's own worktree (spec 016) into the chat's folder: its uncommitted work committed on its branch, then
     // merged; a conflict leaves the folder as it was and says so. Not while that agent is at work in the chat.
     mergeAgentWorktree: ({ params }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const { chat, project, wt, agent } = yield* agentWorktree(params.id, params.agentId)
         const into = projectFor(chat, project)!.path!
         yield* git.mergeWorktree(into, wt.path, wt.branch, `Work by ${agent?.name ?? "an agent"} in "${chat.title}"`)
         yield* store.setAgentWorktree(chat.id, params.agentId, null)
         yield* gitAudit(chat.id, Actions.gitMerged, { branch: wt.branch, agent: agent?.name ?? params.agentId })
-      })
+      }))
     ,
     discardAgentWorktree: ({ params }) =>
-      Effect.gen(function* () {
+      stays(Effect.gen(function* () {
         const { chat, project, wt, agent } = yield* agentWorktree(params.id, params.agentId)
         yield* git.discardWorktree(projectFor(chat, project)!.path!, wt.path, wt.branch)
         yield* store.setAgentWorktree(chat.id, params.agentId, null)
         yield* gitAudit(chat.id, Actions.gitDiscarded, { branch: wt.branch, agent: agent?.name ?? params.agentId })
-      })
+      }))
     ,
   })
 })

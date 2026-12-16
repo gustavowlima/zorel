@@ -29,6 +29,8 @@ import { Audit } from "./audit.ts"
 import { BrowserService } from "./browser.ts"
 import { Actor } from "./access.ts"
 import { Runtime } from "./runtime.ts"
+import { bwrapPath } from "./engines/bwrap.ts"
+import { SANDBOX_EXEC } from "./engines/seatbelt.ts"
 import { Secrets } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
@@ -1876,3 +1878,28 @@ test.skipIf(!chromium)("vault: an agent signs in and the password is in no reply
     shop.stop(true)
   }
 }, 60_000)
+
+test("a commit goes on when the screen that asked for it closes", async () => {
+  if (!existsSync(SANDBOX_EXEC) && !bwrapPath()) return // the hook that makes it slow only runs where hooks are confined
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-left-")))
+  const sh = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", ...args], { cwd: dir }).stdout.toString()
+  sh("init", "-q", "-b", "main")
+  sh("config", "user.name", "T")
+  sh("config", "user.email", "t@example.com")
+  writeFileSync(join(dir, "a.txt"), "1\n")
+  sh("add", "-A")
+  sh("commit", "-q", "-m", "first")
+  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), "#!/bin/sh\ntouch .git/began\nsleep 1\n", { mode: 0o755 })
+  writeFileSync(join(dir, "a.txt"), "2\n")
+  const project = await api((c) => c.projects.create({ payload: { name: "Left", brief: "", path: dir } }))
+  await crew(project.id, PLAIN)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  const gone = new AbortController()
+  const asked = fetch(`${base}/api/chats/${chat.id}/git/commit`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "second" }) }).then((r) => r.status, () => "left")
+  for (let i = 0; i < 400 && !existsSync(join(dir, ".git", "began")); i++) await Bun.sleep(25)
+  gone.abort()
+  expect(await asked).toBe("left")
+  const log = () => sh("log", "--format=%s").trim().split("\n")
+  for (let i = 0; i < 200 && log().length < 2; i++) await Bun.sleep(25)
+  expect(log()).toEqual(["second", "first"])
+}, 30_000)

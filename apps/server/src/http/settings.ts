@@ -253,7 +253,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         Effect.gen(function* () {
           const a = yield* store.agent(params.id)
           if (!a) return yield* notFound()
-          yield* computers.restart(a.id).pipe(Effect.catch((e) => Effect.logWarning("restarting an agent's computer failed", { agentId: a.id, cause: e.message })))
+          yield* stays(computers.restart(a.id)).pipe(Effect.catch((e) => Effect.logWarning("restarting an agent's computer failed", { agentId: a.id, cause: e.message })))
           return yield* computers.state(a.id)
         })
       )
@@ -266,7 +266,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         })
       )
       .handle("eraseComputer", ({ params }) =>
-        Effect.orDie(computers.erase(params.id)).pipe(Effect.tap(() => audit.record(Actions.computerErased, { target: { id: params.id, name: params.id } })))
+        stays(Effect.orDie(computers.erase(params.id))).pipe(Effect.tap(() => audit.record(Actions.computerErased, { target: { id: params.id, name: params.id } })))
       )
       .handle("desktop", () => onHere(desktopStatus(dataDir)))
       .handle("installDesktop", () =>
