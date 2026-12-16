@@ -4,10 +4,11 @@ import type { Chat } from "@zorel/contracts"
 import { projectFor } from "../chat.ts"
 import { freePort, outputTail, previewFolder, previewKey, previewLine, waitForPort } from "../preview.ts"
 import { Procs } from "../procs.ts"
+import { sharedRun } from "../scoped-run.ts"
 import { managerOf, scriptsOf } from "../terminals.ts"
 import type { RuntimeBase } from "./core.ts"
 
-export const makePreviews = ({ store, workspace, procs, terminals }: RuntimeBase) => {
+export const makePreviews = Effect.fnUntraced(function* ({ store, workspace, procs, terminals }: Pick<RuntimeBase, "store" | "workspace" | "procs" | "terminals">) {
   const previews = new Map<string, { shellId: string; port: number }>() // chat + preview key → its running server
   // Where it runs, the line and a free port; a string is what's wrong.
   // agentId: an agent's call runs in its own worktree when it has one (spec 016); the person's Run, in the chat's folder.
@@ -27,7 +28,7 @@ export const makePreviews = ({ store, workspace, procs, terminals }: RuntimeBase
     return known && terminals.get(known.shellId)?.ended === false ? known.port : undefined
   }
   // Starts it in a shell of the chat (the Terminal panel shows it) and waits until it listens.
-  const launchPreview = Effect.fn("preview.launch")(function* (chat: Chat, plan: PreviewPlan): Effect.fn.Return<{ port: number } | { error: string; tail: string }> {
+  const launch = Effect.fn("preview.launch")(function* (chat: Pick<Chat, "id">, plan: PreviewPlan): Effect.fn.Return<{ port: number } | { error: string; tail: string }> {
     const shell = terminals.open({ chatId: chat.id, cwd: plan.dir, cols: 120, rows: 30, run: { name: plan.label, line: `${plan.line}\r` }, env: { PORT: String(plan.port) } })
     if (!shell) return { error: "Too many terminals are open", tail: "" }
     const at = yield* Effect.provideService(waitForPort(shell.proc.pid, plan.port, () => shell.ended), Procs, procs)
@@ -35,6 +36,13 @@ export const makePreviews = ({ store, workspace, procs, terminals }: RuntimeBase
     previews.set(plan.key, { shellId: shell.id, port: at })
     return { port: at }
   })
+  // Asked again while it starts (Run pressed twice, or left and pressed again), it's the same server.
+  const asked = new Map<string, Effect.Effect<Effect.Success<ReturnType<typeof launch>>>>()
+  const started = yield* sharedRun((key: string) => asked.get(key)!)
+  const launchPreview = (chat: Pick<Chat, "id">, plan: PreviewPlan) => Effect.suspend(() => {
+    asked.set(plan.key, launch(chat, plan))
+    return started(plan.key)
+  })
   return { planPreview, runningPreview, launchPreview }
-}
-export type Previews = ReturnType<typeof makePreviews>
+})
+export type Previews = Effect.Success<ReturnType<typeof makePreviews>>

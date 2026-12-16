@@ -1,10 +1,11 @@
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, waitForPort } from "./preview.ts"
 import { Procs } from "./procs.ts"
+import { makePreviews } from "./runtime/previews.ts"
 
 const scripts = [
   { name: "dev", command: "vite" },
@@ -63,3 +64,24 @@ test.skipIf(process.platform === "win32")("waits for the port a server started f
   }
   expect(await fetch(`http://127.0.0.1:${port}/`).then(() => "still up", () => "gone")).toBe("gone") // no orphan left behind
 }, 20_000)
+
+test("Run pressed again while the server starts, even after leaving, is the same server", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    let shells = 0
+    let up = false
+    const shell = { id: "s", proc: { pid: 7 }, ended: false, output: { read: () => new Uint8Array() } }
+    const base = {
+      procs: { list: Effect.succeed([{ pid: 7, ppid: 1, name: "sh", cpuMs: 0, rss: 0 }]), listeners: Effect.sync(() => new Map(up ? [[7, [4123]]] : [])) },
+      terminals: { open: () => (shells++, shell), get: () => shell }
+    } as unknown as Parameters<typeof makePreviews>[0]
+    const { launchPreview, runningPreview } = yield* makePreviews(base)
+    const plan = (port: number) => ({ dir: "/", port, line: "dev", label: "dev", key: "c|dev" })
+    const left = yield* Effect.forkChild(launchPreview({ id: "c" }, plan(4123)), { startImmediately: true })
+    yield* Effect.sleep("20 millis")
+    yield* Fiber.interrupt(left)
+    const again = yield* Effect.forkChild(launchPreview({ id: "c" }, plan(4999)), { startImmediately: true })
+    up = true
+    expect(yield* Fiber.join(again)).toEqual({ port: 4123 })
+    expect(shells).toBe(1)
+    expect(runningPreview(plan(5000))).toBe(4123)
+  }))))
