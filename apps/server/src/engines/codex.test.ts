@@ -144,5 +144,6 @@ test("codex: a turn that ignores Stop is ended with its process, so nothing goes
 }, 30_000)
 
 test("codex: one that can't start says so instead of breaking the turn", async () => {
-  expect(await opening(undefined, { command: [join(tmpdir(), "no-such-codex")] })).toContain("codex app-server couldn't start")
+  // Full access: below it, on Linux, what starts is bubblewrap, and the turn says Codex ended.
+  expect(await opening(undefined, { access: "full", command: [join(tmpdir(), "no-such-codex")] })).toContain("codex app-server couldn't start")
 })
