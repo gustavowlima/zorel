@@ -248,3 +248,7 @@
 2026-12-15 | Browsers.notify drops a notice overtaken by a newer one; closing the shown tab clears its last picture and its secret-field flag | closing the only tab left it in the panel, and clicking it answered "No tab"
 2026-12-15 | vault (spec 048): vault.ts (rules, routes), turn-tools/vault.ts (zorel_vault_list/login/request), repo/vault.ts; steer records its author; every browser tool result goes through mask | agents sign in to sites without seeing the password
 2026-12-15 | vault_items has no last_used_at (the audit log has the uses); loginOrigin lives in contracts, shared by the server and the login dialog | over-engineering review
+2026-12-15 | Dockerfile copies all of packages/, builds the web app (ZOREL_WEB_DIR=/app/web) and installs bubblewrap and socat; docker run needs --security-opt seccomp, apparmor and systempaths=unconfined | the image didn't build and agents had no sandbox in it
+2026-12-15 | bwrap counts as there only when a sandbox really starts (bwrapPath, engines/bwrap.ts); Codex runs behind dataFence on Linux, which hides the data folder | a container has the program and not the namespaces; Codex could read vault.key
+2026-12-15 | only an owner or admin gives an agent full access (mayGiveFull, access.ts): agent create/update/restore and approval cards answer AdminsOnly (403) | a member could give an agent the whole server
+2026-12-15 | on a server the vault closes while an agent could read its file (vaultBlock, vault.ts; GET /api/vault/status) | the passwords and their key are both in the data folder

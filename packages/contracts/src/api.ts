@@ -3,7 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } f
 import { ArtifactFoldersGroup } from "./artifact-folders.ts"
 import { ArtifactsGroup } from "./artifacts.ts"
 import { FlowGraph, TriggerConfig } from "./flow.ts"
-import { AccountPatch, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
+import { AccountPatch, AdminsOnly, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
 import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ImproveInstructionsInput, ImproveInstructionsOutput, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
 import { LIMITS } from "./limits.ts"
 import { VaultGroup } from "./vault.ts"
@@ -140,8 +140,8 @@ export const Api = HttpApi.make("zorel")
   .add(
     HttpApiGroup.make("agents")
       .add(HttpApiEndpoint.get("list", "/api/agents", { success: Schema.Array(Agent) }))
-      .add(HttpApiEndpoint.post("create", "/api/agents", { payload: NewAgent, success: Agent, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
-      .add(HttpApiEndpoint.patch("update", "/api/agents/:id", { params: idParam, payload: AgentPatch, success: Agent, error: [HttpApiError.NotFound, HttpApiError.Forbidden, TeamHandleTaken, TeamInvalid, LastAgent] }))
+      .add(HttpApiEndpoint.post("create", "/api/agents", { payload: NewAgent, success: Agent, error: [AdminsOnly, HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
+      .add(HttpApiEndpoint.patch("update", "/api/agents/:id", { params: idParam, payload: AgentPatch, success: Agent, error: [AdminsOnly, HttpApiError.NotFound, HttpApiError.Forbidden, TeamHandleTaken, TeamInvalid, LastAgent] }))
       .add(HttpApiEndpoint.get("teams", "/api/teams", { success: Schema.Array(AgentTeam) }))
       .add(HttpApiEndpoint.post("createTeam", "/api/teams", { payload: NewAgentTeam, success: AgentTeam, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
       .add(HttpApiEndpoint.patch("updateTeam", "/api/teams/:id", { params: idParam, payload: AgentTeamPatch, success: AgentTeam, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
@@ -155,7 +155,7 @@ export const Api = HttpApi.make("zorel")
       // Its sessions' runs, newest first: each time it worked, in which chat, how long, its steps and tokens.
       .add(HttpApiEndpoint.get("runs", "/api/agents/:id/runs", { params: idParam, success: Schema.Array(AgentRun), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("versions", "/api/agents/:id/versions", { params: idParam, success: Schema.Array(AgentVersion), error: HttpApiError.NotFound }))
-      .add(HttpApiEndpoint.post("restore", "/api/agents/:id/versions/:n/restore", { params: Schema.Struct({ id: Schema.String, n: Schema.NumberFromString }), success: Agent, error: [HttpApiError.NotFound, HttpApiError.Forbidden] }))
+      .add(HttpApiEndpoint.post("restore", "/api/agents/:id/versions/:n/restore", { params: Schema.Struct({ id: Schema.String, n: Schema.NumberFromString }), success: Agent, error: [AdminsOnly, HttpApiError.NotFound, HttpApiError.Forbidden] }))
   )
   .add(
     HttpApiGroup.make("tasks")
@@ -316,7 +316,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("signedIn", "/api/mcp/signed-in", { success: Schema.Struct({ signedIn: Schema.Array(Schema.String), refused: Schema.Array(Schema.String), accounts: Schema.Record(Schema.String, Schema.String) }) })) // accounts: server id → the account's e-mail, when the service says (spec 030)
       // Connects and lists the tools, already classified; a connection failure comes in `error`.
       .add(HttpApiEndpoint.get("inspect", "/api/mcp/:id/tools", { params: idParam, success: Schema.Struct({ tools: Schema.Array(ToolInfo), error: Schema.NullOr(Schema.String) }), error: HttpApiError.NotFound }))
-      .add(HttpApiEndpoint.post("decide", "/api/approvals/:id", { params: idParam, payload: ApprovalDecision, error: HttpApiError.NotFound }))
+      .add(HttpApiEndpoint.post("decide", "/api/approvals/:id", { params: idParam, payload: ApprovalDecision, error: [HttpApiError.NotFound, AdminsOnly] }))
       // Spec 013: a connector's tools for the step picker, with each one's state for this agent; and the items a read
       // tool lists, to pick an id by name.
       .add(HttpApiEndpoint.get("catalog", "/api/mcp/:id/catalog", { params: idParam, query: { agentId: Schema.String }, success: Schema.Struct({ tools: Schema.Array(CatalogTool), error: Schema.NullOr(Schema.String) }), error: HttpApiError.NotFound }))

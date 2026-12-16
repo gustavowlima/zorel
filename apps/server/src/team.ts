@@ -231,7 +231,7 @@ const RANK: Record<Access, number> = { ask: 0, workspace: 1, full: 2 }
 export const narrower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b)
 // The level an agent works at: its own, always (set on its page). A chat has no level of its own, so no chat can widen
 // or narrow an agent. An agent whose computer is "this computer" (no sandbox) works at Full access: that's what it means.
-export const effectiveAccess = (agent: { readonly access: Access; readonly permissions?: { readonly computer?: string | undefined } } | undefined): Access =>
+export const effectiveAccess = (agent: { readonly access: Access; readonly permissions?: { readonly computer?: string | undefined } | undefined } | undefined): Access =>
   agent?.permissions?.computer === "host" ? "full" : (agent?.access ?? "workspace")
 const LIMITS = { name: 80, title: 60, description: 300, instructions: 8000 } as const
 

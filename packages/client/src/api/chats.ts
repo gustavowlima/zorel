@@ -26,12 +26,19 @@ export function conflictFiles(error: unknown): string[] | undefined {
   return Array.isArray(files) && files.length > 0 ? files.filter((file): file is string => typeof file === "string") : undefined
 }
 
+/** The `_tag` of an engine refusal's body. */
+export function tagOf(error: unknown): unknown {
+  const body = error instanceof EngineError ? error.body : undefined
+  return body && typeof body === "object" ? (body as { _tag?: unknown })._tag : undefined
+}
+
+/** Whether the engine refused because only an owner or admin gives an agent full access. */
+export const isAdminsOnly = (error: unknown): boolean => tagOf(error) === "AdminsOnly" || (error instanceof EngineError && error.message.includes("AdminsOnly"))
+
 /** Whether a decision failed because its request was already decided or had expired (the engine's `ApprovalNotFound`). */
 export function isApprovalGone(error: unknown): boolean {
   if (!(error instanceof EngineError)) return false
-  const body = error.body
-  const tag = body && typeof body === "object" ? (body as { _tag?: unknown })._tag : undefined
-  return tag === "ApprovalNotFound" || error.message.includes("ApprovalNotFound")
+  return tagOf(error) ==="ApprovalNotFound" || error.message.includes("ApprovalNotFound")
 }
 
 /** `GET` route of one attachment's file. */
@@ -83,5 +90,6 @@ export const chatsApi = (client: Client) => ({
   // ---- pure rules of the contract, for the components ----
   conflictFiles,
   isApprovalGone,
+  isAdminsOnly,
   logic: { emptyChat, reduceChat, workingAgents, interleave, summarize }
 })

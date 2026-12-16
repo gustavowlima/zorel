@@ -12,6 +12,7 @@ import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, relative, resolve } from "node:path"
 import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, type TurnFile } from "#server/engines.ts"
+import { bwrapPath } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
 import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
@@ -180,7 +181,7 @@ function inbox() {
 // Below full access the shell runs in Claude Code's OS sandbox where there is one (Seatbelt on macOS; bubblewrap and
 // socat on Linux): writes only inside the folder (and temp), no network, and no way for the model to step out of it.
 // Without one (Windows) the shell is held by decideCommand's read-only rule instead.
-export const canSandbox = (platform = process.platform, which = Bun.which) => platform === "darwin" || (platform === "linux" && !!which("bwrap") && !!which("socat"))
+export const canSandbox = (platform = process.platform, which = Bun.which) => platform === "darwin" || (platform === "linux" && !!bwrapPath(which, platform) && !!which("socat"))
 // Two layers, because the SDK filters `managedSettings` to restrictions only (what would widen is dropped without a
 // word): the policy tier holds what the user's own settings must never loosen; the flag layer (`sandbox` option)
 // carries what is a choice of Zorel's. `allowLocalBinding` (dev servers on localhost, tests that open a port) and

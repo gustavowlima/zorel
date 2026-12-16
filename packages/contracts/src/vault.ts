@@ -33,6 +33,14 @@ export type VaultItem = typeof VaultItem.Type
 export const VaultUse = Schema.Struct({ at: Millis, agentId: Schema.NullOr(Id), ok: Schema.Boolean, reason: Schema.NullOr(Schema.String) }).annotate({ identifier: "VaultUse" })
 export type VaultUse = typeof VaultUse.Type
 
+/**
+ * Why this server keeps the vault closed, and the agents behind it (none for "sandbox"): an agent could read the file
+ * the passwords are in. "full": it has full access; "codex": its AI runs where Zorel can't fence it; "sandbox": the
+ * server can't confine any agent.
+ */
+export const VaultBlock = Schema.Struct({ why: Schema.Literals(["sandbox", "full", "codex"]), agentIds: Schema.Array(Id) }).annotate({ identifier: "VaultBlock" })
+export type VaultBlock = typeof VaultBlock.Type
+
 const Password = Schema.String.check(Schema.isMinLength(VAULT_PASSWORD_MIN), Schema.isMaxLength(500))
 const Username = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(200))
 const AgentIds = Schema.Array(Id).check(Schema.isMaxLength(100))
@@ -52,8 +60,9 @@ export type VaultItemPatch = typeof VaultItemPatch.Type
 const params = { id: Id }
 export const VaultGroup = HttpApiGroup.make("vault")
   .add(HttpApiEndpoint.get("list", "/api/vault", { success: Schema.Array(VaultItem) }))
-  .add(HttpApiEndpoint.post("create", "/api/vault", { payload: NewVaultItem, success: VaultItem, error: HttpApiError.BadRequest }))
-  .add(HttpApiEndpoint.patch("update", "/api/vault/:id", { params, payload: VaultItemPatch, success: VaultItem, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
+  .add(HttpApiEndpoint.get("status", "/api/vault/status", { success: Schema.Struct({ block: Schema.NullOr(VaultBlock) }) }))
+  .add(HttpApiEndpoint.post("create", "/api/vault", { payload: NewVaultItem, success: VaultItem, error: [HttpApiError.BadRequest, HttpApiError.Conflict] }))
+  .add(HttpApiEndpoint.patch("update", "/api/vault/:id", { params, payload: VaultItemPatch, success: VaultItem, error: [HttpApiError.NotFound, HttpApiError.BadRequest, HttpApiError.Conflict] }))
   .add(HttpApiEndpoint.delete("remove", "/api/vault/:id", { params, error: HttpApiError.NotFound }))
   .add(HttpApiEndpoint.get("uses", "/api/vault/:id/uses", { params, success: Schema.Array(VaultUse), error: HttpApiError.NotFound }))
   // Signs an agent's browser out of the item's site (taking it off the list doesn't).

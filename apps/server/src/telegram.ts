@@ -3,6 +3,7 @@
 // in Settings and sent to the bot as "/pair CODE" (10 minutes). Each Telegram chat is a Zorel chat; a message goes in
 // through the runtime like one typed in the app and the reply comes back. The token lives in the keychain.
 import type { Approval, ChatEvent } from "@zorel/contracts/events"
+import { Actor, LOCAL_ACTOR, NO_ACTOR } from "./access.ts"
 import { Effect, Layer, Schedule, Stream } from "effect"
 import { type Repository, Store } from "./db.ts"
 import { isTeammate } from "@zorel/contracts"
@@ -152,7 +153,7 @@ export const TelegramChannel = Layer.effectDiscard(
       Effect.gen(function* () {
         const card = parseCard(q.data)
         const paired = (yield* telegramUsers).includes(q.from.id)
-        const said = !card || !paired ? "This isn't yours to answer." : yield* runtime.decide(card.id, card.approve ? "approved" : "denied").pipe(Effect.as(card.approve ? "Done: yes." : "Done: no."), Effect.catchTag("ApprovalNotFound", () => Effect.succeed("Already answered or expired.")))
+        const said = !card || !paired ? "This isn't yours to answer." : yield* runtime.decide(card.id, card.approve ? "approved" : "denied").pipe(Effect.as(card.approve ? "Done: yes." : "Done: no."), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed("Already answered or expired."), AdminsOnly: () => Effect.succeed("Only an admin can give full access, in Zorel.") }), Effect.provideService(Actor, process.env.ZOREL_SERVER === "1" ? NO_ACTOR : LOCAL_ACTOR))
         yield* Effect.promise(() => call(token, "answerCallbackQuery", { callback_query_id: q.id, text: said }).catch(() => undefined))
         if (q.message && card && paired) yield* Effect.promise(() => call(token, "editMessageReplyMarkup", { chat_id: q.message!.chat.id, message_id: q.message!.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => undefined))
       })

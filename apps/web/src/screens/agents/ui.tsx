@@ -2,6 +2,7 @@
 import { t } from "@zorel/i18n"
 import { Button, Dialog, cx } from "@zorel/ui"
 import type { ComponentProps, ReactNode } from "react"
+import { engine } from "../../engine"
 import "./agents.css"
 
 /** The page's quiet line under a heading or between blocks (an empty list, what a tab is for). */
@@ -85,6 +86,7 @@ export function Confirm({ title, body, action, isOpen, onClose, onConfirm }: { t
 
 /** The engine's own words for a refusal, else the fallback. */
 export function refusal(error: unknown, fallback: string): string {
+  if (engine.chats.isAdminsOnly(error)) return t("agent.perm.adminsOnly")
   const body = (error as { body?: { message?: unknown } } | undefined)?.body
   return typeof body?.message === "string" && body.message !== "" ? body.message : fallback
 }

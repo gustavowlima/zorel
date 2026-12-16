@@ -126,6 +126,12 @@ export async function browserDeps(): Promise<Ran> {
   return run([join(OPT, "zorel-server"), join(OPT, "playwright-core", "cli.js"), "install-deps", "chromium-headless-shell"], { env: { BUN_BE_BUN: "1" } })
 }
 
+/** The agents' sandbox (bubblewrap, socat). Best effort: without it the server runs and says what is held back. */
+export async function sandboxDeps(): Promise<Ran> {
+  const manager = ["apt-get", "dnf", "zypper"].find((m) => Bun.which(m))
+  return manager ? run([manager, "install", "-y", "bubblewrap", "socat"]) : { ok: false, out: "bubblewrap, socat" }
+}
+
 /** The env file, the unit, and the service on. */
 export async function startDirect(url: string, language: Installed["language"]) {
   mkdirSync(ETC, { recursive: true })

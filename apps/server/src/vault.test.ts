@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { profileOf } from "./browser.ts"
 import { Store } from "./db.ts"
-import { usableItems, vaultClosed, type VaultAsk } from "./vault.ts"
+import { usableItems, vaultBlock, vaultClosed, type VaultAsk } from "./vault.ts"
 
 const inStore = <A>(body: Effect.Effect<A, never, Store>) => Effect.runPromise(body.pipe(Effect.provide(Store.layer(":memory:"))))
 const setUp = Effect.gen(function* () {
@@ -56,5 +56,31 @@ test("with nobody there (a routine, text from outside), only the items the perso
       const handed = yield* make({ parentId: routine.id })
       yield* say(handed.id, null)
       expect(yield* names(ask(handed.id, { turn: now }))).toEqual(["mine-always"])
+    })
+  ))
+
+test("a server keeps the vault closed while an agent could read the file the passwords are in", () =>
+  inStore(
+    Effect.gen(function* () {
+      const store = yield* Store
+      const make = (name: string, over: object) => store.createAgent({ name, instructions: "", model: "claude-cli/sonnet", ...over } as never)
+      const block = (confined = true, fenced = true, server = true) => vaultBlock(store, server, confined, fenced)
+      yield* make("Ana", {})
+      expect(yield* block()).toBeUndefined()
+      expect(yield* block(false)).toEqual({ why: "sandbox", agentIds: [] })
+      // Codex: fine behind the fence, as the main AI, the backup or the model a chat is pinned to.
+      const main = yield* make("Main", { model: "codex-cli/default" })
+      const backup = yield* make("Backup", { failover: [{ model: "codex-cli/default", accountId: null }] })
+      const pinned = yield* make("Pinned", {})
+      yield* store.createChat({ projectId: null, agentIds: [pinned.id], model: "codex-cli/default", modelPinned: true })
+      expect(yield* block()).toBeUndefined()
+      expect(yield* block(true, false)).toEqual({ why: "codex", agentIds: [main.id, backup.id, pinned.id] })
+      // Full access, said either way; an archived agent doesn't work, so it doesn't count.
+      const full = yield* make("Full", { access: "full" })
+      const host = yield* make("Host", { permissions: { web: false, browser: false, grants: {}, always: [], computer: "host" } })
+      expect(yield* block()).toEqual({ why: "full", agentIds: [full.id, host.id] })
+      expect(yield* block(false, false, false)).toBeUndefined() // a desktop: the keychain
+      for (const a of [full, host]) yield* store.updateAgent(a.id, { archivedAt: Date.now() })
+      expect(yield* block()).toBeUndefined()
     })
   ))

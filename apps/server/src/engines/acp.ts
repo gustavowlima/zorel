@@ -14,12 +14,13 @@
 // Reads: the person's home is closed except the project, the agent's own folder, the chat's attachments, the CLI's own
 // folder and the tools a shell needs; Zorel's data and the credential folders stay closed even inside the project
 // (fs-scope.ts, which also says what is not covered). This file only writes those rules in each sandbox's syntax.
-import { existsSync, mkdirSync, statSync } from "node:fs"
+import { existsSync, mkdirSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { basename, dirname } from "node:path"
 import type { Access } from "@zorel/contracts"
 import { Stream } from "effect"
 import { commandStep, type EngineEvent, type NativeStep, STEP_DETAIL_MAX, STEP_TITLE_MAX } from "../engines.ts"
+import { bwrapArgs, bwrapPath } from "./bwrap.ts"
 import { CACHE_PATHS, type Confinement, confinement, ensureReach, type Reach, real, type Rule, within } from "./fs-scope.ts"
 import { approvalFor, decideCommand } from "./policy.ts"
 import { type Approver, type NativeApproval, withoutAppEnv } from "./session.ts"
@@ -119,25 +120,8 @@ export const seatbeltProfile = (box: Confinement): string =>
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))'
   ].join("\n")
 
-// bubblewrap: everything read-only, devices and /proc as usual, then the rules in the same order (mounts apply in
-// order, a later one over an earlier): a hidden folder behind an empty tmpfs (a hidden file behind /dev/null), an open
-// one bound back read-only or writable. Only what exists can be mounted. Network and process starts stay open, as on
-// macOS. Exits with Zorel (--die-with-parent).
-const isDir = (p: string) => statSync(p).isDirectory()
-const BWRAP: Record<Rule["mode"], (p: string) => string[]> = {
-  hide: (p) => (isDir(p) ? ["--tmpfs", p] : ["--ro-bind", "/dev/null", p]),
-  read: (p) => ["--ro-bind", p, p],
-  write: (p) => ["--bind", p, p]
-}
-export const bwrapArgs = (bwrap: string, box: Confinement) => [
-  // --unshare-pid: the agent's /proc shows its own processes only, never the server's (its environment, its memory).
-  bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "--proc", "/proc",
-  ...box.rules.filter((r) => existsSync(r.path)).flatMap((r) => BWRAP[r.mode](r.path)),
-  "--die-with-parent", "--"
-]
-
 // The command line for a turn: confined below "full"; undefined when it can't be confined here.
-export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state" | "reach">, platform = process.platform, bwrap = which("bwrap"), home = homedir()): string[] | undefined {
+export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state" | "reach">, platform = process.platform, bwrap: string | null | undefined = bwrapPath(), home = homedir()): string[] | undefined {
   if (t.access === "full") return [path, ...t.args]
   if (platform === "darwin" && existsSync(SANDBOX_EXEC)) return [SANDBOX_EXEC, "-p", seatbeltProfile(acpConfinement(path, t, home)), path, ...t.args]
   if (platform === "linux" && bwrap) return [...bwrapArgs(bwrap, acpConfinement(path, t, home)), path, ...t.args]
@@ -157,7 +141,7 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
   ensureReach(t.reach) // before the sandbox is built: bubblewrap binds only folders that exist
   const cmd = commandFor(path, t)
   if (!cmd) {
-    yield { type: "error", message: process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed (install the bubblewrap package), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`, failure: { reason: "unavailable" } }
+    yield { type: "error", message: process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed or can't start here (docs/server.md), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`, failure: { reason: "unavailable" } }
     return
   }
   mkdirSync(t.cwd, { recursive: true }) // a chat with no project works in <data>/runs/<chat>, which nothing has made yet (claude-sdk and codex do the same)

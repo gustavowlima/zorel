@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs"
 import type { Access, AccountWindow, FailureReason } from "@zorel/contracts"
 import { basename, relative } from "node:path"
 import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type EngineEvent, type EngineFailure, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, toMillis, type Usage } from "#server/engines.ts"
+import { dataFence } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit } from "#server/engines/policy.ts"
 import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
@@ -192,7 +193,7 @@ interface CodexSessionOptions {
   readonly model: string // "<provider>/<model>"; "default" uses Codex's default
   readonly system: string // stable context → developerInstructions
   readonly cwd: string
-  readonly reach: Reach // the agent's own folder: Codex may write there too (its reads are NOT narrowed: fs-scope.ts)
+  readonly reach: Reach // the agent's own folder: Codex may write there too (its reads are barely narrowed: fs-scope.ts)
   readonly home: string // Zorel-owned CODEX_HOME for the account
   readonly gatewayUrl: string // this session's stable gateway URL (tools change per turn behind it)
   readonly access: Access
@@ -210,8 +211,8 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
   mkdirSync(o.cwd, { recursive: true })
   ensureReach(o.reach)
   mkdirSync(o.home, { recursive: true })
-  // Only the writes of fs-scope.ts's rules reach Codex (writable_roots; its own sandbox adds cwd and tmp). Its reads
-  // stay open: Zorel sets no read restriction on Codex (none is wired or tested here).
+  // Only the writes of fs-scope.ts's rules reach Codex (writable_roots; its own sandbox adds cwd and tmp). Of its reads
+  // only Zorel's data folder is closed, and only on Linux with bubblewrap (bwrap.ts dataFence); the rest stay open.
   const box = confinement({ cwd: o.cwd, reach: o.reach, access: o.access })
   // Skills on this machine (~/.agents/skills…) are the person's, not Zorel's (D8): host discovery off unless the person lets Codex use its own.
   const args = o.command?.slice(1) ?? [
@@ -220,7 +221,8 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
     // The person's skills only when they let Codex use its own (Settings › Skills).
     ...(o.nativeSkills ? [] : ["--disable", "skill_search", "--enable", "skip_host_skill_discovery"])
   ]
-  const rpc = Rpc.start([bin, ...args], { cwd: o.cwd, env: childEnv(o.home), name: APP_SERVER, timeoutMs: REQUEST_TIMEOUT_MS })
+  const fence = o.access === "full" ? undefined : dataFence({ cwd: o.cwd, reach: o.reach, access: o.access, codexHome: o.home })
+  const rpc = Rpc.start([...(fence ?? []), bin, ...args], { cwd: o.cwd, env: childEnv(o.home), name: APP_SERVER, timeoutMs: REQUEST_TIMEOUT_MS })
 
   let listener: ((method: string, params: Json) => void) | undefined
   rpc.onNotification = (method, params) => listener?.(method, params)

@@ -80,7 +80,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const [undoing, setUndoing] = useState<string>()
   const [artifactOpen, setArtifactOpen] = useState<string>()
   // A decision that arrived after its request ended (decided elsewhere, or expired): the engine says so, the tray says it is gone.
-  const [gone, setGone] = useState(false)
+  // Or one only an admin may make.
+  const [refused, setRefused] = useState<"chat.approvalGone" | "agent.perm.adminsOnly">()
   const [finding, setFinding] = useState(false)
   const [panel, setPanel] = useState<{ open: boolean; request: PanelRequest | null }>({ open: false, request: null })
   const composer = useRef<ComposerHandle>(null)
@@ -147,7 +148,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   }, [])
   const report = (what: string) => (error: unknown) => console.error(what, error)
   const onDecideFailed = useCallback((error: unknown) => {
-    if (engine.chats.isApprovalGone(error)) setGone(true)
+    if (engine.chats.isApprovalGone(error)) setRefused("chat.approvalGone")
+    else if (engine.chats.isAdminsOnly(error)) setRefused("agent.perm.adminsOnly")
     else console.error("decide", error)
   }, [])
   const openTask = useCallback((id: string) => (onOpenTask ? onOpenTask(id) : setTask(id)), [onOpenTask])
@@ -156,7 +158,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const decide = useCallback((id: string, outcome: Outcome, reason?: string) => {
     if (sent.current.has(id)) return
     sent.current.add(id)
-    setGone(false)
+    setRefused(undefined)
     const actionHash = chat.approvals.find((a) => a.id === id)?.actionHash ?? undefined // the card's own: a stale one is refused
     engine.chats.decide(id, outcome, { ...(reason && { reason }), ...(actionHash && { actionHash }) }).catch((error: unknown) => {
       sent.current.delete(id)
@@ -301,7 +303,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
               ))}
               {record?.resumeAt ? <ResumeNotice at={record.resumeAt} onCancel={() => void engine.chats.patch(chatId, { resumeAt: null }).catch(report("resume"))} /> : null}
               <Waits />
-              {gone ? <p className={cx(NOTE, "text-small leading-small", TONE.muted)} role="status">{t("chat.approvalGone")}</p> : null}
+              {refused ? <p className={cx(NOTE, "text-small leading-small", TONE.muted)} role="status">{t(refused)}</p> : null}
               {!orphaned && decisions.length > 0 ? <PendingTray decisions={decisions} onDecide={decide} /> : null}
               {record ? <Copies chatId={chatId} copies={shownCopies(record.agentWorktrees, engine.chats.logic.workingAgents(chat.status), (id) => agentName(data.agents, id))} /> : null}
               {record ? (

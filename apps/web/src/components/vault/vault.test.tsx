@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { Approval } from "../../shell/types"
 
-const vault = vi.hoisted(() => ({ passwordMin: 6, list: vi.fn(), add: vi.fn(), change: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { vault } }))
+const vault = vi.hoisted(() => ({ passwordMin: 6, list: vi.fn(), add: vi.fn(), change: vi.fn(), block: vi.fn() }))
+const agents = vi.hoisted(() => ({ list: vi.fn() }))
+vi.mock("../../engine", () => ({ engine: { vault, agents, changes: () => () => {} } }))
 
 import { LoginDialog, type VaultItem } from "./login-dialog"
 import { LoginRequestCard } from "./login-request"
+import Vault from "../../screens/settings/sections-b/vault"
 
 const item: VaultItem = { id: "v1", name: "Shop", origin: "https://shop.example", username: "ana", agentIds: ["a1"], unattended: false, hasPassword: true, createdAt: 1, updatedAt: 1 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -65,4 +67,13 @@ test("a login already saved for the site opens to add the agent to it; Not now d
   await screen.findByLabelText("Password")
   save()
   await waitFor(() => expect(vault.change).toHaveBeenCalledWith("v1", expect.objectContaining({ agentIds: ["a1", "a2"] })))
+})
+
+test("a closed vault says which agent closes it, and takes no new login", async () => {
+  vault.list.mockResolvedValue([])
+  vault.block.mockResolvedValue({ why: "full", agentIds: ["a1"] })
+  agents.list.mockResolvedValue([{ id: "a1", name: "Lupa", access: "full", archivedAt: null }])
+  render(<Vault />)
+  expect(await screen.findByText(/could read the saved passwords: Lupa/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Add login" }).hasAttribute("disabled")).toBe(true)
 })

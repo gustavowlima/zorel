@@ -20,17 +20,20 @@ const Mark = ({ item }: { item: VaultItem }) => <LogoTile kind="connectors" name
 export default function Vault() {
   const items = useResource(engine.vault.list)
   const agents = useResource(engine.agents.list, ["agents"])
+  const status = useResource(engine.vault.block, ["agents"])
+  const block = status.state.kind === "ready" ? status.state.data : null
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const team: Agent[] = agents.state.kind === "ready" ? [...agents.state.data] : []
   const add = (
-    <Button variant="primary" size="sm" onPress={() => setAdding(true)}>
+    <Button variant="primary" size="sm" isDisabled={!!block} onPress={() => setAdding(true)}>
       <Plus size={16} aria-hidden />
       {t("vault.add")}
     </Button>
   )
   return (
     <Column>
+      {block && <Note tone="warning">{t(`vault.block.${block.why}`, { names: block.agentIds.map((id) => team.find((a) => a.id === id)?.name ?? t("vault.someone")).join(", ") })}</Note>}
       <Loaded resource={items.state} reload={items.reload}>
         {(all) => {
           const open = all.find((i) => i.id === openId)

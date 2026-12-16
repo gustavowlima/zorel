@@ -172,6 +172,10 @@ WantedBy=multi-user.target
 `
 }
 
+// The agents' sandbox (bubblewrap) makes namespaces of its own inside the container, which Docker's default profiles
+// refuse. Without these Zorel runs, with every agent that needs the sandbox held back and the vault closed.
+const SANDBOX_OPTS = ["seccomp", "apparmor", "systempaths"].flatMap((o) => ["--security-opt", `${o}=unconfined`])
+
 /** `docker run` for the Docker way: loopback only, the data in its volume, restarted with the machine. */
 export function dockerRunArgs(url: string, image: string, language: Language): string[] {
   return [
@@ -181,6 +185,7 @@ export function dockerRunArgs(url: string, image: string, language: Language): s
     CONTAINER,
     "--restart",
     "unless-stopped",
+    ...SANDBOX_OPTS,
     "-p",
     `127.0.0.1:${PORT}:${PORT}`,
     "-v",

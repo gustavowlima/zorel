@@ -693,6 +693,8 @@ export class TeamHandleTaken extends Schema.Error<TeamHandleTaken>("zorel/TeamHa
 // Every chat has an agent (spec 015): a chat with none is refused, and the person's last agent can't be archived or deleted.
 export class ChatNeedsAgentError extends Schema.Error<ChatNeedsAgentError>("zorel/ChatNeedsAgent")({ _tag: Schema.tag("ChatNeedsAgentError") }, { httpApiStatus: 400 }) {}
 export class LastAgent extends Schema.Error<LastAgent>("zorel/LastAgent")({ _tag: Schema.tag("LastAgent") }, { httpApiStatus: 409 }) {}
+// Full access (the whole computer) is given by an owner or admin only: on an agent, its past version or an approval card.
+export class AdminsOnly extends Schema.Error<AdminsOnly>("zorel/AdminsOnly")({ _tag: Schema.tag("AdminsOnly") }, { httpApiStatus: 403 }) {}
 export class TeamInvalid extends Schema.Error<TeamInvalid>("zorel/TeamInvalid")({ _tag: Schema.tag("TeamInvalid"), message: Schema.String }, { httpApiStatus: 400 }) {}
 export class DesktopInstallFailed extends Schema.Error<DesktopInstallFailed>("zorel/DesktopInstallFailed")({ _tag: Schema.tag("DesktopInstallFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
 // An app on this computer: its name, and where the desktop app draws its icon from (a bundle, a shortcut, an icon file).

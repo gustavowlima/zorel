@@ -3,7 +3,7 @@
 // handoff between agents, model switch, learning, receipt and status of each chat.
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Access, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index.ts"
+import { Access, AdminsOnly, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index.ts"
 import { SelectionContext } from "./artifacts.ts"
 import { ProposedAgent } from "./inputs.ts"
 
@@ -234,7 +234,7 @@ export const ZorelRpc = RpcGroup.make(
   Rpc.make("retry", { payload: { chatId: Id, messageId: Id }, error: ChatNotFound }),
   // overrides: on an agent proposal (zorel_create_agent), what the person set before approving, one per proposed agent
   // in the proposal's order; applied as the agents are created.
-  Rpc.make("decide", { payload: { approvalId: Id, outcome: Schema.Literals(["approved", "always", "denied"]), reason: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))), overrides: Schema.optional(Schema.Array(AgentOverride).check(Schema.isMaxLength(8))), actionHash: Schema.optional(Schema.String) }, error: ApprovalNotFound }),
+  Rpc.make("decide", { payload: { approvalId: Id, outcome: Schema.Literals(["approved", "always", "denied"]), reason: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))), overrides: Schema.optional(Schema.Array(AgentOverride).check(Schema.isMaxLength(8))), actionHash: Schema.optional(Schema.String) }, error: Schema.Union([ApprovalNotFound, AdminsOnly]) }),
   Rpc.make("subscribeChat", { payload: { chatId: Id }, success: ChatEvent, error: ChatNotFound, stream: true }),
   Rpc.make("subscribeStatus", { success: ChatStatus, stream: true }), // all chats: sidebar and "Needs you"
   Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications
