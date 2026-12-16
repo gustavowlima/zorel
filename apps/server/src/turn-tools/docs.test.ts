@@ -4,6 +4,7 @@ import * as Y from "yjs"
 import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
 import type { ToolPorts, TurnToolCtx } from "./context.ts"
 import { type DocsPort, docs } from "./docs.ts"
+import { answer } from "./tool-effects.ts"
 import { ToolRefusal } from "./tool-effects.ts"
 
 const who = { type: "agent", id: "a1" } as const
@@ -21,12 +22,12 @@ const wired: { current: ToolPorts } = { current: {} } // the ports a test gives 
 const ctx = {
   get ports() { return wired.current },
   agent: undefined,
-  step: async () => ({}),
-  finish: async () => ({}),
+  step: () => Effect.sync(() => ({})),
+  finish: () => Effect.sync(() => ({})),
   keep: () => {},
   onWrite: () => void log.push("write")
 } as unknown as TurnToolCtx
-const call = (name: string, args: Record<string, unknown>) => docs.handle(ctx, name, args)
+const call = (name: string, args: Record<string, unknown>) => Effect.runPromise(answer(docs.handle(ctx, name, args)))
 const text = (r: Awaited<ReturnType<typeof call>>) => (r.content[0] as { text: string }).text
 
 afterEach(() => { wired.current = {}; log.length = 0 })

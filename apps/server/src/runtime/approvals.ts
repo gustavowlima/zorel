@@ -52,9 +52,9 @@ export const makeApprovals = (rt: RuntimeCore) => {
       yield* rt.setStatus(chat.id, "waiting", agent?.id ?? null, waits === "answer" ? QUESTION_LABEL : `${nameOf(agent)} waits for your OK`)
       const decision = yield* Deferred.await(d).pipe(
         Effect.timeoutOption(Duration.millis(APPROVAL_MS)),
-        Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(chat.id, approval.id)))
+        Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(chat.id, approval.id))),
+        Effect.ensuring(Effect.sync(() => waiting.delete(approval.id)))
       )
-      waiting.delete(approval.id)
       yield* rt.backToWork(chat.id, agent?.id ?? null, `${nameOf(agent)} is working`)
       return yield* bound(approval.id, chat.id, agent?.id ?? null, req.tool, req.params, hash, decision)
     })

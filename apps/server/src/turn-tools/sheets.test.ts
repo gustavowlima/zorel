@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import * as Y from "yjs"
 import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
 import { type SheetHost, sheets } from "./sheets.ts"
+import { answer } from "./tool-effects.ts"
 import type { ToolPorts, TurnToolCtx } from "./context.ts"
 import { ToolRefusal } from "./tool-effects.ts"
 
@@ -15,13 +16,13 @@ const ctx = {
   get ports() { return wired.current },
   agent: { id: "ag1" },
   row: { id: "run1" },
-  step: async (title: string) => (calls.push(`step:${title}`), { id: "s" }),
-  finish: async (s: unknown, status: string) => (calls.push(`finish:${status}`), s),
+  step: (title: string) => Effect.sync(() => (calls.push(`step:${title}`), { id: "s" })),
+  finish: (s: unknown, status: string) => Effect.sync(() => (calls.push(`finish:${status}`), s)),
   keep: (s: { args: string }) => void calls.push(`keep:${s.args}`),
   onWrite: () => void calls.push("write")
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
-  const r = await sheets.handle(ctx, name, args)
+  const r = await Effect.runPromise(answer(sheets.handle(ctx, name, args)))
   return { text: ((r.content ?? [])[0] as { text: string }).text, error: r.isError === true }
 }
 const version = async () => Number(/version: (\d+)/.exec((await call("zorel_sheet_read", { artifact: "a1" })).text)![1])

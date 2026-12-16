@@ -12,7 +12,7 @@ import { renderRange, tabsOutline } from "../artifacts/kinds/sheet.ts"
 import { readWorkbook, versionOf } from "@zorel/sheet-core/yjs"
 import { str, textResult, type ToolDef } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 /** What the host gives a tool: the live document and a way to show where the agent is working (a flag in the others' cells). */
 export interface SheetRoom {
@@ -127,13 +127,13 @@ const write = (ctx: TurnToolCtx, args: Record<string, unknown>): ToolEffect =>
         const outline = area ? yield* shown(() => renderRange(readWorkbook(room.doc), { range: area })) : tabsOutline(readWorkbook(room.doc))
         return yield* new ToolRefusal({ message: `The sheet changed since you read it (version ${now}, you had ${args.version}). Nothing was written. Current state:\n${outline}\nversion: ${now}` })
       }
-      const step = yield* startStep(ctx, "Edit sheet", "zorel_sheet_write")
+      const step = yield* ctx.step("Edit sheet", "zorel_sheet_write")
       yield* markWrite(ctx)
       room.working(touched(ops.value) ?? "", "writing") // the others see where the agent is before the cells change
       const who: Author = { type: "agent", id: ctx.agent?.id ?? "agent", runId: ctx.row.id }
       const done = yield* Effect.result(KIND_ADAPTERS.sheet.apply(room.doc, ops.value, who))
       if (done._tag === "Failure") {
-        yield* endStep(ctx, step, "error", done.failure.message)
+        yield* ctx.finish(step, "error", done.failure.message)
         return yield* new ToolRefusal({ message: `Nothing was written: ${done.failure.message}${done.failure.outline ? `\n${done.failure.outline}` : ""}` })
       }
       yield* endArtifactStep(ctx, step, id, done.success.summary)
@@ -155,6 +155,6 @@ export const sheets: TurnToolModule = {
   defs: SHEET_TOOLS,
   handle: (ctx, name, args) => {
     const call = HANDLERS[name]
-    return runTool(call ? call(ctx, args) : Effect.fail(new ToolRefusal({ message: `Tool not available: ${name}` })))
+    return call ? call(ctx, args) : Effect.fail(new ToolRefusal({ message: `Tool not available: ${name}` }))
   }
 }

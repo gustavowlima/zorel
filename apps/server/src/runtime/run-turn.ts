@@ -186,11 +186,9 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               // The transcript keeps the command, not its summary.
               acc.steps.push({ tool: n.kind, args: argsOf(n), status: n.status, result: n.output.slice(0, STEP_RESULT_CHARS), title: n.title, detail: n.detail, ...(done.durationMs != null && { ms: done.durationMs }), at: startedAt.get(n.id) ?? acc.text.length })
             })
-          const opened = yield* Effect.promise(() =>
-            rt.openTools(chat, attemptRow, agent, (s) => void acc.steps.push({ ...s, at: acc.text.length }), () => {
-              acted = true
-            }, native ? rt.gatewayOf(rt.sessionKey(attemptRow)) : undefined, (done) => watch({ kind: done.kind, title: done.title, detail: done.detail, status: done.status, output: done.output ?? "" }), settled)
-          )
+          const opened = yield* rt.openTools(chat, attemptRow, agent, (s) => void acc.steps.push({ ...s, at: acc.text.length }), () => {
+            acted = true
+          }, native ? rt.gatewayOf(rt.sessionKey(attemptRow)) : undefined, (done) => watch({ kind: done.kind, title: done.title, detail: done.detail, status: done.status, output: done.output ?? "" }), settled)
           yield* Effect.addFinalizer(() =>
             Effect.gen(function* () {
               opened.close()

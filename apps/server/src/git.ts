@@ -8,8 +8,9 @@ import { GitFailed, type GitStatus } from "@zorel/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { rmdirSync } from "node:fs"
 import { which } from "./cli/index.ts"
+import type { Ran } from "./command.ts"
 import { readText } from "./fs-ops.ts"
-import { ghRepo, isNetworkUrl, makeGitRun, type Ran } from "./git-run.ts"
+import { ghRepo, isNetworkUrl, makeGitRun } from "./git-run.ts"
 
 const MAX_DIFF = 40_000 // diff text handed to the model for a draft
 const OUT_CAP = 2_000 // git's message kept for an error

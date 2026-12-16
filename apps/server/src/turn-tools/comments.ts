@@ -13,7 +13,7 @@ import { readBoard } from "../artifacts/kinds/board.ts"
 import type { CommentRefused } from "../artifacts/comments/service.ts"
 import { str, textResult, type ToolDef } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 export interface CommentsPort {
   list(ctx: TurnToolCtx, artifact: string, filter: { readonly status?: "open" | "resolved" }): Effect.Effect<Thread[], CommentRefused>
@@ -148,7 +148,7 @@ const batch = (name: string, title: string, key: string) => (ctx: TurnToolCtx, a
       if (!Array.isArray(items) || !items.length) return yield* new ToolRefusal({ message: `${key} must be a non-empty list.` })
       if (items.length > MAX) return yield* new ToolRefusal({ message: `too_many: at most ${MAX} per call, you sent ${items.length}. Split it.` })
       const port = yield* withPort(ctx)
-      const s = yield* startStep(ctx, title, name)
+      const s = yield* ctx.step(title, name)
       yield* markWrite(ctx)
       const done: string[] = []
       const failed: Failure[] = []
@@ -157,7 +157,7 @@ const batch = (name: string, title: string, key: string) => (ctx: TurnToolCtx, a
         if (result._tag === "Success") done.push(result.success)
         else failed.push({ index, ...result.failure })
       }
-      yield* endStep(ctx, s, failed.length && !done.length ? "error" : "ok", `${done.length} done, ${failed.length} failed`)
+      yield* ctx.finish(s, failed.length && !done.length ? "error" : "ok", `${done.length} done, ${failed.length} failed`)
       return report(verb, done, failed)
     })
   )
@@ -188,6 +188,6 @@ export const comments: TurnToolModule = {
   defs: COMMENT_TOOLS,
   handle: (ctx, name, args) => {
     const call = HANDLERS[name]
-    return runTool(call ? call(ctx, args) : Effect.fail(new ToolRefusal({ message: `Tool not available: ${name}` })))
+    return call ? call(ctx, args) : Effect.fail(new ToolRefusal({ message: `Tool not available: ${name}` }))
   }
 }

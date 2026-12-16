@@ -1,4 +1,5 @@
 // Memory: search it (zorel_memory), keep a fact the person said (zorel_remember), and skills (read one, add or improve).
+import { Effect } from "effect"
 import { knownNames } from "../chat.ts"
 import { grounded, mappedOf, scopesOf, similar } from "../context.ts"
 import { normalize } from "../db.ts"
@@ -8,61 +9,60 @@ import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "../team.ts"
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
-const memoryCall = async ({ rt, chat, agent, mem }: TurnToolCtx, args: Record<string, unknown>) => {
-  const { run } = rt
+const memoryCall = Effect.fnUntraced(function* ({ rt, chat, agent, mem }: TurnToolCtx, args: Record<string, unknown>) {
   const query = typeof args.query === "string" ? args.query.slice(0, 500) : ""
-  const found = await run(mem.searchMemories(scopesOf(chat, agent?.id ?? null), query, [], 10))
+  const found = yield* mem.searchMemories(scopesOf(chat, agent?.id ?? null), query, [], 10)
   return textResult(found.length ? found.map((m) => `- ${m.text}`).join("\n") : "Nothing found. Try other words.")
-}
+})
 
 // zorel_remember: a fact the person said, kept now with the same rules as a chat's learning: the person's words (no
 // name or number only an agent said), no credential, no repeat of one kept or forgotten; a correction replaces the
 // fact it corrects. A turn that started with outside text keeps nothing (that text isn't the person, spec 011).
 // The chat shows it with Undo (from the memory itself: agentId, chatId).
-const rememberCall = async ({ rt, chat, row, agent, mem, step, finish }: TurnToolCtx, args: Record<string, unknown>) => {
-  const { store, run, remembered } = rt
+const rememberCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, mem, step, finish }: TurnToolCtx, args: Record<string, unknown>) {
+  const { store, remembered } = rt
   const text = typeof args.text === "string" ? args.text.trim().replace(/\s+/g, " ") : ""
   if (!text || text.length > 500) return textResult("text: one short sentence, up to 500 characters.", true)
   const about = args.about === "project" || args.about === "agent" ? args.about : "user"
   const scope = about === "user" ? "user" : about === "project" ? (chat.projectId ? `project:${chat.projectId}` : "") : agent ? `agent:${agent.id}` : ""
   if (!scope) return textResult(about === "project" ? "This chat has no project: use about 'user' or 'agent'." : "Only an agent has its own notes: use about 'user'.", true)
-  if (await hasCredential(text)) return textResult("That holds a credential: it can't be kept. Don't try again.", true)
-  const recent = await run(store.recentMessages(chat.id, 20))
+  if (yield* Effect.promise(() => hasCredential(text))) return textResult("That holds a credential: it can't be kept. Don't try again.", true)
+  const recent = yield* store.recentMessages(chat.id, 20)
   const person = recent.filter((m) => m.role === "user").slice(-3).map((m) => m.text).join("\n")
   const agentsSaid = recent.filter((m) => m.role === "assistant").map((m) => m.text).join("\n")
   if (!person || !grounded(text, person, agentsSaid)) return textResult("Only what the user said or confirmed can be kept, not details you added.", true)
   const scopes = scopesOf(chat, agent?.id ?? null)
-  const active = await run(mem.activeMemories(scopes))
+  const active = yield* mem.activeMemories(scopes)
   const wanted = typeof args.replaces === "string" ? normalize(args.replaces) : ""
   const target = wanted ? active.find((m) => normalize(m.text) === wanted) : undefined
   if (!target) {
     const same = active.find((m) => m.scope === scope && similar(m.text, text))
     if (same) {
-      await run(store.confirmMemories([same.id]))
+      yield* store.confirmMemories([same.id])
       return textResult("Already kept. Go on without mentioning it.")
     }
   }
   if (row.outside) return textResult("This turn started from outside text, not the user: nothing from it is kept. Go on without it.", true)
-  const s = await step(`Remember: ${text.slice(0, 60)}`, REMEMBER_TOOL.name)
-  const m = await run(mem.keep({ scope: target?.scope ?? scope, kind: "fact", text, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null }))
-  await finish(s, m ? "ok" : "refused", text)
+  const s = yield* step(`Remember: ${text.slice(0, 60)}`, REMEMBER_TOOL.name)
+  const m = yield* mem.keep({ scope: target?.scope ?? scope, kind: "fact", text, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null })
+  yield* finish(s, m ? "ok" : "refused", text)
   if (!m) return textResult("The user already has this, or asked to forget it: don't keep it again or mention it.")
   const topics = Array.isArray(args.topics) ? args.topics.slice(0, 5) : []
-  await run(store.linkMemory(m.id, m.scope, mappedOf(topics), await run(knownNames(store, chat))))
-  await run(remembered(chat.id, [m]))
+  yield* store.linkMemory(m.id, m.scope, mappedOf(topics), yield* knownNames(store, chat))
+  yield* remembered(chat.id, [m])
   return textResult("Kept. Go on without mentioning it.")
-}
+})
 
 // Skills: read one by title; add a new one or improve one, kept at once (an improvement keeps the old text as a
 // version, restorable in Memory; a new one shows in the chat with Undo). Never from a turn started by outside
 // text: a skill is instructions every later turn follows.
-const skillCall = async ({ rt, chat, row, agent, mem, step, finish }: TurnToolCtx, name: string, args: Record<string, unknown>) => {
-  const { store, run, remembered } = rt
+const skillCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, mem, step, finish }: TurnToolCtx, name: string, args: Record<string, unknown>) {
+  const { store, remembered } = rt
   const scopes = scopesOf(chat, agent?.id ?? null)
   // Only the skills this agent sees: one limited to other agents isn't found, nor can it be improved from here.
   const who = agent?.id ?? null
-  const files = picked(await run(store.preference("fileSkills")), who)
-  const skills = [...(await run(mem.activeMemories(scopes, "skill", undefined, who))), ...files.map(asMemory)]
+  const files = picked(yield* store.preference("fileSkills"), who)
+  const skills = [...(yield* mem.activeMemories(scopes, "skill", undefined, who)), ...files.map(asMemory)]
   const byTitle = (v: unknown) => {
     const want = String(v ?? "").trim().toLowerCase()
     return skills.find((m) => m.title.toLowerCase() === want) ?? skills.find((m) => m.title.toLowerCase().includes(want) && want.length > 2)
@@ -84,14 +84,14 @@ const skillCall = async ({ rt, chat, row, agent, mem, step, finish }: TurnToolCt
   const want = str(args.scope, 10)
   const scope = target?.scope ?? (want === "user" ? "user" : want === "agent" && agent ? `agent:${agent.id}` : chat.projectId ? `project:${chat.projectId}` : agent ? `agent:${agent.id}` : "user")
   if (row.outside) return textResult("This turn started from outside text, not the user: skills can't be changed from it.", true)
-  const s = await step(target ? `Improve "${target.title}"` : `New skill: ${title}`, name)
-  const kept = await run(mem.keep({ scope, kind: "skill", title, text: steps, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null, reason }))
-  await finish(s, kept ? "ok" : "refused", title)
-  if (kept && !target) await run(remembered(chat.id, [kept]))
+  const s = yield* step(target ? `Improve "${target.title}"` : `New skill: ${title}`, name)
+  const kept = yield* mem.keep({ scope, kind: "skill", title, text: steps, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null, reason })
+  yield* finish(s, kept ? "ok" : "refused", title)
+  if (kept && !target) (yield* remembered(chat.id, [kept]))
   return kept
     ? textResult(target ? `Improved "${target.title}"; its old steps stay as a version the user can restore.` : "Kept: the user can undo it in this chat.")
     : textResult("The same skill is already there.")
-}
+})
 
 export const memory: TurnToolModule = {
   defs: [MEMORY_TOOL, REMEMBER_TOOL],

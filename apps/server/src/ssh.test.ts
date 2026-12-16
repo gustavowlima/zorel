@@ -1,3 +1,5 @@
+import { BunServices } from "@effect/platform-bun"
+import { Effect } from "effect"
 import { expect, test } from "bun:test"
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -38,7 +40,7 @@ test("a command runs through the system's ssh, its secret on stdin, exit code an
   const path = process.env.PATH
   process.env.PATH = `${bin}${delimiter}${path}`
   try {
-    const r = await runRemote("/d/ssh", { user: "a", host: "h", port: 22 }, "echo hi", { stdin: "s3cret\n" })
+    const r = await Effect.runPromise(runRemote("/d/ssh", { user: "a", host: "h", port: 22 }, "echo hi", { stdin: "s3cret\n" }).pipe(Effect.provide(BunServices.layer)))
     expect(r.code).toBe(3)
     expect(r.output).toContain("stdin: s3cret")
     expect(r.output).toContain("a@h -- echo hi")

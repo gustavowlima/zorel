@@ -9,7 +9,7 @@ import { docRefs } from "../artifacts/kinds/doc.ts"
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 import { checkEmbeds, embedWords } from "./embeds.ts"
-import { runTool, ToolRefusal, type ToolEffect, endArtifactStep, endStep, markWrite, startStep } from "./tool-effects.ts"
+import { ToolRefusal, type ToolEffect, endArtifactStep, markWrite } from "./tool-effects.ts"
 
 export interface OpenedDoc { readonly doc: Y.Doc; readonly version: number }
 export interface DocsPort {
@@ -82,14 +82,14 @@ const edit = (port: DocsPort, ctx: TurnToolCtx, args: Record<string, unknown>): 
     if (Number(args.version) !== opened.version) {
       return yield* new ToolRefusal({ message: `The document changed (now version ${opened.version}, you read ${String(args.version)}). Current outline:\n${adapter.outline(opened.doc, {})}` })
     }
-    const s = yield* startStep(ctx, "Edit document", "zorel_doc_edit", ops.map((op) => op.op).join(", "))
+    const s = yield* ctx.step("Edit document", "zorel_doc_edit", ops.map((op) => op.op).join(", "))
     yield* markWrite(ctx)
     yield* port.presence(ctx, id, { target: targetOf(ops[0]!), action: "editing" })
     // Presence is cleared however the edit ends.
     return yield* Effect.gen(function* () {
       const applied = yield* Effect.result(adapter.apply(opened.doc, ops, port.author(ctx)))
       if (applied._tag === "Failure") {
-        yield* endStep(ctx, s, "error", applied.failure.message)
+        yield* ctx.finish(s, "error", applied.failure.message)
         return yield* new ToolRefusal({ message: `${applied.failure.message}${applied.failure.outline ? `\nCurrent outline:\n${applied.failure.outline}` : ""}` })
       }
       yield* endArtifactStep(ctx, s, id, applied.success.summary)
@@ -102,13 +102,11 @@ const CALLS: Readonly<Record<string, typeof read>> = { zorel_doc_read: read, zor
 export const docs: TurnToolModule = {
   defs: DOC_TOOLS,
   handle: (ctx, name, args) =>
-    runTool(
-      Effect.gen(function* () {
+    Effect.gen(function* () {
         const call = CALLS[name]
         if (!call) return yield* new ToolRefusal({ message: `Tool not available: ${name}` })
         const port = ctx.ports.docs
         if (!port) return yield* new ToolRefusal({ message: "Documents are not available on this server yet." })
         return yield* call(port, ctx, args)
       })
-    )
 }

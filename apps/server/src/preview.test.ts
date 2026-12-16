@@ -1,3 +1,4 @@
+import { Effect } from "effect"
 import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -54,7 +55,7 @@ test.skipIf(process.platform === "win32")("waits for the port a server started f
   // On SIGTERM the shell stops the server it started: killing only `sh` left the server running, one per test run.
   const shell = Bun.spawn(["sh", "-c", `bun -e '${server}' & p=$!; trap 'kill $p' TERM; wait`], { env: { ...process.env, PORT: String(port) }, stdout: "ignore", stderr: "ignore" })
   try {
-    expect(await waitForPort(shell.pid, port, () => shell.exitCode !== null, 15_000)).toBe(port)
+    expect(await Effect.runPromise(waitForPort(shell.pid, port, () => shell.exitCode !== null, 15_000))).toBe(port)
   } finally {
     shell.kill()
     await shell.exited

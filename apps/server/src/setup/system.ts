@@ -2,11 +2,12 @@
 // service, `Machine`, over Effect's own processes, files and HTTP, so the steps that matter can be tried against a
 // pretend machine (update.test.ts). Every step finishes or fails with what went wrong, in words for the person.
 import { BunServices } from "@effect/platform-bun"
-import { Context, Data, Effect, FileSystem, Layer, Schedule, Schema, Stream } from "effect"
+import { Context, Data, Effect, FileSystem, Layer, Schedule, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { runToEnd } from "../command.ts"
 import {
   type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HOME, HOME_VOLUME, IMAGE,
   type Installed, languageOf, type Method, OPT, PORT, PROFILE, REPO, sandboxProbe, tailscaleUrl, UNIT, unitFile, VOLUME
@@ -83,12 +84,10 @@ const makeMachine = Effect.gen(function* () {
     const env = { ...process.env, ...o.env }
     // In the person's terminal it stays in the wizard's process group: in one of its own it couldn't read the keys.
     if (o.show) return Effect.match(spawner.exitCode(ChildProcess.make(program, args, { stdin: "inherit", stdout: "inherit", stderr: "inherit", detached: false, env })), { onFailure: (e) => ({ ok: false, out: e.message }), onSuccess: (code) => ({ ok: code === 0, out: "" }) })
-    return Effect.gen(function* () {
-      const child = yield* spawner.spawn(ChildProcess.make(program, args, { stdin: "ignore", env }))
-      const text = (s: typeof child.stdout) => Stream.mkString(Stream.decodeText(s))
-      const [out, err, code] = yield* Effect.all([text(child.stdout), text(child.stderr), child.exitCode], { concurrency: "unbounded" })
-      return { ok: code === 0, out: (out + err).trim() }
-    }).pipe(Effect.scoped, Effect.catch((e) => Effect.succeed({ ok: false, out: e.message })))
+    return runToEnd(ChildProcess.make(program, args, { stdin: "ignore", env })).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.match({ onFailure: (e) => ({ ok: false, out: e.message }), onSuccess: (r) => ({ ok: r.code === 0, out: (r.out + r.err).trim() }) })
+    )
   }
   const must = (cmd: ReadonlyArray<string>, o?: RunOptions) =>
     Effect.flatMap(run(cmd, o), (r) => (r.ok ? Effect.succeed(r.out) : Effect.fail(new SetupFailed({ reason: `${cmd.join(" ")}: ${r.out.split("\n").slice(-3).join(" ") || "failed"}` }))))

@@ -10,7 +10,7 @@ import type * as Y from "yjs"
 import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index.ts"
 import { str, textResult, type ToolDef } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 /** What the host gives a tool: the live document and a way to show where the agent is working. */
 export interface TableRoom {
@@ -155,14 +155,14 @@ const write = (name: string): ((ctx: TurnToolCtx, args: Record<string, unknown>)
         if (typeof args.version === "number" && args.version !== now) {
           return yield* new ToolRefusal({ message: `The table changed since you read it (version ${now}, you had ${args.version}). Nothing was written. Current state:\n${yield* outline(room.doc)}\nversion: ${now}` })
         }
-        const s = yield* startStep(ctx, title, name)
+        const s = yield* ctx.step(title, name)
         yield* markWrite(ctx)
         const first = ops.value[0]
         room.working(first && "record" in first ? first.record : "", "writing")
         const who: Author = { type: "agent", id: ctx.agent?.id ?? "agent", runId: ctx.row.id }
         const done = yield* Effect.result(KIND_ADAPTERS.table.apply(room.doc, ops.value, who))
         if (done._tag === "Failure") {
-          yield* endStep(ctx, s, "error", done.failure.message)
+          yield* ctx.finish(s, "error", done.failure.message)
           return yield* new ToolRefusal({ message: `Nothing was written: ${done.failure.message}${done.failure.outline ? `\n${done.failure.outline}` : ""}` })
         }
         yield* endArtifactStep(ctx, s, id, done.success.summary)
@@ -183,6 +183,6 @@ export const tables: TurnToolModule = {
   defs: TABLE_TOOLS,
   handle: (ctx, name, args) => {
     const call = HANDLERS[name]
-    return runTool(call ? call(ctx, args) : Effect.fail(new ToolRefusal({ message: `Tool not available: ${name}` })))
+    return call ? call(ctx, args) : Effect.fail(new ToolRefusal({ message: `Tool not available: ${name}` }))
   }
 }

@@ -5,7 +5,7 @@ import * as Y from "yjs"
 import { boardAdapter, readBoard } from "../artifacts/kinds/board.ts"
 import { BOARD_TOOLS, boardCall } from "./boards.ts"
 import type { ToolPorts, TurnToolCtx } from "./context.ts"
-import { runTool, ToolRefusal } from "./tool-effects.ts"
+import { answer as said, ToolRefusal } from "./tool-effects.ts"
 
 const doc = new Y.Doc()
 Y.applyUpdate(doc, boardAdapter.empty())
@@ -14,13 +14,13 @@ const wired: { current: ToolPorts } = { current: {} } // the ports a test gives 
 const ctx = {
   get ports() { return wired.current },
   agent: { id: "a1" },
-  step: async (title: string) => ({ title }),
-  finish: async (s: unknown, status: string) => (calls.push(status), s),
+  step: (title: string) => Effect.sync(() => ({ title })),
+  finish: (s: unknown, status: string) => Effect.sync(() => (calls.push(status), s)),
   keep: () => {},
   onWrite: () => calls.push("write")
 } as unknown as TurnToolCtx
 const text = async (name: string, args: Record<string, unknown>) => {
-  const r = await runTool(boardCall(ctx, name, args))
+  const r = await Effect.runPromise(said(boardCall(ctx, name, args)))
   return { text: (r.content[0] as { text: string }).text, error: !!r.isError }
 }
 const presented: string[] = []

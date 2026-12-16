@@ -15,16 +15,12 @@ import { existsSync, lstatSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { DataDir } from "./chat.ts"
+import { type Ran, runToEnd } from "./command.ts"
 import { bwrapArgs, bwrapPath } from "./engines/bwrap.ts"
 import { confinement, gitCommonDir, real, within } from "./engines/fs-scope.ts"
 import { SANDBOX_EXEC, seatbeltProfile } from "./engines/seatbelt.ts"
 import { withoutAppEnv } from "./engines/session.ts"
 
-export interface Ran {
-  readonly code: number
-  readonly out: string
-  readonly err: string
-}
 /** Runs one of the person's own programs where `clean` put it. */
 export type Run = (program: string, args: ReadonlyArray<string>, env?: Record<string, string>) => Effect.Effect<Ran, GitFailed>
 
@@ -61,12 +57,7 @@ export const makeGitRun = Effect.gen(function* () {
 
   // A command to its end, with what it printed. One that can't start (no git, no such folder) says so as git would.
   const run = (command: ChildProcess.Command): Effect.Effect<Ran, GitFailed> =>
-    Effect.gen(function* () {
-      const child = yield* spawner.spawn(command)
-      const text = (s: typeof child.stdout) => Stream.mkString(Stream.decodeText(s))
-      const [out, err, code] = yield* Effect.all([text(child.stdout), text(child.stderr), child.exitCode], { concurrency: "unbounded" })
-      return { code, out, err }
-    }).pipe(Effect.scoped, Effect.mapError((e) => new GitFailed({ message: e.message })))
+    runToEnd(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner), Effect.mapError((e) => new GitFailed({ message: e.message })))
 
   // What the person's own git settings read (files they include, ignore lists, their hooks folder): open to read, or git
   // would stop on them, or take another identity. Never the repository's settings. Read again after a minute.

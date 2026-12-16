@@ -20,6 +20,7 @@ import { Store } from "../db.ts"
 import { commentsPort } from "../live/agent-tools.ts"
 import type { ToolPorts, TurnToolCtx } from "./context.ts"
 import { comments } from "./comments.ts"
+import { answer } from "./tool-effects.ts"
 import { ToolRefusal } from "./tool-effects.ts"
 
 const root = mkdtempSync(join(tmpdir(), "zorel-comment-tools-"))
@@ -36,12 +37,12 @@ const ctx = {
   chat: { id: "chat1" },
   person: "ana",
   row: { id: "run1" },
-  step: async (title: string) => (calls.push(`step:${title}`), { id: "s" }),
-  finish: async (_s: unknown, status: string) => void calls.push(`finish:${status}`),
+  step: (title: string) => Effect.sync(() => (calls.push(`step:${title}`), { id: "s" })),
+  finish: (_s: unknown, status: string) => Effect.sync(() => void calls.push(`finish:${status}`)),
   onWrite: () => void calls.push("write")
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
-  const r = await comments.handle(ctx, name, args)
+  const r = await Effect.runPromise(answer(comments.handle(ctx, name, args)))
   return { text: ((r.content ?? [])[0] as { text: string }).text, error: r.isError === true }
 }
 

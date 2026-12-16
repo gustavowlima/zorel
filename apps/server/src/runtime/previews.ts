@@ -1,38 +1,39 @@
 // Previews: shared by zorel_preview (an agent) and the chat's Run (the person).
+import { Effect } from "effect"
 import type { Chat } from "@zorel/contracts"
 import { projectFor } from "../chat.ts"
 import { freePort, outputTail, previewFolder, previewKey, previewLine, waitForPort } from "../preview.ts"
 import { managerOf, scriptsOf, shellAlive, startShell } from "../terminals.ts"
 import type { RuntimeBase } from "./core.ts"
 
-export const makePreviews = ({ store, workspace, run }: RuntimeBase) => {
+export const makePreviews = ({ store, workspace }: RuntimeBase) => {
   const previews = new Map<string, { shellId: string; port: number }>() // chat + preview key → its running server
   // Where it runs, the line and a free port; a string is what's wrong.
   // agentId: an agent's call runs in its own worktree when it has one (spec 016); the person's Run, in the chat's folder.
-  const planPreview = async (chat: Chat, args: { script?: unknown; command?: unknown; folder?: unknown }, agentId?: string | null) => {
-    const root = workspace.cwdOf(chat.id, projectFor(chat, chat.projectId ? await run(store.project(chat.projectId)) : undefined, agentId))
+  const planPreview = Effect.fnUntraced(function* (chat: Chat, args: { script?: unknown; command?: unknown; folder?: unknown }, agentId?: string | null) {
+    const root = workspace.cwdOf(chat.id, projectFor(chat, chat.projectId ? (yield* store.project(chat.projectId)) : undefined, agentId))
     const where = previewFolder(root, args.folder)
     if (typeof where === "string") return where
-    const port = await freePort()
+    const port = yield* Effect.promise(freePort)
     const built = previewLine(args, scriptsOf(where.dir), managerOf(where.dir), port)
     if (typeof built === "string") return built
     return { dir: where.dir, port, ...built, key: `${chat.id}|${previewKey(chat.projectId ?? chat.id, root, where.dir, built.label)}` }
-  }
-  type PreviewPlan = Exclude<Awaited<ReturnType<typeof planPreview>>, string>
+  })
+  type PreviewPlan = Exclude<Effect.Success<ReturnType<typeof planPreview>>, string>
   // The port of the same server still running in this chat (reused, not started twice).
   const runningPreview = (plan: PreviewPlan) => {
     const known = previews.get(plan.key)
     return known && shellAlive(known.shellId) ? known.port : undefined
   }
   // Starts it in a shell of the chat (the Terminal panel shows it) and waits until it listens.
-  const launchPreview = async (chat: Chat, plan: PreviewPlan): Promise<{ port: number } | { error: string; tail: string }> => {
+  const launchPreview = Effect.fn("preview.launch")(function* (chat: Chat, plan: PreviewPlan): Effect.fn.Return<{ port: number } | { error: string; tail: string }> {
     const shell = startShell(chat.id, plan.dir, plan.label, plan.line, { PORT: String(plan.port) })
     if (!shell) return { error: "Too many terminals are open", tail: "" }
-    const at = await waitForPort(shell.pid, plan.port, shell.ended)
+    const at = yield* waitForPort(shell.pid, plan.port, shell.ended)
     if (at === undefined) return { error: "The server didn't start listening", tail: outputTail(shell.output()) }
     previews.set(plan.key, { shellId: shell.id, port: at })
     return { port: at }
-  }
+  })
   return { planPreview, runningPreview, launchPreview }
 }
 export type Previews = ReturnType<typeof makePreviews>

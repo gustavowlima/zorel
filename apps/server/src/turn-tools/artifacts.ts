@@ -6,7 +6,7 @@ import type { AccessLevel, ArtifactKind, ArtifactMeta, ArtifactShare, EditableKi
 import { Effect } from "effect"
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 export interface ArtifactsPort {
   list(ctx: TurnToolCtx, filter: { readonly q?: string; readonly kind?: ArtifactKind }): Effect.Effect<ReadonlyArray<ArtifactMeta>>
@@ -115,9 +115,9 @@ const create = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkn
     const kind = str(args.kind, 20)
     const title = str(args.title, 200)
     if (!KINDS.has(kind) || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet, board or table, and title is required." })
-    const s = yield* startStep(ctx, "Create artifact", "zorel_artifact_create", title)
+    const s = yield* ctx.step("Create artifact", "zorel_artifact_create", title)
     yield* markWrite(ctx)
-    const made = yield* port.create(ctx, { kind: kind as EditableKind, title }).pipe(Effect.tapError((refused) => endStep(ctx, s, "error", refused.message)))
+    const made = yield* port.create(ctx, { kind: kind as EditableKind, title }).pipe(Effect.tapError((refused) => ctx.finish(s, "error", refused.message)))
     yield* endArtifactStep(ctx, s, made.id, made.title)
     return textResult(`Created ${made.kind} "${made.title}" with id ${made.id}. Fill it with its edit tool.`)
   })
@@ -128,18 +128,18 @@ const share = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkno
     const before = yield* port.share(ctx, id)
     const after = changedShare(before, args)
     if (JSON.stringify(after) === JSON.stringify(before)) return textResult(`Sharing: ${said(before)}.`)
-    const s = yield* startStep(ctx, "Change sharing", "zorel_artifact_share", said(after))
+    const s = yield* ctx.step("Change sharing", "zorel_artifact_share", said(after))
     if (widens(before, after)) {
       const { rt, chat, row, agent } = ctx
       const outcome = yield* rt.askApproval(chat, row, agent, s, { kind: "tool", tool: "zorel_artifact_share", summary: `Share artifact ${id}`.slice(0, 100), args: `Now: ${said(before)}\nAfter: ${said(after)}`, cwd: null, params: { id, after } })
       if (outcome === "denied" || outcome === "expired") {
-        yield* endStep(ctx, s, "refused")
+        yield* ctx.finish(s, "refused")
         return yield* new ToolRefusal({ message: "The user declined. The sharing stays as it was." })
       }
     }
     yield* markWrite(ctx)
-    const done = yield* port.setShare(ctx, id, after).pipe(Effect.tapError((refused) => endStep(ctx, s, "error", refused.message)))
-    yield* endStep(ctx, s, "ok", said(done))
+    const done = yield* port.setShare(ctx, id, after).pipe(Effect.tapError((refused) => ctx.finish(s, "error", refused.message)))
+    yield* ctx.finish(s, "ok", said(done))
     return textResult(`Sharing is now: ${said(done)}.`)
   })
 
@@ -148,13 +148,11 @@ const CALLS: Readonly<Record<string, typeof list>> = { zorel_artifact_list: list
 export const artifacts: TurnToolModule = {
   defs: ARTIFACT_TOOLS,
   handle: (ctx, name, args) =>
-    runTool(
-      Effect.gen(function* () {
+    Effect.gen(function* () {
         const call = CALLS[name]
         if (!call) return yield* new ToolRefusal({ message: `Tool not available: ${name}` })
         const port = ctx.ports.artifacts
         if (!port) return yield* new ToolRefusal({ message: "Artifacts are not available on this server yet." })
         return yield* call(port, ctx, args)
       })
-    )
 }
