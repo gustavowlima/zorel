@@ -17,7 +17,10 @@ export const SCROLL = "relative z-2 flex min-h-0 w-full flex-1 flex-col items-ce
 /** A bordered card on the first run's black frame. */
 export const ONB_CARD = "w-full overflow-hidden rounded-card border border-border-strong bg-surface"
 /** The pill-shaped field of the first run: the blue ring it always wears is its focus. */
-export const ONB_FIELD = "h-13 w-full rounded-item border-0 bg-hover px-5.5 font-[inherit] text-title font-medium text-fg caret-accent inset-ring-1 inset-ring-accent ring-4 ring-accent-soft outline-none"
+const FIELD = "h-13 w-full rounded-item border-0 bg-hover px-5.5 font-[inherit] text-title font-medium text-fg caret-accent outline-none"
+export const ONB_FIELD = cx(FIELD, "inset-ring-1 inset-ring-accent ring-4 ring-accent-soft")
+/** The same field beside other things to pick (the first agent's step): the blue ring is its focus, not its look. */
+export const ONB_FIELD_CALM = cx(FIELD, "inset-ring-1 inset-ring-border-strong focus:inset-ring-accent focus:ring-4 focus:ring-accent-soft")
 /** A small key or code chip in running text. */
 export const CHIP = "rounded-tag bg-hover px-1.5 py-px font-[inherit] text-small text-fg-secondary"
 

@@ -2,19 +2,19 @@
 // colour. The face, name and role above follow the editor as it changes. "Only Zorel" leaves without an agent.
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, HUES, cx } from "@zorel/ui"
-import { Check } from "@zorel/icons"
+import { Check, Plus } from "@zorel/icons"
 import { defineMessages } from "../../state/messages"
 import { Head } from "./hello-step"
-import { BODY, CAPTION, Hero, ONB_CARD, ONB_FIELD } from "./rows"
+import { BODY, CAPTION, Hero, ONB_CARD, ONB_FIELD_CALM } from "./rows"
 import { TEMPLATES, type Template } from "./rules"
 
 const m = defineMessages({
-  en: { title: "Your first agent", lede: "Pick a ready-made one or describe your own. You can change everything later.", ready: "Ready-made", own: "Or describe your own", name: "Name", color: "Colour", colorOf: "Colour {n}", onlyZorel: "Skip, I'll talk to Zorel for now" },
-  "pt-BR": { title: "Seu primeiro agente", lede: "Escolha um pronto ou descreva o seu. Dá para mudar tudo depois.", ready: "Prontos", own: "Ou descreva o seu", name: "Nome", color: "Cor", colorOf: "Cor {n}", onlyZorel: "Pular, vou falar só com o Zorel por enquanto" }
+  en: { title: "Your first agent", lede: "Pick a ready-made one or describe your own. You can change everything later.", ready: "Ready-made", own: "Or describe your own", name: "Name", color: "Colour", colorOf: "Colour {n}", onlyZorel: "Skip, I'll talk to Zorel for now", pickOne: "Pick one below" },
+  "pt-BR": { title: "Seu primeiro agente", lede: "Escolha um pronto ou descreva o seu. Dá para mudar tudo depois.", ready: "Prontos", own: "Ou descreva o seu", name: "Nome", color: "Cor", colorOf: "Cor {n}", onlyZorel: "Pular, vou falar só com o Zorel por enquanto", pickOne: "Escolha um abaixo" }
 })
 
 /** A ready-made agent's card: the picked one wears the blue ring. */
-const AGENT_CARD = "flex flex-col items-start gap-1 rounded-card border-0 bg-hover p-3 text-left font-[inherit] text-fg inset-ring-1 inset-ring-border transition-[background-color,transform] duration-(--dur-fast) hover:bg-select active:scale-98 aria-checked:inset-ring-accent aria-checked:ring-3 aria-checked:ring-accent-soft"
+const AGENT_CARD = "flex flex-col items-start gap-1 rounded-card border-0 bg-surface p-3 text-left font-[inherit] text-fg inset-ring-1 inset-ring-border transition-[background-color,transform] duration-(--dur-fast) hover:bg-select active:scale-98 aria-checked:inset-ring-accent aria-checked:ring-3 aria-checked:ring-accent-soft"
 
 /** What the person chose: a ready-made card (or none), their own words, and the name and hue they set (empty / null: the template's). */
 export interface FirstAgent {
@@ -38,6 +38,12 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
     <>
       <Hero column>
         {template && hue !== null && <AgentFace name={name} color={HUES[hue]} size={52} />}
+        {!template && (
+          <>
+            <span className="inline-flex size-13 items-center justify-center rounded-full border border-dashed border-border-strong text-fg-dim" aria-hidden><Plus size={20} /></span>
+            <div className={CAPTION}>{m("pickOne")}</div>
+          </>
+        )}
         {template && (
           <div className="zr-onb-rise text-center" key={template.key}>
             <div className="text-title font-semibold">{name}</div>
@@ -67,7 +73,7 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
         </div>
 
         <div className={cx(CAPTION, "mt-4 mb-2 font-medium")}>{m("own")}</div>
-        <input className={ONB_FIELD} aria-label={t("firstRun.askName")} placeholder={t("firstRun.askPlaceholder")} value={value.wish} onChange={(e) => set({ wish: e.target.value, picked: null })} onKeyDown={enter} />
+        <input className={ONB_FIELD_CALM} aria-label={t("firstRun.askName")} placeholder={t("firstRun.askPlaceholder")} value={value.wish} onChange={(e) => set({ wish: e.target.value, picked: null })} onKeyDown={enter} />
 
         {template && (
           <div className="mt-3 flex flex-wrap items-end gap-4">
