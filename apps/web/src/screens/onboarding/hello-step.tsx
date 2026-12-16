@@ -2,6 +2,7 @@
 import { t } from "@zorel/i18n"
 import { Button, cx } from "@zorel/ui"
 import { useState } from "react"
+import { platform } from "../../platform"
 import { BrandMark } from "../../shell/brand-mark"
 import { Hero, ONB_FIELD } from "./rows"
 
@@ -17,7 +18,8 @@ export function HelloStep({ name, onName, invite, onInvite, onUseInvite, onEnter
       <div className="mt-9 flex w-full max-w-130 flex-col items-center gap-3">
         {/* biome-ignore lint/a11y/noAutofocus: the first step of onboarding has one field; focusing it on arrival is the point of the screen. */}
         <input className={cx(ONB_FIELD, "text-center")} aria-label={t("firstRun.namePlaceholder")} placeholder={t("firstRun.namePlaceholder")} value={name} onChange={(e) => onName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter() } }} autoFocus />
-        <Button variant="ghost" size="sm" className="h-(--control-h-xs) px-2.5" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>
+        {/* A browser is already in its server: only the app joins another. */}
+        {platform.supports("places") && <Button variant="ghost" size="sm" className="h-(--control-h-xs) px-2.5" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>}
         {inviteOpen && (
           <input className="zr-input w-full" aria-label={t("firstRun.inviteName")} placeholder={t("firstRun.invitePlaceholder")} value={invite} onChange={(e) => onInvite(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onUseInvite() } }} />
         )}

@@ -10,7 +10,7 @@ import { Check, Copy, Refresh } from "@zorel/icons"
 import { providerLabel } from "../usage/rules"
 import { Head } from "./hello-step"
 import { CardRows, Hero, NOTE, OkBadge, Row, Tile } from "./rows"
-import type { CliId } from "./rules"
+import { builderModel, type CliId } from "./rules"
 import type { Scan } from "./use-scan"
 
 type EngineState = "reading" | "missing" | "signedOut" | "signingIn" | "ready" | "terminal"
@@ -43,7 +43,9 @@ export function ScanStep(p: ScanProps) {
   const loaded = p.scan !== null
   const accounts = p.scan?.accounts ?? []
   const account = (provider: string) => accounts.find((a) => a.provider === provider && a.isDefault)
-  const title = p.name === "" ? t("firstRun.aisTitleAnon") : t("firstRun.aisTitle", { name: p.name })
+  // "I found your AIs" only once one is.
+  const key = p.scan && builderModel(p.scan.models) !== null ? "aisTitle" : "scanTitle"
+  const title = p.name === "" ? t(`firstRun.${key}Anon`) : t(`firstRun.${key}`, { name: p.name })
   return (
     <>
       <Hero><span className="relative inline-flex size-40 items-center justify-center rounded-full" aria-hidden><i className="zr-onb-turn absolute inset-0 rounded-full bg-[conic-gradient(from_200deg,transparent_0deg,var(--color-accent-line)_60deg,transparent_61deg)] opacity-60" style={{ animationDuration: "4s" }} /><span className="relative inline-flex size-12.5 items-center justify-center rounded-full bg-surface text-fg ring-1 ring-border"><BrandMark className="size-6" /></span></span></Hero>

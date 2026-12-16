@@ -11,6 +11,9 @@ export const BODY = "mt-9 w-full max-w-130"
 export const CAPTION = "text-small leading-small text-fg-muted"
 /** A line of reassurance under a card (an icon may lead it). */
 export const NOTE = "mt-3.5 mb-0 flex items-center justify-center gap-2 text-small text-fg-muted"
+/** What scrolls between the step pill and the footer, which stay put. */
+export const SCROLL = "relative z-2 flex min-h-0 w-full flex-1 flex-col items-center overflow-auto px-6 pt-24 pb-35 *:shrink-0"
+
 /** A bordered card on the first run's black frame. */
 export const ONB_CARD = "w-full overflow-hidden rounded-card border border-border-strong bg-surface"
 /** The pill-shaped field of the first run: the blue ring it always wears is its focus. */

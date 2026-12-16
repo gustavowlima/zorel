@@ -11,6 +11,7 @@ const made = (over: Record<string, unknown> = {}) => ({ id: "a1", name: "Duda", 
 const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createProject: vi.fn(), createAgent: vi.fn(), setSuggestions: vi.fn(), updateProject: vi.fn() }))
 vi.mock("../../engine", () => ({ engine: { onboarding: api, projects: { update: api.updateProject }, changes: () => () => {} } }))
 
+import { platform } from "../../platform"
 const Where = () => <p data-testid="where">{useLocation().pathname}{useLocation().search}</p>
 const start = async () => {
   const { default: Onboarding } = await import("./index")
@@ -140,7 +141,7 @@ test("Skip makes no agent, keeps the name typed so far and leaves the flag that 
   fireEvent.click(screen.getByRole("button", { name: "Skip" }))
   expect(api.createAgent).not.toHaveBeenCalled()
   expect(localStorage.getItem("zorel.personName")).toBe("Ana")
-  expect(localStorage.getItem("zorel.firstRunSkipped")).toBe("1")
+  expect(localStorage.getItem("zorel.firstRunDone")).toBe("1")
   expect(screen.getByTestId("where").textContent).toBe("/")
 })
 
@@ -148,7 +149,7 @@ test("the AIs step cannot go on until an AI is ready", async () => {
   api.models.mockResolvedValue([])
   await start()
   fireEvent.keyDown(screen.getByLabelText("Your name"), { key: "Enter" })
-  await screen.findByText("I found your AIs.")
+  await screen.findByText("Let me see what you already have.")
   await screen.findByText("Not found on this computer")
   expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true)
 })
@@ -235,4 +236,15 @@ test("the white provider tiles carry the light class, so their letter is dark in
   await screen.findByText("I found your AIs.")
   expect(screen.getByText("C").hasAttribute("data-light")).toBe(true)
   expect(screen.getByText("L").hasAttribute("data-light")).toBe(false)
+})
+
+test("in a browser, what only the app can do is not asked: no invitation, no opening at login, no Accessibility", async () => {
+  const supports = vi.spyOn(platform, "supports").mockReturnValue(false)
+  await start()
+  expect(screen.queryByRole("button", { name: "I have an invite to join a team" })).toBeNull()
+  await toStep(4)
+  expect(await screen.findByLabelText("Work folder")).toBeTruthy()
+  expect(screen.queryByRole("switch")).toBeNull()
+  expect(screen.queryByText("Accessibility")).toBeNull()
+  supports.mockRestore()
 })

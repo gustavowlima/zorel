@@ -24,9 +24,9 @@ export function Island({ at, ready = false }: { at: number; ready?: boolean }) {
   )
 }
 
-/** The bar the steps end in, over the scrolling step: opaque, so the text beneath does not show through its buttons. */
+/** The bar the steps end in, over the scrolling step: opaque down to the window's edge, so the text beneath shows neither through its buttons nor under them. */
 export function FooterBar({ className, ...props }: ComponentProps<"footer">) {
-  return <footer {...props} className={cx("absolute bottom-10.5 left-1/2 z-3 flex w-130 max-w-[calc(100%-3rem)] -translate-x-1/2 items-center gap-2 border-t border-border bg-frame pt-4", className)} />
+  return <footer {...props} className={cx("absolute bottom-0 left-1/2 z-3 flex w-130 max-w-[calc(100%-3rem)] -translate-x-1/2 items-center gap-2 border-t border-border bg-frame pt-4 pb-10.5", className)} />
 }
 
 export function Footer({ step, busy, canContinue, onBack, onMove }: { step: Step; busy: boolean; canContinue: boolean; onBack: () => void; onMove: (move: Move) => void }) {
@@ -41,7 +41,7 @@ export function Footer({ step, busy, canContinue, onBack, onMove }: { step: Step
         {second && <Button variant="ghost" size="sm" id={second.id} isDisabled={busy} onPress={() => onMove(second.move)}>{t(second.label)}</Button>}
         <Button variant="primary" size="sm" id="onboarding-continue" isDisabled={busy || !canContinue} onPress={() => onMove(main.move)}>{t(main.label)}</Button>
       </FooterBar>
-      {footnote(step) && <p className="absolute inset-x-0 bottom-3 m-0 text-center text-small text-fg-dim">{t(footnote(step)!)}</p>}
+      {footnote(step) && <p className="absolute inset-x-0 bottom-3 z-3 m-0 text-center text-small text-fg-dim">{t(footnote(step)!)}</p>}
     </>
   )
 }
