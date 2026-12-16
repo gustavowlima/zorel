@@ -3,7 +3,7 @@
 // published by the handlers.
 import type { Agent, Chat } from "@zorel/contracts"
 import type { WorkStep } from "@zorel/contracts/events"
-import { Effect } from "effect"
+import { Cause, Effect, Exit } from "effect"
 import { BROWSER_TOOLS } from "../browser-tools.ts"
 import { profileOf } from "../browser.ts"
 import { pinBudget } from "../chat.ts"
@@ -41,11 +41,14 @@ import { SHEET_TOOLS, sheets } from "./sheets.ts"
 import { TABLE_TOOLS, tables } from "./tables.ts"
 import { tasks } from "./tasks.ts"
 import { team } from "./team.ts"
+import { answer } from "./tool-effects.ts"
 import { vault, VAULT_TOOLS } from "./vault.ts"
 
 const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
+
+const STOPPED = "Stopped: the turn ended."
 
 // The reading tools with nothing to read in this chat, for this agent (they come back once there is).
 const idleTools = (rt: RuntimeCore, chat: Chat, agent: Agent | undefined, mem: Pick<Repository, "activeMemories">) =>
@@ -67,14 +70,14 @@ const idleTools = (rt: RuntimeCore, chat: Chat, agent: Agent | undefined, mem: P
 // `settled` waits for the words the agent wrote before calling a tool to go out first (they sit in the text batch),
 // so the tool's step comes after them, live and in its `at`.
 export const makeOpenTools = (rt: RuntimeCore) => {
-  const { store, hub, gateway, dataDir, run, turnAccess } = rt
-  const openTools: OpenTools = async (chat, row, agent, keep, onWrite, fixed, onFinished = () => {}, settled = async () => {}) => {
+  const { store, hub, gateway, dataDir, turnAccess } = rt
+  const openTools: OpenTools = Effect.fn("turn.openTools")(function* (chat, row, agent, keep, onWrite, fixed, onFinished = () => {}, settled = async () => {}) {
     const routes = new Map<string, McpRoute>()
-    const person = await run(rt.personOfTurn(chat.id, row))
+    const person = yield* rt.personOfTurn(chat.id, row)
     const connectors = hub.as(person) // the accounts of whoever asked (spec 030)
     const mem = ownedStore(store, person) // the memory tools hear and keep this person's facts
     // Whose site logins the agent's browser holds: this person's, or the project's when it shares one (spec 014).
-    const shared = chat.projectId ? (await run(store.project(chat.projectId)))?.sharedBrowser : false
+    const shared = chat.projectId ? (yield* store.project(chat.projectId))?.sharedBrowser : false
     const browserProfile = profileOf(agent?.id, shared ? `p-${chat.projectId}` : person)
     const perms = permissionsOf(agent)
     const askFirst = turnAccess(agent, row) === "ask"
@@ -83,20 +86,21 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const withheld = withheldTools(agent) // by the agent's memory mode and knowledge access
     // The one answer to "may this turn use the tool": what it lists and what it may call both ask it.
     const allows = (name: string) => !withheld.has(name)
-    const step = async (title: string, tool: string, detail = "", args?: unknown) => {
-      await settled()
-      return run(store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running", ...(args !== undefined && { args: JSON.stringify(args) }) }).pipe(Effect.tap((s) => rt.publish(chat.id, ev("step-started", { step: s })))))
-    }
+    const step = (title: string, tool: string, detail = "", args?: unknown) =>
+      Effect.andThen(Effect.promise(settled), store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running", ...(args !== undefined && { args: JSON.stringify(args) }) }).pipe(Effect.tap((s) => rt.publish(chat.id, ev("step-started", { step: s })))))
     // `cap`: the live step's output is cut short (300); a tool whose output is what the chat shows (a question's answer) names its own.
     const finish = (s: WorkStep, status: WorkStep["status"], output = "", cap = 300) =>
-      run(store.finishStep(s, { status, output: output.slice(0, cap) }).pipe(Effect.tap((done) => rt.publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done)))))
-    for (const s of await run(store.mcpServersFor(chat.projectId))) {
-      const listed = await connectors.tools(s).catch(async (e: unknown) => {
-        const msg = `Didn't connect: ${e instanceof Error ? e.message : e}`
-        keep({ tool: s.name, args: "", status: "error", result: msg })
-        await finish(await step(`Connect ${s.name}`, s.name), "error", msg)
-        return []
-      })
+      store.finishStep(s, { status, output: output.slice(0, cap) }).pipe(Effect.tap((done) => rt.publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done))))
+    for (const s of (yield* store.mcpServersFor(chat.projectId))) {
+      const listed = yield* Effect.tryPromise({ try: () => connectors.tools(s), catch: (e) => `Didn't connect: ${e instanceof Error ? e.message : e}` }).pipe(
+        Effect.catch((msg) =>
+          Effect.gen(function* () {
+            keep({ tool: s.name, args: "", status: "error", result: msg })
+            yield* finish(yield* step(`Connect ${s.name}`, s.name), "error", msg)
+            return []
+          })
+        )
+      )
       for (const t of listed) {
         const r = mcpRoute(perms, s, t, askFirst)
         if (!r.expose) continue
@@ -122,7 +126,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // The team (team.ts): reading is free; creating or changing an agent is always a proposal the person approves.
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
-    const useless = await run(idleTools(rt, chat, agent, mem))
+    const useless = yield* idleTools(rt, chat, agent, mem)
     for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Artifacts (spec 044): read and edit documents, sheets, boards and tables live, with the agent shown as present.
@@ -139,19 +143,42 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // Knowledge pages read in this chat (staleWrite), kept across its turns.
     const pagesRead = rt.pagesReadBy.get(chat.id) ?? new Map<string, number>()
     rt.pagesReadBy.set(chat.id, pagesRead)
-    const call: Session["call"] = async (name, args) => {
-      if (!allows(name)) return textResult(`You don't have ${name}: the user turned it off for you.`, true)
-      return (HANDLERS[name] ?? routeCall)({ ...ctx, step: (title, tool, detail) => step(title, tool, detail, args) }, name, args) // the step keeps this call's params (spec 047)
+    const dispatch: TurnToolCtx["call"] = (name, args) => {
+      if (!allows(name)) return Effect.succeed(textResult(`You don't have ${name}: the user turned it off for you.`, true))
+      return Effect.suspend(() => {
+        const open = new Map<string, WorkStep>() // this call's steps still running
+        return (HANDLERS[name] ?? routeCall)(
+          {
+            ...ctx,
+            step: (title, tool, detail) => Effect.tap(step(title, tool, detail, args), (s) => Effect.sync(() => open.set(s.id, s))), // the step keeps this call's params (spec 047)
+            finish: (s, ...how) => Effect.tap(finish(s, ...how), () => Effect.sync(() => open.delete(s.id)))
+          },
+          name,
+          args
+        ).pipe(Effect.onInterrupt(() => Effect.forEach([...open.values()], (s) => finish(s, "refused", STOPPED), { discard: true })))
+      })
     }
-    const ctx: TurnToolCtx = { rt, ports: rt.artifactPorts.current ?? {}, chat, row, agent, person, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call }
+    // The one place a tool runs: the engines call it and wait for a promise. A refusal is an answer; anything else that
+    // goes wrong rejects, as a handler that throws would. When the turn is over, what its tools were doing stops too.
+    const over = new AbortController()
+    const call: Session["call"] = (name, args) =>
+      Effect.runPromiseExit(answer(dispatch(name, args)), { signal: over.signal }).then((end) => {
+        if (Exit.isSuccess(end)) return end.value
+        if (Cause.hasInterruptsOnly(end.cause)) return textResult(STOPPED, true)
+        throw Cause.squash(end.cause)
+      })
+    const ctx: TurnToolCtx = { rt, ports: rt.artifactPorts.current ?? {}, chat, row, agent, person, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call: dispatch }
     // The turn is over: the live rooms the agent held let go. A failure is logged, never thrown into the close.
-    const release = () => void rt.artifactPorts.current?.finishTurn(row.id).catch((e: unknown) => console.warn("artifact holds not released for turn", row.id, e))
+    const release = () => {
+      over.abort()
+      void rt.artifactPorts.current?.finishTurn(row.id).catch((e: unknown) => console.warn("artifact holds not released for turn", row.id, e))
+    }
     if (fixed) {
       fixed.update({ tools: defs, call })
       return { tools: { url: fixed.url, defs, call } as TurnTools, close: () => { fixed.update(NO_TOOLS); release() } }
     }
     const session = gateway.open({ tools: defs, call })
     return { tools: { url: session.url, defs, call } as TurnTools, close: () => { session.close(); release() } }
-  }
+  })
   return openTools
 }

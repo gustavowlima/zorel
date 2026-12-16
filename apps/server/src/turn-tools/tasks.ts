@@ -1,4 +1,5 @@
 // zorel_start_task (a teammate's own chat for a piece of work) and zorel_task (the plan of this chat, spec 027).
+import { Effect } from "effect"
 import { tasksChanged } from "../changes.ts"
 import { sameWork, taskTitle } from "../tasks.ts"
 import { effectiveAccess, findAgent, MAX_OPEN_TASKS, MAX_TASK_DEPTH, narrower, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "../team.ts"
@@ -8,9 +9,9 @@ import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
 // zorel_start_task: checks, then the teammate's own chat. A teammate with wider access than the caller only
 // works on the person's OK (delegating is not a way around one's own access).
-const taskCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, args: Record<string, unknown>) => {
-  const { store, run, askApproval, startTask, tasked, turnAccess, nameOf } = rt
-  const target = findAgent(visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))]), args.agent)
+const taskCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish }: TurnToolCtx, args: Record<string, unknown>) {
+  const { store, askApproval, startTask, tasked, turnAccess, nameOf } = rt
+  const target = findAgent(visibleTo(yield* store.agents(), [...chat.agentIds, ...(yield* crewIds(store, chat.projectId))]), args.agent)
   if (!target || target.builtin) return textResult(`No agent "${String(args.agent ?? "")}" here. Call zorel_list_agents.`, true)
   // The caller itself is a target too: its long work runs in its own chat while this conversation stays free.
   const self = target.id === agent?.id
@@ -21,64 +22,64 @@ const taskCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, arg
   const task = typeof args.task === "string" ? args.task.trim() : ""
   if (!task || task.length > 8000) return textResult("task: what to do and the context it needs, up to 8000 characters.", true)
   // The same work already handed to the same teammate and still open (a retried call): no second task chat.
-  const given = await run(store.tasks({ open: true, chatId: chat.id, limit: 200 }))
+  const given = yield* store.tasks({ open: true, chatId: chat.id, limit: 200 })
   if (given.some((t) => t.agentId === target.id && t.byAgentId === (agent?.id ?? null) && sameWork(t.title, taskTitle(task)))) return textResult(`${target.name} already has this task open. Continue when its result arrives.`)
-  const open = await run(store.openTasks())
+  const open = yield* store.openTasks()
   if (open.filter((t) => t.taskOf === chat.id).length >= MAX_OPEN_TASKS) return textResult(`This chat already waits on ${MAX_OPEN_TASKS} tasks. Continue when their results arrive.`, true)
   let depth = 0
   for (let up = open.find((t) => t.id === chat.id); up?.taskOf; up = open.find((t) => t.id === up!.taskOf)) depth++
   if (depth >= MAX_TASK_DEPTH) return textResult("This is already a task inside a task: do it here, or answer with what you have.", true)
-  const s = await step(self ? "Task for yourself" : `Task for ${target.name}`, TASK_TOOL.name)
+  const s = yield* step(self ? "Task for yourself" : `Task for ${target.name}`, TASK_TOOL.name)
   const mine = turnAccess(agent, row) // the level this turn gives the caller
   // The level the teammate works at in its task chat (it inherits this chat's): more than the caller's asks first.
   // The caller's own task runs at its level this turn (an outside turn's task asks, as that turn would): no card.
   const theirs = effectiveAccess(target)
   if (!self && narrower(theirs, mine) !== theirs) {
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, params: { target: target.id, task }, about: { what: "task", target: target.name } }))
+    const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, params: { target: target.id, task }, about: { what: "task", target: target.name } })
     if (outcome === "denied" || outcome === "expired") {
-      await finish(s, "refused")
+      yield* finish(s, "refused")
       return textResult("The user declined. Do what you can yourself, or ask them.", true)
     }
   }
   const reply = args.reply !== false
-  const id = await run(startTask(chat, agent, target, task, reply, row.outside))
+  const id = yield* startTask(chat, agent, target, task, reply, row.outside)
   tasked.set(row.id, new Set([...(tasked.get(row.id) ?? []), target.id]))
-  await finish(s, "ok", `#/chat/${id}`)
+  yield* finish(s, "ok", `#/chat/${id}`)
   if (self) return textResult(reply ? "Started: you work on it in your own chat. Its answer comes back here as a message, and you continue then." : "Handed to yourself, in your own chat.")
   return textResult(reply ? `Started: ${target.name} works on it in its own chat. Its answer comes back here as a message, and you continue then.` : `Handed to ${target.name}, in its own chat.`)
-}
+})
 
 // zorel_task (spec 027): the plan of this chat. Create for anyone in it; retitle or close only the tasks of this chat.
-const boardTaskCall = async ({ rt, chat, agent }: TurnToolCtx, args: Record<string, unknown>) => {
-  const { store, run, nameOf } = rt
-  const all = visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))])
+const boardTaskCall = Effect.fnUntraced(function* ({ rt, chat, agent }: TurnToolCtx, args: Record<string, unknown>) {
+  const { store, nameOf } = rt
+  const all = visibleTo(yield* store.agents(), [...chat.agentIds, ...(yield* crewIds(store, chat.projectId))])
   const title = typeof args.title === "string" ? taskTitle(args.title) : ""
   if (args.action === "create") {
     if (!title) return textResult("Give the task a title.", true)
     const who = args.agent === undefined ? agent : findAgent(all, args.agent)
     if (!who) return textResult(args.agent === undefined ? "Name the agent (id or @handle)." : `No agent "${String(args.agent)}" here. Find one with zorel_list_agents.`, true)
     if (who.id !== agent?.id && !chat.agentIds.includes(who.id)) return textResult(`${who.name} isn't in this chat. Suggest the user add them here, or keep the task for yourself.`, true)
-    const made = await run(store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent && who.id !== agent.id ? agent.id : null, title }))
-    await run(tasksChanged)
+    const made = yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent && who.id !== agent.id ? agent.id : null, title })
+    yield* tasksChanged
     return textResult(JSON.stringify({ id: made.id, title: made.title, agent: nameOf(who) }))
   }
-  const task = typeof args.task === "string" ? await run(store.task(args.task)) : undefined
+  const task = typeof args.task === "string" ? (yield* store.task(args.task)) : undefined
   if (!task || task.chatId !== chat.id) return textResult("No task with that id in this chat. Make one with action create.", true)
   if (args.action === "update") {
     if (!title) return textResult("Give the new title.", true)
-    await run(store.setTaskTitle(task.id, title))
-    await run(tasksChanged)
+    yield* store.setTaskTitle(task.id, title)
+    yield* tasksChanged
     return textResult(JSON.stringify({ id: task.id, title }))
   }
   if (args.action === "close") {
     // A hand-off's task closes by its report (its agent's "Status:" line), not while its agent still works on it.
     if (task.taskChatId) return textResult("This task is a hand-off: its report closes it. Retitle it or leave it open.", true)
-    await run(store.setTaskClosed(task.id, "done"))
-    await run(tasksChanged)
+    yield* store.setTaskClosed(task.id, "done")
+    yield* tasksChanged
     return textResult(JSON.stringify({ id: task.id, closed: "done" }))
   }
   return textResult("Use action create, update or close.", true)
-}
+})
 
 export const tasks: TurnToolModule = {
   defs: [TASK_TOOL, TASK_BOARD_TOOL],

@@ -6,7 +6,8 @@ import type { Access, Agent, Chat, Step } from "@zorel/contracts"
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { PASS_TOOL_NAME } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
-import { type Deferred, Effect, type Fiber } from "effect"
+import { type Deferred, Effect, type Fiber, type FileSystem } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import { Accounts } from "../accounts.ts"
 import { Audit } from "../audit.ts"
 import { BrowserService } from "../browser.ts"
@@ -50,6 +51,7 @@ export const makeBase = Effect.gen(function* () {
     accounts: yield* Accounts,
     workspace: yield* Workspace,
     git: yield* Git,
+    platform: yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>(), // programs and files, for the parts that run them
     pricing: yield* Pricing,
     audit: yield* Audit,
     engines: yield* Engines,
@@ -83,7 +85,7 @@ export type RuntimeBase = Effect.Success<typeof makeBase>
 export type QueueEntry = { readonly who: Agent | undefined } & Omit<Parameters<Repository["enqueueTurn"]>[0], "chatId" | "agentId" | "model" | "accountId"> & { readonly model?: string; readonly accountId?: string | null }
 export type Recipients = { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; route: boolean; calls: ReadonlyArray<{ first: Agent; teamId: string }> }
 export type TurnDone = { text: string; agent: Agent | undefined; team: Agent[]; passed: boolean }
-export type OpenTools = (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished?: (s: WorkStep) => void, settled?: () => Promise<void>) => Promise<{ tools: TurnTools | undefined; close: () => void }>
+export type OpenTools = (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished?: (s: WorkStep) => void, settled?: () => Promise<void>) => Effect.Effect<{ tools: TurnTools | undefined; close: () => void }>
 export interface Shared {
   // approvals.ts
   readonly askApproval: (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey?: string | null) => Effect.Effect<ApprovalOutcome>

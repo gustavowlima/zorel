@@ -10,7 +10,7 @@ import { boardAdapter, docVersion, readBoard } from "../artifacts/kinds/board.ts
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 import { checkEmbeds, embedWords } from "./embeds.ts"
-import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 /** An open board: its doc and a way to show the agent working. The hold ends with the scope `open` was given. */
 export interface OpenBoard {
@@ -178,12 +178,12 @@ export const boardCall = (ctx: TurnToolCtx, name: string, args: Args): ToolEffec
       if (seen !== undefined && seen !== docVersion(open.doc)) {
         return yield* new ToolRefusal({ message: `The board changed since you read it (version ${seen} is now ${docVersion(open.doc)}). Current state:\n${boardAdapter.outline(open.doc, { maxChars: 8000 })}` })
       }
-      const s = yield* startStep(ctx, `Board: ${ACTION[name]}`, name)
+      const s = yield* ctx.step(`Board: ${ACTION[name]}`, name)
       open.present?.(firstAlias(args), ACTION[name]!)
       yield* markWrite(ctx)
       const done = yield* Effect.result(boardAdapter.apply(open.doc, ops.value, { type: "agent", id: ctx.agent?.id ?? "agent" }))
       if (done._tag === "Failure") {
-        yield* endStep(ctx, s, "error", done.failure.message)
+        yield* ctx.finish(s, "error", done.failure.message)
         return yield* new ToolRefusal({ message: `${done.failure.message}\n${done.failure.outline ?? ""}`.trim() })
       }
       yield* endArtifactStep(ctx, s, str(args.board, 100), done.success.summary)
@@ -191,4 +191,4 @@ export const boardCall = (ctx: TurnToolCtx, name: string, args: Args): ToolEffec
     })
   )
 
-export const boards: TurnToolModule = { defs: BOARD_TOOLS, handle: (ctx, name, args) => runTool(boardCall(ctx, name, args)) }
+export const boards: TurnToolModule = { defs: BOARD_TOOLS, handle: (ctx, name, args) => boardCall(ctx, name, args) }

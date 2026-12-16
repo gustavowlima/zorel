@@ -145,6 +145,34 @@ test("interrupting keeps the partial text and emits interrupted", () =>
     expect(msgs.at(-1)!.error).toBeTruthy()
   })))
 
+// The turn ends while its tool waits for the person: the tool stops there, and nothing of it is left open.
+test("a tool still at work when its turn is interrupted stops: its step closes, its card goes, and it hears why", () => {
+  let heard: unknown
+  const Asking = Layer.succeed(Engines, {
+    run: (t) =>
+      Stream.fromEffect(
+        Effect.promise(async () => {
+          heard = await t.tools!.call(ASK_TOOL.name, { question: "Which port?" })
+          return [{ type: "done", usage: { inputTokens: 0, outputTokens: 0 } }] satisfies EngineEvent[]
+        })
+      )
+  })
+  return runWith(":memory:", Asking, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const c = yield* collect(chat.id, (e) => e._tag === "interrupted")
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "ask-and-stop", text: "hi" })
+    while (!(yield* store.openApprovals()).length) yield* Effect.sleep("10 millis")
+    yield* runtime.interrupt(chat.id)
+    yield* c.done
+    for (let i = 0; i < 100 && !heard; i++) yield* Effect.sleep("10 millis")
+    expect(heard).toMatchObject({ isError: true, content: [{ text: "Stopped: the turn ended." }] })
+    expect(yield* store.openApprovals()).toEqual([])
+    expect((yield* store.stepsOf([turnId])).map((s) => [s.title, s.status])).toEqual([["Which port?", "refused"]])
+  }))
+})
+
 // The chat rests "failed" after a failed last turn (the sidebar says so until the next turn), idle after a good one.
 const Failing = Layer.succeed(Engines, { run: () => Stream.make<EngineEvent[]>({ type: "error", message: "upstream timed out" }) })
 const restingState = (engines: Layer.Layer<Engines>) =>

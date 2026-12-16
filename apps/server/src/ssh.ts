@@ -2,10 +2,12 @@
 // present on macOS, Linux and Windows 10+) with Zorel's own key and known-hosts file in <dataDir>/ssh, never the
 // person's ~/.ssh. Nothing here asks the person: the caller shows each command (and a new host's fingerprint) first.
 // Host keys are pinned on first use only after the person compares the fingerprint; afterwards a changed key fails.
+import { Data, type Duration, Effect, FileSystem, Stream } from "effect"
+import { ChildProcess } from "effect/process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { which } from "./cli/index.ts"
-import { capture } from "./proc.ts"
+import { runToEnd } from "./command.ts"
 
 export interface SshTarget {
   readonly user: string
@@ -32,35 +34,41 @@ export const sshDir = (dataDir: string) => join(dataDir, "ssh")
 const keyFile = (dir: string) => join(dir, "id_ed25519")
 const knownFile = (dir: string) => join(dir, "known_hosts")
 
-async function exec(cmd: string[], opts: { stdin?: string; timeoutMs?: number } = {}) {
-  const bin = which(cmd[0]!)
-  if (!bin) throw new Error(`${cmd[0]} isn't installed (the OpenSSH client).`)
-  return capture([bin, ...cmd.slice(1)], { ...opts, timeoutMs: opts.timeoutMs ?? 30_000 })
-}
+export class SshFailed extends Data.TaggedError("SshFailed")<{ readonly message: string }> {}
+const failed = (e: { readonly message: string }) => new SshFailed({ message: e.message })
 
-// Zorel's key pair, made once; its public line is what the person adds to the other computer's authorized_keys.
-export async function publicKey(dir: string): Promise<string> {
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
+const exec = (cmd: ReadonlyArray<string>, opts: { readonly stdin?: string; readonly timeout?: Duration.Input } = {}) =>
+  Effect.gen(function* () {
+    const bin = which(cmd[0]!)
+    if (!bin) return yield* new SshFailed({ message: `${cmd[0]} isn't installed (the OpenSSH client).` })
+    const command = ChildProcess.make(bin, cmd.slice(1), { stdin: opts.stdin === undefined ? "ignore" : Stream.encodeText(Stream.make(opts.stdin)) })
+    return yield* runToEnd(command).pipe(Effect.timeout(opts.timeout ?? "30 seconds"), Effect.mapError(failed))
+  })
+
+/** Zorel's key pair, made once; its public line is what the person adds to the other computer's authorized_keys. */
+export const publicKey = Effect.fn("ssh.publicKey")(function* (dir: string) {
+  const fs = yield* FileSystem.FileSystem
+  yield* Effect.mapError(fs.makeDirectory(dir, { recursive: true, mode: 0o700 }), failed)
   if (!existsSync(keyFile(dir))) {
-    const r = await exec(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "zorel", "-f", keyFile(dir)])
-    if (r.code !== 0) throw new Error(`ssh-keygen failed: ${r.err.trim()}`)
+    const r = yield* exec(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "zorel", "-f", keyFile(dir)])
+    if (r.code !== 0) return yield* new SshFailed({ message: `ssh-keygen failed: ${r.err.trim()}` })
   }
-  return readFileSync(`${keyFile(dir)}.pub`, "utf8").trim()
-}
+  return (yield* Effect.mapError(fs.readFileString(`${keyFile(dir)}.pub`), failed)).trim()
+})
 
 export const isKnown = (dir: string, t: SshTarget) => existsSync(knownFile(dir)) && readFileSync(knownFile(dir), "utf8").split("\n").some((l) => l.split(" ")[0]?.split(",").includes(hostEntry(t)))
 
 // The host's key as it answers now, with its SHA256 fingerprint for the person to compare. Undefined when it doesn't
 // answer. Prefers ed25519.
-export async function scanHost(t: SshTarget): Promise<{ line: string; fingerprint: string } | undefined> {
-  const r = await exec(["ssh-keyscan", "-T", "10", "-p", String(t.port), "-t", "ed25519,ecdsa,rsa", t.host], { timeoutMs: 20_000 })
+export const scanHost = Effect.fn("ssh.scanHost")(function* (t: SshTarget) {
+  const r = yield* exec(["ssh-keyscan", "-T", "10", "-p", String(t.port), "-t", "ed25519,ecdsa,rsa", t.host], { timeout: "20 seconds" })
   const lines = r.out.split("\n").filter((l) => l.trim() && !l.startsWith("#"))
   const line = lines.find((l) => l.includes("ssh-ed25519")) ?? lines[0]
   if (!line) return undefined
-  const fp = await exec(["ssh-keygen", "-l", "-f", "-"], { stdin: `${line}\n` })
+  const fp = yield* exec(["ssh-keygen", "-l", "-f", "-"], { stdin: `${line}\n` })
   const fingerprint = /SHA256:\S+/.exec(fp.out)?.[0]
   return fingerprint ? { line: line.trim(), fingerprint } : undefined
-}
+})
 // Pins a host key the person compared and accepted.
 export function trust(dir: string, line: string) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -83,11 +91,11 @@ export const sshArgs = (dir: string, t: SshTarget, command: string) => [
 ]
 
 // Runs one command (already approved by the person); `stdin` carries a secret the command reads, never an argument.
-export async function runRemote(dir: string, t: SshTarget, command: string, opts: { stdin?: string; timeoutMs?: number } = {}) {
-  const r = await exec(sshArgs(dir, t, command), { ...opts, timeoutMs: opts.timeoutMs ?? 10 * 60_000 })
+export const runRemote = Effect.fn("ssh.run")(function* (dir: string, t: SshTarget, command: string, opts: { readonly stdin?: string; readonly timeout?: Duration.Input } = {}) {
+  const r = yield* exec(sshArgs(dir, t, command), { timeout: "10 minutes", ...opts })
   const text = `${r.out}${r.err ? `\n${r.err}` : ""}`.trim()
   return { code: r.code, output: text.length > OUT_CAP ? `…${text.slice(-OUT_CAP)}` : text }
-}
+})
 
 // The tools of Zorel's Installer (spec 017), offered to that built-in agent only. Each run is an approval card with
 // the exact command; a host seen for the first time asks the person to compare its key first.

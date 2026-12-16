@@ -7,28 +7,28 @@ import { crewIds } from "../route-helpers.ts"
 import { textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
-const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite, person }: TurnToolCtx, args: Record<string, unknown>) => {
-  const { store, run, askApproval, turnAccess, nameOf } = rt
-  const all = visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))])
-  const mine = (await run(store.routines())).filter((r) => all.some((a) => a.id === r.agentId))
+const routinesCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish, onWrite, person }: TurnToolCtx, args: Record<string, unknown>) {
+  const { store, askApproval, turnAccess, nameOf } = rt
+  const all = visibleTo(yield* store.agents(), [...chat.agentIds, ...(yield* crewIds(store, chat.projectId))])
+  const mine = (yield* store.routines()).filter((r) => all.some((a) => a.id === r.agentId))
   const who = (id: string) => all.find((a) => a.id === id)?.name ?? "?"
   if (args.action === "list")
     return textResult(
       JSON.stringify(mine.map((r) => ({ id: r.id, name: r.name, agent: who(r.agentId), cron: r.cron, enabled: r.enabled, nextRunAt: r.nextRunAt && new Date(r.nextRunAt).toISOString(), webhook: !!r.token })), null, 2)
     )
-  const ask = async (title: string, fields: Record<string, unknown>, action: "create" | "remove") => {
-    const s = await step(title, ROUTINES_TOOL.name)
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null, params: fields, about: { what: "routine", action } })) // prompt ≤ 8000: fits the card
+  const ask = Effect.fnUntraced(function* (title: string, fields: Record<string, unknown>, action: "create" | "remove") {
+    const s = yield* step(title, ROUTINES_TOOL.name)
+    const outcome = (yield* askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null, params: fields, about: { what: "routine", action } })) // prompt ≤ 8000: fits the card
     const ok = outcome === "approved" || outcome === "always"
-    await finish(s, ok ? "ok" : "refused")
+    yield* finish(s, ok ? "ok" : "refused")
     return ok
-  }
+  })
   if (args.action === "cancel") {
     const r = mine.find((x) => x.id === args.routine)
     if (!r) return textResult("No such routine here. Call with action 'list'.", true)
-    if (!(await ask(`${nameOf(agent)} proposes removing the routine ${r.name}`, { name: r.name, agent: who(r.agentId), cron: r.cron }, "remove"))) return textResult("The user declined.", true)
+    if (!(yield* ask(`${nameOf(agent)} proposes removing the routine ${r.name}`, { name: r.name, agent: who(r.agentId), cron: r.cron }, "remove"))) return textResult("The user declined.", true)
     onWrite()
-    await run(store.removeRoutine(r.id))
+    yield* store.removeRoutine(r.id)
     return textResult(`Removed the routine ${r.name}.`)
   }
   if (args.action !== "create") return textResult("action must be list, create or cancel.", true)
@@ -45,11 +45,11 @@ const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite, perso
   // A routine's chat has no level of its own: it runs at the target's. Wider than the proposer's, the card says so.
   const wider = target.id !== agent?.id && narrower(effectiveAccess(target), turnAccess(agent, row)) !== effectiveAccess(target)
   const title = `${nameOf(agent)} proposes a routine: ${name}${wider ? ` (run by ${target.name}, with more access than ${nameOf(agent)})` : ""}`
-  if (!(await ask(title, fields, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
+  if (!(yield* ask(title, fields, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
   onWrite()
   // A turn has no request: the routine's chat is the person's whose message started it.
-  const r = await run(createRoutineFor(store, target, { name, prompt, cron, webhook: false }).pipe(Effect.provideService(Actor, { id: person, role: "member" }), Effect.orDie))
+  const r = yield* createRoutineFor(store, target, { name, prompt, cron, webhook: false }).pipe(Effect.provideService(Actor, { id: person, role: "member" }), Effect.orDie)
   return textResult(`Created the routine ${r.name} (id ${r.id}); it runs in its own chat${r.nextRunAt ? `, first at ${new Date(r.nextRunAt).toISOString()}` : ""}.`)
-}
+})
 
 export const routines: TurnToolModule = { defs: [ROUTINES_TOOL], handle: (ctx, _name, args) => routinesCall(ctx, args) }

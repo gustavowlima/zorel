@@ -3,6 +3,7 @@
 // listens, and opens the page in the chat's browser (the Browser panel shows it live; the agent's browser tools read
 // it). It runs outside the agent's sandbox, like "Run a script" in the Terminal panel, so below full access the person
 // approves the exact command (always-allowed per project and command).
+import { Effect, Schedule } from "effect"
 import { existsSync, statSync } from "node:fs"
 import { relative, resolve, sep } from "node:path"
 import { listeners, listProcs, subtree } from "./procs.ts"
@@ -65,20 +66,19 @@ export function previewUrl(port: number, path: unknown): string {
 
 // Waits until something started from the shell listens on a TCP port: the one it was given if it took it, else the
 // first one it opened (a server that ignores PORT). Undefined when the shell ended first or the time ran out.
-export async function waitForPort(shellPid: number, given: number, ended: () => boolean, ms = WAIT_MS): Promise<number | undefined> {
-  const until = Date.now() + ms
-  while (Date.now() < until) {
-    if (ended()) return undefined
+export const waitForPort = (shellPid: number, given: number, ended: () => boolean, ms = WAIT_MS): Effect.Effect<number | undefined> =>
+  Effect.gen(function* () {
+    if (ended()) return "ended" as const
     const ports = listeners()
-    if (ports.size) {
-      const mine = new Set(subtree(await listProcs(), shellPid))
-      const open = [...ports].filter(([pid]) => mine.has(pid)).flatMap(([, list]) => list)
-      if (open.length) return open.includes(given) ? given : open.sort((a, b) => a - b)[0]
-    }
-    await Bun.sleep(500)
-  }
-  return undefined
-}
+    if (!ports.size) return undefined
+    const mine = new Set(subtree(yield* Effect.promise(() => listProcs()), shellPid))
+    const open = [...ports].filter(([pid]) => mine.has(pid)).flatMap(([, list]) => list)
+    return open.includes(given) ? given : open.sort((a, b) => a - b)[0]
+  }).pipe(
+    Effect.repeat({ schedule: Schedule.spaced("500 millis"), until: (port) => port !== undefined }),
+    Effect.timeoutOption(ms),
+    Effect.map((o) => (o._tag === "Some" && typeof o.value === "number" ? o.value : undefined))
+  )
 
 // The end of a shell's output, as text without terminal colours: what the agent reads when the server didn't come up.
 export function outputTail(bytes: Uint8Array, max = 2000): string {

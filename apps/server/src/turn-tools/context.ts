@@ -2,6 +2,7 @@
 // reach, and the runtime core. Made once per turn by openTools (open.ts); every handler gets the same one.
 import type { Agent, Chat, Step } from "@zorel/contracts"
 import type { WorkStep } from "@zorel/contracts/events"
+import type { Effect } from "effect"
 import type { Repository, TurnRow } from "../db.ts"
 import type { permissionsOf } from "../permissions.ts"
 import type { RuntimeCore } from "../runtime/core.ts"
@@ -13,6 +14,7 @@ import type { CommentsPort } from "./comments.ts"
 import type { DocsPort } from "./docs.ts"
 import type { SheetHost } from "./sheets.ts"
 import type { TableHost } from "./tables.ts"
+import type { ToolEffect } from "./tool-effects.ts"
 
 export type ToolResult = CallToolResult
 export interface McpRoute {
@@ -59,13 +61,13 @@ export interface TurnToolCtx {
   // `keep` saves a finished step on the reply; `onWrite`: a tool that writes is about to run (no failover after it).
   readonly keep: (s: Step) => void
   readonly onWrite: () => void
-  readonly step: (title: string, tool: string, detail?: string, args?: unknown) => Promise<WorkStep>
-  readonly finish: (s: WorkStep, status: WorkStep["status"], output?: string, cap?: number) => Promise<WorkStep>
+  readonly step: (title: string, tool: string, detail?: string, args?: unknown) => Effect.Effect<WorkStep>
+  readonly finish: (s: WorkStep, status: WorkStep["status"], output?: string, cap?: number) => Effect.Effect<WorkStep>
   // The turn's whole tool call (allow-list, then dispatch): zorel_use_tool goes through it again.
-  readonly call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>
+  readonly call: (name: string, args: Record<string, unknown>) => ToolEffect
 }
 
-export type TurnToolHandler = (ctx: TurnToolCtx, name: string, args: Record<string, unknown>) => Promise<ToolResult>
+export type TurnToolHandler = (ctx: TurnToolCtx, name: string, args: Record<string, unknown>) => ToolEffect
 // One family of tools: the names it answers and its handler.
 export interface TurnToolModule {
   readonly defs: ReadonlyArray<{ readonly name: string }>

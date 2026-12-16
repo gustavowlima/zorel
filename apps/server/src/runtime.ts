@@ -2,6 +2,7 @@
 // The turn doesn't depend on the client: closing the tab stops nothing; reconnect = subscribe again (snapshot + events).
 // Chaining: a reply that mentions another member queues that member's turn (see chain: repeats, stalls and the budget stop it).
 // This file wires the parts (runtime/*.ts, turn-tools/*.ts) over one shared core and answers the public interface.
+import { BunServices } from "@effect/platform-bun"
 import type { Turn } from "@zorel/contracts/events"
 import { ChatNeedsAgent, ChatNotFound } from "@zorel/contracts/events"
 import { Context, Effect, Layer, PubSub, Schedule, Stream } from "effect"
@@ -126,14 +127,12 @@ const makeRuntime = Effect.gen(function* () {
       Effect.gen(function* () {
         const chat = yield* store.chat(chatId)
         if (!chat) return yield* new ChatNotFound({ chatId })
-        return yield* Effect.promise(async () => {
-          const plan = await rt.planPreview(chat, input)
-          if (typeof plan === "string") return { error: plan }
-          const known = rt.runningPreview(plan)
-          const r = known ? { port: known } : await rt.launchPreview(chat, plan)
-          if ("error" in r) return { error: r.tail ? `${r.error}:\n${r.tail}` : r.error }
-          return { url: previewUrl(r.port, undefined) }
-        })
+        const plan = yield* rt.planPreview(chat, input)
+        if (typeof plan === "string") return { error: plan }
+        const known = rt.runningPreview(plan)
+        const r = known ? { port: known } : yield* rt.launchPreview(chat, plan)
+        if ("error" in r) return { error: r.tail ? `${r.error}:\n${r.tail}` : r.error }
+        return { url: previewUrl(r.port, undefined) }
       }),
     retry: (chatId, messageId) =>
       Effect.gen(function* () {
@@ -211,7 +210,7 @@ const makeRuntime = Effect.gen(function* () {
 })
 
 export class Runtime extends Context.Service<Runtime, RuntimeService>()("Runtime") {
-  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provide([Git.layer, Computers.layer]))
+  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provide([Git.layer, Computers.layer, BunServices.layer]))
 }
 
 export type { Turn }
