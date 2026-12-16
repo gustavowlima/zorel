@@ -3,9 +3,15 @@
 // own tree from it (the app, the server and everything they started) and the CPU and memory each part uses now.
 //
 // Linux reads /proc (no process spawned); macOS runs `ps` and `lsof`; Windows keeps one PowerShell open and asks it
-// for Win32_Process on each read (starting PowerShell costs ~0.3 s of CPU, too much to pay every few seconds).
+// for Win32_Process on each read (starting PowerShell costs ~0.3 s of CPU, too much to pay every few seconds). `Procs`
+// is the server's one reader: the server goes on answering while a program runs, and the PowerShell ends with it.
+import { BunServices } from "@effect/platform-bun"
+import { Context, Duration, Effect, Layer, Queue, RcRef, Semaphore, Stream } from "effect"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { readdirSync, readFileSync } from "node:fs"
 import { cpus } from "node:os"
+import { runToEnd } from "./command.ts"
+import { staysRunning } from "./scoped-run.ts"
 
 export interface Proc {
   readonly pid: number
@@ -51,14 +57,18 @@ export function parseWin(out: string): Proc[] {
   })
 }
 
-const run = (cmd: string[]) => {
-  try {
-    const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "ignore", windowsHide: true } as Parameters<typeof Bun.spawnSync>[1])
-    return r.stdout?.toString() ?? ""
-  } catch {
-    return "" // the tool isn't there
-  }
-}
+// What a program printed, or nothing when it didn't run or hung. Said once per program: it is asked every few seconds.
+const silent = new Set<string>()
+const printed = (program: string, args: string[]): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> =>
+  runToEnd(ChildProcess.make(program, args, { stdin: "ignore", forceKillAfter: "1 second" })).pipe(
+    Effect.timeout("15 seconds"),
+    Effect.map((r) => r.out),
+    Effect.catch((e) => {
+      if (silent.has(program)) return Effect.succeed("")
+      silent.add(program)
+      return Effect.as(Effect.logWarning(`processes: ${program} gave no answer`, e.message), "")
+    })
+  )
 
 function linuxProcs(): Proc[] {
   // ponytail: 100 Hz clock and 4 KiB pages, the usual Linux values; read sysconf if a box reports odd numbers.
@@ -73,45 +83,42 @@ function linuxProcs(): Proc[] {
   })
 }
 
-// One PowerShell for the server's life; each read writes a line and waits for the "<<end>>" marker.
+const END = "<<end>>"
 const WIN_SCRIPT = `$ErrorActionPreference='SilentlyContinue'
 while ($null -ne [Console]::In.ReadLine()) {
   Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)\`t$($_.ParentProcessId)\`t$($_.WorkingSetSize)\`t$([math]::Floor(($_.KernelModeTime + $_.UserModeTime) / 10000))\`t$($_.Name)" }
-  '<<end>>'
+  '${END}'
 }`
-let shell: { proc: Bun.Subprocess<"pipe", "pipe", "ignore">; reader: ReadableStreamDefaultReader<Uint8Array>; buf: string } | undefined
-let queue: Promise<unknown> = Promise.resolve()
-function windowsProcs(): Promise<Proc[]> {
-  const ask = async () => {
-    if (!shell || shell.proc.exitCode !== null) {
-      const encoded = Buffer.from(WIN_SCRIPT, "utf16le").toString("base64")
-      const proc = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], { stdin: "pipe", stdout: "pipe", stderr: "ignore", windowsHide: true } as never) as Bun.Subprocess<"pipe", "pipe", "ignore">
-      shell = { proc, reader: proc.stdout.getReader(), buf: "" }
-    }
-    const s = shell
-    s.proc.stdin.write("\n")
-    s.proc.stdin.flush()
-    const dec = new TextDecoder()
-    while (!s.buf.includes("<<end>>")) {
-      const { value, done } = await s.reader.read()
-      if (done) break
-      s.buf += dec.decode(value)
-    }
-    const end = s.buf.indexOf("<<end>>")
-    const out = end < 0 ? s.buf : s.buf.slice(0, end)
-    s.buf = end < 0 ? "" : s.buf.slice(end + 7)
-    return parseWin(out)
-  }
-  const next = queue.then(ask, ask) // one read at a time on the shared shell
-  queue = next.catch(() => undefined)
-  return next.catch(() => [])
-}
 
-export async function listProcs(): Promise<Proc[]> {
-  if (process.platform === "linux") return linuxProcs()
-  if (process.platform === "win32") return windowsProcs()
-  return parsePs(run(["ps", "-A", "-o", "pid=,ppid=,rss=,time=,comm="]))
-}
+/** A program kept open in the enclosing scope. Each ask writes it a line and gives what it answered before its END line;
+ * one at a time. It starts on the first ask, and again when it ended or stopped answering. */
+export const keptOpen = Effect.fnUntraced(function* (program: string, args: string[]) {
+  const started = Effect.gen(function* () {
+    const asks = yield* Queue.unbounded<string>()
+    const child = yield* ChildProcess.make(program, args, { stdin: Stream.encodeText(Stream.fromQueue(asks)), stderr: "ignore", forceKillAfter: "1 second" })
+    const more = yield* Stream.toPull(Stream.splitLines(Stream.decodeText(child.stdout)))
+    let lines: ReadonlyArray<string> = []
+    return Effect.gen(function* () {
+      yield* Queue.offer(asks, "\n")
+      while (!lines.includes(END)) lines = [...lines, ...(yield* more)]
+      const end = lines.indexOf(END)
+      const answer = lines.slice(0, end).join("\n")
+      lines = lines.slice(end + 1)
+      return answer
+    })
+  })
+  const running = yield* RcRef.make({ acquire: started, idleTimeToLive: Duration.infinity })
+  const one = yield* Semaphore.make(1)
+  const stays = yield* staysRunning // an ask left halfway would leave its answer to the next one
+  const ask = Effect.flatten(RcRef.get(running)).pipe(
+    Effect.scoped,
+    Effect.timeout("1 minute"),
+    Effect.tapError(() => RcRef.invalidate(running)),
+    Effect.retry({ times: 1 }),
+    Effect.catch((e) => Effect.as(Effect.logWarning(`processes: ${program} gave no answer`, String(e)), ""))
+  )
+  return stays(one.withPermits(1)(ask))
+})
 
 // ---------- listening ports ----------
 
@@ -148,14 +155,15 @@ export function parseNetstat(out: string): Array<{ pid: number; port: number }> 
   })
 }
 
-// pid → the ports it listens on (TCP).
-export function listeners(): Map<number, number[]> {
-  const pairs =
-    process.platform === "win32"
-      ? [...parseNetstat(run(["netstat", "-ano", "-p", "TCP"])), ...parseNetstat(run(["netstat", "-ano", "-p", "TCPv6"]))]
-      : process.platform === "linux"
-        ? parseSs(run(["ss", "-ltnpH"]))
-        : [...parseLsof(run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]))].flatMap(([pid, p]) => p.names.map((n) => ({ pid, port: portOf(n) })))
+type Pairs = ReadonlyArray<{ readonly pid: number; readonly port: number }>
+const lsofPorts = Effect.map(printed("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]), (out): Pairs => [...parseLsof(out)].flatMap(([pid, p]) => p.names.map((n) => ({ pid, port: portOf(n) }))))
+const PORTS: { readonly [K in NodeJS.Platform]?: typeof lsofPorts } = {
+  win32: Effect.map(Effect.all([printed("netstat", ["-ano", "-p", "TCP"]), printed("netstat", ["-ano", "-p", "TCPv6"])]), (outs) => outs.flatMap(parseNetstat)),
+  linux: Effect.map(printed("ss", ["-ltnpH"]), parseSs)
+}
+
+// pid → the ports it listens on (TCP), but this server's own.
+function portsByPid(pairs: Pairs): Map<number, number[]> {
   const out = new Map<number, number[]>()
   for (const { pid, port } of pairs) if (pid && port > 0 && pid !== process.pid) out.set(pid, [...new Set([...(out.get(pid) ?? []), port])].sort((a, b) => a - b))
   return out
@@ -178,19 +186,32 @@ export function subtree(procs: ReadonlyArray<Proc>, root: number): number[] {
   return procs.some((p) => p.pid === root) ? out : []
 }
 
-// CPU % (100 = one core, as Activity Monitor and Task Manager's per-process view) from two reads of the table.
-let last: { at: number; cpu: Map<number, number> } | undefined
-export async function sample(): Promise<{ procs: Proc[]; cpu: Map<number, number>; cores: number }> {
-  let procs = await listProcs()
-  if (!last || Date.now() - last.at > 30_000) {
-    // No recent read to compare with: take one now, a moment apart.
-    last = { at: Date.now(), cpu: new Map(procs.map((p) => [p.pid, p.cpuMs])) }
-    await Bun.sleep(400)
-    procs = await listProcs()
+const makeProcs = Effect.gen(function* () {
+  const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
+  const powershell = yield* keptOpen("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(WIN_SCRIPT, "utf16le").toString("base64")])
+  const ps = Effect.map(printed("ps", ["-A", "-o", "pid=,ppid=,rss=,time=,comm="]), parsePs)
+  const TABLES: { readonly [K in NodeJS.Platform]?: typeof ps } = { linux: Effect.sync(linuxProcs), win32: Effect.map(powershell, parseWin) }
+  const list = Effect.provide(TABLES[process.platform] ?? ps, platform)
+  let last: { readonly at: number; readonly cpu: ReadonlyMap<number, number> } | undefined
+  const read = Effect.map(list, (procs) => ({ at: Date.now(), procs, cpu: new Map(procs.map((p) => [p.pid, p.cpuMs])) }))
+  return {
+    /** The process table now; empty when it couldn't be read. */
+    list,
+    /** pid → the ports it listens on (TCP). */
+    listeners: Effect.map(Effect.provide(PORTS[process.platform] ?? lsofPorts, platform), portsByPid),
+    /** CPU % (100 = one core, as Activity Monitor and Task Manager's per-process view) from two reads of the table. */
+    sample: Effect.gen(function* () {
+      // No recent read to compare with: take one now, a moment apart.
+      const before = last && Date.now() - last.at <= 30_000 ? last : yield* Effect.tap(read, Effect.sleep("400 millis"))
+      const now = yield* read
+      last = now
+      const elapsed = Math.max(1, now.at - before.at)
+      const cpu = new Map(now.procs.map((p) => [p.pid, Math.max(0, ((p.cpuMs - (before.cpu.get(p.pid) ?? p.cpuMs)) / elapsed) * 100)]))
+      return { procs: now.procs, cpu, cores: cpus().length }
+    })
   }
-  const now = Date.now()
-  const elapsed = Math.max(1, now - last.at)
-  const cpu = new Map(procs.map((p) => [p.pid, Math.max(0, ((p.cpuMs - (last!.cpu.get(p.pid) ?? p.cpuMs)) / elapsed) * 100)]))
-  last = { at: now, cpu: new Map(procs.map((p) => [p.pid, p.cpuMs])) }
-  return { procs, cpu, cores: cpus().length }
+})
+
+export class Procs extends Context.Service<Procs, Effect.Success<typeof makeProcs>>()("Procs") {
+  static readonly layer = Layer.effect(Procs, makeProcs).pipe(Layer.provide(BunServices.layer))
 }

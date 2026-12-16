@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, waitForPort } from "./preview.ts"
+import { Procs } from "./procs.ts"
 
 const scripts = [
   { name: "dev", command: "vite" },
@@ -55,7 +56,7 @@ test.skipIf(process.platform === "win32")("waits for the port a server started f
   // On SIGTERM the shell stops the server it started: killing only `sh` left the server running, one per test run.
   const shell = Bun.spawn(["sh", "-c", `bun -e '${server}' & p=$!; trap 'kill $p' TERM; wait`], { env: { ...process.env, PORT: String(port) }, stdout: "ignore", stderr: "ignore" })
   try {
-    expect(await Effect.runPromise(waitForPort(shell.pid, port, () => shell.exitCode !== null, 15_000))).toBe(port)
+    expect(await Effect.runPromise(Effect.provide(waitForPort(shell.pid, port, () => shell.exitCode !== null, 15_000), Procs.layer))).toBe(port)
   } finally {
     shell.kill()
     await shell.exited

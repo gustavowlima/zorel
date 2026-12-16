@@ -19,9 +19,11 @@ import { desktopCli } from "../desktop.ts"
 import type { NativeApproval } from "../engines/session.ts"
 import { Engines, type TurnTools } from "../engines.ts"
 import { Pricing } from "../pricing.ts"
+import { Procs } from "../procs.ts"
 import { Secrets } from "../secrets.ts"
 import { effectiveAccess } from "../team.ts"
 import { type GatewayHandle, Tools } from "../tools.ts"
+import { Terminals } from "../terminals.ts"
 import { Workspace } from "../workspace.ts"
 import { Git } from "../git.ts"
 import type { ArtifactPorts } from "../turn-tools/context.ts"
@@ -53,6 +55,8 @@ export const makeBase = Effect.gen(function* () {
     git: yield* Git,
     platform: yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>(), // programs and files, for the parts that run them
     pricing: yield* Pricing,
+    procs: yield* Procs,
+    terminals: yield* Terminals,
     audit: yield* Audit,
     engines: yield* Engines,
     browsers: yield* BrowserService,

@@ -7,6 +7,13 @@ import { Cache, Duration, Effect, Fiber, type Scope } from "effect"
 // caller's to handle.
 export const runForkIn = (scope: Scope.Scope) => <A, E>(work: Effect.Effect<A, E>): Fiber.Fiber<A, E> => Fiber.runIn(Effect.runFork(work), scope)
 
+/** The same for the enclosing scope, with what it was given (its logger, which masks secrets). */
+export const scopedFork = Effect.gen(function* () {
+  const scope = yield* Effect.scope
+  const run = Effect.runForkWith(yield* Effect.context<never>())
+  return <A, E>(work: Effect.Effect<A, E>): Fiber.Fiber<A, E> => Fiber.runIn(run(work), scope)
+})
+
 // Failures are ignored: the callers have nobody to tell.
 export const scopedRun = Effect.map(Effect.scope, (scope) => {
   const fork = runForkIn(scope)

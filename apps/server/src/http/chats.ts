@@ -18,7 +18,7 @@ import { Runtime } from "../runtime.ts"
 import { notFound, projectOk, seen, validAgents } from "../route-helpers.ts"
 import { Pricing } from "../pricing.ts"
 import { Workspace } from "../workspace.ts"
-import { closeTerminal, terminalsOf } from "../terminals.ts"
+import { Terminals } from "../terminals.ts"
 import { ChatFiles } from "./chat-files.ts"
 import { ChatGit } from "./chat-git.ts"
 import { ChatTurns } from "./chat-turns.ts"
@@ -36,6 +36,7 @@ const ChatCore = Effect.gen(function* () {
   const pricing = yield* Pricing
   const services = yield* Effect.context<Store | Engines | DataDir>()
   const runtime = yield* Runtime
+  const terminals = yield* Terminals
   const git = yield* Git
   return chatHandlers({
     list: () =>
@@ -118,7 +119,7 @@ const ChatCore = Effect.gen(function* () {
         Effect.tap(() =>
           Effect.sync(() => {
             rmSync(join(dataDir, "attachments", params.id), { recursive: true, force: true })
-            for (const s of terminalsOf(params.id)) closeTerminal(s.id) // its shells end with it
+            for (const s of terminals.of(params.id)) terminals.close(s.id) // its shells end with it
           })
         )
       )

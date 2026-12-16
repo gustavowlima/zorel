@@ -5,6 +5,7 @@
 import type { Socket } from "bun"
 import { Effect } from "effect"
 import { publicAddresses, Refused, type Resolve } from "./browser-guard.ts"
+import { scopedFork } from "./scoped-run.ts"
 
 const DIAL_MS = 10_000
 const HEAD_MAX = 1024 // a greeting and a request are far smaller
@@ -78,9 +79,14 @@ const ends = {
 export type Dial = (address: string, port: number, browser: End) => Effect.Effect<End, unknown>
 /** A connection to one address, its bytes passed to and from the browser's. */
 export const dial: Dial = (address, port, browser) =>
-  Effect.tryPromise(async () => {
+  Effect.tryPromise(async (signal) => {
     const end: End = { other: browser, waiting: [], ending: false }
     end.socket = await Bun.connect<End>({ hostname: address, port, data: end, socket: ends })
+    // It answered after its time, or the proxy closed: nobody holds it, and its end isn't the browser's (another address may have answered).
+    if (signal.aborted) {
+      delete end.other
+      end.socket.end()
+    }
     return end
   }).pipe(Effect.timeout(DIAL_MS))
 
@@ -106,7 +112,7 @@ const connect = (browser: End, to: { host: string; port: number; rest: Uint8Arra
 /** The proxy, for as long as its scope lives: the address to give Chromium. `resolve` and `dialer` are replaced in tests. */
 export const egressProxy = (resolve?: Resolve, dialer: Dial = dial) =>
   Effect.gen(function* () {
-    const run = Effect.runForkWith(yield* Effect.context<never>())
+    const run = yield* scopedFork
     const server = yield* Effect.acquireRelease(
       Effect.sync(() =>
         Bun.listen<End>({

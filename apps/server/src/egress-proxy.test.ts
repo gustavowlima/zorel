@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { afterAll, expect, test } from "bun:test"
-import { Effect, Exit, Scope } from "effect"
+import { Effect, Exit, Fiber, Scope } from "effect"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -90,3 +90,14 @@ test("the server's browser reaches a public site and nothing inside, by redirect
     await Effect.runPromise(Scope.close(own, Exit.void))
   }
 }, 60_000)
+
+test("an address that answers once nobody waits is let go, and takes nothing of the browser's with it", async () => {
+  const seen: string[] = []
+  const slow = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {}, open: () => void seen.push("open"), end: () => void seen.push("end"), close: () => void seen.push("close") } })
+  const browser = { waiting: [], ending: false }
+  await Effect.runPromise(Fiber.interrupt(Effect.runFork(dial("127.0.0.1", slow.port, browser))))
+  for (let i = 0; i < 100 && !seen.includes("close"); i++) await Bun.sleep(20)
+  expect(seen).toContain("close")
+  expect(browser.ending).toBe(false)
+  slow.stop(true)
+})

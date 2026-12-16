@@ -31,9 +31,9 @@ import { Workspace } from "../workspace.ts"
 import { projectFor } from "../chat.ts"
 import { osCommand } from "../fs-ops.ts"
 import { cpus, totalmem } from "node:os"
-import { type Proc, sample, subtree } from "../procs.ts"
+import { type Proc, Procs, subtree } from "../procs.ts"
 import { sharedRun, staysRunning } from "../scoped-run.ts"
-import { liveTerminals, serversUnder } from "../terminals.ts"
+import { serversUnder, Terminals } from "../terminals.ts"
 import { badRequest, skillAgents, ownedBy } from "./shared.ts"
 
 // The failover terms warning (§6.1) is accepted once and remembered here.
@@ -83,6 +83,8 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     })
     const { hub } = yield* Tools
     const workspace = yield* Workspace
+    const system = yield* Procs
+    const shells = yield* Terminals
     // The folder of every chat (a worktree, the project's, or its own), servers found under them in one pass; then
     // CPU and memory of Zorel's whole tree (procs.ts), split by part. Root: the desktop app when it started the
     // server (ZOREL_PARENT_PID), else the server.
@@ -97,13 +99,13 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         folders.set(folder, f)
         chatFolder.set(chat.id, folder)
       }
-      const { procs, cpu } = yield* Effect.promise(sample)
+      const { procs, cpu } = yield* system.sample
       const tree = (pid: number | undefined) => (pid ? subtree(procs, pid) : [])
-      const owned = ownedBy(runtime, chatFolder)
+      const owned = ownedBy(runtime, shells, chatFolder)
       const inside = new Set([...owned.keys()].flatMap((pid) => tree(pid)))
-      const found = yield* Effect.promise(() => serversUnder(owned, procs))
+      const found = yield* Effect.provideService(serversUnder(owned, procs), Procs, system)
       const servers = found.map(({ root, ...s }) => ({ ...s, ...folders.get(root)!, folder: root, nested: inside.has(s.pid), ...useOf(tree(s.pid), procs, cpu) }))
-      const terminals = liveTerminals(procs).map(({ pid, ...t }) => ({ ...t, ...useOf(tree(pid), procs, cpu) }))
+      const terminals = shells.live(procs).map(({ pid, ...t }) => ({ ...t, ...useOf(tree(pid), procs, cpu) }))
       const sessions = runtime.liveSessions().map(({ pid, ...s }) => ({ ...s, ...useOf(tree(pid), procs, cpu) }))
       const mcp = yield* store.mcpServers()
       const connections = hub.connected().flatMap((id) => mcp.filter((s) => s.id === id).map((s) => ({ id: s.id, name: s.name, local: !s.url, ...useOf(tree(hub.pidOf(id)), procs, cpu) })))
@@ -118,7 +120,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         return useOf(own, procs, cpu)
       }
       const agents = part(runtime.liveSessions().flatMap((s) => tree(s.pid)))
-      const shells = part(liveTerminals().flatMap((t) => tree(t.pid)))
+      const inShells = part(shells.live().flatMap((t) => tree(t.pid)))
       const conns = part(hub.connected().flatMap((id) => tree(hub.pidOf(id))))
       const server = part([process.pid])
       const other = part([...serverTree])
@@ -129,7 +131,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
           ...useOf(all, procs, cpu), cores: cpus().length, totalMemory: totalmem(),
           parts: [
             { id: "app" as const, ...app }, { id: "server" as const, ...server }, { id: "agents" as const, ...agents },
-            { id: "terminals" as const, ...shells }, { id: "connections" as const, ...conns }, { id: "other" as const, ...other }
+            { id: "terminals" as const, ...inShells }, { id: "connections" as const, ...conns }, { id: "other" as const, ...other }
           ]
         }
       }
