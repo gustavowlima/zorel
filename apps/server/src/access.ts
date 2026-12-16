@@ -27,7 +27,7 @@ export const NO_ACTOR: ActorInfo = { id: "nobody", role: "member" }
 // Who the team is (spec 030), to check the people named for a channel. Locally only the one owner exists; on a team
 // server ServerGuard provides the team's own directory.
 // `role` is the person's role, for the places that must know what someone else could open (a mention): absent, they count as a member.
-export const People = Context.Reference<{ readonly exists: (personId: string) => boolean; readonly role?: (personId: string) => ActorInfo["role"] | undefined }>("People", {
+export const People = Context.Reference<{ readonly exists: (personId: string) => boolean; readonly role?: (personId: string) => ActorInfo["role"] | undefined; readonly name?: (personId: string) => string | undefined }>("People", {
   defaultValue: () => ({ exists: (personId: string) => personId === LOCAL_ACTOR.id, role: (personId: string) => (personId === LOCAL_ACTOR.id ? LOCAL_ACTOR.role : undefined) })
 })
 

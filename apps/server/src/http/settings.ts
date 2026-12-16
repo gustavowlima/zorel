@@ -70,6 +70,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     const store = yield* Store
     const audit = yield* Audit
     const runtime = yield* Runtime
+    const version = yield* serverVersion()
     const telegramStatus = Effect.gen(function* () {
       const users = yield* telegramUsers.pipe(Effect.provideService(Store, store))
       const chosen = yield* store.preference(TELEGRAM_AGENT)
@@ -263,7 +264,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
           Effect.tap(() => audit.record(Actions.desktopInstalled, { target: { id: "agent-desktop", name: "agent-desktop" } }))
         )
       )
-      .handle("serverVersion", () => Effect.promise(() => serverVersion()))
+      .handle("serverVersion", () => version)
       .handle("cliStatus", ({ query }) => Effect.promise(() => cliStates(query.fresh === "1")))
       .handle("installCli", ({ params }) =>
         Effect.promise(() => installCli(params.id)).pipe(

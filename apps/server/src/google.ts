@@ -146,6 +146,7 @@ export function googleCalendar(secrets: SecretStore, opts: { fetch?: Fetch; env?
       })
       return `${AUTH_URL}?${q}`
     },
+    startedBy: (state: string): string | undefined => pending.get(state)?.personId,
     // Google sent the person back: check the state, exchange the code. Returns whose account it is.
     async finish(state: string, code: string): Promise<{ personId: string; email: string | null }> {
       const p = pending.get(state)

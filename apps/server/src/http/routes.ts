@@ -1,5 +1,6 @@
 import { GOOGLE_CALLBACK, googleFor } from "../google.ts"
-import { finishSignIn } from "../oauth.ts"
+import { finishSignIn, startedBy } from "../oauth.ts"
+import { LOCAL_ACTOR, People } from "../access.ts"
 import { MAX_ATTACHMENT_BYTES } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
 import { Effect, Schema } from "effect"
@@ -75,17 +76,29 @@ export const page = (title: string, text: string, status = 200, close = true) =>
     { status, contentType: "text/html; charset=utf-8" }
   )
 
-// Shared by both callbacks: the page for an error, a missing code, or the finished sign-in.
-export const callbackPage = <R>(path: `/${string}`, service: string, run: (state: string, code: string) => Effect.Effect<unknown, { readonly cause?: unknown }, R>) =>
+// Who agreed at the service may not be who started the sign-in (a link sent to a colleague): the person in front of the
+// page is told whose Zorel the account goes to, and nothing is exchanged before they say yes. Never framed.
+const confirmPage = (service: string, name: string) =>
+  HttpServerResponse.text(
+    `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><form method="post" style="text-align:center;max-width:420px"><h1 style="font-size:20px;font-weight:600">Connect to ${Bun.escapeHTML(name)}'s Zorel?</h1><p style="opacity:.7">${Bun.escapeHTML(name)} and their agents will use the account you just approved at ${Bun.escapeHTML(service)}. If you are not ${Bun.escapeHTML(name)}, close this page.</p><button style="font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:10px;background:#eee;color:#111;cursor:pointer">I am ${Bun.escapeHTML(name)}, connect</button></form>`,
+    { contentType: "text/html; charset=utf-8", headers: { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", "x-frame-options": "DENY", "cache-control": "no-store", "referrer-policy": "no-referrer" } }
+  )
+
+// Shared by both callbacks: the page for an error, a missing code, the question, or the finished sign-in. `startedBy`:
+// the person whose sign-in a state is (undefined: expired or made up, which `run` says).
+export const callbackPage = <R, R2>(path: `/${string}`, service: string, startedBy: (state: string) => Effect.Effect<string | undefined, never, R2>, run: (state: string, code: string) => Effect.Effect<unknown, { readonly cause?: unknown }, R>) =>
   HttpRouter.add(
-    "GET",
+    "*",
     path,
     Effect.gen(function* () {
       const req = yield* HttpServerRequest.HttpServerRequest
+      if (req.method !== "GET" && req.method !== "POST") return HttpServerResponse.empty({ status: 405 })
       const q = new URL(req.url, "http://x").searchParams
       const code = q.get("code")
       const state = q.get("state")
-      if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? `${service} didn't send a sign-in code.`, 400)
+      if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? `${service[0]!.toUpperCase()}${service.slice(1)} didn't send a sign-in code.`, 400)
+      const person = yield* startedBy(state)
+      if (req.method === "GET" && person && person !== LOCAL_ACTOR.id) return confirmPage(service, (yield* People).name?.(person) ?? "someone")
       return yield* run(state, code).pipe(
         Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
         Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
@@ -93,7 +106,7 @@ export const callbackPage = <R>(path: `/${string}`, service: string, run: (state
     })
   )
 
-export const OAuthCallback = callbackPage("/api/oauth/callback", "The service", (state, code) =>
+export const OAuthCallback = callbackPage("/api/oauth/callback", "the service", (state) => Effect.sync(() => startedBy(state)), (state, code) =>
   Effect.gen(function* () {
     const store = yield* Store
     const secrets = yield* Secrets
@@ -105,7 +118,7 @@ export const OAuthCallback = callbackPage("/api/oauth/callback", "The service", 
 )
 
 // Spec 032: Google sends the person back here after they allow Zorel's own Google sign-in (google.ts).
-export const GoogleCallback = callbackPage(GOOGLE_CALLBACK, "Google", (state, code) =>
+export const GoogleCallback = callbackPage(GOOGLE_CALLBACK, "Google", (state) => Effect.map(Secrets, (s) => googleFor(s).startedBy(state)), (state, code) =>
   Effect.gen(function* () {
     const google = googleFor(yield* Secrets)
     return yield* Effect.tryPromise(() => google.finish(state, code))

@@ -45,6 +45,11 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   const origin = mode.publicUrl.origin
   const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
   const signatures = requestSignatures(a.db)
+  const people = {
+    exists: (id: string) => roleOf(a, id) !== undefined,
+    role: (id: string) => roleOf(a, id),
+    name: (id: string) => (a.db.query("SELECT name FROM auth_users WHERE id = ?").get(id) as { name: string } | null)?.name
+  }
   const allowed = new Set([origin, ...(mode.allowedOrigins ?? [])]) // spec 037: the public URL, and only the origins the operator named
   // A device's request against the capability matrix: its kind, whether it carried a valid signature, or why it's
   // refused (a bad signature, whatever the route; a phone's unsigned request that must be signed).
@@ -80,7 +85,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         if (req.headers.origin && !allowed.has(req.headers.origin)) return deny(403, "wrong_origin")
         if (unsafe && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return deny(403, "cross_site")
         if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
-        if (openPath(path)) return yield* app.pipe(Effect.provideService(Peer, (r) => peerOf(mode, r))) // open routes limit by the real client address
+        if (openPath(path)) return yield* app.pipe(Effect.provideService(People, people), Effect.provideService(Peer, (r) => peerOf(mode, r))) // open routes limit by the real client address
         // A browser's cookie (spec 037; only with a web build) is ambient: the site it comes from must be this one, a change
         // carries the header only our page can set, and a socket says where it opens from (a browser always does).
         // A bearer isn't ambient, so a request that carries one skips this.
@@ -103,7 +108,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         const device = person.deviceId ? yield* deviceCheck(req, person.deviceId, path) : undefined
         if (device && "denied" in device) return device.denied
         const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
-        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, { exists: (id: string) => roleOf(a, id) !== undefined, role: (id: string) => roleOf(a, id) }), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)), Effect.provideService(OpenSockets, live))
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, people), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)), Effect.provideService(OpenSockets, live))
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.
