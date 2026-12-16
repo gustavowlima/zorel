@@ -130,3 +130,7 @@
 2026-12-15 | Settings › Vault (sections-b/vault.tsx), components/vault (login dialog, the chat and inbox card of zorel_vault_request, which answers yes only after the save); AgentSwitches shared with "used by" | spec 048
 2026-12-15 | NeedCard (inbox/approval-card.tsx) is the one row for a service to connect and a login to save | over-engineering review
 2026-12-15 | Settings › Vault says why a server's vault is closed and disables Add; an AdminsOnly refusal has its own words on the agent page, the chat and the inbox | full access is an admin's to give
+2026-12-16 | one search everywhere: SearchBar (packages/ui) opened by an icon in the top bar or Mod+F (shell/screen-search.tsx) in Artifacts, Agents, Memory, Settings; the chat and the artifact editors draw the same bar; find-slot removed. On a screen it sits in the flow and pushes the list down | owner: same search as the chat's
+2026-12-16 | agents paused show a banner above every page with Resume; a pause made in another window arrives as the `pause` list change | the pause had no sign but the button
+2026-12-16 | one SidePanel (packages/ui) for every side panel, always inside Presence; Presence keeps the last content while it leaves | the chat's panel opened and closed with no transition
+2026-12-16 | --radius-row is the item radius; a sidebar row's tools are always in view; the folded sidebar shows the mark; brand/favicon.svg is the mark alone, brand/icon.svg removed | owner review

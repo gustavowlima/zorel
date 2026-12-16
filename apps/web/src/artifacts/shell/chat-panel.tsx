@@ -2,7 +2,7 @@
 // carries the artifact (and what is selected) to the turn as structured context, shown as chips; under the header, the
 // card of what the agent's latest run changed with "Desfazer tudo".
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
-import { Button, EmptyState, IconButton, Menu } from "@zorel/ui"
+import { Button, EmptyState, IconButton, Menu, SidePanel } from "@zorel/ui"
 import { ChevronDown, CommentIcon, Plus, Close } from "@zorel/icons"
 import { useMemo, useState } from "react"
 import { engine } from "../../engine"
@@ -59,7 +59,7 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
   // `acp` is the hook of artifact-shell.css (beside the list this panel overlays the editor).
 
   return (
-    <aside className="acp animate-drawer-in motion-reduce:animate-none flex min-h-0 w-95 min-w-0 flex-none flex-col border-l border-border bg-surface" aria-label={m("panel", { title: artifact.title })}>
+    <SidePanel className="w-95 min-w-0" aria-label={m("panel", { title: artifact.title })}>
       <header className="flex min-h-(--topbar-h) flex-none items-center justify-between gap-2 border-b border-border px-3">
         <Menu
           trigger={<Button variant="ghost" size="sm">{drafting ? m("newChat") : current ? chatTitle(current) : m("pickNone")}<ChevronDown size={16} aria-hidden /></Button>}
@@ -79,6 +79,6 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
           <EmptyState scene="chat" compact title={m("emptyTitle")} hint={failed ? m("newFailed") : m("emptyHint")} action={<Button size="sm" onPress={() => setDrafting(true)}>{m("start")}</Button>} />
         ) : null}
       </div>
-    </aside>
+    </SidePanel>
   )
 }

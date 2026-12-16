@@ -18,7 +18,7 @@ import { LOCAL_PLACES, NewWorkspaceDialog, PlaceSwitcher } from "./places"
 import { updatePrefs, usePrefs } from "./prefs"
 import { RowDetail, RowText, RowTitle } from "./row-parts"
 import { rowStyles } from "./row-styles"
-import { PauseButton, SidebarFoot, usePaused } from "./sidebar-foot"
+import { type PauseState, PauseButton, SidebarFoot } from "./sidebar-foot"
 import { NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
 import { useShortcutLabel } from "./shortcuts"
 import { useShell } from "./store"
@@ -26,15 +26,15 @@ import type { Agent, Chat, Project, Statuses } from "./types"
 import { type TreeItem, useNavTree } from "./use-nav-tree"
 import { useReorder } from "./use-reorder"
 
-// Where a row's controls show: only on hover or focus of the row (or while their menu is open).
-const REVEAL = "flex-none text-fg-secondary pointer-fine:pointer-events-none pointer-fine:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 data-[pressed]:opacity-100"
+// A row's controls: always in view, so the row has no empty gap; their corner is concentric with the row's.
+const ROW_TOOL = "flex-none rounded-inset text-fg-muted group-hover/row:text-fg-secondary"
 // A badge at the end of a row: how many chats wait for you in a collapsed group (the section) or in a project.
 const WAITING = "flex-none rounded-full px-0 text-center text-label leading-small font-semibold text-warning"
 
 // The sidebar: 268px, 56px folded; the width eases and the screen follows. On macOS (overlay title bar) the window controls sit in its first row.
 const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pt-10 motion-reduce:transition-none"
-// Its first row: the mark, search, pause and the fold button; on macOS the controls take the first 76px.
-const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-3 data-[folded]:justify-center data-[folded]:p-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:gap-0.5 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pr-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pl-19"
+// Its first row: the mark, search, pause and the fold button (folded, the mark over the button); on macOS the controls take the first 76px.
+const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-3 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:gap-0.5 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pr-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pl-19"
 const SCROLL = "min-h-0 w-full flex-1 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 const EMPTY = "m-0 pl-9 pr-3 py-1 text-label leading-label text-fg-muted"
 
@@ -71,7 +71,7 @@ function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; 
   )
 }
 
-export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => void; folded: boolean }) {
+export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: () => void; folded: boolean; pause: PauseState }) {
   const { chats, projects, agents, models, statuses, pending } = useShell()
   const prefs = usePrefs()
   const navigate = useNavigate()
@@ -162,7 +162,6 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
     onMenu: (id) => (id.startsWith("section-") ? (id === "section-projects" ? setDialog({ kind: "newProject" }) : navigate(paths.home())) : openMenu(id))
   })
 
-  const pause = usePaused()
   const keycap = useShortcutLabel()
   const searchLabel = `${t("nav.searchOrGo")} (${keycap("palette")})`
   const toggleFold = () => updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded }))
@@ -204,7 +203,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
         {s?.unread && state === "idle" && <i className="size-2 flex-none rounded-full bg-accent" role="img" aria-label={t("notifications.unread")} />}
         <span className="flex-none text-label text-fg-dim tabular-nums">{formatAge(at)}</span>
         <Menu
-          trigger={<IconButton icon={More} iconSize={16} label={t("nav.moreFor", { name: chatTitle(c) })} excludeFromTabOrder className={REVEAL} data-more={id} />}
+          trigger={<IconButton icon={More} iconSize={16} label={t("nav.moreFor", { name: chatTitle(c) })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
           items={[
             { id: "open", label: t("common.open") },
             { id: "rename", label: t("common.rename") },
@@ -243,7 +242,9 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
   return (
     <aside className={SIDE} data-folded={folded || undefined}>
       <div className={HEAD} data-folded={folded || undefined} data-tauri-drag-region>
-        {!folded && (
+        {folded ? (
+          <span className="grid h-(--control-h) place-items-center text-fg" role="img" aria-label={t("app.name")}><BrandMark className="size-5" /></span>
+        ) : (
           <>
             <span className={cx("inline-flex min-w-0 flex-1 items-center gap-2 text-lead font-bold tracking-[-0.02em] whitespace-nowrap text-fg", FADE)}><BrandMark className="size-4 flex-none" />{t("app.name")}</span>
             <Tooltip text={searchLabel}>
@@ -335,9 +336,9 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
                         ) : (
                           <span className="flex-none text-small text-fg-muted tabular-nums">{members.length}</span>
                         )}
-                        <IconButton icon={Plus} iconSize={16} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={REVEAL} onPress={() => navigate(paths.home(p.id))} />
+                        <IconButton icon={Plus} iconSize={16} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} onPress={() => navigate(paths.home(p.id))} />
                         <Menu
-                          trigger={<IconButton icon={More} iconSize={16} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={REVEAL} data-more={id} />}
+                          trigger={<IconButton icon={More} iconSize={16} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
                           items={[
                             { id: "overview", label: t("project.overview") },
                             { id: "new", label: t("nav.newChatIn", { name: p.name }) },

@@ -12,3 +12,12 @@ test("a hidden panel plays its exit and unmounts after the theme's duration", ()
   act(() => { vi.advanceTimersByTime(200) })
   expect(screen.queryByText("painel")).toBeNull()
 })
+
+test("what closes keeps its last content while it leaves, even when the caller has nothing left to draw", () => {
+  vi.useFakeTimers()
+  const { rerender } = render(<Presence show><p>tarefa</p></Presence>)
+  rerender(<Presence show={false}>{null}</Presence>)
+  expect(screen.getByText("tarefa")).toBeTruthy()
+  act(() => { vi.advanceTimersByTime(200) })
+  expect(screen.queryByText("tarefa")).toBeNull()
+})

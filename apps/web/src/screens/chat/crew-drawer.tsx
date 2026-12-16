@@ -2,7 +2,7 @@
 // for you or for another agent, its last reply, or that it hasn't replied); then everything it did here, drawn exactly as
 // the timeline draws it; Make lead and Remove at the foot.
 import { formatAge, formatDuration, t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton } from "@zorel/ui"
+import { AgentFace, Button, IconButton, SidePanel } from "@zorel/ui"
 import { Close } from "@zorel/icons"
 import { toneOf, useChatCtx } from "./chat-context"
 import { agentName, joinNames } from "./model/labels"
@@ -31,7 +31,7 @@ export function CrewDrawer({ agentId, now, onClose, onLead, onRemove }: { agentI
   const mine = ctx.chat.messages.flatMap((m, n) => (m.role === "assistant" && m.agentId === agentId ? [n] : []))
   const live = ctx.chat.lives.filter((l) => l.agentId === agentId)
   return (
-    <aside className="absolute top-0 right-0 bottom-0 z-5 flex h-full min-h-0 w-120 flex-none animate-[chat-slide_200ms_ease-out] flex-col border-l border-border bg-raised motion-reduce:animate-none" aria-label={agent.name}>
+    <SidePanel className="absolute inset-y-0 right-0 z-5 w-120 bg-raised" aria-label={agent.name}>
       <header className="flex items-center gap-3 border-b border-border px-4 py-3">
         <AgentFace name={tone.name} color={tone.color} position={tone.position} size={36} />
         <div className="min-w-0 flex-1">
@@ -55,6 +55,6 @@ export function CrewDrawer({ agentId, now, onClose, onLead, onRemove }: { agentI
           </Button>
         ) : null}
       </footer>
-    </aside>
+    </SidePanel>
   )
 }

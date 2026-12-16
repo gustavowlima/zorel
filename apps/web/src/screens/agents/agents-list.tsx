@@ -3,7 +3,7 @@
 // the top bar; the toolbar has two filters (working now, waiting on you). A row opens the agent's page; on hover Watch takes you to the chat
 // it works in, and ⋯ archives, restores, exports or deletes it (never the last one: every chat needs an agent).
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, FilterChip, Page, SearchField, Segmented } from "@zorel/ui"
+import { Button, EmptyState, FilterChip, Page, Segmented } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useSearchParams } from "react-router"
@@ -19,6 +19,7 @@ import { WhereMenu } from "./where-menu.tsx"
 import type { Agent } from "./types.ts"
 import { Confirm, ErrorText, Lead, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
+import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 
 type Tab = "agents" | "teams" | "archived"
@@ -50,14 +51,17 @@ export function AgentsList() {
     engine.agents.remove(agent.id).catch((e: unknown) => setError(refusal(e, t("agent.saveFailed"))))
   }
 
+  const search = useScreenSearch({ label: t("agents.search"), value: query, onChange: setQuery, enabled: !isTeams })
+
   return (
     <Page className="@container gap-2.5!">
       <TopBar title={t("agents.title")}>
-        {!isTeams && <SearchField label={t("agents.search")} value={query} onChange={setQuery} />}
+        {search.button}
         {isTeams ? (
           <Button variant="primary" onPress={() => setNewTeam(true)}><Plus size={16} aria-hidden />{t("teams.new")}</Button>
         ) : <NewAgentMenu project={null} style="primary" />}
       </TopBar>
+      {search.bar}
       {error && <ErrorText role="alert">{error}</ErrorText>}
       <Loaded resource={agents.state} reload={agents.reload}>
         {(all) => {

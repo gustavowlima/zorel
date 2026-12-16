@@ -311,7 +311,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-dot { width: 8px; height: 8px; border-radius: 999px; flex: none; display: inline-block; }
 .mem-zoom { position: absolute; right: 24px; bottom: 24px; display: flex; background: var(--color-bg-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
 .mem-map-count { position: absolute; left: 24px; bottom: 30px; }
-.mem-panel { width: 360px; flex: none; overflow: auto; padding: 16px; border-left: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.mem-panel { width: 360px; flex: none; overflow: auto; padding: 16px; gap: 12px; align-items: flex-start; }
 .mem-panel > .mem-card { align-self: stretch; }
 .mem-panel-head { display: flex; justify-content: space-between; align-items: flex-start; align-self: stretch; }
 .mem-kind-label { font-size: var(--text-label); font-weight: 600; }

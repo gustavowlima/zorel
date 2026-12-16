@@ -212,7 +212,7 @@ export type Notice = typeof Notice.Type
 // A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
 // itself comes filtered by what the reader may see. An artifact change also names the artifact `id` and its `version` (never
 // content): embeds of it resolve again, and that call does the access check.
-export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts"]), id: Schema.optional(Schema.String), version: Schema.optional(Schema.Number) }).annotate({ identifier: "ListChanged" })
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts", "pause"]), id: Schema.optional(Schema.String), version: Schema.optional(Schema.Number) }).annotate({ identifier: "ListChanged" })
 export type ListChanged = typeof ListChanged.Type
 
 // A comment thread of an artifact changed (specs/044-artifacts/comments.md): no content, only where and how new. Clients of

@@ -252,3 +252,4 @@
 2026-12-15 | bwrap counts as there only when a sandbox really starts (bwrapPath, engines/bwrap.ts); Codex runs behind dataFence on Linux, which hides the data folder | a container has the program and not the namespaces; Codex could read vault.key
 2026-12-15 | only an owner or admin gives an agent full access (mayGiveFull, access.ts): agent create/update/restore and approval cards answer AdminsOnly (403) | a member could give an agent the whole server
 2026-12-15 | on a server the vault closes while an agent could read its file (vaultBlock, vault.ts; GET /api/vault/status) | the passwords and their key are both in the data folder
+2026-12-16 | ListChanged has `pause`: PUT pause tells every open window | the paused banner

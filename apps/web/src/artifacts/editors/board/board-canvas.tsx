@@ -8,7 +8,6 @@ import type { EditorProps, LiveRoom } from "../../shell/types"
 import { BoardToolbar, BoardZoom } from "./board-toolbar"
 import { BoardMinimap } from "./minimap"
 import { PinPreview } from "./pin-preview"
-import { FindPlace } from "../../shared/find/find-slot"
 import { FindBar, useFindShortcut } from "../../shared/find/find-bar"
 import { findAll, stepIndex } from "../../shared/find/match"
 import { useWho } from "../../shell/use-who"
@@ -167,18 +166,16 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
         {controller && ui.count === 0 && !readOnly && <p className="pointer-events-none absolute inset-x-0 top-[40%] m-0 px-6 text-center text-small text-fg-secondary">{m("emptyHint")}</p>}
         {controller && <BoardZoom showMap={showMap} onToggleMap={() => setShowMap((shown) => !shown)} ui={ui} controller={controller} />}
         {find.open && (
-          <FindPlace>
-            <FindBar
-              query={find.query}
-              onQuery={(query) => change({ query, at: 0 })}
-              matchCase={find.matchCase}
-              onMatchCase={(matchCase) => change({ matchCase, at: 0 })}
-              total={found.length}
-              at={Math.min(find.at, Math.max(found.length - 1, 0))}
-              onStep={(by) => { const at = stepIndex(find.at, found.length, by); setFind((f) => ({ ...f, at })); reveal(at) }}
-              onClose={() => { setFind((f) => ({ ...f, open: false })); host.current?.focus() }}
-            />
-          </FindPlace>
+          <FindBar
+            query={find.query}
+            onQuery={(query) => change({ query, at: 0 })}
+            matchCase={find.matchCase}
+            onMatchCase={(matchCase) => change({ matchCase, at: 0 })}
+            total={found.length}
+            at={Math.min(find.at, Math.max(found.length - 1, 0))}
+            onStep={(by) => { const at = stepIndex(find.at, found.length, by); setFind((f) => ({ ...f, at })); reveal(at) }}
+            onClose={() => { setFind((f) => ({ ...f, open: false })); host.current?.focus() }}
+          />
         )}
         {controller && showMap && <BoardMinimap ui={ui} controller={controller} />}
         {hoverPin && hovered && <PinPreview thread={hovered} number={1 + (comments?.snapshot.all.filter((t) => t.createdAt < hovered.createdAt).length ?? 0)} at={hoverPin.at} find={who.find} />}

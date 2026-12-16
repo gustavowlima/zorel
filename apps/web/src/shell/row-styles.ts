@@ -11,12 +11,12 @@ const BASE = [
 const KINDS = {
   // Destinations are single-line pills, square in the folded rail.
   place: [
-    "h-(--control-h-sm) rounded-control px-3 text-body font-medium",
+    "h-(--control-h-sm) px-3 text-body font-medium",
     "data-[active]:bg-select data-[active]:inset-ring-1 data-[active]:inset-ring-select-line",
     "group-data-[folded]/side:w-(--control-h-sm) group-data-[folded]/side:justify-center group-data-[folded]/side:p-0"
   ].join(" "),
-  project: "pr-1 pl-4 font-medium text-fg",
-  chat: "pr-1 pl-4 py-0.5 aria-[level=3]:pl-7",
+  project: "pr-0.5 pl-4 font-medium text-fg",
+  chat: "pr-0.5 pl-4 py-0.5 aria-[level=3]:pl-7",
   more: "min-h-(--control-h-xs) pl-11 text-label text-fg-muted aria-[level=3]:pl-14",
   section: "gap-2 pr-0 pl-3 text-small font-semibold tracking-normal text-fg-muted"
 } as const

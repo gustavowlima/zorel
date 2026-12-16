@@ -3,7 +3,7 @@
 // session. The state is the chat's event stream folded by the contract's reducer; the rows read it through one context.
 import type { SelectionContext } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Presence, SidePanel, cx } from "@zorel/ui"
 import { PanelRight, Search, Close } from "@zorel/icons"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -329,10 +329,10 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
               ) : null}
             </div>
           </div>
-          {embedded || !panel.open ? null : <Panels chatId={chatId} turns={turns} workingAgentId={chat.lives[0]?.agentId ?? null} onAddToChat={(text) => composer.current?.append(text)} onClose={() => setPanel({ open: false, request: null })} request={panel.request} />}
-          {task && !embedded ? <TaskPanel id={task} onClose={() => setTask(undefined)} /> : null}
-          {crew && !embedded ? (
-            <CrewDrawer
+          {embedded ? null : <Presence show={panel.open}><Panels chatId={chatId} turns={turns} workingAgentId={chat.lives[0]?.agentId ?? null} onAddToChat={(text) => composer.current?.append(text)} onClose={() => setPanel({ open: false, request: null })} request={panel.request} /></Presence>}
+          <Presence show={task !== undefined && !embedded}>{task && <TaskPanel id={task} onClose={() => setTask(undefined)} />}</Presence>
+          <Presence show={crew !== undefined && !embedded}>
+            {crew && <CrewDrawer
               agentId={crew}
               now={Date.now()}
               onClose={() => setCrew(undefined)}
@@ -341,8 +341,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
                 if (a) setTeam([crew, ...memberIds.filter((id) => id !== crew)], a.model)
               }}
               onRemove={() => (setTeam(memberIds.filter((id) => id !== crew)), setCrew(undefined))}
-            />
-          ) : null}
+            />}
+          </Presence>
         </div>
         {artifactOpen ? (
           <Suspense fallback={null}>
@@ -379,7 +379,7 @@ function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const tone = toneOf(data.agents, record?.agentIds[0])
   const state = useTaskState(id)
   return (
-    <aside className="flex h-full min-h-0 w-120 flex-none animate-[chat-slide_200ms_ease-out] flex-col border-l border-border bg-canvas motion-reduce:animate-none" aria-label={t("task.panel", { title: record ? chatTitle(record) : "" })}>
+    <SidePanel className="w-120 bg-canvas" aria-label={t("task.panel", { title: record ? chatTitle(record) : "" })}>
       <header className="flex items-center gap-3 border-b border-border px-4 py-3">
         <AgentFace name={tone.name} color={tone.color} position={tone.position} size={22} />
         <div className="min-w-0 flex-1">
@@ -392,6 +392,6 @@ function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="min-h-0 flex-1">
         <ChatScreen key={id} chatId={id} embedded />
       </div>
-    </aside>
+    </SidePanel>
   )
 }

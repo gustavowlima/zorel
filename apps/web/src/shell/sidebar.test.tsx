@@ -40,7 +40,7 @@ const show = (d: Partial<ShellData> = data(), folded = false, at = "/") =>
   render(
     <ShortcutsProvider defaultOptions={{ platform: "mac" }}>
       <Shell data={d} at={at}>
-        <Sidebar folded={folded} onPalette={() => {}} />
+        <Sidebar folded={folded} pause={{ paused: false, toggle: () => {} }} onPalette={() => {}} />
         <Where />
       </Shell>
     </ShortcutsProvider>

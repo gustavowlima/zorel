@@ -3372,7 +3372,8 @@
             "routines",
             "memories",
             "tasks",
-            "artifacts"
+            "artifacts",
+            "pause"
           ]
         },
         "id": {

@@ -2,7 +2,7 @@
 // and a card opens its artifact in its own route; "Abrir ao lado" (menu, or Cmd/Ctrl-click) opens the side panel instead, whose
 // expand takes it to the route. The data is `useArtifacts`.
 import { locale, t } from "@zorel/i18n"
-import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, SearchField, Segmented, Banner, IconButton } from "@zorel/ui"
+import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, Segmented, SidePanel, Banner, IconButton } from "@zorel/ui"
 import { Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -18,6 +18,7 @@ import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { read, write } from "../../platform/local-store"
 import { Crumbs } from "../../shell/crumbs"
+import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 import type { ArtifactFolder, ArtifactMeta, EditableKind, MenuEntry } from "@zorel/client"
 import { ArtifactList, type ViewMode } from "./artifact-list"
@@ -67,6 +68,7 @@ export function ArtifactsHome() {
   const [trashed, setTrashed] = useState(back.current.trashed)
   const [owned, setOwned] = useState(back.current.owned ?? false)
   const main = useRef<HTMLDivElement>(null)
+  const search = useScreenSearch({ label: m("searchLabel"), value: q, onChange: setQ, enabled: !open })
   const [mode, setMode] = useState<ViewMode>(read(VIEW_KEY) === "list" ? "list" : "grid")
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [sharing, setSharing] = useState<ArtifactMeta | null>(null)
@@ -155,7 +157,7 @@ export function ArtifactsHome() {
   return (
     <>
       <TopBar title={t("nav.artifacts")} crumbs={path && <Crumbs>{crumbsOf(path)}</Crumbs>}>
-        <SearchField label={m("searchLabel")} value={q} onChange={setQ} size="sm" />
+        {search.button}
         <Menu
           trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
           items={SORTS.map((id) => ({ id, label: m(SORT_LABEL[id]), checked: sort === id }))}
@@ -193,7 +195,7 @@ export function ArtifactsHome() {
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a file drop target and a context-menu area; it is not a control (the toolbar and cards inside are). */}
         <div
           ref={main}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto px-(--page-pad) py-4 data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto px-(--page-pad) py-4 [--search-top:0px] data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
           data-part="drop-area"
           data-dropping={dragging || undefined}
           onContextMenu={(e) => { if (e.target === e.currentTarget && !trashed) { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) } }}
@@ -201,7 +203,8 @@ export function ArtifactsHome() {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={(e) => { if (hasFiles(e.nativeEvent)) { const onFolder = e.defaultPrevented; e.preventDefault(); setDragging(false); if (!onFolder) upload([...e.dataTransfer.files]) } }}
         >
-          <ActiveFilters ids={activeFilters({ q, chip, owner, owned })} labelOf={filterLabel} onClear={clearFilter} />
+          {search.bar}
+          <ActiveFilters ids={activeFilters({ q: "", chip, owner, owned })} labelOf={filterLabel} onClear={clearFilter} />
           {uploading.length > 0 && (
             <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={m("uploadingLabel")}>
               {uploading.map((u) => (
@@ -221,11 +224,11 @@ export function ArtifactsHome() {
           {dragging && <p className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-fg-muted" aria-hidden>{m("dropHere")}</p>}
           <p className="sr-only" role="status" aria-live="polite">{dragging ? m("dropHere") : ""}</p>
         </div>
-        {open && (
-          <aside className="flex min-h-0 min-w-90 shrink-0 grow-0 basis-[min(--spacing(140),55%)] flex-col border-l border-border bg-surface" aria-label={shell("open")}>
+        <Presence show={open !== null}>{open && (
+          <SidePanel className="min-w-90 basis-[min(--spacing(140),55%)]" aria-label={shell("open")}>
             <ArtifactShell key={open} id={open} mode="panel" onExpand={() => openFull(open)} onClose={() => setOpen(null)} />
-          </aside>
-        )}
+          </SidePanel>
+        )}</Presence>
       </div>
       {dialog}
       {menu && <ContextMenu at={menu} iconOf={menuIcon} label={menu.label} entries={menu.entries} onAction={menu.on} onClose={() => setMenu(null)} />}

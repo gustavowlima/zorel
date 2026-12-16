@@ -12,13 +12,10 @@ import { dropdownItems, headerMenu } from "./menus"
 import { m as cm } from "../comments/messages"
 import { m } from "./messages"
 import { requestFind } from "../shared/find/find-bus"
-import "../shared/find/find.css"
 import { m as findLabel } from "../shared/find/messages"
 import { useShortcutLabel } from "../../shell/shortcuts"
 
 interface Props {
-  /** Receives the element the editor's find bar is drawn in (before the actions). */
-  findRef?: (el: HTMLElement | null) => void
   artifact: ArtifactMeta
   mode: "page" | "panel"
   participants: readonly Participant[]
@@ -40,9 +37,9 @@ interface Props {
 /** The kinds whose editor has a find bar. */
 const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 
-export function ShellHeader({ findRef, artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
+export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
   const canShare = artifact.access === "edit"
-  const keycap = useShortcutLabel()
+  const findText = `${findLabel("label")} (${useShortcutLabel()("artifactFind")})`
   const pagesOpen = usePagesOpen()
   // Pages and Chat live in the "…" (their state is the check); the header keeps people, Comments, Share, the full page and Close.
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
@@ -58,21 +55,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
   )
   const actions = (
     <>
-      <span ref={findRef} className="find-header-slot flex items-center">
-        {SEARCHABLE.has(artifact.kind) && (
-          <button
-            type="button"
-            aria-label={findLabel("label")}
-            data-find-field
-            className="flex h-(--control-h-sm) w-44 cursor-default items-center gap-2 rounded-item border border-border bg-field px-3 text-left text-small text-fg-muted outline-none hover:border-border-strong focus-visible:border-accent-line @max-[780px]/topbar:w-(--control-h-sm) @max-[780px]/topbar:justify-center @max-[780px]/topbar:px-0"
-            onClick={requestFind}
-          >
-            <Search size={16} aria-hidden className="flex-none" />
-            <span className="min-w-0 flex-1 truncate @max-[780px]/topbar:hidden">{findLabel("placeholder")}</span>
-            <kbd className="flex-none text-label text-fg-dim [font-family:inherit] @max-[780px]/topbar:hidden" aria-hidden>{keycap("artifactFind")}</kbd>
-          </button>
-        )}
-      </span>
+      {SEARCHABLE.has(artifact.kind) && <Tooltip text={findText}><IconButton icon={Search} label={findLabel("label")} onPress={requestFind} /></Tooltip>}
       {participants.length > 0 && (
         <button
           type="button"

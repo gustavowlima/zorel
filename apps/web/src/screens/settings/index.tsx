@@ -2,14 +2,14 @@
 // a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package, Close } from "@zorel/icons"
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package } from "@zorel/icons"
+import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router"
-import { IconButton, SearchField, cx } from "@zorel/ui"
+import { cx } from "@zorel/ui"
 import { engine } from "../../engine.ts"
 import { platform } from "../../platform"
 import { useResource } from "../../state/resource.ts"
-import { useShortcut, useShortcutLabel } from "../../shell/shortcuts"
+import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 import { applySavedAccent } from "./accent.ts"
 import Appearance from "./appearance.tsx"
@@ -82,11 +82,6 @@ export default function Settings() {
   const body = useRef<HTMLDivElement>(null)
   const [reveal, setReveal] = useState<{ anchor: string; key: number } | null>(null)
   const accounts = useResource(() => engine.settings.accounts(), [])
-  const findInput = useRef<HTMLInputElement>(null)
-
-  // Mod+F focuses the search in the top bar, as on Memória.
-  useShortcut("find", () => findInput.current?.focus())
-  const keycap = useShortcutLabel()
 
   useEffect(() => {
     applySavedAccent()
@@ -119,15 +114,13 @@ export default function Settings() {
     return () => cancelAnimationFrame(frame)
   }, [reveal])
 
-  const open = useCallback((f: Found) => {
-    setQuery("")
-    setLit(0)
+  const open = (f: Found) => {
+    search.close()
     navigate(`/settings/${f.section}${f.provider ? `/${f.provider}` : ""}`)
     if (f.anchor) setReveal({ anchor: f.anchor, key: Date.now() })
-  }, [navigate])
+  }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") return setQuery("")
     if (!searching) return
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault()
@@ -135,24 +128,23 @@ export default function Settings() {
     } else if (e.key === "Enter" && found[lit]) open(found[lit])
   }
 
+  const search = useScreenSearch({
+    label: t("settings.find.placeholder"),
+    value: query,
+    onChange: (next) => { setQuery(next); setLit(0) },
+    onKeyDown,
+    role: "combobox",
+    "aria-expanded": searching,
+    "aria-controls": "settings-found"
+  })
+
   const accountCount = accounts.state.kind === "ready" ? accounts.state.data.length : 0
   const countOf = (id: string) => (searching ? count(found, id) : id === "providers" ? accountCount : 0)
 
   return (
     <div className="zr-settings flex h-full min-h-0">
       <TopBar title={t("settings.title")}>
-        <SearchField
-          size="sm"
-          inputRef={findInput}
-          role="combobox"
-          aria-expanded={searching}
-          aria-controls="settings-found"
-          label={t("settings.find.placeholder")}
-          value={query}
-          onChange={(next) => { setQuery(next); setLit(0) }}
-          onKeyDown={onKeyDown}
-          trailing={searching ? <IconButton icon={Close} label={t("select.clear")} onPress={() => setQuery("")} /> : <kbd className="zr-search-key">{keycap("find")}</kbd>}
-        />
+        {search.button}
       </TopBar>
       <nav className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto py-6 pl-7" aria-label={t("settings.sections")}>
         {sections.filter((s) => !s.hidden).map((s) => (
@@ -164,7 +156,8 @@ export default function Settings() {
         ))}
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto" ref={body}>
-        <div className="px-(--page-pad) py-6">
+        <div className="flex flex-col gap-4 px-(--page-pad) py-6">
+          {search.bar}
           {searching ? (
             <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
           ) : (

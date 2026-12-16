@@ -236,12 +236,13 @@ test("the settings search opens what it found, and Team is hidden off a team ser
   render(<MemoryRouter initialEntries={["/settings"]}><Routes><Route path="/settings/*" element={<Settings />} /></Routes></MemoryRouter>)
   expect(screen.queryByRole("link", { name: "Team" })).toBeNull()
   expect(screen.getByRole("link", { name: "Providers" })).toBeTruthy()
-  const field = screen.getByRole("combobox", { name: "Search settings" })
-  fireEvent.change(field, { target: { value: "suggest" } })
+  const search = () => (fireEvent.click(screen.getByRole("button", { name: "Search settings" })), screen.getByRole("combobox", { name: "Search settings" }))
+  fireEvent.change(search(), { target: { value: "suggest" } })
   const option = await screen.findByRole("option", { name: /Suggest what to do today/ })
   fireEvent.click(option)
   expect(await screen.findByRole("switch", { name: "Suggest what to do today" })).toBeTruthy()
-  fireEvent.change(field, { target: { value: "zzzzqq" } })
+  expect(screen.queryByRole("combobox", { name: "Search settings" })).toBeNull() // the pick closes the search
+  fireEvent.change(search(), { target: { value: "zzzzqq" } })
   expect(await screen.findByText("Nothing found for “zzzzqq”")).toBeTruthy()
 })
 

@@ -2,11 +2,11 @@
 // three ways, switched in the strip: its facts as a list, the same facts as a map, and its pages. The owner tab is shared
 // by the list and the map (as in the GPUI screen), and `?owner=` opens the list on one owner.
 import { t } from "@zorel/i18n"
-import { SearchField, Segmented } from "@zorel/ui"
-import { useRef, useState } from "react"
+import { Segmented } from "@zorel/ui"
+import { useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
 import { read, write } from "../../platform/local-store"
-import { useShortcut, useShortcutLabel } from "../../shell/shortcuts"
+import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 import { MemoryContext, useLoadedMemory } from "./data"
 import { FactsView } from "./facts-view"
@@ -31,6 +31,7 @@ export default function Memory() {
   const location = useLocation()
   const navigate = useNavigate()
   const current = location.pathname.includes("/memory/pages") ? "pages" : location.pathname.endsWith("/memory/map") ? "map" : "facts"
+  const search = useScreenSearch({ label: t("memory.search"), value: query, onChange: setQuery, enabled: current === "facts" })
   // A visit to the list opens the map when that is the view the person left on (the Pages tab is never remembered).
   const returning = current === "facts" && !params.get("owner") && readView() === "map"
   if (returning) return <Navigate to="/memory/map" replace />
@@ -38,7 +39,7 @@ export default function Memory() {
   return (
     <MemoryContext.Provider value={data}>
       <TopBar title={t("memory.title")}>
-        {current === "facts" && <MemorySearch value={query} onChange={setQuery} />}
+        {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
         <Segmented role="tabs"
           label={t("memory.view")}
@@ -53,6 +54,7 @@ export default function Memory() {
       </TopBar>
       <section className="mem">
         <div className="mem-body">
+          {search.bar}
           <Routes>
             <Route index element={<FactsView tab={tab} onTab={setTab} query={query} />} />
             <Route path="map" element={<MapView tab={tab} onTab={setTab} />} />
@@ -62,15 +64,5 @@ export default function Memory() {
         </div>
       </section>
     </MemoryContext.Provider>
-  )
-}
-
-/** The search of the list, in the top bar; Mod+F focuses it. */
-function MemorySearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  useShortcut("find", () => input.current?.focus())
-  const keycap = useShortcutLabel()
-  return (
-    <SearchField size="sm" label={t("memory.search")} value={value} onChange={onChange} inputRef={input} trailing={<kbd className="zr-search-key">{keycap("find")}</kbd>} />
   )
 }
