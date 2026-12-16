@@ -188,35 +188,27 @@ function AskCard({ a, onDecide, onOpenChat, face, list }: { a: Approval; onDecid
   )
 }
 
-/** A service to connect: an inbox row like the others (who, where), the service's tile and name, Ignore / Connect. */
-function ConnectApproval({ a, onDecide, onOpenChat, list }: { a: Approval; onDecide: ApprovalCardProps["onDecide"]; onOpenChat?: (chatId: string) => void; list: boolean }) {
+/** Something an agent lacks (`name`: a service to connect, a site's login to save): an inbox row like the others, its two answers as children. */
+function NeedCard({ a, name, onOpenChat, list, children }: { a: Approval; name: string; onOpenChat?: (chatId: string) => void; list: boolean; children: ReactNode }) {
   const ctx = useCardContext(a)
-  const navigate = useNavigate()
-  const size = list ? "xs" : "sm"
   return (
-    <Shell face={ctx.face} title={t("chat.connect.asks", { agent: ctx.name, name: a.summary })} meta={onOpenChat ? ctx.context : undefined} list={list}>
+    <Shell face={ctx.face} title={t("chat.connect.asks", { agent: ctx.name, name })} meta={onOpenChat ? ctx.context : undefined} list={list}>
       <ApCard.Actions>
-        {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
+        {onOpenChat && <Button variant="ghost" size={list ? "xs" : "sm"} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
         <span className="flex-1" />
-        <Button variant="secondary" size={size} onPress={() => onDecide(a.id, "denied")}>{t("chat.connect.ignore")}</Button>
-        <Button variant="primary" size={size} onPress={() => (onDecide(a.id, "approved"), navigate("/settings/connectors"))}>{t("chat.connect.connect")}</Button>
+        {children}
       </ApCard.Actions>
     </Shell>
   )
 }
 
-/** A login to save for a site an agent needs: the same row as a service to connect, with the dialog that saves it. */
-function LoginApproval({ a, onDecide, onOpenChat, list }: { a: Approval; onDecide: ApprovalCardProps["onDecide"]; onOpenChat?: (chatId: string) => void; list: boolean }) {
-  const ctx = useCardContext(a)
-  const size = list ? "xs" : "sm"
+function ConnectActions({ size, onDecide }: { size: "xs" | "sm"; onDecide: (outcome: "approved" | "denied") => void }) {
+  const navigate = useNavigate()
   return (
-    <Shell face={ctx.face} title={t("chat.connect.asks", { agent: ctx.name, name: siteName(a) })} meta={onOpenChat ? ctx.context : undefined} list={list}>
-      <ApCard.Actions>
-        {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
-        <span className="flex-1" />
-        <LoginRequestActions approval={a} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} />
-      </ApCard.Actions>
-    </Shell>
+    <>
+      <Button variant="secondary" size={size} onPress={() => onDecide("denied")}>{t("chat.connect.ignore")}</Button>
+      <Button variant="primary" size={size} onPress={() => (onDecide("approved"), navigate("/settings/connectors"))}>{t("chat.connect.connect")}</Button>
+    </>
   )
 }
 
@@ -224,8 +216,9 @@ export function ApprovalCard({ approval: a, onDecide, onOpenChat, focus = true, 
   const ctx = useCardContext(a)
   if (isAskMe(a)) return <AskCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} face={face} list={list} />
   if (isQuestion(a)) return <QuestionCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} draft={draft} {...(onDraft ? { onDraft } : {})} />
-  if (isConnect(a)) return <ConnectApproval a={a} onDecide={onDecide} onOpenChat={onOpenChat} list={list} />
-  if (isLoginRequest(a)) return <LoginApproval a={a} onDecide={onDecide} onOpenChat={onOpenChat} list={list} />
+  const size = list ? "xs" : "sm"
+  if (isConnect(a)) return <NeedCard a={a} name={a.summary} onOpenChat={onOpenChat} list={list}><ConnectActions size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
+  if (isLoginRequest(a)) return <NeedCard a={a} name={siteName(a)} onOpenChat={onOpenChat} list={list}><LoginRequestActions approval={a} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
   // With "Open the chat" the card says where it came from: the action first, who and where under it.
   const action = onOpenChat && !a.proposal && a.title ? capitalized(actionOf(a.title)) : undefined
   const head = action ?? ctx.name

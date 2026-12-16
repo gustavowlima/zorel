@@ -47,8 +47,8 @@ password, not what is done after it.
 
 ### Data
 
-Table `vault_items`: `id`, `owner_id`, `name`, `origin`, `username`, `agent_ids` (JSON), `unattended`, `created_at`, `updated_at`,
-`last_used_at`. The password is in `Secrets` under `vault:<id>`, never in the database. `Secrets.layer` preloads those
+Table `vault_items`: `id`, `owner_id`, `name`, `origin`, `username`, `agent_ids` (JSON), `unattended`, `created_at`, `updated_at`.
+The password is in `Secrets` under `vault:<id>`, never in the database. `Secrets.layer` preloads those
 names with the others. Deleting an item deletes its value first; a row without a value is shown as "password missing".
 
 Uses go to the existing audit log (`vault.used`, `vault.created`, `vault.changed`, `vault.deleted`, `vault.refused`,

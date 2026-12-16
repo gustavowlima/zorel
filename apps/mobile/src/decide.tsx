@@ -84,9 +84,10 @@ function Preview({ text }: { text: string }) {
   )
 }
 
+const VAULT_TOOL = "zorel_vault_request" // a site's login (summary: the site), saved on the computer too
+
 /** A service to connect (`zorel_connect`, summary = its name): connecting happens on the computer, so the phone says
  * where and offers Not now; once connected there, the agent goes on by itself. */
-const VAULT_TOOL = "zorel_vault_request" // a site's login (summary: the site), saved on the computer too
 function ConnectCard({ approval: a, chatTitle }: { approval: Approval } & Where) {
   const { agents, report } = useLink()
   const { decide } = usePending()

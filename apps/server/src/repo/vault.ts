@@ -27,7 +27,6 @@ export const vaultRepo = ({ db, first }: Core) => {
     vaultIds: () => Effect.orDie(db.select({ id: vaultItems.id }).from(vaultItems).pipe(Effect.map((rows) => rows.map((r) => r.id)))),
     addVaultItem: (item: VaultFields & { id: string; ownerId: string }) => Effect.orDie(db.insert(vaultItems).values({ ...item, createdAt: now(), updatedAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
     updateVaultItem: (id: string, set: { readonly [K in keyof VaultFields]?: VaultFields[K] | undefined }) => Effect.orDie(db.update(vaultItems).set({ ...set, updatedAt: now() }).where(eq(vaultItems.id, id)).returning().pipe(Effect.map(first))),
-    vaultItemUsed: (id: string) => Effect.orDie(db.update(vaultItems).set({ lastUsedAt: now() }).where(eq(vaultItems.id, id)).pipe(Effect.asVoid)),
     removeVaultItem: (id: string) => Effect.orDie(db.delete(vaultItems).where(eq(vaultItems.id, id)).pipe(Effect.asVoid)),
     vaultUses: (id: string, actions: ReadonlyArray<string>) =>
       Effect.orDie(db.select().from(auditEvents).where(and(eq(auditEvents.targetId, id), inArray(auditEvents.action, [...actions]))).orderBy(desc(auditEvents.at)).limit(50)),

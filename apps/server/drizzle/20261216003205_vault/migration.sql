@@ -7,8 +7,7 @@ CREATE TABLE `vault_items` (
 	`agent_ids` text DEFAULT '[]' NOT NULL,
 	`unattended` integer DEFAULT false NOT NULL,
 	`created_at` integer NOT NULL,
-	`updated_at` integer NOT NULL,
-	`last_used_at` integer
+	`updated_at` integer NOT NULL
 );
 --> statement-breakpoint
 CREATE INDEX `vault_by_owner` ON `vault_items` (`owner_id`);

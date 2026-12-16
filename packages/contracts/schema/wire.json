@@ -12910,24 +12910,6 @@
               ]
             }
           ]
-        },
-        "lastUsedAt": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "Infinity",
-                "-Infinity",
-                "NaN"
-              ]
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -12939,8 +12921,7 @@
         "unattended",
         "hasPassword",
         "createdAt",
-        "updatedAt",
-        "lastUsedAt"
+        "updatedAt"
       ],
       "additionalProperties": true
     },

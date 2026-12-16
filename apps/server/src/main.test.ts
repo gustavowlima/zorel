@@ -35,7 +35,7 @@ import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
 import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft.ts"
 import { serverReady } from "./server-ready.ts"
-import { loginOrigin } from "./vault.ts"
+import { loginOrigin } from "@zorel/contracts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")
@@ -1799,7 +1799,7 @@ test("vault: a login is for one exact address, https except on this computer", (
 const SAVED = "planted-Secret & 9"
 test("vault: the API never gives a password back; a new address needs it again", async () => {
   const item = await api((c) => c.vault.create({ payload: { name: "Shop", site: "shop.example/login", username: "ana", password: SAVED, agentIds: [], unattended: false } }))
-  expect(item).toMatchObject({ origin: "https://shop.example", hasPassword: true, lastUsedAt: null })
+  expect(item).toMatchObject({ origin: "https://shop.example", hasPassword: true })
   const update = (payload: Parameters<HttpApiClient.ForApi<typeof Api>["vault"]["update"]>[0]["payload"]) => api((c) => c.vault.update({ params: { id: item.id }, payload }))
   await expect(update({ site: "evil.example" })).rejects.toThrow()
   expect((await update({ name: "The shop" })).origin).toBe("https://shop.example")

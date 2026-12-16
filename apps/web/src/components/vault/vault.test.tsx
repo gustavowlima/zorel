@@ -10,7 +10,7 @@ vi.mock("../../engine", () => ({ engine: { vault } }))
 import { LoginDialog, type VaultItem } from "./login-dialog"
 import { LoginRequestCard } from "./login-request"
 
-const item: VaultItem = { id: "v1", name: "Shop", origin: "https://shop.example", username: "ana", agentIds: ["a1"], unattended: false, hasPassword: true, createdAt: 1, updatedAt: 1, lastUsedAt: null }
+const item: VaultItem = { id: "v1", name: "Shop", origin: "https://shop.example", username: "ana", agentIds: ["a1"], unattended: false, hasPassword: true, createdAt: 1, updatedAt: 1 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }))
 const canSave = () => !screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")

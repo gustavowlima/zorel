@@ -1,6 +1,6 @@
 // The vault (spec 048): a person's site logins. The rows are in the database, the passwords only in Secrets. A password
 // leaves from one place, `openItem`, and goes only into the page (browser-tools.ts fillLogin).
-import { Api, type VaultItem } from "@zorel/contracts"
+import { Api, loginOrigin, type VaultItem } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Actor, LOCAL_ACTOR } from "./access.ts"
@@ -11,15 +11,6 @@ import { registerSecret } from "./observability.ts"
 import type { VaultRow } from "./repo/vault.ts"
 import { notFound } from "./route-helpers.ts"
 import { type SecretStore, Secrets, vaultKey } from "./secrets.ts"
-
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
-/** The exact address a login is for, from what the person typed ("github.com", a whole link). Only https, except this computer's own. */
-export function loginOrigin(site: string): string | undefined {
-  const text = site.trim()
-  const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`)
-  if (!url?.hostname || url.username || url.password) return undefined
-  return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) ? url.origin : undefined
-}
 
 export const viewOf = (secrets: SecretStore, { ownerId: _, ...row }: VaultRow): VaultItem => ({ ...row, hasPassword: !!secrets.get(vaultKey(row.id)) })
 

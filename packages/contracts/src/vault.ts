@@ -4,10 +4,17 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
 import { Id, Millis, Name, Short } from "./entities.ts"
 
-/** The server's tool behind the card that asks the person for a login (its approval's `summary` is the site). */
-export const VAULT_REQUEST_TOOL = "zorel_vault_request"
 /** Shorter ones can't be hidden from a page's text without hiding common words too. */
 export const VAULT_PASSWORD_MIN = 6
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
+/** The exact address a login is for, from what the person typed ("github.com", a whole link). Only https, except this computer's own. */
+export function loginOrigin(site: string): string | undefined {
+  const text = site.trim()
+  const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`)
+  if (!url?.hostname || url.username || url.password) return undefined
+  return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) ? url.origin : undefined
+}
 
 export const VaultItem = Schema.Struct({
   id: Id,
@@ -18,8 +25,7 @@ export const VaultItem = Schema.Struct({
   unattended: Schema.Boolean, // also when no person asked: routines, webhooks
   hasPassword: Schema.Boolean, // false after moving to another computer: passwords stay behind
   createdAt: Millis,
-  updatedAt: Millis,
-  lastUsedAt: Schema.NullOr(Millis)
+  updatedAt: Millis
 }).annotate({ identifier: "VaultItem" })
 export type VaultItem = typeof VaultItem.Type
 
