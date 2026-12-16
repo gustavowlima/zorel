@@ -10,9 +10,9 @@ import { lookup } from "node:dns/promises"
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, isAbsolute, join, resolve, sep } from "node:path"
-import { runToEnd } from "./command.ts"
-import { folderName } from "./computer.ts"
-import { which } from "./cli/index.ts"
+import { runToEnd } from "./command"
+import { folderName } from "./computer"
+import { which } from "./cli/index"
 
 // git works in a folder with this name inside the project's, and what it made moves up once it is whole. Only such a
 // folder is ever deleted, so nothing of the person's can be.

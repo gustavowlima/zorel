@@ -1,10 +1,10 @@
 import type { Attachment, Memory } from "@zorel/contracts"
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
-import { LOCAL_ACTOR } from "../access.ts"
+import { LOCAL_ACTOR } from "../access"
 import { Effect } from "effect"
-import { agents, attachments, memories } from "../schema.ts"
-import { now, toMemory, seenBy, heard, type AttachmentRow } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { agents, attachments, memories } from "../schema"
+import { now, toMemory, seenBy, heard, type AttachmentRow } from "./shared"
+import type { Core } from "./core"
 
 export const memoriesRepo = ({ db, first, chat, memory, agent, addMemory }: Core) => ({
   // ---------- attachments ----------

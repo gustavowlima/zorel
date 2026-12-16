@@ -1,11 +1,11 @@
 // Routine helpers with no runtime: cron times, webhook tokens, a run's message, and creating a routine with its
 // chat (shared by the HTTP API and the agents' zorel_routines tool).
-import { Actor } from "./access.ts"
+import { Actor } from "./access"
 import { Cron } from "croner"
 import { Effect } from "effect"
 import type { Agent, RoutineDelivery, RoutineRunIn, RoutineTell, RoutineWatch } from "@zorel/contracts"
-import type { Repository } from "./db.ts"
-import { NOTHING_TO_REPORT } from "./runtime/policy.ts"
+import type { Repository } from "./db"
+import { NOTHING_TO_REPORT } from "./runtime/policy"
 const MAX_PAYLOAD = 20_000 // characters of a webhook's body that go into the message
 
 // The next time a pattern fires after `from`, in the person's zone (spec 012), or a reason it isn't a pattern.

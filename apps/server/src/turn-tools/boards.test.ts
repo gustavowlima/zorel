@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { STYLE_ENUMS } from "@zorel/board-core"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { boardAdapter, readBoard } from "../artifacts/kinds/board.ts"
-import { BOARD_TOOLS, boardCall } from "./boards.ts"
-import type { ToolPorts, TurnToolCtx } from "./context.ts"
-import { answer as said, ToolRefusal } from "./tool-effects.ts"
+import { boardAdapter, readBoard } from "../artifacts/kinds/board"
+import { BOARD_TOOLS, boardCall } from "./boards"
+import type { ToolPorts, TurnToolCtx } from "./context"
+import { answer as said, ToolRefusal } from "./tool-effects"
 
 const doc = new Y.Doc()
 Y.applyUpdate(doc, boardAdapter.empty())

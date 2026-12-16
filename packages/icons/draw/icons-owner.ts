@@ -1,4 +1,4 @@
-import type { Ctx, Draw } from "./pipeline.ts"
+import type { Ctx, Draw } from "./pipeline"
 
 // The icons whose geometry comes from the owner's reference drawings (24 canvas, live 4.5..19.5). Written in that space and sized by `c.own*`,
 // which maps them onto the live area of the shipped 24 drawing.

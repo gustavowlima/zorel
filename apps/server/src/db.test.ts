@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { canonical, sameName, Store, twins } from "./db.ts"
-import { backupsOf, LEGACY_MIGRATIONS } from "./migrate.ts"
-import { recall } from "./chat.ts"
-import { setEmbedder, settled } from "./vectors.ts"
-import { mappedOf } from "./context.ts"
+import { canonical, sameName, Store, twins } from "./db"
+import { backupsOf, LEGACY_MIGRATIONS } from "./migrate"
+import { recall } from "./chat"
+import { setEmbedder, settled } from "./vectors"
+import { mappedOf } from "./context"
 
 const run = <A>(path: string, f: (r: typeof Store.Service) => Effect.Effect<A>) =>
   Effect.runPromise(Effect.scoped(Effect.gen(function* () { return yield* f(yield* Store) }).pipe(Effect.provide(Store.layer(path)))))

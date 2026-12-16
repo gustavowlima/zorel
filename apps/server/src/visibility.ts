@@ -2,9 +2,9 @@
 // doesn't read other people's private chats); a project, its chats, files and agents, its members, and owners and
 // admins every project. Locally the one owner ("local") sees everything: chats are theirs, projects open.
 import { Effect } from "effect"
-import { type Ref, type RefKind, Store } from "./db.ts"
+import { type Ref, type RefKind, Store } from "./db"
 import { decodeSegment } from "@zorel/contracts/capabilities"
-import { LOCAL_ACTOR } from "./access.ts"
+import { LOCAL_ACTOR } from "./access"
 
 export interface Viewer {
   readonly id: string
@@ -152,5 +152,5 @@ export const ownedStore = <S extends OwnedMemories>(store: S, owner: string): S 
   addMemory: (input) => store.addMemory({ ...input, owner }),
   keep: (input, by) => store.keep({ ...input, owner }, by)
 })
-import type { Repository } from "./db.ts"
+import type { Repository } from "./db"
 type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory" | "keep" | "recallMessages" | "chatAccess" | "chatAccessAll">

@@ -3,7 +3,7 @@
 import { Agent, AgentTeam, Chat, McpServer, Project, ToolInfo } from "@zorel/contracts"
 import { ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 /** What a project's connector Test says: why it did not connect, or the tools it offers. */
 const McpTools = Schema.Struct({ tools: Schema.Array(ToolInfo), error: Schema.NullOr(Schema.String) })

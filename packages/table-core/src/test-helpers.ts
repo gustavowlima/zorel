@@ -1,5 +1,5 @@
-import type { Table } from "./types.ts"
-import { starterTable } from "./defaults.ts"
+import type { Table } from "./types"
+import { starterTable } from "./defaults"
 
 /** Deterministic ids: a1, a2, ... */
 export const counter = (prefix = "a") => { let n = 0; return () => `${prefix}${++n}` }

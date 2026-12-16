@@ -4,9 +4,9 @@
 // mounted in desktop mode only. With no link running (ZOREL_PHONE=off, or it couldn't start) they answer 503.
 import { Effect, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
-import { LOCAL_ACTOR } from "./access.ts"
-import { clip } from "./pairing.ts"
-import { type PhoneLink, Phones } from "./relay-start.ts"
+import { LOCAL_ACTOR } from "./access"
+import { clip } from "./pairing"
+import { type PhoneLink, Phones } from "./relay-start"
 
 export type Answer = { readonly status: number; readonly body: unknown }
 

@@ -4,8 +4,8 @@
 // to end. Limits per address are not here: a Worker's memory is per instance, so those belong to a Cloudflare rate
 // limiting rule.
 import { DurableObject } from "cloudflare:workers"
-import { b64u, verifyServer } from "./auth.ts"
-import { type Bytes, decodeFrame, encodeFrame, Kind, keyOf, newId } from "./protocol.ts"
+import { b64u, verifyServer } from "./auth"
+import { type Bytes, decodeFrame, encodeFrame, Kind, keyOf, newId } from "./protocol"
 
 export const LIMITS = {
   requestTimeoutMs: 60_000, // a server that doesn't answer a request in this long gives 504

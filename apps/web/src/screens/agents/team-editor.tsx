@@ -4,9 +4,9 @@ import { t } from "@zorel/i18n"
 import { AgentFace, Button, CheckList, Dialog, Field, Select, SortableList } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
-import { handleOf, TEAM_MAX, teamMembers, teamReach } from "./rules.ts"
-import type { Agent, AgentTeam, Project } from "./types.ts"
-import { Actions, ErrorText, Hint, refusal } from "./ui.tsx"
+import { handleOf, TEAM_MAX, teamMembers, teamReach } from "./rules"
+import type { Agent, AgentTeam, Project } from "./types"
+import { Actions, ErrorText, Hint, refusal } from "./ui"
 
 export function TeamEditor({ team, agents, projects, startProject = null, onClose, onSaved }: {
   /** The team edited (undefined: a new one, which lives in `startProject`). */

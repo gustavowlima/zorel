@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { approvalFor, cardText, decideCommand, decideEdit, decideRead, globRoot, MAX_CARD_TEXT } from "./policy.ts"
+import { approvalFor, cardText, decideCommand, decideEdit, decideRead, globRoot, MAX_CARD_TEXT } from "./policy"
 
 const cwd = "/work/proj"
 // Commands the regex used to let through with no card (an audit's payloads).

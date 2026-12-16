@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { MAX_W, MIN_W, clampWidth, render } from "./render.ts"
-import { boardBytes, docBytes } from "./test-fixtures.ts"
+import { MAX_W, MIN_W, clampWidth, render } from "./render"
+import { boardBytes, docBytes } from "./test-fixtures"
 
 const base = { title: "T <1>", w: 480 }
 

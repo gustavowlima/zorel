@@ -8,11 +8,11 @@ import { Plus, Close } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
 import { engine } from "../../engine"
-import type { ModelCatalog } from "./data.ts"
-import { modelLabel } from "./data.ts"
-import { ModelField } from "./model-field.tsx"
-import { freshTarget, isPerToken, MAX_BACKUPS, type Target } from "./rules.ts"
-import { Actions, Chips, ErrorText, Hint, Tag } from "./ui.tsx"
+import type { ModelCatalog } from "./data"
+import { modelLabel } from "./data"
+import { ModelField } from "./model-field"
+import { freshTarget, isPerToken, MAX_BACKUPS, type Target } from "./rules"
+import { Actions, Chips, ErrorText, Hint, Tag } from "./ui"
 
 export function FailoverEditor({ primary, targets, onChange, catalog, accepted, pending, onAccepted, fallsBack }: {
   primary: Target

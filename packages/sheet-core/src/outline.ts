@@ -1,7 +1,7 @@
 // Read-side summaries: the outline an agent reads first and the cell diff of two workbooks (version Diff, agent summary).
-import type { Engine } from "./formula/engine.ts"
-import { a1Of } from "./workbook.ts"
-import { cellKey, isError, type Cell, type Tab, type Workbook } from "./types.ts"
+import type { Engine } from "./formula/engine"
+import { a1Of } from "./workbook"
+import { cellKey, isError, type Cell, type Tab, type Workbook } from "./types"
 
 export type TabOutline = { name: string; rows: number; cols: number; cells: number; /** cells that carry a style (bold, colour, format...) */ styled: number; used: string | null; header: string[] }
 

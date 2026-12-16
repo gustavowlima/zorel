@@ -5,8 +5,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Fiber, Scope } from "effect"
-import { type BrowserAct, type Browsers, makeBrowsers, parsePanelFrame, seal, unseal, type Watcher, webUrl } from "./browser.ts"
-import { actionNames, fillLogin, runBrowserTool, stepOf } from "./browser-tools.ts"
+import { type BrowserAct, type Browsers, makeBrowsers, parsePanelFrame, seal, unseal, type Watcher, webUrl } from "./browser"
+import { actionNames, fillLogin, runBrowserTool, stepOf } from "./browser-tools"
 
 const KEY = randomBytes(32)
 const run = Effect.runPromise

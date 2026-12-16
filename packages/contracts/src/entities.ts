@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import { BudgetPeriod } from "./budget.ts"
-import { FlowGraph, RoutineSchedule } from "./flow.ts"
+import { BudgetPeriod } from "./budget"
+import { FlowGraph, RoutineSchedule } from "./flow"
 
 export const Id = Schema.String
 export const Millis = Schema.Number // epoch or duration in ms

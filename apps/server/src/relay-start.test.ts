@@ -7,9 +7,9 @@ import { Effect } from "effect"
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { held } from "./held.ts"
-import { claimPhone, revokePhone } from "./relay-devices.ts"
-import { startPhoneLink } from "./relay-start.ts"
+import { held } from "./held"
+import { claimPhone, revokePhone } from "./relay-devices"
+import { startPhoneLink } from "./relay-start"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

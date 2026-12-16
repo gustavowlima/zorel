@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { shownTitle, TITLE_MAX, titleOfMarkdown } from "./doc-title.ts"
+import { shownTitle, TITLE_MAX, titleOfMarkdown } from "./doc-title"
 
 test("the first heading wins, even after a paragraph", () => {
   expect(titleOfMarkdown("intro text\n\n## Plano **2027**\n\nmore")).toBe("Plano 2027")

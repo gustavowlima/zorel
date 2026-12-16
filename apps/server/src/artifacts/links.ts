@@ -5,10 +5,10 @@
 // are off" all look the same.
 import { ArtifactAccessInvalid, type ArtifactMeta, ArtifactNotFound, ArtifactSharingForbidden } from "@zorel/contracts/artifacts"
 import { Context, Data, Effect, Layer } from "effect"
-import { Store, type Repository } from "../db.ts"
-import { ArtifactReader, type ArtifactReaderShape, type Opened, type Principal } from "./service.ts"
-import { ArtifactStorage } from "./storage.ts"
-import type { LinkRow } from "./repo.ts"
+import { Store, type Repository } from "../db"
+import { ArtifactReader, type ArtifactReaderShape, type Opened, type Principal } from "./service"
+import { ArtifactStorage } from "./storage"
+import type { LinkRow } from "./repo"
 
 /** A token that opens nothing: `gone` covers missing, revoked, expired and "links are off" alike; `password` is the one distinct answer, `limited` is too many wrong passwords on this link. */
 export class LinkRefused extends Data.TaggedError("LinkRefused")<{ readonly why: "gone" | "password" | "limited" }> {}

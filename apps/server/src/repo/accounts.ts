@@ -1,9 +1,9 @@
 import type { AccountUsage } from "@zorel/contracts"
 import { and, asc, eq } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, chats, providerAccounts } from "../schema.ts"
-import { now, defined, type AccountRow } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { agents, chats, providerAccounts } from "../schema"
+import { now, defined, type AccountRow } from "./shared"
+import type { Core } from "./core"
 
 export const accountsRepo = ({ db, first }: Core) => ({
   // ---------- provider accounts ----------

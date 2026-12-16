@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { apparmorProfile, archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, sandboxProbe, tailscaleUrl, tunnelToken, unitFile } from "./plan.ts"
+import { apparmorProfile, archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, sandboxProbe, tailscaleUrl, tunnelToken, unitFile } from "./plan"
 
 describe("setup wizard: the language", () => {
   test("follows LC_ALL, then LC_MESSAGES, then LANG; C, POSIX or none is asked", () => {

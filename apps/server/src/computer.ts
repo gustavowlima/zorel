@@ -11,8 +11,8 @@ import { existsSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, join, sep } from "node:path"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { DataDir } from "./chat.ts"
-import { textResult, type ToolDef } from "./tools.ts"
+import { DataDir } from "./chat"
+import { textResult, type ToolDef } from "./tools"
 
 export const IMAGE = "docker.io/library/node:22-bookworm" // the registry spelled out: Podman doesn't guess one
 export const PORTS = [3000, 3001, 4173, 5000, 5173, 8000, 8080, 8501, 8888] // dev servers' usual ports

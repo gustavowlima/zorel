@@ -5,9 +5,9 @@ import { FetchHttpClient } from "effect/http"
 import { existsSync, mkdtempSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { AGENT_DESKTOP_VERSION, archiveOf, desktopBin, desktopStatus, installDesktop, targetOf } from "./desktop.ts"
-import { desktopTools, itemize, makeDesktopApps, pick, riskyClick, riskyKey } from "./desktop-apps.ts"
-import type { Cli } from "./desktop.ts"
+import { AGENT_DESKTOP_VERSION, archiveOf, desktopBin, desktopStatus, installDesktop, targetOf } from "./desktop"
+import { desktopTools, itemize, makeDesktopApps, pick, riskyClick, riskyKey } from "./desktop-apps"
+import type { Cli } from "./desktop"
 
 const here = Layer.mergeAll(BunServices.layer, FetchHttpClient.layer)
 const run = <A, E>(e: Effect.Effect<A, E, Layer.Success<typeof here>>) => Effect.runPromise(Effect.provide(e, here))

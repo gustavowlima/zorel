@@ -5,7 +5,7 @@ import { applyOps, parseTable, renderTable, serialize, starterTable, TableError,
 import { readTable, updateOf, versionOf, writeTable } from "@zorel/table-core/yjs"
 import { Effect } from "effect"
 import { validateAnchor } from "@zorel/comment-core"
-import { type Applied, type Author, type KindAdapter, OpError, type OutlineQuery } from "./types.ts"
+import { type Applied, type Author, type KindAdapter, OpError, type OutlineQuery } from "./types"
 import type * as Y from "yjs"
 
 const DEFAULT_CHARS = 4000

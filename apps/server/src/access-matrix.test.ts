@@ -5,9 +5,9 @@
 import { expect, test } from "bun:test"
 import { Api } from "@zorel/contracts"
 import { HttpApi } from "effect/http-api"
-import { openPath } from "./server-routes.ts"
+import { openPath } from "./server-routes"
 import { adminCheck } from "@zorel/contracts/capabilities"
-import { namedIn } from "./visibility.ts"
+import { namedIn } from "./visibility"
 
 // Team-wide by design: lists the handlers filter per person (main.ts `seen`), creating one's own things, and the
 // team's shared crew and connectors (members use them, admins change them).

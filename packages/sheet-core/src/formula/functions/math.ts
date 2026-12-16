@@ -1,5 +1,5 @@
-import { isError } from "../../types.ts"
-import { asMatrix, criterion, fail, need, num, numbers, optNum, roundTo, type Fn } from "./helpers.ts"
+import { isError } from "../../types"
+import { asMatrix, criterion, fail, need, num, numbers, optNum, roundTo, type Fn } from "./helpers"
 
 const finite = (n: number) => (Number.isFinite(n) ? n : fail("#NUM!"))
 

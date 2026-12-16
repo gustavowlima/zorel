@@ -1,7 +1,7 @@
 // A draggable edge that is also a keyboard splitter: pointer drag or the arrow keys change a width within its limits,
 // the value is read by assistive technology (a side panel's left edge, a file tree's right edge).
 import { useRef } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export interface SplitterProps {
   label: string

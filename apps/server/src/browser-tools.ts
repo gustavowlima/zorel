@@ -4,8 +4,8 @@ import { existsSync, realpathSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import type { Page } from "playwright-core"
 import { Effect } from "effect"
-import { ACTION_MS, AIM_MS, type Browsers, BrowserError, isSecretField, NAV_MS, type PageFailed, profileOf, quiet, use, VIEWPORT, webUrl } from "./browser.ts"
-import { str } from "./tools.ts"
+import { ACTION_MS, AIM_MS, type Browsers, BrowserError, isSecretField, NAV_MS, type PageFailed, profileOf, quiet, use, VIEWPORT, webUrl } from "./browser"
+import { str } from "./tools"
 
 // ---------- the agents' tools ----------
 

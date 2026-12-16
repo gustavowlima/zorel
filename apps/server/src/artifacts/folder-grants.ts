@@ -2,9 +2,9 @@
 // folder chain gives (for "inherited from" and for the widening check), and who would gain access by a move. No database here.
 import type { AccessGain } from "@zorel/contracts/artifact-folders"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
-import { maxLevel } from "./access.ts"
-import type { FolderNode } from "./folder-tree.ts"
-import type { Principal } from "./service.ts"
+import { maxLevel } from "./access"
+import type { FolderNode } from "./folder-tree"
+import type { Principal } from "./service"
 
 export interface AccessNode extends FolderNode { readonly workspaceLevel: AccessLevel; readonly agentsLevel: AccessLevel }
 export interface FolderShare { readonly folderId: string; readonly subject: "person" | "agent"; readonly subjectId: string; readonly level: "view" | "comment" | "edit" }

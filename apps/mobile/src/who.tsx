@@ -4,12 +4,12 @@
 import type { Agent } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
 import { Pressable, ScrollView, StyleSheet, View } from "react-native"
-import { Face, toneOf } from "./face.tsx"
-import { Check } from "./icons.tsx"
-import { color, face, radius, space } from "./theme.ts"
-import { Sheet } from "./ui-feedback.tsx"
-import { styles as ui } from "./ui-styles.ts"
-import { T } from "./ui-text.tsx"
+import { Face, toneOf } from "./face"
+import { Check } from "./icons"
+import { color, face, radius, space } from "./theme"
+import { Sheet } from "./ui-feedback"
+import { styles as ui } from "./ui-styles"
+import { T } from "./ui-text"
 
 type Props = { open: boolean; onClose: () => void; choices: ReadonlyArray<Agent>; agents: ReadonlyArray<Agent>; recommended: Agent | undefined; chosen: Agent | undefined; onChoose: (a: Agent) => void }
 

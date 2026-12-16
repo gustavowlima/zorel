@@ -2,7 +2,7 @@
 // elements near the moving box, from the spatial index) and passes the threshold in board units (6 screen px / zoom).
 // Everything is deterministic: ties on distance go to the earlier candidate, then to the earlier anchor pair in the order
 // [min, centre, max] of the moving box x [min, centre, max] of the candidate.
-import type { Rect } from "./types.ts"
+import type { Rect } from "./types"
 
 export type GuideKind = "edge" | "center" | "gap"
 /**

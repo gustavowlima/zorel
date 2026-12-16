@@ -1,6 +1,6 @@
 // Dates are serial numbers (1899-12-30 = 0). ponytail: the 1900 leap-year quirk of old spreadsheets is not reproduced
 // (serials before 61 differ by one day); add if imports of very old dates matter.
-import { fail, need, num, optNum, str, type Fn } from "./helpers.ts"
+import { fail, need, num, optNum, str, type Fn } from "./helpers"
 
 const DAY = 86_400_000
 const EPOCH = 25_569 // serial of 1970-01-01

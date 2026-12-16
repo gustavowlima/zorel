@@ -1,8 +1,8 @@
 // Copy and paste of elements as `zorel-board` JSON (the clipboard's text): the same bytes a saved board has, so a paste
 // works within a board and between two boards (or tabs). Pure: the controller reads and writes the clipboard itself.
-import { boundsOf, byId } from "./geometry.ts"
-import { BoardFormatError, parseBoard, serialize } from "./json.ts"
-import type { ArrowEnd, Board, BoardElement, Point } from "./types.ts"
+import { boundsOf, byId } from "./geometry"
+import { BoardFormatError, parseBoard, serialize } from "./json"
+import type { ArrowEnd, Board, BoardElement, Point } from "./types"
 
 /** More than this in one paste is refused: the clipboard is outside input. */
 export const MAX_PASTE = 1000

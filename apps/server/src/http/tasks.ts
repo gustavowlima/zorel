@@ -1,11 +1,11 @@
 import { Api } from "@zorel/contracts"
-import { tasksChanged } from "../changes.ts"
+import { tasksChanged } from "../changes"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { Store } from "../db.ts"
-import { Actor } from "../access.ts"
-import { Runtime } from "../runtime.ts"
-import { crewIds, notFound, projectOk, seen } from "../route-helpers.ts"
+import { Store } from "../db"
+import { Actor } from "../access"
+import { Runtime } from "../runtime"
+import { crewIds, notFound, projectOk, seen } from "../route-helpers"
 
 // Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
 export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>

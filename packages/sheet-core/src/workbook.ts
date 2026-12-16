@@ -1,9 +1,9 @@
 // Workbook construction, A1 <-> ids, and the formula text pipeline (typed text <-> canonical <-> display).
-import { mapNode, print, printCanonical, type A1Node, type Node, type RefNode } from "./formula/ast.ts"
-import { parseFormula } from "./formula/parser.ts"
-import { colNumber } from "./formula/tokenizer.ts"
-import { errorToLocal, type Locale } from "./locale.ts"
-import { LIMITS, SheetError, type Tab, type Workbook } from "./types.ts"
+import { mapNode, print, printCanonical, type A1Node, type Node, type RefNode } from "./formula/ast"
+import { parseFormula } from "./formula/parser"
+import { colNumber } from "./formula/tokenizer"
+import { errorToLocal, type Locale } from "./locale"
+import { LIMITS, SheetError, type Tab, type Workbook } from "./types"
 
 export type IdGen = () => string
 export const randomId: IdGen = () => Math.random().toString(36).slice(2, 8).padEnd(4, "0")

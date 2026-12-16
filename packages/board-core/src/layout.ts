@@ -1,5 +1,5 @@
-import { GAP, union } from "./geometry.ts"
-import type { BoardElement, Point } from "./types.ts"
+import { GAP, union } from "./geometry"
+import type { BoardElement, Point } from "./types"
 
 export type Layout = "grid" | "tree" | "flow" | "columns"
 

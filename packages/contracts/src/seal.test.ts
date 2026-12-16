@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
-import { acceptClaim, acceptHandshake, fingerprintOfPoint, startClaim, startHandshake } from "./seal.ts"
+import { acceptClaim, acceptHandshake, fingerprintOfPoint, startClaim, startHandshake } from "./seal"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

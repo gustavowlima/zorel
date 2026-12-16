@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { connectionProblem, type FlowGraph, FlowGraph as FlowGraphSchema, type FlowNode, MAX_STEPS, nextNode, synthesizeFlow, validateFlow } from "./flow.ts"
+import { connectionProblem, type FlowGraph, FlowGraph as FlowGraphSchema, type FlowNode, MAX_STEPS, nextNode, synthesizeFlow, validateFlow } from "./flow"
 
 const at = { x: 0, y: 0 }
 const trigger: FlowNode = { id: "t", kind: "trigger", ...at, config: { on: "manual" } }

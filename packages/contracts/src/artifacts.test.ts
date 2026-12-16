@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { Api } from "./api.ts"
-import { ArtifactNotFound, ArtifactRef, ArtifactsGroup, ArtifactShare, isEditableKind, KIND_OPS, NewArtifact, SelectionContext } from "./artifacts.ts"
-import { DocOp } from "./doc.ts"
-import { TableOp } from "./table.ts"
-import { Awareness } from "./live.ts"
-import { ListChanged } from "./events.ts"
+import { Api } from "./api"
+import { ArtifactNotFound, ArtifactRef, ArtifactsGroup, ArtifactShare, isEditableKind, KIND_OPS, NewArtifact, SelectionContext } from "./artifacts"
+import { DocOp } from "./doc"
+import { TableOp } from "./table"
+import { Awareness } from "./live"
+import { ListChanged } from "./events"
 
 const ok = (schema: Schema.Top, value: unknown) => Schema.is(schema as Schema.Schema<unknown>)(value)
 

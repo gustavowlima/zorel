@@ -1,6 +1,6 @@
 // Boards (spec 044 Appendix A): the semantic ops an agent applies; element ids are the short aliases `outline` hands out.
 import { Schema } from "effect"
-import { ArtifactRef } from "./refs.ts"
+import { ArtifactRef } from "./refs"
 
 const Alias = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32))
 const Label = Schema.String.check(Schema.isMaxLength(2000))

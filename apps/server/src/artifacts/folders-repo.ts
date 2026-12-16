@@ -2,8 +2,8 @@
 // decision is made here; the folders service and ArtifactService do that. Merged into the repository by db.ts.
 import { and, eq, isNotNull, isNull } from "drizzle-orm"
 import { Effect } from "effect"
-import type { Core } from "../repo/core.ts"
-import { artifactFolders, artifactFolderShares, artifacts } from "../schema.ts"
+import type { Core } from "../repo/core"
+import { artifactFolders, artifactFolderShares, artifacts } from "../schema"
 
 export type FolderRow = typeof artifactFolders.$inferSelect
 export type FolderShareRow = typeof artifactFolderShares.$inferSelect

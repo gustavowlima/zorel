@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Agent } from "@zorel/contracts"
-import { parseRoute, routerPrompt } from "./router.ts"
+import { parseRoute, routerPrompt } from "./router"
 
 const agent = (id: string, name: string, title: string): Agent =>
   ({ id, name, title, description: "", instructions: "", projectId: null, model: "x/y", accountId: null, effort: null, failover: [], access: "workspace", builtin: null, createdAt: 0 }) as unknown as Agent

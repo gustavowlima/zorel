@@ -1,10 +1,10 @@
 // Test helpers: a workbook with predictable ids and a one-line formula evaluator.
 import type { SheetOp } from "@zorel/contracts/sheet"
-import { Engine } from "./formula/engine.ts"
-import type { Locale } from "./locale.ts"
-import { applyOps } from "./ops.ts"
-import { a1Of, createWorkbook, toCanonical } from "./workbook.ts"
-import type { CellValue, Value, Workbook } from "./types.ts"
+import { Engine } from "./formula/engine"
+import type { Locale } from "./locale"
+import { applyOps } from "./ops"
+import { a1Of, createWorkbook, toCanonical } from "./workbook"
+import type { CellValue, Value, Workbook } from "./types"
 
 export const seqIds = () => {
   let n = 0

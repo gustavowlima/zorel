@@ -16,7 +16,7 @@ import { clock, dayMonth, time } from "./format"
 import { expired, isPhone, mine, newDevice, pairFailure, phoneAddress, qrRuns, waiting } from "./rules/phone"
 import { shell } from "./shell"
 import type { DeviceRow, PairingAnswer } from "./types"
-import { MONO } from "../parts.tsx"
+import { MONO } from "../parts"
 import { Actions, Column, FieldBlock, Lede, LinkButton, Muted, Status, useConfirm } from "./ui"
 import { Failed, Loading } from "../../../components/loaded"
 

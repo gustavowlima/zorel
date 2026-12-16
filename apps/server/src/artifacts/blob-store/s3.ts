@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto"
 import { S3Client } from "bun"
 import { Effect, Stream } from "effect"
-import { BlobBadKey, BlobIo, BlobMismatch, BlobNotFound, type BlobError, type BlobStoreShape, BlobTooLarge, chunksOf, validKey } from "./blob-store.ts"
+import { BlobBadKey, BlobIo, BlobMismatch, BlobNotFound, type BlobError, type BlobStoreShape, BlobTooLarge, chunksOf, validKey } from "./blob-store"
 
 export interface S3Config {
   readonly endpoint: string

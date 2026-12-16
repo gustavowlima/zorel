@@ -17,26 +17,26 @@ import { Socket } from "effect/socket"
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DataDir, DbPath } from "./chat.ts"
-import { CONSOLIDATION_SYSTEM } from "./context.ts"
-import { Store } from "./db.ts"
-import { Engines, type EngineEvent, type Turn } from "./engines.ts"
-import { AppLive, SESSION } from "./main.ts"
+import { DataDir, DbPath } from "./chat"
+import { CONSOLIDATION_SYSTEM } from "./context"
+import { Store } from "./db"
+import { Engines, type EngineEvent, type Turn } from "./engines"
+import { AppLive, SESSION } from "./main"
 import { SESSION_HEADER } from "@zorel/contracts/session"
-import { snippet } from "./context.ts"
-import { Accounts } from "./accounts.ts"
-import { Audit } from "./audit.ts"
-import { BrowserService } from "./browser.ts"
-import { Actor } from "./access.ts"
-import { Runtime } from "./runtime.ts"
-import { bwrapPath } from "./engines/bwrap.ts"
-import { SANDBOX_EXEC } from "./engines/seatbelt.ts"
-import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets.ts"
-import { Tools } from "./tools.ts"
-import { Pricing } from "./pricing.ts"
-import { Workspace } from "./workspace.ts"
-import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft.ts"
-import { serverReady } from "./server-ready.ts"
+import { snippet } from "./context"
+import { Accounts } from "./accounts"
+import { Audit } from "./audit"
+import { BrowserService } from "./browser"
+import { Actor } from "./access"
+import { Runtime } from "./runtime"
+import { bwrapPath } from "./engines/bwrap"
+import { SANDBOX_EXEC } from "./engines/seatbelt"
+import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets"
+import { Tools } from "./tools"
+import { Pricing } from "./pricing"
+import { Workspace } from "./workspace"
+import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft"
+import { serverReady } from "./server-ready"
 import { loginOrigin } from "@zorel/contracts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
@@ -510,7 +510,7 @@ test("an agent's colour: a named hue or #rrggbb, null goes back to its place's h
 })
 
 test("local only: an odd Host (DNS rebinding) and another site's Origin (CSRF) get 403", async () => {
-  const { isLocalRequest } = await import("./main.ts")
+  const { isLocalRequest } = await import("./main")
   const t = { [SESSION_HEADER]: "s" }
   expect(isLocalRequest({ host: "localhost:5173", ...t }, "/api/x", "s")).toBe(true)
   expect(isLocalRequest({ host: "127.0.0.1:4317", origin: "http://127.0.0.1:4317", [SESSION_HEADER]: "s" }, "/rpc", "s")).toBe(true)
@@ -590,7 +590,7 @@ test("attachments: upload, a message with files, the engine gets paths; text inl
   expect(user && user._tag === "message" && user.message.attachments.map((a) => a.name)).toEqual(["project notes.md", "screen.png"])
   const files = turns.at(-1)!.messages.at(-1)!.files!
   expect(files.map((f) => [f.name, f.mime])).toEqual([["project notes.md", "text/markdown"], ["screen.png", "image/png"]])
-  const { transcript } = await import("./engines.ts")
+  const { transcript } = await import("./engines")
   const text = transcript(turns.at(-1)!.messages)
   expect(text).toContain("Vercel on Fridays ✓") // small text file inline
   expect(text).toContain("[attached image: screen.png]")

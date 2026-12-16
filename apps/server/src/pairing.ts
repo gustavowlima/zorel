@@ -6,7 +6,7 @@
 // the `zorel-server pair` command loads it without the server.
 import type { Database } from "bun:sqlite"
 import { createHash, randomBytes } from "node:crypto"
-import type { Role } from "./auth.ts"
+import type { Role } from "./auth"
 
 export const CODE_MS = 10 * 60 * 1000
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"

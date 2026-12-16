@@ -1,8 +1,8 @@
 // Writes preview/index.html: every icon by name, its one 24 drawing shown at 24, 20 and 16, on dark and light, plus the candidate comparison.
 // Run: bun scripts/gallery.ts. Open the file in a browser; use the browser zoom or a retina screen to judge the pixel grid.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { drawIcon } from "../draw/pipeline.ts"
-import { SOURCES } from "../draw/sources.ts"
+import { drawIcon } from "../draw/pipeline"
+import { SOURCES } from "../draw/sources"
 
 const DIR = new URL("../src/svg/", import.meta.url).pathname
 const names = readdirSync(DIR).map((f) => f.replace(/\.svg$/, "")).sort()

@@ -1,6 +1,6 @@
 // Formula AST, the printer (canonical or display) and the rewrites (A1 -> ids, shifting, row remap). Pure functions.
-import { boolToLocal, errorToLocal, functionToLocal, LOCALES, type Locale } from "../locale.ts"
-import type { ErrorCode } from "../types.ts"
+import { boolToLocal, errorToLocal, functionToLocal, LOCALES, type Locale } from "../locale"
+import type { ErrorCode } from "../types"
 
 export type RefNode = { t: "ref"; tab?: string; row: string; col: string }
 export type A1Node = { t: "a1"; tab?: string; row: number; col: number; absRow: boolean; absCol: boolean }

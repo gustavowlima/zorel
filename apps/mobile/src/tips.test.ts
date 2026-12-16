@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { radius } from "./theme.ts"
-import { EXAMPLES, firstUnseen, placeCard, spotlight, TIPS } from "./tips.ts"
+import { radius } from "./theme"
+import { EXAMPLES, firstUnseen, placeCard, spotlight, TIPS } from "./tips"
 
 describe("tips registry", () => {
   test("menu first, then the composer with the examples", () => {

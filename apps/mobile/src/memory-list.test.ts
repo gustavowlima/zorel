@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Memory } from "@zorel/contracts"
-import { groupsOf, memoryRows, seenBy } from "./memory-list.ts"
+import { groupsOf, memoryRows, seenBy } from "./memory-list"
 
 const memory = (over: Partial<Memory>): Memory =>
   ({ id: "m", scope: "user", kind: "fact", title: "", text: "", state: "active", origin: "auto", chatId: null, createdAt: 0, confirmedAt: 0, ...over }) as Memory

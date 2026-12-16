@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { pathId } from "./path-id.ts"
+import { pathId } from "./path-id"
 
 const req = (url: string) => ({ url }) as never
 

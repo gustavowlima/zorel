@@ -6,8 +6,8 @@
 import { useEffect, useRef } from "react"
 import { Animated, Easing } from "react-native"
 import Svg, { Circle, Path } from "react-native-svg"
-import { useReducedMotion } from "./motion.ts"
-import { color as palette } from "./theme.ts"
+import { useReducedMotion } from "./motion"
+import { color as palette } from "./theme"
 
 const TURN_MS = 1100
 const REST_MS = 450

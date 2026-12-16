@@ -1,9 +1,9 @@
 // Timing budgets: wall-clock ceilings, not part of the default `bun run test`. Run them on an idle machine with `bun run test:perf`.
 import { expect, test } from "bun:test"
-import { Engine } from "./formula/engine.ts"
-import { NOW, seqIds } from "./test-helpers.ts"
-import { cellKey } from "./types.ts"
-import { createWorkbook, toCanonical } from "./workbook.ts"
+import { Engine } from "./formula/engine"
+import { NOW, seqIds } from "./test-helpers"
+import { cellKey } from "./types"
+import { createWorkbook, toCanonical } from "./workbook"
 
 test("1,000 rows compute and recompute inside the budget", () => {
   const wb = createWorkbook({ rows: 1000, cols: 5, idGen: seqIds() })

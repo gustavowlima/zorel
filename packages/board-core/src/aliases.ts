@@ -1,4 +1,4 @@
-import type { Board, BoardElement } from "./types.ts"
+import type { Board, BoardElement } from "./types"
 
 const PREFIX: Readonly<Record<BoardElement["type"], string>> = {
   note: "n", text: "t", rect: "s", ellipse: "s", diamond: "s", arrow: "a", freehand: "d", frame: "f", image: "i", embed: "e"

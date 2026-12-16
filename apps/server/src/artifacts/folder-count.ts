@@ -2,10 +2,10 @@
 // path: every filed artifact is read once and checked through `levelFor` (the single gate), then counted by folder, so the cost does
 // not grow with the number of folders (no N+1). A restricted folder (seen only because of something inside it) gets no count.
 import { Effect } from "effect"
-import type { Deps } from "./deps.ts"
-import type { Seen } from "./folder-access.ts"
-import { levelFor } from "./levels.ts"
-import type { Principal } from "./service.ts"
+import type { Deps } from "./deps"
+import type { Seen } from "./folder-access"
+import { levelFor } from "./levels"
+import type { Principal } from "./service"
 
 export const countsFor = (d: Deps, who: Principal, seen: Seen): Effect.Effect<Map<string, number>> =>
   Effect.gen(function* () {

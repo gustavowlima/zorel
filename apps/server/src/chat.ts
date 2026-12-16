@@ -1,23 +1,23 @@
 // Turn context (layers) and consolidation (continuous learning). The turn itself runs in runtime.ts.
-import { asMemory, picked } from "./file-skills.ts"
+import { asMemory, picked } from "./file-skills"
 import { type Agent, type Chat, type Memory, namedSkills, type Project } from "@zorel/contracts"
 import { Context, Data, Effect, Layer, Stream } from "effect"
 import { join } from "node:path"
 import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
-} from "./context.ts"
-import { hasCredential, redact } from "./observability.ts"
-import { normalize, Store, type Repository } from "./db.ts"
-import { LOCAL_ACTOR } from "./access.ts"
-import { ownedStore } from "./visibility.ts"
-import { nearest, vectorsReady } from "./vectors.ts"
+} from "./context"
+import { hasCredential, redact } from "./observability"
+import { normalize, Store, type Repository } from "./db"
+import { LOCAL_ACTOR } from "./access"
+import { ownedStore } from "./visibility"
+import { nearest, vectorsReady } from "./vectors"
 
 // How much of the memory rides along pinned: the full budget until the local model is ready (without it, paraphrased
 // questions only reach unpinned facts by the map and words), half once it is.
 export const pinBudget = () => (vectorsReady() ? LEAN_MEMORY_BUDGET : MEMORY_BUDGET)
-import { knowledgeOf, learningOf, memoryModeOf } from "./team.ts"
-import { cheapModel, Engines, type EngineEvent, type TurnTools } from "./engines.ts"
-import { reachOf } from "./engines/fs-scope.ts"
+import { knowledgeOf, learningOf, memoryModeOf } from "./team"
+import { cheapModel, Engines, type EngineEvent, type TurnTools } from "./engines"
+import { reachOf } from "./engines/fs-scope"
 
 export class NotFound extends Data.TaggedError("NotFound")<{}> {}
 export class Busy extends Data.TaggedError("Busy")<{}> {}

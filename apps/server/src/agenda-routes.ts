@@ -4,14 +4,14 @@
 import { AgendaFailed, Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { Actor, LOCAL_ACTOR } from "./access.ts"
-import { Agenda } from "./agenda.ts"
-import { GoogleCalendar } from "./google.ts"
-import { Store } from "./db.ts"
-import { visibleRoutines } from "./route-helpers.ts"
-import { plannedRuns } from "./routine-runs.ts"
-import { staysRunning } from "./scoped-run.ts"
-import { profileOf } from "./time-profile.ts"
+import { Actor, LOCAL_ACTOR } from "./access"
+import { Agenda } from "./agenda"
+import { GoogleCalendar } from "./google"
+import { Store } from "./db"
+import { visibleRoutines } from "./route-helpers"
+import { plannedRuns } from "./routine-runs"
+import { staysRunning } from "./scoped-run"
+import { profileOf } from "./time-profile"
 
 export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>
   Effect.gen(function* () {

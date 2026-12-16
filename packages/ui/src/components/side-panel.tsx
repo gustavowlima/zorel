@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** The shell of every panel beside a screen: the left hairline and one motion. It slides in; inside <Presence> it slides out too (`.zr-drawer`). */
 export function SidePanel({ className, ...props }: ComponentProps<"aside">) {

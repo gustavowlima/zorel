@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createEngine, type Transport } from "../index.ts"
+import { createEngine, type Transport } from "../index"
 
 const sent: { method: string; path: string; body?: unknown }[] = []
 const fake = (answers: Record<string, unknown>): Transport => ({

@@ -10,10 +10,10 @@ import { Effect } from "effect"
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { SERVER_KEY, serverIdentity } from "../devices.ts"
-import { issueCode, pairingOffer } from "../pairing.ts"
-import { fileVault } from "../secrets.ts"
-import { serviceEnv } from "./system.ts"
+import { SERVER_KEY, serverIdentity } from "../devices"
+import { issueCode, pairingOffer } from "../pairing"
+import { fileVault } from "../secrets"
+import { serviceEnv } from "./system"
 
 const { env, language } = serviceEnv()
 setLocale(language)

@@ -3,10 +3,10 @@
 import { ATTACHMENT_NAME_HEADER } from "@zorel/contracts/routes"
 import { Effect, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { MAX_ARTIFACT_BYTES } from "./deps.ts"
-import { personOf } from "./person.ts"
-import { parseRange } from "./range.ts"
-import type { ArtifactReaderShape, ArtifactWriterShape, Opened } from "./service.ts"
+import { MAX_ARTIFACT_BYTES } from "./deps"
+import { personOf } from "./person"
+import { parseRange } from "./range"
+import type { ArtifactReaderShape, ArtifactWriterShape, Opened } from "./service"
 
 // No scripts, no requests out: a file is shown, never run. `sandbox` also stops a page opened by address.
 const CSP = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"

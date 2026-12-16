@@ -1,6 +1,6 @@
 // Your day (GPUI zorel-model home/your_day.rs): the time zone, when the day starts and the quiet hours. The engine holds
 // the profile; each change is the whole profile with one field changed.
-import type { TimeProfile } from "./types.ts"
+import type { TimeProfile } from "./types"
 
 /** The quiet hours a switch on starts from when none are set (the web's defaults). */
 export const QUIET_FROM = "21:00"

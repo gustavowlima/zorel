@@ -1,11 +1,11 @@
 // A day and a time of day in the app's own look, in place of the browser's native pickers (which draw a light, foreign
 // calendar). Values are plain strings: a day as "YYYY-MM-DD", a time as "HH:MM". The language follows the app's
 // I18nProvider (app.tsx).
-import type { ControlSize } from "./control-size.ts"
+import type { ControlSize } from "./control-size"
 import { parseDate, Time } from "@internationalized/date"
 import { Calendar as CalendarDays, ChevronLeft, ChevronRight } from "@zorel/icons"
-import { cx } from "../cx.ts"
-import { fieldLabelStyles, inputStyles, popoverStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { fieldLabelStyles, inputStyles, popoverStyles } from "./looks"
 import { Button, Calendar, CalendarCell, CalendarGrid, DateInput, DatePicker as AriaDatePicker, DateSegment, Dialog, Group, Heading, Label, Popover, TimeField as AriaTimeField } from "react-aria-components"
 
 const day = (value: string | undefined) => {

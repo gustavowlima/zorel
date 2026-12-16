@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
-import { Button } from "./button.tsx"
-import { Dialog, DialogActions, DialogBody } from "./dialog.tsx"
+import { Button } from "./button"
+import { Dialog, DialogActions, DialogBody } from "./dialog"
 import { cva } from "class-variance-authority"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** A titled group of setting rows on one opaque card, a hairline between rows (DESIGN: SettingRow). */
 export function SettingsGroup({ title, hint, action, children, id, className }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; id?: string; className?: string }) {

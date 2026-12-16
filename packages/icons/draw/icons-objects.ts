@@ -1,4 +1,4 @@
-import type { Ctx, Draw } from "./pipeline.ts"
+import type { Ctx, Draw } from "./pipeline"
 
 // Objects of the general set (stage 3a): files and places, devices, status and run controls, tools, search options.
 // Same rules as the other sources: nominal 16 space, snapped by the pipeline; curves are free of the grid, straight runs are not.

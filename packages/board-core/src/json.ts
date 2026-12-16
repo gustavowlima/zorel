@@ -1,6 +1,6 @@
-import { readRef, refOut } from "./ref.ts"
-import { extrasOut, readExtras, readStyle, styleOut } from "./fields.ts"
-import type { ArrowEnd, Board, BoardElement, ElementType } from "./types.ts"
+import { readRef, refOut } from "./ref"
+import { extrasOut, readExtras, readStyle, styleOut } from "./fields"
+import type { ArrowEnd, Board, BoardElement, ElementType } from "./types"
 
 export const FORMAT = "zorel-board"
 /** Stays 1: v1.1 only adds optional fields (spec 3.1), so every v1 file opens and re-saves to the same bytes. */

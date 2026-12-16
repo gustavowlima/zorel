@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { starterTable } from "./defaults.ts"
+import { starterTable } from "./defaults"
 
 test("a starter table speaks the person's language and keeps the same shape", () => {
   const en = starterTable(undefined, "en")

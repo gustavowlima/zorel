@@ -6,11 +6,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { RpcSchema } from "effect/rpc"
-import { PanelFrame, PanelMessage } from "../src/browser.ts"
-import { ZorelRpc } from "../src/events.ts"
-import { Api } from "../src/index.ts"
-import { RouteError, ServerInfo, WorkspaceImport } from "../src/routes.ts"
-import { TerminalFrame, TerminalMessage } from "../src/terminal.ts"
+import { PanelFrame, PanelMessage } from "../src/browser"
+import { ZorelRpc } from "../src/events"
+import { Api } from "../src/index"
+import { RouteError, ServerInfo, WorkspaceImport } from "../src/routes"
+import { TerminalFrame, TerminalMessage } from "../src/terminal"
 
 type Endpoint = { identifier: string; success: ReadonlySet<Schema.Top>; payload: ReadonlyMap<string, { schemas: ReadonlyArray<Schema.Top> }> }
 const OUT = join(import.meta.dir, "..", "schema")

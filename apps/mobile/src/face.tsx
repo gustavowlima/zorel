@@ -6,8 +6,8 @@ import { type Agent, geometry, ringsOf, vertex } from "@zorel/contracts"
 import { useEffect, useMemo, useRef } from "react"
 import { Animated, Easing, View } from "react-native"
 import Svg, { Line, Polygon } from "react-native-svg"
-import { useReducedMotion } from "./motion.ts"
-import { agentHues, color } from "./theme.ts"
+import { useReducedMotion } from "./motion"
+import { agentHues, color } from "./theme"
 
 export type FaceState = "idle" | "working" | "waiting" | "done"
 

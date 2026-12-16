@@ -28,7 +28,7 @@ vi.mock("../../../engine", () => ({
   }
 }))
 
-import { NewAgentDialog, type Place } from "./new-agent-dialog.tsx"
+import { NewAgentDialog, type Place } from "./new-agent-dialog"
 import { NewAgentHost, useOpenNewAgent } from "./new-agent-host"
 import { ReviewList } from "./review-list"
 

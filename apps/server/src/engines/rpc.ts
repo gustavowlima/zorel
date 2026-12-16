@@ -4,7 +4,7 @@
 // takes stops the reading, so the program waits too.
 import { Cause, Data, Deferred, Effect, Fiber, Queue, Stream } from "effect"
 import { ChildProcess } from "effect/process"
-import { exitNumber, lastWords, lines, reasonOf, whyNotRun } from "../command.ts"
+import { exitNumber, lastWords, lines, reasonOf, whyNotRun } from "../command"
 
 // biome-ignore lint/suspicious/noExplicitAny: a message's shape is the other program's; each reader checks the fields it uses
 export type Json = Record<string, any>

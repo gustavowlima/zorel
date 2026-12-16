@@ -7,9 +7,9 @@ import { applyDocOps, createExtensions, decodeDoc, type DocModel, encodeDoc, ens
 import type { ArtifactRef } from "@zorel/contracts/refs"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { treeRefs } from "../refs/refs-index.ts"
+import { treeRefs } from "../refs/refs-index"
 import { validateAnchor } from "@zorel/comment-core"
-import { type Applied, type KindAdapter, OpError } from "./types.ts"
+import { type Applied, type KindAdapter, OpError } from "./types"
 
 /** The fragment of the first page (Collaboration's default field). The web editor uses the same name; other pages use `fieldOf(id)`. */
 export const DOC_FIELD = "default"

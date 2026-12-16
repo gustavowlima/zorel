@@ -4,9 +4,9 @@ import * as Y from "yjs"
 import {
   alignBoard, applyOps, applyStyle, type Board, type BoardElement, colorsUsed, emptyBoard, flattenPath, headShape, HEADS, inkFor, isCustomColor, luminance,
   normalizeCustomColor, outline, parseBoard, parseColor, pathToSvg, restackOrder, routeBoard, serialize, SHAPES, SHAPE_KINDS, STYLE_ENUMS, swatchOf, toSvg
-} from "./index.ts"
-import { readBoard, restack, writeBoard } from "./yjs.ts"
-import { demo, ids, run } from "./test-helpers.ts"
+} from "./index"
+import { readBoard, restack, writeBoard } from "./yjs"
+import { demo, ids, run } from "./test-helpers"
 
 const FIX = new URL("../fixtures/v1/", import.meta.url).pathname
 const el = (o: Partial<BoardElement> & { id: string; type: BoardElement["type"] }): BoardElement =>

@@ -5,14 +5,14 @@
 import type { AccessGain } from "@zorel/contracts/artifact-folders"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import { atLeast } from "./access.ts"
-import type { Deps } from "./deps.ts"
-import type { FolderRow } from "./folders-repo.ts"
-import { type FolderFacts, folderLevel, gainsOf, grantsOf, ownGrants } from "./folder-grants.ts"
-import { visibleIds } from "./folder-tree.ts"
-import { levelFor } from "./levels.ts"
-import type { ArtifactRow } from "./repo.ts"
-import type { Principal } from "./service.ts"
+import { atLeast } from "./access"
+import type { Deps } from "./deps"
+import type { FolderRow } from "./folders-repo"
+import { type FolderFacts, folderLevel, gainsOf, grantsOf, ownGrants } from "./folder-grants"
+import { visibleIds } from "./folder-tree"
+import { levelFor } from "./levels"
+import type { ArtifactRow } from "./repo"
+import type { Principal } from "./service"
 
 export interface Seen extends FolderFacts {
   readonly all: ReadonlyArray<FolderRow>

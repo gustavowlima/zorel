@@ -5,8 +5,8 @@ import { Effect, FileSystem, PlatformError } from "effect"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Store } from "./db.ts"
-import { clean, measure } from "./storage.ts"
+import { Store } from "./db"
+import { clean, measure } from "./storage"
 
 const folder = (...files: string[]) => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-storage-"))

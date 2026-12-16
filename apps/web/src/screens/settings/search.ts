@@ -3,7 +3,7 @@
 // keys its row draws with, plus every section's name and every provider (a provider opens its page). Case and accents
 // are folded ("sao" finds "São"), a title ranks above a description and a word's start above its middle.
 import { t, type MessageKey } from "@zorel/i18n"
-import { PROVIDER_IDS } from "./provider-data.ts"
+import { PROVIDER_IDS } from "./provider-data"
 
 export interface Range {
   start: number

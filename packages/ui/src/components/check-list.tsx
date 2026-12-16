@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { Checkbox, CheckboxGroup } from "react-aria-components"
-import { cx } from "../cx.ts"
-import { fieldHintStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { fieldHintStyles } from "./looks"
 
 export interface CheckListProps {
   label: string

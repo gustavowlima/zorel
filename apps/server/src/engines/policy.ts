@@ -4,8 +4,8 @@
 //   full:      everything
 import { type Access, normalizeAccessHost } from "@zorel/contracts"
 import { relative, resolve } from "node:path"
-import { inDotGit, real, within as under } from "#server/engines/fs-scope.ts"
-import type { NativeApproval } from "#server/engines/session.ts"
+import { inDotGit, real, within as under } from "#server/engines/fs-scope"
+import type { NativeApproval } from "#server/engines/session"
 
 type Decision = "allow" | "ask"
 

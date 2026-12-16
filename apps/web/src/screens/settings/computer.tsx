@@ -8,12 +8,12 @@ import { t } from "@zorel/i18n"
 import { Button, ConfirmDialog, Field, IconButton, Note, SettingRow, Segmented, cx } from "@zorel/ui"
 import { Folder, FolderOpen, Plus, Refresh, Close } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
-import { engine } from "../../engine.ts"
-import { MAX_LENT, canErase, canRestart, canStart, isChanging, ownWarns, withLent, withoutLent, type ComputerStateName, type OwnComputerChoice } from "./computer-rules.ts"
-import { Hint, logFailure } from "./parts.tsx"
+import { engine } from "../../engine"
+import { MAX_LENT, canErase, canRestart, canStart, isChanging, ownWarns, withLent, withoutLent, type ComputerStateName, type OwnComputerChoice } from "./computer-rules"
+import { Hint, logFailure } from "./parts"
 import { platform } from "../../platform"
-import { shell } from "./shell.ts"
-import type { ComputerState, ComputerStatus } from "./types.ts"
+import { shell } from "./shell"
+import type { ComputerState, ComputerStatus } from "./types"
 
 /** How often a computer that is changing by itself is looked at again. */
 export const POLL_MS = 2_500

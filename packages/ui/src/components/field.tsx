@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react"
-import type { ControlSize } from "./control-size.ts"
+import type { ControlSize } from "./control-size"
 import { FieldError, Input, Label, Text, TextArea, TextField, type TextFieldProps } from "react-aria-components"
-import { cx } from "../cx.ts"
-import { fieldHintStyles, fieldLabelStyles, inputStyles, visuallyHidden } from "./looks.ts"
+import { cx } from "../cx"
+import { fieldHintStyles, fieldLabelStyles, inputStyles, visuallyHidden } from "./looks"
 
 export interface FieldProps extends TextFieldProps {
   label: string

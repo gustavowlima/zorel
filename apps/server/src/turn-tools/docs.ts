@@ -4,12 +4,12 @@
 import { DocOp } from "@zorel/contracts/doc"
 import { Effect, Option, Schema } from "effect"
 import type * as Y from "yjs"
-import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index.ts"
-import { docRefs } from "../artifacts/kinds/doc.ts"
-import { str, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { checkEmbeds, embedWords } from "./embeds.ts"
-import { ToolRefusal, type ToolEffect, endArtifactStep, markWrite } from "./tool-effects.ts"
+import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index"
+import { docRefs } from "../artifacts/kinds/doc"
+import { str, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
+import { checkEmbeds, embedWords } from "./embeds"
+import { ToolRefusal, type ToolEffect, endArtifactStep, markWrite } from "./tool-effects"
 
 export interface OpenedDoc { readonly doc: Y.Doc; readonly version: number }
 export interface DocsPort {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { Dialog, DialogTrigger, Popover as AriaPopover } from "react-aria-components"
-import { cx } from "../cx.ts"
-import { popoverStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { popoverStyles } from "./looks"
 
 /** The padding inside the panel: "form" for fields and text, "menu" for a MenuList (the card's own padding is all it needs). */
 const BODY = { form: "gap-2 p-3", menu: "" } as const

@@ -2,9 +2,9 @@
 import type { ReactNode } from "react"
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { color, margin, space } from "./theme.ts"
-import { T } from "./ui-text.tsx"
-import { styles } from "./ui-styles.ts"
+import { color, margin, space } from "./theme"
+import { T } from "./ui-text"
+import { styles } from "./ui-styles"
 
 // A notice at the top of a screen: offline, reconnecting, a refused code. Read out as it appears. Opaque (n6), so
 // "Reduce transparency" needs nothing more.

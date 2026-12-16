@@ -4,9 +4,9 @@
 import type { Memory } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
 import { ScrollView, StyleSheet } from "react-native"
-import { margin } from "./theme.ts"
-import { Sheet } from "./ui-feedback.tsx"
-import { Card, Row as ListRow, Section } from "./ui-lists.tsx"
+import { margin } from "./theme"
+import { Sheet } from "./ui-feedback"
+import { Card, Row as ListRow, Section } from "./ui-lists"
 
 export type MoreAction = "photo" | "file" | "call" | "skill" | "summarize" | "newChat"
 

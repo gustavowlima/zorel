@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "@zorel/icons"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 
 export interface ScrollRowProps {

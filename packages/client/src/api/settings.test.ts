@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createEngine, type Transport } from "../index.ts"
-import { auditQuery } from "./settings.ts"
+import { createEngine, type Transport } from "../index"
+import { auditQuery } from "./settings"
 
 const fake = (answer: (method: string, path: string, body?: unknown) => unknown, seen: Array<[string, string, unknown]> = []): Transport => ({
   request: async (method, path, body) => {

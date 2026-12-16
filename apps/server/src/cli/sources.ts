@@ -9,9 +9,9 @@
 import { Effect, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import { existsSync } from "node:fs"
-import { InstallFailed } from "../desktop.ts"
-import { type DownloadFailed, fetchJson, fetchText, type Hash } from "../download.ts"
-import { DIRS, exe } from "./path.ts"
+import { InstallFailed } from "../desktop"
+import { type DownloadFailed, fetchJson, fetchText, type Hash } from "../download"
+import { DIRS, exe } from "./path"
 
 export type CliId = "claude" | "codex" | "antigravity" | "opencode"
 export const CLI_IDS: ReadonlyArray<CliId> = ["claude", "codex", "antigravity", "opencode"]

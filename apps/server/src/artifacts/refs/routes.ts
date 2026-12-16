@@ -3,10 +3,10 @@
 import { RefTargetKind, ResolveBody, RESOLVE_PATH } from "@zorel/contracts/refs"
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { personOf } from "../person.ts"
-import { rateLimiter } from "../rate-limit.ts"
-import { clampWidth, DEFAULT_W } from "./render.ts"
-import type { RefResolverShape } from "./service.ts"
+import { personOf } from "../person"
+import { rateLimiter } from "../rate-limit"
+import { clampWidth, DEFAULT_W } from "./render"
+import type { RefResolverShape } from "./service"
 
 const decodeBody = Schema.decodeUnknownOption(ResolveBody)
 const isKind = Schema.is(RefTargetKind)

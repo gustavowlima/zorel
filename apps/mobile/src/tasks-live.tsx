@@ -3,10 +3,10 @@
 // the tasks ("tasks"). Concluding one (Sua vez) sends PATCH closed "done".
 import type { Task } from "@zorel/contracts"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { useLink } from "./link.tsx"
-import { usePending } from "./pending.tsx"
-import { concludeTask, listClosedTasks, listOpenTasks } from "./server.ts"
-import { isYourTurn } from "./tasks.ts"
+import { useLink } from "./link"
+import { usePending } from "./pending"
+import { concludeTask, listClosedTasks, listOpenTasks } from "./server"
+import { isYourTurn } from "./tasks"
 
 type TasksValue = {
   readonly open: ReadonlyArray<Task>

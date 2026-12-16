@@ -4,9 +4,9 @@
 import type { Project, Routine } from "@zorel/contracts"
 import { useFocusEffect } from "expo-router"
 import { type DependencyList, useCallback, useEffect, useRef, useState } from "react"
-import { useLink } from "./link.tsx"
-import type { Device } from "./pairing.ts"
-import { listProjects, listRoutines } from "./server.ts"
+import { useLink } from "./link"
+import type { Device } from "./pairing"
+import { listProjects, listRoutines } from "./server"
 
 export type Load<A> = { readonly data: A | undefined; readonly failed: boolean; readonly reload: () => void }
 

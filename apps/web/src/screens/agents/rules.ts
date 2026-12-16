@@ -5,7 +5,7 @@
 import type { BudgetPeriod } from "@zorel/client"
 import type { MessageKey } from "@zorel/i18n"
 import { projectCrew } from "../../shell/crew"
-import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, Project, FileSkill, Knowledge, MemoryMode, ModelInfo, ProviderAccount } from "./types.ts"
+import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, Project, FileSkill, Knowledge, MemoryMode, ModelInfo, ProviderAccount } from "./types"
 
 // ---------- who is a teammate ----------
 

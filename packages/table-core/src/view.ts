@@ -1,6 +1,6 @@
 // Views: which records show, in what order, with which columns. Pure, so the grid and the agent read the same rows.
-import { kindOf, type MatchOp } from "./fields.ts"
-import type { Condition, Field, Sort, Table, TableRecord, Value, View } from "./types.ts"
+import { kindOf, type MatchOp } from "./fields"
+import type { Condition, Field, Sort, Table, TableRecord, Value, View } from "./types"
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 

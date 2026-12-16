@@ -1,4 +1,4 @@
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export function MenuSeparator({ className }: { className?: string }) {
   return (

@@ -3,7 +3,7 @@
 import type { Agent, BudgetPeriod, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
 import { formatCompact, formatCost, formatPercent, t } from "@zorel/i18n"
 import { hueColor, niceTop, type ChartSeries } from "@zorel/ui"
-import { PERIOD_WORD } from "../agents/budget-period.ts"
+import { PERIOD_WORD } from "../agents/budget-period"
 import { dayMonthUtc } from "./format"
 import { DAY, groupBy, LINES, modelName, owner, paceOver, periodPace, periodSpan, type PeriodPace, providerLabel, ranked, scoped, share, splitModel, tokensOf, windowLabel, type LimitWindow, type UsageRow } from "./rules"
 

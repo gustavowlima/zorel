@@ -2,7 +2,7 @@
 // through the grid rules of that size (ICONS.md, Rules). Output is the final SVG text of one icon at one size.
 // One unit is one display pixel at the size the drawing is for. Stroke 1.5 everywhere, so a stroke centre line sits on .25 / .75
 // and both of its edges land on device pixels at 2x. No fills, no solid parts: solid sources become outlines, lines or rings.
-import { cutSub, emitSubs, parseD } from "./cut.ts"
+import { cutSub, emitSubs, parseD } from "./cut"
 export type DrawSize = 16 | 20 | 24
 // one drawing, scaled by the browser to the display size (the outline set convention: 24 drawn, shown at 16 to 24)
 export const DRAW_SIZES: readonly DrawSize[] = [24]

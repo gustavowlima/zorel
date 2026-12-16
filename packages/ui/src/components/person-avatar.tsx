@@ -1,6 +1,6 @@
 import type React from "react"
-import { AgentFace, hueColor } from "./agent-face.tsx"
-import { cx } from "../cx.ts"
+import { AgentFace, hueColor } from "./agent-face"
+import { cx } from "../cx"
 
 /** Up to two initials of a name. */
 export const initialsOf = (name: string) =>

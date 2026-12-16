@@ -4,7 +4,7 @@ import { ArtifactChat, ArtifactMeta, ArtifactShare, ArtifactVersion, type NewArt
 import { ArtifactLink, CreatedLink, type NewLink, type S3Settings, StorageStatus } from "@zorel/contracts/artifact-storage"
 import { SheetPreview } from "@zorel/contracts/files"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 export interface ArtifactQuery {
   q?: string

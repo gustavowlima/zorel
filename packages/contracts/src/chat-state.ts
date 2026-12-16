@@ -1,7 +1,7 @@
 // One chat as a screen draws it: its event stream (snapshot first, then live events) folded into a view state. Pure,
 // so the web and the phone fold the same way; reconnecting subscribes again and the next snapshot replaces the state.
-import type { Approval, ApprovalOutcome, ChainStop, ChatEvent, ChatStatus, WorkStep } from "./events.ts"
-import type { Message, Switch } from "./index.ts"
+import type { Approval, ApprovalOutcome, ChainStop, ChatEvent, ChatStatus, WorkStep } from "./events"
+import type { Message, Switch } from "./index"
 
 // What a turn is thinking (the engine's reasoning words, when it shows them): the words so far, whether it thinks now
 // (and since when) and how long it thought over its finished stretches. A stretch ends at the reply's next text or step.

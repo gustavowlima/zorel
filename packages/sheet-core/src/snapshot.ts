@@ -1,11 +1,11 @@
 // Snapshots: saved versions and exports carry cached values (SheetSnapshot from the contracts); csv text in and out.
 // xlsx bytes are unzipped by the caller (server) into a SheetSnapshot; this module turns snapshots into workbooks.
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
-import { Engine } from "./formula/engine.ts"
-import { usedRange } from "./outline.ts"
-import { parseStyle, styleId } from "./style.ts"
-import { cellKey, isError, LIMITS, SheetError, type CellValue, type Workbook } from "./types.ts"
-import { makeTab, randomId, checkLimits, type IdGen } from "./workbook.ts"
+import { Engine } from "./formula/engine"
+import { usedRange } from "./outline"
+import { parseStyle, styleId } from "./style"
+import { cellKey, isError, LIMITS, SheetError, type CellValue, type Workbook } from "./types"
+import { makeTab, randomId, checkLimits, type IdGen } from "./workbook"
 
 /** Rows of values -> a workbook (formulas are gone: a snapshot holds values). */
 export function fromSnapshot(snap: SheetSnapshot, o: { idGen?: IdGen } = {}): Workbook {

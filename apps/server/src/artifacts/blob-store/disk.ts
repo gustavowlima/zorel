@@ -6,8 +6,8 @@ import { mkdirSync, readdirSync, statSync } from "node:fs"
 import { open, rename, rm, unlink } from "node:fs/promises"
 import { dirname, join, resolve, sep } from "node:path"
 import { Effect, Exit, Layer, Stream } from "effect"
-import { DataDir } from "../../chat.ts"
-import { BlobBadKey, BlobIo, BlobMismatch, BlobNotFound, BlobStore, type BlobStoreShape, BlobTooLarge, type BlobError, chunksOf, validKey } from "./blob-store.ts"
+import { DataDir } from "../../chat"
+import { BlobBadKey, BlobIo, BlobMismatch, BlobNotFound, BlobStore, type BlobStoreShape, BlobTooLarge, type BlobError, chunksOf, validKey } from "./blob-store"
 
 const TMP = ".tmp"
 // Windows refuses to rename over an existing file, with one of these.

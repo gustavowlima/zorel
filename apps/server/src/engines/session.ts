@@ -3,10 +3,10 @@
 // seen yet (watermark), and closes it when the stable context, the provider or the account changes.
 import { Data, Effect, type Stream } from "effect"
 import type { Effort } from "@zorel/contracts"
-import { reasonOf } from "#server/command.ts"
+import { reasonOf } from "#server/command"
 import type { ProposalOf } from "@zorel/contracts/events"
-import type { EngineEvent, TurnFile, TurnTools } from "#server/engines.ts"
-import type { ApprovalAbout } from "#server/approval-words.ts"
+import type { EngineEvent, TurnFile, TurnTools } from "#server/engines"
+import type { ApprovalAbout } from "#server/approval-words"
 
 export interface SessionTurnInput {
   readonly model: string // may differ from the open model: the session switches live

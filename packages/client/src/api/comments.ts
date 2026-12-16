@@ -3,8 +3,8 @@
 // with a code of COMMENT_ERRORS (`mention_no_access` also lists `mentions`); `commentError` reads it.
 import { type Anchor, COMMENT_ERRORS, type CommentError, InboxAnswer, INBOX_PATH, Thread, ThreadList, type ThreadStatus, threadsPath } from "@zorel/contracts/comments"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
-import { EngineError } from "../client.ts"
+import type { Client } from "../client"
+import { EngineError } from "../client"
 
 const Nothing = Schema.Struct({})
 

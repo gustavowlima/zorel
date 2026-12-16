@@ -3,9 +3,9 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Layer } from "effect"
-import { held } from "./held.ts"
-import { parseLsof, Procs } from "./procs.ts"
-import { parseFrame, Ring, runLine, scriptsOf, serversUnder, shellCommand, Terminals } from "./terminals.ts"
+import { held } from "./held"
+import { parseLsof, Procs } from "./procs"
+import { parseFrame, Ring, runLine, scriptsOf, serversUnder, shellCommand, Terminals } from "./terminals"
 
 test("parseFrame takes input and sane sizes, nothing else", () => {
   expect(parseFrame(`{"t":"i","d":"ls\\r"}`)).toEqual({ t: "i", d: "ls\r" })

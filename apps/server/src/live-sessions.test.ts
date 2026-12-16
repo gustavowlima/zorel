@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { ENDED, LiveSessions } from "./live-sessions.ts"
+import { ENDED, LiveSessions } from "./live-sessions"
 
 const soon = () => Date.now() + 60_000
 const settled = async (p: Promise<unknown>) => (await Promise.race([p.then(() => true), Bun.sleep(20).then(() => false)])) as boolean

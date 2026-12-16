@@ -6,7 +6,7 @@
 import { auth, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js"
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js"
 import { Clock, Data, Effect } from "effect"
-import { oauthKey, type SecretStore } from "./secrets.ts"
+import { oauthKey, type SecretStore } from "./secrets"
 
 type Stored = { client?: OAuthClientInformationMixed | undefined; tokens?: OAuthTokens | undefined; verifier?: string | undefined }
 

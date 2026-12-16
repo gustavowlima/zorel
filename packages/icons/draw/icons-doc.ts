@@ -1,4 +1,4 @@
-import type { Draw } from "./pipeline.ts"
+import type { Draw } from "./pipeline"
 
 const heading = (digit: 1 | 2 | 3): Draw => (c) => {
   c.line(2.5, 3, 2.5, 13)

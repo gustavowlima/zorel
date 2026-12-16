@@ -3,7 +3,7 @@
 import { Agent, CliState, ModelInfo, ProviderAccount, SuggestionsSetting } from "@zorel/contracts"
 import { Project } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 /** The agent the first run creates (the engine's NewAgent, the fields the first run sets). */
 interface FirstAgent {

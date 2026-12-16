@@ -1,6 +1,6 @@
 // Waits for a service the person is connecting in Settings, then queues the agent's next turn (turn-tools/access.ts).
 import { Cause, Effect } from "effect"
-import type { TurnToolCtx } from "./context.ts"
+import type { TurnToolCtx } from "./context"
 
 const CONNECT_EVERY = 3_000
 const CONNECT_FOR = 30 * 60_000

@@ -4,7 +4,7 @@ import { useRef } from "react"
 import { useSearchParams } from "react-router"
 import { chatTitle } from "../../../shell/labels"
 import { useShell } from "../../../shell/store"
-import { NewAgentDialog, type Place } from "./new-agent-dialog.tsx"
+import { NewAgentDialog, type Place } from "./new-agent-dialog"
 
 const PARAM = "newAgent"
 type PlaceRef = { kind: Place["kind"]; id: string }

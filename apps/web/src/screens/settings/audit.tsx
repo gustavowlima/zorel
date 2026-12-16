@@ -5,12 +5,12 @@ import { formatTime, t } from "@zorel/i18n"
 import { Button, DatePicker, IconButton, Note, SearchField, Select, SettingsGroup, Collapse, cx } from "@zorel/ui"
 import { ArrowRight, Check, ChevronRight, Folder, Key, Agent, Plug, Shield, Undo, Close } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
-import { engine } from "../../engine.ts"
-import { useResource } from "../../state/resource.ts"
-import { KINDS, fieldName, groupByDay, look, pager, sentence, shown, span, type AuditGlyph, type AuditKind } from "./audit-rules.ts"
-import { Hint, SetStack } from "./parts.tsx"
+import { engine } from "../../engine"
+import { useResource } from "../../state/resource"
+import { KINDS, fieldName, groupByDay, look, pager, sentence, shown, span, type AuditGlyph, type AuditKind } from "./audit-rules"
+import { Hint, SetStack } from "./parts"
 import { Failed, Loading } from "../../components/loaded"
-import type { AuditEntry } from "./types.ts"
+import type { AuditEntry } from "./types"
 
 const GLYPHS = { agent: Agent, project: Folder, connector: Plug, undo: Undo, approval: Shield, key: Key } satisfies Record<AuditGlyph, unknown>
 const todayKey = () => new Date().toLocaleDateString("sv") // YYYY-MM-DD in this computer's calendar

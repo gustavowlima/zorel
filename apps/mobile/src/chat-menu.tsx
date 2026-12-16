@@ -3,9 +3,9 @@
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
 import { StyleSheet, View } from "react-native"
-import { Dots } from "./icons.tsx"
-import { color } from "./theme.ts"
-import { IconButton } from "./ui-buttons.tsx"
+import { Dots } from "./icons"
+import { color } from "./theme"
+import { IconButton } from "./ui-buttons"
 
 export function ChannelOptionsButton({ chatId, waiting }: { chatId: string; waiting: boolean }) {
   return (

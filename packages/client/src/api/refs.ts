@@ -2,7 +2,7 @@
 // an artifact is used. A resolve is one call for many references (the engine caps it); the answer keeps the order of the question.
 import { type ArtifactRef, MAX_RESOLVE, RESOLVE_PATH, ResolveAnswer, UsedIn } from "@zorel/contracts/refs"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 export const refsApi = (client: Client) => ({
   /** Up to 50 references per call (more is split by the caller); each answer says `ok` or why not, per viewer. */

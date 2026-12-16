@@ -3,10 +3,10 @@
 // else with a 404, and then this block is not shown at all.
 import { Button, Field, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useCallback, useEffect, useState } from "react"
-import { engine } from "../../engine.ts"
-import { m } from "./artifact-storage-messages.ts"
-import { SetStack } from "./parts.tsx"
-import type { StorageStatus } from "./types.ts"
+import { engine } from "../../engine"
+import { m } from "./artifact-storage-messages"
+import { SetStack } from "./parts"
+import type { StorageStatus } from "./types"
 
 const POLL_MS = 1_500
 const EMPTY = { endpoint: "", bucket: "", region: "", accessKeyId: "", secretAccessKey: "" }

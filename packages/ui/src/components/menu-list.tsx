@@ -1,5 +1,5 @@
-import { cx } from "../cx.ts"
-import { menuScrollStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { menuScrollStyles } from "./looks"
 import type { KeyboardEventHandler, ReactNode, Ref } from "react"
 
 export interface MenuListProps {

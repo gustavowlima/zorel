@@ -1,6 +1,6 @@
-import type { Value } from "../../types.ts"
-import { matching } from "./math.ts"
-import { asMatrix, criterion, fail, need, num, numbers, sc, type Arg, type Fn } from "./helpers.ts"
+import type { Value } from "../../types"
+import { matching } from "./math"
+import { asMatrix, criterion, fail, need, num, numbers, sc, type Arg, type Fn } from "./helpers"
 
 const nonEmpty = (args: Arg[]) => args.flatMap((a) => (Array.isArray(a) ? a.flat() : [a as Value]))
 const sorted = (a: Arg[]) => numbers(a).sort((x, y) => x - y)

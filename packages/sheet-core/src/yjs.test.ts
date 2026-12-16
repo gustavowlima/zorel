@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import * as Y from "yjs"
-import { createWorkbook } from "./workbook.ts"
-import { readWorkbook, updateOf, versionOf, writeCells, writeFreeze, writeWidth, writeWorkbook } from "./yjs.ts"
-import type { Workbook } from "./types.ts"
+import { createWorkbook } from "./workbook"
+import { readWorkbook, updateOf, versionOf, writeCells, writeFreeze, writeWidth, writeWorkbook } from "./yjs"
+import type { Workbook } from "./types"
 
 const sample = (): Workbook => {
   const wb = createWorkbook()

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
-import { cx } from "../cx.ts"
-import { menuSectionStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { menuSectionStyles } from "./looks"
 
 /** A group of rows inside a `MenuList`, with its heading; every group but the first starts with the menus' divider. */
 export function MenuGroup({ label, children, className }: { label?: string | undefined; children: ReactNode; className?: string }) {

@@ -2,7 +2,7 @@
 import { ArtifactFolder, MAX_FOLDER_DEPTH } from "@zorel/contracts/artifact-folders"
 import { ArtifactShare } from "@zorel/contracts/share"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 export { MAX_FOLDER_DEPTH }
 const base = (id: string) => `/api/artifact-folders/${encodeURIComponent(id)}`

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { cliDirs } from "./path.ts"
-import { agyPlatform, claudePlatform, codexAsset, opencodeAsset } from "./sources.ts"
+import { cliDirs } from "./path"
+import { agyPlatform, claudePlatform, codexAsset, opencodeAsset } from "./sources"
 
 test("the Antigravity manifest for each system", () => {
   expect(agyPlatform("darwin", "arm64", false)).toBe("darwin_arm64")

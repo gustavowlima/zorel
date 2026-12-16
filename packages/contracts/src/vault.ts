@@ -2,7 +2,7 @@
 // in: nothing here carries one back.
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
-import { Id, Millis, Name, Short } from "./entities.ts"
+import { Id, Millis, Name, Short } from "./entities"
 
 /** Shorter ones can't be hidden from a page's text without hiding common words too. */
 export const VAULT_PASSWORD_MIN = 6

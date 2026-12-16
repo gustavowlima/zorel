@@ -1,4 +1,4 @@
-import type { Ctx, Draw } from "./pipeline.ts"
+import type { Ctx, Draw } from "./pipeline"
 
 type N = readonly (readonly [number, number])[]
 /** rotate nominal points by k quarter turns (clockwise) around the centre of the 16 space */

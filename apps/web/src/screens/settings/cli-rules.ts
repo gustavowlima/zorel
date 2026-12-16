@@ -1,7 +1,7 @@
 // What an agent CLI's line says, by its state (GPUI cli.rs line_of / words): install it, update Zorel's copy, or
 // nothing (it updates itself, or the person's own copy is updated where it came from).
 import { t } from "@zorel/i18n"
-import type { CliState } from "./types.ts"
+import type { CliState } from "./types"
 
 type CliLine = "notInstalled" | "selfUpdates" | "updateAvailable" | "yoursBehind" | "yours" | "upToDate" | "latestUnknown"
 

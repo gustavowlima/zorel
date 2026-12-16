@@ -1,6 +1,6 @@
 // The shape table (spec 044 board addendum 3.3): one geometry per kind, shared by the canvas (`Path2D` from the commands) and the
 // SVG export (`d=""`), so preview/export parity is structural. Pure; coordinates are local (0..w, 0..h).
-import type { Point, ShapeKind, Side } from "./types.ts"
+import type { Point, ShapeKind, Side } from "./types"
 
 export type PathCmd =
   | readonly ["M", number, number]

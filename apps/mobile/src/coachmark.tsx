@@ -7,12 +7,12 @@ import * as SecureStore from "expo-secure-store"
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, findNodeHandle, Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { useReducedMotion } from "./motion.ts"
-import { color, margin, radius, size, space } from "./theme.ts"
-import { type ExampleId, firstUnseen, placeCard, type Rect, spotlight, TIPS, type TipSpec, type TipTarget } from "./tips.ts"
-import { Button } from "./ui-buttons.tsx"
-import { styles as ui } from "./ui-styles.ts"
-import { T, type ViewRef } from "./ui-text.tsx"
+import { useReducedMotion } from "./motion"
+import { color, margin, radius, size, space } from "./theme"
+import { type ExampleId, firstUnseen, placeCard, type Rect, spotlight, TIPS, type TipSpec, type TipTarget } from "./tips"
+import { Button } from "./ui-buttons"
+import { styles as ui } from "./ui-styles"
+import { T, type ViewRef } from "./ui-text"
 
 const keyOf = (id: TipTarget) => `zorel.tour.${id}` // kept on this phone; same keys as before, so seen tips stay seen
 const RING = 2

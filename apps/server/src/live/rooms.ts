@@ -15,9 +15,9 @@ import type { AccessLevel, EditableKind } from "@zorel/contracts/artifacts"
 import { Data, Deferred, Effect, Exit, Option, Semaphore, type Fiber, type Scope } from "effect"
 import * as awarenessProtocol from "y-protocols/awareness"
 import * as Y from "yjs"
-import type { Principal } from "../artifacts/service.ts"
-import { scopedFork } from "../scoped-run.ts"
-import { accessFrame, awarenessFrame, parse, readAwareness, syncStep1, syncUpdate, writeAwareness } from "./protocol.ts"
+import type { Principal } from "../artifacts/service"
+import { scopedFork } from "../scoped-run"
+import { accessFrame, awarenessFrame, parse, readAwareness, syncStep1, syncUpdate, writeAwareness } from "./protocol"
 
 /** The store, the access check or a kind adapter failed under a room (the cause is for the log, never for a client). */
 export class LiveIo extends Data.TaggedError("LiveIo")<{ readonly cause: unknown }> {}

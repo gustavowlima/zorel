@@ -1,11 +1,11 @@
 import { useState } from "react"
 import { Dialog, DialogTrigger, Input, Popover, Radio, RadioGroup } from "react-aria-components"
 import { Plus } from "@zorel/icons"
-import { AgentFace, HUES, hueColor } from "./agent-face.tsx"
-import { Button } from "./button.tsx"
-import { fit, parseRgb, readTyped, strip, toHex } from "./hue.ts"
-import { cx } from "../cx.ts"
-import { inputStyles, popoverStyles } from "./looks.ts"
+import { AgentFace, HUES, hueColor } from "./agent-face"
+import { Button } from "./button"
+import { fit, parseRgb, readTyped, strip, toHex } from "./hue"
+import { cx } from "../cx"
+import { inputStyles, popoverStyles } from "./looks"
 
 /** The words the picker shows, from the catalog (this package has no i18n of its own). */
 export interface ColorPickLabels {

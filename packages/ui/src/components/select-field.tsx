@@ -1,6 +1,6 @@
-import { cx } from "../cx.ts"
-import { fieldHintStyles, fieldLabelStyles } from "./looks.ts"
-import { Select, type SelectProps } from "./select.tsx"
+import { cx } from "../cx"
+import { fieldHintStyles, fieldLabelStyles } from "./looks"
+import { Select, type SelectProps } from "./select"
 
 /** A Select with its label above and an optional hint under it, filling its column: what `Field` is to a text input, so the two line up in a row. */
 export function SelectField({ description, className, ...props }: Omit<SelectProps, "variant" | "minWidth"> & { description?: string | undefined }) {

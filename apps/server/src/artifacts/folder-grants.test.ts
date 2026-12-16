@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { folderLevel, gainsOf, grantsOf, ownGrants, type AccessNode, type FolderShare } from "./folder-grants.ts"
-import type { Principal } from "./service.ts"
+import { folderLevel, gainsOf, grantsOf, ownGrants, type AccessNode, type FolderShare } from "./folder-grants"
+import type { Principal } from "./service"
 
 const node = (id: string, parentId: string | null, over: Partial<AccessNode> = {}): AccessNode => ({ id, name: id, parentId, createdBy: "ana", workspaceLevel: "none", agentsLevel: "none", ...over })
 const share = (folderId: string, subjectId: string, level: FolderShare["level"], subject: FolderShare["subject"] = "person"): FolderShare => ({ folderId, subject, subjectId, level })

@@ -2,7 +2,7 @@
 import { t } from "@zorel/i18n"
 import { Button, Dialog, cx } from "@zorel/ui"
 import { Copy } from "@zorel/icons"
-import { MONO } from "../parts.tsx"
+import { MONO } from "../parts"
 import { shell } from "./shell"
 import { Actions, FieldBlock, Muted } from "./ui"
 

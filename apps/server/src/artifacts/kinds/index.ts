@@ -3,13 +3,13 @@
 // Each stub is replaced by its workstream (doc.ts, sheet.ts, board.ts next to this file) and must pass
 // kind-adapter.contract.ts before it is registered.
 import type { EditableKind } from "@zorel/contracts/artifacts"
-import { boardAdapter } from "./board.ts"
-import { docAdapter } from "./doc.ts"
-import { sheetAdapter } from "./sheet.ts"
-import { tableAdapter } from "./table.ts"
-import type { KindAdapter } from "./types.ts"
+import { boardAdapter } from "./board"
+import { docAdapter } from "./doc"
+import { sheetAdapter } from "./sheet"
+import { tableAdapter } from "./table"
+import type { KindAdapter } from "./types"
 
-export * from "./types.ts"
+export * from "./types"
 
 export const KIND_ADAPTERS: Readonly<{ [K in EditableKind]: KindAdapter<K> }> = {
   document: docAdapter,

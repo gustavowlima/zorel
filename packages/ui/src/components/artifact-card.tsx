@@ -1,9 +1,9 @@
 import type { ZIcon } from "@zorel/icons"
 import type { HTMLAttributes, ReactNode } from "react"
-import { TypeChip } from "./type-chip.tsx"
-import { Pill } from "./surface.tsx"
-import { cx } from "../cx.ts"
-import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame.tsx"
+import { TypeChip } from "./type-chip"
+import { Pill } from "./surface"
+import { cx } from "../cx"
+import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame"
 
 export interface ArtifactItemProps {
   /** Lets a screen find the card again (to give it focus when the person comes back). */

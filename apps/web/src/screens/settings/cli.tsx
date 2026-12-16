@@ -4,11 +4,11 @@ import { t } from "@zorel/i18n"
 import { Button, Note, SettingRow, SettingsGroup } from "@zorel/ui"
 import { Download, Refresh } from "@zorel/icons"
 import { useState } from "react"
-import { engine } from "../../engine.ts"
-import { lineOf, words } from "./cli-rules.ts"
-import { SetStack } from "./parts.tsx"
+import { engine } from "../../engine"
+import { lineOf, words } from "./cli-rules"
+import { SetStack } from "./parts"
 import { Failed, Loading } from "../../components/loaded"
-import type { CliState } from "./types.ts"
+import type { CliState } from "./types"
 
 export interface CliModel {
   clis: readonly CliState[] | null

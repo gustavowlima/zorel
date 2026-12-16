@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { reportOutcome, TASK_TITLE_MAX, taskTitle } from "./tasks.ts"
+import { reportOutcome, TASK_TITLE_MAX, taskTitle } from "./tasks"
 
 test("the report's Status line: plain, bold, capitalized, and nothing when it isn't there", () => {
   expect(reportOutcome("Status: done\nResult: ok")).toBe("done")

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect, Logger } from "effect"
-import { mask, registerSecret } from "./observability.ts"
+import { mask, registerSecret } from "./observability"
 
 test("registered secrets never show up in the log, not even inside MCP JSON", async () => {
   registerSecret("sk-or-1234567890")

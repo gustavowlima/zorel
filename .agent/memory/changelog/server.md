@@ -298,3 +298,4 @@
 2026-12-16 | an ACP turn is a scoped Effect and Approver returns an Effect | Stop left a silent agent running; an approval that can't be asked is logged and refused
 2026-12-16 | Codex and Claude Code sessions are scoped Effects; a turn that ignores Stop closes its session; an unreadable image fails only its turn; proc.ts removed | a stopped turn could go on unseen
 2026-12-16 | runForkIn removed (scopedFork), accounts' model reading uses sharedRun, reasonOf in tools, secrets and auth | over-engineering review of the whole conversion
+2026-12-16 | imports carry no .ts/.tsx extension, everywhere; the type check refuses one; mobile markdown.tsx is markdown-view.tsx | the web had none and the rest had it: one way

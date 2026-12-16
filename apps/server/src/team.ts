@@ -6,9 +6,9 @@
 // Models are checked by provider (any model of a known provider can be typed, as in the picker).
 import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
 import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
-import { handleOf } from "./context.ts"
-import { PROVIDERS } from "./engines.ts"
-import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "./setup/plan.ts"
+import { handleOf } from "./context"
+import { PROVIDERS } from "./engines"
+import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "./setup/plan"
 
 // What a proposed agent may reach: the least the work needs. connectors: MCP servers here by name,
 // each read or write (any not listed: no access); reason: why this agent, in a sentence. The person reviews and can change all of it before it is created.

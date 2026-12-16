@@ -1,6 +1,6 @@
 // The colours an agent wears: twelve named hues in a fixed order, or a colour of the person's own fitted into the hues'
 // family so the face's white eyes stay readable. Port of crates/zorel-model/src/hue.rs.
-import { HUES } from "./agent-face.tsx"
+import { HUES } from "./agent-face"
 
 export type Rgb = [number, number, number]
 export type Hue = { kind: "named"; index: number } | { kind: "custom"; rgb: Rgb }

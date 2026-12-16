@@ -1,8 +1,8 @@
 // Align and distribute (spec 5.6): pure, over the selected elements' boxes. They return the new top-left of each element; `moveBoard`
 // applies them (a frame takes the children that do not move on their own). Arrows follow their shapes, locked elements stay.
-import { isLocked } from "./lock.ts"
-import { union } from "./geometry.ts"
-import type { Board, BoardElement, Point } from "./types.ts"
+import { isLocked } from "./lock"
+import { union } from "./geometry"
+import type { Board, BoardElement, Point } from "./types"
 
 type Axis = "x" | "y"
 type Size = "w" | "h"

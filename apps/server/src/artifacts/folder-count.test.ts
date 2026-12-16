@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { countsFor } from "./folder-count.ts"
+import { countsFor } from "./folder-count"
 
 test("a folder the caller cannot open gets no count and an empty one gets zero", async () => {
   const { Effect } = await import("effect")

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { boardAdapter, between, docVersion, readBoard } from "./board.ts"
-import { KIND_ADAPTERS } from "./index.ts"
-import { kindAdapterContract } from "./kind-adapter.contract.ts"
+import { boardAdapter, between, docVersion, readBoard } from "./board"
+import { KIND_ADAPTERS } from "./index"
+import { kindAdapterContract } from "./kind-adapter.contract"
 
 kindAdapterContract(boardAdapter, {
   valid: [

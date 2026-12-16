@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { extendSeries } from "./series.ts"
+import { extendSeries } from "./series"
 
 test.each([
   [[1, 2], 3, false, [3, 4, 5]],

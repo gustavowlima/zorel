@@ -6,8 +6,8 @@ import { decodeDoc, pageMarkdown } from "@zorel/doc-core"
 import { Effect } from "effect"
 import type * as Y from "yjs"
 import { kindOf, parseTable } from "@zorel/table-core"
-import { KIND_ADAPTERS, type Snapshot } from "./kinds/index.ts"
-import { previewOfSnapshot } from "./kinds/sheet.ts"
+import { KIND_ADAPTERS, type Snapshot } from "./kinds/index"
+import { previewOfSnapshot } from "./kinds/sheet"
 
 export const DOC_EXCERPT_CHARS = 400
 export const SHEET_EXCERPT = { rows: 8, cols: 9, cell: 24, chars: 3800 } as const

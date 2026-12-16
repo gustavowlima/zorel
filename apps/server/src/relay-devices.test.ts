@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { p256 } from "@noble/curves/nist.js"
 import { readdirSync, readFileSync } from "node:fs"
-import { LOCAL_ACTOR } from "./access.ts"
-import { issueCode } from "./pairing.ts"
-import { claimPhone, deviceKeys, listPhones, phoneCode, pointOf, revokePhone } from "./relay-devices.ts"
+import { LOCAL_ACTOR } from "./access"
+import { issueCode } from "./pairing"
+import { claimPhone, deviceKeys, listPhones, phoneCode, pointOf, revokePhone } from "./relay-devices"
 
 // The real schema: every migration, in order, into a fresh database.
 function memoryDb() {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { type AccessRow, levelOf, type ShareEntry } from "./access.ts"
-import type { Principal } from "./service.ts"
+import { type AccessRow, levelOf, type ShareEntry } from "./access"
+import type { Principal } from "./service"
 
 const own: AccessRow = { ownerType: "person", ownerId: "ana", source: "own", workspaceLevel: "none", agentsLevel: "none" }
 const person = (id: string, role: "owner" | "admin" | "member" = "member"): Principal => ({ type: "person", id, role })

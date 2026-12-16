@@ -2,12 +2,12 @@
 import { expect, test } from "bun:test"
 import { ApprovalNotFound, type ApprovalOutcome } from "@zorel/contracts/events"
 import { Effect, Exit, Fiber, Layer } from "effect"
-import { Audit } from "../audit.ts"
-import { Store } from "../db.ts"
-import { Secrets } from "../secrets.ts"
-import { ACTION_CHANGED, actionHash } from "./action-hash.ts"
-import { makeApprovals } from "./approvals.ts"
-import type { RuntimeCore } from "./core.ts"
+import { Audit } from "../audit"
+import { Store } from "../db"
+import { Secrets } from "../secrets"
+import { ACTION_CHANGED, actionHash } from "./action-hash"
+import { makeApprovals } from "./approvals"
+import type { RuntimeCore } from "./core"
 
 const layer = Layer.provideMerge(Audit.layer, Layer.provideMerge(Secrets.memory(), Store.layer(":memory:")))
 const run = <A, E>(f: Effect.Effect<A, E, Store | Audit>) => Effect.runPromise(Effect.scoped(f).pipe(Effect.provide(layer)) as Effect.Effect<A>)

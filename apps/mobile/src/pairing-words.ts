@@ -3,7 +3,7 @@
 // security-words.ts), in the app's language. The person compares them with the ones the inviter's computer shows; a
 // look-alike server that relayed the code has another key, so other words.
 import type { Language } from "@zorel/i18n"
-import type { Pairing } from "./pairing.ts"
+import type { Pairing } from "./pairing"
 import { SECURITY_WORDS, securityWords } from "@zorel/contracts/security-words"
 
 // Which pairings show the words: every one without the team's fingerprint — a code typed by hand (QA revision 5, P2)

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
-import { cx } from "../cx.ts"
-import { SCENE_BOX, sceneMarkup, type EmptyScene } from "./empty-scenes.tsx"
+import { cx } from "../cx"
+import { SCENE_BOX, sceneMarkup, type EmptyScene } from "./empty-scenes"
 
 /** Scale of the drawn scene in the app (the art itself is 320×220 inside the 400×280 view box). */
 const K = 0.7

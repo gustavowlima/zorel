@@ -1,9 +1,9 @@
 import type { Attachment, FileChange, Message, Switch } from "@zorel/contracts"
 import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { attachments, messages } from "../schema.ts"
-import { now } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { attachments, messages } from "../schema"
+import { now } from "./shared"
+import type { Core } from "./core"
 
 // Hidden messages (a quiet routine run's prompt, see turns.promptId) are left out of every list the chat, the agent's
 // context and the search read; they stay in the table.

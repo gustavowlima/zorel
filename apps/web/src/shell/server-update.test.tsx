@@ -34,8 +34,8 @@ test("an admin is told of a newer version, copies the command, and dismisses tha
 })
 
 test("nothing shows up to date, to a member, or outside a hosted server", async () => {
-  for (const answer of [Promise.resolve({ current: "0.8.0", latest: "0.8.0", behind: false }), Promise.reject(new Error("403")), Promise.resolve({ current: null, latest: null, behind: false })]) {
-    engine.settings.serverVersion.mockReturnValue(answer)
+  for (const answer of [async () => ({ current: "0.8.0", latest: "0.8.0", behind: false }), () => Promise.reject(new Error("403")), async () => ({ current: null, latest: null, behind: false })]) {
+    engine.settings.serverVersion.mockImplementation(answer)
     const view = render(<ServerUpdateBanner />)
     await waitFor(() => expect(engine.settings.serverVersion).toHaveBeenCalled())
     expect(screen.queryByRole("status")).toBeNull()

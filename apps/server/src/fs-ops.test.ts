@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createFile, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "./fs-ops.ts"
+import { createFile, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "./fs-ops"
 
 const folder = () => {
   const root = mkdtempSync(join(tmpdir(), "zorel-fs-"))

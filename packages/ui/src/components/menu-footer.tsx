@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** The bottom of a menu panel: a rule, then actions (Buttons) aligned to the end. */
 export function MenuFooter({ children, className }: { children: ReactNode; className?: string }) {

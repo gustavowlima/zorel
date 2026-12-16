@@ -7,12 +7,12 @@ import { Success, Stop, ErrorIcon } from "@zorel/icons"
 import { Link } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
-import { List, Row } from "./rows.tsx"
-import { CELL_MUTED, Table } from "./table.tsx"
-import { Dot, Hint, Now, Tag } from "./ui.tsx"
+import { List, Row } from "./rows"
+import { CELL_MUTED, Table } from "./table"
+import { Dot, Hint, Now, Tag } from "./ui"
 import { Loaded } from "../../components/loaded"
-import type { ChatStatus } from "./data.ts"
-import type { Agent, AgentRun, Chat, Project } from "./types.ts"
+import type { ChatStatus } from "./data"
+import type { Agent, AgentRun, Chat, Project } from "./types"
 
 /** The steps a run shows (no thoughts and no reply text). */
 export const workSteps = (steps: AgentRun["steps"]) => steps.filter((s) => s.tool !== "thought" && s.tool !== "reply").length

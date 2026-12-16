@@ -8,8 +8,8 @@ import { useState } from "react"
 import { Button as AriaButton } from "react-aria-components"
 import { engine } from "../../engine"
 import { chatTitle } from "../../shell/labels"
-import { type Places, toggled } from "./rules.ts"
-import type { Agent, Chat, Project } from "./types.ts"
+import { type Places, toggled } from "./rules"
+import type { Agent, Chat, Project } from "./types"
 
 /** The places in a few words: "2 channels · 1 project", or "Nowhere yet". */
 export function placesText({ channels, projects }: Places): string {

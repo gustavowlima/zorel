@@ -1,7 +1,7 @@
 // Checker for a finished drawing (reads the SVG text, not the sources): grid, live area, gaps. Used by the tests and by `bun run draw`.
 // Rules (ICONS.md): stroke 1.5, centre lines of straight edges and circle extremes on .25 / .75 (edges on device pixels at 2x),
 // live area, at least 1 px between strokes (centre distance >= 2.5), no stroke crossing another except a plain cross of two straight lines.
-import { SPECS, STROKE, type DrawSize } from "./pipeline.ts"
+import { SPECS, STROKE, type DrawSize } from "./pipeline"
 
 type Pt = [number, number]
 type El = { id: string; kind: "path" | "circle"; closed: boolean; pts: Pt[]; ends: Pt[]; straight: boolean }

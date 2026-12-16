@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { LABEL_GAP, MOST_TICKS, columnX, keyColumn, monotonePath, nearestColumn, niceTop, ticks, valueBetween } from "./chart-rules.ts"
-import { meterTone } from "./meter-rules.ts"
+import { LABEL_GAP, MOST_TICKS, columnX, keyColumn, monotonePath, nearestColumn, niceTop, ticks, valueBetween } from "./chart-rules"
+import { meterTone } from "./meter-rules"
 
 test("a round top holds the peak", () => {
   expect(niceTop(0)).toBe(1)

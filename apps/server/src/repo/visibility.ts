@@ -1,9 +1,9 @@
 import type { Chat, Switch } from "@zorel/contracts"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { projectMembers, agents, chatPeople, chats, messages, turns } from "../schema.ts"
-import { now, toTurn, type TurnRow } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { projectMembers, agents, chatPeople, chats, messages, turns } from "../schema"
+import { now, toTurn, type TurnRow } from "./shared"
+import type { Core } from "./core"
 
 export const visibilityRepo = ({ db, first, chat, setPeople, project }: Core) => ({
   // ---------- who sees what (spec 014) ----------

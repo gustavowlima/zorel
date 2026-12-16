@@ -3,12 +3,12 @@ import { t } from "@zorel/i18n"
 import { Button, ConfirmDialog, Note, SettingRow, SettingsGroup } from "@zorel/ui"
 import { ExternalLink } from "@zorel/icons"
 import { useState } from "react"
-import { engine } from "../../engine.ts"
+import { engine } from "../../engine"
 import { Failed, Loading } from "../../components/loaded"
-import { SetStack, logFailure } from "./parts.tsx"
-import type { Provider, ProviderState } from "./provider-data.ts"
-import { shell } from "./shell.ts"
-import type { ProviderData } from "./use-provider-data.ts"
+import { SetStack, logFailure } from "./parts"
+import type { Provider, ProviderState } from "./provider-data"
+import { shell } from "./shell"
+import type { ProviderData } from "./use-provider-data"
 
 export function KeySection({ provider, keyName, state, data }: { provider: Provider; keyName: string; state: ProviderState; data: ProviderData }) {
   const [editing, setEditing] = useState(false)

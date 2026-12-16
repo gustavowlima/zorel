@@ -2,9 +2,9 @@
 import { afterAll, expect, test } from "bun:test"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
 import { Effect, Exit, Fiber, Scope } from "effect"
-import type { TurnToolCtx } from "../turn-tools/context.ts"
-import { agentTools } from "./agent-tools.ts"
-import { makeRooms, type RoomsDeps } from "./rooms.ts"
+import type { TurnToolCtx } from "../turn-tools/context"
+import { agentTools } from "./agent-tools"
+import { makeRooms, type RoomsDeps } from "./rooms"
 
 const scope = Scope.makeUnsafe()
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)))

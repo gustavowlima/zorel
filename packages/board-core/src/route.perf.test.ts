@@ -1,7 +1,7 @@
 // Timing budgets: wall-clock ceilings, not part of the default `bun run test`. Run them on an idle machine with `bun run test:perf`.
 import { expect, test } from "bun:test"
-import { byId, type BoardElement } from "./index.ts"
-import { routeArrow } from "./route.ts"
+import { byId, type BoardElement } from "./index"
+import { routeArrow } from "./route"
 
 const box = (id: string, r: { x: number; y: number; w: number; h: number }): BoardElement => ({ id, type: "rect", ...r, rotation: 0, frameId: null, style: { color: "default" }, text: "" })
 

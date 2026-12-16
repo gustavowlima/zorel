@@ -5,11 +5,11 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { join } from "node:path"
-import { reasonOf } from "./command.ts"
-import { registerSecret } from "./observability.ts"
+import { reasonOf } from "./command"
+import { registerSecret } from "./observability"
 import { Context, Effect, Layer } from "effect"
-import { Store } from "./db.ts"
-import { LOCAL_ACTOR } from "./access.ts"
+import { Store } from "./db"
+import { LOCAL_ACTOR } from "./access"
 
 const SERVICE = "dev.zorel.app"
 const LEGACY_SERVICE = "dev.zero.app" // before the rename to Zorel: read once, copied to SERVICE

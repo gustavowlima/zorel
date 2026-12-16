@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { SelectionIndicator, Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components"
-import { cx } from "../cx.ts"
-import { segmentStyles, segmentTrayStyles, selectionIndicatorStyles, selectionLabelStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { segmentStyles, segmentTrayStyles, selectionIndicatorStyles, selectionLabelStyles } from "./looks"
 
 export interface TabsProps {
   tabs: Array<{ id: string; label: string; panel: ReactNode }>

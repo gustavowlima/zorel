@@ -1,10 +1,10 @@
 // The view of a sheet (spec 044, plan section 9): per-person filters and a sort that decide which rows show and in what
 // order, without writing to the workbook. Pure functions over a tab and a reader of computed values, so a formula cell
 // filters and sorts by its result. Everything dispatches through lookup tables (kinds, conditions, sort ranks).
-import type { Engine } from "./formula/engine.ts"
-import { formatCell, formatOfStyle, parseInput } from "./format.ts"
-import type { Locale } from "./locale.ts"
-import { cellKey, isError, type Tab, type Value } from "./types.ts"
+import type { Engine } from "./formula/engine"
+import { formatCell, formatOfStyle, parseInput } from "./format"
+import type { Locale } from "./locale"
+import { cellKey, isError, type Tab, type Value } from "./types"
 
 export type FilterKind = "text" | "number" | "date"
 /** One test on a column: `op` is an id of `CONDITIONS`, `a` and `b` are the operands as typed (ISO text for a date). */

@@ -1,7 +1,7 @@
 import { Check, Minus } from "@zorel/icons"
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react"
-import { cx } from "../cx.ts"
-import { menuItemStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { menuItemStyles } from "./looks"
 
 export type MenuCheckState = "on" | "off" | "mixed"
 

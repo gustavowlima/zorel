@@ -1,5 +1,5 @@
-import { normalize } from "./json.ts"
-import type { Board, BoardElement } from "./types.ts"
+import { normalize } from "./json"
+import type { Board, BoardElement } from "./types"
 
 /** One element change. `index` is the element's position in the board where it exists (after for adds, before for removals). */
 export interface Change { id: string; before: BoardElement | null; after: BoardElement | null; index: number }

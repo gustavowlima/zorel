@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import type { Principal } from "../service.ts"
-import { fakeReader } from "./fake-reader.ts"
-import { etagOf, makePreviews, MAX_PREVIEW_BYTES } from "./preview.ts"
-import { lru } from "./lru.ts"
-import { boardBytes, docBytes } from "./test-fixtures.ts"
+import type { Principal } from "../service"
+import { fakeReader } from "./fake-reader"
+import { etagOf, makePreviews, MAX_PREVIEW_BYTES } from "./preview"
+import { lru } from "./lru"
+import { boardBytes, docBytes } from "./test-fixtures"
 
 const ana: Principal = { type: "person", id: "ana", role: "member" }
 const caio: Principal = { type: "person", id: "caio", role: "member" }

@@ -5,7 +5,7 @@
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { Attachment, Chat, EngineCommand, ModelInfo, ProviderAccount } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 const Sent = Schema.Struct({ turnId: Schema.String })
 const Steered = Schema.Struct({ joined: Schema.Boolean })

@@ -2,10 +2,10 @@
 // small model; a chosen one learns for every chat, and "Use automatic" goes back. The model row always shows.
 import { t } from "@zorel/i18n"
 import { Button, Select, SettingRow, SettingsGroup } from "@zorel/ui"
-import { engine } from "../../engine.ts"
-import { useResource } from "../../state/resource.ts"
-import { providerLabel } from "./labels.ts"
-import type { ModelInfo, Preferences } from "./types.ts"
+import { engine } from "../../engine"
+import { useResource } from "../../state/resource"
+import { providerLabel } from "./labels"
+import type { ModelInfo, Preferences } from "./types"
 
 /** The model a person gets when they choose one (the web's default; "Use automatic" clears it). */
 const DEFAULT_MEMORY_CHOICE = "claude-cli/haiku"

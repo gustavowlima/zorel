@@ -1,8 +1,8 @@
 // Merging of parallel entries (spec 4.5): a pure render + route rule, nothing is stored. Connectors that end on the same side of the
 // same shape share their last stub, and a group whose heads look alike draws one head.
-import { byId } from "./geometry.ts"
-import { resolveEnds, type RouteResult, routeArrow } from "./route.ts"
-import type { Board, BoardElement } from "./types.ts"
+import { byId } from "./geometry"
+import { resolveEnds, type RouteResult, routeArrow } from "./route"
+import type { Board, BoardElement } from "./types"
 
 const groupKey = (shape: string, side: string): string => `${shape}:${side}`
 const widthOf = (a: BoardElement): string => a.style.strokeWidth ?? "regular"

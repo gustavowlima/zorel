@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** A rail of short ticks down the edge of a long scrolling thread, one per landmark (a question you asked): the tick of the one
  * you are reading is longer and bright; hovering or focusing a tick opens a card with what it is; pressing it jumps there. The

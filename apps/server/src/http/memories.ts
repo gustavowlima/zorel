@@ -1,10 +1,10 @@
 import { Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
-import { Store, type Repository } from "../db.ts"
-import { Actor, LOCAL_ACTOR } from "../access.ts"
-import { notFound, scopeOk, seen } from "../route-helpers.ts"
-import { badRequest, skillAgents, found } from "./shared.ts"
+import { Store, type Repository } from "../db"
+import { Actor, LOCAL_ACTOR } from "../access"
+import { notFound, scopeOk, seen } from "../route-helpers"
+import { badRequest, skillAgents, found } from "./shared"
 
 // The point a scope's facts hang off on the map: its project or its agent (none for what's about you).
 export const ownerPoint = (store: Repository, scope: string) =>

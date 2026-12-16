@@ -1,9 +1,9 @@
 // zorel_ask_user (a question card; the answer comes back as the tool's result) and zorel_pass (nothing to add).
 import { Effect } from "effect"
-import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
-import { ASK_TOOL, PASS_TOOL } from "../team.ts"
-import { textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { STEP_RESULT_CHARS } from "../runtime/policy"
+import { ASK_TOOL, PASS_TOOL } from "../team"
+import { textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const askCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish, keep }: TurnToolCtx, args: Record<string, unknown>) {
   const { waitFor } = rt

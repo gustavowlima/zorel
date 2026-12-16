@@ -1,12 +1,12 @@
 import { Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
-import { Store } from "../db.ts"
-import { Actor } from "../access.ts"
-import { Actions, Audit } from "../audit.ts"
-import { Runtime } from "../runtime.ts"
-import { exportBundle, importBundle, parseItems } from "../bundle.ts"
-import { badRequest } from "./shared.ts"
+import { Store } from "../db"
+import { Actor } from "../access"
+import { Actions, Audit } from "../audit"
+import { Runtime } from "../runtime"
+import { exportBundle, importBundle, parseItems } from "../bundle"
+import { badRequest } from "./shared"
 
 // Routines (phase 7): CRUD, run now, and the local webhook. Creating one opens its chat with its agent.
 // Spec 023: copying items between workspaces (bundle.ts). Exporting is an admin's read on a team server; importing is

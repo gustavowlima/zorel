@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createEngine, EngineError, type Transport } from "../index.ts"
+import { createEngine, EngineError, type Transport } from "../index"
 
 const project = { id: "p1", name: "Atlas", brief: "", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 }
 const server = { id: "docs", projectId: "p1", name: "docs", command: "npx", args: ["-y", "docs"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 }

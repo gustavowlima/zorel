@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Schema } from "effect"
-import { AccessHost, AgentPermissions, MAX_ACCESS_HOSTS, normalizeAccessHost } from "./index.ts"
+import { AccessHost, AgentPermissions, MAX_ACCESS_HOSTS, normalizeAccessHost } from "./index"
 
 test("a site is a domain, a *.domain wildcard or an IPv4 address, with an optional port; stored lower-case", () => {
   for (const ok of ["api.example.com", "*.example.com", "registry.npmjs.org:443", "192.168.1.10", "10.0.0.1:8080", "a-b.c.co"]) expect([ok, normalizeAccessHost(ok)]).toEqual([ok, ok])

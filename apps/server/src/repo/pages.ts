@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { hashOf, markdownFiles, parsePageText, readText, titleOfFile } from "../page-files.ts"
-import { pages, pageVersions } from "../schema.ts"
-import { now } from "./shared.ts"
-import { ftsQuery } from "../text.ts"
-import type { Core } from "./core.ts"
+import { hashOf, markdownFiles, parsePageText, readText, titleOfFile } from "../page-files"
+import { pages, pageVersions } from "../schema"
+import { now } from "./shared"
+import { ftsQuery } from "../text"
+import type { Core } from "./core"
 
 export const pagesRepo = ({ db, pagesDir, first, pageLock, pathOf, writePageFile, removePageFiles, addPageVersion, scopeOfFile }: Core) => ({
   // ---------- knowledge pages (phase 3b) ----------

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type ContentKind, KIND_CAPS, kindOfFence, kindOfFile } from "./content-kind.ts"
+import { type ContentKind, KIND_CAPS, kindOfFence, kindOfFile } from "./content-kind"
 
 describe("kindOfFile", () => {
   const table: Array<[string, string | undefined, ContentKind]> = [

@@ -1,9 +1,9 @@
 // Lists on the phone: a card with inset dividers, a row, a section head and a pill of state.
 import { Children, Fragment, isValidElement, type ReactNode } from "react"
 import { Pressable, type StyleProp, View, type ViewStyle } from "react-native"
-import { color, size, space } from "./theme.ts"
-import { T, type Tone } from "./ui-text.tsx"
-import { styles } from "./ui-styles.ts"
+import { color, size, space } from "./theme"
+import { T, type Tone } from "./ui-text"
+import { styles } from "./ui-styles"
 
 // A card (opaque surface, radius 20, hairline). `divided` puts an inset hairline between its children, starting at
 // `inset` (the text column: 58 after a 26 face, margin.card for rows without one).

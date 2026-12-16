@@ -1,11 +1,11 @@
 // Evaluator with a dependency graph and lazy recompute. Pure: it reads a Workbook and never writes it.
 // Contract with the caller: after changing a cell call touch(); after changing rows, cols or tabs call reset().
-import { compare, toNum, toStr } from "./coerce.ts"
-import type { Node, RefNode } from "./ast.ts"
-import { FUNCTIONS, LAZY_FUNCTIONS } from "./functions/index.ts"
-import { isMatrix, type Arg, type FnCtx, type Matrix } from "./functions/helpers.ts"
-import { parseFormula } from "./parser.ts"
-import { cellKey, err, FormulaError, isError, LIMITS, SheetError, type Tab, type Value, type Workbook } from "../types.ts"
+import { compare, toNum, toStr } from "./coerce"
+import type { Node, RefNode } from "./ast"
+import { FUNCTIONS, LAZY_FUNCTIONS } from "./functions/index"
+import { isMatrix, type Arg, type FnCtx, type Matrix } from "./functions/helpers"
+import { parseFormula } from "./parser"
+import { cellKey, err, FormulaError, isError, LIMITS, SheetError, type Tab, type Value, type Workbook } from "../types"
 
 export type EngineOptions = {
   /** Volatile functions are seeded: same seed + same cell = same RAND on every client. Use the version id. */

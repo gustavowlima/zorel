@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { SHEET_LIMITS } from "@zorel/contracts/files"
 import * as XLSX from "xlsx"
-import { checkZip, readSheet } from "./sheet-read.ts"
+import { checkZip, readSheet } from "./sheet-read"
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const xlsx = (book: XLSX.WorkBook) => new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer)

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { BORDER_IDS, PALETTE_IDS } from "@zorel/contracts/sheet"
-import { formatCell, formatOfStyle, styleOfFormat } from "./format.ts"
-import { applyOps } from "./ops.ts"
-import { diffWorkbooks, outline } from "./outline.ts"
-import { fromSnapshot, toSnapshot } from "./snapshot.ts"
-import { BORDER_KINDS, PALETTE, parseStyle, patchStyle, styleId, withBorders } from "./style.ts"
-import { at, book } from "./test-helpers.ts"
-import { cellKey } from "./types.ts"
+import { formatCell, formatOfStyle, styleOfFormat } from "./format"
+import { applyOps } from "./ops"
+import { diffWorkbooks, outline } from "./outline"
+import { fromSnapshot, toSnapshot } from "./snapshot"
+import { BORDER_KINDS, PALETTE, parseStyle, patchStyle, styleId, withBorders } from "./style"
+import { at, book } from "./test-helpers"
+import { cellKey } from "./types"
 
 const sOf = (wb: ReturnType<typeof book>, row: number, col: number) => {
   const t = wb.tabs[wb.tabOrder[0]!]!

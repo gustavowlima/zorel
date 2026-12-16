@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { matchTyped, stepIndex } from "./use-list-navigation.ts"
+import { matchTyped, stepIndex } from "./use-list-navigation"
 
 const labels = ["Alpha", null, "Beta", "Berry"]
 test("arrows wrap and skip rows that cannot be picked", () => {

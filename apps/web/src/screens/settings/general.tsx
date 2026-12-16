@@ -3,17 +3,17 @@
 // as they change; the language, the accent and the steps' fold are kept on this computer.
 import { formatCompact, t } from "@zorel/i18n"
 import { setLanguagePref, languagePref, type LanguagePref } from "@zorel/i18n"
-import { SetStack } from "./parts.tsx"
+import { SetStack } from "./parts"
 import { Note, Select, SettingRow, SettingsGroup } from "@zorel/ui"
 import { useState } from "react"
-import { BackupsGroup } from "./sections-b/index.ts"
-import { AboutGroup } from "./about.tsx"
-import { MemoryGroup } from "./memory.tsx"
-import { StartupRows } from "./startup.tsx"
-import { YourDay, ZoneRow } from "./your-day.tsx"
+import { BackupsGroup } from "./sections-b/index"
+import { AboutGroup } from "./about"
+import { MemoryGroup } from "./memory"
+import { StartupRows } from "./startup"
+import { YourDay, ZoneRow } from "./your-day"
 import { Failed, Loading } from "../../components/loaded"
-import { usePreferences } from "./prefs.ts"
-import { engine } from "../../engine.ts"
+import { usePreferences } from "./prefs"
+import { engine } from "../../engine"
 
 /** Agents at once: no limit (0), then 1 to 12 (the prototype's list). */
 const MAX_RUNNING = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]

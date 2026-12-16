@@ -11,23 +11,23 @@ const settings = vi.hoisted(() => ({
   desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn(), serverVersion: vi.fn(async () => ({ current: null, latest: null, behind: false }))
 }))
 // The team section reads its members from settingsB.team; this file only checks where the route lands, so that read stays pending.
-vi.mock("../../engine.ts", () => ({ engine: { settings, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
+vi.mock("../../engine", () => ({ engine: { settings, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
 const shellMock = vi.hoisted(() => ({
   appVersion: vi.fn(async () => "1.2.3"), checkUpdates: vi.fn(async () => "latest"), opensAtLogin: vi.fn(async () => false), setOpensAtLogin: vi.fn(async (on: boolean) => on),
   setKeepAwake: vi.fn(async () => {}), notifyPrefs: vi.fn(async () => ({ enabled: true, sound: false })), setNotifyPrefs: vi.fn(async () => {}), sendTestNotice: vi.fn(async () => {}),
   playChime: vi.fn(async () => {}), hasNotifySettings: vi.fn(async () => false), openNotifySettings: vi.fn(async () => {}), openExternal: vi.fn(async () => {}),
   pickFolder: vi.fn(async (): Promise<string | null> => null), exportWorkspace: vi.fn(async () => true), importWorkspace: vi.fn(), appIcon: vi.fn(async () => null), isTeamServer: vi.fn(async () => false)
 }))
-vi.mock("./shell.ts", async (original) => ({ ...(await original<typeof import("./shell.ts")>()), shell: shellMock }))
+vi.mock("./shell", async (original) => ({ ...(await original<typeof import("./shell")>()), shell: shellMock }))
 
-import Audit from "./audit.tsx"
-import { ComputerApps } from "./computer-apps.tsx"
-import { OwnComputer } from "./computer.tsx"
-import Providers from "./providers.tsx"
-import Settings from "./index.tsx"
-import Storage from "./storage.tsx"
-import Suggestions from "./suggestions.tsx"
-import { AboutGroup } from "./about.tsx"
+import Audit from "./audit"
+import { ComputerApps } from "./computer-apps"
+import { OwnComputer } from "./computer"
+import Providers from "./providers"
+import Settings from "./index"
+import Storage from "./storage"
+import Suggestions from "./suggestions"
+import { AboutGroup } from "./about"
 
 const account = (over: Record<string, unknown> = {}) => ({ id: "a1", label: "Claude", kind: "subscription", provider: "claude", isDefault: true, installed: true, loggedIn: true, identity: "ana@x.test", loggingIn: false, limitedUntil: null, usage: null, createdAt: 1, ...over })
 const page = (path: string, element: React.ReactNode) => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/settings/providers/*" element={element} /><Route path="*" element={element} /></Routes></MemoryRouter>)
@@ -270,7 +270,7 @@ test("a provider whose CLI is out of date says so in its line, not only in the a
 })
 
 test("notifications: Test answers 'Sent', a failure is said, and the sound waits for the notices", async () => {
-  const { NotifyGroup } = await import("./notify.tsx")
+  const { NotifyGroup } = await import("./notify")
   render(<NotifyGroup />)
   fireEvent.click(await screen.findByRole("button", { name: "Send a test notice" }))
   expect(await screen.findByText("Sent")).toBeTruthy()

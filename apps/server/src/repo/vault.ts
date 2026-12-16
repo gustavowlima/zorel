@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, inArray, lte } from "drizzle-orm"
 import { Effect } from "effect"
-import { auditEvents, chats, messages, vaultItems } from "../schema.ts"
-import { now } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { auditEvents, chats, messages, vaultItems } from "../schema"
+import { now } from "./shared"
+import type { Core } from "./core"
 
 export type VaultRow = typeof vaultItems.$inferSelect
 type VaultFields = Pick<VaultRow, "name" | "origin" | "username" | "agentIds" | "unattended">

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { withViewTransitions } from "./view-transitions.ts"
+import { withViewTransitions } from "./view-transitions"
 
 afterEach(() => { delete (document as { startViewTransition?: unknown }).startViewTransition; delete document.documentElement.dataset.motion })
 const make = () => { const navigate = vi.fn(async () => {}); return { navigate, router: withViewTransitions({ navigate } as never as { navigate: (to: never, o?: { viewTransition?: boolean }) => Promise<void> }) } }

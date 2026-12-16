@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createClient, EngineError, type Transport } from "../client.ts"
-import { routinesApi } from "./routines.ts"
+import { createClient, EngineError, type Transport } from "../client"
+import { routinesApi } from "./routines"
 
 const calls: Array<{ method: string; path: string; body?: unknown }> = []
 const api = (answer: (path: string) => unknown) => {

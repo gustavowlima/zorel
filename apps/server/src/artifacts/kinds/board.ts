@@ -6,7 +6,7 @@ import { Effect } from "effect"
 import { between, docVersion, elementsOf, metaOf, readBoard, writeBoard } from "@zorel/board-core/yjs"
 import * as Y from "yjs"
 import { validateAnchor } from "@zorel/comment-core"
-import { type Applied, type Author, type KindAdapter, OpError, type OutlineQuery } from "./types.ts"
+import { type Applied, type Author, type KindAdapter, OpError, type OutlineQuery } from "./types"
 
 // The Yjs layout and the fractional z live in board-core (`@zorel/board-core/yjs`), shared with the web editor; the rest of
 // the server reaches them through this file.

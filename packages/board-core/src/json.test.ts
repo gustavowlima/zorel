@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { BoardFormatError, emptyBoard, parseBoard, serialize, toSvg } from "./index.ts"
-import { demo } from "./test-helpers.ts"
+import { BoardFormatError, emptyBoard, parseBoard, serialize, toSvg } from "./index"
+import { demo } from "./test-helpers"
 
 test("round trip is byte-stable", () => {
   const s = serialize(demo())

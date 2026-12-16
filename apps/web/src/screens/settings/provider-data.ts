@@ -1,7 +1,7 @@
 // The providers Settings lists (GPUI providers.rs): what each has here, and the line under its name. Pure rules; the
 // page draws them.
 import { formatTime, t } from "@zorel/i18n"
-import type { Account, KeyInfo, ModelInfo } from "./types.ts"
+import type { Account, KeyInfo, ModelInfo } from "./types"
 
 type ProviderId = "claude" | "chatgpt" | "openrouter" | "ollama" | "lmstudio" | "gemini" | "opencode" | "antigravity"
 

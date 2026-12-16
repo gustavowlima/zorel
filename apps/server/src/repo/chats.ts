@@ -1,9 +1,9 @@
 import type { Access, Effort } from "@zorel/contracts"
 import { and, desc, eq, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { pages, chats, messages, tasks } from "../schema.ts"
-import { now, taskView } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { pages, chats, messages, tasks } from "../schema"
+import { now, taskView } from "./shared"
+import type { Core } from "./core"
 
 export const chatsRepo = ({ db, first, withMembers, chat, setMembers, setPeople, project }: Core) => ({
   // ---------- chats and messages ----------

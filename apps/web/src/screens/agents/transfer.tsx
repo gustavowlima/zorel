@@ -6,10 +6,10 @@ import { Button, Dialog } from "@zorel/ui"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
-import { placeInProject } from "./data.ts"
-import { exportAgentFile, fileSlug, importAgentFile } from "./rules.ts"
-import type { Agent } from "./types.ts"
-import { Actions, Hint, refusal } from "./ui.tsx"
+import { placeInProject } from "./data"
+import { exportAgentFile, fileSlug, importAgentFile } from "./rules"
+import type { Agent } from "./types"
+import { Actions, Hint, refusal } from "./ui"
 
 /** A file bigger than this is not an agent's: the cap keeps a wrong pick from being read whole. */
 const MAX_BYTES = 1 << 20

@@ -1,6 +1,6 @@
-import { toBool } from "../coerce.ts"
-import { FormulaError, isError, type Value } from "../../types.ts"
-import { cells, fail, isMatrix, need, num, sc, type Arg, type Fn, type LazyFn } from "./helpers.ts"
+import { toBool } from "../coerce"
+import { FormulaError, isError, type Value } from "../../types"
+import { cells, fail, isMatrix, need, num, sc, type Arg, type Fn, type LazyFn } from "./helpers"
 
 const bools = (a: Arg[]) => a.flatMap((x) => (isMatrix(x) ? cells(x).filter((v) => v !== null && typeof v !== "string") : [sc(x)])).map(toBool)
 const kind = (test: (v: Value) => boolean): Fn => (a) => (need(a, 1), isMatrix(a[0]!) ? fail("#VALUE!") : test(a[0] as Value))

@@ -1,8 +1,8 @@
 import RBush from "rbush"
-import { shapeKindOf } from "./defaults.ts"
-import { boundsOf, byId, distToSegment, route } from "./geometry.ts"
-import { SHAPES } from "./shapes.ts"
-import type { Board, BoardElement, Point, Rect } from "./types.ts"
+import { shapeKindOf } from "./defaults"
+import { boundsOf, byId, distToSegment, route } from "./geometry"
+import { SHAPES } from "./shapes"
+import type { Board, BoardElement, Point, Rect } from "./types"
 
 interface Item { minX: number; minY: number; maxX: number; maxY: number; id: string; z: number }
 

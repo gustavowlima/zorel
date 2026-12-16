@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import * as Y from "yjs"
-import { applyOps } from "./ops.ts"
-import { observeTable, orderOf, readTable, recordsOf, updateOf, versionOf, writeCells, writeTable } from "./yjs.ts"
-import { counter, ids, sample } from "./test-helpers.ts"
+import { applyOps } from "./ops"
+import { observeTable, orderOf, readTable, recordsOf, updateOf, versionOf, writeCells, writeTable } from "./yjs"
+import { counter, ids, sample } from "./test-helpers"
 import type { TableOp } from "@zorel/contracts/table"
 
 const edit = (doc: Y.Doc, ...ops: TableOp[]) => writeTable(doc, applyOps(readTable(doc), ops, { idGen: counter(`g${Math.random().toString(36).slice(2, 5)}`), now: 1 }).table, "test")

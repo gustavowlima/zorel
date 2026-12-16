@@ -2,9 +2,9 @@
 // failure never fails the others. `denied` carries nothing but the reference itself: no title, kind, version or preview.
 import { type ArtifactRef, MAX_RESOLVE, previewPath, type ResolvedRef } from "@zorel/contracts/refs"
 import { Effect } from "effect"
-import type { Principal } from "../service.ts"
-import type { Previews } from "./preview.ts"
-import { DEFAULT_W } from "./render.ts"
+import type { Principal } from "../service"
+import type { Previews } from "./preview"
+import { DEFAULT_W } from "./render"
 
 /**
  * Only to tell a source the viewer may not read (denied) from one that is not there (not_found). A trashed source the viewer

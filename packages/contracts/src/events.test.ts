@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { Approval, ChatEvent, ListChanged, ZorelRpc } from "./events.ts"
+import { Approval, ChatEvent, ListChanged, ZorelRpc } from "./events"
 
 const decode = Schema.decodeUnknownSync(ChatEvent)
 const turn = { id: "t1", chatId: "c1", agentId: "a1", model: "claude-cli/opus", accountId: null, clientId: "client-0001", state: "running", startedAt: 1, endedAt: null, firstTokenAt: null, error: null, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 } }

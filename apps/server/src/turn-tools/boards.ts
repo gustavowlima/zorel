@@ -6,11 +6,11 @@ import { BoardOp } from "@zorel/contracts/board"
 import type { ArtifactRef, ResolvedRef } from "@zorel/contracts/refs"
 import { Effect, type Scope, Schema } from "effect"
 import type * as Y from "yjs"
-import { boardAdapter, docVersion, readBoard } from "../artifacts/kinds/board.ts"
-import { str, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { checkEmbeds, embedWords } from "./embeds.ts"
-import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { boardAdapter, docVersion, readBoard } from "../artifacts/kinds/board"
+import { str, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
+import { checkEmbeds, embedWords } from "./embeds"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 
 /** An open board: its doc and a way to show the agent working. The hold ends with the scope `open` was given. */
 export interface OpenBoard {

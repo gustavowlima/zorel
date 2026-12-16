@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test"
 import { Effect } from "effect"
-import { blobStoreContract } from "./blob-store.contract.ts"
-import { s3BlobStore } from "./s3.ts"
-import { startS3Fake } from "./s3-fake.ts"
+import { blobStoreContract } from "./blob-store.contract"
+import { s3BlobStore } from "./s3"
+import { startS3Fake } from "./s3-fake"
 
 const fake = startS3Fake()
 afterAll(() => fake.stop())

@@ -10,10 +10,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { existsSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve, sep } from "node:path"
-import { DataDir, projectFor } from "./chat.ts"
-import { runToEnd } from "./command.ts"
-import { Store } from "./db.ts"
-import { which } from "./cli/index.ts"
+import { DataDir, projectFor } from "./chat"
+import { runToEnd } from "./command"
+import { Store } from "./db"
+import { which } from "./cli/index"
 
 const EXCLUDE = ["node_modules/", ".DS_Store"].join("\n")
 type Status = FileChange["status"]

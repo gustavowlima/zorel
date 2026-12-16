@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { Effect } from "effect"
-import { fileVault } from "./secrets.ts"
-import { serverModeFrom } from "./server-mode.ts"
+import { fileVault } from "./secrets"
+import { serverModeFrom } from "./server-mode"
 
 test("server mode: off unless asked; needs an https public URL (http only for this machine); listen address parsed", () => {
   expect(serverModeFrom({})).toBeUndefined()

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { agentHue, contrastWithWhite, fit, hueKey, MIN_EYE_CONTRAST, parseHue, parseRgb, readTyped, strip, type Rgb } from "./hue.ts"
+import { agentHue, contrastWithWhite, fit, hueKey, MIN_EYE_CONTRAST, parseHue, parseRgb, readTyped, strip, type Rgb } from "./hue"
 
 test("an uncoloured agent keeps the hue of its place and a chosen one wins", () => {
   expect(agentHue(null, 0)).toEqual({ kind: "named", index: 0 })

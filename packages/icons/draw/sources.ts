@@ -1,11 +1,11 @@
 // Every source drawing by object name (the candidates are drawn for the preview only and never shipped).
-import type { Draw } from "./pipeline.ts"
-import { SHELL } from "./icons-shell.ts"
-import { KINDS } from "./icons-kinds.ts"
-import { DOC } from "./icons-doc.ts"
-import { BOARD } from "./icons-board.ts"
-import { OBJECTS } from "./icons-objects.ts"
-import { OWNER } from "./icons-owner.ts"
+import type { Draw } from "./pipeline"
+import { SHELL } from "./icons-shell"
+import { KINDS } from "./icons-kinds"
+import { DOC } from "./icons-doc"
+import { BOARD } from "./icons-board"
+import { OBJECTS } from "./icons-objects"
+import { OWNER } from "./icons-owner"
 
 // candidates are drawn for the preview only (see ICONS.md, Decisions) and never shipped
 export const CANDIDATES = ["comment-plus-inside"]

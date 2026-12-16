@@ -1,5 +1,5 @@
 import type { ZIcon } from "@zorel/icons"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** The kind of an artifact as a small chip (icon and word). `overlay` is the translucent one that sits on a thumbnail. */
 export function TypeChip({ icon: Icon, label, overlay = false, className }: { icon: ZIcon; label: string; overlay?: boolean; className?: string }) {

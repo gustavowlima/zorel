@@ -1,7 +1,7 @@
 // Arrow heads as data (spec 7.1): points in a unit space where the tip is at (0,0) and the line comes from -x. The canvas and
 // the SVG both turn the same geometry into path commands, so a head cannot differ between preview and export.
-import type { Head, Point } from "./types.ts"
-import type { PathCmd } from "./shapes.ts"
+import type { Head, Point } from "./types"
+import type { PathCmd } from "./shapes"
 
 type Geometry = { kind: "poly"; pts: ReadonlyArray<readonly [number, number]>; closed: boolean; fill: "solid" | "hollow" | "none" } | { kind: "circle"; cx: number; r: number }
 

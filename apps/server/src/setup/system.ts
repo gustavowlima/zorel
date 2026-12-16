@@ -7,11 +7,11 @@ import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { runToEnd } from "../command.ts"
+import { runToEnd } from "../command"
 import {
   type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HOME, HOME_VOLUME, IMAGE,
   type Installed, languageOf, type Method, OPT, PORT, PROFILE, REPO, sandboxProbe, tailscaleUrl, UNIT, unitFile, VOLUME
-} from "./plan.ts"
+} from "./plan"
 
 /** A step that didn't happen, and why, as the machine said it. */
 export class SetupFailed extends Data.TaggedError("SetupFailed")<{ readonly reason: string }> {

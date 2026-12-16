@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { CHAIN_QUIET_MS, closeRoundPlan, MAX_CHAIN_TURNS, MAX_STALL, planChain, repliesRepeat } from "./chain.ts"
+import { CHAIN_QUIET_MS, closeRoundPlan, MAX_CHAIN_TURNS, MAX_STALL, planChain, repliesRepeat } from "./chain"
 
 const lead = { id: "lead" }
 const ana = { id: "ana" }

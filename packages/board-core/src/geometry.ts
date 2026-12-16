@@ -1,5 +1,5 @@
-import { polylineOf, routeArrow } from "./route.ts"
-import type { Board, BoardElement, Point, Rect, Side } from "./types.ts"
+import { polylineOf, routeArrow } from "./route"
+import type { Board, BoardElement, Point, Rect, Side } from "./types"
 
 export const GAP = 24
 

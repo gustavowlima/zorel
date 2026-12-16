@@ -2,7 +2,7 @@
 // a scroll with the list margin, the canvas's gap between a section head and its card, and room at the end.
 import type { ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
-import { color, margin, space } from "./theme.ts"
+import { color, margin, space } from "./theme"
 
 export function PlaceScreen({ children }: { children: ReactNode }) {
   return <View style={styles.screen}>{children}</View>

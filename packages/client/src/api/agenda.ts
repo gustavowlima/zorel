@@ -2,7 +2,7 @@
 // routine runs from Zorel) and the Google Calendar sign-in (spec 032).
 import { Agenda, AgendaItem, GoogleAccount as GoogleAccountSchema, GoogleClientInfo as GoogleClientInfoSchema, type MeetingPatch, type NewMeeting } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 export type { Agenda, AgendaItem, MeetingPatch, NewMeeting }
 export type GoogleAccount = typeof GoogleAccountSchema.Type

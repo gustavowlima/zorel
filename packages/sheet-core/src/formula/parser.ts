@@ -1,9 +1,9 @@
 // Parser: precedence climbing. comparison < & < + - < * / < ^ (left) < unary < % < primary (ranges, calls).
-import { functionToCanonical } from "../locale.ts"
-import { LIMITS, SyntaxFormulaError } from "../types.ts"
-import type { A1Node, Node, RefNode } from "./ast.ts"
-import { tokenize, type Token } from "./tokenizer.ts"
-import type { Locale } from "../locale.ts"
+import { functionToCanonical } from "../locale"
+import { LIMITS, SyntaxFormulaError } from "../types"
+import type { A1Node, Node, RefNode } from "./ast"
+import { tokenize, type Token } from "./tokenizer"
+import type { Locale } from "../locale"
 
 const LEVELS: string[][] = [["=", "<>", "<", ">", "<=", ">="], ["&"], ["+", "-"], ["*", "/"], ["^"]]
 

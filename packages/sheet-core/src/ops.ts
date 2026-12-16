@@ -1,14 +1,14 @@
 // Workbook operations. `applyOps` works on a copy and is all or nothing: any failure throws SheetError and the input
 // workbook is untouched. Ops use the contract's shape (`SheetOp`), ranges are A1 text.
 import type { SheetOp } from "@zorel/contracts/sheet"
-import { mapNode, printCanonical } from "./formula/ast.ts"
-import { compare } from "./formula/coerce.ts"
-import { Engine } from "./formula/engine.ts"
-import { parseFormula } from "./formula/parser.ts"
-import { parseInput } from "./format.ts"
-import { patchStyle, withBorders, type StylePatch } from "./style.ts"
-import { cellKey, isError, LIMITS, SheetError, type Cell, type ErrorCode, type Tab, type Workbook } from "./types.ts"
-import { a1Of, checkLimits, findTab, makeTab, parseA1Range, randomId, toCanonical, uniqueIds, type IdGen } from "./workbook.ts"
+import { mapNode, printCanonical } from "./formula/ast"
+import { compare } from "./formula/coerce"
+import { Engine } from "./formula/engine"
+import { parseFormula } from "./formula/parser"
+import { parseInput } from "./format"
+import { patchStyle, withBorders, type StylePatch } from "./style"
+import { cellKey, isError, LIMITS, SheetError, type Cell, type ErrorCode, type Tab, type Workbook } from "./types"
+import { a1Of, checkLimits, findTab, makeTab, parseA1Range, randomId, toCanonical, uniqueIds, type IdGen } from "./workbook"
 
 export type OpsOptions = { idGen?: IdGen; seed?: string; now?: number }
 export type OpsResult = { workbook: Workbook; errors: { cell: string; error: ErrorCode }[] }

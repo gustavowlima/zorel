@@ -1,14 +1,14 @@
 // The chat's browser: Zorel's own tools. Reading never asks; acting asks when the agent's access is "ask", like any
 // tool that writes.
 import { Effect } from "effect"
-import { projectFor } from "../chat.ts"
-import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "../browser-tools.ts"
-import { cardText, TOO_LARGE } from "../engines/policy.ts"
-import { mask } from "../observability.ts"
-import { browserRoute } from "../permissions.ts"
-import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
-import { compact, guarded, resultText, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { projectFor } from "../chat"
+import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "../browser-tools"
+import { cardText, TOO_LARGE } from "../engines/policy"
+import { mask } from "../observability"
+import { browserRoute } from "../permissions"
+import { STEP_RESULT_CHARS } from "../runtime/policy"
+import { compact, guarded, resultText, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const browserCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, askFirst, browserProfile, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { store, browsers, workspace, askApproval, nameOf } = rt

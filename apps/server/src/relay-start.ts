@@ -6,13 +6,13 @@
 import { Database } from "bun:sqlite"
 import { Console, Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
 import { networkInterfaces } from "node:os"
-import { SERVER_KEY, requestSignatures, serverIdentity } from "./devices.ts"
-import { type BridgeKeys, connectRelay, createBridge } from "./relay-bridge.ts"
-import { pairingOffer } from "./pairing.ts"
-import { claimPhone, deviceKeys, listPhones, phoneCode, revokePhone } from "./relay-devices.ts"
-import { Store } from "./db.ts"
-import { scopedFork } from "./scoped-run.ts"
-import { fileVault } from "./secrets.ts"
+import { SERVER_KEY, requestSignatures, serverIdentity } from "./devices"
+import { type BridgeKeys, connectRelay, createBridge } from "./relay-bridge"
+import { pairingOffer } from "./pairing"
+import { claimPhone, deviceKeys, listPhones, phoneCode, revokePhone } from "./relay-devices"
+import { Store } from "./db"
+import { scopedFork } from "./scoped-run"
+import { fileVault } from "./secrets"
 
 const MAX_BODY = 24 * 1024 * 1024 // a request (an attachment is up to 20 MB, plus the seal)
 const MAX_MESSAGE = 8 * 1024 * 1024 // a socket message

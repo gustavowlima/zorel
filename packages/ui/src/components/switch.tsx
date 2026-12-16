@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Switch as AriaSwitch, type SwitchProps as AriaSwitchProps } from "react-aria-components"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export function Switch({ children, className, ...props }: Omit<AriaSwitchProps, "children" | "className"> & { children: ReactNode; className?: string }) {
   return (

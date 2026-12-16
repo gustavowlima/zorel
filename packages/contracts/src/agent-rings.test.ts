@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { geometry, ringsOf } from "./agent-rings.ts"
+import { geometry, ringsOf } from "./agent-rings"
 
 test("the same name always draws the same rings", () => {
   expect(ringsOf("Atlas")).toEqual(ringsOf("Atlas"))

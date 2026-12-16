@@ -2,8 +2,8 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
-import { EmptyState } from "./empty-state.tsx"
-import { EMPTY_SCENES, sceneMarkup } from "./empty-scenes.tsx"
+import { EmptyState } from "./empty-state"
+import { EMPTY_SCENES, sceneMarkup } from "./empty-scenes"
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8")
 const styles = read("../tokens.css") + read("../components.css")

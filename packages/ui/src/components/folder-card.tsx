@@ -1,9 +1,9 @@
 import { Folder, Lock, People } from "@zorel/icons"
 import type { HTMLAttributes, ReactNode } from "react"
-import { cx } from "../cx.ts"
-import { FolderArt } from "./folder-art.tsx"
-import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame.tsx"
-import { TypeChip } from "./type-chip.tsx"
+import { cx } from "../cx"
+import { FolderArt } from "./folder-art"
+import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame"
+import { TypeChip } from "./type-chip"
 
 export interface FolderItemProps {
   /** Lets a screen find the folder again (to give it focus). */

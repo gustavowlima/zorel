@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { DOC_EXCERPT_CHARS, docExcerpt, excerptOf, sheetExcerpt, tableExcerpt } from "./excerpt.ts"
-import { KIND_ADAPTERS } from "./kinds/index.ts"
+import { DOC_EXCERPT_CHARS, docExcerpt, excerptOf, sheetExcerpt, tableExcerpt } from "./excerpt"
+import { KIND_ADAPTERS } from "./kinds/index"
 
 const bytes = (text: string) => ({ bytes: new TextEncoder().encode(text), contentType: "text/markdown" })
 const fresh = (kind: "document" | "sheet" | "board") => {

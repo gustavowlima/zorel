@@ -2,11 +2,11 @@
 import { useEffect, useRef } from "react"
 import { Animated, Pressable, TextInput, type TextInputProps, View } from "react-native"
 import { t } from "@zorel/i18n"
-import { Check } from "./icons.tsx"
-import { useReducedMotion } from "./motion.ts"
-import { color, size, space, type } from "./theme.ts"
-import { T } from "./ui-text.tsx"
-import { SEGMENT_H, styles } from "./ui-styles.ts"
+import { Check } from "./icons"
+import { useReducedMotion } from "./motion"
+import { color, size, space, type } from "./theme"
+import { T } from "./ui-text"
+import { SEGMENT_H, styles } from "./ui-styles"
 
 // DeskSwitch: 36×20, blue when on, takes effect at once (never a Save). The knob springs across.
 export function Switch({ value, onValueChange, label, hint, disabled = false }: { value: boolean; onValueChange: (on: boolean) => void; label: string; hint?: string; disabled?: boolean }) {

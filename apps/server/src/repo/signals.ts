@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { preferences, signals, suggestions } from "../schema.ts"
-import { now } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { preferences, signals, suggestions } from "../schema"
+import { now } from "./shared"
+import type { Core } from "./core"
 
 export const signalsRepo = ({ db, first }: Core) => ({
   // ---------- signals (spec 033): the central log sources normalize into ----------

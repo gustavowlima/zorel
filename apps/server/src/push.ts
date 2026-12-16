@@ -2,8 +2,8 @@
 // only the reason word, never what the agent asked or did, nor any name.
 import { Context, Effect } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import type { Repository } from "./db.ts"
-import { accountOwner } from "./visibility.ts"
+import type { Repository } from "./db"
+import { accountOwner } from "./visibility"
 
 export type PushReason = "needs-you" | "your-turn"
 type PushMessage = { readonly to: string; readonly title: string; readonly body: string }

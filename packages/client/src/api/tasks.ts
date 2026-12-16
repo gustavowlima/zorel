@@ -3,7 +3,7 @@
 import { Chat, Preferences, Project, Routine, Suggestion, Task, type NewTask } from "@zorel/contracts"
 import { Approval, ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client, EngineError } from "../client.ts"
+import type { Client, EngineError } from "../client"
 
 export type { Approval, Chat, ChatStatus, NewTask, Project, Routine, Suggestion, Task }
 

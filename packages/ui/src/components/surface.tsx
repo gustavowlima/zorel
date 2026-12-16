@@ -1,6 +1,6 @@
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react"
 import { cva } from "class-variance-authority"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div {...props} className={cx("zr-card rounded-card border border-border bg-surface p-4 transition-colors duration-(--dur-fast)", className)} />

@@ -3,12 +3,12 @@
 import type { AgendaItem, McpServer, MeetingPatch } from "@zorel/contracts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { Cache, Context, Data, Effect, Layer, Result } from "effect"
-import { isObj, toItem, zone } from "./agenda-event.ts"
-import { Store } from "./db.ts"
-import { CalendarFailed, GoogleCalendar } from "./google.ts"
-import { accountOf, isSignedIn } from "./oauth.ts"
-import { Secrets } from "./secrets.ts"
-import { type ConnectorFailed, type Hub, type RemoteTool, Tools } from "./tools.ts"
+import { isObj, toItem, zone } from "./agenda-event"
+import { Store } from "./db"
+import { CalendarFailed, GoogleCalendar } from "./google"
+import { accountOf, isSignedIn } from "./oauth"
+import { Secrets } from "./secrets"
+import { type ConnectorFailed, type Hub, type RemoteTool, Tools } from "./tools"
 
 export type CalendarHub = Pick<Hub, "tools" | "call">
 

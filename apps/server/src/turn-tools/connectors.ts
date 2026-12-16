@@ -1,11 +1,11 @@
 // The connectors' (MCP servers') tools: called by their exposed name, or found and called on demand when there are
 // many (zorel_find_tools / zorel_use_tool), and the rest of a shortened result (zorel_read_result).
 import { Effect } from "effect"
-import { cardText, TOO_LARGE } from "../engines/policy.ts"
-import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
-import { FIND_TOOLS_TOOL, findTools, READ_RESULT_TOOL, USE_TOOL_TOOL } from "../team.ts"
-import { compact, guarded, readResult, resultText, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { cardText, TOO_LARGE } from "../engines/policy"
+import { STEP_RESULT_CHARS } from "../runtime/policy"
+import { FIND_TOOLS_TOOL, findTools, READ_RESULT_TOOL, USE_TOOL_TOOL } from "../team"
+import { compact, guarded, readResult, resultText, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 // A connector's tool by its exposed name; any name nothing else answers ends here ("Tool not allowed").
 export const routeCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, routes, connectors, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {

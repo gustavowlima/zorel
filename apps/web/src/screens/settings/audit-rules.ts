@@ -1,7 +1,7 @@
 // The audit log's rules (GPUI audit.rs): which actions have a sentence, how entries group by day, how a span of days
 // becomes the query's bounds, and what each entry looks like.
 import { formatDate, t, type MessageKey } from "@zorel/i18n"
-import type { AuditEntry } from "./types.ts"
+import type { AuditEntry } from "./types"
 
 export type AuditKind = "all" | "providers" | "projects" | "tools" | "approvals"
 export const KINDS: readonly AuditKind[] = ["all", "providers", "projects", "tools", "approvals"]

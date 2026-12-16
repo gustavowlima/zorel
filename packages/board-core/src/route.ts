@@ -3,10 +3,10 @@
 // `length + 40 * bends`; the cheapest valid one wins, ties by fewer bends then candidate order, so the result is deterministic.
 // ponytail: other shapes in the way are NOT avoided; upgrade path is a sparse orthogonal visibility grid + A* with a bend penalty,
 // run only when the chosen candidate crosses a third shape (same signature, drop-in).
-import { shapeKindOf } from "./defaults.ts"
-import { type PathCmd, portOf } from "./shapes.ts"
-import { throughVia, viaPoints } from "./segments.ts"
-import type { ArrowEnd, BoardElement, Point, Rect, Vec } from "./types.ts"
+import { shapeKindOf } from "./defaults"
+import { type PathCmd, portOf } from "./shapes"
+import { throughVia, viaPoints } from "./segments"
+import type { ArrowEnd, BoardElement, Point, Rect, Vec } from "./types"
 
 type Dir = "top" | "right" | "bottom" | "left"
 const NORMAL: Readonly<Record<Dir, Vec>> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }

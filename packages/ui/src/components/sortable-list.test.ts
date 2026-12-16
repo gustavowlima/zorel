@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { reorderKeys } from "./sortable-list.tsx"
+import { reorderKeys } from "./sortable-list"
 
 test("a drop puts the moved keys before or after the target, in their order", () => {
   const order = ["a", "b", "c", "d"]

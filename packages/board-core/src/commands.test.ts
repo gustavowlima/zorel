@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { applyCommand, commit, diffBoards, emptyHistory, redo, undo } from "./index.ts"
-import { demo, run } from "./test-helpers.ts"
+import { applyCommand, commit, diffBoards, emptyHistory, redo, undo } from "./index"
+import { demo, run } from "./test-helpers"
 
 test("undo and redo walk the stack and a new commit clears redo", () => {
   const a = demo()

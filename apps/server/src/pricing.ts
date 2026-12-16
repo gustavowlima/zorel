@@ -5,8 +5,8 @@
 import { Context, Effect, Layer } from "effect"
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { DataDir } from "./chat.ts"
-import { splitModel } from "./engines.ts"
+import { DataDir } from "./chat"
+import { splitModel } from "./engines"
 
 const CATALOG_URL = "https://models.dev/api.json"
 const MAX_AGE_MS = 24 * 60 * 60_000

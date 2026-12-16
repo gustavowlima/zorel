@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createWebTransport, isStatusLine, type SocketLike } from "./web-transport.ts"
+import { createWebTransport, isStatusLine, type SocketLike } from "./web-transport"
 
 test("isStatusLine: a bare HTTP status line is told apart from the engine's reason", () => {
   expect(isStatusLine("404 Not Found")).toBe(true)

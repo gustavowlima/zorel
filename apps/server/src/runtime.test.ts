@@ -1,6 +1,6 @@
 // Phase 1 criteria (ARCHITECTURE §13): resend doesn't duplicate, interrupt keeps the partial,
 // kill -9 mid-turn becomes `interrupted` with the partial text on the next boot.
-import { Actor } from "./access.ts"
+import { Actor } from "./access"
 import { expect, test } from "bun:test"
 import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
@@ -9,21 +9,21 @@ import { TestClock } from "effect/testing"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Accounts } from "./accounts.ts"
-import { Audit } from "./audit.ts"
-import { BrowserService } from "./browser.ts"
-import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat.ts"
-import { type Repository, Store } from "./db.ts"
-import { Engines, type EngineEvent } from "./engines.ts"
-import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime.ts"
+import { Accounts } from "./accounts"
+import { Audit } from "./audit"
+import { BrowserService } from "./browser"
+import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat"
+import { type Repository, Store } from "./db"
+import { Engines, type EngineEvent } from "./engines"
+import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
-import { CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy.ts"
-import { Secrets } from "./secrets.ts"
-import { ASK_TOOL } from "./team.ts"
-import { Tools } from "./tools.ts"
-import { Pricing } from "./pricing.ts"
-import { Workspace } from "./workspace.ts"
+import { CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy"
+import { Secrets } from "./secrets"
+import { ASK_TOOL } from "./team"
+import { Tools } from "./tools"
+import { Pricing } from "./pricing"
+import { Workspace } from "./workspace"
 
 // Every chat needs an agent (spec 015): tests that don't care who answers get a plain one, on the chat's model.
 const plainAgent = (store: Repository) => store.createAgent({ name: "Tester", instructions: "", model: "x/y" })

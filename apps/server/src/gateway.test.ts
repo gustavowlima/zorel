@@ -1,7 +1,7 @@
 // The gateway's SSE body: pings while the call waits, then the event, then it ends (and frees the MCP server).
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { withPings } from "./tools.ts"
+import { withPings } from "./tools"
 
 test("a slow tool result keeps the response alive with pings until it arrives", async () => {
   let push: (s: string) => void = () => {}

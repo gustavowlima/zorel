@@ -21,16 +21,16 @@ import type { Browser, BrowserContext, CDPSession, Dialog, Page } from "playwrig
 // installed app crashed on the first browser use. The desktop app ships the package next to the server and
 // names it in ZOREL_PLAYWRIGHT; in development it's the ordinary dependency.
 const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT || "playwright-core")
-import { DataDir } from "./chat.ts"
-import { Actor } from "./access.ts"
-import { runToEnd } from "./command.ts"
-import { scopedFork, scopedRun } from "./scoped-run.ts"
-import { openScheme } from "./browser-guard.ts"
-import { egressProxy } from "./egress-proxy.ts"
-import { Actions, Audit } from "./audit.ts"
-import { Store } from "./db.ts"
-import { closeWhenEnded } from "./live-sessions.ts"
-import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./secrets.ts"
+import { DataDir } from "./chat"
+import { Actor } from "./access"
+import { runToEnd } from "./command"
+import { scopedFork, scopedRun } from "./scoped-run"
+import { openScheme } from "./browser-guard"
+import { egressProxy } from "./egress-proxy"
+import { Actions, Audit } from "./audit"
+import { Store } from "./db"
+import { closeWhenEnded } from "./live-sessions"
+import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./secrets"
 
 // Where to find a browser, in order: Google Chrome, Microsoft Edge (on every Windows), then Playwright's headless
 // Chromium (PLAYWRIGHT_BROWSERS_PATH: the server image has it; the desktop app downloads it once, when neither of the

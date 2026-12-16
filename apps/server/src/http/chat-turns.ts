@@ -1,14 +1,14 @@
-import { buildTrace } from "../trace.ts"
+import { buildTrace } from "../trace"
 import { UndoConflict } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
-import { projectFor } from "../chat.ts"
-import { Store } from "../db.ts"
-import { Actions, Audit } from "../audit.ts"
-import { Runtime } from "../runtime.ts"
-import { notFound } from "../route-helpers.ts"
-import { Workspace } from "../workspace.ts"
-import { chatHandlers } from "./shared.ts"
+import { projectFor } from "../chat"
+import { Store } from "../db"
+import { Actions, Audit } from "../audit"
+import { Runtime } from "../runtime"
+import { notFound } from "../route-helpers"
+import { Workspace } from "../workspace"
+import { chatHandlers } from "./shared"
 
 // A chat's turns: their diff, trace and undo, and rewinding the conversation to a message.
 export const ChatTurns = Effect.gen(function* () {

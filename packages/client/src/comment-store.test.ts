@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { Anchor, Author, Thread } from "@zorel/contracts/comments"
 import type { ThreadsChanged } from "@zorel/contracts/events"
-import { createCommentStore, type CommentApi } from "./comment-store.ts"
+import { createCommentStore, type CommentApi } from "./comment-store"
 
 const me: Author = { kind: "person", id: "ana" }
 const anchor: Anchor = { kind: "board", v: 1, element: "e1" }

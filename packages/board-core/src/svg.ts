@@ -1,13 +1,13 @@
 // The preview of a board as SVG (spec 7.3): built over the same tables as the canvas (SHAPES paths, route + roundedPath, head
 // geometry, stroke/font tokens), so preview and export cannot drift. Deterministic: no randomness, rounded numbers, no markers.
-import { CORNER_RADIUS, WEIGHT_CSS, FONT_STACKS, fixedPxOf, resolveStyle, shapeKindOf, STROKE_WIDTH } from "./defaults.ts"
-import { boundsOf, byId, union } from "./geometry.ts"
-import { HEAD_SIZE, headShape } from "./heads.ts"
-import { routeBoard } from "./merge.ts"
-import { parseColor, swatchOf, type Swatch } from "./palette.ts"
-import { pathToSvg, SHAPES } from "./shapes.ts"
-import { routePath } from "./route.ts"
-import type { Board, BoardElement } from "./types.ts"
+import { CORNER_RADIUS, WEIGHT_CSS, FONT_STACKS, fixedPxOf, resolveStyle, shapeKindOf, STROKE_WIDTH } from "./defaults"
+import { boundsOf, byId, union } from "./geometry"
+import { HEAD_SIZE, headShape } from "./heads"
+import { routeBoard } from "./merge"
+import { parseColor, swatchOf, type Swatch } from "./palette"
+import { pathToSvg, SHAPES } from "./shapes"
+import { routePath } from "./route"
+import type { Board, BoardElement } from "./types"
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 const n = (v: number): string => String(Math.round(v * 100) / 100 + 0)

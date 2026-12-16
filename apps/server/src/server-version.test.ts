@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { compare, serverVersion } from "./server-version.ts"
+import { compare, serverVersion } from "./server-version"
 
 test("behind only when a newer version is out; unknown is never behind", () => {
   expect(compare("0.7.4", "0.10.0").behind).toBe(true)

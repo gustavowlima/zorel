@@ -3,9 +3,9 @@
 import { ArtifactMeta } from "@zorel/contracts/artifacts"
 import { Schema } from "effect"
 import { Base64 } from "effect/encoding"
-import type { Device } from "./pairing.ts"
-import { isRelayDevice, relayPicture } from "./relay.ts"
-import { authedFetch } from "./server.ts"
+import type { Device } from "./pairing"
+import { isRelayDevice, relayPicture } from "./relay"
+import { authedFetch } from "./server"
 
 const decodeList = Schema.decodeUnknownSync(Schema.Array(ArtifactMeta))
 const LIST_LIMIT = 100

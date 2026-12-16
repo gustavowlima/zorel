@@ -2,8 +2,8 @@
 // that are the inbox. No access decision is made here; CommentService does that. Merged into the repository by db.ts.
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import type { Core } from "../../repo/core.ts"
-import { artifactComments, artifactThreads, commentMentions } from "../../schema.ts"
+import type { Core } from "../../repo/core"
+import { artifactComments, artifactThreads, commentMentions } from "../../schema"
 
 export type ThreadRow = typeof artifactThreads.$inferSelect
 export type CommentRow = typeof artifactComments.$inferSelect

@@ -1,6 +1,6 @@
 import type React from "react"
-import { hueColor } from "./agent-face.tsx"
-import { cx } from "../cx.ts"
+import { hueColor } from "./agent-face"
+import { cx } from "../cx"
 
 /** `caret`: a flag above a text caret; `cell`: a tab on a selected cell's corner; `pointer`: a pointer arrow with a name. */
 export type PresenceShape = "caret" | "cell" | "pointer"

@@ -1,11 +1,11 @@
 import { type Api, isTeammate } from "@zorel/contracts"
 import { Effect } from "effect"
 import { type HttpApi, type HttpApiEndpoint, HttpApiError, type HttpApiGroup } from "effect/http-api"
-import type { Repository } from "../db.ts"
-import type { RuntimeService } from "../runtime.ts"
-import { notFound } from "../route-helpers.ts"
-import type { Terminals } from "../terminals.ts"
-import { chatFolder } from "../workspace.ts"
+import type { Repository } from "../db"
+import type { RuntimeService } from "../runtime"
+import { notFound } from "../route-helpers"
+import type { Terminals } from "../terminals"
+import { chatFolder } from "../workspace"
 
 export const badRequest = () => Effect.fail(new HttpApiError.BadRequest())
 

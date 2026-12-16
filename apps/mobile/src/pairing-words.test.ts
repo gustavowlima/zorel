@@ -2,8 +2,8 @@
 // the app's language; nothing (so the phone refuses to keep the pairing) when there's nothing to compare.
 import { expect, test } from "bun:test"
 import { SECURITY_WORDS, securityWords } from "@zorel/contracts/security-words"
-import { parseInviteLink, parsePairing } from "./pairing.ts"
-import { needsWords, wordsFor } from "./pairing-words.ts"
+import { parseInviteLink, parsePairing } from "./pairing"
+import { needsWords, wordsFor } from "./pairing-words"
 
 const FP = "q0X3m2S9a8b7c6d5e4f3g2h1i0j9k8l7m6n5o4p3q2r"
 

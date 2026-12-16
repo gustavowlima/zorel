@@ -1,9 +1,9 @@
 // The desktop's paired phones (specs/021-mobile-app/relay.md, owner decision 4): the devices table and the pairing codes
 // the server mode already uses, owned by the local person (LOCAL_ACTOR). A code works once, for 10 minutes (pairing.ts).
 import type { Database } from "bun:sqlite"
-import { LOCAL_ACTOR } from "./access.ts"
-import { issueCode, useCode } from "./pairing.ts"
-import type { PairingClaim } from "./relay-bridge.ts"
+import { LOCAL_ACTOR } from "./access"
+import { issueCode, useCode } from "./pairing"
+import type { PairingClaim } from "./relay-bridge"
 
 // A device's public key as the table keeps it (a JWK), and back as the uncompressed point the sealing checks with.
 export const jwkOf = (point: Uint8Array): string =>

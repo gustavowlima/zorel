@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Exit, Layer, Scope } from "effect"
-import { Store } from "../../db.ts"
+import { Store } from "../../db"
 
 test("a fresh database has the comment tables, and deleting an artifact cascades through them", async () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-comments-migration-"))

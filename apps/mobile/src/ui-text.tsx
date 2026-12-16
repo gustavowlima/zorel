@@ -1,7 +1,7 @@
 // The phone's text on the one scale (theme.ts), the monospace face and the View ref type.
 import type { ComponentRef } from "react"
 import { Platform, Text, type TextProps, type View } from "react-native"
-import { color, type, weight } from "./theme.ts"
+import { color, type, weight } from "./theme"
 
 // Code, paths, addresses and the terminal: the system's monospace.
 export const MONO = Platform.select({ ios: "Menlo", default: "monospace" })

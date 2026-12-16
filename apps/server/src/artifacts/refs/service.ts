@@ -3,11 +3,11 @@
 import type { ArtifactNotFound } from "@zorel/contracts/artifacts"
 import type { ArtifactRef, ResolvedRef, UsedIn } from "@zorel/contracts/refs"
 import { Context, Effect, Layer } from "effect"
-import { Store } from "../../db.ts"
-import { ArtifactReader, type Principal } from "../service.ts"
-import { makePreviews, type Previews } from "./preview.ts"
-import { makeResolver } from "./resolver.ts"
-import { makeUsedIn } from "./used-in.ts"
+import { Store } from "../../db"
+import { ArtifactReader, type Principal } from "../service"
+import { makePreviews, type Previews } from "./preview"
+import { makeResolver } from "./resolver"
+import { makeUsedIn } from "./used-in"
 
 export interface RefResolverShape {
   /** A batch (at most MAX_RESOLVE), order preserved; a reference that cannot be resolved is a state, never a failure. */

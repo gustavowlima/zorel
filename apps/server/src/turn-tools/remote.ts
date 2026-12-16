@@ -1,11 +1,11 @@
 // Another computer over SSH (spec 017): the Installer's only. Nothing runs without the person's OK on the exact
 // command; a host seen for the first time is trusted only after they compare its key. Never from outside text.
 import { Effect } from "effect"
-import { Actions } from "../audit.ts"
-import * as Ssh from "../ssh.ts"
-import { REMOTE_KEY_TOOL, REMOTE_TOOLS } from "../ssh.ts"
-import { textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { Actions } from "../audit"
+import * as Ssh from "../ssh"
+import { REMOTE_KEY_TOOL, REMOTE_TOOLS } from "../ssh"
+import { textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const remoteCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { audit, dataDir, askApproval } = rt

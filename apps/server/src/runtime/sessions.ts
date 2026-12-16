@@ -2,14 +2,14 @@
 // mid-reply, a native call's approval).
 import type { Access, Effort } from "@zorel/contracts"
 import { Effect, Stream } from "effect"
-import { memoryNote } from "../context.ts"
-import type { AccountRow, TurnRow } from "../db.ts"
-import { commandOf } from "../engines/claude-sdk.ts"
-import type { Approver, EngineSession } from "../engines/session.ts"
-import { type EngineEvent, isImage, splitModel, transcript, type Turn as EngineTurn } from "../engines.ts"
-import { type GatewayHandle, NO_TOOLS } from "../tools.ts"
-import type { RuntimeBase } from "./core.ts"
-import { MAX_SESSIONS, MEMORY_NOTE_MAX, parseSessionMaxContext, SESSION_IDLE_MS, SESSION_MAX_CONTEXT_KEY } from "./policy.ts"
+import { memoryNote } from "../context"
+import type { AccountRow, TurnRow } from "../db"
+import { commandOf } from "../engines/claude-sdk"
+import type { Approver, EngineSession } from "../engines/session"
+import { type EngineEvent, isImage, splitModel, transcript, type Turn as EngineTurn } from "../engines"
+import { type GatewayHandle, NO_TOOLS } from "../tools"
+import type { RuntimeBase } from "./core"
+import { MAX_SESSIONS, MEMORY_NOTE_MAX, parseSessionMaxContext, SESSION_IDLE_MS, SESSION_MAX_CONTEXT_KEY } from "./policy"
 
 // One per (chat, agent). `seen` is the watermark: the `at` of the last message the session has.
 interface Live {

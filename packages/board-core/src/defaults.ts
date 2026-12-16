@@ -1,7 +1,7 @@
 // What an absent style field means (the v1 look) and what a newly created element gets. Data tables, no branching:
 // the reader fills from `STYLE_DEFAULTS`, the writer omits values equal to it, so v1 files round-trip to the same bytes.
-import type { BoardElement, ElementStyle, ElementType, ShapeKind } from "./types.ts"
-import type { Head, Route, StrokeWidth } from "./enums.ts"
+import type { BoardElement, ElementStyle, ElementType, ShapeKind } from "./types"
+import type { Head, Route, StrokeWidth } from "./enums"
 
 /** Every field resolved; `fontPx` stays optional because "auto" (shrink to fit) has no number. */
 export type ResolvedStyle = Required<Omit<ElementStyle, "fontPx">> & { fontPx?: number }

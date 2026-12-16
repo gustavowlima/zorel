@@ -1,5 +1,5 @@
 import type { ZIcon } from "@zorel/icons"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** A type filter with its count; `selected` is exposed as `aria-pressed`. `icon` with `kindId` marks a kind in its identity colour. */
 export function FilterChip({ label, count, selected, icon: Icon, kindId, onPress, className }: { className?: string; label: string; count?: number; selected?: boolean; icon?: ZIcon; kindId?: string | undefined; onPress: () => void }) {

@@ -2,7 +2,7 @@
 // file by name, what the reader opens, and git's conflicts.
 import { expect, test } from "bun:test"
 import type { Message, WorkspaceFile } from "@zorel/contracts"
-import { askAgent, changeGroups, entriesIn, findFiles, isConflict, isMarkdown, opensHere, parsePatch, READ_MAX_BYTES, shortFolder } from "./work.ts"
+import { askAgent, changeGroups, entriesIn, findFiles, isConflict, isMarkdown, opensHere, parsePatch, READ_MAX_BYTES, shortFolder } from "./work"
 
 const reply = (over: Partial<Message>): Message =>
   ({ id: "m", chatId: "c", role: "assistant", agentId: "ana", text: "", model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 0, ...over }) as Message

@@ -5,13 +5,13 @@ import { Button, ConfirmDialog, Field, IconButton, Pill, ProgressMeter, cx } fro
 import { Check, Copy, ExternalLink, Plus, Close } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { LogoTile } from "../../components/logo-tile"
-import { engine } from "../../engine.ts"
-import { paceOf, toneOf, windowLabel } from "./labels.ts"
-import { Hint, MONO, RowCard, SetStack, logFailure } from "./parts.tsx"
-import { PROVIDERS, deviceCode, type LoginStart, type Provider, type ProviderState } from "./provider-data.ts"
-import { isWebLink, shell } from "./shell.ts"
-import type { Account } from "./types.ts"
-import type { ProviderData } from "./use-provider-data.ts"
+import { engine } from "../../engine"
+import { paceOf, toneOf, windowLabel } from "./labels"
+import { Hint, MONO, RowCard, SetStack, logFailure } from "./parts"
+import { PROVIDERS, deviceCode, type LoginStart, type Provider, type ProviderState } from "./provider-data"
+import { isWebLink, shell } from "./shell"
+import type { Account } from "./types"
+import type { ProviderData } from "./use-provider-data"
 
 /** The tile is 36px in the settings column; the large mark (a provider's own page) only sets a larger letter. */
 const MARK_SIZE = { md: "", lg: "text-lead" } as const

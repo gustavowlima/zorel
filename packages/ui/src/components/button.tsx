@@ -1,7 +1,7 @@
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components"
 import type { ZIcon } from "@zorel/icons"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** The button's look, as classes: <Button> uses it, and so does a link that must look like one (`<Link className={buttonStyles({ variant: "ghost", size: "sm" })}>`).
  *  `zr-button` stays as the hook other styles and tests find a button by; the variant and size are on `data-variant` and `data-size`. */

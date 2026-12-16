@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { EDITABLE_KINDS } from "@zorel/contracts/artifacts"
-import { KIND_ADAPTERS } from "./index.ts"
+import { KIND_ADAPTERS } from "./index"
 
 describe("KIND_ADAPTERS", () => {
   test("every editable kind has an adapter that names its own kind", () => {

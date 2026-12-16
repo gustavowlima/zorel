@@ -1,6 +1,6 @@
 import type React from "react"
 import { geometry, ringsOf, vertex } from "@zorel/contracts"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** The named hues, in the palette's order (zorel-model `hue::KEYS`; the contract's AGENT_HUES). */
 export const HUES = ["lavender", "aqua", "rose", "lime", "orchid", "coral", "sky", "iris", "gold", "sage", "sand", "slate"] as const

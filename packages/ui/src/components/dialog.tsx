@@ -1,6 +1,6 @@
 import { type FormHTMLAttributes, type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react"
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from "react-aria-components"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export interface DialogProps {
   title: string

@@ -4,7 +4,7 @@ import { Effect, Fiber, FileSystem, PlatformError } from "effect"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { cloneRepo, cloneTarget, gitClone, isInternal, repoName, repoProblem, targetProblem } from "./clone.ts"
+import { cloneRepo, cloneTarget, gitClone, isInternal, repoName, repoProblem, targetProblem } from "./clone"
 
 // What a clone gives, or why it failed, as a value.
 const run = <E>(work: Effect.Effect<{ path: string }, E & { readonly message: string }, BunServices.BunServices>) =>

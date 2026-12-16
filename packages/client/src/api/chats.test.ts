@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createEngine, EngineError, type RpcTag, type Transport } from "../index.ts"
-import { conflictFiles, isApprovalGone } from "./chats.ts"
+import { createEngine, EngineError, type RpcTag, type Transport } from "../index"
+import { conflictFiles, isApprovalGone } from "./chats"
 
 const message = (id: string, text: string) => ({ id, chatId: "c", role: "assistant", text, agentId: null, accountId: null, model: null, turnId: "t", at: 1, attachments: [], changes: [], steps: [], switches: [], inputTokens: 0, outputTokens: 0, cost: null, durationMs: null, error: null, revertedAt: null, roundOf: null })
 const status = { chatId: "c", state: "idle", agentId: null, label: "", unread: false, updatedAt: 1 }

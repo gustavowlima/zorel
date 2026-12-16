@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { parseRange, type RangeResult } from "./range.ts"
+import { parseRange, type RangeResult } from "./range"
 
 const part = (start: number, end: number): RangeResult => ({ kind: "partial", start, end })
 const FULL: RangeResult = { kind: "full" }

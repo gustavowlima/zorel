@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Agent } from "@zorel/contracts"
-import { teamAgents } from "./agents-list.ts"
+import { teamAgents } from "./agents-list"
 
 const agent = (over: Partial<Agent>): Agent => ({ id: "a", name: "A", builtin: false, archivedAt: null, ...over }) as Agent
 

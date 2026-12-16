@@ -4,9 +4,9 @@ import { SettingRow, Switch } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { platformText } from "../../platform/messages"
-import { keepAwake, saveKeepAwake } from "./local-prefs.ts"
-import { logFailure } from "./parts.tsx"
-import { shell } from "./shell.ts"
+import { keepAwake, saveKeepAwake } from "./local-prefs"
+import { logFailure } from "./parts"
+import { shell } from "./shell"
 
 export function StartupRows() {
   // null: not read yet, or the shell cannot say (the switch then waits, off).

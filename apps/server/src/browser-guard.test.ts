@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { addressBlocked, openScheme, publicAddresses } from "./browser-guard.ts"
+import { addressBlocked, openScheme, publicAddresses } from "./browser-guard"
 
 const dns = (map: Record<string, string[]>) => (h: string) => Effect.succeed(map[h] ?? [])
 

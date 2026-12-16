@@ -3,7 +3,7 @@
 // stored here for now; spec 021 moves it into the Secure Enclave / StrongBox with a native module (M5).
 import { getRandomBytes } from "expo-crypto"
 import * as SecureStore from "expo-secure-store"
-import type { Device } from "./pairing.ts"
+import type { Device } from "./pairing"
 
 const KEY = "zorel.device"
 const OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }

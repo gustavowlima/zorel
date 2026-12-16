@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { formatOfStyle, formatValue, parseInput } from "./format.ts"
-import { applyOps } from "./ops.ts"
-import { diffWorkbooks, outline } from "./outline.ts"
-import { fromSnapshot, parseCsv, toCsv, toSnapshot } from "./snapshot.ts"
-import { at, book, calc, seqIds } from "./test-helpers.ts"
-import { cellKey, err, LIMITS, SheetError, type Workbook } from "./types.ts"
-import { colLabel, parseA1Range, toCanonical, toDisplay } from "./workbook.ts"
+import { formatOfStyle, formatValue, parseInput } from "./format"
+import { applyOps } from "./ops"
+import { diffWorkbooks, outline } from "./outline"
+import { fromSnapshot, parseCsv, toCsv, toSnapshot } from "./snapshot"
+import { at, book, calc, seqIds } from "./test-helpers"
+import { cellKey, err, LIMITS, SheetError, type Workbook } from "./types"
+import { colLabel, parseA1Range, toCanonical, toDisplay } from "./workbook"
 
 const first = (wb: Workbook) => wb.tabs[wb.tabOrder[0]!]!
 

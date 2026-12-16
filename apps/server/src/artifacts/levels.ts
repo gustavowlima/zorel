@@ -2,13 +2,13 @@
 // the store who reads a chat or which project an agent works in.
 import type { AccessLevel } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import { Store } from "../db.ts"
-import { viewerScope } from "../visibility.ts"
-import { type AccessRow, levelOf, maxLevel, type ShareEntry } from "./access.ts"
-import { folderLevel } from "./folder-grants.ts"
-import type { Deps } from "./deps.ts"
-import type { ArtifactRow } from "./repo.ts"
-import type { Principal } from "./service.ts"
+import { Store } from "../db"
+import { viewerScope } from "../visibility"
+import { type AccessRow, levelOf, maxLevel, type ShareEntry } from "./access"
+import { folderLevel } from "./folder-grants"
+import type { Deps } from "./deps"
+import type { ArtifactRow } from "./repo"
+import type { Principal } from "./service"
 
 type Row = Pick<ArtifactRow, "ownerType" | "ownerId" | "source" | "workspaceLevel" | "agentsLevel" | "chatId" | "projectId" | "parentId" | "folderId">
 

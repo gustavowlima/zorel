@@ -1,10 +1,10 @@
 // Route health and failover (ARCHITECTURE §6.1): which routes a turn may take, and which are set aside for now.
 import type { Agent, FailoverTarget, FailureReason } from "@zorel/contracts"
 import { Effect } from "effect"
-import type { AccountRow, TurnRow } from "../db.ts"
-import { splitModel } from "../engines.ts"
-import type { RuntimeBase } from "./core.ts"
-import { backupsOf } from "./policy.ts"
+import type { AccountRow, TurnRow } from "../db"
+import { splitModel } from "../engines"
+import type { RuntimeBase } from "./core"
+import { backupsOf } from "./policy"
 
 export const makeFailover = ({ store }: RuntimeBase) =>
   Effect.gen(function* () {

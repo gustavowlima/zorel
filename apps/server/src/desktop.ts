@@ -6,9 +6,9 @@ import { Data, type Duration, Effect, FileSystem, PlatformError } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { runToEnd } from "./command.ts"
-import { fetchBytes, fetchText, matches, unpack } from "./download.ts"
-import { checksumFor } from "./setup/plan.ts"
+import { runToEnd } from "./command"
+import { fetchBytes, fetchText, matches, unpack } from "./download"
+import { checksumFor } from "./setup/plan"
 
 export const AGENT_DESKTOP_VERSION = "1.2.0"
 // The release's build for each OS-processor pair.

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { WorkStep } from "@zorel/contracts"
-import type { TurnRow } from "./db.ts"
-import { buildTrace } from "./trace.ts"
+import type { TurnRow } from "./db"
+import { buildTrace } from "./trace"
 
 const turn = (id: string, over: Partial<TurnRow> = {}): TurnRow =>
   ({ id, chatId: "c", agentId: `agent-${id}`, model: "x/y", accountId: null, clientId: null, state: "completed", depth: 0, route: false, routeTeamId: null, outside: false, personId: null, createdAt: 0, startedAt: 0, endedAt: 10_000, firstTokenAt: null, error: null, partialText: "", messageId: null, inputTokens: 10, outputTokens: 5, cachedTokens: 0, switches: [], cost: 0.1, treeBefore: null, treeAfter: null, roundOf: null, taskId: null, roundState: null, roundProgress: false, routeNote: null, ...over }) as TurnRow

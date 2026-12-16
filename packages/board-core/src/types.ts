@@ -1,10 +1,10 @@
 // Scene model of a board (spec 044 Appendix A + board addendum). A board is a flat array of elements in ascending z order;
 // nothing here knows the DOM, React, Yjs or storage.
 import type { ArtifactRef } from "@zorel/contracts/refs"
-import type { Corner, FillMode, FontFamily, FontSize, FontWeight, Head, LockMode, NoteSize, Route, ShapeKind, StrokeStyle, StrokeWidth, TextAlign } from "./enums.ts"
+import type { Corner, FillMode, FontFamily, FontSize, FontWeight, Head, LockMode, NoteSize, Route, ShapeKind, StrokeStyle, StrokeWidth, TextAlign } from "./enums"
 
-export * from "./enums.ts"
-export { COLORS } from "./palette.ts"
+export * from "./enums"
+export { COLORS } from "./palette"
 
 export type ElementType = "note" | "text" | "rect" | "ellipse" | "diamond" | "arrow" | "freehand" | "frame" | "image" | "embed"
 export type Side = "top" | "right" | "bottom" | "left" | "auto"

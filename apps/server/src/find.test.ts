@@ -5,8 +5,8 @@ import { Effect, Fiber, FileSystem } from "effect"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import * as find from "./find.ts"
-import { findPattern, globsOf, previewOf } from "./find.ts"
+import * as find from "./find"
+import { findPattern, globsOf, previewOf } from "./find"
 
 const findIn = (...args: Parameters<typeof find.findIn>) => Effect.runPromise(Effect.provide(find.findIn(...args), BunServices.layer))
 

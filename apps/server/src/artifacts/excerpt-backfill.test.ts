@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { Store } from "../db.ts"
-import { backfillExcerpts } from "./excerpt-backfill.ts"
+import { Store } from "../db"
+import { backfillExcerpts } from "./excerpt-backfill"
 
 const row = (id: string, kind: "board" | "table", excerpt: string) => ({
   id, kind, title: id, excerpt, ownerType: "person" as const, ownerId: "ana", chatId: null, projectId: null, parentId: null, source: "own" as const, ref: "",

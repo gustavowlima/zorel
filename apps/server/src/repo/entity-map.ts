@@ -1,13 +1,13 @@
 import type { Memory } from "@zorel/contracts"
 import { and, asc, desc, eq, gt, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm"
-import { LOCAL_ACTOR } from "../access.ts"
+import { LOCAL_ACTOR } from "../access"
 import { join } from "node:path"
 import { Effect } from "effect"
-import type { EntityType, Mapped } from "../context.ts"
-import { agents, entities, entityLinks, memoryEntities, memoryVersions, relations, chats, memories, messages } from "../schema.ts"
-import { now, toMemory, seenBy, memoryRow, heard, defined, type Row } from "./shared.ts"
-import { normalize, twins, ftsQuery } from "../text.ts"
-import type { Core } from "./core.ts"
+import type { EntityType, Mapped } from "../context"
+import { agents, entities, entityLinks, memoryEntities, memoryVersions, relations, chats, memories, messages } from "../schema"
+import { now, toMemory, seenBy, memoryRow, heard, defined, type Row } from "./shared"
+import { normalize, twins, ftsQuery } from "../text"
+import type { Core } from "./core"
 
 export const entityMapRepo = ({ db, first, findEntity, chat, memory, project, agent, addMemory, keep }: Core) => ({
   // ---------- the memory's map (entities and relations) ----------

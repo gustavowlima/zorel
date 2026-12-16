@@ -1,6 +1,6 @@
 // What a file is, from its name (and the server's mime when the name says nothing): one table for the server (which raw
 // types it serves and their caps), the Files panel, the attachment dialog and the phone (spec 043 §1). Pure.
-import { PICTURE_TYPES } from "./files.ts"
+import { PICTURE_TYPES } from "./files"
 
 export type ContentKind = "text" | "code" | "markdown" | "image" | "audio" | "video" | "pdf" | "csv" | "sheet" | "html" | "mermaid" | "math" | "unsupported"
 export interface KindRule { readonly kind: ContentKind; readonly mime: string; readonly maxBytes: number }

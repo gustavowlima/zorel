@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createEngine, EngineError, type Transport } from "../index.ts"
-import { commentError } from "./comments.ts"
+import { createEngine, EngineError, type Transport } from "../index"
+import { commentError } from "./comments"
 
 const anchor = { kind: "board", v: 1, element: "e1" }
 const author = { kind: "person", id: "u1" }

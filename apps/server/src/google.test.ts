@@ -4,9 +4,9 @@ import { createHash } from "node:crypto"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
-import { makeAgenda } from "./agenda.ts"
-import { googleClient, makeGoogleCalendar } from "./google.ts"
-import { googleKey, Secrets, type SecretStore } from "./secrets.ts"
+import { makeAgenda } from "./agenda"
+import { googleClient, makeGoogleCalendar } from "./google"
+import { googleKey, Secrets, type SecretStore } from "./secrets"
 
 const secretsOf = () => Effect.runSync(Effect.provide(Effect.gen(function* () { return yield* Secrets }), Secrets.memory()))
 const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.y`

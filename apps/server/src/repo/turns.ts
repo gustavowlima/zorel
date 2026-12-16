@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import { modelCalls, chats, messages, turns } from "../schema.ts"
-import { now, type RefKind, type Ref } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { modelCalls, chats, messages, turns } from "../schema"
+import { now, type RefKind, type Ref } from "./shared"
+import type { Core } from "./core"
 
 export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core) => ({
   // ---------- turns (per-chat queue) ----------

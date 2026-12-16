@@ -1,4 +1,4 @@
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export interface StepSliderProps {
   /** The accessible name of the slider. */

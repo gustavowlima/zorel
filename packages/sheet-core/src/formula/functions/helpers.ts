@@ -1,6 +1,6 @@
 // Shared helpers of the function table: argument kinds, flattening, criteria.
-import { compare, toNum, toStr } from "../coerce.ts"
-import { FormulaError, isError, type Value } from "../../types.ts"
+import { compare, toNum, toStr } from "../coerce"
+import { FormulaError, isError, type Value } from "../../types"
 
 export type Matrix = Value[][]
 export type Arg = Value | Matrix

@@ -1,5 +1,5 @@
-import { buttonStyles } from "./button.tsx"
-import { cx } from "../cx.ts"
+import { buttonStyles } from "./button"
+import { cx } from "../cx"
 import type { KeyboardEvent, ReactNode } from "react"
 import { Button, GridList, GridListItem, useDragAndDrop } from "react-aria-components"
 import { Grip } from "@zorel/icons"

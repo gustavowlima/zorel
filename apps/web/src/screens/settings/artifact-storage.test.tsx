@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, test, vi } from "vitest"
 
 const artifacts = vi.hoisted(() => ({ storage: vi.fn(), configureS3: vi.fn(), testS3: vi.fn(), activateStorage: vi.fn(), setPublicLinks: vi.fn() }))
-vi.mock("../../engine.ts", () => ({ engine: { artifacts } }))
+vi.mock("../../engine", () => ({ engine: { artifacts } }))
 
-import { ArtifactStorageSettings } from "./artifact-storage.tsx"
+import { ArtifactStorageSettings } from "./artifact-storage"
 
 const status = (over: Record<string, unknown> = {}) => ({ active: "disk", s3: null, migration: { state: "idle", target: null, moved: 0, reason: null }, publicLinks: false, ...over })
 afterEach(() => {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { folderAllowed, listFolders, sameFolder } from "./folders.ts"
+import { folderAllowed, listFolders, sameFolder } from "./folders"
 
 test("folders: only folders, visible first, git marked; ~ is home; a file or a relative path is refused", () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "zorel-folders-")))
