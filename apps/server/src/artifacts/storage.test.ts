@@ -141,7 +141,7 @@ test("a switch whose screen closes still starts its job, and a job that breaks d
   // The request is left while its settings are being saved.
   const asked = Promise.withResolvers<void>()
   const slow = { ...store, setPreference: (k: string, v: string) => Effect.sync(asked.resolve).pipe(Effect.andThen(Effect.sleep("50 millis")), Effect.andThen(real(k, v))), versionsNotIn: () => Effect.die("broken") } as typeof store
-  const own = await run(makeStorage({ store: slow, disk, secrets: { get: (n) => kept.get(n), fromEnv: () => false, set: () => Effect.void } }).pipe(Effect.provideService(Scope.Scope, scope)))
+  const own = await run(makeStorage({ store: slow, disk, secrets: { get: (n) => kept.get(n), fromEnv: () => false, names: () => [], set: () => Effect.void } }).pipe(Effect.provideService(Scope.Scope, scope)))
   const fiber = Effect.runFork(own.activate("s3"))
   await asked.promise
   await Effect.runPromise(Fiber.interrupt(fiber))

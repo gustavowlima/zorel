@@ -42,7 +42,7 @@ const makeRuntime = Effect.gen(function* () {
   Object.assign(rt, yield* makeSessions(base))
   Object.assign(rt, yield* makeFailover(base))
   Object.assign(rt, { budgets: yield* makeBudgets(base) })
-  Object.assign(rt, makePreviews(base))
+  Object.assign(rt, yield* makePreviews(base))
   const shared = {
     ...makeApprovals(rt),
     ...makeQueue(rt),
