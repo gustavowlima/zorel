@@ -96,7 +96,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
           if (unsafe && req.headers[CSRF_HEADER] !== "1") return deny(403, "csrf")
           if (isUpgrade(req) && !req.headers.origin) return deny(403, "no_origin")
         }
-        const person = yield* personOf(a, new Headers(req.headers as Record<string, string>))
+        const person = yield* personOf(a, req.headers)
         if (!person) return deny(401, "signed_out")
         const refused = adminCheck(req.method, path, person)
         if (refused) return deny(403, refused)
