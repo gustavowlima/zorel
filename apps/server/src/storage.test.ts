@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Store } from "./db.ts"
-import { clean, inUseOf, measure } from "./storage.ts"
+import { clean, measure } from "./storage.ts"
 
 const folder = (...files: string[]) => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-storage-"))
@@ -17,7 +17,7 @@ const folder = (...files: string[]) => {
   return dir
 }
 const run = <A>(work: Effect.Effect<A, never, BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, BunServices.layer))
-const nobody = Effect.succeed({ chats: new Set<string>(), projects: new Set<string>() })
+const nobody = { chatAccessAll: () => Effect.succeed([]), projects: () => Effect.succeed([]) }
 
 test("orphans: a conversation no list shows keeps its files; a deleted one's go, and are counted", async () => {
   const dir = folder("attachments/gone/a", "runs/gone/b", "runs/_ask/c", "workspaces/p0.git/HEAD", "workspaces/note.txt")
@@ -28,9 +28,9 @@ test("orphans: a conversation no list shows keeps its files; a deleted one's go,
       const project = yield* store.createProject({ name: "P", brief: "", path: null })
       const kept = [join(dir, "attachments", hidden.id), join(dir, "workspaces", `${project.id}.git`)]
       for (const k of kept) mkdirSync(k, { recursive: true })
-      const report = yield* measure(dir, { projects: [], chats: [], messages: new Map() }, inUseOf(store))
+      const report = yield* measure(dir, { projects: [], chats: [], messages: new Map() }, store)
       expect(report.cleanup).toEqual([{ id: "backups", bytes: 0 }, { id: "orphans", bytes: 15 }])
-      expect(yield* clean(dir, "orphans", inUseOf(store))).toEqual({ items: 3, bytes: 15 })
+      expect(yield* clean(dir, "orphans", store)).toEqual({ items: 3, bytes: 15 })
       expect(kept.every((k) => existsSync(k))).toBe(true)
     }).pipe(Effect.provide(Store.layer(":memory:")))
   )
@@ -42,8 +42,8 @@ test("orphans: a conversation no list shows keeps its files; a deleted one's go,
 test("orphans: a chat made while the folders are listed is not one", async () => {
   const dir = folder("runs/gone/b")
   // It starts right after the server answered which chats there are.
-  const inUse = Effect.tap(nobody, () => Effect.sync(() => mkdirSync(join(dir, "runs", "new"))))
-  expect((await run(clean(dir, "orphans", inUse))).items).toBe(1)
+  const asked = { ...nobody, chatAccessAll: () => Effect.sync(() => (mkdirSync(join(dir, "runs", "new")), [])) }
+  expect((await run(clean(dir, "orphans", asked))).items).toBe(1)
   expect(readdirSync(join(dir, "runs"))).toEqual(["new"])
   rmSync(dir, { recursive: true })
 })

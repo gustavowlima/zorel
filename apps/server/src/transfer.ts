@@ -9,7 +9,7 @@
 // one rename puts it in READY with a list of the moves left (JOURNAL). From there each move is a rename that can be
 // repeated: the next start finishes what is missing, and one that fails puts back what was moved.
 import { Database } from "bun:sqlite"
-import { Data, Effect, FileSystem, type PlatformError, Schema } from "effect"
+import { Data, Effect, FileSystem, Schema } from "effect"
 import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, resolve, sep } from "node:path"
@@ -171,10 +171,8 @@ const swap = (fs: FileSystem.FileSystem, dataDir: string) =>
       )
     )
     // Done. A journal that stays finds nothing left to move at the next start.
-    yield* Effect.matchEffect(forget, { onSuccess: () => sweep, onFailure: (e) => Effect.logWarning("import: journal not removed", ready, e.message) })
+    yield* Effect.catch(Effect.andThen(forget, sweep), (e) => Effect.logWarning("import: journal not removed", ready, e.message))
   })
-
-const notApplied = (e: PlatformError.PlatformError) => new ImportNotApplied({ message: e.message })
 
 // At start, before the database opens: the current database and its files move to backups/before-import-<time>/ and the
 // imported ones take their place. True when an import was applied (this one, or one the last start was cut in).
@@ -203,7 +201,7 @@ export const applyPendingImport = Effect.fn("workspace.applyImport")(function* (
     yield* fs.writeFileString(join(dir, JOURNAL), JSON.stringify(journal))
     yield* fs.rename(dir, ready)
     return true
-  }).pipe(Effect.scoped, Effect.catchTag("PlatformError", (e) => Effect.fail(notApplied(e))))
+  }).pipe(Effect.scoped, Effect.catchTag("PlatformError", (e) => Effect.fail(new ImportNotApplied({ message: e.message }))))
   if (prepared) yield* swap(fs, dataDir)
   return prepared
 })
