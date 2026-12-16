@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Routine } from "@zorel/contracts"
-import { type DayWords, inRange, partOf, scheduleOf } from "./routine-schedule.ts"
+import { type DayWords, inRange, partOf, scheduleOf } from "./routine-schedule"
 
 const words: DayWords = { everyDay: "every day", weekdays: "Monday to Friday" }
 const routine = (over: Partial<Routine>): Routine => ({ cron: null, schedule: null, onDayStart: false, watch: null, token: null, ...over }) as Routine

@@ -2,7 +2,7 @@
 // Usage: bun apps/server/scripts/memory-scorecard.ts <path to zorel.db>
 // (the database lives in ZOREL_HOME; a running engine keeps it open, which read-only access allows)
 import { Database } from "bun:sqlite"
-import { memoryScorecard, type ScorecardFact, type ScorecardReply } from "../src/memory-scorecard.ts"
+import { memoryScorecard, type ScorecardFact, type ScorecardReply } from "../src/memory-scorecard"
 
 const path = process.argv[2]
 if (!path) {

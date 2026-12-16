@@ -1,7 +1,7 @@
 // A page that is still loading draws the shape of what is coming, softly pulsing, instead of a spinner: no layout jump
 // when the data lands. `rows` stacked blocks of varying width; one status for screen readers.
 import type { CSSProperties } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 const ROW = {
   row: "h-14",

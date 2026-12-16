@@ -2,7 +2,7 @@
 // counted in the order work tends to go, the files an edit touched counted once, and only the failures that still
 // stand (a command that failed and later ran again and passed is history, not news). Pure, so the web and the phone
 // draw the same summary and it can be tested.
-import type { Step } from "./index.ts"
+import type { Step } from "./index"
 
 export type SummaryKind = "search" | "read" | "edit" | "run" | "tool" | "delegate"
 const SUMMARY_ORDER: ReadonlyArray<SummaryKind> = ["search", "read", "edit", "run", "tool", "delegate"]

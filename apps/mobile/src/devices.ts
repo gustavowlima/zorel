@@ -2,7 +2,7 @@
 // ask. Kept out of server.ts so the test reads the real server's answer without the app's native modules.
 import { DeviceSummary } from "@zorel/contracts/routes"
 import { Schema } from "effect"
-import type { Fetch } from "./pairing.ts"
+import type { Fetch } from "./pairing"
 
 const DeviceList = Schema.Struct({ devices: Schema.Array(DeviceSummary) })
 

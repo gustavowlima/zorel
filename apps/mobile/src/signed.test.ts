@@ -6,9 +6,9 @@ import { p256 } from "@noble/curves/nist.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilities"
 import { Base64Url } from "effect/encoding"
-import { cutOf } from "./cuts.ts"
-import { type Device, newSecretKey, publicJwk } from "./pairing.ts"
-import { type Confirmation, NeedsConfirmation, pathOf, problemOf, SignatureRefused, signatureFor, signedAction, signingFetch, socketSignature } from "./signed.ts"
+import { cutOf } from "./cuts"
+import { type Device, newSecretKey, publicJwk } from "./pairing"
+import { type Confirmation, NeedsConfirmation, pathOf, problemOf, SignatureRefused, signatureFor, signedAction, signingFetch, socketSignature } from "./signed"
 
 const device: Device = { server: "https://z.example", deviceId: "dev-1", name: "iPhone", fingerprint: "f".repeat(43), secretKey: newSecretKey(new Uint8Array(48).fill(7)) }
 const nonce = () => "n".repeat(24)

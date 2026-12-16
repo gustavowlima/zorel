@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { BoardOp } from "@zorel/contracts/board"
-import { aliasesOf, applyOps, applyCommand, emptyBoard, invert, MAX_BATCH, overlaps } from "./index.ts"
-import { demo, ids, run } from "./test-helpers.ts"
+import { aliasesOf, applyOps, applyCommand, emptyBoard, invert, MAX_BATCH, overlaps } from "./index"
+import { demo, ids, run } from "./test-helpers"
 
 const rect = (e: { x: number; y: number; w: number; h: number }) => ({ x: e.x, y: e.y, w: e.w, h: e.h })
 

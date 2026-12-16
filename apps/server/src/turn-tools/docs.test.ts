@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
-import type { ToolPorts, TurnToolCtx } from "./context.ts"
-import { type DocsPort, docs } from "./docs.ts"
-import { answer } from "./tool-effects.ts"
-import { ToolRefusal } from "./tool-effects.ts"
+import { KIND_ADAPTERS } from "../artifacts/kinds/index"
+import type { ToolPorts, TurnToolCtx } from "./context"
+import { type DocsPort, docs } from "./docs"
+import { answer } from "./tool-effects"
+import { ToolRefusal } from "./tool-effects"
 
 const who = { type: "agent", id: "a1" } as const
 const doc = new Y.Doc()

@@ -5,12 +5,12 @@ import type { ChildProcessSpawner } from "effect/process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { acpConfinement, acpRun, commandFor, kindOf, lineOfLocations, opencodeEnv, permission } from "./acp.ts"
-import type { EngineEvent } from "../engines.ts"
-import { gone } from "./fixtures/programs.ts"
-import { seatbeltProfile } from "./seatbelt.ts"
-import { bwrapArgs } from "./bwrap.ts"
-import { confinement, gitCommonDir, reachOf, real, within } from "./fs-scope.ts"
+import { acpConfinement, acpRun, commandFor, kindOf, lineOfLocations, opencodeEnv, permission } from "./acp"
+import type { EngineEvent } from "../engines"
+import { gone } from "./fixtures/programs"
+import { seatbeltProfile } from "./seatbelt"
+import { bwrapArgs } from "./bwrap"
+import { confinement, gitCommonDir, reachOf, real, within } from "./fs-scope"
 
 const runTurn = <A, E>(turn: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>) => Effect.runPromise(Effect.provide(turn, BunServices.layer))
 const REACH = reachOf(join(tmpdir(), "zorel-acp-data"), "c", undefined)

@@ -2,7 +2,7 @@
 // agent) and its typed errors. Shared by artifacts and by folders, which inherit into what they hold.
 import { Schema } from "effect"
 import { HttpApiSchema } from "effect/http-api"
-import { Id } from "./entities.ts"
+import { Id } from "./entities"
 
 // view < comment < edit: a commenter reads and adds comments but changes no content (specs/044-artifacts/comments.md).
 export const AccessLevel = Schema.Literals(["none", "view", "comment", "edit"])

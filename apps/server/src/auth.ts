@@ -8,9 +8,9 @@ import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
 import { bearer, organization } from "better-auth/plugins"
 import { Effect } from "effect"
-import { reasonOf } from "./command.ts"
-import { MAX_PASSWORD, MIN_PASSWORD } from "./passwords.ts"
-import type { ServerMode } from "./server-mode.ts"
+import { reasonOf } from "./command"
+import { MAX_PASSWORD, MIN_PASSWORD } from "./passwords"
+import type { ServerMode } from "./server-mode"
 
 export type Role = "owner" | "admin" | "member"
 export interface Person {

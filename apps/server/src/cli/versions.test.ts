@@ -4,8 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
-import { swapIn } from "./install.ts"
-import { versionOf } from "./versions.ts"
+import { swapIn } from "./install"
+import { versionOf } from "./versions"
 
 test("versions read from what each CLI prints", () => {
   expect(versionOf("codex-cli 0.167.1")).toBe("0.167.1")

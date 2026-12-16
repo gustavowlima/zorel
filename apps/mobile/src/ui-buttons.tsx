@@ -2,10 +2,10 @@
 // screen reader; nothing is smaller than 44.
 import type { ReactNode } from "react"
 import { ActivityIndicator, Animated, Pressable } from "react-native"
-import { usePressScale } from "./motion.ts"
-import { color, size } from "./theme.ts"
-import { T, type Tone } from "./ui-text.tsx"
-import { styles } from "./ui-styles.ts"
+import { usePressScale } from "./motion"
+import { color, size } from "./theme"
+import { T, type Tone } from "./ui-text"
+import { styles } from "./ui-styles"
 
 // DeskButton: primary is the one solid blue action of a screen; secondary the tonal fill; ghost text only (text-2);
 // link a blue text action; danger the destructive one in red text. Always a pill; main 50 high, compact (a card's) 40.

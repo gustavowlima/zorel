@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { MENTION_RE } from "./index.ts"
+import { MENTION_RE } from "./index"
 
 const tokens = (text: string) => [...text.matchAll(MENTION_RE)].map((m) => m[1])
 

@@ -2,8 +2,8 @@
 // tone. A limit follows the colour rule of meterRules.ts; where the pace leads is the same colour, light, behind the used
 // part (never stripes); a share is always the accent; stacked parts lie side by side in their own colours. The fill moves
 // by transform only, and not at all under reduced motion.
-import { cx } from "../cx.ts"
-import { clampShare, meterTone, toneColor, type MeterTone } from "./meter-rules.ts"
+import { cx } from "../cx"
+import { clampShare, meterTone, toneColor, type MeterTone } from "./meter-rules"
 
 export type ProgressMeterProps = { className?: string } & (
   | { kind: "limit"; used: number; /** The tone when the caller has its own rule (so the bar, the figure and the dot agree); else the bar's own thresholds. */ tone?: MeterTone; /** Where the current pace leads, as a share of the limit (above 1 it crosses). */ pace?: number; /** The pace empties the limit before it resets, with no projection drawn. */ crosses?: boolean; label?: string }

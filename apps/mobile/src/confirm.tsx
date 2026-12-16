@@ -5,13 +5,13 @@
 import { t } from "@zorel/i18n"
 import { type ReactNode, useEffect, useState } from "react"
 import { View } from "react-native"
-import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
-import { useLink } from "./link.tsx"
-import { type Confirmation, type ConfirmProblem, problemOf, signedAction } from "./signed.ts"
-import { space } from "./theme.ts"
-import { Button } from "./ui-buttons.tsx"
-import { Notice, Sheet } from "./ui-feedback.tsx"
-import { T } from "./ui-text.tsx"
+import { confirmIdentity, type Unlock, unlockKind } from "./biometric"
+import { useLink } from "./link"
+import { type Confirmation, type ConfirmProblem, problemOf, signedAction } from "./signed"
+import { space } from "./theme"
+import { Button } from "./ui-buttons"
+import { Notice, Sheet } from "./ui-feedback"
+import { T } from "./ui-text"
 
 // The button names the phone's lock ("Take over with Face ID").
 export const withLock = (verb: string, unlock: Unlock | undefined) => (unlock && unlock !== "none" ? t(`mobile.pending.with.${unlock}`, { action: verb }) : verb)

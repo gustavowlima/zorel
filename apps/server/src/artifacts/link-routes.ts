@@ -4,11 +4,11 @@
 import { ArtifactAccessInvalid } from "@zorel/contracts/artifacts"
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { personOf } from "./person.ts"
-import { Peer } from "../access.ts"
-import { failureCounter, rateLimiter } from "./rate-limit.ts"
-import { sendOpened } from "./raw-routes.ts"
-import type { LinksShape } from "./links.ts"
+import { personOf } from "./person"
+import { Peer } from "../access"
+import { failureCounter, rateLimiter } from "./rate-limit"
+import { sendOpened } from "./raw-routes"
+import type { LinksShape } from "./links"
 
 const New = Schema.Struct({ version: Schema.optional(Schema.Number), expiresAt: Schema.optional(Schema.Number), password: Schema.optional(Schema.String) })
 const decodeNew = Schema.decodeUnknownOption(New)

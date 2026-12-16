@@ -13,7 +13,7 @@ import { Data, Effect, FileSystem, Schema } from "effect"
 import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, resolve, sep } from "node:path"
-import { PAGES_DIR } from "./page-files.ts"
+import { PAGES_DIR } from "./page-files"
 
 const FORMAT = 1
 const PENDING = "import-pending.tar.gz"

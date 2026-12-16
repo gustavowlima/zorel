@@ -4,8 +4,8 @@ import { t } from "@zorel/i18n"
 import { Button, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
-import { SetStack } from "./parts.tsx"
-import { engine } from "../../engine.ts"
+import { SetStack } from "./parts"
+import { engine } from "../../engine"
 
 export default function Suggestions() {
   const navigate = useNavigate()

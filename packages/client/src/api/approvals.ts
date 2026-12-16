@@ -3,7 +3,7 @@
 import { Task } from "@zorel/contracts"
 import { Approval } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 const UncertainStep = Schema.Struct({
   routineId: Schema.String,

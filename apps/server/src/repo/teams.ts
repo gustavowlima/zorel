@@ -1,10 +1,10 @@
 import { type AgentTeam, PREVIEW_CHARS, type Step } from "@zorel/contracts"
 import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, agentTeamMembers, agentTeams, agentVersions, pages, routineRuns, routines, memories, messages, projects, steps, turns } from "../schema.ts"
-import { now } from "./shared.ts"
-import { handleFromName } from "../text.ts"
-import type { Core } from "./core.ts"
+import { agents, agentTeamMembers, agentTeams, agentVersions, pages, routineRuns, routines, memories, messages, projects, steps, turns } from "../schema"
+import { now } from "./shared"
+import { handleFromName } from "../text"
+import type { Core } from "./core"
 
 export const teamsRepo = ({ db, first, pageLock, removePageFiles, setTeamMembers, agent, keep }: Core) => ({
   // ---------- teams (spec 010) ----------

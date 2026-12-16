@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test"
 import type { EditableKind, KindOp } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { type KindAdapter, OpError } from "./types.ts"
+import { type KindAdapter, OpError } from "./types"
 
 export interface ContractFixtures<K extends EditableKind> {
   /** Ops that change the artifact and succeed on a new one. */

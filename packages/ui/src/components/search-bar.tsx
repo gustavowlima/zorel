@@ -1,8 +1,8 @@
 import { Close } from "@zorel/icons"
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react"
-import { cx } from "../cx.ts"
-import { IconButton } from "./button.tsx"
-import { SearchField, type SearchFieldProps } from "./search-field.tsx"
+import { cx } from "../cx"
+import { IconButton } from "./button"
+import { SearchField, type SearchFieldProps } from "./search-field"
 
 export interface SearchBarProps extends Omit<SearchFieldProps, "size" | "fill" | "inputRef" | "trailing"> {
   onClose: () => void

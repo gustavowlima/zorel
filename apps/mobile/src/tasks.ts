@@ -2,7 +2,7 @@
 // ChatStatus and the chats with an open approval, never stored. One state per task, by priority.
 import type { Agent, Chat, NewTask, Suggestion, Task } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { addDays, startOfDay } from "./agenda.ts"
+import { addDays, startOfDay } from "./agenda"
 
 export type TaskState = "needsYou" | "blocked" | "yourTurn" | "working" | "waitingAgent" | "queued"
 // The groups of the Tarefas list, in this order.

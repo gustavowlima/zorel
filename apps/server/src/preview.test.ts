@@ -3,9 +3,9 @@ import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, waitForPort } from "./preview.ts"
-import { Procs } from "./procs.ts"
-import { makePreviews } from "./runtime/previews.ts"
+import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, waitForPort } from "./preview"
+import { Procs } from "./procs"
+import { makePreviews } from "./runtime/previews"
 
 const scripts = [
   { name: "dev", command: "vite" },

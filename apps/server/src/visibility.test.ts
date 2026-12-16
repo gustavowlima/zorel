@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { LOCAL_ACTOR } from "./access.ts"
-import { recall } from "./chat.ts"
-import { Store } from "./db.ts"
-import { channelPolicy, decidable, ownedStore } from "./visibility.ts"
+import { LOCAL_ACTOR } from "./access"
+import { recall } from "./chat"
+import { Store } from "./db"
+import { channelPolicy, decidable, ownedStore } from "./visibility"
 
 // Spec 030: what one person may do in a channel.
 const ana = { personId: "ana", role: "owner" as const }

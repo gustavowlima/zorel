@@ -2,9 +2,9 @@ import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, ty
 import type { BudgetPeriod } from "@zorel/contracts/budget"
 import { asc, eq, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, agentVersions } from "../schema.ts"
-import { agentColumns, profileOf, now, defined } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { agents, agentVersions } from "../schema"
+import { agentColumns, profileOf, now, defined } from "./shared"
+import type { Core } from "./core"
 
 export const agentsRepo = ({ db, first, memory, agent, addVersion }: Core) => ({
   // ---------- agents ----------

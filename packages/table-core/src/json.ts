@@ -1,8 +1,8 @@
 // The saved version: `zorel-table` JSON with a fixed key order and one record per line, so equal tables give equal bytes and a
 // diff shows the records that changed. Older versions migrate in memory; a newer version or a field type this build does not
 // know opens read-only (never silently dropped).
-import { hasUnknownType } from "./fields.ts"
-import type { Condition, Field, Option, Sort, Table, TableRecord, Value, View } from "./types.ts"
+import { hasUnknownType } from "./fields"
+import type { Condition, Field, Option, Sort, Table, TableRecord, Value, View } from "./types"
 
 export const FORMAT = "zorel-table"
 export const CURRENT_VERSION = 1

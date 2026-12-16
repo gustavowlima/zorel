@@ -1,10 +1,10 @@
 import { Check, ChevronDown, type ZIcon } from "@zorel/icons"
-import { buttonStyles } from "./button.tsx"
-import { cx } from "../cx.ts"
-import { MenuLead } from "./menu-lead.tsx"
-import { menuItemStyles, menuStyles, popoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks.ts"
+import { buttonStyles } from "./button"
+import { cx } from "../cx"
+import { MenuLead } from "./menu-lead"
+import { menuItemStyles, menuStyles, popoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks"
 import type { CSSProperties } from "react"
-import type { ControlSize } from "./control-size.ts"
+import type { ControlSize } from "./control-size"
 import { Button, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
 
 export interface SelectProps {

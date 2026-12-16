@@ -1,11 +1,11 @@
 // Cell formats and typed input. A style id is looked up by prefix, so later styles (bold, colour) extend the table.
-import { numText } from "./formula/coerce.ts"
-import { formatSerial } from "./formula/functions/date.ts"
-import { boolToLocal, errorToLocal, LOCALES, type Locale } from "./locale.ts"
-import { isError, type CellValue, type Value } from "./types.ts"
+import { numText } from "./formula/coerce"
+import { formatSerial } from "./formula/functions/date"
+import { boolToLocal, errorToLocal, LOCALES, type Locale } from "./locale"
+import { isError, type CellValue, type Value } from "./types"
 
-import { FORMATS, type Format } from "./format-names.ts"
-import { parseStyle, styleId } from "./style.ts"
+import { FORMATS, type Format } from "./format-names"
+import { parseStyle, styleId } from "./style"
 
 export { FORMATS, type Format }
 

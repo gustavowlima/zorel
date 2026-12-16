@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 import { cva } from "class-variance-authority"
 import { Close } from "@zorel/icons"
-import { Button, IconButton } from "./button.tsx"
-import { cx } from "../cx.ts"
+import { Button, IconButton } from "./button"
+import { cx } from "../cx"
 
 const bannerStyles = cva("zr-banner flex items-center justify-between gap-3 border-b px-4 py-2 text-small text-fg-secondary", {
   variants: { tone: { info: "border-accent-line bg-accent-faint", warning: "zr-banner-warning border-warning bg-warning-soft" } },

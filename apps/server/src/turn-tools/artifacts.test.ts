@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import type { ArtifactMeta, ArtifactShare } from "@zorel/contracts/artifacts"
 import type { Step } from "@zorel/contracts"
 import { Effect } from "effect"
-import { type ArtifactsPort, artifacts, changedShare, focusNote, widens } from "./artifacts.ts"
-import { answer } from "./tool-effects.ts"
-import type { ToolPorts, TurnToolCtx, ToolResult } from "./context.ts"
-import { ToolRefusal } from "./tool-effects.ts"
+import { type ArtifactsPort, artifacts, changedShare, focusNote, widens } from "./artifacts"
+import { answer } from "./tool-effects"
+import type { ToolPorts, TurnToolCtx, ToolResult } from "./context"
+import { ToolRefusal } from "./tool-effects"
 
 const base: ArtifactShare = { workspace: "none", agents: "view", rows: [{ subject: "person", id: "ana", level: "view" }] }
 

@@ -7,8 +7,8 @@ import type { StorageReport } from "@zorel/contracts"
 import { Effect, FileSystem } from "effect"
 import { statfsSync } from "node:fs"
 import { join } from "node:path"
-import type { Repository } from "./db.ts"
-import { backupsOf } from "./migrate.ts"
+import type { Repository } from "./db"
+import { backupsOf } from "./migrate"
 
 interface Size {
   readonly bytes: number

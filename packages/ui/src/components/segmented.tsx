@@ -1,7 +1,7 @@
 import type { ZIcon } from "@zorel/icons"
 import { SelectionIndicator, Tab, TabList, Tabs, ToggleButton, ToggleButtonGroup } from "react-aria-components"
-import { cx } from "../cx.ts"
-import { segmentStyles, segmentTrayStyles, selectionIndicatorStyles, selectionLabelStyles, visuallyHidden } from "./looks.ts"
+import { cx } from "../cx"
+import { segmentStyles, segmentTrayStyles, selectionIndicatorStyles, selectionLabelStyles, visuallyHidden } from "./looks"
 
 export interface SegmentedProps {
   label: string

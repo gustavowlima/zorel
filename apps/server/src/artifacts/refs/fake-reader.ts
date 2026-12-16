@@ -1,7 +1,7 @@
 // An in-memory ArtifactReader for the refs tests: who may read what is a plain set, so each state of a reference is one line.
 import { type ArtifactKind, type ArtifactMeta, ArtifactNotFound } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import type { PreviewReader } from "./preview.ts"
+import type { PreviewReader } from "./preview"
 
 export interface FakeItem {
   readonly kind: ArtifactKind

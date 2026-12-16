@@ -3,11 +3,11 @@
 import { t } from "@zorel/i18n"
 import { useEffect, useState } from "react"
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native"
-import { PictureViewer } from "./picture-viewer.tsx"
-import type { Device } from "./pairing.ts"
-import { attachmentPicture } from "./server.ts"
-import { T } from "./ui-text.tsx"
-import { color, radius, size, space } from "./theme.ts"
+import { PictureViewer } from "./picture-viewer"
+import type { Device } from "./pairing"
+import { attachmentPicture } from "./server"
+import { T } from "./ui-text"
+import { color, radius, size, space } from "./theme"
 
 // A file a message names: from the server it has an id and a mime; a file still going out has its local uri.
 export type ShownFile = { readonly id?: string | undefined; readonly name: string; readonly mime?: string | undefined; readonly uri?: string | undefined }

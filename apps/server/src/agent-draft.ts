@@ -4,10 +4,10 @@
 // (`locked`) are given to the model as fixed and put back verbatim on the first agent, whatever it answered.
 import { type ImproveInstructionsInput, type DraftAgentInput, type DraftedAgent, DraftFailed } from "@zorel/contracts"
 import { Effect } from "effect"
-import { ask } from "./chat.ts"
-import type { Repository } from "./db.ts"
-import { PROVIDERS } from "./engines.ts"
-import { createInputs } from "./team.ts"
+import { ask } from "./chat"
+import type { Repository } from "./db"
+import { PROVIDERS } from "./engines"
+import { createInputs } from "./team"
 
 export const DRAFT_INTRO = "You draft new agents (AI teammates) for a workspace app."
 

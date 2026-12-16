@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { parseRange } from "./range.ts"
+import { parseRange } from "./range"
 
 test("Range header table", () => {
   const cases: Array<[string | null | undefined, number, ReturnType<typeof parseRange>]> = [

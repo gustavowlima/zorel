@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { type Board, type BoardElement, SpatialIndex } from "./index.ts"
-import { demo } from "./test-helpers.ts"
+import { type Board, type BoardElement, SpatialIndex } from "./index"
+import { demo } from "./test-helpers"
 
 const el = (id: string, type: BoardElement["type"], x: number, y: number, w = 100, h = 100): BoardElement =>
   ({ id, type, x, y, w, h, rotation: 0, frameId: null, style: { color: "default" }, text: "" })

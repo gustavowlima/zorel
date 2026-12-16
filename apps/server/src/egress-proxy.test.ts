@@ -5,8 +5,8 @@ import { randomBytes } from "node:crypto"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { makeBrowsers } from "./browser.ts"
-import { dial, egressProxy, requestOf } from "./egress-proxy.ts"
+import { makeBrowsers } from "./browser"
+import { dial, egressProxy, requestOf } from "./egress-proxy"
 
 const scope = Scope.makeUnsafe()
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)))

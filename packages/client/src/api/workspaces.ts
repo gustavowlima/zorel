@@ -5,7 +5,7 @@
 import { AgentTeam, Chat, FolderListing, ModelInfo, Preferences, Project, Routine, SearchHit, Today } from "@zorel/contracts"
 import { ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client, EngineError } from "../client.ts"
+import type { Client, EngineError } from "../client"
 
 interface NewChannel {
   projectId: string | null

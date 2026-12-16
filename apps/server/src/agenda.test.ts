@@ -4,9 +4,9 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { AgendaQuery, MeetingPatch, NewMeeting } from "@zorel/contracts"
 import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { makeAgenda, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda.ts"
-import { plannedRuns } from "./routine-runs.ts"
-import { ConnectorFailed } from "./tools.ts"
+import { makeAgenda, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda"
+import { plannedRuns } from "./routine-runs"
+import { ConnectorFailed } from "./tools"
 
 const server = (id: string, name: string): McpServer => ({ id, projectId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
 const tool = (name: string, properties: Record<string, unknown> = {}) => ({ name, description: "", cls: "read" as const, inputSchema: { type: "object", properties } })

@@ -1,10 +1,10 @@
 // Writes src/svg/<name>.svg (the one 24 drawing) from the source drawings, then checks every drawing
 // (grid, live area, gaps; see check.ts). Run: bun run draw. Exits 1 when a drawing fails.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
-import { checkSvg } from "./check.ts"
-import { EXCEPTIONS } from "./exceptions.ts"
-import { DRAW_SIZES, drawIcon } from "./pipeline.ts"
-import { CANDIDATES, SOURCES } from "./sources.ts"
+import { checkSvg } from "./check"
+import { EXCEPTIONS } from "./exceptions"
+import { DRAW_SIZES, drawIcon } from "./pipeline"
+import { CANDIDATES, SOURCES } from "./sources"
 
 const OUT = new URL("../src/svg/", import.meta.url).pathname
 mkdirSync(OUT, { recursive: true })

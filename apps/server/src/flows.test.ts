@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js"
-import { argsProblem, listToolFor, mayRetry, neverRan, optionsOf, resolveValue, savedArgsProblem, textFieldOf } from "./flows.ts"
+import { argsProblem, listToolFor, mayRetry, neverRan, optionsOf, resolveValue, savedArgsProblem, textFieldOf } from "./flows"
 
 describe("neverRan and mayRetry", () => {
   test("a connection that didn't open, or a request refused before running, never ran", () => {

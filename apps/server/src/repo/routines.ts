@@ -1,9 +1,9 @@
 import type { FlowGraph, RoutineWatch } from "@zorel/contracts"
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { routineRuns, routineRunSteps, routineVersions, routines, messages, turns } from "../schema.ts"
-import { now, ROUTINE_DEFAULTS, defined, type RunRow, type StepRow, type RoutineSettings } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { routineRuns, routineRunSteps, routineVersions, routines, messages, turns } from "../schema"
+import { now, ROUTINE_DEFAULTS, defined, type RunRow, type StepRow, type RoutineSettings } from "./shared"
+import type { Core } from "./core"
 
 export const routinesRepo = ({ db, first, chat, agent, addVersion, keep }: Core) => ({
   // ---------- routines (phase 7) ----------

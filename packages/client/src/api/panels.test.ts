@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createEngine, EngineError, type Transport } from "../index.ts"
-import { findQuery, refusalOf } from "./panels.ts"
+import { createEngine, EngineError, type Transport } from "../index"
+import { findQuery, refusalOf } from "./panels"
 
 type Call = { method: string; path: string; body?: unknown }
 const record = (answer: (call: Call) => unknown) => {

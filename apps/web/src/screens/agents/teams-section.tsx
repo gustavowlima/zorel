@@ -5,12 +5,12 @@ import { More, People } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
-import { newAgentPath } from "./new-agent-menu.tsx"
-import { TeamEditor } from "./team-editor.tsx"
-import type { Agent, AgentTeam, Project } from "./types.ts"
-import { Row } from "./rows.tsx"
-import { CELL_MUTED, Table } from "./table.tsx"
-import { Confirm, ErrorText, Lead } from "./ui.tsx"
+import { newAgentPath } from "./new-agent-menu"
+import { TeamEditor } from "./team-editor"
+import type { Agent, AgentTeam, Project } from "./types"
+import { Row } from "./rows"
+import { CELL_MUTED, Table } from "./table"
+import { Confirm, ErrorText, Lead } from "./ui"
 
 /** The members a team's row shows as faces. */
 const FACES = 6

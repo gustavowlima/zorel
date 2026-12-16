@@ -1,11 +1,11 @@
 // Table operations. `applyOps` works on a copy and is all or nothing: if any op fails it throws a TableError listing every
 // failure as {index, code, message} and the input table is untouched. Ops use the contract's shape (`TableOp`).
 import type { TableOp } from "@zorel/contracts/table"
-import { makeOptions } from "./defaults.ts"
-import { FIELD_TYPES, findOption, hasUnknownType, kindOf } from "./fields.ts"
-import { isOptionColor, nextColor, OPTION_COLORS } from "./palette.ts"
-import { type ErrorCode, type Field, freshId, type IdGen, LIMITS, type OpError, randomId, type Table, TableError, type TableRecord, type Value, type View } from "./types.ts"
-import { findField, findView, resolveCondition } from "./view.ts"
+import { makeOptions } from "./defaults"
+import { FIELD_TYPES, findOption, hasUnknownType, kindOf } from "./fields"
+import { isOptionColor, nextColor, OPTION_COLORS } from "./palette"
+import { type ErrorCode, type Field, freshId, type IdGen, LIMITS, type OpError, randomId, type Table, TableError, type TableRecord, type Value, type View } from "./types"
+import { findField, findView, resolveCondition } from "./view"
 
 export interface OpsOptions { idGen?: IdGen; /** the clock for new records */ now?: number; /** `person:<id>` / `agent:<id>` on new records */ by?: string }
 export interface OpsReport { index: number; field: string; /** cells that kept a value */ converted: number; /** cells emptied because they did not convert (only with `force`) */ dropped: number }

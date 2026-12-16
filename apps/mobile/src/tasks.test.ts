@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Task } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, suggestionExpiry, suggestionLive, TITLE_MAX, taskState } from "./tasks.ts"
+import { closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, suggestionExpiry, suggestionLive, TITLE_MAX, taskState } from "./tasks"
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id,

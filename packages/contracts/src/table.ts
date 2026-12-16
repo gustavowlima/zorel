@@ -2,7 +2,7 @@
 // views are named by their id or, for fields, options and views, by their exact name; `table-core` resolves and validates the
 // values against the field's type. A batch is all or nothing and capped at 100.
 import { Schema } from "effect"
-import { PALETTE_IDS } from "./sheet.ts"
+import { PALETTE_IDS } from "./sheet"
 
 export const TABLE_OPS_MAX = 100
 export const FIELD_TYPE_IDS = ["text", "number", "select", "date", "checkbox"] as const

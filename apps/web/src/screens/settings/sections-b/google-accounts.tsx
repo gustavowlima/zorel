@@ -8,7 +8,7 @@ import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
-import { MONO } from "../parts.tsx"
+import { MONO } from "../parts"
 import { shell } from "./shell"
 import { Actions, ErrorLine, FieldBlock, Muted } from "./ui"
 

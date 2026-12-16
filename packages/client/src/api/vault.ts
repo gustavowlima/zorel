@@ -1,7 +1,7 @@
 // The vault (spec 048): the person's saved logins. A password only goes in; no answer carries one.
 import { type NewVaultItem, VAULT_PASSWORD_MIN, VaultBlock, VaultItem, type VaultItemPatch, VaultUse } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 const Nothing = Schema.Unknown
 const at = (id: string, tail = "") => `/api/vault/${encodeURIComponent(id)}${tail}`

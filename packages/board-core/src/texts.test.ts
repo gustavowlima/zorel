@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { boardTexts, serialize } from "./json.ts"
-import type { BoardElement } from "./types.ts"
+import { boardTexts, serialize } from "./json"
+import type { BoardElement } from "./types"
 
 const el = (id: string, text: string): BoardElement => ({ id, type: "note", x: 0, y: 0, w: 10, h: 10, rotation: 0, frameId: null, style: { color: "default" }, text })
 

@@ -2,8 +2,8 @@
 // the first activity of each day unless set by hand), quiet hours, and the day starts that bound the morning brief.
 import type { QuietHours, TimeProfile } from "@zorel/contracts"
 import { Effect } from "effect"
-import type { Repository } from "./db.ts"
-import { type DayStart, dayStartMinutes, learnDayStart, localDate, localMinutes, serverZone, validZone } from "./routine-runs.ts"
+import type { Repository } from "./db"
+import { type DayStart, dayStartMinutes, learnDayStart, localDate, localMinutes, serverZone, validZone } from "./routine-runs"
 
 const KEY = { zone: "timeZone", quiet: "quietHours", dayStart: "dayStart", activity: "lastActivityDay", brief: "briefAt" } as const
 // A stored JSON value, or the fallback when it's missing or unreadable.

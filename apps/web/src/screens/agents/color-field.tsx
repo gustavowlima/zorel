@@ -2,7 +2,7 @@
 // chart series follow it.
 import { t } from "@zorel/i18n"
 import { agentHue, ColorPick, hueKey, type ColorPickLabels } from "@zorel/ui"
-import { Setting } from "./setting.tsx"
+import { Setting } from "./setting"
 
 const colorLabels = (): ColorPickLabels => ({
   group: t("agent.color"),

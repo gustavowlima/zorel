@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { blobStoreContract } from "./blob-store.contract.ts"
-import { diskBlobStore } from "./disk.ts"
+import { blobStoreContract } from "./blob-store.contract"
+import { diskBlobStore } from "./disk"
 
 const dirs: string[] = []
 const fresh = () => {

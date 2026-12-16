@@ -7,12 +7,12 @@ import { canonicalPaletteOrHex } from "@zorel/contracts/hex-color"
 import { SheetError } from "@zorel/sheet-core"
 import { Effect, Option, type Scope, Schema } from "effect"
 import type * as Y from "yjs"
-import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index.ts" // before ./sheet.ts: the adapter table and its files import each other
-import { renderRange, tabsOutline } from "../artifacts/kinds/sheet.ts"
+import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index" // before ./sheet.ts: the adapter table and its files import each other
+import { renderRange, tabsOutline } from "../artifacts/kinds/sheet"
 import { readWorkbook, versionOf } from "@zorel/sheet-core/yjs"
-import { str, textResult, type ToolDef } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { str, textResult, type ToolDef } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 
 /** What the host gives a tool: the live document and a way to show where the agent is working (a flag in the others' cells). */
 export interface SheetRoom {

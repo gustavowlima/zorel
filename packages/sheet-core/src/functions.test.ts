@@ -1,10 +1,10 @@
 // One table test per function family; every case also runs in pt-BR (display text -> parse back -> same value).
 import { describe, expect, test } from "bun:test"
-import { FUNCTION_NAMES } from "./formula/functions/index.ts"
-import { PT_FUNCTIONS } from "./locale.ts"
-import { book, calc, NOW } from "./test-helpers.ts"
-import { toDisplay, toCanonical } from "./workbook.ts"
-import { err, type CellValue, type Value } from "./types.ts"
+import { FUNCTION_NAMES } from "./formula/functions/index"
+import { PT_FUNCTIONS } from "./locale"
+import { book, calc, NOW } from "./test-helpers"
+import { toDisplay, toCanonical } from "./workbook"
+import { err, type CellValue, type Value } from "./types"
 
 const DATA: Record<string, CellValue> = {
   A1: 10, A2: 20, A3: 30, A4: 40, A5: 50,

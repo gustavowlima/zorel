@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { resolveSettings } from "@anthropic-ai/claude-agent-sdk"
-import { sandboxHook, sandboxNotice, SANDBOX_FLAG, sandboxPolicy, settingsLayers } from "./claude-sdk.ts"
-import { sandboxBlock, sandboxNoticeText } from "./policy.ts"
+import { sandboxHook, sandboxNotice, SANDBOX_FLAG, sandboxPolicy, settingsLayers } from "./claude-sdk"
+import { sandboxBlock, sandboxNoticeText } from "./policy"
 
 // Real outputs. The network line is the Bash sandbox's own message in Zorel's environment (a curl to a host off the
 // allow list); the rest are the shapes Seatbelt, bubblewrap and Launch Services give.

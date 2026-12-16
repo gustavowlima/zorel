@@ -1,5 +1,5 @@
 // A meeting with other people starting in the next 2 hours: prepare it. Gone once it starts.
-import { type Detector, HOUR, hhmm, meetingFacts, meetingOf } from "./types.ts"
+import { type Detector, HOUR, hhmm, meetingFacts, meetingOf } from "./types"
 
 export const meetingSoon: Detector = (signals, { now, zone }) =>
   signals.flatMap((s) => {

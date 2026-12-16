@@ -2,12 +2,12 @@
 // migration job and the reconciler's schedule. Settings (no secret) are one preference; the credentials are one
 // secret in `Secrets`, never in the database, a log, an audit entry or an error to a client.
 import { Cause, Context, Data, Duration, Effect, Layer, Option, Schema, type Scope } from "effect"
-import { Store, type Repository } from "../db.ts"
-import { ARTIFACTS_S3_KEY, Secrets, type SecretStore } from "../secrets.ts"
-import { type Backends, BlobIo, BlobStore, type BlobStoreShape, type Storage } from "./blob-store/blob-store.ts"
-import { s3BlobStore } from "./blob-store/s3.ts"
-import { migrateVersions } from "./migration.ts"
-import { reconcile, type Report } from "./reconciler.ts"
+import { Store, type Repository } from "../db"
+import { ARTIFACTS_S3_KEY, Secrets, type SecretStore } from "../secrets"
+import { type Backends, BlobIo, BlobStore, type BlobStoreShape, type Storage } from "./blob-store/blob-store"
+import { s3BlobStore } from "./blob-store/s3"
+import { migrateVersions } from "./migration"
+import { reconcile, type Report } from "./reconciler"
 
 /** A request the admin can fix; `message` is a short, safe sentence written in this file (the only text a client hears). */
 export class StorageInvalid extends Data.TaggedError("StorageInvalid")<{ readonly message: string }> {}

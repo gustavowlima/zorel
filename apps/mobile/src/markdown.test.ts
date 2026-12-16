@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { codePreview, hostOf, inlineText, isWebLink, parse, punycode } from "./markdown.ts"
+import { codePreview, hostOf, inlineText, isWebLink, parse, punycode } from "./markdown"
 
 describe("a reply's Markdown, node by node (design spec §11.2)", () => {
   test("paragraphs with bold, italic, strikethrough and inline code", () => {

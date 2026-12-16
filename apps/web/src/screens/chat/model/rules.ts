@@ -3,7 +3,7 @@
 // Pure and without React, so each is tested alone.
 import { ASK_TOOL_NAME, type BudgetPeriod } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { PERIOD_WORD } from "../../agents/budget-period.ts"
+import { PERIOD_WORD } from "../../agents/budget-period"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Step, WorkStep } from "../types"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"

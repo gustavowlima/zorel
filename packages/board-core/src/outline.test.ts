@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { emptyBoard, outline } from "./index.ts"
-import { demo, run } from "./test-helpers.ts"
+import { emptyBoard, outline } from "./index"
+import { demo, run } from "./test-helpers"
 
 test("outline snapshot", () => {
   expect(outline(demo(), { title: "Roadmap", version: 12 })).toMatchInlineSnapshot(`

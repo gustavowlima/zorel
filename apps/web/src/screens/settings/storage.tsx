@@ -7,12 +7,12 @@ import { Button, ConfirmDialog, ProgressMeter, Note, SettingRow, SettingsGroup }
 import { Folder, CommentIcon, Refresh } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
-import { engine } from "../../engine.ts"
+import { engine } from "../../engine"
 import { Failed, Loading } from "../../components/loaded"
-import { ArtifactStorageSettings } from "./artifact-storage.tsx"
-import { Hint, SetStack, logFailure } from "./parts.tsx"
-import { shell } from "./shell.ts"
-import type { ImportState, StorageReport } from "./types.ts"
+import { ArtifactStorageSettings } from "./artifact-storage"
+import { Hint, SetStack, logFailure } from "./parts"
+import { shell } from "./shell"
+import type { ImportState, StorageReport } from "./types"
 
 /** Each part's colour, in a fixed order: the chart series; "other" stays neutral. */
 const CATEGORY_COLOUR: Record<string, string> = {

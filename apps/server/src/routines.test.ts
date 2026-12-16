@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { DELTA_RULE, filterItems, freshItems, newToken, nextRun, OUTCOME_RULE, parseTriage, runText, triageText, watchItems } from "./schedule.ts"
+import { DELTA_RULE, filterItems, freshItems, newToken, nextRun, OUTCOME_RULE, parseTriage, runText, triageText, watchItems } from "./schedule"
 
 test("nextRun: a pattern's next time, or why it isn't one", () => {
   const from = new Date("2026-11-03T08:59:00")

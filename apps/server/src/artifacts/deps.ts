@@ -1,8 +1,8 @@
 // What the artifact modules need from the server, handed in once (dependency inversion: tests pass fakes, the layer
 // passes the real store, the blob store, the data folder and the chat-folder lookup).
 import type { Effect } from "effect"
-import type { Repository } from "../db.ts"
-import type { Backends } from "./blob-store/blob-store.ts"
+import type { Repository } from "../db"
+import type { Backends } from "./blob-store/blob-store"
 
 export interface Deps {
   readonly store: Repository

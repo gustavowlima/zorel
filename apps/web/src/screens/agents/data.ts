@@ -5,7 +5,7 @@ import { t, type MessageKey } from "@zorel/i18n"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
-import type { ModelInfo, ProviderAccount } from "./types.ts"
+import type { ModelInfo, ProviderAccount } from "./types"
 
 export type { ChatStatus }
 export interface ModelCatalog {

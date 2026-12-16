@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { MAX_FOLDER_DEPTH } from "@zorel/contracts/artifact-folders"
-import { depthOf, fitsDepth, freeName, heightOf, nameTaken, visibleIds, wouldCycle, type FolderNode } from "./folder-tree.ts"
+import { depthOf, fitsDepth, freeName, heightOf, nameTaken, visibleIds, wouldCycle, type FolderNode } from "./folder-tree"
 
 const f = (id: string, parentId: string | null, createdBy = "ana", name = id): FolderNode => ({ id, name, parentId, createdBy })
 // a > b > c, and a lone d

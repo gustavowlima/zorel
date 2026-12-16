@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { MAP, TYPE_MAP, brokenTargets } from "../scripts/lucide-map.ts"
-import { mask, migrateSource } from "../scripts/migrate.ts"
-import { ICON_NAMES } from "./names.ts"
+import { MAP, TYPE_MAP, brokenTargets } from "../scripts/lucide-map"
+import { mask, migrateSource } from "../scripts/migrate"
+import { ICON_NAMES } from "./names"
 
 const web = (src: string) => migrateSource(src, "web")
 

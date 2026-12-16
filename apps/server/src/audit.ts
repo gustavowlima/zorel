@@ -6,8 +6,8 @@
 import { AUDIT_PAGE, type AuditEntry, type AuditKind, type AuditPage } from "@zorel/contracts"
 import { Context, Effect, Layer } from "effect"
 import { type AuditActor, audit, auditDiff, defineAuditAction, initLogger } from "evlog"
-import { LOCAL_ACTOR } from "./access.ts"
-import { Store } from "./db.ts"
+import { LOCAL_ACTOR } from "./access"
+import { Store } from "./db"
 
 const action = <A extends string>(name: A, target: string) => defineAuditAction(name, { target })
 export const Actions = {

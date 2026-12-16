@@ -6,7 +6,7 @@ import { SocketKind, decodeResponse, decodeSocket, encodeRequest, encodeSocket }
 import { type Channel, startClaim, startHandshake } from "@zorel/contracts/seal"
 import { Result } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
-import { type Device, PairingError } from "./pairing.ts"
+import { type Device, PairingError } from "./pairing"
 
 export type RelayBase = { readonly origin: string; readonly serverId: string }
 type Fetch = (url: string, init: { method: string; body: Uint8Array<ArrayBuffer> }) => Promise<Response>

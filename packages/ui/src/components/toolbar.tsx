@@ -1,9 +1,9 @@
 import type { ZIcon } from "@zorel/icons"
 import { useEffect, useRef, type ReactNode } from "react"
 import { Button as AriaButton, type PressEvent } from "react-aria-components"
-import { ScrollRow } from "./scroll-row.tsx"
-import { Tooltip } from "./tooltip.tsx"
-import { cx } from "../cx.ts"
+import { ScrollRow } from "./scroll-row"
+import { Tooltip } from "./tooltip"
+import { cx } from "../cx"
 
 /** A row of tool buttons with one tab stop: Left and Right (Home, End) move focus between them. */
 export function Toolbar({ label, children, scrollLabels, className }: { label: string; children: ReactNode; className?: string; /** Set: the row never wraps, it scrolls sideways with arrows named like this. */ scrollLabels?: { back: string; forward: string } }) {

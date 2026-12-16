@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { failureCounter } from "./rate-limit.ts"
+import { failureCounter } from "./rate-limit"
 
 test("failureCounter blocks a key after its failures, per key, until the window passes", () => {
   const f = failureCounter(3, 1000)

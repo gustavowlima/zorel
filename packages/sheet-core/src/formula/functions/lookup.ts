@@ -1,6 +1,6 @@
-import { compare } from "../coerce.ts"
-import { isError, type Value } from "../../types.ts"
-import { asMatrix, criterion, fail, looseEq, need, num, optNum, sc, type Arg, type Fn, type Matrix } from "./helpers.ts"
+import { compare } from "../coerce"
+import { isError, type Value } from "../../types"
+import { asMatrix, criterion, fail, looseEq, need, num, optNum, sc, type Arg, type Fn, type Matrix } from "./helpers"
 
 const truthy = (a: Arg | undefined, dflt: boolean) => (a === undefined ? dflt : sc(a) !== false && sc(a) !== 0)
 

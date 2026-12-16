@@ -4,8 +4,8 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { Store } from "./db.ts"
-import { notifyPerson, Push } from "./push.ts"
+import { Store } from "./db"
+import { notifyPerson, Push } from "./push"
 
 const run = <A>(path: string, f: (r: typeof Store.Service) => Effect.Effect<A>, send?: (m: ReadonlyArray<unknown>) => Effect.Effect<void>) =>
   Effect.runPromise(

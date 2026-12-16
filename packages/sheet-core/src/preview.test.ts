@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { sheetPreview } from "./preview.ts"
+import { sheetPreview } from "./preview"
 
 test("the preview is the first tab's cached values as text; foreign bytes give null", () => {
   const file = JSON.stringify({ values: { tabs: [{ name: "T", rows: [["a", 1, null]] }] } })

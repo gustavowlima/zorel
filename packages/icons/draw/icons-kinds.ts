@@ -1,4 +1,4 @@
-import type { Draw } from "./pipeline.ts"
+import type { Draw } from "./pipeline"
 
 // the document body: a page with the top-right corner folded; the plus variant swaps the fold for the plus cut
 const page = [[3, 2], [9.5, 2], [13, 5.5], [13, 14], [3, 14]] as const

@@ -1,10 +1,10 @@
 // Everything Settings › Providers reads: accounts (looked at again while a sign-in is open), keys, CLIs, models, agents.
 import { useState } from "react"
-import { engine } from "../../engine.ts"
-import { usePollUntil } from "../../state/poll.ts"
-import { useResource, type Resource } from "../../state/resource.ts"
-import type { CliModel } from "./cli.tsx"
-import type { CliState } from "./types.ts"
+import { engine } from "../../engine"
+import { usePollUntil } from "../../state/poll"
+import { useResource, type Resource } from "../../state/resource"
+import type { CliModel } from "./cli"
+import type { CliState } from "./types"
 
 export const dataOf = <T,>(r: Resource<T>): T | null => (r.kind === "ready" ? r.data : null)
 

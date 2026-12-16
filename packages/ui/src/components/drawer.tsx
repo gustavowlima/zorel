@@ -1,8 +1,8 @@
 import { Close } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
-import { IconButton } from "./button.tsx"
-import { SidePanel } from "./side-panel.tsx"
-import { Splitter } from "./splitter.tsx"
+import { IconButton } from "./button"
+import { SidePanel } from "./side-panel"
+import { Splitter } from "./splitter"
 
 export interface DrawerProps {
   title: ReactNode

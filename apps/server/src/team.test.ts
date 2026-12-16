@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { type Agent, DEFAULT_PERMISSIONS } from "@zorel/contracts"
-import { createInput, createInputs, effectiveAccess, findAgent, learningOf, narrower, staleWrite, updateInput, visibleTo, withheldTools, withOverride } from "./team.ts"
+import { createInput, createInputs, effectiveAccess, findAgent, learningOf, narrower, staleWrite, updateInput, visibleTo, withheldTools, withOverride } from "./team"
 
 const agent = (over: Partial<Agent>): Agent => ({
   id: "a1", name: "Code Reviewer", title: "", description: "", instructions: "x", model: "claude-cli/claude-sonnet-5-5",

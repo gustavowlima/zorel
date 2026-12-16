@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 import { type Cell, centre, dab, FADE_MS, outline, pitch, RAMP, rowStep, shade, sweep, wave } from "./hive-rules"
 
 type Lit = Cell & { path: Path2D; r: number; v: number; t: number }

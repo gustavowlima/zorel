@@ -4,9 +4,9 @@ import { t } from "@zorel/i18n"
 import { useMemo, useRef, useState } from "react"
 import { Animated, Image, Modal, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { NO_ZOOM, pinch, type Zoom } from "./browser.ts"
-import { Close } from "./icons.tsx"
-import { color, radius, size, space } from "./theme.ts"
+import { NO_ZOOM, pinch, type Zoom } from "./browser"
+import { Close } from "./icons"
+import { color, radius, size, space } from "./theme"
 
 const DISMISS_PX = 120 // dragged this far down (or flicked), the picture closes
 const SLOP = 8 // a touch moves this far before it counts as a drag

@@ -1,7 +1,7 @@
 // Recall by meaning with given embedders: a failure adds nothing and is tried again, a swapped model keeps no old vectors.
 import { afterEach, expect, test } from "bun:test"
 import { Effect } from "effect"
-import { ensure, nearest, setEmbedder, settled } from "./vectors.ts"
+import { ensure, nearest, setEmbedder, settled } from "./vectors"
 
 afterEach(() => setEmbedder(undefined))
 const facts = [{ id: "a", text: "one" }, { id: "b", text: "two" }]

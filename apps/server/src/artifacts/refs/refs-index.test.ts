@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { ArtifactRef } from "@zorel/contracts/refs"
-import { holdsRefs, refRows, refsOf, treeRefs } from "./refs-index.ts"
-import { boardBytes, boardWithEmbeds, DOC_TEXT, refJson } from "./test-fixtures.ts"
+import { holdsRefs, refRows, refsOf, treeRefs } from "./refs-index"
+import { boardBytes, boardWithEmbeds, DOC_TEXT, refJson } from "./test-fixtures"
 
 const enc = (s: string) => new TextEncoder().encode(s)
 

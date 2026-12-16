@@ -2,11 +2,11 @@
 // fractional index string; `meta` holds the background. The scene itself is this package's `Board`; this file only moves it
 // in and out of a doc. The server adapter and the web editor both go through here (subpath `@zorel/board-core/yjs`).
 import * as Y from "yjs"
-import { diffBoards } from "./commands.ts"
-import { extrasOut, styleOut } from "./fields.ts"
-import { parseBoard } from "./json.ts"
-import { restackOrder, type StackMove } from "./order.ts"
-import type { Board, BoardElement } from "./types.ts"
+import { diffBoards } from "./commands"
+import { extrasOut, styleOut } from "./fields"
+import { parseBoard } from "./json"
+import { restackOrder, type StackMove } from "./order"
+import type { Board, BoardElement } from "./types"
 
 export const ELEMENTS = "elements"
 export const META = "meta"

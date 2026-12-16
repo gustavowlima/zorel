@@ -1,8 +1,8 @@
 import { Check, type ZIcon } from "@zorel/icons"
 import type { ReactNode, Ref } from "react"
-import { MenuLead } from "./menu-lead.tsx"
-import { cx } from "../cx.ts"
-import { menuItemStyles } from "./looks.ts"
+import { MenuLead } from "./menu-lead"
+import { cx } from "../cx"
+import { menuItemStyles } from "./looks"
 
 export interface MenuRowProps {
   label: string

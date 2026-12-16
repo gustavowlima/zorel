@@ -2,11 +2,11 @@ import type { FileChange } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, approvals, chats, messages, steps, turns } from "../schema.ts"
-import { redact } from "../observability.ts"
-import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
-import { now, toStep, toApproval, type NewApproval } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { agents, approvals, chats, messages, steps, turns } from "../schema"
+import { redact } from "../observability"
+import { STEP_RESULT_CHARS } from "../runtime/policy"
+import { now, toStep, toApproval, type NewApproval } from "./shared"
+import type { Core } from "./core"
 
 export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
   // ---------- steps ----------

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { finishedBuild, manifestOf, prepare, tagMatches } from "./mobile-release.ts"
+import { finishedBuild, manifestOf, prepare, tagMatches } from "./mobile-release"
 
 const finished = (platform: string) => ({
   id: "b1",

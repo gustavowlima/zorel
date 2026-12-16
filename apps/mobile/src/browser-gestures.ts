@@ -3,7 +3,7 @@
 import type { PanelFrame } from "@zorel/contracts/browser"
 import { useMemo, useRef, useState } from "react"
 import { type GestureResponderHandlers, PanResponder } from "react-native"
-import { type Mode, NO_ZOOM, pinch, type Size, scrollFrame, tapFrame, type Zoom } from "./browser.ts"
+import { type Mode, NO_ZOOM, pinch, type Size, scrollFrame, tapFrame, type Zoom } from "./browser"
 
 const LONG_PRESS_MS = 500
 const MOVE_SLOP = 8

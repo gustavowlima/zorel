@@ -1,6 +1,6 @@
 // Retired terms in every namespace, with the exemption per (key, term): the review's regressions must show.
 import { describe, expect, test } from "bun:test"
-import { compareTerms, KEPT, term, terms } from "./i18n-terms.ts"
+import { compareTerms, KEPT, term, terms } from "./i18n-terms"
 
 const base = { nav: { skills: "Skills" }, chat: { editFromHere: "Editar a partir daqui" } }
 

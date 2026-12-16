@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
-import { type SheetHost, sheets } from "./sheets.ts"
-import { answer } from "./tool-effects.ts"
-import type { ToolPorts, TurnToolCtx } from "./context.ts"
-import { ToolRefusal } from "./tool-effects.ts"
+import { KIND_ADAPTERS } from "../artifacts/kinds/index"
+import { type SheetHost, sheets } from "./sheets"
+import { answer } from "./tool-effects"
+import type { ToolPorts, TurnToolCtx } from "./context"
+import { ToolRefusal } from "./tool-effects"
 
 const doc = new Y.Doc()
 Y.applyUpdate(doc, KIND_ADAPTERS.sheet.empty())

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { docAdapter } from "./doc.ts"
-import { kindAdapterContract } from "./kind-adapter.contract.ts"
-import { KIND_ADAPTERS } from "./index.ts"
+import { docAdapter } from "./doc"
+import { kindAdapterContract } from "./kind-adapter.contract"
+import { KIND_ADAPTERS } from "./index"
 
 kindAdapterContract(docAdapter, {
   valid: [{ op: "append", markdown: "# Plan\n\nFirst paragraph.\n\n## Risks\n\nNone yet." }],

@@ -4,12 +4,12 @@ import { t } from "@zorel/i18n"
 import { AgentFace, IconButton, Menu, type MenuEntry } from "@zorel/ui"
 import { More } from "@zorel/icons"
 import type { ReactNode } from "react"
-import { modelLabel, type ChatStatus } from "./data.ts"
-import { exportAgent } from "./transfer.tsx"
-import type { Agent, ModelInfo } from "./types.ts"
-import { Row } from "./rows.tsx"
-import { Table } from "./table.tsx"
-import { Now } from "./ui.tsx"
+import { modelLabel, type ChatStatus } from "./data"
+import { exportAgent } from "./transfer"
+import type { Agent, ModelInfo } from "./types"
+import { Row } from "./rows"
+import { Table } from "./table"
+import { Now } from "./ui"
 
 /** The status of an agent, when it is doing something: the chat it works in. */
 export const statusOf = (agent: Agent, statuses: readonly ChatStatus[]) => statuses.find((s) => s.agentId === agent.id || s.agentIds?.includes(agent.id))

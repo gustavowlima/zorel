@@ -1,7 +1,7 @@
 // The New agent modal's pure rules (spec 042): which templates show for a query and a category, how a template or a
 // draft fills the one form, and the field-source rule: a field the person edited ("mine") is never overwritten by a draft.
 import type { AgentTemplate, DraftedAgent, DraftLocked, TemplateCategory } from "@zorel/client"
-import type { Access, Effort } from "../types.ts"
+import type { Access, Effort } from "../types"
 
 export type FieldKey = "name" | "title" | "description" | "instructions" | "model" | "effort" | "access" | "web" | "browser"
 export type Source = "empty" | "draft" | "mine"

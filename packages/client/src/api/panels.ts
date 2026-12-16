@@ -18,7 +18,7 @@ import {
 import { SheetPreview } from "@zorel/contracts/files"
 import { TeamView } from "@zorel/contracts/routes"
 import { Schema } from "effect"
-import { EngineError, type Client } from "../client.ts"
+import { EngineError, type Client } from "../client"
 
 const enc = encodeURIComponent
 const chatPath = (chatId: string, rest = "") => `/api/chats/${enc(chatId)}${rest}`

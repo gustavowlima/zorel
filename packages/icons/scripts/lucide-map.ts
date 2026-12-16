@@ -1,7 +1,7 @@
 // The map from every name the repo imported from the old icon package to the Zorel icon id. COMPLETE: there is no name without a target
 // (an import of a name that is not here is reported by scripts/migrate.ts and fails src/migrate.test.ts). The codemod is scripts/migrate.ts.
 // Several old names share one id (Link and Link2, Home and House); approximate mappings are listed in MIGRATION.md.
-import { ICON_NAMES } from "../src/names.ts"
+import { ICON_NAMES } from "../src/names"
 
 export const MAP: Readonly<Record<string, string>> = {
   AlarmClock: "clock", AlertCircle: "error", AlertTriangle: "warning", AlignCenter: "align-center", AlignCenterHorizontal: "align-objects-middle", AlignCenterVertical: "align-objects-center",
@@ -38,7 +38,7 @@ export const TYPE_MAP: Readonly<Record<"web" | "native", Readonly<Record<string,
   native: { LucideIcon: "ZNativeIcon", LucideProps: "ZNativeIconProps" }
 }
 
-export { pascal } from "./naming.ts"
+export { pascal } from "./naming"
 
 /** ids in the map that do not exist in the set (must be empty) */
 export const brokenTargets = () => [...new Set(Object.values(MAP).filter((v) => !(ICON_NAMES as readonly string[]).includes(v)))]

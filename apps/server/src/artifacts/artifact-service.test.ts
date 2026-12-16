@@ -5,13 +5,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Exit, Layer, PubSub, Scope } from "effect"
-import { People } from "../access.ts"
-import { changes } from "../changes.ts"
-import { Store } from "../db.ts"
-import { buildArtifactService } from "./artifact-service.ts"
-import { singleBackend } from "./blob-store/blob-store.ts"
-import { diskBlobStore } from "./blob-store/disk.ts"
-import type { Principal } from "./service.ts"
+import { People } from "../access"
+import { changes } from "../changes"
+import { Store } from "../db"
+import { buildArtifactService } from "./artifact-service"
+import { singleBackend } from "./blob-store/blob-store"
+import { diskBlobStore } from "./blob-store/disk"
+import type { Principal } from "./service"
 
 const root = mkdtempSync(join(tmpdir(), "zorel-artifacts-"))
 const chatDir = join(root, "chat-folder")

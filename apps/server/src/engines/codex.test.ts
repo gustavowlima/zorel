@@ -4,11 +4,11 @@ import { Effect, Fiber, Scope, Stream } from "effect"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Access } from "@zorel/contracts"
-import type { EngineEvent } from "#server/engines.ts"
-import { openCodexSession, sandboxFor } from "#server/engines/codex.ts"
-import { gone } from "./fixtures/programs.ts"
-import { reachOf } from "./fs-scope.ts"
-import type { EngineSession } from "#server/engines/session.ts"
+import type { EngineEvent } from "#server/engines"
+import { openCodexSession, sandboxFor } from "#server/engines/codex"
+import { gone } from "./fixtures/programs"
+import { reachOf } from "./fs-scope"
+import type { EngineSession } from "#server/engines/session"
 
 const fake = join(import.meta.dir, "fixtures", "fake-codex-app-server.ts")
 type Over = { access?: Access; approve?: () => Effect.Effect<boolean>; command?: string[] }

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import type { SheetOp } from "@zorel/contracts/sheet"
-import { Engine } from "./formula/engine.ts"
-import { applyOps } from "./ops.ts"
-import { at, book, calc, NOW, seqIds } from "./test-helpers.ts"
-import { err, LIMITS, SheetError } from "./types.ts"
-import { cellKey } from "./types.ts"
-import { createWorkbook, toCanonical, toDisplay } from "./workbook.ts"
+import { Engine } from "./formula/engine"
+import { applyOps } from "./ops"
+import { at, book, calc, NOW, seqIds } from "./test-helpers"
+import { err, LIMITS, SheetError } from "./types"
+import { cellKey } from "./types"
+import { createWorkbook, toCanonical, toDisplay } from "./workbook"
 
 const ctx = (wb: ReturnType<typeof book>, locale: "en" | "pt-BR" = "en") => ({ wb, tabId: wb.tabOrder[0]!, locale })
 

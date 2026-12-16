@@ -1,10 +1,10 @@
 // Spec 015: the person's last agent can't go, and channels answer as an agent (chosen, else the one used last).
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { Store } from "./db.ts"
-import { keepsAnAgent } from "./main.ts"
-import { dropZorel } from "./http/agents.ts"
-import { channelAgent } from "./telegram.ts"
+import { Store } from "./db"
+import { keepsAnAgent } from "./main"
+import { dropZorel } from "./http/agents"
+import { channelAgent } from "./telegram"
 
 const run = <A, E>(e: Effect.Effect<A, E, Store>) => Effect.runPromise(e.pipe(Effect.provide(Store.layer(":memory:"))))
 

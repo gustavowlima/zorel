@@ -1,8 +1,8 @@
 import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES } from "@zorel/client"
 import { setLocale, t, type MessageKey } from "@zorel/i18n"
 import { describe, expect, test } from "vitest"
-import { templateViews } from "./browse.tsx"
-import { blankFields, canCreate, createPayload, emptySources, groupsOf, lockedOf, mergeDraft, splitMatch, type Fields } from "./rules.ts"
+import { templateViews } from "./browse"
+import { blankFields, canCreate, createPayload, emptySources, groupsOf, lockedOf, mergeDraft, splitMatch, type Fields } from "./rules"
 
 const reply: Fields = { name: "Lupa", title: "Code reviewer", description: "Reads PRs.", instructions: "Review.", model: "claude-cli/sonnet", effort: "high", access: "ask", web: false, browser: true }
 

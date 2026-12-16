@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { LOCAL_ACTOR } from "./access.ts"
-import { devicesAnswer, pairingAnswer, revokeAnswer } from "./phone-routes.ts"
-import type { PhoneLink } from "./relay-start.ts"
+import { LOCAL_ACTOR } from "./access"
+import { devicesAnswer, pairingAnswer, revokeAnswer } from "./phone-routes"
+import type { PhoneLink } from "./relay-start"
 
 // A phone link with only what the answers read: its code, its phones and whether a phone can be taken back.
 function link(over: Partial<Record<"pairing" | "phones" | "revoke", unknown>> = {}) {

@@ -1,7 +1,7 @@
 // The setup wizard's pure parts (setup/main.ts runs them): which language to speak, what the machine has, and the
 // files a direct install writes. Nothing here touches the system, so it is tested as is.
 import type { Language } from "@zorel/i18n"
-import { PROBE } from "../engines/bwrap.ts"
+import { PROBE } from "../engines/bwrap"
 
 export const PORT = 4317
 export const OPT = "/opt/zorel" // the program and what ships with it

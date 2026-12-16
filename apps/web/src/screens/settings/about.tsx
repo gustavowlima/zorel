@@ -6,8 +6,8 @@ import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { platformText } from "../../platform/messages"
 import { ServerVersionRow } from "../../shell/server-update"
-import { InlineStatus, logFailure } from "./parts.tsx"
-import { shell, type UpdateAnswer } from "./shell.ts"
+import { InlineStatus, logFailure } from "./parts"
+import { shell, type UpdateAnswer } from "./shell"
 
 /** Not asked yet, asking, or what the feed answered. */
 export type About = "idle" | "checking" | UpdateAnswer

@@ -5,8 +5,8 @@
 import type { FolderNotFound, FolderWidens } from "@zorel/contracts/artifact-folders"
 import type { AccessLevel, ArtifactAccessInvalid, ArtifactKind, ArtifactMeta, ArtifactNotFound, ArtifactShare, ArtifactSharingForbidden, ArtifactTooLarge, ArtifactVersion, ArtifactViewOnly, EditableKind } from "@zorel/contracts/artifacts"
 import { Context, type Effect } from "effect"
-import type { BlobBody, ByteRange } from "./blob-store/blob-store.ts"
-import type { Author } from "./kinds/index.ts"
+import type { BlobBody, ByteRange } from "./blob-store/blob-store"
+import type { Author } from "./kinds/index"
 
 /** Who asks: a person (with the role the guard resolved) or an agent working in a chat. */
 export type Principal =

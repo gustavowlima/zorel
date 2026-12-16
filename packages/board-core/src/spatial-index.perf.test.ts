@@ -1,6 +1,6 @@
 // Timing budgets: wall-clock ceilings, not part of the default `bun run test`. Run them on an idle machine with `bun run test:perf`.
 import { expect, test } from "bun:test"
-import { type BoardElement, SpatialIndex } from "./index.ts"
+import { type BoardElement, SpatialIndex } from "./index"
 
 const el = (id: string, x: number, y: number): BoardElement => ({ id, type: "rect", x, y, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "default" }, text: "" })
 

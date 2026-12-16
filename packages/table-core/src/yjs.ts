@@ -4,8 +4,8 @@
 // editing different cells of one record never conflict (one cell is last-writer-wins). The server adapter and the web editor
 // both go through this file (subpath `@zorel/table-core/yjs`).
 import * as Y from "yjs"
-import { fromRaw } from "./json.ts"
-import type { Table, Value } from "./types.ts"
+import { fromRaw } from "./json"
+import type { Table, Value } from "./types"
 
 export const CELL_PREFIX = "c:"
 export const fieldsOf = (doc: Y.Doc) => doc.getArray<Y.Map<unknown>>("fields")

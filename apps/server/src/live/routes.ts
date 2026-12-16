@@ -2,9 +2,9 @@
 // upgrade, like every artifact route; frames in go to the room, frames out are written in order.
 import { Effect, Queue, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { personOf } from "../artifacts/person.ts"
-import { closeWhenEnded } from "../live-sessions.ts"
-import type { Rooms } from "./rooms.ts"
+import { personOf } from "../artifacts/person"
+import { closeWhenEnded } from "../live-sessions"
+import type { Rooms } from "./rooms"
 import { Socket } from "effect/socket"
 
 const idOnly = Schema.Struct({ id: Schema.String })

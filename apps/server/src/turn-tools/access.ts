@@ -1,13 +1,13 @@
 // zorel_request_access: an agent asks for more access; the person's OK changes the agent, and the access lands in a
 // turn of its own (a turn's tools are fixed when it starts).
 import { Effect } from "effect"
-import { splitModel } from "../engines.ts"
-import { canSandbox } from "../engines/claude-sdk.ts"
-import { type AccessAsk, type AccessOutcome, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "../permissions.ts"
-import { textResult } from "../tools.ts"
-import { watchConnect } from "./connect-watch.ts"
-import { routeCall } from "./connectors.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { splitModel } from "../engines"
+import { canSandbox } from "../engines/claude-sdk"
+import { type AccessAsk, type AccessOutcome, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "../permissions"
+import { textResult } from "../tools"
+import { watchConnect } from "./connect-watch"
+import { routeCall } from "./connectors"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 /** Why a change the card showed no longer applies, in words for the model. */
 const whyNot = (fresh: AccessOutcome): string =>

@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
 import { type ArtifactRef, MAX_RESOLVE, previewPath } from "@zorel/contracts/refs"
 import { Effect } from "effect"
-import type { Principal } from "../service.ts"
-import { fakeReader } from "./fake-reader.ts"
-import { makePreviews } from "./preview.ts"
-import { makeResolver } from "./resolver.ts"
-import { boardBytes, docBytes } from "./test-fixtures.ts"
+import type { Principal } from "../service"
+import { fakeReader } from "./fake-reader"
+import { makePreviews } from "./preview"
+import { makeResolver } from "./resolver"
+import { boardBytes, docBytes } from "./test-fixtures"
 
 const ana: Principal = { type: "person", id: "ana", role: "member" }
 const caio: Principal = { type: "person", id: "caio", role: "member" }

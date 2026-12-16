@@ -1,6 +1,6 @@
 // Stacking order (spec 5.8): `forward` / `backward` move a selection one step among the elements it overlaps; pure, over ids.
-import { boundsOf, byId, overlaps } from "./geometry.ts"
-import type { Board } from "./types.ts"
+import { boundsOf, byId, overlaps } from "./geometry"
+import type { Board } from "./types"
 
 export type StackMove = "front" | "back" | "forward" | "backward"
 

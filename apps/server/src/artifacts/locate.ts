@@ -6,10 +6,10 @@ import { ArtifactNotFound } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
 import { existsSync, statSync } from "node:fs"
 import { basename, resolve, sep } from "node:path"
-import { rawPath } from "../fs-ops.ts"
-import type { BlobBody, ByteRange } from "./blob-store/blob-store.ts"
-import { type Deps, MAX_ARTIFACT_BYTES } from "./deps.ts"
-import type { ArtifactRow } from "./repo.ts"
+import { rawPath } from "../fs-ops"
+import type { BlobBody, ByteRange } from "./blob-store/blob-store"
+import { type Deps, MAX_ARTIFACT_BYTES } from "./deps"
+import type { ArtifactRow } from "./repo"
 
 export interface Located {
   readonly contentType: string

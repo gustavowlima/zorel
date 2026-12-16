@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createEngine, EngineError, type Transport } from "../index.ts"
+import { createEngine, EngineError, type Transport } from "../index"
 
 const calls: Array<[string, string, unknown]> = []
 const engineFor = (answer: (method: string, path: string) => unknown) => {

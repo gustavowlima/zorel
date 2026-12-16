@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { parseBoard, serialize } from "./json.ts"
-import { byId, routeArrow } from "./index.ts"
-import { moveSegment, segmentHandles, throughVia, tidy, viaOf, viaPoints } from "./segments.ts"
-import type { BoardElement, Point } from "./types.ts"
+import { parseBoard, serialize } from "./json"
+import { byId, routeArrow } from "./index"
+import { moveSegment, segmentHandles, throughVia, tidy, viaOf, viaPoints } from "./segments"
+import type { BoardElement, Point } from "./types"
 
 const P = (x: number, y: number): Point => ({ x, y })
 // A Z: right out of (0,30), down at x 20, into (300,230) from the left.

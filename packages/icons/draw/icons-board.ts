@@ -1,5 +1,5 @@
-import type { Ctx, Draw } from "./pipeline.ts"
-import { rot } from "./icons-shell.ts"
+import type { Ctx, Draw } from "./pipeline"
+import { rot } from "./icons-shell"
 
 const bars = (c: Ctx, axis: "v" | "h", edge: number, a: [number, number], b: [number, number]) => {
   // alignment: a guide line on `edge` and two solid bars; v = bars are horizontal (guide is vertical)

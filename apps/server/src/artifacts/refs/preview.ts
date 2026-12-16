@@ -4,10 +4,10 @@
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
 import { createHash } from "node:crypto"
-import { bytesOf } from "../blob-store/blob-store.ts"
-import type { ArtifactReaderShape, Principal } from "../service.ts"
-import { lru } from "./lru.ts"
-import { READS_BYTES, type Rendered, render, type Target } from "./render.ts"
+import { bytesOf } from "../blob-store/blob-store"
+import type { ArtifactReaderShape, Principal } from "../service"
+import { lru } from "./lru"
+import { READS_BYTES, type Rendered, render, type Target } from "./render"
 
 /** Why nothing is shown. The resolver tells the viewer by it; the preview route answers every one with a bare 404. */
 export type GoneWhy = "unreadable" | "trashed" | "version" | "target"

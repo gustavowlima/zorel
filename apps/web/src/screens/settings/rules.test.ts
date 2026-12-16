@@ -1,12 +1,12 @@
 import { expect, test } from "vitest"
-import { fieldName, groupByDay, look, pager, sentence, span } from "./audit-rules.ts"
-import { checkAccent, applyAccent } from "./accent.ts"
-import { lineOf } from "./cli-rules.ts"
-import { canErase, canRestart, canStart, isChanging, ownWarns, picker, setLevel, toggleApp, withLent, withoutLent, MAX_LENT } from "./computer-rules.ts"
-import { paceOf, toneOf, windowLabel } from "./labels.ts"
-import { deviceCode, providerPage } from "./provider-data.ts"
-import { fold, find, rank, snippet, step } from "./search.ts"
-import type { AuditEntry } from "./types.ts"
+import { fieldName, groupByDay, look, pager, sentence, span } from "./audit-rules"
+import { checkAccent, applyAccent } from "./accent"
+import { lineOf } from "./cli-rules"
+import { canErase, canRestart, canStart, isChanging, ownWarns, picker, setLevel, toggleApp, withLent, withoutLent, MAX_LENT } from "./computer-rules"
+import { paceOf, toneOf, windowLabel } from "./labels"
+import { deviceCode, providerPage } from "./provider-data"
+import { fold, find, rank, snippet, step } from "./search"
+import type { AuditEntry } from "./types"
 
 const entry = (over: Partial<AuditEntry>): AuditEntry => ({
   id: "1", at: 0, action: "agent.created", actor: { type: "user", id: "u" }, target: { type: "agent", id: "a", name: "Duda" }, outcome: "success", reason: null, changes: [], ...over

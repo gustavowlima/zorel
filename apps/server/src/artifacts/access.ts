@@ -2,7 +2,7 @@
 // The service feeds it the facts (does this person read the chat, does this agent reach the artifact); it never asks
 // the database itself. "none" is what a caller turns into not-found, so a private file is never confirmed to exist.
 import type { AccessLevel } from "@zorel/contracts/artifacts"
-import type { Principal } from "./service.ts"
+import type { Principal } from "./service"
 
 export interface AccessRow {
   readonly ownerType: "person" | "agent"

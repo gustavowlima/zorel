@@ -1,6 +1,6 @@
-import { Button } from "./button.tsx"
-import { Dialog, DialogActions, DialogForm } from "./dialog.tsx"
-import { Field } from "./field.tsx"
+import { Button } from "./button"
+import { Dialog, DialogActions, DialogForm } from "./dialog"
+import { Field } from "./field"
 import { useState } from "react"
 
 export interface PromptDialogProps {

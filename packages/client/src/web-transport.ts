@@ -6,7 +6,7 @@
 // The cookie is HttpOnly (the page never reads it); a state-changing request carries `x-zorel-csrf: 1`; a 401 (or a socket
 // the engine closes with 4401) means the session ended: the page goes to the engine's /login. Streams survive a dropped
 // socket: it reconnects with backoff and asks for each live stream again (the engine starts every stream with a snapshot).
-import type { Method, RpcTag, Transport } from "./client.ts"
+import type { Method, RpcTag, Transport } from "./client"
 
 /** The status line the transport writes when the engine sent no reason (`404 Not Found`): not something a person can act on. */
 export const isStatusLine = (message: string): boolean => /^\d{3} /.test(message)

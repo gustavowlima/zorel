@@ -1,9 +1,9 @@
 // zorel_preview (preview.ts): the project's dev server on a free port, in a shell of the chat, its page in the chat's
 // browser. It runs outside the agent's sandbox, so below full access the person approves the exact command.
 import { Effect } from "effect"
-import { PREVIEW_TOOL, previewUrl } from "../preview.ts"
-import { textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { PREVIEW_TOOL, previewUrl } from "../preview"
+import { textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const previewCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, browserProfile, step, finish, onWrite }: TurnToolCtx, args: Record<string, unknown>) {
   const { browsers, planPreview, runningPreview, launchPreview, askApproval, turnAccess, nameOf } = rt

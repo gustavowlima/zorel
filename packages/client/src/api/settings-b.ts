@@ -18,7 +18,7 @@ import {
 import { ChatStatus } from "@zorel/contracts/events"
 import { TeamView } from "@zorel/contracts/routes"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 const enc = encodeURIComponent
 

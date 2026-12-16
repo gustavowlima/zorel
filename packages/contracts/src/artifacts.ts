@@ -3,16 +3,16 @@
 // like the chat attachments. The access check lives in the server's ArtifactService, never in a route.
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { ArtifactMove, FolderNotFound, FolderWidens } from "./artifact-folders.ts"
-import { BoardOp } from "./board.ts"
-import { DocOp } from "./doc.ts"
-import { Id, Millis } from "./entities.ts"
-import { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden } from "./share.ts"
-import { SheetOp } from "./sheet.ts"
-import { TableOp } from "./table.ts"
+import { ArtifactMove, FolderNotFound, FolderWidens } from "./artifact-folders"
+import { BoardOp } from "./board"
+import { DocOp } from "./doc"
+import { Id, Millis } from "./entities"
+import { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden } from "./share"
+import { SheetOp } from "./sheet"
+import { TableOp } from "./table"
 
-export { Awareness, livePath } from "./live.ts"
-export { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden, InheritedAccess, ShareRow } from "./share.ts"
+export { Awareness, livePath } from "./live"
+export { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden, InheritedAccess, ShareRow } from "./share"
 
 export const EDITABLE_KINDS = ["document", "sheet", "board", "table"] as const
 export const ARTIFACT_KINDS = [...EDITABLE_KINDS, "image", "pdf", "html", "diagram", "file"] as const

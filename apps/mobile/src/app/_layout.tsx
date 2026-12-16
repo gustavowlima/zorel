@@ -1,13 +1,13 @@
-import "../phone-language.ts"
-import "../crypto-polyfill.ts"
+import "../phone-language"
+import "../crypto-polyfill"
 import { DarkTheme, Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"
-import { ChatsProvider } from "../chats.tsx"
-import { LinkProvider } from "../link.tsx"
-import { PendingProvider } from "../pending.tsx"
-import { TasksProvider } from "../tasks-live.tsx"
-import { color } from "../theme.ts"
+import { ChatsProvider } from "../chats"
+import { LinkProvider } from "../link"
+import { PendingProvider } from "../pending"
+import { TasksProvider } from "../tasks-live"
+import { color } from "../theme"
 
 // Dark only until the light theme (design spec §9). Screens draw their own tops (title and menu, or back); the
 // native stack keeps the iOS edge swipe and Android's Back.

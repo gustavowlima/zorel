@@ -1,6 +1,6 @@
-import { numText, NUMERIC, toNum } from "../coerce.ts"
-import { cells, fail, isMatrix, need, num, optNum, sc, str, type Fn } from "./helpers.ts"
-import { formatSerial } from "./date.ts"
+import { numText, NUMERIC, toNum } from "../coerce"
+import { cells, fail, isMatrix, need, num, optNum, sc, str, type Fn } from "./helpers"
+import { formatSerial } from "./date"
 
 const join = (parts: string[], sep = "") => parts.join(sep)
 const flatStr = (a: Parameters<Fn>[0]) => a.flatMap((x) => (isMatrix(x) ? cells(x) : [sc(x)])).map((v) => (v === null ? "" : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : typeof v === "number" ? numText(v) : (v as string)))

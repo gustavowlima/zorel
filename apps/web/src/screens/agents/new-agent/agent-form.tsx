@@ -6,9 +6,9 @@ import { Button, Select, Switch } from "@zorel/ui"
 import { type ReactNode, useId } from "react"
 import { ModelPicker } from "../../chat/model-picker"
 import { EFFORTS, takesEffort } from "../../chat/model-picker/rules"
-import type { Effort } from "../types.ts"
-import { Dim, FormField, Panel, UseRow } from "./parts.tsx"
-import type { FieldKey, Fields, Sources } from "./rules.ts"
+import type { Effort } from "../types"
+import { Dim, FormField, Panel, UseRow } from "./parts"
+import type { FieldKey, Fields, Sources } from "./rules"
 
 export interface Connector {
   id: string

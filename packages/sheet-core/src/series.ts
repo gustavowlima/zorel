@@ -1,6 +1,6 @@
 // Number series for the fill handle: 1, 2 -> 3, 4, 5. Only plain numbers in an arithmetic progression continue; anything
 // else (one number, text, formulas, uneven steps) repeats, which the caller does.
-import type { CellValue } from "./types.ts"
+import type { CellValue } from "./types"
 
 const round = (n: number) => Number(n.toPrecision(12))
 

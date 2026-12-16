@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import * as Y from "yjs"
-import { applyOps, type Board, emptyBoard } from "./index.ts"
-import { between, docVersion, elementsOf, readBoard, restack, writeBoard } from "./yjs.ts"
-import { demo, ids, run } from "./test-helpers.ts"
+import { applyOps, type Board, emptyBoard } from "./index"
+import { between, docVersion, elementsOf, readBoard, restack, writeBoard } from "./yjs"
+import { demo, ids, run } from "./test-helpers"
 
 test("between: strictly inside the bounds, repeatedly, from either end", () => {
   let [lo, hi]: [string | null, string | null] = ["A", "B"]

@@ -3,8 +3,8 @@
 import type { ArtifactNotFound } from "@zorel/contracts/artifacts"
 import type { UsedIn } from "@zorel/contracts/refs"
 import { Effect } from "effect"
-import type { Repository } from "../../db.ts"
-import type { ArtifactReaderShape, Principal } from "../service.ts"
+import type { Repository } from "../../db"
+import type { ArtifactReaderShape, Principal } from "../service"
 
 export const makeUsedIn = (reader: Pick<ArtifactReaderShape, "get">, store: Pick<Repository, "artifactRefsTo">) =>
   (who: Principal, id: string): Effect.Effect<UsedIn[], ArtifactNotFound> =>

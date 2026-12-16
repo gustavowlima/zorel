@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createEngine, type Transport } from "../index.ts"
-import { refusalOf } from "./workspaces.ts"
+import { createEngine, type Transport } from "../index"
+import { refusalOf } from "./workspaces"
 
 const chat = (title: string) => ({
   id: "c1", projectId: null, agentIds: ["a1"], title, parentId: null, accountId: null, effort: null, access: null, model: "claude-cli/sonnet",

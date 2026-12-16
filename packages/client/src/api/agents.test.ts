@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createClient, EngineError, type Transport } from "../client.ts"
-import { agentsApi } from "./agents.ts"
+import { createClient, EngineError, type Transport } from "../client"
+import { agentsApi } from "./agents"
 
 const agent = {
   id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,

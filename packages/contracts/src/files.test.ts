@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { pictureTypeOf } from "./files.ts"
+import { pictureTypeOf } from "./files"
 
 test("a picture's type by its extension, any case; an SVG, a page and a dotfile are not pictures", () => {
   expect(["img/logo.PNG", "a/b.jpeg", "c.webp", "x.gif", "y.jpg"].map(pictureTypeOf)).toEqual(["image/png", "image/jpeg", "image/webp", "image/gif", "image/jpeg"])

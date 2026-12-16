@@ -2,10 +2,10 @@
 // flip the row's `storage`, and only then delete the source object. A failure stops the job: the version it was on
 // still points at its old backend, whose object is untouched, and the versions already flipped stay on the new one.
 import { Effect } from "effect"
-import type { Backends, BlobError, Storage } from "./blob-store/blob-store.ts"
-import { streamOf } from "./blob-store/blob-store.ts"
-import { MAX_ARTIFACT_BYTES } from "./deps.ts"
-import type { Repository } from "../db.ts"
+import type { Backends, BlobError, Storage } from "./blob-store/blob-store"
+import { streamOf } from "./blob-store/blob-store"
+import { MAX_ARTIFACT_BYTES } from "./deps"
+import type { Repository } from "../db"
 
 export interface MigrationResult { readonly moved: number; readonly failed: { readonly reason: string } | null }
 

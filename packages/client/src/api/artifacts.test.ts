@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createEngine, type Transport } from "../index.ts"
-import { artifactBytesPath, artifactThumbPath, artifactUploadPath, groupByDate } from "./artifacts.ts"
+import { createEngine, type Transport } from "../index"
+import { artifactBytesPath, artifactThumbPath, artifactUploadPath, groupByDate } from "./artifacts"
 
 const meta = { id: "a1", kind: "document", title: "Plano", excerpt: "", ownerType: "person", ownerId: "ana", chatId: null, projectId: null, source: "own", currentVersion: 1, trashedAt: null, hasThumb: false, access: "edit", createdAt: 0, updatedAt: 0 }
 const make = (answer: (method: string, path: string, body?: unknown) => unknown) => {

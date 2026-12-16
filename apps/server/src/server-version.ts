@@ -3,8 +3,8 @@
 // a release is built (the bundle's compile, the image's ENV); a server run from the code has none, and no notice.
 import type { ServerVersion } from "@zorel/contracts"
 import { Duration, Effect } from "effect"
-import { versionOf } from "./cli/versions.ts"
-import { REPO } from "./setup/plan.ts"
+import { versionOf } from "./cli/versions"
+import { REPO } from "./setup/plan"
 
 const NONE: ServerVersion = { current: null, latest: null, behind: false }
 

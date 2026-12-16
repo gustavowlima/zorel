@@ -7,8 +7,8 @@ import { type BrowserAct, type PanelFrame, PanelMessage } from "@zorel/contracts
 import { t } from "@zorel/i18n"
 import { Option, Schema } from "effect"
 import { Base64 } from "effect/encoding"
-import type { Device } from "./pairing.ts"
-import { isRelayDevice, relaySocket } from "./relay.ts"
+import type { Device } from "./pairing"
+import { isRelayDevice, relaySocket } from "./relay"
 
 // The state message the server sends, as the contract types it (no copy to drift from it).
 export type BrowserState = Extract<typeof PanelMessage.Type, { readonly t: "state" }>

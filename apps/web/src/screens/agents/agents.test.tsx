@@ -2,7 +2,7 @@ import { setLocale } from "@zorel/i18n"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import type { Agent } from "./types.ts"
+import type { Agent } from "./types"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, title: "", description: "", instructions: "Be brief.", model: "claude-cli/sonnet", accountId: null, effort: null,
@@ -45,8 +45,8 @@ vi.mock("../../engine", () => ({
   }
 }))
 
-import { AgentsList } from "./agents-list.tsx"
-import { AgentPage } from "./agent-page.tsx"
+import { AgentsList } from "./agents-list"
+import { AgentPage } from "./agent-page"
 
 const at = (path: string, element: React.ReactNode, route = "*") => render(<MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={element} /></Routes></MemoryRouter>)
 

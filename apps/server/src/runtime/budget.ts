@@ -1,6 +1,6 @@
 import { type BudgetPeriod, periodStart } from "@zorel/contracts/budget"
 import { Effect, Semaphore } from "effect"
-import type { Repository } from "../db.ts"
+import type { Repository } from "../db"
 
 // An agent's token budget (its agents row: tokenBudget per budgetPeriod). A turn reserves an estimate of its tokens when
 // it starts; the reservations of the turns running now live in the factory below, one per runtime. They are empty after

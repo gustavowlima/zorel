@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, setLocale, t } from "./index.ts"
+import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, setLocale, t } from "./index"
 
 test("t: plain, placeholders and numbers formatted", () => {
   expect(t("nav.needsYou")).toBe("Pending")
@@ -43,8 +43,8 @@ test("formatters", () => {
 })
 
 test("pt-BR has exactly en's keys, plurals where en has them, and the same {placeholders}", async () => {
-  const { en } = await import("./en.ts")
-  const { ptBR } = await import("./pt-BR.ts")
+  const { en } = await import("./en")
+  const { ptBR } = await import("./pt-BR")
   type Node = string | { readonly [k: string]: Node }
   const leaves = (n: Node, path = ""): Array<[string, string]> => (typeof n === "string" ? [[path, n]] : Object.entries(n).flatMap(([k, v]) => leaves(v, path ? `${path}.${k}` : k)))
   const a = new Map(leaves(en as Node))

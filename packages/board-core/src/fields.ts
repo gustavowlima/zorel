@@ -1,10 +1,10 @@
 // One place that knows every optional field of an element: reading (validate, drop unknown values), writing (fixed order,
 // defaults omitted). json.ts and yjs.ts both go through here, so the two encodings cannot drift.
-import { canonicalColor } from "./palette.ts"
-import { ARROW_DEFAULTS, FONT_PX_MAX, FONT_PX_MIN, SHAPE_OF_TYPE, STYLE_DEFAULTS } from "./defaults.ts"
-import { MAX_VIA } from "./segments.ts"
-import { type EnumField, isEnum } from "./enums.ts"
-import type { BoardElement, ElementStyle } from "./types.ts"
+import { canonicalColor } from "./palette"
+import { ARROW_DEFAULTS, FONT_PX_MAX, FONT_PX_MIN, SHAPE_OF_TYPE, STYLE_DEFAULTS } from "./defaults"
+import { MAX_VIA } from "./segments"
+import { type EnumField, isEnum } from "./enums"
+import type { BoardElement, ElementStyle } from "./types"
 
 /** Fixed order of the stored `style` object after `color`. */
 export const STYLE_KEYS = ["stroke", "strokeWidth", "strokeStyle", "fill", "corner", "fontSize", "textAlign", "font", "weight", "textColor", "fontPx"] as const

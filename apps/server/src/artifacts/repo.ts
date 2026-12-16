@@ -2,8 +2,8 @@
 // decision is made here; ArtifactService does that. Merged into the repository by db.ts like every other section.
 import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import type { Core } from "../repo/core.ts"
-import { attachments, artifactChats, artifactLinks, artifactRefs, artifacts, artifactShares, artifactVersions } from "../schema.ts"
+import type { Core } from "../repo/core"
+import { attachments, artifactChats, artifactLinks, artifactRefs, artifacts, artifactShares, artifactVersions } from "../schema"
 
 export type ArtifactRow = typeof artifacts.$inferSelect
 export type NewArtifactRow = typeof artifacts.$inferInsert

@@ -1,8 +1,8 @@
 import { type Placement, autoUpdate, computePosition, flip, offset as offsetBy, shift, size } from "@floating-ui/dom"
 import { type CSSProperties, type HTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef } from "react"
 import { createPortal } from "react-dom"
-import { cx } from "../cx.ts"
-import { popoverStyles } from "./looks.ts"
+import { cx } from "../cx"
+import { popoverStyles } from "./looks"
 
 export type FloatingPoint = { x: number; y: number }
 /** A caret or any box in viewport pixels. */

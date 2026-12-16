@@ -3,8 +3,8 @@
 // addition to its own sharing. ArtifactService stays the one gate of every artifact. Not found also answers "not allowed".
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { Id, Millis } from "./entities.ts"
-import { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden } from "./share.ts"
+import { Id, Millis } from "./entities"
+import { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden } from "./share"
 
 /** The deepest a tree may go: a folder at the root has depth 1. */
 export const MAX_FOLDER_DEPTH = 8

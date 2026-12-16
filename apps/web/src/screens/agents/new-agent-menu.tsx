@@ -3,7 +3,7 @@
 import { t } from "@zorel/i18n"
 import { Button, IconButton } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
-import { useOpenNewAgent } from "./new-agent/new-agent-host.tsx"
+import { useOpenNewAgent } from "./new-agent/new-agent-host"
 
 const q = (params: Record<string, string | null>) => {
   const search = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (v ? [[k, v]] : [])))

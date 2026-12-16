@@ -1,6 +1,6 @@
 // The action colour (GPUI zorel-model prefs.rs + theme/accent.rs): a colour typed as #rrggbb or picked from the presets.
 // White text must read on it (WCAG AA), because the primary buttons carry white text. One choice sets every accent token.
-import { saveAccent, savedAccent } from "./local-prefs.ts"
+import { saveAccent, savedAccent } from "./local-prefs"
 
 export const PRESET_ACCENTS = ["#4f46e5", "#7c3aed", "#0f766e", "#be123c", "#475569"] as const
 /** The theme's own blue: what the field shows before any choice (tokens.css `--color-accent`). */

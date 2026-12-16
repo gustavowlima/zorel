@@ -3,9 +3,9 @@
 // handoff between agents, model switch, learning, receipt and status of each chat.
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Access, AdminsOnly, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index.ts"
-import { SelectionContext } from "./artifacts.ts"
-import { ProposedAgent } from "./inputs.ts"
+import { Access, AdminsOnly, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index"
+import { SelectionContext } from "./artifacts"
+import { ProposedAgent } from "./inputs"
 
 export { WorkStep }
 

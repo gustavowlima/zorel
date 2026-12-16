@@ -4,9 +4,9 @@ import { Deferred, Effect, Fiber, Layer } from "effect"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { Installed } from "./plan.ts"
-import { Machine, SetupFailed } from "./system.ts"
-import { copyDb, forgetPrevious, hasPrevious, revert, update } from "./update.ts"
+import type { Installed } from "./plan"
+import { Machine, SetupFailed } from "./system"
+import { copyDb, forgetPrevious, hasPrevious, revert, update } from "./update"
 
 const run = <A, E>(work: Effect.Effect<A, E, BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, BunServices.layer))
 

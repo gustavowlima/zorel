@@ -1,7 +1,7 @@
 // The engine's preferences as General reads them: loaded once, each change is one PUT whose answer is the preferences now.
 import { useCallback, useEffect, useState } from "react"
-import { engine } from "../../engine.ts"
-import type { Preferences } from "./types.ts"
+import { engine } from "../../engine"
+import type { Preferences } from "./types"
 
 type PrefsState = { kind: "loading" } | { kind: "ready"; prefs: Preferences } | { kind: "failed"; message: string }
 

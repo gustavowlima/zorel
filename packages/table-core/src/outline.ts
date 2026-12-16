@@ -1,7 +1,7 @@
 // What an agent reads first: the schema and a page of the records a view (or an inline filter) shows, as compact text.
-import { kindOf } from "./fields.ts"
-import type { Condition, Field, Sort, Table, TableRecord, View } from "./types.ts"
-import { findView, resolveCondition, viewFields, visibleRecords } from "./view.ts"
+import { kindOf } from "./fields"
+import type { Condition, Field, Sort, Table, TableRecord, View } from "./types"
+import { findView, resolveCondition, viewFields, visibleRecords } from "./view"
 
 export const PAGE_DEFAULT = 50
 export const PAGE_MAX = 200

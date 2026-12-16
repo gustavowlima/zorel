@@ -10,12 +10,12 @@ import { realpathSync, statSync } from "node:fs"
 import { extname, join, sep } from "node:path"
 import { Effect, Layer } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, startSession, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth.ts"
-import { MAX_PASSWORD, passwordProblem, throttle } from "./passwords.ts"
-import { claimLimit, peerOf } from "./devices.ts"
-import { ENDED, type LiveSessions } from "./live-sessions.ts"
-import { clip, codeFailure, peekCode, useCode } from "./pairing.ts"
-import type { ServerMode } from "./server-mode.ts"
+import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, startSession, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth"
+import { MAX_PASSWORD, passwordProblem, throttle } from "./passwords"
+import { claimLimit, peerOf } from "./devices"
+import { ENDED, type LiveSessions } from "./live-sessions"
+import { clip, codeFailure, peekCode, useCode } from "./pairing"
+import type { ServerMode } from "./server-mode"
 
 export const CSRF_HEADER = "x-zorel-csrf" // the page sets it on every call that changes something; a form on another site can't
 

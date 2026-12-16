@@ -6,9 +6,9 @@
 import { cancel, confirm, intro, isCancel, log, note, outro, password, select, spinner, text } from "@clack/prompts"
 import { type Language, setLocale, t } from "@zorel/i18n"
 import { Cause, Deferred, Effect, Exit, type FileSystem, ManagedRuntime } from "effect"
-import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan.ts"
-import { type BadChecksum, hasSystemd, isRoot, logsCommand, Machine, SetupFailed } from "./system.ts"
-import { forgetPrevious, hasPrevious, revert, update } from "./update.ts"
+import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan"
+import { type BadChecksum, hasSystemd, isRoot, logsCommand, Machine, SetupFailed } from "./system"
+import { forgetPrevious, hasPrevious, revert, update } from "./update"
 
 const args = process.argv.slice(3) // zorel-server setup …
 

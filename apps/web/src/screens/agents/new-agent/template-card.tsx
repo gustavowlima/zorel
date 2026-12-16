@@ -2,8 +2,8 @@
 // focus change only tone and border, so nothing moves when one is picked.
 import { AgentFace } from "@zorel/ui"
 import type { Ref } from "react"
-import { pickStyles } from "./parts.tsx"
-import { splitMatch, type TemplateView } from "./rules.ts"
+import { pickStyles } from "./parts"
+import { splitMatch, type TemplateView } from "./rules"
 
 /** The text with the query's first match marked. */
 export function Marked({ text, query }: { text: string; query: string }) {

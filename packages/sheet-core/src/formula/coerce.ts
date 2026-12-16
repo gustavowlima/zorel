@@ -1,5 +1,5 @@
 // Type coercion (blank = 0 or "" by context), text rendering of numbers and the cross-type ordering.
-import { FormulaError, isError, type Value } from "../types.ts"
+import { FormulaError, isError, type Value } from "../types"
 
 export const NUMERIC = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i
 

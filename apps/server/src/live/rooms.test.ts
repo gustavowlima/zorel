@@ -1,15 +1,15 @@
 // The live room against the real client (packages/client live.ts) in one process: two clients converge, a read-only
 // socket cannot write, an access change drops write, an agent run shows presence and its versions carry the run id,
 // versions and rows survive an unload. The deps are an in-memory store; the route itself is in routes.e2e.test.ts.
-import { awarenessFrame, syncStep1, writeAwareness } from "./protocol.ts"
-import { LIVE_LIMITS } from "./rooms.ts"
+import { awarenessFrame, syncStep1, writeAwareness } from "./protocol"
+import { LIVE_LIMITS } from "./rooms"
 import { afterAll, expect, test } from "bun:test"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
-import { joinRoom, type JoinedRoom, type LiveBridge } from "../../../../packages/client/src/live.ts"
+import { joinRoom, type JoinedRoom, type LiveBridge } from "../../../../packages/client/src/live"
 import { Effect, Exit, Scope } from "effect"
 import * as Y from "yjs"
-import type { Principal } from "../artifacts/service.ts"
-import { type Conn, LiveDenied, makeRooms, type RoomsDeps } from "./rooms.ts"
+import type { Principal } from "../artifacts/service"
+import { type Conn, LiveDenied, makeRooms, type RoomsDeps } from "./rooms"
 
 const ana: Principal = { type: "person", id: "ana", role: "member" }
 const bia: Principal = { type: "person", id: "bia", role: "member" }

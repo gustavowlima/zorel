@@ -1,7 +1,7 @@
 // Manual elbow routes (spec 044 Appendix A, board addendum): pure geometry on an orthogonal polyline. A connector with a stored
 // `via` list (the interior vertices of its path) follows it instead of the automatic router; dragging a segment's pill moves that
 // segment across its own direction and re-derives the list. No DOM, no Yjs; deterministic, so the same drag stores the same bytes.
-import type { Point } from "./types.ts"
+import type { Point } from "./types"
 
 const EPS = 1e-6
 /** Longest corner list a stored route may hold (a sanity cap for the file and for agents' reads). */

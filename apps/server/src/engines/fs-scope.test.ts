@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { join } from "node:path"
-import { confinement, reachOf, ruleFor, SECRET_PATHS, TOOL_PATHS, within } from "./fs-scope.ts"
+import { confinement, reachOf, ruleFor, SECRET_PATHS, TOOL_PATHS, within } from "./fs-scope"
 
 const home = "/Users/someone"
 const data = join(home, "Library/Application Support/Zorel")

@@ -5,7 +5,7 @@
 // taken in the file (a local `Link`) or the old name is used in a way that cannot be renamed safely, the import is aliased
 // (`Link as Link2`) and the call sites stay untouched. Text edits only: the repo's formatter is off, so nothing is reformatted.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
-import { MAP, TYPE_MAP, pascal } from "./lucide-map.ts"
+import { MAP, TYPE_MAP, pascal } from "./lucide-map"
 
 export type Target = "web" | "native"
 const PKG: Record<Target, string> = { web: "@zorel/icons", native: "@zorel/icons/native" }

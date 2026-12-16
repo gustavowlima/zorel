@@ -1,11 +1,11 @@
 // zorel_start_task (a teammate's own chat for a piece of work) and zorel_task (the plan of this chat, spec 027).
 import { Effect } from "effect"
-import { tasksChanged } from "../changes.ts"
-import { sameWork, taskTitle } from "../tasks.ts"
-import { effectiveAccess, findAgent, MAX_OPEN_TASKS, MAX_TASK_DEPTH, narrower, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "../team.ts"
-import { crewIds } from "../route-helpers.ts"
-import { textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { tasksChanged } from "../changes"
+import { sameWork, taskTitle } from "../tasks"
+import { effectiveAccess, findAgent, MAX_OPEN_TASKS, MAX_TASK_DEPTH, narrower, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "../team"
+import { crewIds } from "../route-helpers"
+import { textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 // zorel_start_task: checks, then the teammate's own chat. A teammate with wider access than the caller only
 // works on the person's OK (delegating is not a way around one's own access).

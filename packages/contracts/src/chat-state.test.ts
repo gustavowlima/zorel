@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
-import { emptyChat, reduceChat, workingAgents } from "./chat-state.ts"
-import type { ChatEvent, ChatStatus, Turn, WorkStep } from "./events.ts"
-import type { Message } from "./index.ts"
+import { emptyChat, reduceChat, workingAgents } from "./chat-state"
+import type { ChatEvent, ChatStatus, Turn, WorkStep } from "./events"
+import type { Message } from "./index"
 
 const now = () => 1000
 const status = (state: ChatStatus["state"]): ChatStatus => ({ chatId: "c1", state, agentId: "a1", label: "", unread: false, updatedAt: 0 })

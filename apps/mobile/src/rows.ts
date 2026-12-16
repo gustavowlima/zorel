@@ -3,7 +3,7 @@
 import type { Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { t } from "@zorel/i18n"
-import { formatDay, startOfDay } from "./agenda.ts"
+import { formatDay, startOfDay } from "./agenda"
 
 const DAY = 86_400_000
 const WEEK_DAYS = 6

@@ -3,7 +3,7 @@
 // cannot be read is the default too, never an exception.
 import { type Agent, type FailoverTarget, LIMITS, type LimitName } from "@zorel/contracts"
 import { Effect } from "effect"
-import type { Repository } from "../db.ts"
+import type { Repository } from "../db"
 
 // The preference keys. A limit's key is its name, the same as its field in Preferences.
 export const MAX_RUNNING_KEY = "maxRunning"

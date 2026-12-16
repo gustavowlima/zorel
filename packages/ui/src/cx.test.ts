@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
-import { cx, TOKEN_THEME } from "./cx.ts"
+import { cx, TOKEN_THEME } from "./cx"
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8") + readFileSync(new URL("./theme.css", import.meta.url), "utf8")
 const names = (prefix: string) => [...new Set([...css.matchAll(new RegExp(`--${prefix}-([a-z0-9-]+):`, "g"))].map((m) => m[1]!))].sort()

@@ -2,8 +2,8 @@
 // Effects all the way; open.ts runs them, in one place.
 import type { WorkStep } from "@zorel/contracts/events"
 import { Data, Effect } from "effect"
-import { textResult } from "../tools.ts"
-import type { ToolResult, TurnToolCtx } from "./context.ts"
+import { textResult } from "../tools"
+import type { ToolResult, TurnToolCtx } from "./context"
 
 /** The reason in words an agent reads when a tool cannot do what it asked (not found, view-only, a stale version, a bad argument). */
 export class ToolRefusal extends Data.TaggedError("ToolRefusal")<{ readonly message: string }> {}

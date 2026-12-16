@@ -6,8 +6,8 @@ import { type Approval, type ChatEvent, ChatNotFound, type ChatStatus, type List
 import { Deferred, Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
-import type { Device } from "./pairing.ts"
-import { isRelayDevice, relaySocket } from "./relay.ts"
+import type { Device } from "./pairing"
+import { isRelayDevice, relaySocket } from "./relay"
 
 export type LinkState = "connecting" | "live" | "reconnecting"
 

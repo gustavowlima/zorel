@@ -4,8 +4,8 @@
 // readout (a guide, a dot on every line and a tooltip), which the pointer moves too. The readout glides between columns and
 // fades by transform and opacity only, and not at all under reduced motion. Ported from the GPUI client's ui/chart.rs.
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { cx } from "../cx.ts"
-import { columnX, keyColumn, linePath, monotonePath, nearestColumn, ticks, valueBetween, type Point } from "./chart-rules.ts"
+import { cx } from "../cx"
+import { columnX, keyColumn, linePath, monotonePath, nearestColumn, ticks, valueBetween, type Point } from "./chart-rules"
 
 export interface ChartSeries {
   name: string

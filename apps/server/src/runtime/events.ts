@@ -2,10 +2,10 @@
 import type { Memory } from "@zorel/contracts"
 import type { Approval, ChatEvent, ChatStatus } from "@zorel/contracts/events"
 import { Effect, PubSub } from "effect"
-import { notifyPerson } from "../push.ts"
-import type { RuntimeBase } from "./core.ts"
-import { ev } from "./policy.ts"
-import type { FinishedTurn } from "./types.ts"
+import { notifyPerson } from "../push"
+import type { RuntimeBase } from "./core"
+import { ev } from "./policy"
+import type { FinishedTurn } from "./types"
 
 export const makeEvents = ({ store }: RuntimeBase) =>
   Effect.gen(function* () {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { Id } from "@zorel/contracts"
 import { Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { createClient, EngineError, RPC_TAGS, type Transport } from "./client.ts"
+import { createClient, EngineError, RPC_TAGS, type Transport } from "./client"
 
 // The contract's own `Id`, in a small shape: the mechanics are tested here, the full schemas by the server's tests.
 const Item = Schema.Struct({ id: Id, name: Schema.String })

@@ -3,17 +3,17 @@
 // is every project, the newest touched first, or a specific empty state when there are none.
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
-import { PlaceGate, useChats } from "./chats.tsx"
-import { Chevron, Dot, FolderGlyph } from "./icons.tsx"
-import { useLink } from "./link.tsx"
-import { PlaceTop } from "./nav.tsx"
-import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
-import { rowTime } from "./rows.ts"
-import { color } from "./theme.ts"
-import { Empty, Notice, SkeletonRows } from "./ui-feedback.tsx"
-import { Card, Row } from "./ui-lists.tsx"
-import { useProjects } from "./use-load.ts"
-import { type ProjectRow, projectRows } from "./view.ts"
+import { PlaceGate, useChats } from "./chats"
+import { Chevron, Dot, FolderGlyph } from "./icons"
+import { useLink } from "./link"
+import { PlaceTop } from "./nav"
+import { PlaceScreen, PlaceScroll } from "./place-scroll"
+import { rowTime } from "./rows"
+import { color } from "./theme"
+import { Empty, Notice, SkeletonRows } from "./ui-feedback"
+import { Card, Row } from "./ui-lists"
+import { useProjects } from "./use-load"
+import { type ProjectRow, projectRows } from "./view"
 
 export function ProjectLine({ row }: { row: ProjectRow }) {
   const { project, channels, working, lastAt } = row

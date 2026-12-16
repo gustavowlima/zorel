@@ -1,7 +1,7 @@
 // The few glyphs the phone draws, made of views (no icon font or SVG library to install). Decorative: the control
 // around each one carries its name for the screen reader.
 import { StyleSheet, View } from "react-native"
-import { color as palette } from "./theme.ts"
+import { color as palette } from "./theme"
 
 type Glyph = { size?: number; color?: string }
 

@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
 import * as Y from "yjs"
-import { applyOps } from "./ops.ts"
-import { parseTable, serialize } from "./json.ts"
-import { readPage } from "./outline.ts"
-import { sample } from "./test-helpers.ts"
-import { readTable, updateOf, writeCells } from "./yjs.ts"
-import { visibleRecords } from "./view.ts"
+import { applyOps } from "./ops"
+import { parseTable, serialize } from "./json"
+import { readPage } from "./outline"
+import { sample } from "./test-helpers"
+import { readTable, updateOf, writeCells } from "./yjs"
+import { visibleRecords } from "./view"
 import type { TableOp } from "@zorel/contracts/table"
 
 const N = 5000

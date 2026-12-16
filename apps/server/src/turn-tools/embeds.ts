@@ -1,8 +1,8 @@
 // What the doc and board agent tools share about embeds: the words for a resolved one and the "may it be embedded" check.
 import type { ArtifactRef, ResolvedRef } from "@zorel/contracts/refs"
 import { Effect } from "effect"
-import type { TurnToolCtx } from "./context.ts"
-import { ToolRefusal } from "./tool-effects.ts"
+import type { TurnToolCtx } from "./context"
+import { ToolRefusal } from "./tool-effects"
 
 /** `Title (kind) [state]`; a denied one has no title: nothing leaks. */
 export const embedWords = (r: ResolvedRef): string =>

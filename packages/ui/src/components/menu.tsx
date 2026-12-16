@@ -1,10 +1,10 @@
 import { Check, type ZIcon } from "@zorel/icons"
 import { Fragment, type ReactNode } from "react"
-import { MenuLead } from "./menu-lead.tsx"
+import { MenuLead } from "./menu-lead"
 import { Menu as AriaMenu, Header, MenuItem, MenuSection, MenuTrigger, Popover, Separator } from "react-aria-components"
-import { cx } from "../cx.ts"
-import { menuItemStyles, menuSectionStyles, menuStyles, popoverStyles } from "./looks.ts"
-import { actionIcon, isRow, menuGroups, type MenuRule } from "./menu-entries.ts"
+import { cx } from "../cx"
+import { menuItemStyles, menuSectionStyles, menuStyles, popoverStyles } from "./looks"
+import { actionIcon, isRow, menuGroups, type MenuRule } from "./menu-entries"
 
 export interface MenuEntry {
   type?: "item"

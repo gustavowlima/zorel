@@ -1,5 +1,5 @@
 // A meeting with other people that ended in the last 2 hours: record its decisions. Kept 12 hours after the end.
-import { type Detector, HOUR, meetingFacts, meetingOf } from "./types.ts"
+import { type Detector, HOUR, meetingFacts, meetingOf } from "./types"
 
 export const meetingEnded: Detector = (signals, { now, zone }) =>
   signals.flatMap((s) => {

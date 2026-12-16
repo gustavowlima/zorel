@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { applyOps } from "./ops.ts"
-import { CURRENT_VERSION, FORMAT, MIGRATIONS, parseTable, serialize, TableFormatError } from "./json.ts"
-import { counter, sample } from "./test-helpers.ts"
+import { applyOps } from "./ops"
+import { CURRENT_VERSION, FORMAT, MIGRATIONS, parseTable, serialize, TableFormatError } from "./json"
+import { counter, sample } from "./test-helpers"
 
 const filled = () =>
   applyOps(sample(), [

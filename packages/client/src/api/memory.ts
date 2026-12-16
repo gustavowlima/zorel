@@ -2,7 +2,7 @@
 // an owner (agents, projects) and a chat a fact came from. Effect stays here: a screen gets plain values and Promises.
 import { Memory, MemoryMap, Page } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 // Only what a name needs: the engine's own schemas are wider, and a struct decodes the fields it lists.
 const AgentRef = Schema.Struct({

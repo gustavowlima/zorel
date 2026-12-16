@@ -9,9 +9,9 @@ import { Base64, Base64Url } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { getRandomBytes } from "expo-crypto"
-import { type Device, type Fetch, openSession, PairingError, type Session, sameOriginFetch } from "./pairing.ts"
-import { isRelayDevice, relayFetch, relayHello, relayPicture } from "./relay.ts"
-import { type Confirmation, signingFetch, statusOf } from "./signed.ts"
+import { type Device, type Fetch, openSession, PairingError, type Session, sameOriginFetch } from "./pairing"
+import { isRelayDevice, relayFetch, relayHello, relayPicture } from "./relay"
+import { type Confirmation, signingFetch, statusOf } from "./signed"
 
 // Every request from the phone (FR-005: never redirected to another origin).
 export const http = sameOriginFetch(globalThis.fetch.bind(globalThis))

@@ -1,8 +1,8 @@
-import { type AliasMap, aliasesOf } from "./aliases.ts"
-import { NEW_ARROW, NEW_STYLE } from "./defaults.ts"
-import { extrasOut, styleOut } from "./fields.ts"
-import { boundsOf, byId, center, overlaps } from "./geometry.ts"
-import type { Board, BoardElement, Rect } from "./types.ts"
+import { type AliasMap, aliasesOf } from "./aliases"
+import { NEW_ARROW, NEW_STYLE } from "./defaults"
+import { extrasOut, styleOut } from "./fields"
+import { boundsOf, byId, center, overlaps } from "./geometry"
+import type { Board, BoardElement, Rect } from "./types"
 
 export interface OutlineQuery {
   title?: string

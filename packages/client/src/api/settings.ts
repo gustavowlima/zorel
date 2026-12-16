@@ -15,7 +15,7 @@ import {
   SuggestionsSetting
 } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 // The contract keeps these private to the group that uses them: same shapes here, decoded the same way.
 const LoginStarted = Schema.Struct({ url: Schema.NullOr(Schema.String), output: Schema.optional(Schema.String) })

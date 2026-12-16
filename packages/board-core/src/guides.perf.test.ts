@@ -1,7 +1,7 @@
 // Timing budgets: wall-clock ceilings, not part of the default `bun run test`. Run them on an idle machine with `bun run test:perf`.
 import { expect, test } from "bun:test"
-import { snapMove } from "./guides.ts"
-import type { Rect } from "./types.ts"
+import { snapMove } from "./guides"
+import type { Rect } from "./types"
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 

@@ -4,7 +4,7 @@ import { resolveSettings } from "@anthropic-ai/claude-agent-sdk"
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { childEnv, commandOf, describeTool, editLine, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, sandboxFiles, settingsLayers, steerGate } from "./claude-sdk.ts"
+import { childEnv, commandOf, describeTool, editLine, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, sandboxFiles, settingsLayers, steerGate } from "./claude-sdk"
 
 const commands = [{ name: "review", description: "", argumentHint: null }, { name: "plugin:fix", description: "", argumentHint: null }]
 

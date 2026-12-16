@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { kindAdapterContract } from "./kind-adapter.contract.ts"
-import { importedSheet, renderRange, sheetAdapter, snapshotBytes, tabsOutline, workbookOfSnapshot } from "./sheet.ts"
+import { kindAdapterContract } from "./kind-adapter.contract"
+import { importedSheet, renderRange, sheetAdapter, snapshotBytes, tabsOutline, workbookOfSnapshot } from "./sheet"
 import { readWorkbook, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
 
 kindAdapterContract(sheetAdapter, {

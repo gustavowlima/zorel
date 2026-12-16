@@ -2,9 +2,9 @@
 // row) are removed once older than a grace period; trashed artifacts Zorel owns are purged after retention. It also
 // reports rows whose object is missing. Never deletes anything younger than the grace period.
 import { Effect } from "effect"
-import type { Repository } from "../db.ts"
-import type { Backends, Storage } from "./blob-store/blob-store.ts"
-import { WORKSPACE_KEY } from "./deps.ts"
+import type { Repository } from "../db"
+import type { Backends, Storage } from "./blob-store/blob-store"
+import { WORKSPACE_KEY } from "./deps"
 
 export const GRACE_MS = 24 * 3_600_000
 export const TRASH_RETENTION_MS = 7 * 24 * 3_600_000

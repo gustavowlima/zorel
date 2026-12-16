@@ -3,8 +3,8 @@ import { parseTable } from "@zorel/table-core"
 import { readTable } from "@zorel/table-core/yjs"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { kindAdapterContract } from "./kind-adapter.contract.ts"
-import { tableAdapter } from "./table.ts"
+import { kindAdapterContract } from "./kind-adapter.contract"
+import { tableAdapter } from "./table"
 
 kindAdapterContract(tableAdapter, {
   valid: [

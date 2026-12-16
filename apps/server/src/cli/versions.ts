@@ -7,9 +7,9 @@
 import { type Duration, Effect } from "effect"
 import { ChildProcess } from "effect/process"
 import { dirname } from "node:path"
-import { runToEnd } from "../command.ts"
-import { cliDirs, which } from "./path.ts"
-import { type CliId, planFor, SOURCES } from "./sources.ts"
+import { runToEnd } from "../command"
+import { cliDirs, which } from "./path"
+import { type CliId, planFor, SOURCES } from "./sources"
 
 // The first x.y.z in a text ("codex-cli 0.167.1", "2.1.322 (Claude Code)", "v1.4.0").
 export const versionOf = (text: string): string | undefined => /\d+\.\d+\.\d+/.exec(text)?.[0]

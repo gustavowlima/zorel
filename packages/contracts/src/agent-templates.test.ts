@@ -2,10 +2,10 @@
 import { expect, test } from "bun:test"
 import { Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { en } from "../../i18n/src/en.ts"
-import { ptBR } from "../../i18n/src/pt-BR.ts"
-import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES } from "./agent-templates.ts"
-import { NewAgent } from "./inputs.ts"
+import { en } from "../../i18n/src/en"
+import { ptBR } from "../../i18n/src/pt-BR"
+import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES } from "./agent-templates"
+import { NewAgent } from "./inputs"
 
 const at = (catalog: unknown, key: string) => key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], catalog) as string | undefined
 

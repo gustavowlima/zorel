@@ -9,9 +9,9 @@ import { adminCheck, canonicalPath, phoneCheck, SIGNED_CAPABILITIES, capabilityO
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
 import { Effect } from "effect"
-import { clip } from "./pairing.ts"
-import { isPushToken } from "./push.ts"
-import { scopedFork } from "./scoped-run.ts"
+import { clip } from "./pairing"
+import { isPushToken } from "./push"
+import { scopedFork } from "./scoped-run"
 
 const HELLO = 0x01
 const SEALED = 0x03

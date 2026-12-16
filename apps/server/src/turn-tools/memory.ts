@@ -1,13 +1,13 @@
 // Memory: search it (zorel_memory), keep a fact the person said (zorel_remember), and skills (read one, add or improve).
 import { Effect } from "effect"
-import { knownNames } from "../chat.ts"
-import { grounded, mappedOf, scopesOf, similar } from "../context.ts"
-import { normalize } from "../db.ts"
-import { asMemory, picked, readSkill } from "../file-skills.ts"
-import { hasCredential } from "../observability.ts"
-import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "../team.ts"
-import { str, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { knownNames } from "../chat"
+import { grounded, mappedOf, scopesOf, similar } from "../context"
+import { normalize } from "../db"
+import { asMemory, picked, readSkill } from "../file-skills"
+import { hasCredential } from "../observability"
+import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "../team"
+import { str, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const memoryCall = Effect.fnUntraced(function* ({ rt, chat, agent, mem }: TurnToolCtx, args: Record<string, unknown>) {
   const query = typeof args.query === "string" ? args.query.slice(0, 500) : ""

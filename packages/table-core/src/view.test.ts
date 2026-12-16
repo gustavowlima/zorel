@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { applyOps } from "./ops.ts"
-import { counter, ids, sample } from "./test-helpers.ts"
-import { findField, visibleRecords, viewFields } from "./view.ts"
-import type { View } from "./types.ts"
-import type { Condition } from "./types.ts"
+import { applyOps } from "./ops"
+import { counter, ids, sample } from "./test-helpers"
+import { findField, visibleRecords, viewFields } from "./view"
+import type { View } from "./types"
+import type { Condition } from "./types"
 
 const rows = [
   { Title: "alpha", Status: "Done", Date: "2026-03-01" },

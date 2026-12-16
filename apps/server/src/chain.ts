@@ -1,7 +1,7 @@
 // Hand-offs between agents (runtime.ts chain): what an agent's reply sets going, decided here as a pure function of
 // what the runtime read. The runtime only reads the state, calls planChain / closeRoundPlan and applies the result.
 import type { ChainStop } from "@zorel/contracts/events"
-import { mentionTitle, sameWork, taskTitle } from "./tasks.ts"
+import { mentionTitle, sameWork, taskTitle } from "./tasks"
 
 // A reply calls at most MAX_MENTIONS teammates (the rest are named in a "mentions" stop). MAX_STALL rounds in a row
 // with no progress stop the chain; so do MAX_CHAIN_TURNS chained turns after a message of yours, an agent repeating

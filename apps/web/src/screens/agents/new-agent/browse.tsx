@@ -7,9 +7,9 @@ import { Button, EmptyState, HUES, IconButton, SearchField, Segmented, Select } 
 import { Download } from "@zorel/icons"
 import { type KeyboardEvent, useMemo, useRef, useState } from "react"
 import { CATALOG } from "../../settings/sections-b/rules/connectors"
-import { Body, Group } from "./parts.tsx"
-import { groupsOf, type TemplateView } from "./rules.ts"
-import { TemplateCard } from "./template-card.tsx"
+import { Body, Group } from "./parts"
+import { groupsOf, type TemplateView } from "./rules"
+import { TemplateCard } from "./template-card"
 
 const connectorName = (id: string) => CATALOG.find((c) => c.id === id)?.name ?? id
 

@@ -6,7 +6,7 @@
 import { Effect, Schedule } from "effect"
 import { existsSync, statSync } from "node:fs"
 import { relative, resolve, sep } from "node:path"
-import { Procs, subtree } from "./procs.ts"
+import { Procs, subtree } from "./procs"
 
 export const PREVIEW_TOOL = {
   name: "zorel_preview",

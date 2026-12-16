@@ -2,9 +2,9 @@
 // plus the phone's socket. Limits are lowered through bindings so the cap tests stay fast.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Miniflare } from "miniflare"
-import { startRelay } from "./test-relay.ts"
-import { b64u } from "./auth.ts"
-import { decodeFrame, encodeFrame, Kind } from "./protocol.ts"
+import { startRelay } from "./test-relay"
+import { b64u } from "./auth"
+import { decodeFrame, encodeFrame, Kind } from "./protocol"
 
 const enc = new TextEncoder()
 let relay: Awaited<ReturnType<typeof startRelay>>

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mergeMcpEnv } from "./secrets.ts"
+import { mergeMcpEnv } from "./secrets"
 
 test("editing a connector's secrets keeps the stored value for an empty name, replaces a filled one, and deletes a name left out", () => {
   const stored = { Authorization: "Bearer old", TEAM: "a" }

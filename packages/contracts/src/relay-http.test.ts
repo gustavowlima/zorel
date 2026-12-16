@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { decodeRequest, decodeResponse, encodeRequest, encodeResponse } from "./relay-http.ts"
+import { decodeRequest, decodeResponse, encodeRequest, encodeResponse } from "./relay-http"
 
 const enc = new TextEncoder()
 

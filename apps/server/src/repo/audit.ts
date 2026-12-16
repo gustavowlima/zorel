@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { auditEvents, chats, preferences, turns } from "../schema.ts"
-import type { Core } from "./core.ts"
+import { auditEvents, chats, preferences, turns } from "../schema"
+import type { Core } from "./core"
 
 export const auditRepo = ({ db, first, project, agent }: Core) => ({
   // ---------- audit log ----------

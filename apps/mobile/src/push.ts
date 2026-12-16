@@ -3,9 +3,9 @@
 // module, a computer reached without the relay) is logged and skipped: pairing never depends on it.
 import Constants from "expo-constants"
 import { Platform } from "react-native"
-import { sameSentPush, savePushSent } from "./device-store.ts"
-import type { Device } from "./pairing.ts"
-import { pushBlocker, relayCall } from "./relay.ts"
+import { sameSentPush, savePushSent } from "./device-store"
+import type { Device } from "./pairing"
+import { pushBlocker, relayCall } from "./relay"
 
 const BLOCKED = { noProjectId: "no EAS project id in the app config (run `eas init`)", notRelay: "the computer is not reached through the relay" } as const
 

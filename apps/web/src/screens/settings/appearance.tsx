@@ -4,11 +4,11 @@
 import { t } from "@zorel/i18n"
 import { Button, Field, Note, SettingRow, SettingsGroup, Switch, cx } from "@zorel/ui"
 import { useState } from "react"
-import { DEFAULT_ACCENT, PRESET_ACCENTS, chooseAccent } from "./accent.ts"
-import { LanguageSelect } from "./general.tsx"
-import { SetStack } from "./parts.tsx"
+import { DEFAULT_ACCENT, PRESET_ACCENTS, chooseAccent } from "./accent"
+import { LanguageSelect } from "./general"
+import { SetStack } from "./parts"
 import { defineMessages } from "../../state/messages"
-import { applyMotion, liveStepsFolded, motionOn, saveLiveStepsFolded, saveMotion, savedAccent } from "./local-prefs.ts"
+import { applyMotion, liveStepsFolded, motionOn, saveLiveStepsFolded, saveMotion, savedAccent } from "./local-prefs"
 
 const text = defineMessages({
   en: { motion: "Animations and transitions", motionHint: "Small motions when screens, menus and dialogs open and when you press things. Turn off for a still interface." },

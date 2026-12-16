@@ -5,14 +5,14 @@ import { type Anchor, type Author, type Comment, type CommentError, type InboxEn
 import type { ThreadsChanged } from "@zorel/contracts/events"
 import { anchorKey, checkBody, mentionsOf, nextStatus, plainBody, validateAnchor } from "@zorel/comment-core"
 import { Context, Data, Effect, Layer, PubSub } from "effect"
-import { changes } from "../../changes.ts"
-import { Store } from "../../db.ts"
-import { atLeast } from "../access.ts"
-import { KIND_ADAPTERS } from "../kinds/index.ts"
-import { rateLimiter } from "../rate-limit.ts"
-import { People } from "../../access.ts"
-import { ArtifactReader, type Principal } from "../service.ts"
-import type { CommentRow, ThreadRow } from "./repo.ts"
+import { changes } from "../../changes"
+import { Store } from "../../db"
+import { atLeast } from "../access"
+import { KIND_ADAPTERS } from "../kinds/index"
+import { rateLimiter } from "../rate-limit"
+import { People } from "../../access"
+import { ArtifactReader, type Principal } from "../service"
+import type { CommentRow, ThreadRow } from "./repo"
 
 /** What a comment call answers when it cannot: a code (the one routes and agents read) and the words. */
 export class CommentRefused extends Data.TaggedError("CommentRefused")<{ readonly code: CommentError; readonly message: string; readonly mentions?: ReadonlyArray<MentionRef> }> {}

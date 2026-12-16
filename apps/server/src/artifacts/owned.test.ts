@@ -6,12 +6,12 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
-import { People } from "../access.ts"
-import { Store } from "../db.ts"
-import { buildArtifactService } from "./artifact-service.ts"
-import { singleBackend } from "./blob-store/blob-store.ts"
-import { diskBlobStore } from "./blob-store/disk.ts"
-import type { Principal } from "./service.ts"
+import { People } from "../access"
+import { Store } from "../db"
+import { buildArtifactService } from "./artifact-service"
+import { singleBackend } from "./blob-store/blob-store"
+import { diskBlobStore } from "./blob-store/disk"
+import type { Principal } from "./service"
 
 const root = mkdtempSync(join(tmpdir(), "zorel-owned-"))
 const ana: Principal = { type: "person", id: "ana", role: "member" }

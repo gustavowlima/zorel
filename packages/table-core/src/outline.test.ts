@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { applyOps } from "./ops.ts"
-import { readPage, renderTable } from "./outline.ts"
-import { counter, sample } from "./test-helpers.ts"
+import { applyOps } from "./ops"
+import { readPage, renderTable } from "./outline"
+import { counter, sample } from "./test-helpers"
 
 const t = applyOps(sample(), Array.from({ length: 12 }, (_, i) => ({ op: "addRecord" as const, id: `r${i}`, cells: { Title: `row ${i}`, Status: i % 2 ? "Done" : "To do" } })), { idGen: counter("o") }).table
 

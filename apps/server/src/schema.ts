@@ -739,5 +739,5 @@ export const vaultItems = sqliteTable(
 )
 
 // Spec 044/045: the artifacts and live-editing tables live in ./schema/ and are part of the one schema.
-export * from "./schema/artifacts.ts"
-export * from "./schema/live.ts"
+export * from "./schema/artifacts"
+export * from "./schema/live"

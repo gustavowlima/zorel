@@ -4,10 +4,10 @@
 import type { Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
-import { Busy, NotFound } from "../chat.ts"
+import { Busy, NotFound } from "../chat"
 
-export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_DEFAULT, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, readLimits, SESSION_MAX_CONTEXT, SESSION_MAX_CONTEXT_KEY } from "./preferences.ts"
-export { CONTINUE_PROMPT, RESUME_MAX, RETRY, resumable, resumePrompt, retryDelayMs, worthContinuing, worthRetrying } from "./recovery.ts"
+export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_DEFAULT, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, readLimits, SESSION_MAX_CONTEXT, SESSION_MAX_CONTEXT_KEY } from "./preferences"
+export { CONTINUE_PROMPT, RESUME_MAX, RETRY, resumable, resumePrompt, retryDelayMs, worthContinuing, worthRetrying } from "./recovery"
 
 export const WAITING_SLOT = "Waiting for a free slot"
 export const MAX_SESSIONS = 8 // live engine processes; the least recently used one closes first

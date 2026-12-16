@@ -1,7 +1,7 @@
 // Live editing (spec 045): the binary socket of an artifact and what each participant shows the others. The messages
 // themselves are plain `y-protocols` (sync and awareness); only the awareness state has a shape of our own.
 import { Schema } from "effect"
-import { Id } from "./entities.ts"
+import { Id } from "./entities"
 
 /** The socket path: binary frames, one room per artifact. */
 export const livePath = (artifactId: string) => `/api/live/${artifactId}`

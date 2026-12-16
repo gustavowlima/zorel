@@ -8,7 +8,7 @@ import { Effect, Exit, Fiber, FileSystem, PlatformError } from "effect"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import * as transfer from "./transfer.ts"
+import * as transfer from "./transfer"
 
 const run = <A, E>(work: Effect.Effect<A, E, FileSystem.FileSystem>) => Effect.runPromise(Effect.provide(work, BunServices.layer))
 const exportWorkspace = (db: string, dir: string) => run(transfer.exportWorkspace(db, dir))

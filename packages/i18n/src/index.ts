@@ -1,8 +1,8 @@
 // Interface text (ARCHITECTURE §10.1, D13): every visible string comes from a typed catalog. English is
 // the source; another language enters only complete (`satisfies Messages` breaks the typecheck on a
 // missing or extra key). Plurals, numbers, dates and durations go through Intl, no library.
-import { en } from "./en.ts"
-import { ptBR } from "./pt-BR.ts"
+import { en } from "./en"
+import { ptBR } from "./pt-BR"
 
 type Plural = { readonly one: string; readonly other: string }
 type Leaf = string | Plural

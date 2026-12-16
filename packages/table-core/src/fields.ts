@@ -1,6 +1,6 @@
 // One dictionary per field type: how a raw value parses, shows, compares, is empty and matches a condition. Everything that
 // touches a cell (ops, filter, sort, the grid, paste, export) goes through FIELD_TYPES[type]; a new type is one entry.
-import type { Field, Option, Value } from "./types.ts"
+import type { Field, Option, Value } from "./types"
 
 export type Parsed = { ok: true; value: Value | null } | { ok: false; reason: string }
 export type MatchOp = "is" | "isNot" | "contains" | "gt" | "lt" | "before" | "after"

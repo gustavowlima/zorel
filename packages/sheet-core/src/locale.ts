@@ -1,6 +1,6 @@
 // Locale layer: pt-BR shows and accepts Portuguese function names (with or without accents), `;` between arguments and
 // the decimal comma. English is canonical. Names are looked up in tables, never chained conditions.
-import type { ErrorCode } from "./types.ts"
+import type { ErrorCode } from "./types"
 
 export type Locale = "en" | "pt-BR"
 export const LOCALES: Record<Locale, { argSep: string; decimal: string; thousands: string }> = {

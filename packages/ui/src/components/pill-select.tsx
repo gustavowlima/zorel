@@ -1,9 +1,9 @@
 import { ChevronDown } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { Button, Collection, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
-import { buttonStyles } from "./button.tsx"
-import { cx } from "../cx.ts"
-import { menuItemStyles, menuStyles, popoverStyles, selectTriggerStyles } from "./looks.ts"
+import { buttonStyles } from "./button"
+import { cx } from "../cx"
+import { menuItemStyles, menuStyles, popoverStyles, selectTriggerStyles } from "./looks"
 
 export interface PillOption {
   id: string

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
-import { artifactGroups, VIEWER_OF } from "./artifacts-view.ts"
+import { artifactGroups, VIEWER_OF } from "./artifacts-view"
 import { ARTIFACT_KINDS } from "@zorel/contracts/artifacts"
 
 const at = (iso: string) => new Date(iso).getTime()

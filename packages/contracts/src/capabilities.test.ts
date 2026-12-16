@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { adminCheck, canonicalPath, capabilityOf, decodeSegment, isSelfSigned, phoneCheck, ruleOf, SIGNED_CAPABILITIES, signedRequestText } from "./capabilities.ts"
-import { Api } from "./index.ts"
+import { adminCheck, canonicalPath, capabilityOf, decodeSegment, isSelfSigned, phoneCheck, ruleOf, SIGNED_CAPABILITIES, signedRequestText } from "./capabilities"
+import { Api } from "./index"
 
 type Endpoint = { readonly method: string; readonly path: string }
 const endpoints = (Object.values(Api.groups) as ReadonlyArray<{ endpoints: Record<string, Endpoint> }>).flatMap((g) => Object.values(g.endpoints))

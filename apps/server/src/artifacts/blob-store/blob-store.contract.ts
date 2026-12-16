@@ -2,7 +2,7 @@
 // itself; an implementation's own *.test.ts calls `blobStoreContract`.
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
-import type { BlobStoreShape } from "./blob-store.ts"
+import type { BlobStoreShape } from "./blob-store"
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex")

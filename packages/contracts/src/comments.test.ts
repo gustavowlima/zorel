@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Schema } from "effect"
-import { Anchor, CommentFailure, Thread } from "./comments.ts"
-import { ListChanged, ThreadsChanged } from "./events.ts"
+import { Anchor, CommentFailure, Thread } from "./comments"
+import { ListChanged, ThreadsChanged } from "./events"
 
 const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(s: S, v: unknown) => Schema.decodeUnknownOption(s)(v)._tag === "Some"
 

@@ -2,9 +2,9 @@ import { expect, test } from "vitest"
 import {
   blankDraft, builderModel, changedFields, directChat, draftChanged, draftPayload, exportAgentFile, fileSlug, freshTarget, gone, placesOf, toggled,
   handleOf, importAgentFile, moveItem, moveMember, notLearning, parseLimit, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
-} from "./rules.ts"
+} from "./rules"
 import { chat as makeChat } from "../../shell/test-support"
-import type { Agent, AgentTeam, Chat, ModelInfo, ProviderAccount, Project } from "./types.ts"
+import type { Agent, AgentTeam, Chat, ModelInfo, ProviderAccount, Project } from "./types"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,

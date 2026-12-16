@@ -2,11 +2,11 @@ import { expect, test } from "bun:test"
 import { Effect, Fiber, Scope, Stream } from "effect"
 import { join } from "node:path"
 import type { Access } from "@zorel/contracts"
-import type { EngineEvent } from "#server/engines.ts"
-import { openClaudeSession } from "./claude-sdk.ts"
-import { FAKE_CLAUDE, gone, onPath, posix } from "./fixtures/programs.ts"
-import { reachOf } from "./fs-scope.ts"
-import type { EngineSession } from "./session.ts"
+import type { EngineEvent } from "#server/engines"
+import { openClaudeSession } from "./claude-sdk"
+import { FAKE_CLAUDE, gone, onPath, posix } from "./fixtures/programs"
+import { reachOf } from "./fs-scope"
+import type { EngineSession } from "./session"
 
 // A `claude` on the PATH that is the fixture: the real SDK talks to it, no AI is reached.
 const dir = onPath({ claude: FAKE_CLAUDE })

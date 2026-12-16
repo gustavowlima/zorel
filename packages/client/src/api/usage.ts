@@ -3,7 +3,7 @@
 import { Agent, ModelInfo, Project, ProviderAccount, UsageRow, UsageSample } from "@zorel/contracts"
 import { Id } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 // The contract's `TopTurn` is not exported: the same shape here (GET /api/usage/top).
 export const TopTurn = Schema.Struct({

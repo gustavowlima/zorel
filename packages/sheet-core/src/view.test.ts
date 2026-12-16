@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { Engine } from "./formula/engine.ts"
-import { book, NOW } from "./test-helpers.ts"
+import { Engine } from "./formula/engine"
+import { book, NOW } from "./test-helpers"
 import {
   columnKind, compareValues, CONDITIONS, distinctValues, duplicateRows, EMPTY_FILTER, EMPTY_VIEW, filterCount, passes, readerOf, valueKey, visibleRows, type Condition, type FilterKind, type SheetView
-} from "./view.ts"
+} from "./view"
 
 const sheet = (data: Record<string, string | number | boolean | null>) => {
   const wb = book(data)

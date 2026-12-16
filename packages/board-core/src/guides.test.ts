@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { type Guide, snapMove, snapResize } from "./guides.ts"
-import type { Rect } from "./types.ts"
+import { type Guide, snapMove, snapResize } from "./guides"
+import type { Rect } from "./types"
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 const T = 6

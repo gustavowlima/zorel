@@ -2,15 +2,15 @@
 // No password ever passes through here as text for the model: only an item's id, name, site and username.
 import { Effect, Result } from "effect"
 import { loginOrigin } from "@zorel/contracts"
-import { Actions } from "../audit.ts"
-import { actionNames, fillLogin } from "../browser-tools.ts"
-import { BrowserError } from "../browser.ts"
-import { mask } from "../observability.ts"
-import { RISKY } from "../permissions.ts"
-import type { VaultRow } from "../repo/vault.ts"
-import { guarded, resultText, str, textResult } from "../tools.ts"
-import { openItem, usableItems, type VaultAsk, vaultClosed } from "../vault.ts"
-import type { TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context.ts"
+import { Actions } from "../audit"
+import { actionNames, fillLogin } from "../browser-tools"
+import { BrowserError } from "../browser"
+import { mask } from "../observability"
+import { RISKY } from "../permissions"
+import type { VaultRow } from "../repo/vault"
+import { guarded, resultText, str, textResult } from "../tools"
+import { openItem, usableItems, type VaultAsk, vaultClosed } from "../vault"
+import type { TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context"
 
 export const VAULT_TOOLS = [
   {

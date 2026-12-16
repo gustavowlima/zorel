@@ -2,8 +2,8 @@
 // (kind, span, the slowest one) and says why each agent is there; the clients only lay it out and word it (a row's
 // title is the step's own words; model, estimated and switch rows have none: the client names them by kind).
 import { type Trace, type TraceRow, type TraceWhy, PASS_TOOL_NAME, type WorkStep } from "@zorel/contracts"
-import type { TurnRow } from "./db.ts"
-import type { modelCalls } from "./schema.ts"
+import type { TurnRow } from "./db"
+import type { modelCalls } from "./schema"
 
 type CallRow = typeof modelCalls.$inferSelect
 type Row = TraceRow

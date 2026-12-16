@@ -1,9 +1,9 @@
 import { Schema } from "effect"
-import { BudgetPeriod } from "./budget.ts"
-import { FlowGraph, RoutineSchedule, Text } from "./flow.ts"
-import { Access, AgentColor, AgentPermissions, Cron, Effort, FailoverList, Id, KnowledgeAccess, MemoryMode, ModelId, Name, RoutineDelivery, RoutineTell, RoutineWatch, Short, Switch, TOKEN_LIMIT, TimeProfileInput, ToolMode, WorkStep } from "./entities.ts"
-import { AgentDescription, AgentTitle } from "./inputs.ts"
-import { LIMITS } from "./limits.ts"
+import { BudgetPeriod } from "./budget"
+import { FlowGraph, RoutineSchedule, Text } from "./flow"
+import { Access, AgentColor, AgentPermissions, Cron, Effort, FailoverList, Id, KnowledgeAccess, MemoryMode, ModelId, Name, RoutineDelivery, RoutineTell, RoutineWatch, Short, Switch, TOKEN_LIMIT, TimeProfileInput, ToolMode, WorkStep } from "./entities"
+import { AgentDescription, AgentTitle } from "./inputs"
+import { LIMITS } from "./limits"
 
 // ---------- workspace (ARCHITECTURE §9.1) ----------
 

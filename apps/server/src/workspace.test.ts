@@ -5,8 +5,8 @@ import { Effect, Exit, Layer } from "effect"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { DataDir } from "./chat.ts"
-import { Workspace } from "./workspace.ts"
+import { DataDir } from "./chat"
+import { Workspace } from "./workspace"
 
 const setup = () => {
   const root = mkdtempSync(join(tmpdir(), "zorel-ws-"))

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { interleave, savedStep, summarize, type SummaryStep } from "./steps.ts"
+import { interleave, savedStep, summarize, type SummaryStep } from "./steps"
 
 test("a saved step reads as the summary's: an edit's files from its args, the title the screen gives", () => {
   expect(savedStep({ tool: "edit", status: "ok", args: "a.ts, b.ts", title: "Edit 2 files" })).toEqual({ kind: "edit", status: "ok", title: "Edit 2 files", detail: "a.ts, b.ts", files: ["a.ts", "b.ts"] })

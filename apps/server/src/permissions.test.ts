@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { DEFAULT_PERMISSIONS } from "@zorel/contracts"
-import { type AccessOutcome, accessChange, browserRoute, mcpRoute, privateHost, sitesNote, withAlways } from "./permissions.ts"
+import { type AccessOutcome, accessChange, browserRoute, mcpRoute, privateHost, sitesNote, withAlways } from "./permissions"
 
 const why = (o: AccessOutcome) => (o._tag === "refused" ? o.why : `not refused: ${o._tag}`)
 

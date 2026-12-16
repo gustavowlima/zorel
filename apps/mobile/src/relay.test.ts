@@ -3,9 +3,9 @@ import { p256 } from "@noble/curves/nist.js"
 import { SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake, fingerprintOfPoint } from "@zorel/contracts/seal"
 import { Base64Url } from "effect/encoding"
-import type { Device } from "./pairing.ts"
-import { PairingError, serverOrigin } from "./pairing.ts"
-import { claimThroughRelay, pushBlocker, relayBaseOf, relayCall, relayFetch, relayHello, relayPicture, relaySocket } from "./relay.ts"
+import type { Device } from "./pairing"
+import { PairingError, serverOrigin } from "./pairing"
+import { claimThroughRelay, pushBlocker, relayBaseOf, relayCall, relayFetch, relayHello, relayPicture, relaySocket } from "./relay"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

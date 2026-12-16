@@ -1,6 +1,6 @@
 // The backdrop's lighting is pure geometry: it tests without a canvas.
 import { expect, test } from "bun:test"
-import { dab, FADE_MS, pitch, RAMP, shade, sweep, wave } from "./hive-rules.ts"
+import { dab, FADE_MS, pitch, RAMP, shade, sweep, wave } from "./hive-rules"
 
 test("a touch lights cells by distance on one ramp, the edge roughened per cell, a ring lights where it passes", () => {
   const steps = [0, 1, 2, 3, 4].map((d) => dab(d, 0.5))

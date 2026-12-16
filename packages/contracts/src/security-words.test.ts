@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { pairingCodeKey, SECURITY_WORDS, SECURITY_WORDS_COUNT, securityWords, securityWordsText } from "./security-words.ts"
+import { pairingCodeKey, SECURITY_WORDS, SECURITY_WORDS_COUNT, securityWords, securityWordsText } from "./security-words"
 
 // A fingerprint as devices.ts makes it: base64url SHA-256 of the server's public key.
 const fingerprintOf = (seed: string) => createHash("sha256").update(seed).digest("base64url")

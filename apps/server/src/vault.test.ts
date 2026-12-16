@@ -1,9 +1,9 @@
 // Who may use a person's saved logins (spec 048), checked on the store: what the API tests can't set up with one person.
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { profileOf } from "./browser.ts"
-import { Store } from "./db.ts"
-import { usableItems, vaultBlock, vaultClosed, type VaultAsk } from "./vault.ts"
+import { profileOf } from "./browser"
+import { Store } from "./db"
+import { usableItems, vaultBlock, vaultClosed, type VaultAsk } from "./vault"
 
 const inStore = <A>(body: Effect.Effect<A, never, Store>) => Effect.runPromise(body.pipe(Effect.provide(Store.layer(":memory:"))))
 const setUp = Effect.gen(function* () {

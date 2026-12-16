@@ -5,8 +5,8 @@ import { t } from "@zorel/i18n"
 import { Button, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useEffect, useRef, useState } from "react"
 import { platform } from "../../platform"
-import { shell, type NotifyPrefs } from "./shell.ts"
-import { logFailure } from "./parts.tsx"
+import { shell, type NotifyPrefs } from "./shell"
+import { logFailure } from "./parts"
 
 /** Notices are on unless the shell says off; the chime is off unless it says on (the web's defaults). */
 export const DEFAULT_NOTIFY: NotifyPrefs = { enabled: true, sound: false }

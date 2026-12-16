@@ -23,7 +23,7 @@ import {
 } from "@zorel/contracts"
 import { ChatStatus as ChatStatusSchema } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 /** What an edit sends: any of the profile's fields (the engine validates every one). */
 type AgentChanges = typeof AgentPatch.Type

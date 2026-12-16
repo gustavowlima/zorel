@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { AgendaItem } from "@zorel/contracts"
-import { onDay, splitDay, startOfDay, weekOf } from "./agenda.ts"
+import { onDay, splitDay, startOfDay, weekOf } from "./agenda"
 
 const item = (id: string, start: number, over: Partial<AgendaItem> = {}): AgendaItem => ({ id, kind: "meeting", title: id, start, end: start + 1800_000, ...over })
 

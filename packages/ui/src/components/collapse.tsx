@@ -2,7 +2,7 @@
 // the content fades with it, and once closed it leaves the page (no hidden tab stops, nothing for a screen reader). With
 // motion off (Settings > Appearance, or the system's reduced motion) it simply appears and goes.
 import { type ReactNode, useEffect, useState } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 const SLIDE_MS = 220 // a little over --dur, so the exit has finished before the content is removed
 

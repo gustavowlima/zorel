@@ -3,11 +3,11 @@
 import { t } from "@zorel/i18n"
 import { useLocalSearchParams } from "expo-router"
 import { StyleSheet, View } from "react-native"
-import { BrowserView } from "../../browser-view.tsx"
-import { PlaceGate, useChats } from "../../chats.tsx"
-import { BackTop } from "../../nav.tsx"
-import { color } from "../../theme.ts"
-import { Empty, SkeletonRows } from "../../ui-feedback.tsx"
+import { BrowserView } from "../../browser-view"
+import { PlaceGate, useChats } from "../../chats"
+import { BackTop } from "../../nav"
+import { color } from "../../theme"
+import { Empty, SkeletonRows } from "../../ui-feedback"
 
 export default function ChatBrowser() {
   return (

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { answerSetting, pinnedAfter } from "./chat-model.ts"
+import { answerSetting, pinnedAfter } from "./chat-model"
 
 const chat = { model: "chat/m", accountId: "acc-chat", effort: "high" as const, modelPinned: false }
 const agent = { model: "agent/m", accountId: null, effort: "low" as const }

@@ -2,10 +2,10 @@ import { describe, expect, mock, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { createElement, type ComponentType } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { ICON_NAMES } from "./names.ts"
-import { checkSvg } from "../draw/check.ts"
-import { EXCEPTIONS } from "../draw/exceptions.ts"
-import type { DrawSize } from "../draw/pipeline.ts"
+import { ICON_NAMES } from "./names"
+import { checkSvg } from "../draw/check"
+import { EXCEPTIONS } from "../draw/exceptions"
+import type { DrawSize } from "../draw/pipeline"
 
 const DIR = new URL("./svg/", import.meta.url).pathname
 const files = readdirSync(DIR).filter((f) => f.endsWith(".svg"))
@@ -46,7 +46,7 @@ describe("svg files", () => {
 
 describe("components", () => {
   test("web: scales the 24 drawing, hides from assistive tech by default, labels with title", async () => {
-    const { ChevronRight, ICONS } = await import("./index.ts")
+    const { ChevronRight, ICONS } = await import("./index")
     const html = renderToStaticMarkup(createElement(ChevronRight, { size: 16, className: "x" }))
     expect(html).toContain('viewBox="0 0 24 24"')
     expect(html).toContain('width="16"')
@@ -57,7 +57,7 @@ describe("components", () => {
     expect(Object.keys(ICONS).sort()).toEqual([...ICON_NAMES])
   })
   test("web: filled and fill are accepted and ignored; color and extra props pass through", async () => {
-    const { Lock } = await import("./index.ts")
+    const { Lock } = await import("./index")
     const html = renderToStaticMarkup(createElement(Lock, { filled: true, fill: "red", color: "red", strokeWidth: 3, absoluteStrokeWidth: true, "aria-label": "Locked", "data-open": "x" } as never))
     expect(html).not.toContain("fill:")
     expect(html).toContain('fill="none"')
@@ -76,7 +76,7 @@ describe("components", () => {
       // biome-ignore lint/correctness/noComponentHookFactories: test double
       Circle: (p: Record<string, unknown>) => createElement("circle", p as never)
     }))
-    const { Dot, Lock } = (await import("./native.ts")) as unknown as Record<string, ComponentType<{ size?: number; color?: string }>>
+    const { Dot, Lock } = (await import("./native")) as unknown as Record<string, ComponentType<{ size?: number; color?: string }>>
     const html = renderToStaticMarkup(createElement(Lock!, { size: 20, color: "#123456" }))
     expect(html).toContain('viewBox="0 0 24 24"')
     expect(html).toContain('width="20"')

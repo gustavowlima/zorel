@@ -4,8 +4,8 @@
 // Nothing here reads what passes: one connection, one destination, bytes both ways.
 import type { Socket } from "bun"
 import { Effect } from "effect"
-import { publicAddresses, Refused, type Resolve } from "./browser-guard.ts"
-import { scopedFork } from "./scoped-run.ts"
+import { publicAddresses, Refused, type Resolve } from "./browser-guard"
+import { scopedFork } from "./scoped-run"
 
 const DIAL_MS = 10_000
 const HEAD_MAX = 1024 // a greeting and a request are far smaller

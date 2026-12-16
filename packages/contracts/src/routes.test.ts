@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { Chat } from "./index.ts"
-import { ServerInfo, TeamRename } from "./routes.ts"
+import { Chat } from "./index"
+import { ServerInfo, TeamRename } from "./routes"
 
 describe("ServerInfo", () => {
   const decode = Schema.decodeUnknownSync(ServerInfo)

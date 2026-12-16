@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { accountOf, finishSignIn, forgetsTokens, isSignedIn, McpOAuth } from "./oauth.ts"
-import { oauthKey, type SecretStore } from "./secrets.ts"
+import { accountOf, finishSignIn, forgetsTokens, isSignedIn, McpOAuth } from "./oauth"
+import { oauthKey, type SecretStore } from "./secrets"
 
 const memory = (): SecretStore => {
   const m = new Map<string, string>()

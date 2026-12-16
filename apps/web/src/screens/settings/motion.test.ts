@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { applyMotion, motionOn, saveMotion } from "./local-prefs.ts"
+import { applyMotion, motionOn, saveMotion } from "./local-prefs"
 
 afterEach(() => { saveMotion(true); applyMotion(true) })
 

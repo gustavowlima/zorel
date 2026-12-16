@@ -1,6 +1,6 @@
 // The styles shared by the phone's pieces (ui-*.tsx) and the screens that reuse them.
 import { StyleSheet } from "react-native"
-import { color, face, margin, radius, size, space } from "./theme.ts"
+import { color, face, margin, radius, size, space } from "./theme"
 
 // A segment's height (the segmented control's options).
 export const SEGMENT_H = 28

@@ -16,7 +16,7 @@ import {
   TriggerTest
 } from "@zorel/contracts"
 import { Schema } from "effect"
-import type { Client } from "../client.ts"
+import type { Client } from "../client"
 
 const Version = Schema.Struct({ version: Schema.Number })
 const RoutineFlow = Schema.Struct({ version: Schema.NullOr(Schema.Number), graph: FlowGraph })

@@ -1,5 +1,5 @@
 // Seatbelt, the macOS sandbox: a confinement's rules (fs-scope.ts) in its language. Used by the ACP engines and by git.
-import type { Confinement, Rule } from "./fs-scope.ts"
+import type { Confinement, Rule } from "./fs-scope"
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 const quote = (p: string) => JSON.stringify(p) // Seatbelt strings use the same escapes as JSON

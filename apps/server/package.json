@@ -45,6 +45,6 @@
     "drizzle-kit": "1.0.0-rc.5"
   },
   "imports": {
-    "#server/*": "./src/*"
+    "#server/*": "./src/*.ts"
   }
 }

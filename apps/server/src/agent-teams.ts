@@ -2,7 +2,7 @@
 // name (as an agent's); it must not be one an agent or another team in reach already answers to, or `@x` would be
 // ambiguous. Reach is what a chat can see: a project's own plus the global ones.
 import { type Agent, type AgentTeam, isTeammate, TEAM_MAX } from "@zorel/contracts"
-import { handleOf } from "./context.ts"
+import { handleOf } from "./context"
 
 type Scoped = { readonly projectId: string | null }
 // Two teams meet in some chat: either is global, or both are in the same project. Agents have no scope (spec 041).

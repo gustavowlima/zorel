@@ -6,8 +6,8 @@
 // aside until the next, so the person may still go back to it (`revert`), with the database of that moment.
 import { Cause, Effect, Exit, FileSystem } from "effect"
 import { join } from "node:path"
-import { CONTAINER, DATA, ETC, type Installed, type Method, OPT, UNIT, VOLUME } from "./plan.ts"
-import { logsCommand, Machine, SetupFailed } from "./system.ts"
+import { CONTAINER, DATA, ETC, type Installed, type Method, OPT, UNIT, VOLUME } from "./plan"
+import { logsCommand, Machine, SetupFailed } from "./system"
 
 const OLD = `${OPT}.old`
 const OLD_CONTAINER = `${CONTAINER}-old`

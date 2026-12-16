@@ -1,5 +1,5 @@
 import type { BoardOp } from "@zorel/contracts/board"
-import { applyOps, type Board, emptyBoard } from "./index.ts"
+import { applyOps, type Board, emptyBoard } from "./index"
 
 export const ids = (p = "id"): (() => string) => { let i = 0; return () => `${p}${++i}` }
 

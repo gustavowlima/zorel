@@ -1,6 +1,6 @@
 // Tokenizer for both forms: canonical (`{r,c}` refs, English) and typed text (A1 refs, locale separators).
-import { errorFromText, LOCALES, type Locale } from "../locale.ts"
-import { SyntaxFormulaError, type ErrorCode } from "../types.ts"
+import { errorFromText, LOCALES, type Locale } from "../locale"
+import { SyntaxFormulaError, type ErrorCode } from "../types"
 
 export type Token =
   | { k: "num"; v: number }

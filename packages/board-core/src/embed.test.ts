@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import type { ArtifactRef } from "@zorel/contracts/refs"
-import { applyOps, emptyBoard, outline, parseBoard, serialize, toSvg } from "./index.ts"
-import { readBoard, writeBoard } from "./yjs.ts"
+import { applyOps, emptyBoard, outline, parseBoard, serialize, toSvg } from "./index"
+import { readBoard, writeBoard } from "./yjs"
 import * as Y from "yjs"
-import { run } from "./test-helpers.ts"
+import { run } from "./test-helpers"
 
 const ref: ArtifactRef = { artifact: "doc1", target: { kind: "page", id: "p1" }, mode: "card" }
 const withEmbed = () => run(emptyBoard(), [{ op: "add", type: "note", text: "a" }, { op: "embed", ref }])

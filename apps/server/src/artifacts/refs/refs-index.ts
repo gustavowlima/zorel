@@ -4,7 +4,7 @@
 import { ArtifactRef } from "@zorel/contracts/refs"
 import { decodeDoc, type PMNode } from "@zorel/doc-core"
 import { Effect, Option, Schema } from "effect"
-import type { Repository } from "../../db.ts"
+import type { Repository } from "../../db"
 
 const decodeRef = Schema.decodeUnknownOption(ArtifactRef)
 // A reference without a mode follows its source (an inline data table stores only `{ artifact }`).

@@ -4,9 +4,9 @@
 // Sharing: narrowing is applied at once, widening asks the person first (an agent never widens who sees on its own).
 import type { AccessLevel, ArtifactKind, ArtifactMeta, ArtifactShare, EditableKind, SelectionContext } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import { str, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { str, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
+import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 
 export interface ArtifactsPort {
   list(ctx: TurnToolCtx, filter: { readonly q?: string; readonly kind?: ArtifactKind }): Effect.Effect<ReadonlyArray<ArtifactMeta>>

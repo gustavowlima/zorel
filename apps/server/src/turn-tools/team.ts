@@ -2,13 +2,13 @@
 import { Effect } from "effect"
 import { type Agent, isTeammate } from "@zorel/contracts"
 import type { AgentOverride, ProposalOf } from "@zorel/contracts/events"
-import { Actions, changed } from "../audit.ts"
-import { answerSetting } from "../chat-model.ts"
-import { handleOf } from "../context.ts"
-import { cardText, TOO_LARGE } from "../engines/policy.ts"
-import { createInputs, findAgent, listText, narrower, proposalText, readText, TEAM_TOOLS, updateInput, withOverride } from "../team.ts"
-import { textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { Actions, changed } from "../audit"
+import { answerSetting } from "../chat-model"
+import { handleOf } from "../context"
+import { cardText, TOO_LARGE } from "../engines/policy"
+import { createInputs, findAgent, listText, narrower, proposalText, readText, TEAM_TOOLS, updateInput, withOverride } from "../team"
+import { textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { store, audit, statuses, waitFor, turnAccess, nameOf } = rt

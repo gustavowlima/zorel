@@ -2,8 +2,8 @@
 // reasoning effort. Ready models come first; one that isn't set up says so.
 import { t } from "@zorel/i18n"
 import { Select } from "@zorel/ui"
-import { modelLabel, type ModelCatalog } from "./data.ts"
-import type { Effort } from "./types.ts"
+import { modelLabel, type ModelCatalog } from "./data"
+import type { Effort } from "./types"
 
 export interface ModelChoice {
   model: string

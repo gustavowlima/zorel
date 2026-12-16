@@ -4,10 +4,10 @@
 import type { EditableKind } from "@zorel/contracts/artifacts"
 import { Effect, PubSub } from "effect"
 import * as Y from "yjs"
-import type { Repository } from "../db.ts"
-import { changes } from "../changes.ts"
-import { excerptOf } from "./excerpt.ts"
-import { KIND_ADAPTERS } from "./kinds/index.ts"
+import type { Repository } from "../db"
+import { changes } from "../changes"
+import { excerptOf } from "./excerpt"
+import { KIND_ADAPTERS } from "./kinds/index"
 
 /** The format of the excerpts the server writes now. Stored as a preference; a lower stored value runs the backfill again. */
 export const EXCERPT_FORMAT = 2

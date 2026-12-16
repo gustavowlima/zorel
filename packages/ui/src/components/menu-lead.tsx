@@ -1,6 +1,6 @@
 import { Check, Dot, type ZIcon } from "@zorel/icons"
 
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 export interface MenuLeadProps {
   /** "icon": the row's icon (a neutral dot when it has none). "check": a check mark when selected, else blank: for value pickers. */

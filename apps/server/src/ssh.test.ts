@@ -4,7 +4,7 @@ import { expect, test } from "bun:test"
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
-import { isKnown, runRemote, sshArgs, targetFrom, targetText, trust } from "./ssh.ts"
+import { isKnown, runRemote, sshArgs, targetFrom, targetText, trust } from "./ssh"
 
 test("a target is user@host[:port]; anything that could read as an option or carry spaces is refused", () => {
   expect(targetFrom("deploy@example.com")).toEqual({ user: "deploy", host: "example.com", port: 22 })

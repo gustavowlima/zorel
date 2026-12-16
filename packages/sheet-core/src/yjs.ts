@@ -3,7 +3,7 @@
 // freezeRows?, freezeCols? } (layout is flat keys, so two people creating the first width at once still both land). A cell is replaced whole, so two people editing different cells never conflict. The server
 // adapter and the web editor both read and write the doc through this file (subpath `@zorel/sheet-core/yjs`).
 import * as Y from "yjs"
-import type { Cell, Freeze, Tab, Workbook } from "./types.ts"
+import type { Cell, Freeze, Tab, Workbook } from "./types"
 
 export const tabsOf = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("tabs")
 export const orderOf = (doc: Y.Doc) => doc.getArray<string>("tabOrder")

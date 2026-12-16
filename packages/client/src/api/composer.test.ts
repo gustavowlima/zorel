@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createClient, type Transport } from "../client.ts"
-import { composerApi } from "./composer.ts"
+import { createClient, type Transport } from "../client"
+import { composerApi } from "./composer"
 
 const calls: Array<[string, unknown]> = []
 const api = (answer: unknown) => {

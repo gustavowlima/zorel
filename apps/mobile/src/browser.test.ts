@@ -1,6 +1,6 @@
 // The browser's pure parts: what the socket says, what the screen shows, and where a finger lands on the page.
 import { expect, test } from "bun:test"
-import { browserPath, doingLine, frameUri, leaseLeft, messageOf, modeOf, NO_ZOOM, pinch, scrollFrame, tapFrame, toFrame } from "./browser.ts"
+import { browserPath, doingLine, frameUri, leaseLeft, messageOf, modeOf, NO_ZOOM, pinch, scrollFrame, tapFrame, toFrame } from "./browser"
 
 const VIEW = { w: 400, h: 250 }
 const state = (over: Partial<{ userControl: boolean; yours: boolean; masked: boolean; mayControl: boolean }> = {}) => ({

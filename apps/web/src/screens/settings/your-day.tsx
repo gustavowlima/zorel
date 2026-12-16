@@ -3,9 +3,9 @@
 import { t } from "@zorel/i18n"
 import { Field, Note, Segmented, Select, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useMemo, useState } from "react"
-import { engine } from "../../engine.ts"
-import { QUIET_FROM, QUIET_TO, formatHm, parseHm, saveBody, zones, type Change } from "./your-day-rules.ts"
-import type { Preferences, TimeProfile } from "./types.ts"
+import { engine } from "../../engine"
+import { QUIET_FROM, QUIET_TO, formatHm, parseHm, saveBody, zones, type Change } from "./your-day-rules"
+import type { Preferences, TimeProfile } from "./types"
 
 type Put = (change: () => Promise<Preferences>) => Promise<boolean>
 

@@ -10,7 +10,7 @@ import {
 import { Effect } from "effect"
 import type * as Y from "yjs"
 import { validateAnchor } from "@zorel/comment-core"
-import { type Applied, type KindAdapter, OpError, type OutlineQuery } from "./types.ts"
+import { type Applied, type KindAdapter, OpError, type OutlineQuery } from "./types"
 import { readWorkbook, updateOf, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
 
 export const SHEET_FORMAT = "zorel-sheet"

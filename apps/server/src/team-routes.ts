@@ -5,10 +5,10 @@
 import { TeamRename } from "@zorel/contracts/routes"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { auditRaw, normalizeEmail, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
-import { pathId } from "./http/path-id.ts"
-import { ENDED, LiveSessions } from "./live-sessions.ts"
-import { codeHash, issueCode, pairingOffer } from "./pairing.ts"
+import { auditRaw, normalizeEmail, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth"
+import { pathId } from "./http/path-id"
+import { ENDED, LiveSessions } from "./live-sessions"
+import { codeHash, issueCode, pairingOffer } from "./pairing"
 
 const decodeRename = Schema.decodeUnknownOption(TeamRename)
 

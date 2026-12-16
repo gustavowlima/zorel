@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import type { TableOp } from "@zorel/contracts/table"
-import { applyOps } from "./ops.ts"
-import type { TableError } from "./types.ts"
-import { counter, ids, sample } from "./test-helpers.ts"
+import { applyOps } from "./ops"
+import type { TableError } from "./types"
+import { counter, ids, sample } from "./test-helpers"
 
 const run = (t: ReturnType<typeof sample>, ...ops: TableOp[]) => applyOps(t, ops, { idGen: counter("n"), now: 1000, by: "agent:a" })
 const errors = (t: ReturnType<typeof sample>, ...ops: TableOp[]) => {

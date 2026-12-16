@@ -14,12 +14,12 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { existsSync, lstatSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { DataDir } from "./chat.ts"
-import { type Ran, runToEnd } from "./command.ts"
-import { bwrapArgs, bwrapPath } from "./engines/bwrap.ts"
-import { confinement, gitCommonDir, real, within } from "./engines/fs-scope.ts"
-import { SANDBOX_EXEC, seatbeltProfile } from "./engines/seatbelt.ts"
-import { withoutAppEnv } from "./engines/session.ts"
+import { DataDir } from "./chat"
+import { type Ran, runToEnd } from "./command"
+import { bwrapArgs, bwrapPath } from "./engines/bwrap"
+import { confinement, gitCommonDir, real, within } from "./engines/fs-scope"
+import { SANDBOX_EXEC, seatbeltProfile } from "./engines/seatbelt"
+import { withoutAppEnv } from "./engines/session"
 
 /** Runs one of the person's own programs where `clean` put it. */
 export type Run = (program: string, args: ReadonlyArray<string>, env?: Record<string, string>) => Effect.Effect<Ran, GitFailed>

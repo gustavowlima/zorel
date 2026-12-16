@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import * as Y from "yjs"
-import { ANCHORS, anchorKey, anchorLabel, checkBody, filterThreads, markOrphans, mentionsOf, nextStatus, orderThreads, plainBody, validateAnchor, type Anchor, type Thread } from "./index.ts"
+import { ANCHORS, anchorKey, anchorLabel, checkBody, filterThreads, markOrphans, mentionsOf, nextStatus, orderThreads, plainBody, validateAnchor, type Anchor, type Thread } from "./index"
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
 const range = () => {

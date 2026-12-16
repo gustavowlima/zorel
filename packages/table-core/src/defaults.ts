@@ -1,5 +1,5 @@
-import { nextColor } from "./palette.ts"
-import { type IdGen, type Option, randomId, type Table, type View } from "./types.ts"
+import { nextColor } from "./palette"
+import { type IdGen, type Option, randomId, type Table, type View } from "./types"
 
 export const defaultView = (id: string, name = "Table"): View => ({ id, name, filter: [], sort: [], hidden: [] })
 /** A table with no fields and the one default view. */

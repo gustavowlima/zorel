@@ -6,7 +6,7 @@ import { AgentFace, Segmented, Switch, SettingRow, SearchField } from "@zorel/ui
 import { useMemo, useState } from "react"
 import { gone, isTeammate, toggleMember, usedBy, usedByLabel } from "../../agents/rules"
 import type { Agent } from "./types"
-import { RowCard } from "../parts.tsx"
+import { RowCard } from "../parts"
 import { Badge, ErrorLine, FieldBlock, Muted, RowTitle } from "./ui"
 
 /** Past this many agents the picker gets a search field. */

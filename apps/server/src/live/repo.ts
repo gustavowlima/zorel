@@ -2,8 +2,8 @@
 // Merged into the repository by db.ts like every other section; no access decision is made here.
 import { and, asc, eq, lte } from "drizzle-orm"
 import { Effect } from "effect"
-import type { Core } from "../repo/core.ts"
-import { liveState, liveUpdates } from "../schema.ts"
+import type { Core } from "../repo/core"
+import { liveState, liveUpdates } from "../schema"
 
 export const liveRepo = ({ db }: Pick<Core, "db">) => ({
   liveLoad: (artifactId: string) =>

@@ -1,4 +1,4 @@
 import { expect, test } from "bun:test"
-import { PACKAGE } from "./index.ts"
+import { PACKAGE } from "./index"
 
 test("the package loads", () => expect(PACKAGE).toBe("@zorel/board-core"))

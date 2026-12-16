@@ -9,11 +9,11 @@ import { parseA1Range } from "@zorel/sheet-core"
 import { readWorkbook } from "@zorel/sheet-core/yjs"
 import { readTable } from "@zorel/table-core/yjs"
 import { Effect, Option, Schema } from "effect"
-import { readBoard } from "../artifacts/kinds/board.ts"
-import type { CommentRefused } from "../artifacts/comments/service.ts"
-import { str, textResult, type ToolDef } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { markWrite, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { readBoard } from "../artifacts/kinds/board"
+import type { CommentRefused } from "../artifacts/comments/service"
+import { str, textResult, type ToolDef } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
+import { markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 
 export interface CommentsPort {
   list(ctx: TurnToolCtx, artifact: string, filter: { readonly status?: "open" | "resolved" }): Effect.Effect<Thread[], CommentRefused>

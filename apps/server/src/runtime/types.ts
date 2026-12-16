@@ -4,8 +4,8 @@ import type { SelectionContext } from "@zorel/contracts/artifacts"
 import type { AdminsOnly } from "@zorel/contracts"
 import type { AgentOverride, Approval, ApprovalNotFound, ApprovalOutcome, ChatEvent, ChatNeedsAgent, ChatNotFound, ChatStatus } from "@zorel/contracts/events"
 import type { Effect, Stream } from "effect"
-import type { ApprovalAbout } from "../approval-words.ts"
-import type { ArtifactPorts } from "../turn-tools/context.ts"
+import type { ApprovalAbout } from "../approval-words"
+import type { ArtifactPorts } from "../turn-tools/context"
 
 export interface SendInput {
   readonly chatId: string

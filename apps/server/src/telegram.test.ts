@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { call, parseCard } from "./telegram.ts"
+import { call, parseCard } from "./telegram"
 
 test("parseCard (spec 013): a card's button, nothing else", () => {
   const id = "0b6a1f3e-58c4-4c39-9f5e-6f7f2d1c9a10"

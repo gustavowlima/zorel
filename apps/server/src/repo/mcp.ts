@@ -1,9 +1,9 @@
 import type { McpServer } from "@zorel/contracts"
 import { and, asc, eq, isNull, or } from "drizzle-orm"
 import { Effect } from "effect"
-import { mcpServers } from "../schema.ts"
-import { now, toMcpServer, defined } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { mcpServers } from "../schema"
+import { now, toMcpServer, defined } from "./shared"
+import type { Core } from "./core"
 
 export const mcpRepo = ({ db, chat, mcpServer, project }: Core) => ({
   // ---------- MCP servers ----------

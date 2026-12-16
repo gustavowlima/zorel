@@ -8,7 +8,7 @@ import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import { Loaded } from "../../../components/loaded"
-import { MONO } from "../parts.tsx"
+import { MONO } from "../parts"
 import { BADGE, Column, Lede, useConfirm } from "./ui"
 
 export default function Channels() {

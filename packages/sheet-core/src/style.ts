@@ -3,7 +3,7 @@
 // Yjs codec, the saved file and the diff carry them as the plain strings they already carried. Colours are ids of the palette
 // below (the UI maps each to a design token) or a custom "#rrggbb"; nothing else is accepted. The old `f:<format>` ids still read.
 import { canonicalPaletteOrHex } from "@zorel/contracts/hex-color"
-import { FORMATS, type Format } from "./format-names.ts"
+import { FORMATS, type Format } from "./format-names"
 
 export const PALETTE = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const
 export type ColorId = (typeof PALETTE)[number]

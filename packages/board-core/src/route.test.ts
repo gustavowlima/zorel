@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { byId, type BoardElement, type Point, type Rect, type Side } from "./index.ts"
-import { createRouteCache, curveBend, curveMid, elbowBend, facing, polylineOf, roundedPath, routeArrow, ROUTE } from "./route.ts"
+import { byId, type BoardElement, type Point, type Rect, type Side } from "./index"
+import { createRouteCache, curveBend, curveMid, elbowBend, facing, polylineOf, roundedPath, routeArrow, ROUTE } from "./route"
 
 const box = (id: string, r: Rect): BoardElement => ({ id, type: "rect", ...r, rotation: 0, frameId: null, style: { color: "default" }, text: "" })
 const arrow = (from: NonNullable<BoardElement["from"]>, to: NonNullable<BoardElement["to"]>, extra: Partial<BoardElement> = {}): BoardElement =>

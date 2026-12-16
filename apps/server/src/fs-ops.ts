@@ -4,7 +4,7 @@
 import { closeSync, constants, cpSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
-import { inDotGit, real, SECRET_PATHS, within } from "./engines/fs-scope.ts"
+import { inDotGit, real, SECRET_PATHS, within } from "./engines/fs-scope"
 
 export class FsError extends Error {}
 

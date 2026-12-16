@@ -5,8 +5,8 @@
 // fetch never signs and refuses to send what must be signed, and so does a socket's handshake without it. So one
 // confirmation is one action: another request made at the same time, while the action waits on the network, can't
 // ride on it (QA revision 5, P1).
-import { needsSignature, signedHeaders } from "./signing.ts"
-import type { Device } from "./pairing.ts"
+import { needsSignature, signedHeaders } from "./signing"
+import type { Device } from "./pairing"
 
 // A request that must be signed, asked for outside a confirmed action (a screen that forgot the lock): never sent.
 export class NeedsConfirmation extends Error {

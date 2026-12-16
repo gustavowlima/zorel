@@ -2,11 +2,11 @@
 import { expect, test } from "bun:test"
 import type { AgendaItem } from "@zorel/contracts"
 import { Effect } from "effect"
-import { Store } from "./db.ts"
-import { meetingEnded } from "./detectors/meeting-ended.ts"
-import { meetingSoon } from "./detectors/meeting-soon.ts"
-import { HOUR, type Signal } from "./detectors/types.ts"
-import { calendarSignals, scanAll, startText } from "./suggestions.ts"
+import { Store } from "./db"
+import { meetingEnded } from "./detectors/meeting-ended"
+import { meetingSoon } from "./detectors/meeting-soon"
+import { HOUR, type Signal } from "./detectors/types"
+import { calendarSignals, scanAll, startText } from "./suggestions"
 
 const NOW = Math.floor(Date.now() / HOUR) * HOUR // whole hour, so 1h later reads hh:00; suggestionsOf checks expiry with the real clock
 const ctx = { now: NOW, zone: "UTC" }

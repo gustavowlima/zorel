@@ -2,7 +2,7 @@
 // Pure TypeScript: anchors per kind, the body and its @mentions, the thread status machine, orphans and order.
 export const PACKAGE = "@zorel/comment-core"
 
-export * from "./types.ts"
-export * from "./anchors.ts"
-export * from "./body.ts"
-export * from "./thread.ts"
+export * from "./types"
+export * from "./anchors"
+export * from "./body"
+export * from "./thread"

@@ -3,7 +3,7 @@
 // sits on. Decorative: the row or control around each one carries its name for the screen reader.
 import type { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
-import { color as palette, radius, space } from "./theme.ts"
+import { color as palette, radius, space } from "./theme"
 
 type Glyph = { size?: number; color?: string }
 const line = (size: number) => Math.max(1.5, size / 10)

@@ -1,9 +1,9 @@
 import type { Access, AgentWorktree, Effort } from "@zorel/contracts"
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { chats, devices, messages, tasks } from "../schema.ts"
-import { now, defined } from "./shared.ts"
-import type { Core } from "./core.ts"
+import { chats, devices, messages, tasks } from "../schema"
+import { now, defined } from "./shared"
+import type { Core } from "./core"
 
 // Tasks' reports and state, push tokens, and the chat updates (settings, worktrees, summary, learning, removal).
 export const tasksRepo = ({ db, chat, setMembers }: Core) => ({

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { bundleApps, desktopEntry, iconFile, installedApps, shortcutApps } from "./installed-apps.ts"
+import { bundleApps, desktopEntry, iconFile, installedApps, shortcutApps } from "./installed-apps"
 
 test("macOS: bundles by name with their path; helpers inside another bundle and hidden ones aren't apps", () => {
   expect(bundleApps(["/Applications/Notes.app", "/Applications/Adobe/Photoshop.app", "/Applications/Xcode.app/Contents/Developer/Simulator.app", "/Applications/.Hidden.app", "/Applications/Utilities"])).toEqual([

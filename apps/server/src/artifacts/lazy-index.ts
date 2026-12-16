@@ -4,10 +4,10 @@ import type { ArtifactKind } from "@zorel/contracts/artifacts"
 import { type ContentKind, kindOfFile } from "@zorel/contracts/content-kind"
 import { Effect } from "effect"
 import { basename } from "node:path"
-import { LOCAL_ACTOR } from "../access.ts"
-import { rawPath } from "../fs-ops.ts"
-import { type Deps, MAX_ARTIFACT_BYTES } from "./deps.ts"
-import type { ArtifactRow } from "./repo.ts"
+import { LOCAL_ACTOR } from "../access"
+import { rawPath } from "../fs-ops"
+import { type Deps, MAX_ARTIFACT_BYTES } from "./deps"
+import type { ArtifactRow } from "./repo"
 
 // What an indexed file is in Artefatos. Anything that is not one of these is "file" and opens in the 043 viewers.
 const KIND_OF_CONTENT: Readonly<Partial<Record<ContentKind, ArtifactKind>>> = { image: "image", pdf: "pdf", html: "html" }

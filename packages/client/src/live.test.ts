@@ -2,7 +2,7 @@
 // with backoff, and stops after the codes the server uses to say "not for you". The server side is in
 // apps/server/src/live/rooms.test.ts, which runs this client against the real room.
 import { expect, test } from "bun:test"
-import { joinRoom, type LiveEvent } from "./live.ts"
+import { joinRoom, type LiveEvent } from "./live"
 
 const fake = () => {
   const opened: Array<{ path: string; emit: (e: LiveEvent) => void; sent: Uint8Array[]; closed: boolean }> = []

@@ -1,7 +1,7 @@
 // The terminal's line screen against what shells really send: a prompt in colour, line editing, erase, clear, escapes
 // cut between chunks, and the key bar's bytes.
 import { expect, test } from "bun:test"
-import { EMPTY_TERM, feed, gridOf, lastOutput, MAX_LINES, spansOf, terminalPath, textOf, withCtrl } from "./term.ts"
+import { EMPTY_TERM, feed, gridOf, lastOutput, MAX_LINES, spansOf, terminalPath, textOf, withCtrl } from "./term"
 
 const run = (...chunks: string[]) => chunks.reduce(feed, EMPTY_TERM)
 

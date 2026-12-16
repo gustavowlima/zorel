@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { setLocale } from "@zorel/i18n"
-import { groupRecent, rowTime } from "./rows.ts"
+import { groupRecent, rowTime } from "./rows"
 
 const status = (chatId: string, state: ChatStatus["state"]): ChatStatus => ({ chatId, state, agentId: null, label: "", unread: false, updatedAt: 0 })
 

@@ -8,7 +8,7 @@ import { emptyChat, reduceChat, workingAgents } from "@zorel/contracts/chat-stat
 import { ChatEvent } from "@zorel/contracts/events"
 import { interleave, summarize } from "@zorel/contracts/steps"
 import { Schema } from "effect"
-import { EngineError, type Client } from "../client.ts"
+import { EngineError, type Client } from "../client"
 
 /** What changes on a chat (any of the fields; the engine validates each). */
 type ChatChanges = typeof ChatPatch.Type

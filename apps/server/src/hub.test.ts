@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { McpServer } from "@zorel/contracts"
 import { Effect, Fiber, type Scope } from "effect"
-import { type Hub, makeHub, resultText } from "./tools.ts"
+import { type Hub, makeHub, resultText } from "./tools"
 
 // A service that rejects every credential, as a revoked token gets.
 const refusing = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("unauthorized", { status: 401 }) })

@@ -2,7 +2,7 @@
 // and the pointer, menu-key and drop states. ArtifactCard / FolderCard and ArtifactRow / FolderRow only fill the slots, so a folder
 // and a file can never drift apart in size, radius, border, spacing or alignment.
 import type { ButtonHTMLAttributes, ReactNode } from "react"
-import { cx } from "../cx.ts"
+import { cx } from "../cx"
 
 /** Selected (aria-pressed) and drop-target (data-dropping) look the same: the selection tokens. */
 const STATES = "aria-pressed:bg-select aria-pressed:inset-ring-1 aria-pressed:inset-ring-select-line data-[dropping]:bg-select data-[dropping]:inset-ring-1 data-[dropping]:inset-ring-select-line"

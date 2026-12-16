@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { BudgetPeriod, periodStart } from "@zorel/contracts/budget"
 import { Effect, Schema } from "effect"
-import { estimateOf, makeBudgets, RESERVE_FLOOR } from "./budget.ts"
+import { estimateOf, makeBudgets, RESERVE_FLOOR } from "./budget"
 
 const local = (y: number, m: number, d: number, h = 12, min = 0, s = 0, ms = 0) => new Date(y, m, d, h, min, s, ms).getTime()
 

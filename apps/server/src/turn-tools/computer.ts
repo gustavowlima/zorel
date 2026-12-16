@@ -1,13 +1,13 @@
 // The agent's own Linux computer (spec 009: tools that run there, never on this machine) and the person's computer
 // apps given to it (spec 008).
 import { Effect } from "effect"
-import { projectFor } from "../chat.ts"
-import { checkFolder, COMPUTER_TOOL_NAMES, WRITING_COMPUTER_TOOLS } from "../computer.ts"
-import { CHANGING_DESKTOP_TOOLS, DESKTOP_TOOL_NAMES } from "../desktop-apps.ts"
-import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
-import { compact, guarded, resultText } from "../tools.ts"
-import { routeCall } from "./connectors.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { projectFor } from "../chat"
+import { checkFolder, COMPUTER_TOOL_NAMES, WRITING_COMPUTER_TOOLS } from "../computer"
+import { CHANGING_DESKTOP_TOOLS, DESKTOP_TOOL_NAMES } from "../desktop-apps"
+import { STEP_RESULT_CHARS } from "../runtime/policy"
+import { compact, guarded, resultText } from "../tools"
+import { routeCall } from "./connectors"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const computerCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { rt, chat, agent, perms, askFirst, keep, step, finish, onWrite } = ctx

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { type Board, type BoardElement, isLocked } from "./index.ts"
+import { type Board, type BoardElement, isLocked } from "./index"
 
 const el = (id: string, extra: Partial<BoardElement> = {}): BoardElement => ({ id, type: "note", x: 0, y: 0, w: 10, h: 10, rotation: 0, frameId: null, style: { color: "default" }, text: "", ...extra })
 const board = (...elements: BoardElement[]): Board => ({ background: "default", elements })

@@ -5,7 +5,7 @@
 import { sha256 } from "@noble/hashes/sha2.js"
 import { capabilityOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, signedRequestText } from "@zorel/contracts/capabilities"
 import { Base64Url } from "effect/encoding"
-import { type Device, signText } from "./pairing.ts"
+import { type Device, signText } from "./pairing"
 
 // Whether a request must be signed (and so wait for the biometric check): the same table the server enforces.
 export const needsSignature = (d: Device, method: string, path: string, body?: unknown) =>

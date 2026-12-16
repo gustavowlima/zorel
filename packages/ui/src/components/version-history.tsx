@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
-import { Pill } from "./surface.tsx"
-import { AgentFace } from "./agent-face.tsx"
-import { Drawer, type DrawerProps } from "./drawer.tsx"
-import { PersonAvatar } from "./person-avatar.tsx"
-import { cx } from "../cx.ts"
+import { Pill } from "./surface"
+import { AgentFace } from "./agent-face"
+import { Drawer, type DrawerProps } from "./drawer"
+import { PersonAvatar } from "./person-avatar"
+import { cx } from "../cx"
 
 export interface VersionItem {
   id: string

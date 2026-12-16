@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect, Fiber } from "effect"
-import { sharedRun } from "./scoped-run.ts"
+import { sharedRun } from "./scoped-run"
 
 test("an install goes on when whoever asked leaves, and asking again joins it", async () => {
   let started = 0

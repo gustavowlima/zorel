@@ -2,8 +2,8 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { bwrapPath, dataFence } from "./bwrap.ts"
-import { real, reachOf } from "./fs-scope.ts"
+import { bwrapPath, dataFence } from "./bwrap"
+import { real, reachOf } from "./fs-scope"
 
 const data = real(mkdtempSync(join(tmpdir(), "zorel-fence-")))
 const reach = reachOf(data, "c", "a1")

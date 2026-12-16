@@ -1,11 +1,11 @@
 // Knowledge pages: search/read in the chat's scopes; a write waits for the person's OK (the Save page card), then
 // lands as a version.
 import { Effect } from "effect"
-import { readPage, scopesOf, sectionOf, snippet } from "../context.ts"
-import { normalize } from "../db.ts"
-import { KNOWLEDGE_TOOLS, staleWrite } from "../team.ts"
-import { str, textResult } from "../tools.ts"
-import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+import { readPage, scopesOf, sectionOf, snippet } from "../context"
+import { normalize } from "../db"
+import { KNOWLEDGE_TOOLS, staleWrite } from "../team"
+import { str, textResult } from "../tools"
+import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const knowledgeCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, pagesRead, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { store, askApproval, nameOf } = rt

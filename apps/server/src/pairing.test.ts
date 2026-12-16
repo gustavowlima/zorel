@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
 import { pairingCodeKey } from "@zorel/contracts/security-words"
-import { codeKey, issueCode, newCode, peekCode, useCode } from "./pairing.ts"
-import { envOf } from "./setup/plan.ts"
+import { codeKey, issueCode, newCode, peekCode, useCode } from "./pairing"
+import { envOf } from "./setup/plan"
 
 const db = () => {
   const d = new Database(":memory:")

@@ -6,8 +6,8 @@ import { Data, type Duration, Effect, FileSystem, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { which } from "./cli/index.ts"
-import { runToEnd } from "./command.ts"
+import { which } from "./cli/index"
+import { runToEnd } from "./command"
 
 export interface SshTarget {
   readonly user: string

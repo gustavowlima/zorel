@@ -1,7 +1,7 @@
 // An agent's own computer and its computer apps: the rules the screens decide with (GPUI zorel-model computer.rs).
 // The choice, the lent folders and the apps are the agent's permissions; the state and the container engine are the
 // engine's computer routes.
-import type { AgentApp, ComputerState, ComputerStatus } from "./types.ts"
+import type { AgentApp, ComputerState, ComputerStatus } from "./types"
 
 export type OwnComputerChoice = "none" | "container" | "host"
 export type ComputerStateName = ComputerState["state"]

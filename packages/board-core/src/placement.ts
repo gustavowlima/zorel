@@ -1,6 +1,6 @@
-import { byId, GAP, union } from "./geometry.ts"
-import { SpatialIndex } from "./spatial-index.ts"
-import type { Board, BoardElement, Point, Rect } from "./types.ts"
+import { byId, GAP, union } from "./geometry"
+import { SpatialIndex } from "./spatial-index"
+import type { Board, BoardElement, Point, Rect } from "./types"
 
 export interface Placed { x: number; y: number; frameId: string | null; growFrame?: { id: string; h: number } }
 export type Where = { place: "near" | "inside" | "below"; target: BoardElement }

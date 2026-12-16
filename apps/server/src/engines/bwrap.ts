@@ -1,7 +1,7 @@
 // bubblewrap, the Linux sandbox: whether it works here, and a process's command line inside it. Being installed isn't
 // enough: a container or a kernel that refuses user namespaces has the program and not the sandbox, so it is tried.
 import { existsSync, statSync } from "node:fs"
-import { type Confinement, confinement, type ConfinementOptions, real, type Rule, within } from "./fs-scope.ts"
+import { type Confinement, confinement, type ConfinementOptions, real, type Rule, within } from "./fs-scope"
 
 const BASE = ["--dev", "/dev", "--unshare-pid", "--proc", "/proc"]
 /** The smallest sandbox there is: what is tried to know whether one starts (here, and by the setup on a new server). */
