@@ -31,6 +31,8 @@ test("a card shows the whole action: Zorel's tools refuse what doesn't fit, a na
 test("the agent's own folder counts as inside for edits and reads, with or without a path from the project", () => {
   const own = ["/data/agent-work/a1"]
   expect(decideEdit("workspace", cwd, "/data/agent-work/a1/notes.md", own)).toBe("allow")
+  for (const p of [".git/config", "sub/.git/hooks/pre-commit", ".GIT/config", ".git"]) expect([p, decideEdit("workspace", cwd, p)]).toEqual([p, "ask"]) // programs git would run
+  expect(decideEdit("workspace", cwd, ".gitignore")).toBe("allow")
   expect(decideRead("workspace", cwd, "/data/agent-work/a1/x/y", own)).toBe("allow")
   expect(decideEdit("workspace", cwd, "/data/agent-work/a2/notes.md", own)).toBe("ask") // another agent's folder
   expect(decideEdit("workspace", cwd, "/data/agent-work/a1/../a2/n.md", own)).toBe("ask") // no stepping out with ..

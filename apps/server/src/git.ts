@@ -3,20 +3,24 @@
 // CLI when it is installed and signed in). Messages are written by the person or drafted by the chat's model from
 // the diff, in the style of the repository's recent commits. Nothing here runs without the person pressing it.
 import type { GitStatus } from "@zorel/contracts"
+import { mkdirSync, rmdirSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { which } from "./cli/index.ts"
-import { capture } from "./proc.ts"
+import { readText } from "./fs-ops.ts"
+import { clean, ghRepo, isNetworkUrl, local } from "./git-run.ts"
+import { type Captured, capture } from "./proc.ts"
 
 const MAX_DIFF = 40_000 // diff text handed to the model for a draft
 const OUT_CAP = 2_000 // git's message kept for an error
 
 export class GitFailed extends Error {}
 
-async function run(cwd: string, cmd: string[], allowFail = false): Promise<string> {
-  const { out, err, code } = await capture(cmd, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
-  if (code !== 0 && !allowFail) throw new GitFailed((err.trim() || out.trim() || `${cmd[0]} exited with ${code}`).slice(0, OUT_CAP))
+const said = (cmd: string, { out, err, code }: Captured, allowFail = false): string => {
+  if (code !== 0 && !allowFail) throw new GitFailed((err.trim() || out.trim() || `${cmd} exited with ${code}`).slice(0, OUT_CAP))
   return code === 0 ? out : ""
 }
-const git = (cwd: string, args: string[], allowFail = false) => run(cwd, ["git", ...args], allowFail)
+// In the sandbox (git-run.ts): the repository's config and hooks are the agents' to write.
+const git = async (cwd: string, args: string[], allowFail = false, also: ReadonlyArray<string> = []) => said("git", await local(cwd, args, { also }), allowFail)
 
 const ghPath = which("gh") // the GitHub CLI, if installed (looked up once)
 
@@ -48,11 +52,12 @@ export async function status(cwd: string): Promise<GitStatus> {
   const remote = (await git(cwd, ["remote"], true)).trim().length > 0
   let pr: GitStatus["pr"] = null
   if (ghPath && remote && s.branch) {
-    const out = await run(cwd, [ghPath, "pr", "view", "--json", "number,url,state,title"], true)
+    const where = await prPlace(cwd, s.branch)
+    const out = where ? (await capture([ghPath, "pr", "view", where.head, "--repo", where.repo, "--json", "number,url,state,title"], { cwd: tmpdir() })).out : ""
     try {
       const v = JSON.parse(out) as { number: number; url: string; state: string; title: string }
       pr = { number: v.number, url: v.url, state: v.state.toLowerCase(), title: v.title }
-    } catch {}
+    } catch {} // no pull request for this branch, or gh isn't signed in
   }
   const conflicts = (await git(cwd, ["diff", "--name-only", "--diff-filter=U"], true)).split("\n").filter(Boolean)
   return { repo: true, ...s, base: await baseBranch(cwd), remote, gh: !!ghPath, pr, commits: parseLog(await git(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"], true), s.ahead), conflicts }
@@ -68,24 +73,67 @@ const parseLog = (out: string, ahead: number) =>
       return { sha, subject, at: Number(at) * 1000, pushed: i >= ahead }
     })
 
+// Where a branch's pull request lives: the "upstream" remote when there is one (origin is then a fork of it), else origin,
+// or the only remote. Told to gh by name, so gh never reads the repository.
+async function prPlace(cwd: string, branch: string): Promise<{ repo: string; head: string } | undefined> {
+  const names = (await git(cwd, ["remote"], true)).split("\n").filter(Boolean)
+  const at = async (name: string | undefined) => (name ? ghRepo((await git(cwd, ["remote", "get-url", "--", name], true)).trim()) : undefined)
+  const mine = await at(names.includes("origin") ? "origin" : names[0])
+  const theirs = names.includes("upstream") ? await at("upstream") : undefined
+  if (!mine) return undefined
+  return theirs && theirs !== mine ? { repo: theirs, head: `${mine.split("/").at(-2)}:${branch}` } : { repo: mine, head: branch }
+}
+
 // Everything in the folder goes into the commit (what the panel shows is what gets committed).
 export async function commit(cwd: string, message: string) {
   await git(cwd, ["add", "-A"])
-  await git(cwd, ["commit", "-m", message])
+  await committing(cwd, ["commit", "-m", message])
   return (await git(cwd, ["rev-parse", "--short", "HEAD"])).trim()
 }
 
-// To the branch's upstream, or a new one of the same name on origin.
+// A command that makes a commit. Its hooks run in the sandbox, where the person's signing keys aren't: when their git
+// signs commits, the commit is made unsigned there and signed after, outside, with nothing of the repository read.
+async function committing(cwd: string, args: string[]) {
+  const signs = (await git(cwd, ["config", "--type=bool", "--get", "commit.gpgsign"], true)).trim() === "true"
+  await git(cwd, signs ? ["-c", "commit.gpgsign=false", ...args] : args)
+  if (signs) await sign(cwd)
+}
+async function sign(cwd: string) {
+  const get = async (format: string) => (await git(cwd, ["show", "-s", `--format=${format}`, "HEAD"])).replace(/\n$/, "")
+  const [old, tree, parents, message, key] = [await get("%H"), await get("%T"), await get("%P"), await get("%B"), (await git(cwd, ["config", "--get", "user.signingkey"], true)).trim()]
+  const [an, ae, ad, cn, ce, cd] = (await get("%an%x00%ae%x00%ad%x00%cn%x00%ce%x00%cd")).split("\0")
+  const who = { GIT_AUTHOR_NAME: an!, GIT_AUTHOR_EMAIL: ae!, GIT_AUTHOR_DATE: ad!, GIT_COMMITTER_NAME: cn!, GIT_COMMITTER_EMAIL: ce!, GIT_COMMITTER_DATE: cd! }
+  const signed = await clean(cwd, async (run) => {
+    const made = said("git", await run(["git", ...(key && !key.startsWith("-") ? ["-c", `user.signingkey=${key}`] : []), "commit-tree", "-S", ...parents.split(" ").filter(Boolean).flatMap((p) => ["-p", p]), "-m", message, tree], who)).trim()
+    return said("git", await run(["git", "cat-file", "commit", made]))
+  })
+  const id = said("git", await local(cwd, ["hash-object", "-t", "commit", "-w", "--stdin"], { stdin: signed })).trim()
+  await git(cwd, ["update-ref", "HEAD", id, old])
+}
+
+// To the branch's upstream, or a new one of the same name on origin. The push itself carries the person's keys, so it
+// runs outside the sandbox and away from the repository (git-run.ts `clean`): its hooks don't run.
 export async function push(cwd: string) {
   const s = await status(cwd)
   if (!s.branch) throw new GitFailed("Not on a branch.")
-  await git(cwd, s.upstream ? ["push"] : ["push", "-u", "origin", s.branch])
+  const setting = async (key: string) => (await git(cwd, ["config", "--get", `branch.${s.branch}.${key}`], true)).trim()
+  const remote = (s.upstream && (await setting("remote"))) || "origin"
+  const target = (s.upstream && (await setting("merge"))) || `refs/heads/${s.branch}`
+  if (target !== `refs/heads/${s.branch}`) throw new GitFailed(`This branch follows ${s.upstream}, which has another name: push it from a terminal to say where it goes.`)
+  const url = (await git(cwd, ["remote", "get-url", "--push", "--", remote])).trim()
+  if (!isNetworkUrl(url)) throw new GitFailed("This remote isn't an address on the network: push it from a terminal.")
+  const sha = (await git(cwd, ["rev-parse", "HEAD"])).trim()
+  await clean(cwd, async (run) => said("git", await run(["git", "push", "--", url, `${sha}:${target}`])))
+  await git(cwd, ["update-ref", `refs/remotes/${remote}/${s.branch}`, sha])
+  if (!s.upstream) await git(cwd, ["branch", `--set-upstream-to=${remote}/${s.branch}`], true)
 }
 
 export async function createPr(cwd: string, title: string, body: string) {
   if (!ghPath) throw new GitFailed("The GitHub CLI (gh) is not installed.")
   await push(cwd)
-  const out = await run(cwd, [ghPath, "pr", "create", "--title", title, "--body", body])
+  const where = await prPlace(cwd, (await status(cwd)).branch ?? "")
+  if (!where) throw new GitFailed("This remote isn't a repository gh can open a pull request in.")
+  const out = said("gh", await capture([ghPath, "pr", "create", "--repo", where.repo, "--head", where.head, "--title", title, "--body", body], { cwd: tmpdir() }))
   return out.trim().split("\n").at(-1) ?? ""
 }
 
@@ -124,6 +172,15 @@ export async function commitFiles(cwd: string, sha: string) {
 
 const clip = (s: string) => (s.length > MAX_DIFF ? `${s.slice(0, MAX_DIFF)}\n[… diff cut at ${MAX_DIFF} characters]` : s)
 
+// A new file's start, read as the Files panel reads it: a link that leaves the folder gives nothing.
+const untrackedText = (cwd: string, path: string) => {
+  try {
+    return (readText(cwd, path).contents ?? "").slice(0, 4000)
+  } catch {
+    return ""
+  }
+}
+
 export async function commitDraftPrompt(cwd: string) {
   // The diff against the last commit, plus new files (read, not staged: the index is left as it is).
   const [tracked, untracked, log] = await Promise.all([
@@ -131,8 +188,8 @@ export async function commitDraftPrompt(cwd: string) {
     git(cwd, ["ls-files", "--others", "--exclude-standard"], true),
     git(cwd, ["log", "-12", "--format=%B%n---"], true)
   ])
-  const added = await Promise.all(
-    untracked.split("\n").filter(Boolean).slice(0, 50).map(async (f) => `new file ${f}\n${(await Bun.file(`${cwd}/${f}`).text().catch(() => "")).slice(0, 4000)}`)
+  const added = (
+    untracked.split("\n").filter(Boolean).slice(0, 50).map((f) => `new file ${f}\n${untrackedText(cwd, f)}`)
   )
   const diff = [tracked, ...added].join("\n")
   if (!diff.trim()) throw new GitFailed("Nothing to commit.")
@@ -183,14 +240,26 @@ export const cleanMessage = (text: string) => text.trim().replace(/^```\w*\n?|\n
 export async function addWorktree(repo: string, dir: string, branch: string) {
   await git(repo, ["check-ref-format", "--branch", branch])
   const exists = (await git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], true)).trim()
-  await git(repo, ["worktree", "add", ...(exists ? [dir, branch] : ["-b", branch, dir])])
+  mkdirSync(dir, { recursive: true }) // the sandbox opens a folder that is there; git takes an empty one
+  await git(repo, ["worktree", "add", ...(exists ? [dir, branch] : ["-b", branch, dir])], false, [dir]).catch((e) => {
+    dropEmpty(dir)
+    throw e
+  })
+}
+
+// The folder, when it is empty: never what someone left in it.
+const dropEmpty = (dir: string) => {
+  try {
+    rmdirSync(dir)
+  } catch {} // not empty, or already gone
 }
 
 // Removes the worktree when nothing in it is uncommitted (the branch and its commits stay). Returns false and
 // leaves it when it has changes, so no work is lost.
 export async function removeWorktree(repo: string, dir: string, force = false): Promise<boolean> {
   if (!force && (await git(dir, ["status", "--porcelain"], true)).trim()) return false
-  await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), dir], true)
+  await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), dir], true, [dir])
+  dropEmpty(dir) // in bubblewrap git empties it and can't remove the folder itself
   await git(repo, ["worktree", "prune"], true)
   return true
 }
@@ -204,10 +273,10 @@ export const isRepo = async (dir: string) => (await git(dir, ["rev-parse", "--is
 export async function mergeWorktree(into: string, dir: string, branch: string, message: string) {
   if ((await git(dir, ["status", "--porcelain"], true)).trim()) {
     await git(dir, ["add", "-A"])
-    await git(dir, ["commit", "-m", message])
+    await committing(dir, ["commit", "-m", message])
   }
   try {
-    await git(into, ["merge", "--no-ff", "--no-edit", branch])
+    await committing(into, ["merge", "--no-ff", "--no-edit", branch])
   } catch (e) {
     await git(into, ["merge", "--abort"], true)
     throw e
@@ -262,6 +331,6 @@ export async function worktreeSummary(repo: string, dir: string, branch: string)
   const committed = base ? parseShortstat(await git(repo, ["diff", "--shortstat", `${base}...${branch}`], true)) : { files: 0, added: 0, removed: 0 }
   const open = parseShortstat(await git(dir, ["diff", "--shortstat", "HEAD"], true))
   // merge-tree (git ≥ 2.38) answers 1 when the two sides conflict, without touching any folder.
-  const conflict = base ? (await capture(["git", "merge-tree", "--write-tree", "--name-only", base, branch], { cwd: repo })).code === 1 : false
+  const conflict = base ? (await local(repo, ["merge-tree", "--write-tree", "--name-only", base, branch])).code === 1 : false
   return { base, ahead, behind, files: committed.files + open.files, added: committed.added + open.added, removed: committed.removed + open.removed, conflict }
 }

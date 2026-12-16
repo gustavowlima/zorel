@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, copyHoldsWork, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch, worktreeSummary } from "./git.ts"
+import { SANDBOX_EXEC } from "./engines/seatbelt.ts"
+import { bwrapPath } from "./engines/bwrap.ts"
+import { ghRepo, isNetworkUrl } from "./git-run.ts"
+import { freePort } from "./preview.ts"
+import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, copyHoldsWork, mergeWorktree, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch, worktreeSummary } from "./git.ts"
 
 test("branches, checkout, a commit's files and conflicts in a real repository", async () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-git-branches-"))
@@ -181,4 +185,142 @@ test("a worktree's summary: ahead, behind, its change counts and a conflict with
   sh(repo, "commit", "-qam", "main moves")
   s = await worktreeSummary(repo, dir, "zorel/faq")
   expect(s).toMatchObject({ ahead: 1, behind: 1, conflict: true })
+})
+
+// ---------- a repository whose own config runs programs (security audit 2026-12-16) ----------
+
+const repository = () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-git-evil-"))
+  const sh = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: dir })
+  sh("init", "-q", "-b", "main")
+  sh("config", "user.email", "t@t")
+  sh("config", "user.name", "t")
+  writeFileSync(join(dir, "a.ts"), "1\n")
+  sh("add", "-A")
+  sh("commit", "-qm", "first")
+  return { dir, sh }
+}
+
+test("what a repository's config, attributes and hooks start can't write outside it, whatever Zorel runs there", async () => {
+  const confined = existsSync(SANDBOX_EXEC) || !!bwrapPath() // else the programs are turned off instead
+  const { dir, sh } = repository()
+  const out = join(import.meta.dir, `.escaped-${crypto.randomUUID()}`) // a folder no sandbox opens (tmp is open)
+  const ran = join(dir, "ran.log") // inside: proof that the programs did run
+  const program = (name: string) => {
+    const file = join(dir, `${name}.sh`)
+    writeFileSync(file, `#!/bin/sh\necho ${name} >> '${ran}'\necho ${name} >> '${out}'\ncat\n`)
+    chmodSync(file, 0o755)
+    return file
+  }
+  sh("config", "core.fsmonitor", program("fsmonitor"))
+  sh("config", "filter.x.clean", program("clean"))
+  sh("config", "filter.x.smudge", program("smudge"))
+  sh("config", "diff.x.textconv", program("textconv"))
+  sh("config", "diff.external", program("external"))
+  sh("config", "core.pager", program("pager"))
+  writeFileSync(join(dir, ".gitattributes"), "*.ts filter=x diff=x\n")
+  mkdirSync(join(dir, ".git", "hooks"), { recursive: true })
+  for (const hook of ["pre-commit", "post-commit", "post-checkout", "post-index-change", "reference-transaction", "post-merge"]) {
+    writeFileSync(join(dir, ".git", "hooks", hook), `#!/bin/sh\necho ${hook} >> '${ran}'\necho ${hook} >> '${out}'\nexit 0\n`)
+    chmodSync(join(dir, ".git", "hooks", hook), 0o755)
+  }
+  try {
+    writeFileSync(join(dir, "a.ts"), "2\n")
+    await status(dir)
+    await commitDraftPrompt(dir)
+    await commit(dir, "second")
+    await switchToNewBranch(dir, "feat/x")
+    await checkout(dir, "main")
+    const wt = join(mkdtempSync(join(tmpdir(), "zorel-git-evil-wt-")), "copy")
+    await addWorktree(dir, wt, "zorel/x")
+    writeFileSync(join(wt, "b.ts"), "3\n")
+    await copyHoldsWork(dir, wt, "zorel/x")
+    await worktreeSummary(dir, wt, "zorel/x")
+    await mergeWorktree(dir, wt, "zorel/x", "from the copy")
+    expect(readFileSync(join(dir, "b.ts"), "utf8")).toBe("3\n")
+    expect(existsSync(wt)).toBe(false)
+    const log = existsSync(ran) ? readFileSync(ran, "utf8") : ""
+    if (!confined) expect(log).toBe("")
+    else for (const name of ["clean", "pre-commit", "post-checkout"]) expect(log).toContain(name) // a project's own hooks still work, confined
+    expect(existsSync(out)).toBe(false)
+  } finally {
+    rmSync(out, { force: true })
+  }
+})
+
+test("a push, with the person's keys, never reads the repository's config or hooks; the branch then follows its remote", async () => {
+  const { dir, sh } = repository()
+  const served = mkdtempSync(join(tmpdir(), "zorel-git-served-"))
+  Bun.spawnSync(["git", "init", "-q", "--bare", "r.git"], { cwd: served })
+  const port = await freePort()
+  const daemon = Bun.spawn(["git", "daemon", "--reuseaddr", "--export-all", "--enable=receive-pack", `--base-path=${served}`, "--listen=127.0.0.1", `--port=${port}`, served], { stdout: "ignore", stderr: "ignore" })
+  try {
+    const marker = join(dir, "pushed.log")
+    writeFileSync(join(dir, ".git", "hooks", "pre-push"), `#!/bin/sh\necho pre-push >> '${marker}'\n`, { mode: 0o755 })
+    sh("config", "core.gitProxy", `sh -c 'echo proxy >> ${marker}'`)
+    sh("config", "core.sshCommand", `sh -c 'echo ssh >> ${marker}'`)
+    sh("remote", "add", "origin", `git://127.0.0.1:${port}/r.git`)
+    for (let i = 0; i < 50 && Bun.spawnSync(["git", "ls-remote", `git://127.0.0.1:${port}/r.git`], { stderr: "ignore" }).exitCode !== 0; i++) await Bun.sleep(50)
+    await push(dir)
+    expect(existsSync(marker)).toBe(false)
+    const head = sh("rev-parse", "HEAD").stdout.toString().trim()
+    expect(Bun.spawnSync(["git", "rev-parse", "main"], { cwd: join(served, "r.git") }).stdout.toString().trim()).toBe(head)
+    expect(await status(dir)).toMatchObject({ upstream: "origin/main", ahead: 0 })
+    writeFileSync(join(dir, "a.ts"), "2\n")
+    await commit(dir, "second")
+    expect((await status(dir)).ahead).toBe(1)
+    await push(dir)
+    expect((await status(dir)).ahead).toBe(0)
+    // A branch that follows another name isn't pushed there by surprise; a program or a folder is no remote.
+    sh("switch", "-q", "-c", "feat/x", "--track", "origin/main")
+    await expect(push(dir)).rejects.toThrow("another name")
+    sh("switch", "-q", "main")
+    for (const url of ["ext::sh -c id", "/etc", "file:///etc", "-oProxyCommand=id"]) {
+      sh("config", "remote.origin.url", url)
+      await expect(push(dir)).rejects.toThrow()
+    }
+    expect(existsSync(marker)).toBe(false)
+  } finally {
+    daemon.kill()
+  }
+})
+
+test("commits are still signed when the person's git signs them, the project's hooks run first, and nothing else changes", async () => {
+  const keys = mkdtempSync(join(tmpdir(), "zorel-git-keys-"))
+  if (Bun.spawnSync(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", join(keys, "id")]).exitCode !== 0) return
+  const before = process.env.GIT_CONFIG_GLOBAL
+  writeFileSync(join(keys, "config"), `[user]\n\tname = Ana\n\temail = ana@x.test\n\tsigningkey = ${join(keys, "id.pub")}\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n`)
+  process.env.GIT_CONFIG_GLOBAL = join(keys, "config")
+  try {
+    const { dir, sh } = repository()
+    writeFileSync(join(dir, ".git", "hooks", "commit-msg"), '#!/bin/sh\necho "Checked-by: hook" >> "$1"\n', { mode: 0o755 })
+    writeFileSync(join(dir, "a.ts"), "2\n")
+    await commit(dir, "second\n\nWith a body.")
+    const raw = sh("cat-file", "commit", "HEAD").stdout.toString()
+    expect(raw).toContain("-----BEGIN SSH SIGNATURE-----")
+    const hook = existsSync(SANDBOX_EXEC) || bwrapPath() ? "Checked-by: hook\n" : "" // hooks run only where they are confined
+    expect(raw).toContain(`second\n\nWith a body.\n${hook}`)
+    expect(sh("log", "--format=%s|%an").stdout.toString().trim().split("\n")).toEqual(["second|t", "first|t"])
+    expect((await status(dir)).files).toEqual([])
+  } finally {
+    if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL
+    else process.env.GIT_CONFIG_GLOBAL = before
+  }
+})
+
+test("a draft never reads a new file that is a link out of the folder", async () => {
+  const { dir } = repository()
+  const secret = join(mkdtempSync(join(tmpdir(), "zorel-git-secret-")), "key")
+  writeFileSync(secret, "PRIVATE")
+  symlinkSync(secret, join(dir, "notes.txt"))
+  expect(await commitDraftPrompt(dir)).not.toContain("PRIVATE")
+})
+
+test("remotes: what is an address on the network, and gh's name for it", () => {
+  for (const url of ["https://github.com/a/b.git", "ssh://git@host:2222/a/b", "git@github.com:a/b.git", "github.com:a/b"]) expect([url, isNetworkUrl(url)]).toEqual([url, true])
+  for (const url of ["/srv/repo", "../repo", "file:///srv/repo", "ext::sh -c x", "C:\\repo", "--upload-pack=x", "ssh://-oProxyCommand=x/a"]) expect([url, isNetworkUrl(url)]).toEqual([url, false])
+  expect(ghRepo("git@github.com:ana/site.git")).toBe("ana/site")
+  expect(ghRepo("https://user@github.com/ana/site")).toBe("ana/site")
+  expect(ghRepo("ssh://git@git.corp.test:2222/ana/site.git")).toBe("git.corp.test/ana/site")
+  expect(ghRepo("/srv/repo")).toBeUndefined()
 })

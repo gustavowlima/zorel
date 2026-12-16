@@ -11,6 +11,7 @@ import { isAbsolute, join, resolve, sep } from "node:path"
 import { DataDir, projectFor } from "./chat.ts"
 import { Store } from "./db.ts"
 import { which } from "./cli/index.ts"
+import { keepGitOutOf } from "./git-run.ts"
 
 const EXCLUDE = ["node_modules/", ".DS_Store"].join("\n")
 type Status = FileChange["status"]
@@ -37,6 +38,7 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
     Effect.gen(function* () {
       const dataDir = resolve(yield* DataDir)
       const gitBin = which("git")
+      keepGitOutOf(dataDir)
       const locks = new Map<string, Semaphore.Semaphore>()
       const lockOf = (id: string) => {
         let l = locks.get(id)
@@ -53,7 +55,7 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
         const env: Record<string, string> = {}
         for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
         Object.assign(env, { GIT_DIR: gitDir(projectId), GIT_WORK_TREE: workTree, GIT_AUTHOR_NAME: "Zorel", GIT_AUTHOR_EMAIL: "zorel@localhost", GIT_COMMITTER_NAME: "Zorel", GIT_COMMITTER_EMAIL: "zorel@localhost" })
-        const proc = Bun.spawn([gitBin!, "-c", "core.quotepath=false", "-c", "core.autocrlf=false", ...args], { cwd: workTree, env, stdout: "pipe", stderr: "pipe" })
+        const proc = Bun.spawn([gitBin!, "-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false", ...args], { cwd: workTree, env, stdout: "pipe", stderr: "pipe" })
         const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
         if (code !== 0 && !allowFail) throw new Error(`git ${args[0]}: ${err.trim() || `exit ${code}`}`)
         return out

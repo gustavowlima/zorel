@@ -3,8 +3,8 @@
 //   ask:       read only; every edit and command waits for the person
 //   full:      everything
 import { type Access, normalizeAccessHost } from "@zorel/contracts"
-import { resolve } from "node:path"
-import { real, within as under } from "#server/engines/fs-scope.ts"
+import { relative, resolve } from "node:path"
+import { inDotGit, real, within as under } from "#server/engines/fs-scope.ts"
 import type { NativeApproval } from "#server/engines/session.ts"
 
 type Decision = "allow" | "ask"
@@ -43,10 +43,14 @@ export function decideCommand(access: Access, command: string, cwd: string, conf
   return confined || readOnly(cwd, command) ? "allow" : "ask"
 }
 
+// By its text and by its real path (a link in the folder may lead into .git).
+const gitOwn = (cwd: string, path: string) => inDotGit(relative(cwd, resolve(cwd, path))) || inDotGit(relative(real(cwd), real(resolve(cwd, path))))
+
 export function decideEdit(access: Access, cwd: string, path: string, also: ReadonlyArray<string> = [], hidden: ReadonlyArray<string> = []): Decision {
   if (access === "full") return "allow"
   if (access === "ask") return "ask"
-  return within(cwd, also, path, hidden) ? "allow" : "ask"
+  // git's own folder names programs git runs (its config, its hooks): the person says yes to each change there.
+  return within(cwd, also, path, hidden) && !gitOwn(cwd, path) ? "allow" : "ask"
 }
 
 // No path: the tool works in the folder (Glob and Grep default to cwd).
