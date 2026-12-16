@@ -29,7 +29,7 @@ export const blobOf = (b: BlobBody): Effect.Effect<Blob, BlobIo> =>
   b instanceof Blob ? Effect.succeed(b) : Effect.tryPromise({ try: () => new Response(b).blob(), catch: (e) => new BlobIo({ message: (e as { code?: string })?.code ?? "io" }) })
 /** The body's bytes. */
 export const bytesOf = (b: BlobBody): Effect.Effect<Uint8Array, BlobIo> =>
-  Effect.flatMap(blobOf(b), (blob) => Effect.tryPromise({ try: async () => new Uint8Array(await blob.arrayBuffer()), catch: (e) => new BlobIo({ message: (e as { code?: string })?.code ?? "io" }) }))
+  Effect.flatMap(blobOf(b), (blob) => Effect.tryPromise({ try: () => blob.bytes(), catch: (e) => new BlobIo({ message: (e as { code?: string })?.code ?? "io" }) }))
 
 /**
  * The chunks of an upload body. A stream's lock is released, not cancelled, when the reading stops early (a refused

@@ -95,7 +95,12 @@ export const makeStorage = (d: StorageDeps): Effect.Effect<StorageShape & { read
         const r = yield* migrateVersions({ store: d.store, blobs: backends }, target)
         yield* set({ migration: { state: r.failed ? "failed" : "done", target, moved: r.moved, reason: r.failed?.reason ?? null } })
         yield* audit("artifact.storage_migrated", `${target}:${r.failed ? "failed" : "done"}`)
-      })
+      }).pipe(
+        // Nobody waits for it: one that breaks says so, or it would count as running until a restart.
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.andThen(Effect.logError("artifact migration broke", Cause.pretty(cause)), set({ migration: { ...state.migration, state: "failed", reason: "unexpected" } }))
+        )
+      )
 
     const reconcileNow = reconcile({ store: d.store, blobs: backends })
 
@@ -115,7 +120,7 @@ export const makeStorage = (d: StorageDeps): Effect.Effect<StorageShape & { read
           build()
           yield* audit("artifact.storage_configured", "s3")
           return yield* status()
-        }),
+        }).pipe(Effect.uninterruptible), // the credentials and the settings they belong to, both
       testS3: () =>
         Effect.gen(function* () {
           if (!s3 || !state.s3) return yield* Effect.fail(new StorageInvalid({ message: "S3 is not configured" }))
@@ -138,9 +143,9 @@ export const makeStorage = (d: StorageDeps): Effect.Effect<StorageShape & { read
           // New versions go to the target at once; the older ones move in the background, one at a time.
           yield* set({ active: target, migration: { state: "running", target, moved: 0, reason: null } })
           yield* audit("artifact.storage_activated", target)
-          yield* Effect.forkIn(migrate(target), scope)
+          yield* Effect.forkIn(Effect.interruptible(migrate(target)), scope)
           return yield* status()
-        }),
+        }).pipe(Effect.uninterruptible), // left between the two, it would say "running" with no job
       report: (dryRun) => reconcile({ store: d.store, blobs: backends }, { dryRun })
     }
   })
