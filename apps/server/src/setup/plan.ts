@@ -1,6 +1,7 @@
 // The setup wizard's pure parts (setup/main.ts runs them): which language to speak, what the machine has, and the
 // files a direct install writes. Nothing here touches the system, so it is tested as is.
 import type { Language } from "@zorel/i18n"
+import { PROBE } from "../engines/bwrap.ts"
 
 export const PORT = 4317
 export const OPT = "/opt/zorel" // the program and what ships with it
@@ -11,6 +12,9 @@ export const UNIT = "/etc/systemd/system/zorel.service"
 export const CADDY_UNIT = "/etc/systemd/system/zorel-caddy.service"
 export const CONTAINER = "zorel"
 export const VOLUME = "zorel-data"
+export const HOME_VOLUME = "zorel-home" // the container's home: the agent CLIs, their sign-ins and project folders (~/…)
+export const PROFILE = "zorel-agents"
+export const APPARMOR = `/etc/apparmor.d/${PROFILE}`
 export const REPO = "gustavowlima/zorel"
 export const IMAGE = `ghcr.io/${REPO}:latest`
 
@@ -101,7 +105,37 @@ export function envOf(text: string): Record<string, string> {
   )
 }
 
-/** How to run `pair` on this install: as the `zorel` user (its data, its files), or inside the container. */
+/** The key in what Cloudflare shows: the whole `cloudflared service install eyJ…` line, or the key alone. */
+export const tunnelToken = (text: string): string | undefined => /eyJ[\w+/=-]{20,}/.exec(text)?.[0]
+
+/**
+ * Lets the agents' sandbox make user namespaces where AppArmor refuses them to every program (Ubuntu 23.10 and later);
+ * the system's own restriction stays on. A direct install allows bubblewrap alone. In Docker a profile for a path on the
+ * host doesn't reach the container's bubblewrap, so Zorel's container runs in this profile, by its name.
+ */
+export const apparmorProfile = (method: Method): string => `# Written by Zorel's setup: the agents' sandbox (bubblewrap) needs user namespaces.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ${PROFILE}${method === "direct" ? " /usr/bin/bwrap" : ""} flags=(unconfined) {
+  userns,
+}
+`
+
+/** Runs one of the program's own commands on this install, as the service's user, with the terminal. */
+export const asService = (method: Method, ...args: string[]): string[] =>
+  method === "docker" ? ["docker", "exec", "-it", CONTAINER, "bun", "apps/server/src/entry.ts", ...args] : ["runuser", "-u", "zorel", "--", "env", `HOME=${HOME}`, `${OPT}/zorel-server`, ...args]
+
+// What the service may do, in its unit and in the sandbox's trial run.
+const LIMITS = ["NoNewPrivileges=true", "ProtectSystem=full", "PrivateTmp=true"]
+
+/** Tries the agents' sandbox where the agents will run: the service's user and limits, or the container. */
+export const sandboxProbe = (method: Method): string[] =>
+  method === "docker"
+    ? ["docker", "exec", CONTAINER, "bwrap", ...PROBE]
+    : ["systemd-run", "--uid=zorel", "--gid=zorel", ...LIMITS.flatMap((l) => ["-p", l]), "--wait", "--pipe", "--quiet", "bwrap", ...PROBE]
+
+/** How to run `pair` on this install, as the person types it: as the `zorel` user (its data, its files), or inside the container. */
 export function pairCommand(method: Method): string {
   return method === "docker" ? `docker exec ${CONTAINER} bun apps/server/src/entry.ts pair` : `sudo -u zorel ${OPT}/zorel-server pair`
 }
@@ -114,6 +148,7 @@ export function envFile(url: string, method: Method, language: Language): string
     ZOREL_HOME: DATA,
     ZOREL_LISTEN: `127.0.0.1:${PORT}`,
     ZOREL_TRUSTED_PROXIES: trustedProxy(method),
+    ZOREL_WEB_DIR: `${OPT}/web`,
     ZOREL_MIGRATIONS: `${OPT}/drizzle`,
     ZOREL_PLAYWRIGHT: `${OPT}/playwright-core`,
     ZOREL_ONNX: `${OPT}/onnxruntime-node/dist/index.cjs`,
@@ -143,9 +178,7 @@ EnvironmentFile=${ETC}/zorel.env
 ExecStart=${OPT}/zorel-server
 Restart=on-failure
 RestartSec=3
-NoNewPrivileges=true
-ProtectSystem=full
-PrivateTmp=true
+${LIMITS.join("\n")}
 
 [Install]
 WantedBy=multi-user.target
@@ -174,10 +207,10 @@ WantedBy=multi-user.target
 
 // The agents' sandbox (bubblewrap) makes namespaces of its own inside the container, which Docker's default profiles
 // refuse. Without these Zorel runs, with every agent that needs the sandbox held back and the vault closed.
-const SANDBOX_OPTS = ["seccomp", "apparmor", "systempaths"].flatMap((o) => ["--security-opt", `${o}=unconfined`])
+const sandboxOpts = (apparmor: string) => ["seccomp=unconfined", `apparmor=${apparmor}`, "systempaths=unconfined"].flatMap((o) => ["--security-opt", o])
 
-/** `docker run` for the Docker way: loopback only, the data in its volume, restarted with the machine. */
-export function dockerRunArgs(url: string, image: string, language: Language): string[] {
+/** `docker run` for the Docker way: loopback only, the data and the home in their volumes, restarted with the machine. `apparmor`: PROFILE where the machine needs it. */
+export function dockerRunArgs(url: string, image: string, language: Language, apparmor = "unconfined"): string[] {
   return [
     "run",
     "-d",
@@ -185,11 +218,13 @@ export function dockerRunArgs(url: string, image: string, language: Language): s
     CONTAINER,
     "--restart",
     "unless-stopped",
-    ...SANDBOX_OPTS,
+    ...sandboxOpts(apparmor),
     "-p",
     `127.0.0.1:${PORT}:${PORT}`,
     "-v",
     `${VOLUME}:/data`,
+    "-v",
+    `${HOME_VOLUME}:/home/bun`,
     "-e",
     `ZOREL_PUBLIC_URL=${url}`,
     "-e",

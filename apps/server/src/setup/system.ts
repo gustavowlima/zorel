@@ -6,20 +6,28 @@ import { dirname, join } from "node:path"
 import { capture } from "../proc.ts"
 import {
   type Access,
+  APPARMOR,
+  apparmorProfile,
   CADDY_UNIT,
   CONTAINER,
   caddyUnitFile,
   checksumFor,
   DATA,
   HOME,
+  HOME_VOLUME,
+  IMAGE,
   dockerRunArgs,
   ETC,
   envFile,
+  envOf,
   type Installed,
+  languageOf,
   type Method,
   OPT,
   PORT,
+  PROFILE,
   REPO,
+  sandboxProbe,
   tailscaleUrl,
   UNIT,
   unitFile,
@@ -44,7 +52,19 @@ async function must(cmd: string[], opts?: Parameters<typeof run>[1]): Promise<st
 
 export const hasSystemd = () => existsSync("/run/systemd/system")
 export const hasDocker = async () => !!Bun.which("docker") && (await run(["docker", "info"])).ok
+/** Docker, by its own official installer (which also turns it on). */
+export async function installDocker() {
+  await must(["sh", "-c", "curl -fsSL https://get.docker.com | sh"])
+  if (!(await hasDocker())) throw new Error("docker info")
+}
 export const isRoot = () => process.getuid?.() === 0
+
+/** The settings the service runs with (a direct install's file, or the container's own) and the language to speak. */
+export function serviceEnv(): { env: Record<string, string | undefined>; language: Installed["language"] } {
+  const file = join(ETC, "zorel.env")
+  const saved = existsSync(file) ? envOf(readFileSync(file, "utf8")) : {}
+  return { env: { ...saved, ...process.env }, language: languageOf(process.env) ?? languageOf(saved) ?? "en" }
+}
 
 const SAVED = join(ETC, "setup.json")
 export function installed(): Installed | undefined {
@@ -132,11 +152,36 @@ export async function sandboxDeps(): Promise<Ran> {
   return manager ? run([manager, "install", "-y", "bubblewrap", "socat"]) : { ok: false, out: "bubblewrap, socat" }
 }
 
+/** Whether the agents' sandbox starts here. In a direct install AppArmor may be what stops it: allowed, and tried again. */
+export async function trySandbox(method: Method): Promise<Ran> {
+  const tried = await run(sandboxProbe(method))
+  if (tried.ok || method === "docker" || !(await loadProfile(method))) return tried
+  const again = await run(sandboxProbe(method))
+  if (!again.ok) await dropProfile() // it changed nothing: not left behind
+  return again
+}
+
+/** Loads Zorel's AppArmor profile where the system refuses user namespaces; false where that isn't needed, or fails. */
+async function loadProfile(method: Method): Promise<boolean> {
+  const restricted = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+  if (!existsSync(restricted) || readFileSync(restricted, "utf8").trim() !== "1" || !Bun.which("apparmor_parser")) return false
+  writeFileSync(APPARMOR, apparmorProfile(method))
+  const loaded = await run(["apparmor_parser", "-r", APPARMOR])
+  if (!loaded.ok) rmSync(APPARMOR, { force: true })
+  return loaded.ok
+}
+async function dropProfile() {
+  if (!existsSync(APPARMOR)) return
+  await run(["apparmor_parser", "-R", APPARMOR])
+  rmSync(APPARMOR, { force: true })
+}
+
 /** The env file, the unit, and the service on. */
 export async function startDirect(url: string, language: Installed["language"]) {
   mkdirSync(ETC, { recursive: true })
   writeFileSync(join(ETC, "zorel.env"), envFile(url, "direct", language))
   chmodSync(join(ETC, "zorel.env"), 0o640)
+  await must(["chown", "root:zorel", join(ETC, "zorel.env")]) // `pair` and `signin` run as zorel and read it
   writeFileSync(UNIT, unitFile())
   await must(["systemctl", "daemon-reload"])
   await must(["systemctl", "enable", "zorel"])
@@ -144,9 +189,11 @@ export async function startDirect(url: string, language: Installed["language"]) 
 }
 
 export async function startDocker(url: string, image: string, language: Installed["language"]) {
-  await must(["docker", "pull", image])
+  // Another image (--image) may be one built on this machine: used as it is.
+  if (image === IMAGE || !(await run(["docker", "image", "inspect", image])).ok) await must(["docker", "pull", image])
+  const profile = (await loadProfile("docker")) ? PROFILE : undefined // before the container: it starts inside it
   await run(["docker", "rm", "-f", CONTAINER])
-  await must(["docker", ...dockerRunArgs(url, image, language)])
+  await must(["docker", ...dockerRunArgs(url, image, language, profile)])
 }
 
 // The access ways run on this host and point at 127.0.0.1:PORT, whichever way Zorel itself was installed.
@@ -165,14 +212,11 @@ async function setupCloudflare(token: string, arch: string) {
 }
 
 /** Tailscale's own installer when missing, then this machine on the tailnet (the person opens the link it prints). */
-export async function setupTailscale(install: boolean): Promise<string> {
-  if (!Bun.which("tailscale")) {
-    if (!install) throw new Error("tailscale")
-    await must(["sh", "-c", "curl -fsSL https://tailscale.com/install.sh | sh"])
-  }
+export async function setupTailscale(): Promise<string> {
+  if (!Bun.which("tailscale")) await must(["sh", "-c", "curl -fsSL https://tailscale.com/install.sh | sh"])
   const status = await run(["tailscale", "status", "--json"])
   if (!status.ok || !status.out.includes('"BackendState": "Running"')) await must(["tailscale", "up"], { show: true })
-  await must(["tailscale", "serve", "--bg", String(PORT)])
+  await must(["tailscale", "serve", "--bg", String(PORT)], { show: true }) // the first time it may show a link that turns HTTPS on
   const url = tailscaleUrl(await must(["tailscale", "status", "--json"]))
   if (!url) throw new Error("tailscale status has no name for this machine")
   return url
@@ -199,11 +243,9 @@ async function setupCaddy(host: string, arch: string) {
   await must(["systemctl", "restart", "zorel-caddy"])
 }
 
-export async function setupAccess(access: Access, a: { token?: string | undefined; host?: string | undefined; arch: string; installTailscale?: boolean }): Promise<string | undefined> {
+export async function setupAccess(access: Access, a: { token?: string | undefined; host?: string | undefined; arch: string }) {
   if (access === "cloudflare") await setupCloudflare(a.token!, a.arch)
-  if (access === "tailscale") return setupTailscale(!!a.installTailscale)
   if (access === "domain") await setupCaddy(a.host!, a.arch)
-  return undefined
 }
 
 /** Waits for Zorel's /api/server; its answer (whether it still needs an owner), or undefined after `seconds`. */
@@ -230,8 +272,9 @@ export async function uninstall(i: Installed, deleteData: boolean) {
   if (i.access === "tailscale") await run(["tailscale", "serve", "reset"])
   if (i.method === "docker") {
     await run(["docker", "rm", "-f", CONTAINER])
-    if (deleteData) await run(["docker", "volume", "rm", VOLUME])
+    if (deleteData) await run(["docker", "volume", "rm", VOLUME, HOME_VOLUME])
   }
+  await dropProfile()
   // One at a time: systemctl refuses the whole command when one unit doesn't exist (no Caddy on most installs).
   for (const unit of ["zorel", "zorel-caddy"]) {
     await run(["systemctl", "disable", "--now", unit])

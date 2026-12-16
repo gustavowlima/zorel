@@ -4,13 +4,15 @@ import { existsSync, statSync } from "node:fs"
 import { type Confinement, confinement, type ConfinementOptions, real, type Rule, within } from "./fs-scope.ts"
 
 const BASE = ["--dev", "/dev", "--unshare-pid", "--proc", "/proc"]
+/** The smallest sandbox there is: what is tried to know whether one starts (here, and by the setup on a new server). */
+export const PROBE = ["--ro-bind", "/", "/", ...BASE, "--unshare-net", "--", "/bin/true"]
 let working: string | undefined
 let warned = false
 /** bwrap's path when a sandbox really starts here (what Claude Code's and Codex's own need too: a network of its own). */
 export function bwrapPath(which: (bin: string) => string | null = Bun.which, platform: string = process.platform): string | undefined {
   const path = platform === "linux" ? which("bwrap") : null
   if (!path || path === working) return path ?? undefined
-  const tried = Bun.spawnSync([path, "--ro-bind", "/", "/", ...BASE, "--unshare-net", "--", "/bin/true"], { stdout: "ignore", stderr: "pipe" })
+  const tried = Bun.spawnSync([path, ...PROBE], { stdout: "ignore", stderr: "pipe" })
   if (tried.exitCode === 0) {
     working = path // only a yes is kept: once fixed, the next try finds it
     return path

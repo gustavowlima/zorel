@@ -1,6 +1,6 @@
 // The compiled server's entry (apps/server/scripts/server.ts): `zorel-server setup` is the server setup wizard, `pair`
-// makes a pairing code for the desktop app;
-// (setup/main.ts), run from the bundle the bootstrap downloaded (curl -fsSL https://zorel.dev/server | sh); anything
+// makes a pairing code for the desktop app, `signin` signs an agent CLI in (the wizard's optional step). The wizard
+// (setup/main.ts) runs from the bundle the bootstrap downloaded (curl -fsSL https://zorel.dev/server | sh); anything
 // else is the server. Loaded lazily so the wizard doesn't load the server's modules, nor the server the wizard's.
 // main.ts starts itself only as the entry module (import.meta.main), so here it is started explicitly.
 // Passkeys (@simplewebauthn → @peculiar/x509 → tsyringe) need the Reflect metadata polyfill loaded before them; in the
@@ -8,7 +8,7 @@
 import "reflect-metadata"
 
 // `zorel-server pair [e-mail]`: a one-time code for the desktop app (setup/pair.ts).
-const COMMANDS: Record<string, () => Promise<unknown>> = { setup: () => import("./setup/main.ts"), pair: () => import("./setup/pair.ts") }
+const COMMANDS: Record<string, () => Promise<unknown>> = { setup: () => import("./setup/main.ts"), pair: () => import("./setup/pair.ts"), signin: () => import("./setup/signin.ts") }
 const command = COMMANDS[process.argv[2] ?? ""]
 if (command) await command()
 else await (await import("./main.ts")).start()

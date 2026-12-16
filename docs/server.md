@@ -38,15 +38,20 @@ It downloads this machine's server bundle from the latest release (x64 or ARM64)
 `SHA256SUMS`, and opens the setup wizard (`zorel-server setup`), which asks in your language (from `LANG`, or it
 asks; `sh -s -- --lang pt-BR` forces it):
 
-1. **How your team reaches it**: Cloudflare Tunnel (recommended: no open port, the machine's IP stays hidden; paste
-   the tunnel's token and its public hostname), Tailscale (installs it if missing, signs the machine in and finds
-   the address itself), a domain with HTTPS (Caddy on 80/443: shows the machine's IP), or your own proxy/tunnel
-   pointing at `http://127.0.0.1:4317`.
-2. **How it's installed**: straight on the machine (recommended: a `zorel` system user, the program in
-   `/opt/zorel`, the data in `/var/lib/zorel/data` and the agent CLIs' sign-ins in its home `/var/lib/zorel`, settings in `/etc/zorel/zorel.env`, the
-   `zorel` systemd service), or Docker (the image below, data in the `zorel-data` volume).
-3. It starts Zorel and prints the **first owner's code** with the address: in the Zorel app, **Add a server…**, type
-   both and your name. That makes the owner (the code works once, for an hour).
+1. **How your team reaches it**: Tailscale (recommended: it installs itself, you open one link to sign in, and it finds
+   the address; everyone who uses Zorel needs the Tailscale app), Cloudflare Tunnel (recommended when `cloudflared` is
+   already here: no open port, the machine's IP stays hidden; paste Cloudflare's whole install command, or just its
+   key, and the public hostname), a domain with HTTPS (Caddy on 80/443: shows the machine's IP), or your own
+   proxy/tunnel pointing at `http://127.0.0.1:4317`.
+2. **How it's installed**: Docker (recommended: the image below, data in the `zorel-data` volume and the agent CLIs,
+   their sign-ins and project folders in `zorel-home`; Docker is installed with its official script when missing), or
+   straight on the machine (a `zorel` system user, the program in `/opt/zorel`, the data in `/var/lib/zorel/data` and
+   the agent CLIs' sign-ins in its home `/var/lib/zorel`, settings in `/etc/zorel/zorel.env`, the `zorel` systemd service).
+3. A summary of what will be installed, and one confirmation. **Nothing on the machine changes before it.**
+4. It starts Zorel and tries the agents' sandbox where the agents will run (see below).
+5. Optionally, it signs the agents' AI in (Claude or Codex) from the terminal; it can wait for the app.
+6. It prints the **first owner's code** with the address: in the Zorel app, **Add a server…**, type both and your name,
+   or open the link it shows in a browser. That makes the owner (the code works once, for an hour).
 
 Run it again to **update** (the data stays), get **a new code** (the first owner's while there's none, else one for the
 owner's new computer), or **uninstall** (the data stays unless you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
@@ -64,7 +69,7 @@ Each release publishes the image (amd64 and arm64) to `ghcr.io/gustavowlima/zore
 docker pull ghcr.io/gustavowlima/zorel:latest
 docker run -d --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
-  -v zorel-data:/data \
+  -v zorel-data:/data -v zorel-home:/home/bun \
   -e ZOREL_PUBLIC_URL=https://zorel.example.com \
   -e ZOREL_TRUSTED_PROXIES=172.17.0.1 \
   ghcr.io/gustavowlima/zorel:latest
@@ -85,8 +90,21 @@ folder. The image and the installer bring both programs, but the machine must le
 - **Docker** refuses that by default; the three `--security-opt` above allow it. They loosen the container's own walls
   to put a wall around each agent inside it, so use this container for Zorel only. A container made before they were
   added keeps working without them, with the limits below: remove it and run the command above (the data is in the volume).
-- **Without Docker**, install `bubblewrap` and `socat`. Ubuntu 24.04 and later also limit namespaces with AppArmor: if
-  the log says bubblewrap can't start a sandbox, allow `bwrap` there.
+- **Without Docker**, install `bubblewrap` and `socat` (the installer does).
+- **Ubuntu 23.10 and later** also refuse namespaces to every program with AppArmor, in Docker too. The installer adds a
+  profile (`/etc/apparmor.d/zorel-agents`, removed when Zorel is) and leaves the system's restriction on: a direct
+  install allows `/usr/bin/bwrap` alone (any user of the machine may then run it), Docker allows Zorel's container
+  alone. By hand, for Docker: write the file below, run `apparmor_parser -r /etc/apparmor.d/zorel-agents` as root, and
+  use `--security-opt apparmor=zorel-agents` instead of `apparmor=unconfined`.
+
+  ```
+  abi <abi/4.0>,
+  include <tunables/global>
+
+  profile zorel-agents flags=(unconfined) {
+    userns,
+  }
+  ```
 
 When the sandbox can't start, the log says so (`[bwrap] …`), Claude's commands are limited to reading, the agents that
 need it are refused, and the vault is closed.
@@ -231,6 +249,8 @@ docker run --rm -v zorel-data:/data -v "$PWD":/backup alpine tar czf /backup/zor
 docker start zorel
 ```
 
+Do the same with the `zorel-home` volume: it holds the agent CLIs' sign-ins and the project folders under `~`.
+
 `vault.key` (in the data folder) unlocks `vault.json`, which holds the session secret, the server's identity key,
 API keys and connector tokens. Without it, every device must pair again with a new code and keys must be set again. Keep backups as private as the server itself.
 
@@ -242,6 +262,6 @@ Pull the new image and run it again on the same volume; database changes apply a
 
 ```sh
 docker pull ghcr.io/gustavowlima/zorel:latest
-docker rm -f zorel   # the data stays in the zorel-data volume
+docker rm -f zorel   # the data stays in the zorel-data and zorel-home volumes
 # then the same docker run as above
 ```
