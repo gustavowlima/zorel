@@ -133,7 +133,7 @@ function zorel(): Promise<Turn[]> {
       Effect.gen(function* () {
         const store = yield* Store
         const p = yield* store.createProject({ name: "shop-cart", brief: "", path: dir })
-        yield* Effect.promise(() => startVectors(data)) // as in an app already open: the local model is loaded
+        yield* startVectors(data) // as in an app already open: the local model is loaded
         console.error(`  local model ready: ${vectorsReady()}`)
         const first = yield* store.createChat({ projectId: p.id, agentIds: [], model })
         const turns: Turn[] = []

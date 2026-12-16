@@ -593,7 +593,7 @@ test("recall by meaning: a fact sharing no word with the question comes back, ne
         expect(yield* ask("which antibiotic can't I take?")).toEqual([]) // no model: words and map only
         setEmbedder(async (ts) => ts.map(vec))
         yield* ask("which antibiotic can't I take?") // queues the facts' vectors
-        yield* Effect.promise(settled)
+        yield* settled
         expect(yield* ask("which antibiotic can't I take?")).toEqual([pen.id])
         expect(yield* ask("what car do I own?")).toEqual([]) // project q's fact never comes
       })
