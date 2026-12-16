@@ -1,22 +1,26 @@
 // Spec 032: Zorel's own Google Calendar sign-in, against a fake Google (no real calls).
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { Effect } from "effect"
-import { agendaReader } from "./agenda.ts"
-import { googleCalendar, googleClient, googleKey } from "./google.ts"
-import { Secrets, type SecretStore } from "./secrets.ts"
+import { Effect, Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { TestClock } from "effect/testing"
+import { makeAgenda } from "./agenda.ts"
+import { googleClient, makeGoogleCalendar } from "./google.ts"
+import { googleKey, Secrets, type SecretStore } from "./secrets.ts"
 
 const secretsOf = () => Effect.runSync(Effect.provide(Effect.gen(function* () { return yield* Secrets }), Secrets.memory()))
 const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.y`
 const ENV = { ZOREL_ORIGIN: "http://127.0.0.1:5000", ZOREL_GOOGLE_CLIENT_ID: "desk-id" }
 
 function fakeGoogle() {
-  const calls: Array<{ url: string; init?: RequestInit | undefined }> = []
+  const calls: Array<{ url: string; method: string; body: string }> = []
   let tokenN = 0
-  const fetch = async (url: string, init?: RequestInit) => {
-    calls.push({ url, init })
+  const fetch = (async (to: URL, init: RequestInit) => {
+    const url = String(to)
+    const body = init.body ? await new Response(init.body).text() : ""
+    calls.push({ url, method: init.method!, body })
     if (url.startsWith("https://oauth2.googleapis.com/token")) {
-      const b = new URLSearchParams(String(init?.body))
+      const b = new URLSearchParams(body)
       tokenN++
       if (b.get("grant_type") === "authorization_code") {
         if (!b.get("code_verifier")) return Response.json({ error: "invalid_grant" }, { status: 400 })
@@ -24,96 +28,111 @@ function fakeGoogle() {
       }
       return Response.json({ access_token: `fresh-${tokenN}`, expires_in: 3600 })
     }
-    const auth = new Headers(init?.headers).get("authorization")
-    if (init?.method === "POST" || init?.method === "PATCH") {
-      const e = JSON.parse(String(init.body))
+    const auth = new Headers(init.headers).get("authorization")
+    if (init.method === "POST" || init.method === "PATCH") {
+      const e = JSON.parse(body)
       return Response.json({ id: "new", start: { dateTime: "2026-11-24T13:00:00Z" }, ...e, auth })
     }
     return Response.json({ items: [{ id: "e1", summary: auth, start: { dateTime: "2026-11-24T13:00:00Z" }, end: { dateTime: "2026-11-24T14:00:00Z" }, conferenceData: { entryPoints: [{ entryPointType: "video", uri: "https://meet.google.com/x" }] } }] })
-  }
+  }) as unknown as typeof globalThis.fetch
   return { fetch, calls }
 }
+const googleOf = (secrets: SecretStore, env: Record<string, string | undefined>, fetch = fakeGoogle().fetch) =>
+  makeGoogleCalendar(env).pipe(Effect.provide(Layer.mergeAll(FetchHttpClient.layer, Layer.succeed(Secrets, secrets))), Effect.provideService(FetchHttpClient.Fetch, fetch))
 
-async function signIn(g: ReturnType<typeof googleCalendar>, person: string, code: string) {
-  const url = new URL(g.start(person))
-  await g.finish(url.searchParams.get("state")!, code)
+const signIn = Effect.fnUntraced(function* (g: Effect.Success<ReturnType<typeof makeGoogleCalendar>>, person: string, code: string) {
+  const url = new URL(yield* g.start(person))
+  yield* g.finish(url.searchParams.get("state")!, code)
   return url
-}
+})
+const run = <A, E>(name: string, f: () => Effect.Effect<A, E>) => test(name, () => Effect.runPromise(Effect.scoped(f())))
 
-test("not configured: connect says so; the Desktop client locally, the Web client on a public origin", () => {
-  const g = googleCalendar(secretsOf(), { env: {} })
-  expect(g.configured()).toBe(false)
-  expect(() => g.start("p1")).toThrow(/isn't configured/)
+test("the Desktop client locally, the Web client on a public origin", () => {
   expect(googleClient(ENV)).toEqual({ id: "desk-id", secret: undefined, redirect: "http://127.0.0.1:5000/api/oauth/google/callback", fromEnv: true })
   expect(googleClient({ ...ENV, ZOREL_ORIGIN: "https://zorel.team.com" })).toBeUndefined()
   expect(googleClient({ ZOREL_ORIGIN: "https://zorel.team.com", ZOREL_GOOGLE_WEB_CLIENT_ID: "web", ZOREL_GOOGLE_WEB_CLIENT_SECRET: "s" })).toEqual({ id: "web", secret: "s", redirect: "https://zorel.team.com/api/oauth/google/callback", fromEnv: true })
 })
 
-test("the pasted client wins over the environment, is used by connect and its secret is never shown", async () => {
-  const secrets = secretsOf()
+run("not configured: connect says so", () => Effect.gen(function* () {
+  const g = yield* googleOf(secretsOf(), {})
+  expect(g.configured()).toBe(false)
+  expect((yield* Effect.flip(g.start("p1"))).message).toContain("isn't configured")
+}))
+
+run("the pasted client wins over the environment, is used by connect and its secret is never shown", () => Effect.gen(function* () {
   const { fetch, calls } = fakeGoogle()
-  const g = googleCalendar(secrets, { fetch, env: ENV })
-  await g.setClient(" mine ", "shh")
+  const g = yield* googleOf(secretsOf(), ENV, fetch)
+  yield* g.setClient(" mine ", "shh")
   const info = g.clientInfo()
   expect(info).toEqual({ configured: true, clientId: "mine", redirectUri: "http://127.0.0.1:5000/api/oauth/google/callback", fromEnv: false })
   expect(JSON.stringify(info)).not.toContain("shh")
-  const url = await signIn(g, "ana", "ana")
+  const url = yield* signIn(g, "ana", "ana")
   expect(url.searchParams.get("client_id")).toBe("mine")
-  const body = new URLSearchParams(String(calls.at(-1)!.init!.body))
+  const body = new URLSearchParams(calls.at(-1)!.body)
   expect([body.get("client_id"), body.get("client_secret")]).toEqual(["mine", "shh"])
-  await g.clearClient()
+  yield* g.clearClient
   expect(g.clientInfo().clientId).toBe("desk-id")
-  expect(googleCalendar(secretsOf(), { env: {} }).clientInfo().configured).toBe(false)
-})
+  expect((yield* googleOf(secretsOf(), {})).clientInfo().configured).toBe(false)
+}))
 
-test("connect: PKCE + state; the state works once; each person keeps their own account", async () => {
+run("connect: PKCE + state; the state works once; each person keeps their own account", () => Effect.gen(function* () {
   const secrets = secretsOf()
   const { fetch, calls } = fakeGoogle()
-  const g = googleCalendar(secrets, { fetch, env: ENV })
-  const url = new URL(g.start("ana"))
+  const g = yield* googleOf(secrets, ENV, fetch)
+  const url = new URL(yield* g.start("ana"))
   expect(url.searchParams.get("code_challenge_method")).toBe("S256")
   expect(url.searchParams.get("scope")).toBe("openid email https://www.googleapis.com/auth/calendar.events")
   const state = url.searchParams.get("state")!
-  await expect(g.finish("forged", "c")).rejects.toThrow(/expired/)
-  expect(await g.finish(state, "ana")).toEqual({ personId: "ana", email: "ana@x.com" })
-  const verifier = new URLSearchParams(String(calls.at(-1)!.init!.body)).get("code_verifier")!
+  expect((yield* Effect.flip(g.finish("forged", "c"))).message).toContain("expired")
+  expect(yield* g.finish(state, "ana")).toEqual({ personId: "ana", email: "ana@x.com" })
+  const verifier = new URLSearchParams(calls.at(-1)!.body).get("code_verifier")!
   expect(createHash("sha256").update(verifier).digest("base64url")).toBe(url.searchParams.get("code_challenge")!)
-  await expect(g.finish(state, "ana")).rejects.toThrow(/already used/)
-  await signIn(g, "bia", "bia")
+  expect((yield* Effect.flip(g.finish(state, "ana"))).message).toContain("already used")
+  yield* signIn(g, "bia", "bia")
   expect([g.account("ana"), g.account("bia"), g.account("cris")]).toEqual(["ana@x.com", "bia@x.com", undefined])
   expect(secrets.get(googleKey("ana"))).toContain("a-ana")
-  await g.disconnect("ana")
+  yield* g.disconnect("ana")
   expect([g.account("ana"), g.account("bia")]).toEqual([undefined, "bia@x.com"])
-})
+}))
 
-test("an expired token is refreshed with the refresh_token, which is kept", async () => {
-  let now = 1_000_000
+run("an expired token is refreshed once for all who ask, with the refresh_token, which is kept", () => Effect.gen(function* () {
   const secrets: SecretStore = secretsOf()
-  const { fetch } = fakeGoogle()
-  const g = googleCalendar(secrets, { fetch, env: ENV, now: () => now })
-  await signIn(g, "ana", "ana")
-  expect((await g.list("ana", 0, 1))[0]?.title).toBe("Bearer a-ana")
-  now += 2 * 3600_000
-  expect((await g.list("ana", 0, 1))[0]?.title).toMatch(/^Bearer fresh-/)
-  expect(JSON.parse(secrets.get(googleKey("ana"))!)).toMatchObject({ refresh_token: "r-ana", email: "ana@x.com" })
-})
-
-test("the agenda prefers Google when connected: events mapped (Meet link), writes through events.insert/patch", async () => {
   const { fetch, calls } = fakeGoogle()
-  const g = googleCalendar(secretsOf(), { fetch, env: ENV })
-  const hub = { tools: async () => [], call: async () => ({ content: [] }) }
-  const reader = agendaReader(hub, undefined, undefined, g)
-  expect((await reader.meetings([], "ana", 0, Date.parse("2027-01-01"))).account).toBeNull()
-  await signIn(g, "ana", "ana")
-  const r = await reader.meetings([], "ana", 0, Date.parse("2027-01-01"))
+  const g = yield* googleOf(secrets, ENV, fetch)
+  yield* signIn(g, "ana", "ana")
+  expect((yield* g.list("ana", 0, 1))[0]?.title).toBe("Bearer a-ana")
+  yield* TestClock.adjust("2 hours")
+  const both = yield* Effect.all([g.list("ana", 0, 1), g.list("ana", 0, 1)], { concurrency: 2 })
+  expect(both.map((l) => l[0]?.title)).toEqual(["Bearer fresh-2", "Bearer fresh-2"])
+  expect(calls.filter((c) => c.body.includes("grant_type=refresh_token"))).toHaveLength(1)
+  expect(JSON.parse(secrets.get(googleKey("ana"))!)).toMatchObject({ refresh_token: "r-ana", email: "ana@x.com" })
+}).pipe(Effect.provide(TestClock.layer())))
+
+run("what Google refuses is told in its own words; an answer that isn't JSON, by its status", () => Effect.gen(function* () {
+  let answer = () => Response.json({ error: { message: "Rate limit" } }, { status: 429 })
+  const google = fakeGoogle()
+  const g = yield* googleOf(secretsOf(), ENV, ((to: URL, init: RequestInit) => (String(to).includes("/calendar/") ? Promise.resolve(answer()) : google.fetch(to, init))) as typeof globalThis.fetch)
+  yield* signIn(g, "ana", "ana")
+  expect((yield* Effect.flip(g.list("ana", 0, 1))).message).toBe("Rate limit")
+  answer = () => new Response("<html>", { status: 502 })
+  expect((yield* Effect.flip(g.list("ana", 0, 1))).message).toBe("Google Calendar answered 502")
+}))
+
+run("the agenda prefers Google when connected: events mapped (Meet link), writes through events.insert/patch", () => Effect.gen(function* () {
+  const { fetch, calls } = fakeGoogle()
+  const g = yield* googleOf(secretsOf(), ENV, fetch)
+  const agenda = yield* makeAgenda({ tools: async () => [], call: async () => ({ content: [] }) }, g, () => Effect.succeed([]))
+  expect((yield* agenda.meetings("ana", 0, Date.parse("2027-01-01"))).account).toBeNull()
+  yield* signIn(g, "ana", "ana")
+  const r = yield* agenda.meetings("ana", 0, Date.parse("2027-01-01"))
   expect(r.account).toEqual({ connector: "Google Agenda", email: "ana@x.com" })
   expect(r.items[0]).toMatchObject({ id: "e1", kind: "meeting", link: "https://meet.google.com/x", start: Date.parse("2026-11-24T13:00:00Z") })
   const list = new URL(calls.at(-1)!.url)
   expect(list.pathname).toBe("/calendar/v3/calendars/primary/events")
   expect([list.searchParams.get("singleEvents"), list.searchParams.get("orderBy")]).toEqual(["true", "startTime"])
-  const made = await reader.write([], "ana", { title: "Sync", start: 0, end: 60_000, people: ["b@x.com"] })
+  const made = yield* agenda.write("ana", { title: "Sync", start: 0, end: 60_000, people: ["b@x.com"] })
   expect(made).toMatchObject({ id: "new", title: "Sync", people: [{ email: "b@x.com" }] })
-  expect(calls.at(-1)!.init?.method).toBe("POST")
-  await reader.write([], "ana", { title: "Later" }, "e/1")
-  expect([calls.at(-1)!.init?.method, calls.at(-1)!.url.endsWith("/events/e%2F1")]).toEqual(["PATCH", true])
-})
+  expect(calls.at(-1)!.method).toBe("POST")
+  yield* agenda.write("ana", { title: "Later" }, "e/1")
+  expect([calls.at(-1)!.method, calls.at(-1)!.url.endsWith("/events/e%2F1")]).toEqual(["PATCH", true])
+}))

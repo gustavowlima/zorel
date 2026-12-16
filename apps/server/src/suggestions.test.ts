@@ -58,10 +58,11 @@ test("runner: per person, disabled and unconnected skipped, deduped, hidden stay
         const items: Record<string, AgendaItem[]> = { ana: [meeting("a1", NOW + HOUR, NOW + 2 * HOUR)], bia: [meeting("b1", NOW - 2 * HOUR, NOW - HOUR)], caio: [meeting("c1", NOW + HOUR, NOW + 2 * HOUR)] }
         const cal = {
           status: (p: string) => ({ connected: p !== "dan", email: `${p}@me.com` }),
-          meetings: async (p: string) => {
-            read.push(p)
-            return { account: null, items: items[p] ?? [] }
-          }
+          meetings: (p: string) =>
+            Effect.sync(() => {
+              read.push(p)
+              return { account: null, items: items[p] ?? [] }
+            })
         }
         yield* store.setPreference("suggestions:dan", "1")
         yield* scanAll(store, cal, NOW)

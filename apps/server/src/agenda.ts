@@ -2,7 +2,13 @@
 // connector whose tools include a list-events read), cached per person for 5 minutes; routines are added by the handler.
 import type { AgendaItem, McpServer, MeetingPatch } from "@zorel/contracts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import type { Hub, RemoteTool } from "./tools.ts"
+import { Cache, Context, Data, Effect, Layer, Result } from "effect"
+import { isObj, toItem, zone } from "./agenda-event.ts"
+import { Store } from "./db.ts"
+import { CalendarFailed, GoogleCalendar } from "./google.ts"
+import { accountOf, isSignedIn } from "./oauth.ts"
+import { Secrets } from "./secrets.ts"
+import { type Hub, type RemoteTool, Tools } from "./tools.ts"
 
 export type CalendarHub = Pick<Hub, "tools" | "call">
 
@@ -20,7 +26,6 @@ export function calendarTools(tools: ReadonlyArray<Tool>): CalendarTools | undef
 const propsOf = (t: Tool) => ((t.inputSchema as { properties?: Record<string, { type?: unknown; items?: { type?: unknown } }> }).properties ?? {})
 const pick = (props: Record<string, unknown>, names: ReadonlyArray<string>) => names.find((n) => n in props)
 const iso = (ms: number) => new Date(ms).toISOString()
-export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const calendarArg = (props: Record<string, unknown>) => {
   const k = pick(props, ["calendarId", "calendar_id"])
   return k ? { [k]: "primary" } : {}
@@ -73,43 +78,6 @@ const jsonOf = (r: CallToolResult): unknown => {
     return undefined
   }
 }
-type Raw = Record<string, unknown>
-const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v)
-const str = (v: unknown) => (typeof v === "string" && v ? v : undefined)
-const timeOf = (v: unknown): number | undefined => {
-  const s = isObj(v) ? (str(v.dateTime) ?? str(v.date)) : typeof v === "number" ? v : str(v)
-  const ms = typeof s === "number" ? s : s ? Date.parse(s) : NaN
-  return Number.isFinite(ms) ? ms : undefined
-}
-
-export function toItem(e: unknown): AgendaItem | undefined {
-  if (!isObj(e)) return undefined
-  const id = str(e.id) ?? str(e.eventId)
-  const start = timeOf(e.start ?? e.startTime)
-  if (!id || start === undefined) return undefined
-  const entry = isObj(e.conferenceData) && Array.isArray(e.conferenceData.entryPoints) ? e.conferenceData.entryPoints.find((p) => isObj(p) && p.entryPointType === "video") : undefined
-  const location = str(e.location)
-  const link = str(e.hangoutLink) ?? (isObj(entry) ? str(entry.uri) : undefined) ?? str(e.meetLink) ?? str(e.link) ?? (location?.startsWith("https://") ? location : undefined)
-  const people = Array.isArray(e.attendees)
-    ? e.attendees.flatMap((a) => {
-        const email = isObj(a) ? str(a.email) : str(a)
-        if (!email) return []
-        const name = isObj(a) ? str(a.displayName) : undefined
-        const answer = isObj(a) ? str(a.responseStatus) : undefined
-        return [{ email, ...(name && { name }), ...(answer && { answer }) }]
-      })
-    : undefined
-  return {
-    id,
-    kind: "meeting",
-    title: str(e.summary) ?? str(e.title) ?? "",
-    start,
-    end: timeOf(e.end ?? e.endTime) ?? start + 30 * 60_000,
-    ...(link && { link }),
-    ...(people && { people })
-  }
-}
-
 export function eventsOf(r: CallToolResult): AgendaItem[] {
   const j = jsonOf(r)
   const list = Array.isArray(j) ? j : isObj(j) ? [j.events, j.items, j.data].find(Array.isArray) : undefined
@@ -117,106 +85,96 @@ export function eventsOf(r: CallToolResult): AgendaItem[] {
 }
 
 const failure = (r: CallToolResult) => (r.isError ? textOf(r).slice(0, 300) || "the calendar failed" : undefined)
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300)
+const asFailure = (e: unknown) => new CalendarFailed({ message: (e instanceof Error ? e.message : String(e)).slice(0, 300) })
 
 // ---------- the reader ----------
 export type AgendaAccount = { connector: string; email: string | null; error?: string }
 export type Signed = { readonly server: McpServer; readonly email: string | null }
-
-// Spec 032: Zorel's own Google sign-in (google.ts), preferred over calendar connectors when the person connected it.
-export type GoogleSource = {
-  readonly status: (personId: string) => { connected: boolean; email: string | null }
-  readonly list: (personId: string, from: number, to: number) => Promise<AgendaItem[]>
-  readonly write: (personId: string, m: MeetingPatch, eventId?: string) => Promise<AgendaItem>
-}
 export const GOOGLE_CONNECTOR = "Google Agenda"
 
-export function agendaReader(hub: CalendarHub, ttlMs = 5 * 60_000, now = Date.now, google?: GoogleSource) {
-  const cache = new Map<string, { at: number; value: { account: AgendaAccount | null; items: AgendaItem[] } }>()
-  const googleOf = (personId: string) => {
-    const s = google?.status(personId)
-    return s?.connected ? { connector: GOOGLE_CONNECTOR, email: s.email } : undefined
-  }
+// One person's window, as it is remembered: a new sign-in (another `source`) reads again.
+class Window extends Data.Class<{ readonly personId: string; readonly from: number; readonly to: number; readonly source: string }> {}
+type Meetings = { readonly account: AgendaAccount | null; readonly items: AgendaItem[] }
 
-  // The person's first signed-in connector with a calendar read; the last listing failure when none answered.
-  async function find(signed: ReadonlyArray<Signed>, personId: string) {
-    let failed: { account: AgendaAccount } | undefined
-    for (const s of signed) {
-      try {
-        const tools = calendarTools(await hub.tools(s.server, personId))
-        if (tools) return { s, tools }
-      } catch (e) {
-        failed = { account: { connector: s.server.name, email: s.email, error: messageOf(e) } }
-      }
+/**
+ * A person's meetings, read from their own Google sign-in (spec 032) when there is one, else from their first signed-in
+ * calendar connector. `signedOf`: the connectors a person is signed in to.
+ */
+export const makeAgenda = (hub: CalendarHub, google: Pick<typeof GoogleCalendar.Service, "status" | "list" | "write">, signedOf: (personId: string) => Effect.Effect<ReadonlyArray<Signed>>) =>
+  Effect.gen(function* () {
+    const googleOf = (personId: string) => {
+      const s = google.status(personId)
+      return s.connected ? { connector: GOOGLE_CONNECTOR, email: s.email } : undefined
     }
-    return failed
-  }
 
-  async function meetings(signed: ReadonlyArray<Signed>, personId: string, from: number, to: number) {
-    const g = googleOf(personId)
-    const key = `${personId}\n${from}\n${to}\n${g ? "google" : signed.map((s) => s.server.id).join(",")}` // a new sign-in reads again
-    const hit = cache.get(key)
-    if (hit && now() - hit.at < ttlMs) return hit.value
-    let value: { account: AgendaAccount | null; items: AgendaItem[] }
-    if (g) {
-      try {
-        value = { account: g, items: (await google!.list(personId, from, to)).filter((i) => i.end > from && i.start < to) }
-      } catch (e) {
-        value = { account: { ...g, error: messageOf(e) }, items: [] }
-      }
-    } else {
-      const found = await find(signed, personId)
-      if (!found) value = { account: null, items: [] }
-      else if (!("tools" in found)) value = { account: found.account, items: [] }
-      else {
-        const account: AgendaAccount = { connector: found.s.server.name, email: found.s.email }
-        try {
-          const r = await hub.call(found.s.server, found.tools.list.name, listArgs(found.tools.list, from, to), personId)
-          const error = failure(r)
-          value = error ? { account: { ...account, error }, items: [] } : { account, items: eventsOf(r).filter((i) => i.end > from && i.start < to) }
-        } catch (e) {
-          value = { account: { ...account, error: messageOf(e) }, items: [] }
+    // The person's first signed-in connector with a calendar read; the last listing failure when none answered.
+    const find = Effect.fnUntraced(function* (personId: string) {
+      let refused: { account: AgendaAccount } | undefined
+      for (const s of yield* signedOf(personId)) {
+        const listed = yield* Effect.result(Effect.tryPromise({ try: () => hub.tools(s.server, personId), catch: asFailure }))
+        if (Result.isFailure(listed)) {
+          refused = { account: { connector: s.server.name, email: s.email, error: listed.failure.message } }
+          continue
         }
+        const tools = calendarTools(listed.success)
+        if (tools) return { s, tools }
       }
-    }
-    for (const [k, v] of cache) if (now() - v.at >= ttlMs) cache.delete(k)
-    cache.set(key, { at: now(), value })
-    return value
-  }
+      return refused
+    })
+    // A connector's answer, its own complaint as the failure.
+    const call = (s: Signed, tool: string, args: Record<string, unknown>, personId: string) =>
+      Effect.tryPromise({ try: () => hub.call(s.server, tool, args, personId), catch: asFailure }).pipe(
+        Effect.flatMap((r) => {
+          const error = failure(r)
+          return error ? Effect.fail(new CalendarFailed({ message: error })) : Effect.succeed(r)
+        })
+      )
 
-  // A write through the connector's create or update tool. Throws the calendar's own message when it fails.
-  async function write(signed: ReadonlyArray<Signed>, personId: string, m: MeetingPatch, eventId?: string): Promise<AgendaItem> {
-    if (googleOf(personId)) {
-      const item = await google!.write(personId, m, eventId)
-      forget(personId)
-      return item
-    }
-    const found = await find(signed, personId)
-    if (!found || !("tools" in found)) throw new Error(found?.account.error ?? "no calendar account")
-    const tool = eventId === undefined ? found.tools.create : found.tools.update
-    if (!tool) throw new Error("this calendar can't do that")
-    const r = await hub.call(found.s.server, tool.name, meetingArgs(tool, m, eventId), personId)
-    const error = failure(r)
-    if (error) throw new Error(error)
-    forget(personId)
-    const j = jsonOf(r)
-    return toItem(isObj(j) && isObj(j.event) ? j.event : j) ?? { id: eventId ?? "", kind: "meeting", title: m.title ?? "", start: m.start ?? 0, end: m.end ?? 0, ...(m.link && { link: m.link }), ...(m.people && { people: m.people.map((email) => ({ email })) }) }
-  }
+    const look = Effect.fn("agenda.read")(function* ({ personId, from, to }: Window): Effect.fn.Return<Meetings> {
+      const within = (items: ReadonlyArray<AgendaItem>) => items.filter((i) => i.end > from && i.start < to)
+      // What went wrong is part of what the agenda shows: the account, with why it has nothing.
+      const shown = (account: AgendaAccount, items: Effect.Effect<ReadonlyArray<AgendaItem>, CalendarFailed>) =>
+        Effect.match(items, { onSuccess: (all): Meetings => ({ account, items: within(all) }), onFailure: (e): Meetings => ({ account: { ...account, error: e.message.slice(0, 300) }, items: [] }) })
+      const own = googleOf(personId)
+      if (own) return yield* shown(own, google.list(personId, from, to))
+      const found = yield* find(personId)
+      if (!found) return { account: null, items: [] }
+      if (!("tools" in found)) return { account: found.account, items: [] }
+      return yield* shown({ connector: found.s.server.name, email: found.s.email }, Effect.map(call(found.s, found.tools.list.name, listArgs(found.tools.list, from, to), personId), eventsOf))
+    })
+    const cache = yield* Cache.make({ lookup: look, capacity: 500, timeToLive: "5 minutes" })
 
-  // A person's cached reads, dropped on a write, a connect or a disconnect.
-  function forget(personId: string) {
-    for (const k of cache.keys()) if (k.startsWith(`${personId}\n`)) cache.delete(k)
-  }
+    const meetings = (personId: string, from: number, to: number) =>
+      Effect.flatMap(signedOf(personId), (signed) => Cache.get(cache, new Window({ personId, from, to, source: googleOf(personId) ? "google" : signed.map((s) => s.server.id).join(",") })))
 
-  return { meetings, write, forget }
-}
+    /** A person's remembered reads, dropped on a write, a connect or a disconnect. */
+    const forget = (personId: string) => Effect.flatMap(Cache.keys(cache), (keys) => Effect.forEach([...keys].filter((k) => k.personId === personId), (k) => Cache.invalidate(cache, k), { discard: true }))
 
-// One reader per Google instance (one per secret store), so the agenda routes and the suggestions runner share its cache.
-const readers = new WeakMap<GoogleSource, ReturnType<typeof agendaReader>>()
-export const readerFor = (hub: CalendarHub, google: GoogleSource) => {
-  const kept = readers.get(google)
-  if (kept) return kept
-  const r = agendaReader(hub, undefined, undefined, google)
-  readers.set(google, r)
-  return r
+    /** Through Google, or the connector's create or update tool. Fails with the calendar's own message. */
+    const write = Effect.fn("agenda.write")(function* (personId: string, m: MeetingPatch, eventId?: string) {
+      if (googleOf(personId)) return yield* Effect.tap(google.write(personId, m, eventId), forget(personId))
+      const found = yield* find(personId)
+      if (!found || !("tools" in found)) return yield* new CalendarFailed({ message: found?.account.error ?? "no calendar account" })
+      const tool = eventId === undefined ? found.tools.create : found.tools.update
+      if (!tool) return yield* new CalendarFailed({ message: "this calendar can't do that" })
+      const r = yield* call(found.s, tool.name, meetingArgs(tool, m, eventId), personId)
+      yield* forget(personId)
+      const j = jsonOf(r)
+      return toItem(isObj(j) && isObj(j.event) ? j.event : j) ?? ({ id: eventId ?? "", kind: "meeting", title: m.title ?? "", start: m.start ?? 0, end: m.end ?? 0, ...(m.link && { link: m.link }), ...(m.people && { people: m.people.map((email) => ({ email })) }) } satisfies AgendaItem)
+    })
+
+    return { meetings, write, forget } as const
+  })
+
+/** Everyone's agenda, one for the server: the routes and the suggestions share what was read. */
+export class Agenda extends Context.Service<Agenda, Effect.Success<ReturnType<typeof makeAgenda>>>()("Agenda") {
+  static layer = Layer.effect(
+    Agenda,
+    Effect.gen(function* () {
+      const [store, secrets, { hub }, google] = [yield* Store, yield* Secrets, yield* Tools, yield* GoogleCalendar]
+      const signedOf = (personId: string) =>
+        Effect.map(store.mcpServers(), (all): Signed[] => all.filter((s) => s.enabled && s.auth === "oauth" && isSignedIn(secrets, s.id, personId)).map((server) => ({ server, email: accountOf(secrets, server.id, personId) ?? null })))
+      return yield* makeAgenda(hub, google, signedOf)
+    })
+  ).pipe(Layer.provide(GoogleCalendar.layer))
 }

@@ -9,12 +9,13 @@ import { registerSecret } from "./observability.ts"
 import { Context, Effect, Layer } from "effect"
 import { Store } from "./db.ts"
 import { LOCAL_ACTOR } from "./access.ts"
-import { GOOGLE_CLIENT_KEY, googleKey } from "./google.ts"
 
 const SERVICE = "dev.zorel.app"
 const LEGACY_SERVICE = "dev.zero.app" // before the rename to Zorel: read once, copied to SERVICE
 export const API_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN"] as const // the last: the Telegram channel (telegram.ts)
 export const ARTIFACTS_S3_KEY = "artifacts-s3-credentials" // the admin's S3 credentials for artifact storage (artifacts/storage.ts), one JSON value
+export const googleKey = (personId: string) => `google-calendar:${personId}` // a person's Google tokens (google.ts)
+export const GOOGLE_CLIENT_KEY = "google-client" // the Google client pasted in the app, one per Zorel
 export const BROWSER_KEY = "browser-state-key" // the key the agents' saved browser logins are sealed with (browser.ts)
 
 export interface SecretStore {

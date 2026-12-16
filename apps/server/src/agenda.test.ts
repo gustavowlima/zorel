@@ -2,8 +2,9 @@ import { expect, test } from "bun:test"
 import type { McpServer } from "@zorel/contracts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { AgendaQuery, MeetingPatch, NewMeeting } from "@zorel/contracts"
-import { Schema } from "effect"
-import { agendaReader, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda.ts"
+import { Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { makeAgenda, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda.ts"
 import { plannedRuns } from "./routine-runs.ts"
 
 const server = (id: string, name: string): McpServer => ({ id, projectId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
@@ -44,47 +45,50 @@ test("the contract: a window after its start of at most 31 days; a meeting ends 
   expect(Schema.is(MeetingPatch)({ start: FROM + H, end: FROM })).toBe(false)
 })
 
-test("meetings are read with the caller's own sign-in, mapped, and cached per person for 5 minutes", async () => {
-  let clock = 0
+const noGoogle = { status: () => ({ configured: false, connected: false, email: null }), list: () => Effect.die("no Google"), write: () => Effect.die("no Google") }
+const agendaOf = (hub: CalendarHub, connectors = signed) => makeAgenda(hub, noGoogle, () => Effect.succeed(connectors))
+const run = <A, E>(name: string, f: () => Effect.Effect<A, E>) => test(name, () => Effect.runPromise(Effect.provide(f(), TestClock.layer())))
+
+run("meetings are read with the caller's own sign-in, mapped, and cached per person for 5 minutes", () => Effect.gen(function* () {
   const { hub, calls } = fakeHub(() => text({ items: [event] }))
-  const reader = agendaReader(hub, 5 * 60_000, () => clock)
-  const a = await reader.meetings(signed, "ana", FROM, FROM + 7 * 24 * H)
+  const agenda = yield* agendaOf(hub)
+  const a = yield* agenda.meetings("ana", FROM, FROM + 7 * 24 * H)
   expect(a.account).toEqual({ connector: "Google Agenda", email: "ana@x.com" })
   expect(a.items).toEqual([{ id: "e1", kind: "meeting", title: "Sync", start: Date.parse("2026-11-24T13:00:00Z"), end: Date.parse("2026-11-24T14:00:00Z"), link: "https://meet.google.com/abc", people: [{ email: "bia@x.com", name: "Bia", answer: "accepted" }] }])
   expect(calls).toEqual([{ server: "gcal", name: "list_events", args: { calendarId: "primary", timeMin: new Date(FROM).toISOString(), timeMax: new Date(FROM + 7 * 24 * H).toISOString() }, personId: "ana" }])
-  await reader.meetings(signed, "ana", FROM, FROM + 7 * 24 * H)
+  yield* agenda.meetings("ana", FROM, FROM + 7 * 24 * H)
   expect(calls.length).toBe(1) // cached
-  await reader.meetings(signed, "bia", FROM, FROM + 7 * 24 * H)
+  yield* agenda.meetings("bia", FROM, FROM + 7 * 24 * H)
   expect(calls.map((c) => c.personId)).toEqual(["ana", "bia"]) // never another person's cache
-  clock = 5 * 60_000
-  await reader.meetings(signed, "ana", FROM, FROM + 7 * 24 * H)
+  yield* TestClock.adjust("5 minutes")
+  yield* agenda.meetings("ana", FROM, FROM + 7 * 24 * H)
   expect(calls.length).toBe(3)
-})
+}))
 
-test("no calendar sign-in: account null; a connector error is reported, not thrown", async () => {
+run("no calendar sign-in: account null; a connector error is reported, not thrown", () => Effect.gen(function* () {
   const { hub } = fakeHub(() => text("token expired", true))
-  const reader = agendaReader(hub)
-  expect(await reader.meetings([signed[0]!], "ana", FROM, FROM + H)).toEqual({ account: null, items: [] })
-  expect(await reader.meetings(signed, "ana", FROM, FROM + H)).toEqual({ account: { connector: "Google Agenda", email: "ana@x.com", error: "token expired" }, items: [] })
+  const agenda = yield* agendaOf(hub)
+  expect(yield* (yield* agendaOf(hub, [signed[0]!])).meetings("ana", FROM, FROM + H)).toEqual({ account: null, items: [] })
+  expect(yield* agenda.meetings("ana", FROM, FROM + H)).toEqual({ account: { connector: "Google Agenda", email: "ana@x.com", error: "token expired" }, items: [] })
   const broken: CalendarHub = { tools: async () => { throw new Error("offline") }, call: async () => text("") }
-  expect((await agendaReader(broken).meetings(signed, "ana", FROM, FROM + H)).account?.error).toBe("offline")
-})
+  expect((yield* (yield* agendaOf(broken)).meetings("ana", FROM, FROM + H)).account?.error).toBe("offline")
+}))
 
-test("writes go through the create/update tool with the schema's own names, and drop the person's cache", async () => {
+run("writes go through the create/update tool with the schema's own names, and drop the person's cache", () => Effect.gen(function* () {
   const { hub, calls } = fakeHub((name) => (name === "list_events" ? text([]) : text(event)))
-  const reader = agendaReader(hub)
-  await reader.meetings(signed, "ana", FROM, FROM + H)
-  const made = await reader.write(signed, "ana", { title: "Sync", start: FROM, end: FROM + H, people: ["bia@x.com"] })
+  const agenda = yield* agendaOf(hub)
+  yield* agenda.meetings("ana", FROM, FROM + H)
+  const made = yield* agenda.write("ana", { title: "Sync", start: FROM, end: FROM + H, people: ["bia@x.com"] })
   expect(made.id).toBe("e1")
   expect(calls[1]).toEqual({ server: "gcal", name: "create_event", args: { summary: "Sync", start: { dateTime: new Date(FROM).toISOString() }, end: { dateTime: new Date(FROM + H).toISOString() }, attendees: ["bia@x.com"] }, personId: "ana" })
-  await reader.write(signed, "ana", { title: "Renamed" }, "e1")
+  yield* agenda.write("ana", { title: "Renamed" }, "e1")
   expect(calls[2]?.args).toEqual({ eventId: "e1", summary: "Renamed" })
-  await reader.meetings(signed, "ana", FROM, FROM + H)
+  yield* agenda.meetings("ana", FROM, FROM + H)
   expect(calls.length).toBe(4) // read again after the write
   const { hub: failing } = fakeHub(() => text("forbidden", true))
-  expect(agendaReader(failing).write(signed, "ana", { title: "x", start: FROM, end: FROM + H })).rejects.toThrow("forbidden")
-  expect(agendaReader(fakeHub(() => text("")).hub).write([signed[0]!], "ana", { title: "x" })).rejects.toThrow("no calendar account")
-})
+  expect((yield* Effect.flip((yield* agendaOf(failing)).write("ana", { title: "x", start: FROM, end: FROM + H }))).message).toBe("forbidden")
+  expect((yield* Effect.flip((yield* agendaOf(fakeHub(() => text("")).hub, [signed[0]!])).write("ana", { title: "x" }))).message).toBe("no calendar account")
+}))
 
 test("meetingArgs falls back to Google's names when the schema says nothing", () => {
   expect(meetingArgs(tool("x"), { title: "T", people: ["a@x.com"] }, "e9")).toEqual({ eventId: "e9", summary: "T", attendees: [{ email: "a@x.com" }] })

@@ -79,7 +79,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           if (server.auth !== "oauth" || !server.url) return yield* new HttpApiError.BadRequest()
           const url = server.url
           const me = (yield* Actor).id // each person signs in with their own account (spec 030)
-          const authorizeUrl = yield* Effect.tryPromise(() => startSignIn(secrets, server.id, url, me)).pipe(
+          const authorizeUrl = yield* startSignIn(secrets, server.id, url, me).pipe(
             Effect.tapError((e) => Effect.logWarning("oauth sign-in failed", server.name, e)),
             Effect.mapError(() => new HttpApiError.BadRequest())
           )
