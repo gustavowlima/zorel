@@ -111,8 +111,11 @@ const makeTerminals = Effect.gen(function* () {
   const sessions = new Map<string, Session>()
   const all = () => [...sessions.values()]
 
-  // Bun's own spawn: Effect's processes have no pseudo-terminal.
-  const start = ({ chatId, cwd, cols, rows, run, env }: Opening): Session => {
+  /** A new shell, or undefined when they are at their limit. The server opens some itself (an agent's preview,
+   * preview.ts): they show in the Terminal panel like one the person opened, with their output and their tab.
+   * Bun's own spawn: Effect's processes have no pseudo-terminal. */
+  const open = ({ chatId, cwd, cols, rows, run, env }: Opening): Session | undefined => {
+    if (all().filter((s) => !s.ended).length >= MAX_TERMINALS) return undefined
     const n = Math.max(0, ...all().filter((s) => s.chatId === chatId).map((s) => s.n)) + 1
     const output = new Ring(SCROLLBACK)
     let session: Session | undefined
@@ -160,9 +163,7 @@ const makeTerminals = Effect.gen(function* () {
   )
 
   return {
-    /** A new shell, or undefined when they are at their limit. The server opens some itself (an agent's preview,
-     * preview.ts): they show in the Terminal panel like one the person opened, with their output and their tab. */
-    open: (o: Opening): Session | undefined => (all().filter((s) => !s.ended).length >= MAX_TERMINALS ? undefined : start(o)),
+    open,
     get: (id: string) => sessions.get(id),
     close,
     /** A chat's shells, ended ones too. */

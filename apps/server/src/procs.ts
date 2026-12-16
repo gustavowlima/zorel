@@ -9,7 +9,6 @@ import { BunServices } from "@effect/platform-bun"
 import { Context, Duration, Effect, Layer, Queue, RcRef, Semaphore, Stream } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { readdirSync, readFileSync } from "node:fs"
-import { cpus } from "node:os"
 import { runToEnd } from "./command.ts"
 import { staysRunning } from "./scoped-run.ts"
 
@@ -207,7 +206,7 @@ const makeProcs = Effect.gen(function* () {
       last = now
       const elapsed = Math.max(1, now.at - before.at)
       const cpu = new Map(now.procs.map((p) => [p.pid, Math.max(0, ((p.cpuMs - (before.cpu.get(p.pid) ?? p.cpuMs)) / elapsed) * 100)]))
-      return { procs: now.procs, cpu, cores: cpus().length }
+      return { procs: now.procs, cpu }
     })
   }
 })
