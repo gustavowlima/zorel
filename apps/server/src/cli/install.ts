@@ -52,7 +52,7 @@ export const swapIn = Effect.fnUntraced(function* (program: string, dest: string
   return yield* Effect.gen(function* () {
     yield* fs.copyFile(program, staged)
     if (process.platform !== "win32") yield* fs.chmod(staged, 0o755)
-    if (!(yield* versionAt(staged))) return false
+    if (!(yield* versionAt(staged, "1 minute"))) return false // macOS checks a new program the first time it starts: seconds, for a big one
     yield* fs.rename(staged, dest)
     return true
   }).pipe(Effect.ensuring(Effect.ignore(fs.remove(staged, { force: true })))) // gone already when it took the old one's place
