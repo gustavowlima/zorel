@@ -22,7 +22,7 @@ const signIn = Effect.gen(function* () {
   const [{ terminalSignIn }, { makeClis }, { addCliDirsToPath, which }] = yield* Effect.promise(() => Promise.all([import("../accounts.ts"), import("../cli/install.ts"), import("../cli/path.ts")]))
   addCliDirsToPath()
   yield* Console.log(`\n${t("setup.aiInstalling")}`)
-  yield* Effect.flatMap(makeClis, (clis) => clis.install(id)).pipe(Effect.catch((e) => Effect.andThen(Console.error(e.message), leave(1))))
+  yield* Effect.scoped(Effect.flatMap(makeClis, (clis) => clis.install(id))).pipe(Effect.catch((e) => Effect.andThen(Console.error(e.message), leave(1))))
   const cli = terminalSignIn(id, process.env.ZOREL_HOME ?? join(homedir(), ".zorel"))
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   // In this terminal's own process group: it reads the code the person pastes.
