@@ -140,3 +140,4 @@
 2026-12-16 | ServerUpdateBanner (frame) and ServerVersionRow (Settings > General): a newer server version, with the command to copy; Banner takes onDismiss | owner request
 2026-12-16 | imports carry no .ts/.tsx extension, everywhere; the type check refuses one; mobile markdown.tsx is markdown-view.tsx | the web had none and the rest had it: one way
 2026-12-16 | dev: Vite serves /login, /join and /reset itself and passes /auth on; the engine needs ZOREL_WEB_DIR to take browser sign-ups | the pages came from the engine as a notice, so no one could sign up in dev
+2026-12-16 | Field has an `action` slot: an xs button centred inside the input (the password's Show) | it was placed by a fixed distance from the label and sat low

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import type { ControlSize } from "./control-size"
 import { FieldError, Input, Label, Text, TextArea, TextField, type TextFieldProps } from "react-aria-components"
 import { cx } from "../cx"
@@ -15,6 +15,8 @@ export interface FieldProps extends TextFieldProps {
   hideLabel?: boolean
   /** Extra utilities for the box of the input itself. */
   inputClassName?: string
+  /** An xs button inside the input, at its end (show the password). Leave it room with `inputClassName`. */
+  action?: ReactNode
   /** Raise it each time a submit is refused for this field: the input shakes, once per change (transform only; still when motion is off). */
   shake?: number
 }
@@ -31,13 +33,19 @@ function useShake(count: number | undefined) {
   return input
 }
 
-export function Field({ label, description, error, multiline, placeholder, size = "md", hideLabel = false, className, inputClassName, shake, ...props }: FieldProps) {
+export function Field({ label, description, error, multiline, placeholder, size = "md", hideLabel = false, className, inputClassName, action, shake, ...props }: FieldProps) {
   const input = useShake(shake)
   const box = cx(inputStyles({ size: multiline ? "md" : size, multiline: !!multiline }), inputClassName)
+  const single = <Input ref={input} className={box} data-size={size} placeholder={placeholder} />
   return (
     <TextField {...props} className={cx("zr-field flex flex-col gap-1.5", typeof className === "string" && className)} isInvalid={props.isInvalid ?? error !== undefined}>
       <Label className={hideLabel ? cx(fieldLabelStyles, visuallyHidden) : fieldLabelStyles}>{label}</Label>
-      {multiline ? <TextArea ref={input} className={cx(box, "zr-textarea")} data-size={size} placeholder={placeholder} /> : <Input ref={input} className={box} data-size={size} placeholder={placeholder} />}
+      {multiline ? <TextArea ref={input} className={cx(box, "zr-textarea")} data-size={size} placeholder={placeholder} /> : action ? (
+        <div className="relative grid">
+          {single}
+          <div className="absolute inset-y-0 right-1.25 flex items-center">{action}</div>
+        </div>
+      ) : single}
       {description && <Text slot="description" className={fieldHintStyles}>{description}</Text>}
       {error && <FieldError className="zr-field-error text-small text-danger">{error}</FieldError>}
     </TextField>
