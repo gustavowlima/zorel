@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agenda, type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type WorkspaceFile } from "@zorel/contracts"
+import { type Agenda, type Agent, Api, Attachment, type Chat, ChatPatch, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, TeamApi, type TeamView } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
@@ -132,6 +132,10 @@ export const getTeam = (d: Device): Promise<TeamView | undefined> =>
 export type NewChatOptions = { readonly agent: Pick<Agent, "id" | "model">; readonly agentIds?: ReadonlyArray<string>; readonly projectId?: string | null; readonly people?: ReadonlyArray<string> | undefined }
 export const createChat = (d: Device, { agent, agentIds = [agent.id], projectId = null, people }: NewChatOptions): Promise<Chat> =>
   request(d, (api) => api.chats.create({ payload: { projectId, agentIds, model: agent.model, ...(people && people.length > 0 ? { people } : {}) } }))
+export const listModels = (d: Device) => request(d, (api) => api.settings.models())
+export const listAccounts = (d: Device) => request(d, (api) => api.accounts.list())
+export const setChatModel = (d: Device, chatId: string, payload: Pick<typeof ChatPatch.Type, "model" | "modelPinned" | "accountId" | "effort">) =>
+  request(d, (api) => api.chats.update({ params: { id: chatId }, payload }))
 export const renameChat = (d: Device, chatId: string, title: string): Promise<Chat> => request(d, (api) => api.chats.update({ params: { id: chatId }, payload: { title } }))
 // + › Summarize the chat: older messages folded into its summary.
 export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))
