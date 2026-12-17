@@ -301,3 +301,7 @@
 2026-12-16 | imports carry no .ts/.tsx extension, everywhere; the type check refuses one; mobile markdown.tsx is markdown-view.tsx | the web had none and the rest had it: one way
 2026-12-16 | Google Calendar connects with Zorel's own client in the desktop app, the person's own if pasted; a hosted server brings its own | owner's decision: pasting a Client ID first stopped people
 2026-12-16 | the install script (apps/site/server) has --plan/--dry-run and runs only once downloaded whole (everything inside main, called on the last line) | a cut download could run half a script; no way to see the plan first
+2026-12-16 | the 4 min limits cache counts full readings only, and the sidebar's usage row reads when it shows | it showed the weekly window alone: the 5-hour one had never been read
+2026-12-16 | `/api/usage` takes `offset` (the reader's minutes ahead of UTC) and groups by that calendar's day | UTC days opened tomorrow in the evening: the cost chart ended on an empty day
+2026-12-17 | antigravity: file login also sets AGY_ACP_FORCE_FILE_STORAGE=1 (documented switch, next to the SSH_CONNECTION hack); an ACP error with SUBSCRIPTION_REQUIRED is failure reason billing (the plan lacks it) instead of unavailable | compared with another open-source client of agy: Zorel already had the private --gemini-dir, file login, code-paste --login and agy -p /usage
+2026-12-17 | POST /api/team/invitations requires a valid e-mail (400 invalid_email otherwise); GET /api/team lists each open invite's e-mail | an invite is for one named person
