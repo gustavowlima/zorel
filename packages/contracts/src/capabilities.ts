@@ -50,6 +50,8 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["DELETE", "/api/vault/:id", "decide"],
   ["POST", "/api/vault/:id/sign-out", "decide"],
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
+  ["POST", "/api/meetings", "decide"], // sends a bot into a call: other people are listened to and transcribed (spec 049)
+  ["DELETE", "/api/meetings/:id", "work"], // leaving a call
   ["POST", "/api/agenda/meetings", "decide"], // writes to the person's calendar and invites other people (spec 031)
   ["PATCH", "/api/agenda/meetings/:id", "decide"],
   ["POST", "/api/agenda/google/connect", "work"], // the person's own Google sign-in (spec 032)

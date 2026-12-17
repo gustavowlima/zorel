@@ -33,6 +33,8 @@ const SHARED = [
   "GET /api/artifacts", "POST /api/artifacts", "GET /api/artifacts/:id", "POST /api/artifacts/:id/trash", "POST /api/artifacts/:id/untrash", "PUT /api/artifacts/:id/title", "DELETE /api/artifacts/:id",
   "GET /api/artifacts/:id/versions", "GET /api/artifacts/:id/versions/:n", "POST /api/artifacts/:id/versions/:n/restore", "PUT /api/artifacts/:id/versions/:n/name",
   "POST /api/artifacts/:id/versions/:n/copy", "GET /api/artifacts/:id/share", "PUT /api/artifacts/:id/share", "GET /api/artifacts/:id/chats", "PUT /api/artifacts/:id/chats/:chatId",
+  // Spec 049: a meeting is its person's alone, checked in the handler (anyone else: not found).
+  "GET /api/meetings", "POST /api/meetings", "GET /api/meetings/:id", "DELETE /api/meetings/:id",
   // Folders: the service decides who sees and manages each one (folders.ts); an unseen folder answers not-found.
   "PUT /api/artifacts/:id/folder", "GET /api/artifact-folders", "POST /api/artifact-folders", "PUT /api/artifact-folders/:id/name", "PUT /api/artifact-folders/:id/parent",
   "GET /api/artifact-folders/:id/share", "PUT /api/artifact-folders/:id/share", "DELETE /api/artifact-folders/:id"

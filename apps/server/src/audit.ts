@@ -42,6 +42,9 @@ export const Actions = {
   vaultUsed: action("vault.used", "login"), // an agent signed in with it
   vaultRefused: action("vault.refused", "login"),
   vaultSignedOut: action("vault.signed_out", "login"),
+  meetingStarted: action("meeting.started", "meeting"), // the target is the meeting's id; never its link or what was said
+  meetingLeft: action("meeting.left", "meeting"),
+  meetingFailed: action("meeting.failed", "meeting"),
   failoverTermsAccepted: action("failover_terms.accepted", "preference"),
   approvalApproved: action("approval.approved", "approval"),
   approvalDenied: action("approval.denied", "approval"),

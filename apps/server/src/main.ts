@@ -55,6 +55,8 @@ import { Git } from "./git"
 import { AttachmentUpload, WorkspaceExport, WorkspaceImport, OAuthCallback, GoogleCallback, AppOnly } from "./http/routes"
 import { SESSION, Changes, LocalOnly } from "./http/guard"
 import { PagesGroup } from "./http/pages"
+import { MeetingBotLive, MeetingsRoutes } from "./meetings/routes"
+import { MeetingRunner } from "./meetings/runner"
 import { WorkspaceGroup } from "./http/workspace"
 import { TasksGroup } from "./http/tasks"
 import { RoutinesGroup } from "./http/routines"
@@ -68,7 +70,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>, phones: Layer.
     server ?? LocalOnly,
     Changes,
     // The scheduler provides RoutineFibers to the routines' routes (they run flows in the scheduler's scope).
-    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes])), RoutineScheduler),
+    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes, MeetingsRoutes])), RoutineScheduler),
     SuggestionRunner,
     TelegramChannel,
     RpcRoute,
@@ -86,7 +88,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>, phones: Layer.
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhoneRoutes])
-  ).pipe(Layer.provide([phones, Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
+  ).pipe(Layer.provide([phones, MeetingBotLive, MeetingRunner.unavailable, Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {

@@ -2028,3 +2028,24 @@ test("a project from a repository given up while it clones leaves no folder and 
   expect((await api((c) => c.projects.list())).some((p) => p.name === "Cloning")).toBe(false)
   silent.stop(true)
 }, 30_000)
+
+test("meetings: only a Meet link starts a call, its link never comes back, and without a driver it ends `unavailable`", async () => {
+  const post = (url: string) => fetch(`${base}/api/meetings`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) })
+  expect((await post("https://zoom.us/j/123")).status).toBe(400)
+  expect((await post("not a link")).status).toBe(400)
+  const link = "https://meet.google.com/abc-defg-hij?authuser=1"
+  const started = await post(link)
+  expect(started.status).toBe(200)
+  const meeting = (await started.json()) as { id: string; state: string }
+  expect(JSON.stringify(meeting)).not.toContain("abc-defg-hij") // the link never comes back
+  let detail = await api((c) => c.meetings.get({ params: { id: meeting.id }, query: {} }))
+  for (let i = 0; i < 100 && detail.meeting.state !== "failed"; i++) {
+    await Bun.sleep(20)
+    detail = await api((c) => c.meetings.get({ params: { id: meeting.id }, query: {} }))
+  }
+  expect([detail.meeting.state, detail.meeting.failure]).toEqual(["failed", "unavailable"])
+  expect(detail.segments).toEqual([])
+  expect((await api((c) => c.meetings.list())).map((m) => m.id)).toContain(meeting.id)
+  expect((await fetch(`${base}/api/meetings/nobody`)).status).toBe(404)
+  await api((c) => c.meetings.leave({ params: { id: meeting.id } })) // a call already over: nothing to leave, no error
+})
