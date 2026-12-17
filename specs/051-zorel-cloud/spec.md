@@ -1,6 +1,6 @@
 # 051 Zorel Cloud
 
-Status: proposta, aguarda o dono (decisões abertas no fim). Data: 2026-12-18.
+Status: aprovada pelo dono em 2026-12-18, com D1 a D7 como recomendados (decididas, ver o fim) e "tudo em Effect, já": o `Room` também migra. Data: 2026-12-18.
 Dono, 2026-12-18 ("entra tudo"): aceita um serviço do Zorel no ar, mesmo opcional; Gmail entra; o serviço usa Effect
 (HttpApi + Schema), como o resto do projeto. Só a spec; o código vem nas fases.
 
@@ -31,12 +31,13 @@ desktop); não há aviso de mudança (só polling); o relay não está no ar; ga
 - **Um Worker, um deploy** (`apps/relay` continua o dono; renomear a pasta não vale o risco): rotas `relay.zorel.dev/*` (como hoje)
   e `zorel.dev/oauth/*`, `zorel.dev/hooks/*`, `zorel.dev/v1/*` (o resto de `zorel.dev` segue no site). Sem banco, sem KV, sem R2.
   Estado só em memória e no `Room` (DO, que já guarda apenas as conexões abertas).
-- **Effect**: o Worker de entrada vira `HttpApi` + `Schema` (handler web do HttpApi; confirmar o nome na 4.2.1 no spike).
+- **Tudo em Effect, `Room` incluído** (decisão do dono, 2026-12-18): o Worker de entrada é `HttpApi` + `Schema` (handler web do HttpApi) e
+  o `Room` roda a sua lógica em Effect (pendentes, limites, autenticação, quadros como `Effect`/`Schema`; as bordas do runtime do DO,
+  `acceptWebSocket`/`getWebSockets`/anexos, continuam chamadas diretas e síncronas, para a hibernação funcionar como hoje).
   O contrato da API fica em `packages/contracts/src/cloud.ts`; o servidor usa o mesmo contrato como cliente tipado.
-  **O `Room` fica sem Effect**: é o caminho quente (quadros binários, hibernação, `ctx.getWebSockets` síncrono), está testado e
-  sem dependências. Migrá-lo trocaria código estável por peso de bundle e cold start sem ganho. `protocol.ts` não muda de
-  formato; ganha um tipo no fim, `NOTICE = 6` (relay → servidor, só aviso, ver 4). Um servidor antigo descarta o tipo
-  desconhecido (`decodeFrame` retorna `undefined`).
+  **Condição**: se o `Room` em Effect quebrar a hibernação, o contrato de testes ou ficar mais lento de forma mensurável, para-se,
+  registra-se o número e a causa e o dono decide. `protocol.ts` não muda de formato; ganha um tipo no fim, `NOTICE = 6`
+  (relay → servidor, só aviso, ver 4). Um servidor antigo descarta o tipo desconhecido (`decodeFrame` retorna `undefined`).
 - **Contrato de não regressão**: o `worker.test.ts` atual passa **sem edição** depois da migração (mesmos 404, 426, 413, 503, 504).
 - Cloud é escolha por instalação: constante de build `CLOUD_URL` (como `RELAY_URL`, nunca variável de ambiente), mais
   configuração para trocar o relay e o cliente Google pelos próprios. Desligado, o servidor se comporta como hoje.
@@ -150,7 +151,7 @@ Novos gatilhos leem esse formato; polling e push escrevem o mesmo sinal, então 
   Sem verificação, o app fica em "Testing": até 100 usuários e refresh token que expira em 7 dias. Pré-requisitos: política de privacidade em `zorel.dev/privacy`, domínio verificado no Search Console e no Cloud (necessário também ao endereço do webhook), tela de consentimento com os escopos exatos.
 - **Privacidade**: o broker vê tokens em trânsito (memória). O Pub/Sub vê o e-mail do usuário do Gmail e o `historyId`. Política de privacidade e documentação precisam dizer isso com clareza.
 - **Phishing de consentimento**: um link `begin` de um atacante leva a vítima ao Google com o app "Zorel"; o atacante receberia o code no seu `dest`. Mitigação: `dest` fixo no state, página intermediária mostra o host, o Google mostra o app e os escopos; risco residual aceito.
-- **Dependência de Effect no Worker**: tamanho do bundle e cold start; medir no spike da fase 1 antes de migrar.
+- **Dependência de Effect no Worker e no `Room`**: tamanho do bundle, cold start e latência do `Room`; medir no spike da fase 2 antes de migrar.
 
 ## Custos (ordem de grandeza; conferir as tabelas atuais antes de decidir)
 
@@ -164,9 +165,9 @@ Plano pago dos Workers (US$ 5/mês de base) cobre o início. O que cresce: pedid
 - Se `gmail.readonly` é o escopo mínimo (D4) e se o CASA se aplica a um broker sem armazenamento.
 - Nome exato do handler web do HttpApi na 4.2.1 e peso do bundle; detalhes do rate limiting da Cloudflare (regra x binding).
 
-## Decisões abertas para o dono
+## Decisões (D1 a D7 aprovadas pelo dono em 2026-12-18, como recomendado)
 
-| # | Decisão | Recomendação |
+| # | Decisão | Decidido |
 |---|---|---|
 | D1 | Secret no broker (cliente Web) ou cliente Desktop com PKCE sem secret | **Cliente Web com secret no broker** (seção 3); retirar o secret dos builds do desktop |
 | D2 | Cloud ligado por padrão? | **Desligado até a pessoa usar algo que precisa** (celular remoto, Conectar Google); aviso claro na hora de ligar; nunca silencioso |
@@ -179,7 +180,7 @@ Plano pago dos Workers (US$ 5/mês de base) cobre o início. O que cresce: pedid
 ## Fases (pequenas e reversíveis)
 
 1. **Relay no ar + teste do iPhone.** Sem código novo além de regra de rate limit: deploy do `apps/relay` em `relay.zorel.dev`, regra por IP, `RELAY_URL` em build de teste, teste no celular real (021 passo 5). Em paralelo e sem código: política de privacidade, domínio verificado, pedido de verificação do app no Google (Agenda). Volta atrás: desligar `RELAY_URL`.
-2. **Base Effect.** Spike de bundle; Worker de entrada em HttpApi com as mesmas rotas, assinatura, limites, `cloud.ts`. `worker.test.ts` passa sem edição. Volta atrás: trocar a entrada pelo `worker.ts` antigo.
+2. **Base Effect.** Spike de bundle e cold start; Worker de entrada em HttpApi e `Room` em Effect, com as mesmas rotas, assinatura, limites, `cloud.ts`. `worker.test.ts` passa sem edição. Volta atrás: trocar a entrada pelo `worker.ts` antigo.
 3. **Broker da Agenda.** `begin`/callback/`token`/`refresh`, escopo `calendar.events`, servidor e desktop usam quando Cloud está ligado. Volta atrás: cliente embutido/próprio como hoje.
 4. **Entrada de eventos da Agenda.** `NOTICE`, canais do Calendar, sync por `syncToken`, polling mais lento com rede de segurança, gatilhos "reunião começa/termina".
 5. **Gmail.** Escopo pedido ao ligar, Pub/Sub, `MailIndex`, `history.list`, `mail.received`, gatilho "e-mail chegou de…". Só depois de D3, D4 e do caminho da verificação restrita.
