@@ -14,6 +14,7 @@ import { pagesRepo } from "./repo/pages"
 import { routinesRepo } from "./repo/routines"
 import { chatsRepo } from "./repo/chats"
 import { signalsRepo } from "./repo/signals"
+import { meetingsRepo } from "./repo/meetings"
 import { tasksRepo } from "./repo/tasks"
 import { messagesRepo } from "./repo/messages"
 import { memoriesRepo } from "./repo/memories"
@@ -47,6 +48,7 @@ export const repository = (db: Db, pagesDir?: string) => {
     ...routinesRepo(d),
     ...chatsRepo(d),
     ...signalsRepo(d),
+    ...meetingsRepo(d),
     ...tasksRepo(d),
     ...messagesRepo(d),
     ...memoriesRepo(d),
