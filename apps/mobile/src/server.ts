@@ -139,6 +139,7 @@ export const createChat = (d: Device, { agent, agentIds = [agent.id], projectId 
   request(d, (api) => api.chats.create({ payload: { projectId, agentIds, model: agent.model, ...(people && people.length > 0 ? { people } : {}) } }))
 export const listModels = (d: Device) => request(d, (api) => api.settings.models())
 export const listAccounts = (d: Device) => request(d, (api) => api.accounts.list())
+export const listUsage = (d: Device) => request(d, (api) => api.settings.usage({ query: { offset: -new Date().getTimezoneOffset() } }))
 export const setChatModel = (d: Device, chatId: string, payload: Pick<typeof ChatPatch.Type, "model" | "modelPinned" | "accountId" | "effort">) =>
   request(d, (api) => api.chats.update({ params: { id: chatId }, payload }))
 export const renameChat = (d: Device, chatId: string, title: string): Promise<Chat> => request(d, (api) => api.chats.update({ params: { id: chatId }, payload: { title } }))

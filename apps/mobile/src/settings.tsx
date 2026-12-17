@@ -3,6 +3,7 @@
 // disconnecting, asked first. The app's version closes the page.
 import { t } from "@zorel/i18n"
 import Constants from "expo-constants"
+import { router } from "expo-router"
 import { useEffect, useState } from "react"
 import { type Unlock, unlockKind } from "./biometric"
 import { PlaceGate } from "./chats"
@@ -73,6 +74,7 @@ function SettingsList() {
           />
           <Row title={device?.name ?? ""} sub={t("mobile.settings.thisPhone")} />
         </Card>
+        <Card><Row title={t("mobile.usage.title")} onPress={() => router.push("/usage")} /></Card>
         <Section title={t("mobile.settings.security")} />
         <Card>
           <Row
