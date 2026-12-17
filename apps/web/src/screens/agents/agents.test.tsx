@@ -117,6 +117,9 @@ test("a token limit is a free field: it saves what is typed when it loses focus,
   agents = [agent("Gus")]
   at("/agents/Gus?tab=profile", <AgentPage />, "/agents/:agentId")
   const budget = await screen.findByLabelText("Token budget")
+  expect(screen.getByRole("textbox", { name: "Instructions" })).toHaveProperty("value", "Be brief.")
+  expect(screen.getByRole("heading", { name: "Instructions" })).toBeTruthy()
+  expect(budget.closest(".zr-set-row")).toBeTruthy()
   fireEvent.change(budget, { target: { value: "5 000x000" } })
   expect((budget as HTMLInputElement).value).toBe("5000000")
   fireEvent.blur(budget)

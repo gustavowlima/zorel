@@ -22,7 +22,7 @@ const colorLabels = (): ColorPickLabels => ({
 
 export function ColorField({ color, position, onPick }: { color: string | null | undefined; position: number; onPick: (key: string) => void }) {
   return (
-    <Setting className="grow basis-70 p-0">
+    <Setting className="min-w-0 grow basis-70 p-0 [&_.zr-colorpick]:min-w-0 [&_.zr-colorpick]:flex-nowrap [&_.zr-colorpick]:items-end [&_.zr-colorpick-group]:min-w-0">
       <Setting.Text>
         <Setting.Title>{t("agent.color")}</Setting.Title>
         <Setting.Hint className="text-balance">{t("agent.colorHint")}</Setting.Hint>

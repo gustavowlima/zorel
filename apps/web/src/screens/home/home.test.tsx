@@ -50,7 +50,7 @@ const show = (data: Partial<ShellData> = {}, at = "/") =>
 
 test("with nothing going on, a suggestion fills the box with an idea", async () => {
   show({ agents: [], chats: [] })
-  await screen.findByText("Suggestions")
+  await screen.findByRole("region", { name: "Suggestions" })
   fireEvent.click(screen.getByRole("button", { name: "Summarize a document" }))
   expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Summarize a document")
 })
@@ -143,11 +143,11 @@ test("what needs you and what works now are sections with their counts", async (
   })
   expect(await screen.findByRole("region", { name: "Pending" })).toBeTruthy()
   expect(screen.getByText("Open the page")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "See all 1" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull() // all of them are already here
   expect(screen.getByRole("region", { name: "Working now" })).toBeTruthy()
   expect(screen.getByText("Ana is working")).toBeTruthy()
   // The ideas stay under the sections, as the GPUI Home keeps them.
-  expect(screen.getByText("Suggestions")).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Suggestions" })).toBeTruthy()
 })
 
 test("until the lists arrive the sections are skeletons, never all clear", () => {
@@ -164,11 +164,11 @@ test("a brief that could not be read says so and tries again", async () => {
   await waitFor(() => expect(engine.workspaces.today).toHaveBeenCalledTimes(2))
 })
 
-test("a project's new chat has no greeting and no summary, and its crew answers", async () => {
+test("a project's new chat has no ideas and no list to pick up from, and its crew answers", async () => {
   const p = { ...project("p1", "Atlas"), agentIds: ["a1"] }
   show({ projects: [p] }, "/?project=p1")
-  expect(screen.queryByText(/Good (morning|afternoon|evening)/)).toBeNull()
-  expect(screen.queryByText("Waiting for you")).toBeNull()
+  expect(screen.queryByRole("region", { name: "Suggestions" })).toBeNull()
+  expect(screen.queryByRole("region", { name: "Pick up where you left off" })).toBeNull()
   expect(screen.getByText("Ana answers")).toBeTruthy()
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "go" } })
   fireEvent.click(screen.getByRole("button", { name: "Send" }))
@@ -176,14 +176,17 @@ test("a project's new chat has no greeting and no summary, and its crew answers"
 })
 
 
-test("tasks and artifacts: the latest open ones show with a way into each", async () => {
-  engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
-  show({ tasks: [{ id: "t1", title: "Fix billing", agentId: "a1", chatId: "old", taskChatId: null, createdAt: Date.now(), updatedAt: Date.now() }] as never })
-  fireEvent.click(await screen.findByRole("button", { name: /Fix billing/ }))
-  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/old"))
-  cleanup()
-  show()
-  fireEvent.click(await screen.findByRole("button", { name: /^Q4 plan/ }))
+test("tasks, chats and artifacts are one list, the latest first; a task stands for its own chat", async () => {
+  const now = Date.now()
+  engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: now - 60_000 }])
+  show({
+    chats: [chat("old", "Old", { agentIds: ["a1"], createdAt: 1, lastAt: now - 120_000 }), chat("t-chat", "The task's chat", { agentIds: ["a1"], lastAt: now })],
+    tasks: [{ id: "t1", title: "Fix billing", agentId: "a1", chatId: "old", taskChatId: "t-chat", createdAt: now, updatedAt: now }] as never
+  })
+  await screen.findByRole("button", { name: /^Q4 plan/ })
+  const list = screen.getByRole("region", { name: "Pick up where you left off" })
+  expect([...list.querySelectorAll("button")].map((b) => b.textContent?.match(/Fix billing|Q4 plan|Old|The task's chat/)?.[0])).toEqual(["Fix billing", "Q4 plan", "Old"])
+  fireEvent.click(screen.getByRole("button", { name: /^Q4 plan/ }))
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/artifacts/ar1"))
 })
 
@@ -194,18 +197,16 @@ test("a meeting soon offers its agenda as the first idea, filling the box", asyn
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Planning"))
 })
 
-test("suggestions follow what happens: a waiting approval and the last artifact, not the general ideas", async () => {
+test("suggestions follow what happened, not the general ideas; what waits is in its own section, and who answers isn't offered", async () => {
   engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
   show({ needsYou: [approval("ap1", { summary: "Open the page" })] })
   expect(await screen.findByRole("button", { name: "Improve Q4 plan" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Summarize a document" })).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Review:|^Ask Ana/ })).toBeNull()
 })
 
-test("with no tasks and no artifacts one card asks for the first task; the team shows as faces", async () => {
-  show()
-  expect(await screen.findByText("Nothing in motion yet")).toBeTruthy()
-  expect(screen.queryByText("Open tasks")).toBeNull()
-  expect(screen.getByText(/Your team: Ana/)).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Ask the first task" }))
-  expect(document.activeElement?.tagName).toBe("TEXTAREA")
+test("nothing to go back to: the list isn't drawn", async () => {
+  show({ chats: [] })
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Pick up where you left off" })).toBeNull())
+  expect(screen.getByRole("region", { name: "Suggestions" })).toBeTruthy()
 })

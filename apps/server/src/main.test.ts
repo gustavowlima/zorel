@@ -283,12 +283,17 @@ test("project → agent → chat: streaming, layered context, model switch, cons
   expect((await api((c) => c.chats.list())).find((c) => c.id === chat.id)!.title).toBe("hi")
 
   // Usage: this chat's finished turns, summed per model.
-  const usage = (await api((c) => c.settings.usage())).filter((u) => u.projectId === project.id)
+  const usage = (await api((c) => c.settings.usage({ query: {} }))).filter((u) => u.projectId === project.id)
   const byModel = Object.fromEntries(usage.map((u) => [u.model, [u.turns, u.agentId, u.inputTokens > 0]]))
   expect(byModel).toEqual({ "claude-cli/sonnet": [1, agent.id, true], "anthropic/claude-sonnet-5-5": [4, agent.id, true] }) // the switch sticks to the chat
   // Cost: priced from the catalog; the subscription row is the API equivalent (claude-cli/sonnet → newest Sonnet).
   const billed = Object.fromEntries(usage.map((u) => [u.model, [u.billing, (u.cost ?? 0) > 0]]))
   expect(billed).toEqual({ "claude-cli/sonnet": ["subscription", true], "anthropic/claude-sonnet-5-5": ["api", true] })
+  // A day is the reader's: ten hours ahead or behind, the rows sit on that calendar's date.
+  for (const offset of [-600, 600]) {
+    const days = (await api((c) => c.settings.usage({ query: { offset } }))).filter((u) => u.projectId === project.id).map((u) => u.day)
+    expect(new Set(days)).toEqual(new Set([Math.floor((Date.now() + offset * 60_000) / 86_400_000) * 86_400_000]))
+  }
   const top = await api((c) => c.settings.topTurns({ query: { since: 0 } }))
   expect(top[0]!.cost).toBeGreaterThan(0)
   expect(top.every((t, i) => i === 0 || t.cost <= top[i - 1]!.cost)).toBe(true)

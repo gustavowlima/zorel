@@ -112,10 +112,9 @@ function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent
 
   return (
     <>
-      <BackButton label={t("vault.title")} onPress={onBack} />
       <SettingsGroup>
         <SettingRow
-          lead={<Mark item={item} />}
+          lead={<><BackButton label={t("vault.title")} onPress={onBack} /><Mark item={item} /></>}
           title={item.name}
           hint={[item.origin, item.username].filter(Boolean).join(" · ")}
           control={
@@ -127,7 +126,8 @@ function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent
         />
         {!item.hasPassword && <Note tone="warning">{t("vault.missing")}</Note>}
       </SettingsGroup>
-      <SettingsGroup title={t("vault.agents")} hint={t("vault.agentsHint")}>
+      <SettingsGroup title={t("vault.agents")}>
+        <Note tone="warning">{t("vault.agentsHint")}</Note>
         <AgentSwitches
           rows={team.flatMap((agent, position) => (isTeammate(agent) ? [{ id: agent.id, agent, position }] : []))}
           ids={agentIds}

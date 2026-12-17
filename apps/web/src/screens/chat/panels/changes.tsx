@@ -199,7 +199,7 @@ export function DiffView({ path, patch, onAddToChat }: { path: string; patch: st
           {/* biome-ignore lint/a11y/useFocusableInteractive: rows are picked by pointer; keyboard commenting goes through the line-comment menu. */}
           <div
             role="row"
-            className={cx("flex cursor-pointer break-all whitespace-pre-wrap data-[picked]:bg-accent-faint data-[picked]:shadow-[inset_2px_0_var(--color-accent)]", LINE[line.kind])}
+            className={cx("flex cursor-default break-all whitespace-pre-wrap data-[picked]:bg-accent-faint data-[picked]:shadow-[inset_2px_0_var(--color-accent)]", LINE[line.kind])}
             data-picked={selected && i >= (selected[0] ?? 0) && i <= (selected[1] ?? 0) ? "" : undefined}
             onPointerDown={line.kind === "hunk" ? undefined : () => { setText(""); setPick({ from: i, to: i, dragging: true, comment: null }) }}
             onPointerEnter={() => setPick((p) => (p?.dragging ? { ...p, to: i } : p))}

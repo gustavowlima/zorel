@@ -56,23 +56,29 @@ export const tokensOf = (row: Pick<UsageRow, "inputTokens" | "outputTokens">): n
 
 // ---------- the range ----------
 
-/** The month `now` falls in (UTC, as the engine's days are): its first day (epoch ms) and how many days it has. */
-export function monthOf(now: number): { start: number; days: number } {
-  const date = new Date(Math.floor(now / DAY) * DAY)
-  const year = date.getUTCFullYear()
-  const month = date.getUTCMonth()
-  return { start: Date.UTC(year, month, 1), days: new Date(Date.UTC(year, month + 1, 0)).getUTCDate() }
+/** The calendar day of `at` here, written as the engine writes a row's day: that date's UTC midnight. */
+export function dayOf(at: number): number {
+  const date = new Date(at)
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
-/** Where the range starts (epoch ms): the month's first UTC day, or so many days back. */
+/** The month `now` falls in, on this computer's calendar: the moment it starts (epoch ms) and how many days it has. */
+export function monthOf(now: number): { start: number; days: number } {
+  const date = new Date(now)
+  const year = date.getFullYear()
+  const month = date.getMonth()
+  return { start: new Date(year, month, 1).getTime(), days: new Date(year, month + 1, 0).getDate() }
+}
+
+/** Where the range starts (epoch ms): the month's first day, or so many days back. */
 export function startOf(range: Range, now: number): number {
   const days = Number(range)
   return Number.isNaN(days) ? monthOf(now).start : now - days * DAY
 }
 
-/** The replies of the range (a day counts when it ends after the range starts), of one agent when one is chosen. */
+/** The replies of the range (the day the range starts in counts whole), of one agent when one is chosen. */
 export function scoped(rows: readonly UsageRow[], since: number, agent: string | null): UsageRow[] {
-  return rows.filter((r) => r.day + DAY > since && (agent === null || r.agentId === agent))
+  return rows.filter((r) => r.day >= dayOf(since) && (agent === null || r.agentId === agent))
 }
 
 // ---------- the budget period's pace ----------

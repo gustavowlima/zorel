@@ -97,7 +97,7 @@ const MAP_FROM = 8
 function Controls({ labels }: { labels: NonNullable<FlowCanvasProps["controls"]> }) {
   const flow = useReactFlow()
   return (
-    <div className="absolute bottom-3 left-3 z-5 flex flex-col gap-0.5 rounded-menu border border-border-strong bg-float p-1">
+    <div className="absolute bottom-3 left-3 z-5 flex flex-col gap-0.5 rounded-toolbar border border-border-floating bg-float p-1">
       <IconButton icon={Plus} size="sm" label={labels.zoomIn} onPress={() => void flow.zoomIn({ duration: 150 })} />
       <IconButton icon={Minus} size="sm" label={labels.zoomOut} onPress={() => void flow.zoomOut({ duration: 150 })} />
       <IconButton icon={Maximize} size="sm" label={labels.fit} onPress={() => void flow.fitView({ duration: 200, ...FIT })} />

@@ -1,10 +1,10 @@
-// Home (GPUI screens/home.rs and home/*): the greeting, the box that starts a chat, then what needs you, what works now
-// and the brief since the last one, or the suggestions when there is nothing. With `?project=<id>` it is that project's new
-// chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent (its project, it answers).
+// Home: who answers (their face), the question, the box that starts a chat with its pickers under it and a few ideas; then what
+// needs you, what works now and the brief since the last one, and one list to pick up from. With `?project=<id>` it is that
+// project's new chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent.
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, EmptyState, Select, Spinner, cx } from "@zorel/ui"
-import { ChevronRight, ErrorIcon, Clock } from "@zorel/icons"
+import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
+import { ChevronRight, ErrorIcon, Clock, ListCheck } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -17,8 +17,8 @@ import type { MenuOption, Trigger } from "../chat/composer/rules"
 import { people, skillScopes, skills } from "../chat/composer/sources"
 import { uploadFile } from "../chat/composer/upload"
 import { ModelPicker, choiceOfAgent, defaultChoice, type ModelChoice } from "../chat/model-picker"
-import { prefsGreeting } from "./greeting"
 import { SetupNotice, useMissing } from "../../shell/setup-notice"
+import { KIND_ICON } from "../artifacts/kind-icons"
 import { useShell } from "../../shell/store"
 import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
@@ -26,7 +26,6 @@ import { due } from "./activity"
 import { callable } from "../../shell/crew"
 import type { ArtifactMeta } from "@zorel/client"
 import { shownOf } from "../../artifacts/shared/shown-title"
-import { BLOCKS, type Block } from "./layout"
 import { resumable, upcomingMeeting } from "./resume"
 import { MUTED_NUM, Section } from "./section"
 import { Suggestions, suggestionsFor, type Idea } from "./suggest"
@@ -34,12 +33,12 @@ import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
 import "./home.css"
 
 const COL = "w-full max-w-(--page-w)"
-
+/** How many things to pick up from the list offers. */
+const RECENT_MAX = 5
+/** How many requests show here; past these, "See all" leads to the inbox. */
+const NEEDS_MAX = 3
 
 const NO_PROJECT = "none"
-// Blocks that sit two to a row; the rest take the full width.
-const HALF = new Set<Block>(["working", "brief", "tasks", "artifacts"])
-
 function nextRoutine(routines: readonly Routine[]): Routine | undefined {
   return routines.filter((r) => r.enabled && r.nextRunAt !== null).sort((a, b) => a.nextRunAt! - b.nextRunAt!)[0]
 }
@@ -166,41 +165,29 @@ export default function Home() {
     )
   }
 
-  const greeting = prefsGreeting(new Date())
   const agenda = useResource(() => engine.agenda.list(Date.now(), Date.now() + 2 * 86_400_000))
   const meeting = agenda.state.kind === "ready" ? upcomingMeeting(agenda.state.data.items, Date.now()) : undefined
-  const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: 3 }), ["artifacts"])
-  const latestArtifacts = recent.state.kind === "ready" ? recent.state.data.slice(0, 3) : []
-  const ideas = suggestionsFor({ agents: shell.agents, chats: shell.chats, meeting, approvals: needs, brief, artifact: latestArtifacts[0] })
-  // With nothing else to show the suggestions stay, whatever was hidden: an empty Home is no Home.
-  const blocks = feed.kind === "start" ? (["suggestions", "tasks", "artifacts", "resume"] as Block[]) : BLOCKS
-  const bothEmpty = shell.loaded && shell.tasks.length === 0 && recent.state.kind === "ready" && latestArtifacts.length === 0
-  const again = project === null ? resumable(shell.chats, shell.statuses) : []
+  const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: RECENT_MAX }), ["artifacts"])
+  const latestArtifacts = recent.state.kind === "ready" ? recent.state.data : []
+  const ideas = suggestionsFor({ agents: shell.agents.filter((a) => !members.some((m) => m.id === a.id)), chats: shell.chats, meeting, brief, artifact: latestArtifacts[0] })
+  const shownAs = (id: "needsYou" | "working" | "brief") => (feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined)
+  const [needsShown, workingShown, briefShown] = [shownAs("needsYou"), shownAs("working"), shownAs("brief")]
+  // Working and the brief share a row when both are there.
+  const half = workingShown && briefShown ? undefined : "col-span-full"
   return (
-    <div className="@container flex flex-col items-center px-6 py-10 data-[first]:pt-[clamp(2rem,12vh,8rem)]" data-first={feed.kind === "start" || undefined}>
+    <div className="@container flex flex-col items-center px-6 py-10 data-[first]:pt-[clamp(2rem,11vh,7rem)]" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
-      <div className={cx(COL, "flex flex-col")}>
-        <header className="mb-4 flex flex-col gap-2">
-          {project === null && (
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-body-xs text-fg-muted">
-              <span className="grow">{greeting}</span>
-              {shell.loaded && <Summary needs={needs.length} working={working.length} next={nextRun?.nextRunAt ?? undefined} />}
-            </div>
+      <div className={cx(COL, "flex flex-col items-center gap-6")}>
+        <header className="flex flex-col items-center gap-5 text-center">
+          {/* Its room is kept while the agents load, so the box doesn't move when the face arrives. */}
+          {(members.length > 0 || !shell.loaded) && (
+            <span className="flex h-18 -space-x-3" aria-hidden>
+              {members.slice(0, 3).map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={72} />)}
+            </span>
           )}
-          <h2 className="m-0 text-headline leading-headline @[640px]:text-display @[640px]:leading-display font-bold tracking-tight">{t("home.title")}</h2>
-          {project === null && <Team agents={shell.agents} />}
+          <h2 className="m-0 text-headline leading-headline @[640px]:text-display @[640px]:leading-display font-bold tracking-tight text-balance">{t("home.title")}</h2>
         </header>
-        <div className="flex flex-col gap-3 [&_.zr-field-label]:sr-only">
-          <div className="hm-chips flex flex-wrap items-center gap-2">
-            <Select
-              label={t("home.project")}
-              value={project ?? NO_PROJECT}
-              onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
-              options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
-            />
-            <Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />
-            <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
-          </div>
+        <div className="flex w-full flex-col gap-2.5 [&_.zr-field-label]:sr-only">
           {missing && <SetupNotice missing={missing} />}
           <MessageBox
             ref={box}
@@ -211,27 +198,25 @@ export default function Home() {
             blocked={blocked}
             onSubmit={submit}
           />
+          <div className="hm-chips flex flex-wrap items-center justify-center gap-1">
+            <Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />
+            <Select
+              label={t("home.project")}
+              value={project ?? NO_PROJECT}
+              onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
+              options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
+            />
+            <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
+          </div>
           {busy && <Spinner label={t("common.loading")} />}
         </div>
+        {project === null && <Suggestions ideas={ideas} onIdea={(idea: Idea) => (idea.to ? navigate(idea.to) : box.current?.setDraft({ text: idea.text ?? "", files: [] }))} />}
       </div>
-      <div className={cx(COL, "grid grid-cols-1 @[640px]:grid-cols-2 gap-x-3.5 gap-y-5.5 mt-6.5 data-[start]:mt-4.5 *:min-w-0")} data-start={feed.kind === "start" || undefined}>
-        {blocks.map((id) => {
-          const shown = feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined
-          const pair = feed.kind === "sections" && feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief")
-          // Working and the brief share a row when both are there; everything else has the full width.
-          const wide = HALF.has(id) ? (id === "working" || id === "brief") && !pair || (id === "tasks" && bothEmpty) : true
-          const body: Record<Block, () => ReactNode> = {
-            tasks: () => project === null && (bothEmpty ? <FirstTask onAsk={() => box.current?.focus()} /> : <TasksPanel tasks={shell.tasks} agents={shell.agents} />),
-            artifacts: () => project === null && !bothEmpty && <ArtifactsPanel state={recent.state.kind} items={latestArtifacts} />,
-            needsYou: () => shown && <NeedsYou shown={shown} approvals={needs} />,
-            working: () => shown && <Working shown={shown} chats={working} />,
-            brief: () => shown && <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />,
-            resume: () => again.length > 0 && <Resume chats={again} />,
-            suggestions: () => project === null && <Suggestions ideas={ideas} onIdea={(idea: Idea) => (idea.to ? navigate(idea.to) : box.current?.setDraft({ text: idea.text ?? "", files: [] }))} />
-          }
-          const content = body[id]()
-          return content ? <div key={id} className={wide ? "col-span-full" : undefined}>{content}</div> : null
-        })}
+      <div className={cx(COL, "mt-10 grid grid-cols-1 gap-x-3.5 gap-y-6 *:min-w-0 @[640px]:grid-cols-2")}>
+        {needsShown && <div className="col-span-full"><NeedsYou shown={needsShown} approvals={needs} /></div>}
+        {workingShown && <div className={half}><Working shown={workingShown} chats={working} /></div>}
+        {briefShown && <div className={half}><Brief shown={briefShown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} /></div>}
+        {project === null && <div className="col-span-full"><Recent loading={!shell.loaded || recent.state.kind === "loading"} artifacts={latestArtifacts} /></div>}
       </div>
     </div>
   )
@@ -248,33 +233,7 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
     )
   }
   if (callable.length === 0) return null
-  return <Select label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a) => ({ id: a.id, label: a.name }))} placeholder={t("home.addAgents")} />
-}
-
-/** Beside the greeting: how many wait on you and how many work, each a dot and a link; nothing when both are zero. */
-const BADGE_TONE = { warning: "bg-warning", accent: "bg-accent" } as const
-
-function Summary({ needs, working, next }: { needs: number; working: number; next?: number }) {
-  const navigate = useNavigate()
-  const badge = (n: number, label: string, to: string, tone: "warning" | "accent") =>
-    n > 0 && (
-      <button type="button" className="inline-flex cursor-default items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] leading-[inherit] text-body-xs text-fg-secondary hover:text-fg" onClick={() => navigate(to)}>
-        <i className={cx("size-1.75 rounded-full", BADGE_TONE[tone])} data-tone={tone} aria-hidden />
-        {n} {label.charAt(0).toLocaleLowerCase() + label.slice(1)}
-      </button>
-    )
-  return (
-    <>
-      {badge(needs, t("home.sum.pending"), paths.inbox, "warning")}
-      {badge(working, t("home.sum.working"), paths.agents, "accent")}
-      {next !== undefined && (
-        <button type="button" className="inline-flex cursor-default items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] leading-[inherit] text-body-xs text-fg-muted hover:text-fg" onClick={() => navigate("/routines")}>
-          <Clock size={14} aria-hidden />
-          {t("home.sum.next", { time: formatTime(next) })}
-        </button>
-      )}
-    </>
-  )
+  return <Select label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a, i) => ({ id: a.id, label: a.name, hint: a.title || undefined, mark: <AgentFace name={a.name} color={a.color} position={i} size={20} /> }))} placeholder={t("home.addAgents")} />
 }
 
 const Skeleton = ({ rows }: { rows: number }) => (
@@ -284,27 +243,21 @@ const Skeleton = ({ rows }: { rows: number }) => (
   </div>
 )
 
-type RowSize = "row" | "task" | "brief"
+type RowSize = "task" | "brief"
 
-// One lookup per size: the box, the title and the detail line. A button row of a list; the hairline between rows is the list's.
+// One lookup per size. Every list keeps the same columns (a 28px mark, then the text at 54px), so they line up down the page.
 const ROW_BOX: Record<RowSize, string> = {
-  row: "gap-3 min-h-16 px-4 py-3",
   task: "gap-3 min-h-(--row-h) px-3.5 py-2.5",
-  brief: "gap-2.5 min-h-11 px-3.5 py-2 text-body-xs text-fg-secondary"
+  brief: "gap-3 min-h-11 px-3.5 py-2 text-body-xs text-fg-secondary"
 }
-const ROW_TITLE: Record<RowSize, string> = {
-  row: "text-body leading-5 font-semibold",
-  task: "text-body-sm leading-5 font-medium",
-  brief: ""
-}
-const ROW_DETAIL: Record<RowSize, string> = { row: "text-small leading-small", task: "text-small-sm leading-label", brief: "" }
+const ROW_TITLE = "text-body-sm leading-5 font-medium"
+const ROW_DETAIL = "text-small-sm leading-label"
 const ROW_BASE = "flex w-full cursor-default items-center border-0 bg-transparent text-left font-[inherit] transition-colors duration-(--dur-fast) enabled:hover:bg-hover motion-reduce:transition-none"
 
 /** A divided list on one card: rows sit edge to edge, a hairline between them starting `inset` in from the left. */
 const LIST_INSET: Record<RowSize, string> = {
-  row: "*:not-first:before:left-15 *:not-first:before:right-4",
   task: "*:not-first:before:left-13.5 *:not-first:before:right-3.5",
-  brief: "*:not-first:before:left-9.5 *:not-first:before:right-3.5"
+  brief: "*:not-first:before:left-13.5 *:not-first:before:right-3.5"
 }
 // p-0!: the Card's own padding is unlayered legacy css until @zorel/ui moves to utilities.
 function RowList({ size, className, children }: { size: RowSize; className?: string; children: ReactNode }) {
@@ -315,13 +268,13 @@ function RowList({ size, className, children }: { size: RowSize; className?: str
   )
 }
 
-function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { size?: "row" | "task"; icon?: ReactNode; title: string; detail?: string; tone?: "waiting"; onPress?: () => void; trailing?: ReactNode }) {
+function Row({ icon, title, detail, tone, onPress, trailing }: { icon?: ReactNode; title: string; detail?: string; tone?: "waiting"; onPress?: () => void; trailing?: ReactNode }) {
   return (
-    <button type="button" className={cx(ROW_BASE, ROW_BOX[size], "[&>svg]:shrink-0 [&>svg]:text-fg-dim")} onClick={onPress} disabled={!onPress}>
+    <button type="button" className={cx(ROW_BASE, ROW_BOX.task, "[&>svg]:shrink-0 [&>svg]:text-fg-dim")} onClick={onPress} disabled={!onPress}>
       {icon}
-      <RowText className={size === "task" ? "gap-0" : undefined}>
-        <span className={cx(ROW_TITLE[size], TRUNCATE)}>{title}</span>
-        {detail && <span className={cx(ROW_DETAIL[size], "text-fg-muted", TRUNCATE, tone === "waiting" && "text-warning")}>{detail}</span>}
+      <RowText>
+        <span className={cx(ROW_TITLE, TRUNCATE)}>{title}</span>
+        {detail && <span className={cx(ROW_DETAIL, "text-fg-muted", TRUNCATE, tone === "waiting" && "text-warning")}>{detail}</span>}
       </RowText>
       {trailing}
     </button>
@@ -329,79 +282,33 @@ function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { s
 }
 
 const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
-const RowText = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", className)}>{children}</span>
+const RowText = ({ children }: { children: ReactNode }) => <span className="flex min-w-0 flex-1 flex-col">{children}</span>
 
-/** The people on the team, as faces: the first thing that says Zorel is a team, not a single chat. */
-function Team({ agents }: { agents: readonly Agent[] }) {
+/** What to go back to, the latest first, in one list: open tasks, chats and artifacts. Nothing yet: it isn't drawn. */
+function Recent({ loading, artifacts }: { loading: boolean; artifacts: readonly ArtifactMeta[] }) {
+  const { agents, chats, statuses, tasks } = useShell()
   const navigate = useNavigate()
-  if (agents.length === 0) return null
-  const shown = agents.slice(0, 4)
-  const rest = agents.length - shown.length
+  if (loading) return <Section title={t("home.resume")}><Skeleton rows={2} /></Section>
+  const doing = tasks.map((task) => ({ id: task.id, icon: <ListCheck size={20} aria-hidden />, title: task.title, detail: agentName(agents, task.agentId), at: task.updatedAt, to: paths.chat(task.taskChatId ?? task.chatId) }))
+  const talks = resumable(chats, statuses, RECENT_MAX).map((c) => {
+    const lead = agents.findIndex((a) => a.id === c.agentIds[0])
+    return { id: c.id, icon: agents[lead] && <AgentFace name={agents[lead].name} color={agents[lead].color} position={lead} size={28} />, title: chatTitle(c), detail: agents[lead]?.name, at: c.lastAt ?? c.createdAt, to: paths.chat(c.id) }
+  })
+  const made = artifacts.map((a) => {
+    const Kind = KIND_ICON[a.kind]
+    return { id: a.id, icon: <Kind size={20} aria-hidden />, title: shownOf(a), detail: undefined, at: a.updatedAt, to: `/artifacts/${a.id}` }
+  })
+  // A task and its chat open the same place: the task stands for both.
+  const rows = [...doing, ...talks.filter((c) => !doing.some((d) => d.to === c.to)), ...made].sort((a, b) => b.at - a.at).slice(0, RECENT_MAX)
+  if (rows.length === 0) return null
   return (
-    <button type="button" className="flex w-fit max-w-full cursor-default items-center gap-2.5 border-0 bg-transparent p-0 text-left font-[inherit] text-small text-fg-muted transition-colors duration-(--dur-fast) hover:text-fg motion-reduce:transition-none" onClick={() => navigate(paths.agents)}>
-      <span className="flex -space-x-1.5">
-        {shown.map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={24} />)}
-      </span>
-      <span className="truncate">{t("home.team", { names: shown.map((a) => a.name).join(", ") + (rest > 0 ? ` +${rest}` : "") })}</span>
-    </button>
-  )
-}
-
-/** Nothing yet in tasks or artifacts: one card instead of two empty boxes, with the way in. */
-function FirstTask({ onAsk }: { onAsk: () => void }) {
-  return (
-    <Card className="px-6! py-2!">
-      <EmptyState scene="tasks" compact title={t("home.firstTask.title")} hint={t("home.firstTask.hint")} action={<Button variant="primary" size="sm" onPress={onAsk}>{t("home.firstTask.action")}</Button>} />
-    </Card>
-  )
-}
-
-/** A block with nothing in it yet: one muted line in the place the rows will be. */
-const Empty = ({ text }: { text: string }) => <p className="m-0 rounded-card border border-dashed border-border px-4 py-5 text-small text-fg-muted">{text}</p>
-
-/** The open tasks, the latest first: who has each and for how long. */
-function TasksPanel({ tasks, agents }: { tasks: ReturnType<typeof useShell>["tasks"]; agents: readonly Agent[] }) {
-  const navigate = useNavigate()
-  const latest = [...tasks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
-  return (
-    <Section title={t("home.tasks.title")} count={tasks.length || undefined} aside={tasks.length > 0 ? <Button variant="link" onPress={() => navigate("/tasks")}>{t("home.seeAll", { count: tasks.length })}</Button> : undefined}>
-      {latest.length === 0 ? <Empty text={t("home.tasks.none")} /> : <RowList size="task">
-        {latest.map((task) => (
-          <Row key={task.id} size="task" title={task.title} detail={`${agentName(agents, task.agentId)} · ${formatAge(task.createdAt)}`} onPress={() => navigate(paths.chat(task.taskChatId ?? task.chatId))} trailing={<ChevronRight size={16} aria-hidden />} />
+    <Section title={t("home.resume")}>
+      <RowList size="task">
+        {rows.map((r) => (
+          <Row key={r.id} icon={<span className="grid size-7 flex-none place-items-center text-fg-muted">{r.icon}</span>} title={r.title} detail={r.detail} onPress={() => navigate(r.to)} trailing={<span className={MUTED_NUM}>{formatAge(r.at)}</span>} />
         ))}
-      </RowList>}
+      </RowList>
     </Section>
-  )
-}
-
-/** The artifacts touched last, three of them. */
-function ArtifactsPanel({ state, items }: { state: string; items: readonly ArtifactMeta[] }) {
-  const navigate = useNavigate()
-  if (state === "loading") return <Section title={t("home.artifacts.title")}><Skeleton rows={2} /></Section>
-  return (
-    <Section title={t("home.artifacts.title")} aside={items.length > 0 ? <Button variant="link" onPress={() => navigate("/artifacts")}>{t("home.artifacts.all")}</Button> : undefined}>
-      {items.length === 0 ? <Empty text={t("home.artifacts.none")} /> : <RowList size="task">
-        {items.map((a) => (
-          <Row key={a.id} size="task" title={shownOf(a)} detail={formatAge(a.updatedAt)} onPress={() => navigate(`/artifacts/${a.id}`)} trailing={<ChevronRight size={16} aria-hidden />} />
-        ))}
-      </RowList>}
-    </Section>
-  )
-}
-
-/** The last chats to go back to, one tap each, under the box. */
-function Resume({ chats }: { chats: readonly ReturnType<typeof useShell>["chats"][number][] }) {
-  const navigate = useNavigate()
-  return (
-    <div className={cx(COL, "mt-6.5")}>
-      <Section title={t("home.resume")}>
-        <RowList size="task">
-          {chats.map((c) => (
-            <Row key={c.id} size="task" title={chatTitle(c)} detail={formatAge(c.lastAt ?? c.createdAt)} onPress={() => navigate(paths.chat(c.id))} trailing={<ChevronRight size={16} aria-hidden />} />
-          ))}
-        </RowList>
-      </Section>
-    </div>
   )
 }
 
@@ -410,9 +317,9 @@ function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; 
   const navigate = useNavigate()
   if (shown !== "rows") return <Section title={t("home.needsYou")}><Skeleton rows={2} /></Section>
   return (
-    <Section title={t("home.needsYou")} count={approvals.length} aside={<Button variant="link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
-      <RowList size="row">
-        {approvals.slice(0, 3).map((a) => {
+    <Section title={t("home.needsYou")} count={approvals.length} aside={approvals.length > NEEDS_MAX && <Button variant="link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
+      <RowList size="task">
+        {approvals.slice(0, NEEDS_MAX).map((a) => {
           const i = agents.findIndex((g) => g.id === a.agentId)
           return (
             <Row key={a.id} icon={<AgentFace name={agentName(agents, a.agentId)} color={agents[i]?.color} position={Math.max(i, 0)} size={28} />} title={a.summary} detail={`${agentName(agents, a.agentId)} · ${formatAge(a.createdAt)}`} onPress={() => navigate(paths.inbox)} trailing={<ChevronRight size={16} aria-hidden />} />
@@ -434,7 +341,7 @@ function Working({ shown, chats }: { shown: "loading" | "failed" | "rows"; chats
           const lead = agents.findIndex((a) => a.id === c.agentIds[0])
           const status = statuses.get(c.id)
           return (
-            <Row key={c.id} size="task" icon={lead >= 0 ? <AgentFace name={agents[lead]!.name} color={agents[lead]!.color} position={lead} size={28} working={status?.state === "running"} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="mr-1 size-1.75 shrink-0 rounded-full bg-accent-text ring-3 ring-accent-soft" aria-hidden />} />
+            <Row key={c.id} icon={lead >= 0 ? <AgentFace name={agents[lead]!.name} color={agents[lead]!.color} position={lead} size={28} working={status?.state === "running"} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="mr-1 size-1.75 shrink-0 rounded-full bg-accent-text ring-3 ring-accent-soft" aria-hidden />} />
           )
         })}
       </RowList>
@@ -444,10 +351,9 @@ function Working({ shown, chats }: { shown: "loading" | "failed" | "rows"; chats
 
 const BRIEF_ROW = cx(ROW_BASE, ROW_BOX.brief)
 const BRIEF_TEXT = "min-w-0 flex-1"
-const DOT = "mx-1.25 size-2 shrink-0 rounded-full bg-fg-dim data-[tone=muted]:bg-accent data-[tone=waiting]:bg-warning"
+const DOT = "mx-2.5 size-2 shrink-0 rounded-full bg-fg-dim data-[tone=muted]:bg-accent data-[tone=waiting]:bg-warning"
 
 function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" | "failed" | "rows"; today: Today | undefined; routines: readonly Routine[]; nextRun: Routine | undefined; onRetry: () => void }) {
-  const { agents } = useShell()
   const navigate = useNavigate()
   if (shown === "failed") {
     return (
@@ -489,7 +395,7 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
           </button>
         )}
         {nextRun && (
-          <button type="button" className={cx(BRIEF_ROW, "text-fg-muted [&>svg]:mx-px [&>svg]:shrink-0")} onClick={() => navigate("/routines")}>
+          <button type="button" className={cx(BRIEF_ROW, "text-fg-muted [&>svg]:mx-1.5 [&>svg]:shrink-0")} onClick={() => navigate("/routines")}>
             <Clock size={16} aria-hidden />
             <span className={BRIEF_TEXT}>{t("home.nextRun", { name: nextRun.name, time: formatTime(nextRun.nextRunAt!) })}</span>
           </button>

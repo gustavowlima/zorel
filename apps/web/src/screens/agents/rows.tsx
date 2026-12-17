@@ -6,7 +6,7 @@ import type { ComponentProps } from "react"
 import { Link } from "react-router"
 
 export function List({ className, ...props }: ComponentProps<"ul">) {
-  return <ul {...props} className={cx("m-0 flex list-none flex-col overflow-hidden rounded-card border border-border bg-surface p-0", className)} />
+  return <ul {...props} className={cx("m-0 flex list-none flex-col overflow-hidden rounded-block border border-border bg-surface p-0", className)} />
 }
 
 // The separator is the item's ::before, inset from the text column (16px pad + 28px face + 12px gap) to the row's end.

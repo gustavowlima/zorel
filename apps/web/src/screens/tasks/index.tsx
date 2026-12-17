@@ -20,6 +20,7 @@ import { m } from "./messages"
 import { NewTaskDialog } from "./new-task-dialog"
 import { usePref } from "./prefs"
 import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, type Filters, type TaskState } from "./rules"
+import { SuggestInvite } from "./suggest-invite"
 import { Suggestions } from "./suggestions"
 import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
 import type { Task } from "./types"
@@ -321,6 +322,7 @@ function TasksBoard(p: BoardProps) {
         </p>
       )}
       <div className={cx("flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pb-6.5", !board && "pr-(--page-pad)")}>
+        {today && !board && <SuggestInvite />}
         {list}
         {suggestionsBlock}
       </div>

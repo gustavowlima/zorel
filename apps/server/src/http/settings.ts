@@ -193,7 +193,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         })
       )
       .handle("models", () => Effect.flatMap(accounts.cliModels, (cli) => listModels(secrets, cli)))
-      .handle("usage", () => Effect.map(store.usage(Date.now() - USAGE_DAYS * 86_400_000), (rows) => rows.map((r) => ({ ...r, billing: billingOf(r.model) }))))
+      .handle("usage", ({ query }) => Effect.map(store.usage(Date.now() - USAGE_DAYS * 86_400_000, query.offset), (rows) => rows.map((r) => ({ ...r, billing: billingOf(r.model) }))))
       .handle("topTurns", ({ query }) =>
         Effect.map(store.topTurns(query.since), (rows) => rows.map((r) => ({ ...r, cost: r.cost ?? 0, billing: billingOf(r.model) })))
       )

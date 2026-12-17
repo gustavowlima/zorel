@@ -1,24 +1,29 @@
-// The sidebar's rows, one look per kind. A row is a div that the navigation tree drives (use-nav-tree.ts), so its states are data attributes:
-// `data-active` (the open page), `data-lifted` (being dragged). Its parts react to the row through the `row` group (hover, focus inside, emphasis).
+// The sidebar's rows: one height, one grid and one look per state, whatever the row is. The glyph sits in a 20px column (`GLYPH`)
+// and the words start after it, so places, projects and channels line up. A row is a div that the navigation tree drives
+// (use-nav-tree.ts), so its states are data attributes: `data-active` (the open page), `data-lifted` (being dragged). Its parts react
+// to the row through the `row` group (hover, focus inside, emphasis).
 import { cx } from "@zorel/ui"
 
 const BASE = [
-  "group/row relative flex min-h-(--control-h-sm) cursor-default items-center gap-2 rounded-row px-2.5 text-small leading-small text-fg-secondary outline-none select-none",
-  "transition-[background-color,color] duration-(--dur-fast) hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg motion-reduce:transition-none",
-  "data-[active]:bg-control data-[active]:text-fg data-[active]:focus-visible:bg-control-active data-[lifted]:opacity-50"
+  "group/row relative isolate flex min-h-8 cursor-default items-center gap-2.5 rounded-row pr-0.5 pl-2.5 text-body leading-5 font-medium text-fg-secondary outline-none select-none",
+  "transition-[background-color,color] duration-(--dur-fast) motion-reduce:transition-none data-[lifted]:opacity-50",
+  "hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg",
+  // Open: twice the wash of a hover (the ActiveMarker, which slides between rows), and no border (a border reads as a button or a field).
+  "data-[active]:text-fg"
 ].join(" ")
 
 const KINDS = {
-  // Destinations are single-line pills, square in the folded rail.
-  place: [
-    "h-(--control-h-sm) px-3 text-body font-medium",
-    "data-[active]:bg-select data-[active]:inset-ring-1 data-[active]:inset-ring-select-line",
-    "group-data-[folded]/side:w-(--control-h-sm) group-data-[folded]/side:justify-center group-data-[folded]/side:p-0"
-  ].join(" "),
-  project: "pr-0.5 pl-4 font-medium text-fg",
-  chat: "pr-0.5 pl-4 py-0.5 aria-[level=3]:pl-7",
-  more: "min-h-(--control-h-xs) pl-11 text-label text-fg-muted aria-[level=3]:pl-14",
-  section: "gap-2 pr-0 pl-3 text-small font-semibold tracking-normal text-fg-muted"
+  // Square in the folded rail.
+  place: "group-data-[folded]/side:w-8 group-data-[folded]/side:justify-center group-data-[folded]/side:p-0",
+  project: "",
+  // Inside a project a chat's face sits under the project's name.
+  chat: "py-0.5 aria-[level=3]:pl-10",
+  more: "pl-10 text-small font-normal text-fg-muted aria-[level=3]:pl-17.5",
+  // A heading that folds: quiet, and no background of its own.
+  section: "text-small text-fg-muted hover:bg-transparent hover:text-fg-secondary"
 } as const
 
 export const rowStyles = ({ kind }: { kind: keyof typeof KINDS }) => cx(BASE, KINDS[kind])
+
+/** The column of a row's icon, chevron or face. */
+export const GLYPH = "inline-flex size-5 flex-none items-center justify-center"

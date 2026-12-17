@@ -4,12 +4,14 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, Popover, ProgressMeter, SearchField, StepSlider } from "@zorel/ui"
+import { Button, DANGER, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
-import { Check, ChevronDown, Sliders } from "@zorel/icons"
-import { useMemo, useState } from "react"
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Layers, Person, Sliders } from "@zorel/icons"
+import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { AnimateView } from "motion/react-animate-view"
 import { LogoTile } from "../../../components/logo-tile"
 import { engine } from "../../../engine"
+import { time } from "../../usage/format"
 import { useResource } from "../../../state/resource"
 import {
   EFFORTS,
@@ -19,6 +21,7 @@ import {
   noteOf,
   pick,
   providerLabel,
+  providerTakesEffort,
   splitModel,
   takesEffort,
   triggerLabel,
@@ -49,9 +52,29 @@ interface ModelPickerViewProps {
   failed?: boolean
 }
 
-const OPTION = "flex min-h-(--control-h) w-full flex-none cursor-default items-center justify-between gap-2 rounded-item bg-transparent px-2.5 py-1.5 text-left text-fg-secondary [font:inherit] hover:bg-hover hover:text-fg aria-selected:hover:bg-select"
+const OPTION = "flex min-h-(--control-h) w-full flex-none cursor-default items-center justify-between gap-2 rounded-inset bg-transparent px-2.5 py-1.5 text-left text-fg-secondary [font:inherit] hover:bg-hover hover:text-fg aria-selected:hover:bg-select"
 const OPTION_TEXT = "flex min-w-0 flex-col gap-0.5 leading-[1.3]"
+// The two steps push one another (the View Transitions API through Motion): the next screen comes in from the right, the one it covers drifts left and fades; back is the reverse.
+const PUSH = { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const }
+// The panel is a view-transition group that clips (styles.css); each screen is a group nested in it, so the panel resizes in motion and a screen sliding past its edge is cut there, not drawn over the page.
+const SCREEN = { viewTransitionGroup: "nearest" } as CSSProperties
+const CHOOSE_ENTER = { opacity: [0, 1], transform: ["translateX(-25%)", "none"], transition: PUSH }
+const CHOOSE_EXIT = { opacity: 0, transform: "translateX(-25%)", transition: PUSH }
+const CUSTOM_ENTER = { opacity: 1, transform: ["translateX(100%)", "none"], transition: PUSH }
+const CUSTOM_EXIT = { opacity: 1, transform: "translateX(100%)", transition: PUSH }
+const RAIL_TAB = "relative inline-flex size-(--control-h-lg) flex-none cursor-default items-center justify-center rounded-control bg-transparent text-fg-secondary [font:inherit] hover:bg-bg-control-hover aria-selected:bg-select aria-selected:text-fg data-[unavailable]:opacity-60"
 const NOTE = "text-small text-fg-muted"
+const NOTE_ONE = "min-w-0 truncate text-small text-fg-muted"
+/** Arrow keys walk the search field and the model rows as one list: how far each moves. */
+const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 }
+
+/** The rail's keys: where focus goes from the current tab (index, count). */
+const TAB_KEYS: Record<string, (at: number, count: number) => number> = {
+  ArrowDown: (at, count) => (at + 1) % count,
+  ArrowUp: (at, count) => (at - 1 + count) % count,
+  Home: () => 0,
+  End: (_, count) => count - 1
+}
 
 const KIND_LABEL: Record<string, MessageKey> = { local: "model.local", agent: "model.agentCli" }
 
@@ -68,29 +91,55 @@ function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
 
 export function ModelPickerView({ value, onChange, models, accounts, automatic = false, showEffort = true, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
   const [open, setOpen] = useState(false)
-  const [rail, setRail] = useState<string | null>(null)
+  const [tab, setTab] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState("")
+  const [draftEffort, setDraftEffort] = useState(value.effort)
   const [custom, setCustom] = useState("")
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const list = useMemo(() => entries(accounts, models), [accounts, models])
   const current = entryOf(list, value)
-  const picked = rail === null ? -1 : list.findIndex((e) => e.key === rail)
-  const railIndex = picked !== -1 ? picked : (current ?? 0)
   const q = query.trim().toLowerCase()
   const searching = q !== ""
   const isAutomatic = automatic && !value.pinned
+  const choice = isAutomatic ? { ...value, effort: draftEffort } : value
+  // The rail: each account and provider. It opens on the one that holds the current choice; a dot marks it while another is shown.
+  const railKeys = list.map((e) => e.key)
+  const currentKey = isAutomatic ? undefined : list[current ?? 0]?.key
+  const activeKey = tab !== null && railKeys.includes(tab) ? tab : list[current ?? 0]?.key
+  const entry = list.find((e) => e.key === activeKey)
 
   // The popover restores focus to the trigger; a closed picker starts clean next time.
   const setOpenState = (next: boolean) => {
     setOpen(next)
-    if (next) onOpen?.()
-    else {
-      setRail(null)
+    if (next) {
+      setDraftEffort(value.effort)
+      onOpen?.()
+      const custom = !automatic || !isAutomatic // a pinned model opens on the selection
+      setExpanded(custom)
+    } else {
+      setTab(null)
       setQuery("")
       setCustom("")
     }
   }
   const close = () => setOpenState(false)
+
+  // Going to a screen is a view transition: the state change runs inside it, so the push is the browser's, driven by Motion.
+  const go = (custom: boolean) => {
+    if (!animates()) return setExpanded(custom)
+    startTransition(() => {
+      addTransitionType(custom ? "next" : "prev")
+      setExpanded(custom)
+    })
+  }
+
+  // On open the list starts at the model in use, not at the top.
+  useEffect(() => {
+    if (open) scrollRef.current?.querySelector("[aria-selected=true][role=option]")?.scrollIntoView?.({ block: "nearest" })
+  }, [open])
 
   const choose = (choice: ModelChoice) => {
     onChange(choice)
@@ -99,80 +148,60 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
   const optionRow = (entry: Entry, model: string, note?: string) => {
     const id = `${entry.provider}/${model}`
     const selected = value.pinned && value.model === id && current !== undefined && list[current]?.key === entry.key
+    const line = note ?? noteOf(id, models)
     return (
-      <button key={`${entry.key}/${model}`} type="button" role="option" aria-selected={selected} className={OPTION} data-testid={`model-option-${entry.key}-${model}`} onClick={() => choose(pick(entry, model, value))}>
+      <button key={`${entry.key}/${model}`} type="button" role="option" aria-selected={selected} className={OPTION} data-testid={`model-option-${entry.key}-${model}`} onClick={() => choose(pick(entry, model, choice))}>
         <span className={OPTION_TEXT}>
-          <span className="truncate">{modelName(id, models)}</span>
-          {(note ?? noteOf(id, models)) && <span className={NOTE}>{note ?? noteOf(id, models)}</span>}
+          <span className="truncate font-medium text-fg">{modelName(id, models)}</span>
+          {line && <span className={NOTE}>{line}</span>}
         </span>
         {selected && <Check size={16} aria-hidden />}
       </button>
     )
   }
 
-  const entry = list[railIndex]
-  const pane = () => {
-    if (failed) {
-      return (
-        <div className="flex items-center gap-2 px-2.5 py-1 text-fg-muted" role="alert">
-          <span className="flex-1">{t("common.loadFailed")}</span>
-          <Button size="sm" onPress={() => onOpen?.()}>
-            {t("common.retry")}
-          </Button>
-        </div>
-      )
-    }
-    if (searching) {
-      const rows = list.flatMap((e) => e.models.filter((m) => `${e.label} ${m}`.toLowerCase().includes(q)).map((m) => optionRow(e, m, e.label)))
-      const typed = query.trim()
-      return (
-        <div role="listbox" aria-label={t("model.search")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {rows}
-          {validId(typed) && (
-            <button type="button" role="option" aria-selected={false} className={OPTION} data-testid="model-custom" onClick={() => choose({ model: typed, accountId: null, effort: null, pinned: true })}>
-              <span className={OPTION_TEXT}>
-                <span className="truncate">{typed}</span>
-                <span className={NOTE}>{t("model.customHint")}</span>
-              </span>
-            </button>
-          )}
-          {rows.length === 0 && !validId(typed) && <p className="m-0 px-2.5 py-3 text-fg-muted">{t("model.noMatch")}</p>}
-        </div>
-      )
-    }
-    if (!entry) return <div role="listbox" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label={t("model.accounts")} />
-    const kind = entry.kind === "subscription" ? (entry.account?.identity ?? t("model.subscription")) : t(KIND_LABEL[entry.kind] ?? "model.apiKey")
-    const limited = entry.account?.limitedUntil != null
+  // The chosen provider: who is signed in, what is left of the limits, then its models.
+  const panel = () => {
+    if (!entry) return null
+    const limitedUntil = entry.account?.limitedUntil ?? null
+    const limited = limitedUntil !== null
     const signedOut = entry.kind === "subscription"
+    const [who, plan] = (entry.account?.identity ?? "").split(" · ")
+    const kind = entry.kind === "subscription" ? undefined : t(KIND_LABEL[entry.kind] ?? "model.apiKey")
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-        <div className="flex min-w-0 items-center gap-2 px-2.5 pt-1">
-          <Mark provider={entry.provider} size={16} />
-          <strong>{entry.label}</strong>
-          <span className={NOTE}>{kind}</span>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 items-center gap-2 px-2.5 text-small text-fg-secondary">
+            {signedOut ? <Person size={16} aria-hidden className="flex-none text-fg-muted" /> : null}
+            <span className="min-w-0 truncate" title={who || entry.label}>{who || (kind ? `${entry.label} · ${kind}` : entry.label)}</span>
+            {plan && <span className="flex-none rounded-control border border-border px-1.5 text-label text-fg-muted">{plan}</span>}
+          </div>
+          {!entry.available && !limited && (
+            <div className="flex items-center gap-2 px-2.5 py-1 text-fg-muted">
+              <span className="flex-1">{signedOut ? t("model.signedOut") : t("model.unavailable")}</span>
+              <Button size="sm" isDisabled={!onSetUp} onPress={() => onSetUp?.(entry.provider)}>
+                {signedOut ? t("model.signIn") : t("model.setUp")}
+              </Button>
+            </div>
+          )}
+          {entry.account && <Limits account={entry.account} />}
+          {limited && <p className="m-0 px-2.5 text-small text-warning">{t("failover.limitedUntil", { time: time(limitedUntil, Date.now()) })}</p>}
         </div>
-        {!entry.available && !limited && (
-          <div className="flex items-center gap-2 px-2.5 py-1 text-fg-muted">
-            <span className="flex-1">{signedOut ? t("model.signedOut") : t("model.unavailable")}</span>
-            <Button size="sm" isDisabled={!onSetUp} onPress={() => onSetUp?.(entry.provider)}>
-              {signedOut ? t("model.signIn") : t("model.setUp")}
-            </Button>
+        {(entry.available || limited) && (
+          <div role="listbox" aria-label={entry.label} className="flex flex-col gap-0.5">
+            {entry.models.map((m) => optionRow(entry, m))}
           </div>
         )}
-        {entry.account && <Limits account={entry.account} />}
-        <div role="listbox" aria-label={entry.label} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {entry.available || limited ? entry.models.map((m) => optionRow(entry, m)) : null}
-        </div>
         {entry.available && entry.kind !== "subscription" && (
           <form
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 px-2.5"
             onSubmit={(event) => {
               event.preventDefault()
               const id = custom.trim()
-              if (id) choose(pick(entry, id, value))
+              if (id) choose(pick(entry, id, choice))
             }}
           >
-            <input className="zr-input flex-1" aria-label={t("model.customId")} placeholder={t("model.customId")} value={custom} onChange={(e) => setCustom(e.target.value)} />
+            <input className="zr-input flex-1" aria-label={t("model.customId")} placeholder={t("model.customId")} value={custom} onChange={(event) => setCustom(event.target.value)} />
             <Button size="sm" type="submit">
               {t("model.use")}
             </Button>
@@ -182,7 +211,103 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
     )
   }
 
-  const level = value.effort ?? "default"
+  const results = () => {
+    const rows = list.filter((e) => e.available || e.account?.limitedUntil != null).flatMap((e) => e.models.filter((m) => `${e.label} ${m}`.toLowerCase().includes(q)).map((m) => optionRow(e, m, e.label)))
+    const typed = query.trim()
+    return (
+      <div role="listbox" aria-label={t("model.search")} className="flex flex-col gap-0.5">
+        {rows}
+        {validId(typed) && (
+          <button type="button" role="option" aria-selected={false} className={OPTION} data-testid="model-custom" onClick={() => choose({ model: typed, accountId: null, effort: null, pinned: true })}>
+            <span className={OPTION_TEXT}>
+              <span className="truncate font-medium text-fg">{typed}</span>
+              <span className={NOTE}>{t("model.customHint")}</span>
+            </span>
+          </button>
+        )}
+        {rows.length === 0 && !validId(typed) && <p className="m-0 px-2.5 py-3 text-fg-muted">{t("model.noMatch")}</p>}
+      </div>
+    )
+  }
+
+  // One icon on the rail; a dot marks the one that holds the current choice.
+  const railTab = (key: string, label: string, icon: ReactNode, unavailable = false, badge: string | null = null) => {
+    const selected = !searching && key === activeKey
+    const stop = searching ? railKeys[0] : activeKey
+    return (
+      <button
+        key={key}
+        type="button"
+        role="tab"
+        aria-label={label}
+        title={label}
+        aria-selected={selected}
+        tabIndex={key === stop ? 0 : -1}
+        data-unavailable={unavailable || undefined}
+        className={RAIL_TAB}
+        data-testid={`model-rail-${key}`}
+        onClick={() => {
+          setTab(key)
+          setCustom("")
+        }}
+      >
+        {icon}
+        {badge && <span className="absolute right-0.5 bottom-0.5 inline-flex size-4.5 items-center justify-center rounded-full border border-border-strong bg-raised text-label font-semibold">{badge}</span>}
+        {key === currentKey && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />}
+      </button>
+    )
+  }
+
+  const content = () => {
+    if (failed) {
+      return (
+        <div className="flex items-center gap-2 px-2.5 py-2 text-fg-muted" role="alert">
+          <span className="flex-1">{t("common.loadFailed")}</span>
+          <Button size="sm" onPress={() => onOpen?.()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      )
+    }
+    if (searching) return results()
+    return panel()
+  }
+
+  // Arrow keys: from the search field into the models and back, row by row.
+  const walk = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = STEP[event.key]
+    const root = bodyRef.current
+    if (step === undefined || !root) return
+    const stops = [...root.querySelectorAll<HTMLElement>("input[type=search], [role=option], [data-stop]")]
+    const at = stops.indexOf(document.activeElement as HTMLElement)
+    if (at === -1) return
+    event.preventDefault()
+    stops[Math.min(stops.length - 1, Math.max(0, at + step))]?.focus()
+  }
+
+  const level = choice.effort ?? "default"
+  const effortControls = showEffort && (isAutomatic ? entry && providerTakesEffort(entry.provider) : takesEffort(value)) && (
+    <div className="flex flex-none flex-col gap-2 border-t border-border px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex flex-none items-center gap-2 text-fg-secondary">
+          <Sliders size={16} aria-hidden />
+          {t("model.effort")}
+        </span>
+        <span className={cx(NOTE, "min-w-0 text-right")}>{t(`model.effortHint.${level}`)}</span>
+      </div>
+      <Segmented
+        label={t("model.effort")}
+        className="w-full [&_.zr-segment]:min-w-0 [&_.zr-segment]:flex-1 [&_.zr-segment]:justify-center [&_.zr-segment]:px-1"
+        options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
+        value={level}
+        onChange={(e) => {
+          const effort = e === "default" ? null : (e as EffortLevel)
+          if (isAutomatic) setDraftEffort(effort)
+          else onChange({ ...value, effort })
+        }}
+      />
+    </div>
+  )
   const triggerText = triggerLabel(value, automatic, accounts, models)
   return (
     <div className="relative inline-flex">
@@ -191,82 +316,162 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         onOpenChange={setOpenState}
         label={t("model.choose")}
         placement={above ? "top end" : "bottom end"}
-        className="flex w-[448px] max-w-[92vw] flex-col overflow-hidden rounded-menu! p-0! [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
+        className="flex w-110 max-w-[92vw] flex-col overflow-hidden [view-transition-name:model-picker] rounded-menu! p-0! [&_.zr-popover-body]:min-h-0 [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
         trigger={
-          <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-2 rounded-item border border-border bg-field px-3 text-small text-fg-secondary [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[hovered]:border-border-strong data-[hovered]:bg-hover aria-expanded:border-accent-line" aria-label={`${t("model.choose")}: ${triggerText}`}>
+          <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-1.5 rounded-control border border-transparent bg-transparent px-2 text-small text-fg-secondary transition-colors data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:border-border-focus" aria-label={`${t("model.choose")}: ${triggerText}`}>
             {!isAutomatic && <Mark provider={splitModel(value.model)[0]} size={16} />}
             <span className="truncate">{triggerText}</span>
             <ChevronDown size={16} aria-hidden className="transition-transform duration-(--dur) ease-out group-aria-expanded:rotate-180" />
           </AriaButton>
         }
       >
-          <div className="flex min-h-0 flex-[0_1_400px]">
-            <div role="tablist" aria-label={t("model.accounts")} aria-orientation="vertical" className="flex w-15 flex-none flex-col items-center gap-1.5 overflow-y-auto border-r border-border py-2">
-              {list.map((e, i) => (
-                <button
-                  key={e.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={!searching && i === railIndex}
-                  aria-label={e.label}
-                  data-unavailable={!e.available || undefined}
-                  className="relative inline-flex size-(--control-h-lg) flex-none cursor-default items-center justify-center rounded-control bg-transparent text-fg-secondary hover:bg-bg-control-hover aria-selected:bg-select aria-selected:text-fg data-[unavailable]:opacity-45"
-                  data-testid={`model-rail-${e.key}`}
-                  onClick={() => {
-                    setRail(e.key)
-                    setQuery("")
+        <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col" onKeyDown={walk}>
+          {automatic ? (
+            <div className="relative flex min-h-0 flex-[0_1_auto] flex-col overflow-hidden">
+              {expanded ? (
+                <AnimateView key="custom" enter={CUSTOM_ENTER} exit={CUSTOM_EXIT}>
+                  <div className="flex min-h-0 flex-1 flex-col" style={SCREEN}>
+              <div className="flex flex-none items-center gap-1 border-b border-border p-2">
+                {automatic && <IconButton icon={ArrowLeft} label={t("nav.back")} size="sm" onPress={() => go(false)} />}
+                <SearchField
+                  fill
+                  size="sm"
+                  label={t("model.search")}
+                  value={query}
+                  onChange={setQuery}
+                  autoFocus
+                />
+              </div>
+                <div className="flex min-h-0 max-h-[460px] flex-1">
+              <div className="flex w-14 flex-none flex-col items-center gap-1 border-r border-border py-2">
+                <div
+                  role="tablist"
+                  aria-label={t("model.accounts")}
+                  aria-orientation="vertical"
+                  className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  onKeyDown={(event) => {
+                    const move = TAB_KEYS[event.key]
+                    if (!move) return
+                    event.preventDefault()
+                    const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")]
+                    const next = tabs[move(Math.max(0, tabs.indexOf(document.activeElement as HTMLElement)), tabs.length)]
+                    next?.focus()
+                    next?.click()
                   }}
                 >
-                  <Mark provider={e.provider} />
-                  {e.badge && <span className="absolute right-0.5 bottom-0.5 inline-flex size-4.5 items-center justify-center rounded-full border border-border-strong bg-raised text-label font-semibold">{e.badge}</span>}
-                </button>
-              ))}
-              <span className="flex-1" />
-              <Button size="sm" isDisabled={!onSetUp} aria-label={t("settings.providers")} onPress={() => onSetUp?.(entry?.provider ?? "")}>
-                <Sliders size={16} aria-hidden />
-              </Button>
+                  {list.map((e) => railTab(e.key, e.label, <Mark provider={e.provider} />, !e.available, e.badge))}
+                </div>
+                {onSetUp && (
+                  <AriaButton aria-label={t("settings.providers")} className={RAIL_TAB} onPress={() => onSetUp(entry?.provider ?? "")}>
+                    <Sliders size={16} aria-hidden />
+                  </AriaButton>
+                )}
+              </div>
+              <div ref={scrollRef} className="flex min-h-32 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pt-1.5 pb-2.5">
+                {content()}
+              </div>
+                </div>
+              {effortControls}
+                  </div>
+                </AnimateView>
+              ) : (
+                <AnimateView key="choose" enter={CHOOSE_ENTER} exit={CHOOSE_EXIT}>
+                  <div className="flex-none" style={SCREEN}>
+            <div className="flex flex-col gap-1 p-1.5" role="listbox" aria-label={t("model.choose")}>
+              <button type="button" role="option" aria-selected={isAutomatic} className={cx(OPTION, "justify-start gap-3")} data-testid="model-auto" onClick={() => choose({ ...value, pinned: false })}>
+                <span className="inline-flex size-8 flex-none items-center justify-center rounded-item bg-control text-fg-secondary">
+                  <Layers size={16} aria-hidden />
+                </span>
+                <span className={cx(OPTION_TEXT, "flex-1")}>
+                  <span className="truncate font-medium text-fg">{t("model.automatic")}</span>
+                  <span className={NOTE}>{t("model.automaticHint")}</span>
+                </span>
+                {isAutomatic && <Check size={16} aria-hidden />}
+              </button>
+              <button type="button" role="option" aria-selected={!isAutomatic} className={cx(OPTION, "justify-start gap-3")} data-testid="model-custom" onClick={() => go(true)}>
+                <span className="inline-flex size-8 flex-none items-center justify-center rounded-item bg-control text-fg-secondary">
+                  <Sliders size={16} aria-hidden />
+                </span>
+                <span className={cx(OPTION_TEXT, "flex-1")}>
+                  <span className="truncate font-medium text-fg">{t("model.customMode")}</span>
+                  <span className={NOTE}>{isAutomatic ? t("model.customModeHint") : triggerText}</span>
+                </span>
+                {!isAutomatic && <Check size={16} aria-hidden />}
+                <ChevronRight size={16} aria-hidden className="flex-none text-fg-muted" />
+              </button>
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-2 p-2">
-              <SearchField fill label={t("model.search")} value={query} onChange={setQuery} autoFocus />
-              {automatic && (
-                <button type="button" className={OPTION} role="option" aria-selected={isAutomatic} data-testid="model-auto" onClick={() => choose({ ...value, pinned: false })}>
-                  <span className={OPTION_TEXT}>
-                    <span className="truncate">{t("model.automatic")}</span>
-                    <span className={NOTE}>{t("model.automaticHint")}</span>
-                  </span>
-                  {isAutomatic && <Check size={16} aria-hidden />}
-                </button>
+                  </div>
+                </AnimateView>
               )}
-              {pane()}
             </div>
-          </div>
-          {showEffort && takesEffort(value) && (
-            <div className="flex flex-none items-center justify-between gap-3 border-t border-border px-3 py-2.5">
-              <span className={NOTE}>{t("model.effort")}</span>
-              <StepSlider
-                label={t("model.effort")}
-                options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
-                value={level}
-                onChange={(e) => onChange({ ...value, effort: e === "default" ? null : (e as EffortLevel) })}
-              />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex flex-none items-center gap-1 border-b border-border p-2">
+                {automatic && <IconButton icon={ArrowLeft} label={t("nav.back")} size="sm" onPress={() => go(false)} />}
+                <SearchField
+                  fill
+                  size="sm"
+                  label={t("model.search")}
+                  value={query}
+                  onChange={setQuery}
+                  autoFocus
+                />
+              </div>
+                <div className="flex min-h-0 max-h-[460px] flex-1">
+              <div className="flex w-14 flex-none flex-col items-center gap-1 border-r border-border py-2">
+                <div
+                  role="tablist"
+                  aria-label={t("model.accounts")}
+                  aria-orientation="vertical"
+                  className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  onKeyDown={(event) => {
+                    const move = TAB_KEYS[event.key]
+                    if (!move) return
+                    event.preventDefault()
+                    const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")]
+                    const next = tabs[move(Math.max(0, tabs.indexOf(document.activeElement as HTMLElement)), tabs.length)]
+                    next?.focus()
+                    next?.click()
+                  }}
+                >
+                  {list.map((e) => railTab(e.key, e.label, <Mark provider={e.provider} />, !e.available, e.badge))}
+                </div>
+                {onSetUp && (
+                  <AriaButton aria-label={t("settings.providers")} className={RAIL_TAB} onPress={() => onSetUp(entry?.provider ?? "")}>
+                    <Sliders size={16} aria-hidden />
+                  </AriaButton>
+                )}
+              </div>
+              <div ref={scrollRef} className="flex min-h-32 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pt-1.5 pb-2.5">
+                {content()}
+              </div>
+                </div>
+              {effortControls}
             </div>
           )}
+        </div>
       </Popover>
     </div>
   )
 }
 
-/** The account's limit windows under its header: how much each has used. */
+/** The account's limit windows, two to a row: what each has used; a nearly used one says when it resets. */
 function Limits({ account }: { account: AccountLike }) {
   const windows = account.usage?.windows ?? []
   if (windows.length === 0) return null
+  const now = Date.now()
   return (
-    <ul className="m-0 flex list-none flex-col gap-1.5 px-2.5 py-1">
+    <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-2.5 px-2.5">
       {windows.map((w) => (
-        <li key={w.id} className="grid grid-cols-[1fr_96px_auto] items-center gap-2 text-small text-fg-secondary">
-          <span>{windowLabel(w.id)}</span>
+        <li key={w.id} className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-2 text-small">
+            <span className="min-w-0 truncate text-fg-secondary">
+              {windowLabel(w.id)}
+              {w.usedPercent >= DANGER * 100 && w.resetsAt != null && <span className="text-fg-muted">{` · ${t("usage.resets", { time: time(w.resetsAt, now) })}`}</span>}
+            </span>
+            <span className="flex-none text-fg-muted tabular-nums">{Math.round(w.usedPercent)}%</span>
+          </div>
           <ProgressMeter kind="limit" used={w.usedPercent / 100} label={windowLabel(w.id)} />
-          <span className={NOTE}>{Math.round(w.usedPercent)}%</span>
         </li>
       ))}
     </ul>

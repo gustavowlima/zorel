@@ -142,7 +142,7 @@ export function ThreadCard({ thread, number, host, find, targets, onShare, unfol
       id={`cm-thread-${thread.id}`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the card is the unit a keyboard user moves between; Enter or focus marks it active.
       tabIndex={0}
-      className="group/thread animate-float-in motion-reduce:animate-none flex flex-col gap-1 px-4 py-3 transition-[background-color] duration-(--dur-fast) ease-out hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-[active]:bg-accent-faint motion-reduce:transition-none"
+      className="group/thread animate-float-in motion-reduce:animate-none flex flex-col gap-1 px-4 py-3 transition-[background-color] duration-(--dur-fast) ease-out hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus data-[active]:bg-accent-faint motion-reduce:transition-none"
       data-status={thread.status}
       data-active={active || undefined}
       data-orphan={orphan || undefined}

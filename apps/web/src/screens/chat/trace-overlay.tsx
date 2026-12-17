@@ -199,7 +199,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
                       {isFolded ? <ChevronRight size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
                       <AgentFace name={tone.name} color={tone.color} position={tone.position} size={20} />
                       <span className="flex min-w-0 flex-col">
-                        <strong>{name(turn.agentId)}</strong>
+                        <strong className="font-medium">{name(turn.agentId)}</strong>
                         <span className={MUTED_SMALL}>{model ? `${why} · ${modelName(model, ctx.models)}` : why}</span>
                       </span>
                     </span>
@@ -273,7 +273,7 @@ function Detail({ row, turn, title }: { row: TraceRow; turn: TraceTurn; title: s
   return (
     <aside className="flex w-80 flex-none flex-col gap-2.5 overflow-y-auto border-l border-border px-5" aria-label={title}>
       <p className={cx("m-0", MUTED_SMALL)}>{eyebrow}</p>
-      <strong>{title}</strong>
+      <strong className="font-medium">{title}</strong>
       <dl className="m-0">
         {facts.map(([k, v]) => (
           <div key={k} className="flex justify-between">

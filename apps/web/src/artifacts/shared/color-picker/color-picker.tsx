@@ -81,7 +81,7 @@ const same = (a: string, b: string): boolean => (normalizeCustomColor(a) ?? a) =
 
 /** The swatch drawn for a value: a checker for `none`, a dashed ring for a mixed selection. */
 // A swatch: the ring sits outside the dot with a gap, so a checked one never changes size.
-const SWATCH = "inline-flex flex-none cursor-pointer items-center justify-center rounded-full bg-transparent p-0 outline-none transition-[transform,box-shadow] duration-(--dur-fast) ease-out hover:scale-112 active:scale-96 data-[checked]:ring-2 data-[checked]:ring-accent data-[checked]:ring-offset-2 data-[checked]:ring-offset-float focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-float motion-reduce:transition-none motion-reduce:hover:scale-100"
+const SWATCH = "inline-flex flex-none cursor-default items-center justify-center rounded-full bg-transparent p-0 outline-none transition-[transform,box-shadow] duration-(--dur-fast) ease-out hover:scale-112 active:scale-96 data-[checked]:ring-2 data-[checked]:ring-accent data-[checked]:ring-offset-2 data-[checked]:ring-offset-float focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-float motion-reduce:transition-none motion-reduce:hover:scale-100"
 
 // `cpk-dot` is also a hook: the table editor's option editor recolours it (table.css).
 const DOT = "cpk-dot block size-5.5 rounded-full"
@@ -252,8 +252,8 @@ function Custom({ always }: { always?: boolean }) {
   if (!c.customOpen && !always) return null
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <input ref={native} type="color" className="size-(--control-h-sm) cursor-pointer rounded-item border-0 bg-transparent p-0" aria-label={c.labels.custom} value={parseTyped(text) ?? current} onChange={(e) => setText(e.target.value)} />
-      <input className="h-(--control-h-sm) w-24 rounded-item border border-transparent bg-hover px-2.5 text-small text-fg tabular-nums outline-none [font:inherit] focus-visible:border-accent data-[bad]:border-danger" data-bad={bad || undefined} aria-label={c.labels.hex} aria-invalid={bad} aria-describedby={bad ? "cpk-bad" : undefined} spellCheck={false} maxLength={7} value={text}
+      <input ref={native} type="color" className="size-(--control-h-sm) cursor-default rounded-item border-0 bg-transparent p-0" aria-label={c.labels.custom} value={parseTyped(text) ?? current} onChange={(e) => setText(e.target.value)} />
+      <input className="h-(--control-h-sm) w-24 rounded-item border border-transparent bg-hover px-2.5 text-small text-fg tabular-nums outline-none [font:inherit] focus-visible:border-border-field-focus data-[bad]:border-danger" data-bad={bad || undefined} aria-label={c.labels.hex} aria-invalid={bad} aria-describedby={bad ? "cpk-bad" : undefined} spellCheck={false} maxLength={7} value={text}
         // biome-ignore lint/a11y/noAutofocus: the hex field appears when the person opens Custom, so typing starts there.
         autoFocus
         onChange={(e) => { setText(e.target.value); setBad(false) }}

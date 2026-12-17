@@ -36,6 +36,15 @@ html, body { overflow: hidden; } /* the app fills the window; only its panels sc
   *:hover { scrollbar-color: var(--color-scrollbar-hover) transparent; }
 }
 
+.zr-screen-canvas {
+  background-image: radial-gradient(circle, rgb(255 255 255 / 6%) 0.65px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: center top;
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .zr-screen-canvas { background-image: none; }
+}
+
 body {
   background: var(--color-bg-canvas);
   color: var(--color-text);
@@ -43,9 +52,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 /* In the base layer: an unlayered rule would beat every utility (text-fg on a link) */
-@layer base { a { color: var(--color-accent-text); } }
+/* A desktop app: links that go somewhere in the app (rows, nav, buttons) keep the arrow; only a link out of the app (the chat's markdown, target=_blank) shows the hand. */
+@layer base { a { color: var(--color-accent-text); cursor: default; } a[target="_blank"] { cursor: pointer; } }
 /* No focus ring anywhere (owner decision, 2026-12-06): this keeps the browser's default ring from coming back. */
 :focus-visible { outline: none; }
 /* A brand logo on its light tile (components/logo-tile.tsx); `span.` outranks the screens' own tile backgrounds. */
 span.logo-tile { background: var(--color-bg-logo-tile); }
 .logo-tile-img { width: 62%; height: 62%; object-fit: contain; display: block; }
+
+/* The model picker's push (View Transitions through Motion): the panel resizes and clips the two screens sliding in it. */
+::view-transition-group(model-picker) {
+  overflow: clip;
+  border-radius: var(--radius-menu);
+}

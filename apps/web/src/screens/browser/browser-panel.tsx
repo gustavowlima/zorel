@@ -283,7 +283,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         ) : (
           <div
             ref={page}
-            className="relative aspect-[16/10] w-full cursor-pointer self-start overflow-hidden rounded-block bg-code outline-none"
+            className="relative aspect-[16/10] w-full cursor-default self-start overflow-hidden rounded-block bg-code outline-none"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"

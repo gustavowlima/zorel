@@ -35,6 +35,7 @@ esac`)
   program("agy", `case "$1" in
 models) if [ -f agy-in ]; then printf 'gemini-x\tGemini X\n'; else echo "signed out"; exit 1; fi ;;
 acp) echo "Go to https://google.example/code"; read -r code; echo "$code" > agy-code; touch agy-in ;;
+*) printf 'Gemini models\\tWeekly Limit Remaining\\t75%%\\t2027-01-01T00:00:00Z\\n' ;;
 esac`)
   const path = process.env.PATH
   process.env.PATH = [bin, path].join(delimiter)
@@ -105,3 +106,17 @@ test.skipIf(process.platform === "win32")("closing Zorel ends a sign-in left ope
   for (let i = 0; !gone(pid) && i < 100; i++) await Bun.sleep(20)
   expect(gone(pid)).toBe(true)
 })
+
+test.skipIf(process.platform === "win32")("a turn's notice of one window doesn't pass for a reading of them all", () =>
+  withClis(({ accounts }) =>
+    Effect.gen(function* () {
+      const id = "antigravity-default"
+      yield* accounts.observe(id, [{ id: "seven_day", usedPercent: 95, resetsAt: null }])
+      const windows = (a: { usage: { windows: ReadonlyArray<{ id: string }> } | null } | undefined) => a?.usage?.windows.map((w) => w.id)
+      expect(windows(yield* accounts.refreshLimits(id))).toEqual(["10080m:Gemini"])
+      // Read in full a moment ago: the next look keeps it, with what a turn said since.
+      yield* accounts.observe(id, [{ id: "seven_day", usedPercent: 96, resetsAt: null }])
+      expect(windows(yield* accounts.refreshLimits(id))).toEqual(["10080m:Gemini", "seven_day"])
+    })
+  )
+)

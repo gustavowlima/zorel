@@ -1,6 +1,7 @@
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components"
 import type { ZIcon } from "@zorel/icons"
 import { cva, type VariantProps } from "class-variance-authority"
+import type { Ref } from "react"
 import { cx } from "../cx"
 
 /** The button's look, as classes: <Button> uses it, and so does a link that must look like one (`<Link className={buttonStyles({ variant: "ghost", size: "sm" })}>`).
@@ -33,6 +34,7 @@ export const buttonStyles = cva(
 )
 
 export interface ButtonProps extends AriaButtonProps {
+  ref?: Ref<HTMLButtonElement>
   /** `primary` is the one solid action of a place; `secondary` the default; `ghost` for quiet actions. */
   variant?: "primary" | "secondary" | "ghost" | "danger" | "link"
   size?: "xs" | "sm" | "md" | "lg"

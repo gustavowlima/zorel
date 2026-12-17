@@ -1,6 +1,6 @@
 // The progress bar (Usage's agents, accounts, limits, projects and the models' proportion): rounded, on the controls'
 // tone. A limit follows the colour rule of meterRules.ts; where the pace leads is the same colour, light, behind the used
-// part (never stripes); a share is always the accent; stacked parts lie side by side in their own colours. The fill moves
+// part (never stripes); a share is no alarm and no action, so it takes the first series' colour; stacked parts lie side by side in their own colours. The fill moves
 // by transform only, and not at all under reduced motion.
 import { cx } from "../cx"
 import { clampShare, meterTone, toneColor, type MeterTone } from "./meter-rules"
@@ -32,7 +32,7 @@ export function ProgressMeter(props: ProgressMeterProps) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: <meter> cannot hold the sliding fill element this bar is drawn with
       <span className={cx(TRACK, props.className)} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(clampShare(props.share) * 100)} aria-label={props.label ?? `${Math.round(clampShare(props.share) * 100)}%`}>
-        <span className={FILL} style={{ ...slide(props.share), background: toneColor("accent") }} />
+        <span className={FILL} style={{ ...slide(props.share), background: "var(--color-series-1)" }} />
       </span>
     )
   }

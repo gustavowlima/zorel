@@ -3,7 +3,7 @@
 // expand takes it to the route. The data is `useArtifacts`.
 import { locale, t } from "@zorel/i18n"
 import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, Segmented, SidePanel, Banner, IconButton } from "@zorel/ui"
-import { Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } from "@zorel/icons"
+import { ArrowLeft, Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { ArtifactShell } from "../../artifacts/shell/artifact-shell"
@@ -157,6 +157,7 @@ export function ArtifactsHome() {
   return (
     <>
       <TopBar title={t("nav.artifacts")} crumbs={path && <Crumbs>{crumbsOf(path)}</Crumbs>}>
+        {current && <IconButton icon={ArrowLeft} label={m("backToRoot")} onPress={() => openFolder(current.parentId)} />}
         {search.button}
         <Menu
           trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}

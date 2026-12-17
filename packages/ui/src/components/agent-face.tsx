@@ -12,7 +12,8 @@ export function hueColor(color: string | null | undefined, position = 0): string
   return `var(--color-agent-${(index >= 0 ? index : position % 6) + 1})`
 }
 
-const points = (r: number) => Array.from({ length: 6 }, (_, j) => vertex(j, r).map((x) => x.toFixed(1)).join(",")).join(" ")
+/** The points of a pointy-top hexagon of radius `r` in a 100 by 100 box, from the top clockwise. */
+export const hexagon = (r: number) => Array.from({ length: 6 }, (_, j) => vertex(j, r).map((x) => x.toFixed(1)).join(",")).join(" ")
 
 /** An agent: three open hexagon rings in a hexagon of its hue. The name decides which edges are open and how the rings are
  * coloured (the same name always draws the same), so an agent reads as itself across the app. Idle is still; `working` draws the
@@ -27,7 +28,7 @@ export function AgentFace({ name, color, position = 0, size = 28, label, working
       style={{ width: size, height: size, "--hue": hueColor(color, position) } as React.CSSProperties}
     >
       <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden>
-        <polygon className="zr-face-back" points={points(back)} strokeWidth={corner * 2} strokeLinejoin="round" />
+        <polygon className="zr-face-back" points={hexagon(back)} strokeWidth={corner * 2} strokeLinejoin="round" />
         {radii.map((r, k) =>
           (rings[k]?.edges ?? []).map((on, j) => {
             // Every edge is always drawn: a closed one retracts (CSS) instead of vanishing, so a new name morphs the shape.

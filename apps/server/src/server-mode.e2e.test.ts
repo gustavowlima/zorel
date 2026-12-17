@@ -107,7 +107,7 @@ test("the first owner: `zorel-server pair`'s code and their name, no password; s
 })
 
 test("team (M2): invite by code once, a member is refused admin routes, the last owner stays, removal cuts access at once", async () => {
-  const made = await post("/api/team/invitations", { role: "member" }, owner)
+  const made = await post("/api/team/invitations", { role: "member", email: "ana@x.test" }, owner)
   expect(made.status).toBe(200)
   const { code } = (await made.json()) as { code: string }
   const listed = (await (await fetch(`${base}/api/team`, { headers: owner })).json()) as { invitations: Array<{ id: string; role: string }> }
@@ -146,7 +146,7 @@ test("team (M2): invite by code once, a member is refused admin routes, the last
 
 let bia: Record<string, string>
 test("what stays a person's own (M3): private chats, projects by membership, personal memory", async () => {
-  const { code } = (await (await post("/api/team/invitations", { role: "member" }, owner)).json()) as { code: string }
+  const { code } = (await (await post("/api/team/invitations", { role: "member", email: "ana@x.test" }, owner)).json()) as { code: string }
   bia = await (await device(code, "Bia")).signIn()
   const get = (path: string, h: Record<string, string>) => fetch(`${base}${path}`, { headers: h })
   const api = async <T>(path: string, h: Record<string, string>, body: unknown, method = "POST") => (await post(path, body, h, method)).json() as Promise<T>

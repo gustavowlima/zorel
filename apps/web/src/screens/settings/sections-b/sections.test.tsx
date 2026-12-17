@@ -1,6 +1,6 @@
 // The sections of part B against a fake engine and a fake shell: what each shows in its states, and what a click sends.
 import { setLocale, t } from "@zorel/i18n"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
 
@@ -134,6 +134,22 @@ test("Skills: archived ones fold into one line until Show; a Zorel skill opens f
   await waitFor(() => expect(called("patchSkill")).toEqual([["m1", { title: "Write better tests", text: "Steps for Write tests" }]]))
 })
 
+test("Skills: the computer's skills fold by source (one summary line each) until the source is opened", async () => {
+  const file = (name: string, source: string, enabled: boolean) => ({ path: `/skills/${name}/SKILL.md`, name, description: `About ${name}`, source, enabled, agents: [] })
+  fake.answer.memories = []
+  fake.answer.fileSkills = [file("ai-sdk", "claude", false), file("analyze-logs", "claude", true), file("deploy", "plugin", false)]
+  fake.answer.chats = []
+  fake.answer.projects = []
+  fake.answer.preferences = { nativeSkills: false }
+  view(<Skills />)
+  expect(await screen.findByTestId("skill-source-claude")).toBeTruthy()
+  expect(screen.getByTestId("skill-source-plugin")).toBeTruthy()
+  expect(screen.queryByTestId("file-skill-row-/skills/ai-sdk/SKILL.md")).toBeNull()
+  click(within(screen.getByTestId("skill-source-claude")).getByRole("button", { expanded: false }))
+  expect(await screen.findByTestId("file-skill-row-/skills/ai-sdk/SKILL.md")).toBeTruthy()
+  expect(screen.queryByTestId("file-skill-row-/skills/deploy/SKILL.md")).toBeNull()
+})
+
 test("Processes: a list that cannot be read offers Try again; a shell and a server can be closed and stopped", async () => {
   fake.answer.processes = () => Promise.reject(new Error("down"))
   fake.answer.processHistory = []
@@ -216,16 +232,21 @@ test("Connectors: with Zorel's own Google client, the person can still type thei
 
 test("Team: an admin changes roles and invites; a member sees only the people", async () => {
   const members = [{ userId: "me", name: "Bia", role: "admin", since: 1 }, { userId: "ana", name: "Ana", role: "member", since: 2 }]
-  fake.answer.team = { me: { id: "me", role: "admin" }, name: null, members, invitations: [{ id: "i1", role: "member", expiresAt: 1 }] }
+  fake.answer.team = { me: { id: "me", role: "admin" }, name: null, members, invitations: [{ id: "i1", role: "member", email: "ana@x.test", expiresAt: 1 }] }
   fake.answer.devices = { devices: [] }
   fake.answer.invite = { code: "ABCD-EFGH-JKMN", link: "zorel://pair?x" }
   view(<Team />)
   expect(await screen.findByText("Bia (you)")).toBeTruthy()
   expect(screen.getByTestId("code-ana")).toBeTruthy()
   expect(screen.queryByTestId("code-me")).toBeNull() // not myself
-  click(screen.getByTestId("invite-make"))
+  const make = screen.getByTestId("invite-make") as HTMLButtonElement
+  expect(make.disabled).toBe(true) // no e-mail yet
+  fireEvent.change(screen.getByLabelText("Their e-mail"), { target: { value: "bia@x" } })
+  expect(make.disabled).toBe(true) // not an address
+  fireEvent.change(screen.getByLabelText("Their e-mail"), { target: { value: "Dan@X.test" } })
+  click(make)
   expect(await screen.findByText("ABCD-EFGH-JKMN")).toBeTruthy()
-  expect(called("invite")).toEqual([["member"]])
+  expect(called("invite")).toEqual([["member", "Dan@X.test"]])
   cleanup()
   fake.answer.team = { me: { id: "ana", role: "member" }, name: null, members, invitations: [] }
   view(<Team />)

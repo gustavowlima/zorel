@@ -1,9 +1,8 @@
 // The artifacts of the screen as date groups, in a grid of cards or as rows. Rows are virtualised (VirtualRows windows past
 // 40); a grid shows at most the 200 the screen asks for, with thumbnails fetched only once they scroll into view.
 import { formatAge } from "@zorel/i18n"
-import { AgentFace, ArtifactCard, ArtifactRow, FolderCard, FolderRow, PersonAvatar, type ArtifactItemProps, type FolderItemProps } from "@zorel/ui"
+import { AgentFace, ArtifactCard, ArtifactRow, FolderCard, FolderRow, PersonAvatar, cx, type ArtifactItemProps, type FolderItemProps } from "@zorel/ui"
 import type { ArtifactFolder, ArtifactMeta, DateGroupKey } from "@zorel/client"
-import { Fragment } from "react"
 import { VirtualRows } from "../../components/virtual-rows"
 import { m as shell } from "../../artifacts/shell/messages"
 import type { Who } from "../../artifacts/shell/use-who"
@@ -53,7 +52,7 @@ export function ArtifactList({ items, folderFacts, mode, selectedId, whoOf, plac
       kindId: a.kind,
       avatar: a.ownerType === "agent" ? <AgentFace name={who.name} color={who.color} size={18} /> : <PersonAvatar name={who.name} color={who.color} size={18} />,
       owner: who.name,
-      place: placeOf(a) ?? m("noPlace"),
+      place: placeOf(a) ?? (mode === "grid" ? m("noPlace") : ""),
       time: formatAge(a.updatedAt),
       selected: a.id === selectedId,
       ...(draggable && a.access === "edit" && { dragProps: { draggable: true, onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData(ARTIFACT_DRAG, a.id); e.dataTransfer.effectAllowed = "move" } } }),
@@ -93,17 +92,24 @@ export function ArtifactList({ items, folderFacts, mode, selectedId, whoOf, plac
       </section>
     )
   }
-  const render = (row: Row) => (row.type === "heading" ? heading(row.key, row.count) : draw(ROW, row.entry))
+  const rows = rowsOf(items, undefined, grouped)
+  // Each date is a card of rows. The list is flat (it mounts only what is in view), so a row draws its own part of the card.
+  const render = (row: Row, index: number) => {
+    if (row.type === "heading") return heading(row.key, row.count)
+    const first = rows[index - 1]?.type !== "item"
+    const last = rows[index + 1]?.type !== "item"
+    return <div className={cx("overflow-hidden border-x border-t border-border bg-surface", first && "rounded-t-card", last && "rounded-b-card border-b")}>{draw(ROW, row.entry)}</div>
+  }
   return (
-    <div className={GROUPS} {...area}>
+    <div className={cx("@container", GROUPS)} {...area}>
       <VirtualRows
-        items={rowsOf(items, undefined, grouped)}
+        items={rows}
         getKey={(row) => (row.type === "heading" ? `h:${row.key}` : entryId(row.entry))}
-        estimate={52}
+        estimate={65}
         list
         label={m("listLabel")}
-        className="m-0 list-none p-0 [&_h2]:px-3 [&_h2]:pt-3 [&_h2]:pb-1"
-        render={(row) => <Fragment>{render(row)}</Fragment>}
+        className="m-0 list-none p-0 [&_h2]:px-1 [&_h2]:pt-6 [&_h2]:pb-2.5 [&>:first-child_h2]:pt-1"
+        render={render}
       />
     </div>
   )

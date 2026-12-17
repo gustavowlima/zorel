@@ -61,16 +61,6 @@ export function Chip({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-full bg-control pr-1 pl-3 text-small font-medium text-fg-secondary">{children}</span>
 }
 
-/** A block on a card: the profile's identity and limits. */
-export function FormCard({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col gap-4 rounded-card border border-border bg-surface px-6 py-4", className)} />
-}
-
-/** Two fields side by side, one under the other on a narrow window. */
-export function TwoCols({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("grid grid-cols-2 gap-4 max-[640px]:grid-cols-1", className)} />
-}
-
 /** A destructive or irreversible step, confirmed once. */
 export function Confirm({ title, body, action, isOpen, onClose, onConfirm }: { title: string; body: string; action: string; isOpen: boolean; onClose: () => void; onConfirm: () => void }) {
   return (

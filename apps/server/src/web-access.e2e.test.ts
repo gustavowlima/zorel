@@ -234,6 +234,7 @@ test("join: no open registration; an invitation, a name, an address and a strong
   expect(await errorOf(await post("/join", { code: bound, person: "Bia", email: "other@x.test", password: PW }))).toBe("wrong_address")
   expect((await joinWith(bound, "Bia", "bia@x.test")).res.status).toBe(200)
   expect((await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "nope" })).status).toBe(400)
+  expect((await api("/api/team/invitations", owner.change, "POST", { role: "member" })).status).toBe(400) // the address comes first
 })
 
 test("sign-in: right and wrong password look the same; a lock keyed on the typed e-mail; a success releases it; failures are audited", async () => {
@@ -305,7 +306,7 @@ test("reset code: an admin makes it, it sets the password, ends every session, a
 
 test("CSRF: a cookie's change needs our header and this site; a bearer isn't ambient; the Origin list is exact", async () => {
   const boss = await joinWith(inviteCode("admin"), "Boss", "boss@x.test")
-  const invite = (headers: Record<string, string>) => api("/api/team/invitations", headers, "POST", { role: "member" })
+  const invite = (headers: Record<string, string>) => api("/api/team/invitations", headers, "POST", { role: "member", email: "new@x.test" })
   expect((await invite(boss.jar)).status).toBe(403) // no x-zorel-csrf
   expect(await (await invite(boss.jar)).json()).toEqual({ error: "csrf" })
   expect((await invite({ cookie: boss.cookie })).status).toBe(403) // no Origin at all

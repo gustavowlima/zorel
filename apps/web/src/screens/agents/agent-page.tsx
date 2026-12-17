@@ -173,7 +173,7 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
       <div className="flex flex-wrap items-center gap-4 pt-1 pb-2">
         <AgentFace name={agent ? agent.name : draft.name} color={agent?.color} position={position} size={56} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="m-0 text-[24px]/[30px] font-semibold">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
+          <h1 className="m-0 text-metric leading-tight font-semibold [overflow-wrap:anywhere]">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
           <span className="flex items-center gap-1.5 text-body-sm text-fg-muted"><Dot />{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
         </div>
       </div>
@@ -189,12 +189,12 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {agent?.archivedAt != null && (
         <Card className="flex flex-col gap-1">
-          <strong>{t("agent.archivedTitle")}</strong>
+          <strong className="font-medium">{t("agent.archivedTitle")}</strong>
           <Hint as="span">{t("agent.archivedBody")}</Hint>
           <div><Button size="sm" onPress={() => engine.agents.update(agent.id, { archived: false }).catch((e: unknown) => setError(refusal(e, t("agent.saveFailed"))))}><Check size={16} aria-hidden />{t("agent.restoreArchived")}</Button></div>
         </Card>
       )}
-      <div role="tabpanel" className="ag-panel flex flex-col gap-7">{panels[tab]}</div>
+      <div role="tabpanel" className="ag-panel flex min-w-0 flex-col gap-7 [&_.zr-section-title]:text-lead [&_.zr-section-title]:leading-lead [&_.zr-section-title]:text-fg">{panels[tab]}</div>
       {confirmDelete && agent && (
         <Confirm isOpen title={t("agent.deleteTitle", { name: agent.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} onClose={() => setConfirmDelete(false)} onConfirm={() => void engine.agents.remove(agent.id).then(() => navigate("/agents"), (e: unknown) => setError(refusal(e, t("agent.saveFailed"))))} />
       )}

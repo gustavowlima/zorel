@@ -61,8 +61,8 @@ const placeNotes = (p: Places["places"][number], current: string): MessageKey[] 
 
 /** The foot's place switcher: a 36px pill on the faint fill with a hairline ring; folded, a square holding the swatch. */
 const PLACE_BUTTON = cx(
-  "mr-auto min-w-0 justify-start gap-2 bg-hover px-3 font-medium text-fg inset-ring-1 inset-ring-select-line [&>svg]:text-fg-muted",
-  "group-data-[folded]/side:mr-0 group-data-[folded]/side:w-(--control-h-sm) group-data-[folded]/side:justify-center group-data-[folded]/side:p-0"
+  "mr-auto h-8 min-w-0 justify-start gap-2.5 rounded-row pr-2 pl-2.5 font-medium [&>svg]:text-fg-muted",
+  "group-data-[folded]/side:mr-0 group-data-[folded]/side:w-8 group-data-[folded]/side:justify-center group-data-[folded]/side:p-0"
 )
 
 export function PlaceSwitcher({ onNew, folded, places: { places, current, switchTo, connectServer } }: { onNew: () => void; folded: boolean; places: Places }) {
@@ -81,7 +81,7 @@ export function PlaceSwitcher({ onNew, folded, places: { places, current, switch
     <Menu
       trigger={
         <Button variant="ghost" size="sm" className={PLACE_BUTTON} aria-label={t("servers.pick")}>
-          <span className="inline-flex size-4 flex-none items-center justify-center rounded-full text-label font-semibold text-eye" style={{ background: hueColor(here.color) }} aria-hidden>{nameOf(here).slice(0, 1).toUpperCase()}</span>
+          <span className="inline-flex size-5 flex-none items-center justify-center rounded-full text-label font-semibold text-eye" style={{ background: hueColor(here.color) }} aria-hidden>{nameOf(here).slice(0, 1).toUpperCase()}</span>
           {!folded && <span className="truncate">{nameOf(here)}</span>}
           {!folded && (here.kind === "server" ? <Server size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />)}
         </Button>

@@ -79,7 +79,7 @@ test("a limit's meter reports its percent and warns from 60%, danger from 80%", 
   const { rerender } = render(<ProgressMeter kind="limit" used={0.2} />)
   const meter = () => screen.getByRole("meter")
   expect(meter().getAttribute("aria-valuenow")).toBe("20")
-  expect(meter().getAttribute("data-tone")).toBe("accent")
+  expect(meter().getAttribute("data-tone")).toBe("success")
   rerender(<ProgressMeter kind="limit" used={0.65} />)
   expect(meter().getAttribute("data-tone")).toBe("warning")
   rerender(<ProgressMeter kind="limit" used={0.3} pace={1.4} />)

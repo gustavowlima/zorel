@@ -66,7 +66,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   }
 
   return (
-    <div className="relative min-h-screen bg-frame text-fg">
+    <div className="zr-screen-canvas relative min-h-screen bg-frame text-fg">
       <Hive className="absolute inset-0 opacity-50" />
       <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
         <Card className="pointer-events-auto w-full max-w-sm p-8">

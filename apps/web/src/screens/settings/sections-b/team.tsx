@@ -4,7 +4,7 @@
 // from an admin; "Connect another computer" makes one for me, signed by this computer's key. Admins manage people; the
 // server checks every rule again.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Select, SettingsGroup, Note, SettingRow } from "@zorel/ui"
+import { Button, Field, IconButton, Select, SettingsGroup, Note, SettingRow } from "@zorel/ui"
 import { Trash } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../../engine"
@@ -15,12 +15,14 @@ import { CodeDialog, type Shown } from "./code-dialog"
 import { shell } from "./shell"
 import { Column, useConfirm } from "./ui"
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/ // the server checks again
 const roleName = (role: string) => t(`people.roles.${role}` as never)
 
 export default function Team() {
   const data = useResource(() => engine.settingsB.team())
   const [failed, setFailed] = useState(false)
   const [inviteRole, setInviteRole] = useState("member")
+  const [inviteEmail, setInviteEmail] = useState("")
   const [shown, setShown] = useState<Shown | undefined>()
   const [origin, setOrigin] = useState("")
   const [ask, confirm] = useConfirm()
@@ -83,22 +85,22 @@ export default function Team() {
               </SettingsGroup>
               {admin && (
                 <SettingsGroup title={t("people.invites")}>
-                  <SettingRow
-                    title={t("people.invite")}
-                    hint={t("people.inviteHint")}
-                    control={
-                      <>
-                        <Select label={t("people.role")} options={roles} value={inviteRole} onChange={setInviteRole} />
-                        <Button variant="primary" size="sm" data-testid="invite-make" onPress={() => void write(() => engine.settingsB.invite(inviteRole), code(t("people.inviteShow")))}>
-                          {t("people.createInvite")}
-                        </Button>
-                      </>
-                    }
-                  />
+                  <div>
+                    <SettingRow title={t("people.invite")} hint={t("people.inviteHint")} />
+                    <div className="flex flex-wrap items-center gap-2 pb-4">
+                      <div className="min-w-56 flex-1">
+                        <Field label={t("people.inviteEmail")} hideLabel placeholder={t("people.inviteEmail")} size="sm" type="email" value={inviteEmail} onChange={setInviteEmail} />
+                      </div>
+                      <Select label={t("people.role")} size="sm" options={roles} value={inviteRole} onChange={setInviteRole} />
+                      <Button variant="primary" size="sm" data-testid="invite-make" isDisabled={!EMAIL.test(inviteEmail.trim())} onPress={() => void write(() => engine.settingsB.invite(inviteRole, inviteEmail.trim()), (made) => (setInviteEmail(""), code(t("people.inviteShow"))(made)))}>
+                        {t("people.createInvite")}
+                      </Button>
+                    </div>
+                  </div>
                   {team.invitations.map((i) => (
                     <SettingRow
                       key={i.id}
-                      title={t("people.pending", { role: roleName(i.role) })}
+                      title={i.email ? t("people.pendingFor", { email: i.email, role: roleName(i.role) }) : t("people.pending", { role: roleName(i.role) })}
                       control={<Button variant="ghost" size="sm" data-testid={`invite-cancel-${i.id}`} onPress={() => void write(() => engine.settingsB.cancelInvite(i.id))}>{t("people.cancelInvite")}</Button>}
                     />
                   ))}

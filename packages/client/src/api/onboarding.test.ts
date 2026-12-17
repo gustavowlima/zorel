@@ -33,18 +33,13 @@ test("an install that fails reaches the page with the engine's reason", async ()
   expect((error as EngineError).body).toMatchObject({ message: "Couldn't install Claude Code: npm is missing." })
 })
 
-test("a sign-in answers with the page to open, and finishing sends the agent, the project and the suggestions answer", async () => {
+test("a sign-in answers with the page to open, and finishing sends the agent", async () => {
   const agent = { id: "a1", projectId: null, name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0 }
   const { engine, sent } = make((method, path) => {
     if (path.endsWith("/login")) return { url: "https://example.test/login" }
-    if (path === "/api/projects") return { id: "p1", name: "loja", brief: "", path: "/work/loja", agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 }
-    if (path === "/api/suggestions/setting") return { enabled: false }
     return agent
   })
   expect((await engine.onboarding.signIn("acc")).url).toBe("https://example.test/login")
-  await engine.onboarding.createProject({ name: "loja", brief: "", path: "/work/loja" })
   await engine.onboarding.createAgent({ name: "Duda", title: "", description: "", instructions: "x", model: "claude-cli/sonnet", accountId: null, effort: null, access: "full", color: null })
-  await engine.onboarding.setSuggestions(false)
-  expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /api/accounts/acc/login", "POST /api/projects", "POST /api/agents", "PUT /api/suggestions/setting"])
-  expect(sent[3]?.body).toEqual({ enabled: false })
+  expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /api/accounts/acc/login", "POST /api/agents"])
 })

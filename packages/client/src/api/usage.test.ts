@@ -21,7 +21,7 @@ const row = { day: 1_794_528_000_000, projectId: null, agentId: "ana", model: "c
 test("the days decode, an unknown price stays null and never becomes zero", async () => {
   const { engine, calls } = fake(() => [row])
   const days = await engine.usage.days()
-  expect(calls[0]).toMatchObject({ method: "GET", path: "/api/usage" })
+  expect(calls[0]).toMatchObject({ method: "GET", path: `/api/usage?offset=${-new Date().getTimezoneOffset()}` })
   expect(days[0]?.cost).toBeNull()
   expect(days[0]?.billing).toBe("subscription")
 })

@@ -32,9 +32,10 @@ export const auditRepo = ({ db, first, project, agent }: Core) => ({
     Effect.orDie(db.insert(preferences).values({ key, value }).onConflictDoUpdate({ target: preferences.key, set: { value } }).pipe(Effect.asVoid)),
 
   // ---------- usage ----------
-  // Finished turns since `since`, summed per UTC day, project, agent, model and account.
-  usage: (since: number) => {
-    const day = sql<number>`(${turns.createdAt} / 86400000) * 86400000`
+  // Finished turns since `since`, summed per day (of a reader `offset` minutes ahead of UTC), project, agent, model and account.
+  // ponytail: one offset for the whole range, so a reply near midnight before a clock change can land a day off.
+  usage: (since: number, offset = 0) => {
+    const day = sql<number>`((${turns.createdAt} + cast(${offset * 60_000} as integer)) / 86400000) * 86400000`
     return Effect.orDie(
       db
         .select({

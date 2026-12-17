@@ -16,8 +16,8 @@ import { chatOf, homeProjectOf, paths, PLACES, placeOf } from "./navigation"
 import { faceState, flip, lifted, mergePlaces, ordered, setMember } from "./order"
 import { LOCAL_PLACES, NewWorkspaceDialog, PlaceSwitcher } from "./places"
 import { updatePrefs, usePrefs } from "./prefs"
-import { RowDetail, RowText, RowTitle } from "./row-parts"
-import { rowStyles } from "./row-styles"
+import { ActiveMarker, RowDetail, RowEnd, RowText, RowTitle } from "./row-parts"
+import { GLYPH, rowStyles } from "./row-styles"
 import { type PauseState, PauseButton, SidebarFoot } from "./sidebar-foot"
 import { NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
 import { useShortcutLabel } from "./shortcuts"
@@ -26,18 +26,18 @@ import type { Agent, Chat, Project, Statuses } from "./types"
 import { type TreeItem, useNavTree } from "./use-nav-tree"
 import { useReorder } from "./use-reorder"
 
-// A row's controls: always in view, so the row has no empty gap; their corner is concentric with the row's.
-const ROW_TOOL = "flex-none rounded-inset text-fg-muted group-hover/row:text-fg-secondary"
+// A row's controls; their corner is concentric with the row's.
+const ROW_TOOL = "flex-none rounded-inset text-fg-muted"
 // A badge at the end of a row: how many chats wait for you in a collapsed group (the section) or in a project.
 const WAITING = "flex-none rounded-full px-0 text-center text-label leading-small font-semibold text-warning"
 
 // The sidebar: 268px, 56px folded; the width eases and the screen follows. On macOS (overlay title bar) the window controls sit above its first row (the top padding).
 const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:pt-10 motion-reduce:transition-none"
 // Its first row: the mark, search, pause and the fold button (folded, the mark over the button); on macOS the controls sit above it, in the top padding.
-const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-3 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0"
+const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-2.5 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0"
 // The first place starts where the screen's panel does: 8px + the head + 8px is the top bar's height.
 const SCROLL = "min-h-0 w-full flex-1 overflow-y-auto overscroll-contain pt-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-const EMPTY = "m-0 pl-9 pr-3 py-1 text-label leading-label text-fg-muted"
+const EMPTY = "m-0 flex min-h-8 items-center pr-3 pl-10 text-small text-fg-muted"
 
 // Folding the sidebar: the labels that come back fade in.
 const FADE = "animate-[zr-fade_var(--dur)_ease-out]"
@@ -54,8 +54,8 @@ type Dialog =
   | { kind: "workspace" }
 
 /** The chevron of a section or a project: points right, turns down when open. */
-function Chevron({ open, className }: { open: boolean; className?: string }) {
-  return <ChevronDown size={16} aria-hidden className={cx("flex-none -rotate-90 text-fg-dim transition-transform duration-150 data-[open]:rotate-0 motion-reduce:transition-none", className)} data-open={open || undefined} />
+function Chevron({ open }: { open: boolean }) {
+  return <ChevronDown size={14} aria-hidden className="flex-none -rotate-90 text-fg-muted transition-transform duration-150 data-[open]:rotate-0 motion-reduce:transition-none" data-open={open || undefined} />
 }
 
 /** The face of the agent who worked last (the status's, else the lead): the chat's mark. */
@@ -196,22 +196,24 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
         onClick={() => goChat(c)}
         onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
       >
+        {active && <ActiveMarker />}
         <ChatMark chat={c} statuses={status} agents={agents} />
         <RowText>
           <RowTitle className="group-data-[emphasis]/row:font-semibold group-data-[emphasis]/row:text-fg">{chatTitle(c)}</RowTitle>
           {label && <RowDetail tone={state} className="text-label leading-label">{label}</RowDetail>}
         </RowText>
         {s?.unread && state === "idle" && <i className="size-2 flex-none rounded-full bg-accent" role="img" aria-label={t("notifications.unread")} />}
-        <span className="flex-none text-label text-fg-dim tabular-nums">{formatAge(at)}</span>
-        <Menu
-          trigger={<IconButton icon={More} iconSize={16} label={t("nav.moreFor", { name: chatTitle(c) })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
-          items={[
-            { id: "open", label: t("common.open") },
-            { id: "rename", label: t("common.rename") },
-            { id: "delete", label: t("common.delete"), danger: true }
-          ]}
-          onAction={(a) => (a === "open" ? goChat(c) : a === "rename" ? setDialog({ kind: "rename", chat: c }) : setDialog({ kind: "deleteChat", chat: c }))}
-        />
+        <RowEnd rest={formatAge(at)}>
+          <Menu
+            trigger={<IconButton icon={More} size="xs" iconSize={16} label={t("nav.moreFor", { name: chatTitle(c) })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
+            items={[
+              { id: "open", label: t("common.open") },
+              { id: "rename", label: t("common.rename") },
+              { id: "delete", label: t("common.delete"), danger: true }
+            ]}
+            onAction={(a) => (a === "open" ? goChat(c) : a === "rename" ? setDialog({ kind: "rename", chat: c }) : setDialog({ kind: "deleteChat", chat: c }))}
+          />
+        </RowEnd>
       </div>
     )
   }
@@ -231,8 +233,10 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
     // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
     <div key={`section-${key}`} {...listsNav.row(`section-${key}`)} aria-level={1} aria-expanded={open} className={cx(rowStyles({ kind: "section" }), FADE)} onClick={() => fold(`section-${key}`, !open)} title={key === LOOSE ? t("nav.chatsHint") : undefined}>
-      <Chevron open={open} className="text-fg-muted" />
-      <RowTitle>{label}</RowTitle>
+      <span className="flex min-w-0 flex-1 items-center gap-1">
+        <RowTitle className="flex-none">{label}</RowTitle>
+        <Chevron open={open} />
+      </span>
       {!open && waiting > 0 && <span className={cx(WAITING, "min-w-0")}>{t("nav.waitingIn", { count: waiting })}</span>}
       {add}
     </div>
@@ -247,7 +251,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
           <span className="grid h-(--control-h) place-items-center text-fg" role="img" aria-label={t("app.name")}><BrandMark className="size-5" /></span>
         ) : (
           <>
-            <span className={cx("inline-flex min-w-0 flex-1 items-center gap-2 text-lead font-bold tracking-[-0.02em] whitespace-nowrap text-fg", FADE)}><BrandMark className="size-4 flex-none" /><span className="relative -top-px">{t("app.name")}</span></span>
+            <span className={cx("inline-flex min-w-0 flex-1 items-center gap-2.5 text-lead font-bold tracking-[-0.02em] whitespace-nowrap text-fg", FADE)}><span className={GLYPH}><BrandMark className="size-4.5" /></span><span className="relative -top-px">{t("app.name")}</span></span>
             <Tooltip text={searchLabel}>
             <IconButton icon={Search} label={searchLabel} className={cx(FADE, "text-fg-secondary")} onPress={onPalette} />
             </Tooltip>
@@ -266,7 +270,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
               // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
               // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
               <div {...placesNav.row("search-rail")} aria-level={1} aria-label={t("nav.searchOrGo")} title={t("nav.searchOrGo")} className={rowStyles({ kind: "place" })} onClick={onPalette}>
-                <Search size={16} aria-hidden />
+                <span className={GLYPH}><Search size={18} aria-hidden /></span>
               </div>
             )}
             {placeOrder.map((id) => {
@@ -291,7 +295,8 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                   data-lifted={reorder.dragging === id || undefined}
                   onClick={() => navigate(p.path === "" ? paths.home() : `/${p.path}`)}
                 >
-                  <Icon size={16} aria-hidden className="shrink-0" />
+                  {place === id && <ActiveMarker />}
+                  <span className={GLYPH}><Icon size={18} aria-hidden /></span>
                   {!folded && <RowTitle>{label}</RowTitle>}
                 </div>
               )
@@ -301,8 +306,8 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
 
         {!folded && (
           // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `tree` spread of useNavTree, which the rule cannot see.
-          <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="mt-2 flex flex-col gap-0.5 border-t border-border pt-2 [&>[data-nav=section-chats]]:mt-1.5">
-            {section("projects", t("nav.projects"), projectsOpen, projectsWaiting, <IconButton icon={Plus} iconSize={16} label={t("nav.newProject")} excludeFromTabOrder className="text-fg-secondary" onPress={() => setDialog({ kind: "newProject" })} />)}
+          <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="mt-4 flex flex-col gap-0.5 [&>[data-nav=section-chats]]:mt-4">
+            {section("projects", t("nav.projects"), projectsOpen, projectsWaiting, <IconButton icon={Plus} size="xs" iconSize={16} label={t("nav.newProject")} excludeFromTabOrder className={ROW_TOOL} onPress={() => setDialog({ kind: "newProject" })} />)}
             {projectsOpen && (
               <>
                 {projects.length === 0 && <p className={EMPTY}>{t("nav.emptyProjects")}</p>}
@@ -311,7 +316,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                   const waiting = countOf(members, "waiting")
                   const running = countOf(members, "running")
                   return (
-                    <div key={p.id}>
+                    <div key={p.id} className="flex flex-col gap-0.5">
                       {/* biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see. */}
                       {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer. */}
                       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see. */}
@@ -327,26 +332,30 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                         onClick={() => updatePrefs((x) => ({ expandedProjects: flip(x.expandedProjects, p.id) }))}
                         onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
                       >
-                        <Chevron open={expanded} />
+                        {openProject === p.id && <ActiveMarker />}
+                        <span className={GLYPH}><Chevron open={expanded} /></span>
                         <RowTitle>{p.name}</RowTitle>
-                        {waiting > 0 ? (
-                          // biome-ignore lint/a11y/useAriaPropsSupportedByRole: a count badge whose label is read as part of the row it sits in.
-                          <span className={WAITING} aria-label={t("nav.waitingIn", { count: waiting })}>{waiting}</span>
-                        ) : running > 0 ? (
-                          <span className="size-3.5 flex-none animate-[zr-spin_0.9s_linear_infinite] rounded-full border-2 border-border-strong border-t-accent motion-reduce:animate-[zr-spin_3s_linear_infinite]" role="img" aria-label={t("nav.runningIn", { count: running })} />
-                        ) : (
-                          <span className="flex-none text-small text-fg-muted tabular-nums">{members.length}</span>
-                        )}
-                        <IconButton icon={Plus} iconSize={16} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} onPress={() => navigate(paths.home(p.id))} />
-                        <Menu
-                          trigger={<IconButton icon={More} iconSize={16} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
-                          items={[
-                            { id: "overview", label: t("project.overview") },
-                            { id: "new", label: t("nav.newChatIn", { name: p.name }) },
-                            { id: "delete", label: t("project.deleteAction"), danger: true }
-                          ]}
-                          onAction={(a) => (a === "overview" ? navigate(paths.project(p.id)) : a === "new" ? navigate(paths.home(p.id)) : setDialog({ kind: "deleteProject", project: p }))}
-                        />
+                        <RowEnd
+                          rest={waiting > 0 ? (
+                              // biome-ignore lint/a11y/useAriaPropsSupportedByRole: a count badge whose label is read as part of the row it sits in.
+                              <span className={WAITING} aria-label={t("nav.waitingIn", { count: waiting })}>{waiting}</span>
+                            ) : running > 0 ? (
+                              <span className="size-3.5 flex-none animate-[zr-spin_0.9s_linear_infinite] rounded-full border-2 border-border-strong border-t-accent motion-reduce:animate-[zr-spin_3s_linear_infinite]" role="img" aria-label={t("nav.runningIn", { count: running })} />
+                            ) : (
+                              members.length
+                            )}
+                        >
+                          <IconButton icon={Plus} size="xs" iconSize={16} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} onPress={() => navigate(paths.home(p.id))} />
+                          <Menu
+                            trigger={<IconButton icon={More} size="xs" iconSize={16} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
+                            items={[
+                              { id: "overview", label: t("project.overview") },
+                              { id: "new", label: t("nav.newChatIn", { name: p.name }) },
+                              { id: "delete", label: t("project.deleteAction"), danger: true }
+                            ]}
+                            onAction={(a) => (a === "overview" ? navigate(paths.project(p.id)) : a === "new" ? navigate(paths.home(p.id)) : setDialog({ kind: "deleteProject", project: p }))}
+                          />
+                        </RowEnd>
                       </div>
                       {expanded && (
                         <>
@@ -359,7 +368,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                 })}
               </>
             )}
-            {section(LOOSE, t("nav.channels"), looseOpen, countOf(loose, "waiting"), <IconButton icon={Plus} iconSize={16} label={t("channel.new")} excludeFromTabOrder className="text-fg-secondary" onPress={() => setDialog({ kind: "channel", projectId: null })} />)}
+            {section(LOOSE, t("nav.channels"), looseOpen, countOf(loose, "waiting"), <IconButton icon={Plus} size="xs" iconSize={16} label={t("channel.new")} excludeFromTabOrder className={ROW_TOOL} onPress={() => setDialog({ kind: "channel", projectId: null })} />)}
             {looseOpen && (
               <>
                 {loose.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}

@@ -110,7 +110,7 @@ export function AgentForm(props: AgentFormProps) {
           <span className="zr-field-label">{t("newAgent.form.access")}</span>
           <div role="radiogroup" aria-label={t("newAgent.form.access")} className="flex flex-col gap-1">
             {(["workspace", "ask"] as const).map((mode) => (
-              <label key={mode} className="na-choice flex cursor-pointer items-start gap-2.5 rounded-item border border-border px-3 py-2 text-body-sm">
+              <label key={mode} className="na-choice flex cursor-default items-start gap-2.5 rounded-item border border-border px-3 py-2 text-body-sm">
                 <input type="radio" name={accessId} value={mode} checked={fields.access === mode} onChange={() => onEdit("access", mode)} className="mt-0.5 size-4 shrink-0 accent-accent" />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-medium">{t(mode === "workspace" ? "newAgent.workspaceLabel" : "newAgent.askLabel")}</span>

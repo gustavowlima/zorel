@@ -22,8 +22,8 @@ export const TopTurn = Schema.Struct({
 export type TopTurn = typeof TopTurn.Type
 
 export const usageApi = (client: Client) => ({
-  /** Finished turns summed per UTC day, project, agent, model and account (the last 62 days). */
-  days: () => client.get("/api/usage", Schema.Array(UsageRow)),
+  /** Finished turns summed per day of this computer's time zone, project, agent, model and account (the last 62 days). */
+  days: () => client.get(`/api/usage?offset=${-new Date().getTimezoneOffset()}`, Schema.Array(UsageRow)),
   /** The most expensive replies since `since` (epoch ms). */
   top: (since: number) => client.get(`/api/usage/top?since=${Math.trunc(since)}`, Schema.Array(TopTurn)),
   /** The engine's readings of every account's limits, every 5 minutes for the last day. */

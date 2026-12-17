@@ -54,7 +54,7 @@ export function BrowserCard({ message }: { message: Message }) {
     <RowCard as="section" surface className="max-w-120 overflow-hidden" aria-label={t("browser.card.title", { name })}>
       <header className="flex items-center gap-2 border-b border-border px-3 py-1.5">
         <Globe size={16} className="text-fg-muted" aria-hidden />
-        <span className="min-w-0 flex-1 truncate"><strong>{t("browser.card.title", { name })}</strong> <span className="text-fg-muted">· {did}</span></span>
+        <span className="min-w-0 flex-1 truncate"><strong className="font-medium">{t("browser.card.title", { name })}</strong> <span className="text-fg-muted">· {did}</span></span>
         <Button variant="ghost" size="sm" onPress={() => ctx.actions.openBrowser(owner)}>
           <Cursor size={16} aria-hidden />
           {t("browser.card.takeOver")}

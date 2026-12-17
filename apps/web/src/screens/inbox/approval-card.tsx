@@ -92,7 +92,7 @@ function Details({ a, name }: { a: Approval; name: string }) {
   if (a.kind === "command") return <code className={cx("block", CODE)}>{(a.args || a.summary).slice(0, 2000)}</code>
   return (
     <div className="flex flex-col items-start gap-1">
-      <strong>{approvalTitle(a, name)}</strong>
+      <strong className="font-medium">{approvalTitle(a, name)}</strong>
       <ApCard.Meta>{a.tool}</ApCard.Meta>
       <Button variant="ghost" size="sm" aria-expanded={open} onPress={() => setOpen((o) => !o)}>
         {t("flows.form.args")}
@@ -132,7 +132,7 @@ function QuestionCard({ a, onDecide, onOpenChat, draft, onDraft }: { a: Approval
         <label className="flex flex-col gap-1.5 text-small text-fg-muted">
           <span>{options.length > 0 ? t("question.other") : t("question.answer")}</span>
           <input
-            className="h-(--control-h-sm) rounded-item border border-border-strong bg-field px-2.5 text-body-sm text-fg outline-none placeholder:text-fg-dim focus-visible:border-accent-line"
+            className="h-(--control-h-sm) rounded-item border border-border-strong bg-field px-2.5 text-body-sm text-fg outline-none placeholder:text-fg-dim focus-visible:border-border-field-focus"
             data-ask-id={a.id}
             value={typed}
             placeholder={t("question.placeholder")}

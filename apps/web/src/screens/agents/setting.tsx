@@ -4,16 +4,16 @@ import { cx } from "@zorel/ui"
 import type { ComponentProps } from "react"
 
 export function SettingList({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col divide-y divide-border rounded-card border border-border bg-surface px-3", className)} />
+  return <div {...props} className={cx("flex flex-col divide-y divide-border rounded-block border border-border bg-surface px-4", className)} />
 }
 
 /** `stack`: the control sits under the text; `lit`: an amber edge (a full-access choice). */
 export function Setting({ stack, lit, className, ...props }: ComponentProps<"div"> & { stack?: boolean; lit?: boolean }) {
-  return <div {...props} className={cx("flex flex-wrap items-center justify-between gap-4 py-3", stack && "flex-col items-start justify-start gap-2", lit && "border border-warning", className)} />
+  return <div {...props} className={cx("flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3", stack && "flex-col items-start justify-start gap-2", lit && "border border-warning", className)} />
 }
 
 function Text({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex min-w-0 grow basis-60 flex-col", className)} />
+  return <div {...props} className={cx("flex min-w-0 grow basis-70 flex-col gap-0.5", className)} />
 }
 
 function Title({ className, ...props }: ComponentProps<"span">) {

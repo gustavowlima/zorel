@@ -7,7 +7,7 @@ import { Button, Chart, Dialog, IconButton, ProgressMeter, cx } from "@zorel/ui"
 import { Refresh, Close } from "@zorel/icons"
 import { clock, time } from "./format"
 import { limitHistory } from "./model"
-import { company, knownCost, monthOf, providerLabel, tokensOf, windowParts, windowsOf , type UsageRow } from "./rules"
+import { company, dayOf, knownCost, monthOf, providerLabel, tokensOf, windowParts, windowsOf , type UsageRow } from "./rules"
 import { percentTone } from "./sections"
 
 interface AccountSheetProps {
@@ -26,7 +26,7 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
   const windows = windowsOf(account, now)
   const chart = limitHistory(account, windows, history, now, clock)
   const { start: month } = monthOf(now)
-  const mine = rows.filter((r) => r.day >= month && r.accountId === account.id)
+  const mine = rows.filter((r) => r.day >= dayOf(month) && r.accountId === account.id)
   const cost = knownCost(mine.map((r) => r.cost))
   return (
     <Dialog title={account.label} isOpen onClose={onClose} size="lg">

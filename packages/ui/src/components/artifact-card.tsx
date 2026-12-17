@@ -1,6 +1,5 @@
 import type { ZIcon } from "@zorel/icons"
 import type { HTMLAttributes, ReactNode } from "react"
-import { TypeChip } from "./type-chip"
 import { Pill } from "./surface"
 import { cx } from "../cx"
 import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame"
@@ -70,20 +69,8 @@ export function ArtifactCard(item: ArtifactItemProps) {
   return <CardFrame stage={stage} stageClass={KIND_STAGE} title={title} meta={meta} badge={pill && <Pill className="shrink-0">{pill}</Pill>} avatar={avatar} owner={owner} footTitle={`${owner} · ${place}`} className={item.className} button={button(item)} />
 }
 
-/** A list row with the same facts in columns: the plain icon of its kind (in the kind's colour), the kind as a chip, no thumbnail. */
+/** A list row with the same facts, no thumbnail. */
 export function ArtifactRow(item: ArtifactItemProps) {
   const { title, kind, kindIcon: Kind, avatar, owner, place, time, pill } = item
-  return (
-    <RowFrame
-      icon={<Kind size={18} strokeWidth={1.6} className="text-(color:--kind)" />}
-      title={title}
-      kind={<TypeChip icon={Kind} label={kind} />}
-      who={<>{avatar}{owner}</>}
-      place={place}
-      time={time}
-      badge={pill && <Pill>{pill}</Pill>}
-      className={item.className}
-      button={button(item)}
-    />
-  )
+  return <RowFrame icon={<Kind size={20} strokeWidth={1.6} />} title={title} facts={[kind, place]} avatar={avatar} owner={owner} time={time} badge={pill && <Pill>{pill}</Pill>} className={item.className} button={button(item)} />
 }

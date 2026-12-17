@@ -231,7 +231,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                   <i className="absolute inset-x-0 h-0 border-t border-dashed border-fg-dim" style={{ top: HOUR_PX * (around.dayStart / 60) }} />
                   {/* An empty half hour, pressed, starts a new routine there: a pointer shortcut; the header's New routine is the keyboard's way. */}
                   <div
-                    className="absolute inset-0 cursor-pointer"
+                    className="absolute inset-0 cursor-default"
                     aria-hidden
                     onPointerMove={(e) => {
                       if (drag) return

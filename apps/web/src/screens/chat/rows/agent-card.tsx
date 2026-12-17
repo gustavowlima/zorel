@@ -45,7 +45,7 @@ export function AgentHover({ agentId, children }: { agentId: string | null | und
   if (!agentId || !ctx.agents.some((a) => a.id === agentId)) return <>{children}</>
   return (
     <Tooltip delay={350} className="max-w-75 p-3.5" placement="bottom start" text={<AgentCard agentId={agentId} />}>
-      <AriaButton className={cx(BARE, "inline-flex cursor-pointer items-center gap-2 rounded-item text-inherit")} onPress={() => ctx.actions.openAgent(agentId)}>{children}</AriaButton>
+      <AriaButton className={cx(BARE, "inline-flex cursor-default items-center gap-2 rounded-item text-inherit")} onPress={() => ctx.actions.openAgent(agentId)}>{children}</AriaButton>
     </Tooltip>
   )
 }

@@ -10,7 +10,7 @@ export type EffortLevel = Exclude<(typeof EFFORTS)[number], "default">
 const LOCAL = ["ollama", "lmstudio"]
 const ACP = ["gemini-cli", "opencode", "antigravity"]
 const KNOWN_PROVIDERS = ["claude-cli", "codex-cli", "gemini-cli", "opencode", "antigravity", "anthropic", "openai", "openrouter", "ollama", "lmstudio"]
-const NOTED_FAMILIES = ["opus", "sonnet", "haiku", "default"]
+const NOTED_FAMILIES = ["opus", "sonnet", "haiku", "fable", "default"]
 
 export interface ModelInfoLike {
   id: string
@@ -29,7 +29,7 @@ export interface AccountLike {
   loggedIn: boolean
   identity: string | null
   limitedUntil: number | null
-  usage?: { windows: ReadonlyArray<{ id: string; usedPercent: number }> } | null | undefined
+  usage?: { windows: ReadonlyArray<{ id: string; usedPercent: number; resetsAt?: number | null | undefined }> } | null | undefined
 }
 
 /** What the picker shows and changes: the model, its account, the reasoning level, and whether it is the whole chat's. */
@@ -78,12 +78,12 @@ export function modelName(id: string, models: readonly ModelInfoLike[]): string 
   return provider === "claude-cli" || provider === "codex-cli" ? capitalize(model) : model
 }
 
-/** A model's line under its name: what the engine says, else the known families' notes. */
+/** A model's line under its name: the known families' notes (in the app's language), else what the engine says. */
 export function noteOf(id: string, models: readonly ModelInfoLike[]): string | undefined {
-  const note = models.find((m) => m.id === id)?.note
-  if (note) return note
-  const family = splitModel(id)[1]
-  return NOTED_FAMILIES.includes(family) ? t(`model.notes.${family}` as MessageKey) : undefined
+  // "claude-sonnet-5-5" and "sonnet" are the same family.
+  const [prefix, second] = splitModel(id)[1].split("-")
+  const family = prefix === "claude" && second ? second : splitModel(id)[1]
+  return NOTED_FAMILIES.includes(family) ? t(`model.notes.${family}` as MessageKey) : models.find((m) => m.id === id)?.note
 }
 
 /** A model id anyone can type (`provider/model`). */
@@ -169,7 +169,7 @@ export function pick(entry: Entry, model: string, current: ModelChoice): ModelCh
   return {
     model: `${entry.provider}/${model}`,
     accountId: entry.account && !entry.account.isDefault ? entry.account.id : null,
-    effort: (EFFORT_PROVIDERS as readonly string[]).includes(entry.provider) ? current.effort : null,
+    effort: providerTakesEffort(entry.provider) ? current.effort : null,
     pinned: true
   }
 }
@@ -182,8 +182,10 @@ export function triggerLabel(choice: ModelChoice, automatic: boolean, accounts: 
   const several = all.filter((e) => e.provider === provider).length > 1
   const at = several ? entryOf(all, choice) : undefined
   const account = at === undefined ? undefined : all[at]?.label
-  return account ? `${modelName(choice.model, models)} · ${account}` : modelName(choice.model, models)
+  const name = account ? `${modelName(choice.model, models)} · ${account}` : modelName(choice.model, models)
+  return choice.effort && takesEffort(choice) ? `${name} · ${t(`model.effortLevel.${choice.effort}`)}` : name
 }
 
 /** Whether the level shows for this choice: only providers that take one. */
-export const takesEffort = (choice: ModelChoice): boolean => (EFFORT_PROVIDERS as readonly string[]).includes(splitModel(choice.model)[0])
+export const providerTakesEffort = (provider: string): boolean => (EFFORT_PROVIDERS as readonly string[]).includes(provider)
+export const takesEffort = (choice: ModelChoice): boolean => providerTakesEffort(splitModel(choice.model)[0])

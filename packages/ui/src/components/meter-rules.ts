@@ -1,6 +1,6 @@
-// The progress bar's colour rule (ported from the GPUI client's ui/meter.rs): a limit's fill is the accent, the warning
+// The progress bar's colour rule (ported from the GPUI client's ui/meter.rs): a limit's fill is the calm green, the warning
 // from 60% or when the pace crosses the limit, the danger from 80%.
-export type MeterTone = "accent" | "warning" | "danger"
+export type MeterTone = "success" | "warning" | "danger"
 
 /** Used from this share on, the fill is a warning; from `DANGER`, a danger. */
 export const WARNING = 0.6
@@ -10,7 +10,7 @@ export const DANGER = 0.8
 export function meterTone(used: number, crosses: boolean): MeterTone {
   if (used >= DANGER) return "danger"
   if (used >= WARNING || crosses) return "warning"
-  return "accent"
+  return "success"
 }
 
 export const toneColor = (tone: MeterTone): string => `var(--color-${tone})`

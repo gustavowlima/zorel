@@ -4,5 +4,5 @@ import { cx } from "@zorel/ui"
 import type { ComponentProps } from "react"
 
 export function Toast({ className, ...props }: ComponentProps<"div">) {
-  return <div role="status" {...props} className={cx("z-50 flex items-center rounded-menu border border-border-strong bg-float shadow-float", className)} />
+  return <div role="status" {...props} className={cx("z-50 flex items-center rounded-menu border border-border-floating bg-float shadow-float", className)} />
 }

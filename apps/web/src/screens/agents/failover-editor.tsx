@@ -39,7 +39,6 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
     <div>
       <SettingRow
         title={t("failover.title")}
-        hint={t("failover.intro")}
         actions={
           targets.length === 0 ? (
             <Hint as="span">
@@ -57,7 +56,7 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
       />
       {pending && (
         <Card role="alert" className="flex flex-col gap-2">
-          <strong>{t("failover.termsTitle")}</strong>
+          <strong className="font-medium">{t("failover.termsTitle")}</strong>
           <Hint as="span">{t("failover.termsBody")}</Hint>
           <div><Button size="sm" onPress={accept} isDisabled={accepted === undefined}>{t("failover.termsAccept")}</Button></div>
           {error && <ErrorText>{error}</ErrorText>}

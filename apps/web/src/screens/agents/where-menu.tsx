@@ -22,8 +22,8 @@ export function placesText({ channels, projects }: Places): string {
 
 /** Quiet text that opens the places; the -8px margin keeps its words on the column header's line. */
 const WHERE = cx(
-  "-ml-2 inline-flex max-w-[calc(100%+(var(--spacing)*2))] cursor-pointer items-center gap-1 rounded-item border-0 bg-transparent px-2 py-1 text-body-sm text-fg-secondary outline-none",
-  "transition-[background-color,color,transform] duration-(--dur-fast) data-[hovered]:bg-hover data-[hovered]:text-fg data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent-line data-[pressed]:scale-[0.98] motion-reduce:transform-none"
+  "-ml-2 inline-flex max-w-[calc(100%+(var(--spacing)*2))] cursor-default items-center gap-1 rounded-item border-0 bg-transparent px-2 py-1 text-body-sm text-fg-secondary outline-none",
+  "transition-[background-color,color,transform] duration-(--dur-fast) data-[hovered]:bg-hover data-[hovered]:text-fg data-[focus-visible]:ring-2 data-[focus-visible]:ring-border-focus data-[pressed]:scale-[0.98] motion-reduce:transform-none"
 )
 
 /** A long title kept to one menu line (the menu sizes to its widest item). */

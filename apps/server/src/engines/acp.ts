@@ -118,7 +118,7 @@ export const acpRun = (t: AcpTurn): Stream.Stream<EngineEvent, never, ChildProce
         Effect.scoped,
         Effect.catch((e) => {
           const message = e._tag === "CliFailed" || e.gone ? e.message : `${t.bin}: ${e.message}` // one that's gone already names the agent and carries its stderr
-          return Queue.offer(out, failed(message, /auth|login|credential/i.test(message) ? "auth" : "unavailable"))
+          return Queue.offer(out, failed(message, /SUBSCRIPTION_REQUIRED/.test(message) ? "billing" : /auth|login|credential/i.test(message) ? "auth" : "unavailable")) // Antigravity: the account's plan doesn't include it
         }),
         Effect.andThen(Queue.end(out))
       ),

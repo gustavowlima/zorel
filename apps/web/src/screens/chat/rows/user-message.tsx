@@ -21,7 +21,7 @@ function ForeignMessage({ message, name }: { message: Message; name: string }) {
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
         <Avatar name={name} />
-        <strong>{name}</strong>
+        <strong className="font-medium">{name}</strong>
         <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
       </div>
       <div className="flex gap-3">

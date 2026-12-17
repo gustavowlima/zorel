@@ -160,6 +160,7 @@ function Day({ list, samples }: { list: ProcessList; samples: readonly UsageSamp
         labels={labels}
         series={[{ name: t("processes.usage.memory"), color: "var(--color-series-7)", values: points.map((p) => (p.memory / top) * 100), tips: points.map((p) => formatBytes(p.memory)) }]}
         top={100}
+        className="h-32"
         show={() => ""}
       />
       {samples.length < 2 && <Muted>{t("processes.usage.dayEmpty")}</Muted>}

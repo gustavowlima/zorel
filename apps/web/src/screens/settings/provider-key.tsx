@@ -35,7 +35,10 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
 
   return (
     <SetStack tight>
-      <SettingsGroup title={t("providers.apiKey")}>
+      <SettingsGroup
+        title={t("providers.apiKey")}
+        action={provider.keyUrl ? <Button variant="ghost" size="sm" onPress={() => shell.openExternal(provider.keyUrl!).catch(logFailure("providers: get key"))}><ExternalLink size={16} aria-hidden />{t("providers.getKey")}</Button> : undefined}
+      >
         {data.keys.state.kind === "failed" ? (
           <Failed onRetry={data.keys.reload} text={t("providers.loadFailed")} />
         ) : data.keys.state.kind === "loading" ? (
@@ -45,7 +48,6 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
             <SettingRow
               title={subscription ? t("providers.keyInstead", { name }) : t("providers.pasteKey", { name })}
               hint={info?.fromEnv ? t("keys.fromEnv") : info?.set ? t("providers.keySaved") : t("providers.noKey")}
-              actions={t("keys.intro")}
               control={
                 <>
                   {/* A key set in the server's environment cannot be replaced here. */}
@@ -53,7 +55,6 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
                     <Button variant="secondary" size="sm" onPress={() => setEditing(true)}>{info?.set ? t("providers.replaceKey") : t("providers.addKey")}</Button>
                   )}
                   {info?.set && !info.fromEnv && <Button variant="ghost" size="sm" onPress={() => setClearing(true)}>{t("common.remove")}</Button>}
-                  {provider.keyUrl && <Button variant="ghost" size="sm" onPress={() => shell.openExternal(provider.keyUrl!).catch(logFailure("providers: get key"))}><ExternalLink size={16} aria-hidden />{t("providers.getKey")}</Button>}
                 </>
               }
             />

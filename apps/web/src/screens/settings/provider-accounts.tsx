@@ -1,17 +1,19 @@
 // Settings › Providers › a provider's subscriptions: its accounts (who, the usage window closest to its limit), Add
 // account, Remove (asked first), and a sign-in that waits for a device code or a pasted code.
 import { formatDuration, formatPercent, t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Field, IconButton, Pill, ProgressMeter, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, Field, IconButton, Pill, ProgressMeter, SettingsGroup, cx } from "@zorel/ui"
 import { Check, Copy, ExternalLink, Plus, Close } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { LogoTile } from "../../components/logo-tile"
 import { engine } from "../../engine"
 import { paceOf, toneOf, windowLabel } from "./labels"
-import { Hint, MONO, RowCard, SetStack, logFailure } from "./parts"
-import { PROVIDERS, deviceCode, type LoginStart, type Provider, type ProviderState } from "./provider-data"
+import { Hint, MONO, logFailure } from "./parts"
+import { deviceCode, type LoginStart, type Provider, type ProviderState } from "./provider-data"
 import { isWebLink, shell } from "./shell"
 import type { Account } from "./types"
 import type { ProviderData } from "./use-provider-data"
+
+const INK = { ok: undefined, warning: "text-warning", critical: "text-danger" } as const
 
 /** The tile is 36px in the settings column; the large mark (a provider's own page) only sets a larger letter. */
 const MARK_SIZE = { md: "", lg: "text-lead" } as const
@@ -81,33 +83,27 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
   }
 
   return (
-    <SetStack tight>
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-fg-muted">{t("settings.subscriptions")}</div>
-          <Hint>{t("accounts.intro")}</Hint>
-        </div>
-        <Button variant="secondary" size="sm" isDisabled={adding} onPress={() => setAdding(true)}>
+    <>
+      <SettingsGroup title={t(accounts.length > 1 ? "settings.subscriptions" : "providers.subscriptions")}
+        className="[&>.zr-set-card:empty]:hidden"
+        action={!adding && <Button variant="secondary" size="sm" onPress={() => setAdding(true)}>
           <Plus size={16} aria-hidden />
           {t("accounts.add")}
-        </Button>
-      </div>
-      {adding && (
-        <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
-          <Field label={t("accounts.name")} placeholder={t("accounts.namePlaceholder")} value={name} onChange={setName} autoFocus onKeyDown={(e) => e.key === "Enter" && void add()} />
-          <div className="flex flex-none items-center gap-2">
-            <Button variant="ghost" size="sm" onPress={() => { setAdding(false); setName("") }}>{t("common.cancel")}</Button>
-            <Button variant="primary" size="sm" isDisabled={name.trim() === ""} onPress={() => void add()}>{t("accounts.addAndSignIn")}</Button>
+        </Button>}>
+        {adding && (
+          <div className="flex flex-col gap-3 py-3">
+            <Hint>{t("accounts.intro")}</Hint>
+            <Field label={t("accounts.name")} placeholder={t("accounts.namePlaceholder")} value={name} onChange={setName} autoFocus onKeyDown={(e) => e.key === "Enter" && void add()} />
+            <div className="flex flex-none items-center gap-2">
+              <Button variant="ghost" size="sm" onPress={() => { setAdding(false); setName("") }}>{t("common.cancel")}</Button>
+              <Button variant="primary" size="sm" isDisabled={name.trim() === ""} onPress={() => void add()}>{t("accounts.addAndSignIn")}</Button>
+            </div>
           </div>
-        </div>
-      )}
-      {accounts.length > 0 && (
-        <RowCard>
-          {accounts.map((a) => (
-            <AccountRow key={a.id} account={a} provider={PROVIDERS.find((p) => p.account === a.provider)} start={waiting[a.id]} onSignIn={() => void signIn(a)} onRemove={() => setRemoving(a)} onCode={(code) => void sendCode(a.id, code)} />
-          ))}
-        </RowCard>
-      )}
+        )}
+        {accounts.map((a) => (
+          <AccountRow key={a.id} account={a} start={waiting[a.id]} onSignIn={() => void signIn(a)} onRemove={() => setRemoving(a)} onCode={(code) => void sendCode(a.id, code)} />
+        ))}
+      </SettingsGroup>
       <ConfirmDialog
         isOpen={removing !== null}
         title={t("accounts.removeTitle", { name: removing?.label ?? "" })}
@@ -117,11 +113,11 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
         onCancel={() => setRemoving(null)}
         onConfirm={() => removing && void remove(removing)}
       />
-    </SetStack>
+    </>
   )
 }
 
-function AccountRow({ account: a, provider, start, onSignIn, onRemove, onCode }: { account: Account; provider: Provider | undefined; start: LoginStart | undefined; onSignIn: () => void; onRemove: () => void; onCode: (code: string) => void }) {
+function AccountRow({ account: a, start, onSignIn, onRemove, onCode }: { account: Account; start: LoginStart | undefined; onSignIn: () => void; onRemove: () => void; onCode: (code: string) => void }) {
   // The first line that holds says where the sign-in stands.
   const status = ([[start !== undefined, t("accounts.waitingCode")], [a.loggingIn, t("accounts.signingIn")], [a.loggedIn, a.identity ?? t("accounts.signedIn")], [true, t("accounts.signedOut")]] as const)
   const who = status.find(([holds]) => holds)![1]
@@ -135,10 +131,9 @@ function AccountRow({ account: a, provider, start, onSignIn, onRemove, onCode }:
 
   return (
     <div className="flex flex-col gap-2 py-3">
-      <div className="flex items-center gap-4">
-        {provider && <ProviderMark provider={provider} />}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 grow basis-52 flex-col gap-0.5 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{a.label}</span>
             {a.isDefault && <Pill>{t("accounts.default")}</Pill>}
           </div>
@@ -147,7 +142,7 @@ function AccountRow({ account: a, provider, start, onSignIn, onRemove, onCode }:
         {meter && (
           <div className="flex w-45 flex-none flex-col gap-1 text-small text-fg-muted">
             <ProgressMeter kind="limit" used={meter.used / 100} label={windowLabel(worst!.id)} />
-            <span className={cx(meter.tone !== "ok" && "text-warning")}>{formatPercent(meter.used / 100)} · {meter.reset}</span>
+            <span className={INK[meter.tone]}>{formatPercent(meter.used / 100)} · {meter.reset}</span>
           </div>
         )}
         <Button variant={a.loggedIn ? "ghost" : "primary"} size="sm" onPress={onSignIn}>{a.loggedIn ? t("providers.reconnect") : t("accounts.signIn")}</Button>

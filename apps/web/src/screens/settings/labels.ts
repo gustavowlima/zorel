@@ -45,7 +45,7 @@ export function paceOf(id: string, usedPercent: number, resetsAt: number | null,
 }
 
 export type Tone = "ok" | "warning" | "critical"
-export const toneOf = (pace: Pace): Tone => (pace.used >= 0.95 ? "critical" : pace.runsOutAt !== null || pace.used >= LIMIT_ALERT ? "warning" : "ok")
+export const toneOf = (pace: Pace): Tone => (pace.used >= LIMIT_ALERT ? "critical" : pace.runsOutAt !== null || pace.used >= 0.6 ? "warning" : "ok")
 
 const KNOWN_PROVIDERS = ["claude-cli", "codex-cli", "gemini-cli", "opencode", "antigravity", "anthropic", "openai", "openrouter", "ollama", "lmstudio"] as const
 /** "Claude Code", "OpenRouter"; an unknown provider keeps its id. */

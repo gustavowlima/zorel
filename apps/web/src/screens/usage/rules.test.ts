@@ -1,6 +1,7 @@
 import type { ProviderAccount } from "@zorel/client"
 import { expect, test } from "vitest"
-import { DAY, flagged, fullest, groupBy, headWindow, knownCost, modelName, monthOf, owner, paceOf, periodPace, periodSpan, ranked, scoped, share, splitModel, startOf, subscriptionsInOrder, windowLabel, windowMinutes, windowParts, windowsOf , type UsageRow } from "./rules"
+import { DAY, flagged, fullest, groupBy, headWindow, knownCost, modelName, dayOf, monthOf, owner, paceOf, periodPace, periodSpan, ranked, scoped, share, splitModel, startOf, subscriptionsInOrder, windowLabel, windowMinutes, windowParts, windowsOf , type UsageRow } from "./rules"
+import { daysChart } from "./model"
 
 const account = (kind: "subscription" | "api-key", used: number, limited: number | null = null, over: Partial<ProviderAccount> = {}): ProviderAccount => ({
   createdAt: 1, id: "acc-1", identity: null, installed: true, isDefault: false, kind, label: "Work", limitedUntil: limited, loggedIn: true, loggingIn: false, provider: "claude-cli",
@@ -47,28 +48,29 @@ test("the day view lists the latest day first", () => {
   expect(days.map((g) => g.day)).toEqual([5, 3, 1])
 })
 
-// 2026-11-11 at noon UTC: day 11 of a 30-day month, 10.5 days elapsed.
-const NOV_11_NOON = Date.UTC(2026, 10, 11, 12)
+// 2026-11-11 at noon here: day 11 of a 30-day month, 10.5 days elapsed.
+const NOV_11_NOON = new Date(2026, 10, 11, 12).getTime()
 
-test("a month starts on its first UTC day and knows its length", () => {
+test("a month starts on its first day here and knows its length", () => {
   const { start, days } = monthOf(NOV_11_NOON)
   expect(days).toBe(30)
-  expect(start).toBe(NOV_11_NOON - 10.5 * DAY)
+  expect(start).toBe(new Date(2026, 10, 1).getTime())
   expect(monthOf(start)).toEqual({ start, days: 30 })
-  expect(monthOf(Date.UTC(2028, 1, 29)).days).toBe(29)
+  expect(monthOf(new Date(2028, 1, 29).getTime()).days).toBe(29)
 })
 
 test("a range starts on its first day", () => {
   const now = 1_794_528_000_000 + 5 * 3_600_000
   expect(startOf("7", now)).toBe(now - 7 * DAY)
   const month = startOf("month", now)
-  expect(month <= now && now - month < 31 * DAY && month % DAY === 0).toBe(true)
+  expect(month).toBe(monthOf(now).start)
 })
 
 test("a range keeps the days that end after it starts and one agent's when chosen", () => {
   const rows = [{ ...reply("a", 0, 1, 1), agentId: "ana" }, { ...reply("a", DAY, 1, 1), agentId: "bia" }, { ...reply("a", 2 * DAY, 1, 1), agentId: "ana" }]
-  expect(scoped(rows, DAY + 1, null).map((r) => r.day)).toEqual([DAY, 2 * DAY])
-  expect(scoped(rows, 0, "ana").map((r) => r.day)).toEqual([0, 2 * DAY])
+  const at = (day: number, hour: number) => new Date(1970, 0, day, hour).getTime()
+  expect(scoped(rows, at(2, 15), null).map((r) => r.day)).toEqual([DAY, 2 * DAY])
+  expect(scoped(rows, at(1, 0), "ana").map((r) => r.day)).toEqual([0, 2 * DAY])
 })
 
 test("a budget period's span starts on the calendar's period and lasts its days (local time)", () => {
@@ -152,4 +154,13 @@ test("labels read the model and the window", () => {
   expect(windowLabel("model:opus")).toBe("opus")
   expect(windowParts("seven_day_opus")).toEqual(["Opus", "Weekly"])
   expect(windowParts("five_hour")).toEqual(["5-hour", ""])
+})
+
+test("at 11 at night today is still today: the day chart ends on this computer's date", () => {
+  const night = new Date(2026, 11, 16, 23, 30).getTime()
+  expect(dayOf(night)).toBe(Date.UTC(2026, 11, 16))
+  const rows = [reply("claude-cli/sonnet", Date.UTC(2026, 11, 16), 0.06, 10)]
+  const chart = daysChart(rows, startOf("month", night), night, true, "cost", { agents: [], models: [], projects: [] })
+  expect(chart.labels).toHaveLength(16)
+  expect(chart.series[0]?.values.at(-1)).toBe(0.06)
 })

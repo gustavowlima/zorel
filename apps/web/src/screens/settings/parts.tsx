@@ -33,5 +33,5 @@ export function Hint({ tone, className, ...props }: ComponentProps<"div"> & { to
 
 /** A card of rows with a hairline between them (a SettingsGroup's card, for a list that is not a group). */
 export function RowCard({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col rounded-card border border-border bg-surface px-5 [&>*+*]:border-t [&>*+*]:border-border", className)} />
+  return <div {...props} className={cx("flex flex-col rounded-block border border-border bg-surface px-4 [&>*+*]:border-t [&>*+*]:border-border", className)} />
 }

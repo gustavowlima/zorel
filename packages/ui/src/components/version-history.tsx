@@ -42,7 +42,7 @@ export interface VersionRowProps {
 export function VersionRow({ item, selected, currentLabel, namedLabel, onSelect, className }: VersionRowProps) {
   const { author } = item
   return (
-    <button type="button" className={cx("zr-version flex w-full cursor-default items-center gap-2.5 rounded-item border-0 bg-transparent p-2 text-left text-fg outline-none [font-family:inherit] hover:bg-hover aria-[current]:bg-select aria-[current]:inset-ring-1 aria-[current]:inset-ring-select-line", className)} aria-current={selected || undefined} onClick={() => onSelect(item.id)}>
+    <button type="button" className={cx("zr-version flex w-full cursor-default items-center gap-2.5 rounded-item border-0 bg-transparent p-2 text-left text-fg outline-none [font-family:inherit] hover:bg-hover aria-[current]:bg-select", className)} aria-current={selected || undefined} onClick={() => onSelect(item.id)}>
       {author.kind === "agent" ? <AgentFace name={author.name} color={author.color} size={24} /> : <PersonAvatar name={author.name} color={author.color} size={24} />}
       <span className="zr-version-text flex min-w-0 flex-1 flex-col">
         <span className="zr-version-label truncate text-small">{item.label}</span>

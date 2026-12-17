@@ -117,7 +117,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
               )
             })}
             {todayShown && (
-              <span className="absolute right-1 rounded-tag bg-danger px-1 text-label font-semibold text-on-accent" style={{ top: topOf(nowMinutes, 38) - 8 }}>
+              <span className="absolute right-1 rounded-tag bg-danger px-1 text-label font-semibold text-frame" style={{ top: topOf(nowMinutes, 38) - 8 }}>
                 {clock(now)}
               </span>
             )}
@@ -176,7 +176,7 @@ function DayColumn({
         <i key={s} className="absolute inset-x-0 bg-canvas/60" style={{ top: (s! / 60) * HOUR_PX, height: ((e! - s!) / 60) * HOUR_PX }} />
       ))}
       {weekday < 5 && <i className="absolute inset-x-0 h-0 border-t border-dashed border-border-strong" style={{ top: topOf(dayStart, 38) }} />}
-      <div className="absolute inset-0 cursor-pointer" aria-hidden onPointerMove={(e) => setGhost(halfAt(e.nativeEvent.offsetY))} onPointerLeave={() => setGhost(null)} onClick={(e) => onSlot(halfAt(e.nativeEvent.offsetY) * 30)} />
+      <div className="absolute inset-0 cursor-default" aria-hidden onPointerMove={(e) => setGhost(halfAt(e.nativeEvent.offsetY))} onPointerLeave={() => setGhost(null)} onClick={(e) => onSlot(halfAt(e.nativeEvent.offsetY) * 30)} />
       {ghost !== null && (
         <SlotGhost style={{ transform: `translateY(${(ghost * HOUR_PX) / 2}px)` }}>
           <span>{clock30(ghost * 30)}</span>

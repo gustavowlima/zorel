@@ -1,9 +1,9 @@
 // The first run's rules (ported from zorel-model's onboarding.rs, the approved "first time in Zorel" prototype): which first
-// agent the person's own words make (a keyword table, no model call), what each trust level lets that agent do without
-// asking (true to apps/server/src/engines/policy.ts: change both together), and the step machine with its keys.
-import type { MessageKey } from "@zorel/i18n"
+// agent the person's own words make (a keyword table, no model call), how much it may do on its own, the steps, and where
+// each AI stands on this computer.
+import type { Scan } from "./use-scan"
 
-/** A first agent the first run can make. Its role and the three "what it does" lines are catalog texts (`firstRun.agents.<key>.*`); the instructions are model-facing, so they are English and never force a reply language. */
+/** A first agent the first run can make. Its role is a catalog text (`firstRun.agents.<key>.role`); the instructions are model-facing, so they are English and never force a reply language. */
 export interface Template {
   key: string
   name: string
@@ -36,7 +36,7 @@ export function templateFor(text: string): Template | null {
   return TEMPLATES.find((t) => t.keywords.some((k) => words.some((w) => w.startsWith(k)))) ?? ([...text.trim()].length > 3 ? GENERAL : null)
 }
 
-/** The suggestion pills under the question, in order: each picks its own template (`firstRun.suggestions.<key>`). */
+/** The ready answers under the question, in order: each writes its own words in the field (`firstRun.suggestions.<key>`), which pick the template of the same key. */
 export const SUGGESTIONS = ["support", "week", "research", "writing", "numbers", "code"] as const
 
 /** How much the first agent may do without asking: the engine's access levels. */
@@ -45,64 +45,57 @@ export type Trust = (typeof TRUSTS)[number]
 /** Day to day on its own is the suggested level. */
 export const DEFAULT_TRUST: Trust = "workspace"
 
-/** What a level's grid lists, each true to policy.ts (decideRead, decideEdit, decideCommand). */
-export const RULES = ["readFolder", "editFolder", "runCommands", "readOutside", "editOutside", "riskyCommands"] as const
-
-/** For each of `RULES`: done without asking (true) or asked first (false). */
-export function consequences(level: Trust): Array<[(typeof RULES)[number], boolean]> {
-  const allowed = (rule: string) => {
-    if (level === "full") return true
-    // Inside the folder, any level reads without asking; workspace also edits there and runs what isn't risky.
-    if (rule === "readFolder") return true
-    return level === "workspace" && (rule === "editFolder" || rule === "runCommands")
-  }
-  return RULES.map((rule) => [rule, allowed(rule)])
-}
-
-/** ←/→ on the Trust step move the level (within the ends); any other key leaves it. */
-export function trustAfterKey(level: Trust, key: string): Trust {
-  const at = TRUSTS.indexOf(level)
-  if (key === "ArrowLeft") return TRUSTS[Math.max(at - 1, 0)]!
-  if (key === "ArrowRight") return TRUSTS[Math.min(at + 1, TRUSTS.length - 1)]!
-  return level
+/** A name no agent has yet ("Duda", then "Duda 2"): two alike can't be told apart where one is picked. */
+export function freeName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map(fold))
+  let free = name
+  for (let n = 2; used.has(fold(free)); n++) free = `${name} ${n}`
+  return free
 }
 
 // ---------- the steps ----------
 
-export const STEPS = ["hello", "scan", "ask", "trust", "perms", "suggest"] as const
+export const STEPS = ["hello", "scan", "ask", "meet"] as const
 export type Step = (typeof STEPS)[number]
 
 export const nextStep = (step: Step): Step | null => STEPS[STEPS.indexOf(step) + 1] ?? null
 export const prevStep = (step: Step): Step | null => STEPS[STEPS.indexOf(step) - 1] ?? null
 
-/** What a footer button or Enter does on a step. */
-export type Move = { kind: "advance" } | { kind: "later" } | { kind: "suggest"; enabled: boolean }
-
-/** The main button: its label and what it (and Enter) does. */
-export const primary = (step: Step): { label: MessageKey; move: Move } => (step === "suggest" ? { label: "suggest.enable", move: { kind: "suggest", enabled: true } } : { label: "firstRun.continue", move: { kind: "advance" } })
-
-/** The ghost button left of the main one. */
-export function secondary(step: Step): { id: string; label: MessageKey; move: Move } | null {
-  if (step === "perms") return { id: "onboarding-later", label: "firstRun.permLater", move: { kind: "later" } }
-  if (step === "suggest") return { id: "onboarding-suggest-no", label: "suggest.skip", move: { kind: "suggest", enabled: false } }
-  return null
-}
-
-/** Hello shows the ↵ hint beside its button. */
-export const enterHint = (step: Step): boolean => step === "hello"
-
-/** The small line under the footer. */
-export const footnote = (step: Step): MessageKey | null => (step === "suggest" ? "suggest.later" : null)
-
-/** The steps without a field: the page's key handler takes Enter (and Trust's arrows). */
-export const takesKeys = (step: Step): boolean => step === "scan" || step === "trust" || step === "perms" || step === "suggest"
-
-/** Whether the step may go on: Scan once an AI is ready, Ask once the words make an agent. */
-export function canAdvance(step: Step, state: { aiReady: boolean; template: Template | null }): boolean {
-  if (step === "scan") return state.aiReady
+/** Whether the step may go on: Scan once this computer was read (no AI is a fine answer, one can be connected later), Ask once the words make an agent (Meet only shows it). */
+export function canAdvance(step: Step, state: { scanned: boolean; template: Template | null }): boolean {
+  if (step === "scan") return state.scanned
   if (step === "ask") return state.template !== null
   return true
 }
+
+// ---------- the AIs ----------
+
+/** What the first run offers to think with, in the order of its list and of the stage's cells. */
+export const ENGINES = ["claude", "codex", "antigravity", "local"] as const
+export type Engine = (typeof ENGINES)[number]
+export type EngineState = "reading" | "missing" | "signedOut" | "signingIn" | "ready" | "terminal"
+
+/** The models running on this computer itself. */
+export const isLocal = (model: { provider: string; available: boolean }): boolean => model.available && (model.provider === "ollama" || model.provider === "lmstudio")
+
+/** Where an AI stands on this computer; `scan` null is "still looking". */
+export function engineState(engine: Engine, scan: Scan | null): EngineState {
+  if (!scan) return "reading"
+  if (engine === "local") return scan.models.some(isLocal) ? "ready" : "missing"
+  if (engine === "antigravity") {
+    if (scan.models.some((m) => m.provider === "antigravity" && m.available)) return "ready"
+    if (scan.cli === null) return "reading"
+    return scan.cli.find((c) => c.id === "antigravity")?.version ? "terminal" : "missing"
+  }
+  const account = scan.accounts.find((a) => a.provider === engine)
+  if (!account) return "missing"
+  if (account.loggedIn) return "ready"
+  if (account.loggingIn) return "signingIn"
+  return account.installed ? "signedOut" : "missing"
+}
+
+/** Something can answer already: a signed-in account or a model that is available (one behind an API key counts). */
+export const hasAnyAi = (scan: Scan | null): boolean => scan !== null && (scan.accounts.some((a) => a.loggedIn) || scan.models.some((m) => m.available))
 
 /** The model the first agent starts on: Claude Code's Sonnet when it's there, else a Codex model, else the first subscription model ready, else any ready one. */
 export function builderModel(models: ReadonlyArray<{ id: string; available: boolean; kind: string }>): string | null {
@@ -113,16 +106,6 @@ export function builderModel(models: ReadonlyArray<{ id: string; available: bool
 
 /** The model the engine falls back to when none is ready (the engine then says what is missing). */
 export const FALLBACK_MODEL = "claude-cli/sonnet"
-
-/** "/Users/me/Projetos" → "~/Projetos" when `home` is known. */
-export function tilde(path: string, home: string | undefined): string {
-  if (!home) return path
-  if (path === home) return "~"
-  return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
-}
-
-/** A folder's name for a project made from it: its last part. */
-export const folderName = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
 /** The CLIs the first run installs (the engine's CliId). */
 export type CliId = "claude" | "codex" | "antigravity" | "opencode"

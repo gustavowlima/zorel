@@ -66,7 +66,7 @@ function Ending({ message, last }: { message: Message; last: boolean }) {
     <RowCard surface className="flex items-center gap-3 px-3 py-2.5" role="alert">
       <ErrorIcon size={16} className="text-danger" aria-hidden />
       <div className="min-w-0 flex-1">
-        <strong>{t("chat.failed")}</strong>
+        <strong className="font-medium">{t("chat.failed")}</strong>
         <p className="m-0 mt-0.5 text-fg-secondary">{end.text}</p>
       </div>
       {last ? <OtherModel messageId={message.id} failed={message.model} /> : null}

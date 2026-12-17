@@ -9,7 +9,7 @@ const e = vi.hoisted(() => {
   const fn = () => vi.fn()
   return {
     open: fn(), closed: fn(), chats: fn(), projects: fn(), routines: fn(), approvals: fn(), suggestions: fn(), close: fn(), create: fn(), start: fn(),
-    startSuggestion: fn(), hideSuggestion: fn(), agents: fn(), push: { current: undefined as undefined | ((s: ChatStatus) => void) }
+    startSuggestion: fn(), hideSuggestion: fn(), setting: fn(), setSetting: fn(), agents: fn(), push: { current: undefined as undefined | ((s: ChatStatus) => void) }
   }
 })
 
@@ -17,6 +17,7 @@ vi.mock("../../engine", () => ({
   engine: {
     changes: () => () => {},
     agents: { list: e.agents },
+    settings: { suggestions: e.setting, setSuggestions: e.setSetting },
     tasks: {
       open: e.open, closed: e.closed, chats: e.chats, projects: e.projects, routines: e.routines, approvals: e.approvals, suggestions: e.suggestions,
       close: e.close, create: e.create, start: e.start, startSuggestion: e.startSuggestion, hideSuggestion: e.hideSuggestion,
@@ -40,6 +41,8 @@ beforeEach(() => {
   e.routines.mockResolvedValue([])
   e.approvals.mockResolvedValue([])
   e.suggestions.mockResolvedValue([])
+  e.setting.mockResolvedValue({ enabled: false })
+  e.setSetting.mockResolvedValue({ enabled: true })
   e.agents.mockResolvedValue([agent("a1"), agent("a2")])
   e.close.mockResolvedValue(task())
   e.start.mockResolvedValue(task())
@@ -194,6 +197,19 @@ test("an empty column says so, and the card has a keyboard way to close", async 
 })
 
 // ---- suggestions ----
+
+test("Today asks about suggestions until they are answered, once", async () => {
+  e.setting.mockResolvedValue({ enabled: null })
+  show()
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on suggestions" }))
+  expect(e.setSetting).toHaveBeenCalledWith(true)
+  expect(screen.queryByRole("button", { name: "Turn on suggestions" })).toBeNull()
+  cleanup()
+  e.setting.mockResolvedValue({ enabled: false })
+  show()
+  await waitFor(() => expect(e.setting).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole("button", { name: "Turn on suggestions" })).toBeNull()
+})
 
 test("a suggestion shows with its place and expiry, an expired one does not, Hide removes it, Start opens its chat", async () => {
   e.open.mockResolvedValue([task({ id: "t1" })])

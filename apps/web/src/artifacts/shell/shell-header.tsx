@@ -45,7 +45,7 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
   const moreItems = headerMenu(artifact, { chat: onChat !== undefined }).map((entry) => (entry.type === "item" && checked[entry.id] ? { ...entry, checked: true } : entry))
   const others = participants.length - 1
-  const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} />
+  const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} folderId={artifact.folderId} />
   const status = (
     <>
       {artifact.access !== "edit" && <span className="rounded-tag bg-control px-1.5 text-label whitespace-nowrap text-fg-muted">{m("viewOnly")}</span>}

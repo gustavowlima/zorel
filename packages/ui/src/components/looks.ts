@@ -1,10 +1,13 @@
 // Looks shared by several components (a popover, a menu row, a text field). Each is a complete class string, so Tailwind sees every
 // class literally; a component adds its own through `cx(look, className)` and the later utility wins.
+import { cx } from "../cx"
 import { cva } from "class-variance-authority"
 
 /** The floating card: popovers, menus, the context menu. `data-entering` / `data-exiting` come from React Aria; reduced motion is the global rule in components.css. */
 export const popoverStyles =
-  "zr-popover min-w-45 rounded-menu border border-border-strong bg-float p-1.5 shadow-float data-[entering]:origin-[var(--trigger-anchor-point,top)] data-[entering]:animate-pop-in data-[exiting]:animate-pop-out"
+  "zr-popover min-w-45 rounded-menu border border-border-floating bg-float p-1.5 shadow-float data-[entering]:origin-[var(--trigger-anchor-point,top)] data-[entering]:animate-pop-in data-[exiting]:animate-pop-out"
+
+export const menuPopoverStyles = cx(popoverStyles, "max-w-[calc(100vw-1rem)] p-1")
 
 /** The list inside a popover (React Aria's Menu / ListBox). */
 export const menuStyles = "zr-menu flex max-h-(--menu-max-h) flex-col gap-0.5 overflow-y-auto outline-none [scrollbar-color:var(--color-border-strong)_transparent] [scrollbar-gutter:auto] [scrollbar-width:thin]"
@@ -15,13 +18,12 @@ export const menuScrollStyles = "overflow-y-auto [scrollbar-color:var(--color-bo
 /** The heading over a group of rows. */
 export const menuSectionStyles = "zr-context-section px-2 pt-1.5 pb-0.5 text-label leading-label font-semibold text-fg-muted"
 
-/** A row of a menu or listbox. `data-focused` / `data-hovered` / `data-selected` / `data-checked` drive it; the current choice has the subtle selected fill. */
+/** A row of a menu or listbox. Focus and hover use a fill. A check marks selection. */
 export const menuItemStyles = cva(
   [
     "zr-menu-item flex min-h-(--menu-row-h) cursor-default select-none items-center gap-2 rounded-inset px-2 py-1 text-small leading-small text-fg outline-none",
     "transition-colors duration-(--dur-fast)",
-    "data-[focused]:bg-control data-[hovered]:not-data-[selected]:not-data-[checked]:bg-control",
-    "data-[selected]:bg-select data-[checked]:bg-select data-[selected]:data-[focused]:bg-control data-[checked]:data-[focused]:bg-control",
+    "data-[focused]:bg-hover data-[hovered]:bg-hover",
     "data-[disabled]:opacity-50"
   ],
   {
@@ -36,9 +38,9 @@ export const menuItemStyles = cva(
 /** A text field's box (input, textarea, the date segments' group). Hovered or typed in, it keeps no fill of its own: the panel shows through and only the edge changes. */
 export const inputStyles = cva(
   [
-    "zr-input rounded-item border border-border bg-field text-fg outline-none [font:inherit]",
+    "zr-input rounded-item border border-border-field bg-field text-fg outline-none [font:inherit]",
     "transition-[background-color,border-color] duration-(--dur-fast) ease-out",
-    "data-[hovered]:border-border-strong data-[hovered]:bg-transparent data-[focused]:border-accent-line data-[focused]:bg-transparent",
+    "data-[hovered]:border-border-floating data-[focused]:border-border-field-focus",
     "data-[invalid]:border-danger data-[invalid]:data-[hovered]:border-danger data-[invalid]:data-[focused]:border-danger"
   ],
   {
@@ -50,7 +52,7 @@ export const inputStyles = cva(
   }
 )
 
-export const fieldLabelStyles = "zr-field-label text-small leading-small font-medium text-fg-secondary"
+export const fieldLabelStyles = "zr-field-label text-small leading-small font-medium text-fg"
 export const fieldHintStyles = "zr-field-hint text-small leading-small text-fg-muted"
 
 /** Read by assistive technology only: the label stays in the accessible name. */
@@ -63,17 +65,17 @@ export const segmentStyles = cva(
   { variants: { pad: { tab: "px-3.5", segment: "px-3", icon: "px-2.5" } }, defaultVariants: { pad: "tab" } }
 )
 export const selectionIndicatorStyles =
-  "zr-sel absolute inset-0 z-0 rounded-seg bg-select inset-ring-1 inset-ring-select-line transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
+  "zr-sel absolute inset-0 z-0 rounded-seg bg-select transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
 export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items-center gap-[inherit]"
 
 /** The closed select: a field-style control (the input's fill and border), not a grey button, so it sits with inputs, segments and tabs.
  *  It goes after `buttonStyles` in `cx`, so these utilities replace the button's. `toolbar` is quiet like a ToolButton (no fill or border at rest). */
 export const selectTriggerStyles = cva(
-  "zr-select-trigger rounded-item max-w-full justify-between gap-2 outline-none transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[pressed]:scale-100 [&_[data-placeholder]]:text-fg-muted [&_.zr-menu-lead[data-lead=check]]:hidden aria-expanded:[&_.zr-select-chevron]:rotate-180",
+  "zr-select-trigger rounded-item max-w-full justify-between gap-2 outline-none transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[pressed]:scale-100 [&_[data-placeholder]]:text-fg-muted [&_.zr-select-hint]:hidden [&_.zr-menu-check]:hidden aria-expanded:[&_.zr-select-chevron]:rotate-180",
   {
     variants: {
       variant: {
-        field: "min-w-40 border border-border bg-field font-normal text-fg data-[hovered]:border-border-strong data-[hovered]:bg-hover aria-expanded:border-accent-line data-[focus-visible]:border-accent-line",
+        field: "min-w-40 border border-border-field bg-field font-normal text-fg data-[hovered]:border-border-floating aria-expanded:border-border-field-focus data-[focus-visible]:border-border-field-focus",
         toolbar:
           "h-(--control-h-sm) min-w-0 gap-1.5 border-0 bg-transparent pr-1.5 pl-2 text-small text-fg-secondary data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:bg-hover"
       },
