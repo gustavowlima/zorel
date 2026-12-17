@@ -21,7 +21,7 @@ export function Marketplace({ available, onConnect, onClose }: { available: read
         {shown.length === 0 && <EmptyState scene="settings" compact title={m("none", { query })} hint={m("noneHint")} />}
         <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 max-[640px]:grid-cols-1">
           {shown.map((c) => (
-            <li key={c.id} className="flex flex-col gap-1 rounded-card border border-border bg-surface p-4 transition-[border-color] duration-(--dur-fast) hover:border-border-strong">
+            <li key={c.id} className="flex flex-col gap-1 rounded-block border border-border bg-surface p-4 transition-[border-color] duration-(--dur-fast) hover:border-border-strong">
               <span className="mb-2 flex items-start justify-between">
                 <Mark name={c.name} id={c.id} />
                 <Button size="sm" aria-label={m("connectName", { name: c.name })} onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`}>{t("connectors.connect")}</Button>

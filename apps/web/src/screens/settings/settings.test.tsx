@@ -45,6 +45,17 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+test("provider details show the account notice only when adding an account", async () => {
+  page("/settings/providers/claude", <Providers />)
+  await screen.findByText("Work")
+  expect(screen.getByRole("heading", { level: 1, name: "Claude" })).toBeTruthy()
+  expect(screen.queryByText(/Using several subscriptions/)).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Add account" }))
+  expect(screen.getByText(/Using several subscriptions/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(screen.queryByText(/Using several subscriptions/)).toBeNull()
+})
+
 test("removing an account asks first and never offers the default one", async () => {
   page("/settings/providers/claude", <Providers />)
   await screen.findByText("Work")
@@ -120,17 +131,18 @@ test("suggestions show the engine's choice and send the new one", async () => {
 
 const report = { measuredAt: Date.now(), total: 5000, free: 1_000_000, categories: [{ id: "history", bytes: 4000 }, { id: "backups", bytes: 1000 }], projects: [], chats: [{ id: "c1", title: "Big chat", projectId: null, bytes: 4000, files: 2, messages: 9 }], cleanup: [{ id: "backups", bytes: 1000 }, { id: "orphans", bytes: 0 }] }
 
-test("storage cleans only after asking, and a cleanup with nothing to free is off", async () => {
+test("storage cleans only after asking, and hides empty cleanup options", async () => {
   settings.storage.mockResolvedValue(report)
   settings.importState.mockResolvedValue({ pending: false })
   settings.cleanStorage.mockResolvedValue({ ...report, cleanup: [] })
   render(<MemoryRouter><Storage /></MemoryRouter>)
   expect(await screen.findByText("Big chat")).toBeTruthy()
-  expect((screen.getByRole("button", { name: "Clean: Files of deleted chats and projects" }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole("button", { name: "Clean: Old database backups" }))
+  expect(screen.queryByText(/Files of deleted chats and projects/)).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Delete: Old database backups" }))
   expect(settings.cleanStorage).not.toHaveBeenCalled()
-  fireEvent.click(await screen.findByRole("button", { name: "Clean" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
   await waitFor(() => expect(settings.cleanStorage).toHaveBeenCalledWith("backups"))
+  await waitFor(() => expect(screen.queryByText("Free up space")).toBeNull())
 })
 
 test("a pending import can be cancelled", async () => {
@@ -138,7 +150,8 @@ test("a pending import can be cancelled", async () => {
   settings.importState.mockResolvedValue({ pending: true, projects: 2, chats: 5 })
   settings.cancelImport.mockResolvedValue(undefined)
   render(<MemoryRouter><Storage /></MemoryRouter>)
-  fireEvent.click(await screen.findByRole("button", { name: "Cancel import" }))
+  expect(await screen.findByText(/Projects: 2 · Chats: 5/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel import" }))
   await waitFor(() => expect(settings.cancelImport).toHaveBeenCalled())
 })
 
@@ -264,9 +277,9 @@ test("a team section opened by its link waits for the team-server answer instead
 test("a provider whose CLI is out of date says so in its line, not only in the amber colour", async () => {
   settings.clis.mockResolvedValue([{ id: "opencode", name: "OpenCode", version: "0.9", latest: "1.0", keeper: "zorel", behind: true, update: true }])
   page("/settings/providers", <Providers />)
-  const card = (await screen.findByText("OpenCode")).closest("[data-provider]") as HTMLElement
+  const card = (await screen.findByText("OpenCode")).closest(".zr-set-row") as HTMLElement
   const line = within(card).getByText(/update available$/)
-  expect(line.dataset.tone).toBe("warning")
+  expect(line.classList.contains("zr-set-warn")).toBe(true)
 })
 
 test("notifications: Test answers 'Sent', a failure is said, and the sound waits for the notices", async () => {

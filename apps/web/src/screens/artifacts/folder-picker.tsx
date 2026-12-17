@@ -8,7 +8,7 @@ import { type Moving, pickerRows, rootIsTarget } from "./folder-rules"
 import { m } from "./messages"
 
 const ROOT = "__root"
-const ROW = "flex cursor-default items-center gap-2 rounded-item py-1.5 pr-3 text-body-sm text-fg hover:bg-hover has-[:checked]:bg-select has-[:checked]:inset-ring-1 has-[:checked]:inset-ring-select-line has-[:disabled]:text-fg-dim has-[:disabled]:hover:bg-transparent has-[:focus-visible]:bg-hover"
+const ROW = "flex cursor-default items-center gap-2 rounded-item py-1.5 pr-3 text-body-sm text-fg hover:bg-hover has-[:checked]:bg-select has-[:disabled]:text-fg-dim has-[:disabled]:hover:bg-transparent has-[:focus-visible]:bg-hover"
 
 interface Props {
   title: string

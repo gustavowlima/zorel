@@ -106,7 +106,7 @@ export function RunTrace() {
                   {s.state === "uncertain" && (
                     // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to this card; role=group names it
                     <div className="rt-card rt-stack rt-uncertain" role="group" aria-label={t("flows.uncertain.title")}>
-                      <strong><ShieldAlert size={16} aria-hidden /> {t("flows.uncertain.title")}</strong>
+                      <strong className="font-medium"><ShieldAlert size={16} aria-hidden /> {t("flows.uncertain.title")}</strong>
                       <p>{resolveFailed ? t("flows.uncertain.failed") : t("flows.uncertain.body")}</p>
                       <div className="rt-chips">
                         <Button variant="primary" size="sm" onPress={() => void resolve(s.id, "again")}>{t("flows.uncertain.again")}</Button>

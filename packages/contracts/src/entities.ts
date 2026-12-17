@@ -775,7 +775,7 @@ export const KeyInfo = Schema.Struct({ name: Schema.String, set: Schema.Boolean,
 // Usage (ARCHITECTURE §10.2): finished turns summed per UTC day, project, agent, model and account.
 // The client groups by whichever dimension it shows. Limit windows and cost come in phase 2c.
 export const UsageRow = Schema.Struct({
-  day: Schema.Number, // start of the UTC day, epoch ms
+  day: Schema.Number, // the reader's calendar day, written as that date's UTC midnight (epoch ms)
   projectId: Schema.NullOr(Id),
   agentId: Schema.NullOr(Id),
   model: Schema.String,

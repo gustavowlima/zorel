@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "vitest"
 import { locale, setLocale, t, type MessageKey } from "@zorel/i18n"
-import { GENERAL, RULES, STEPS, SUGGESTIONS, TEMPLATES, TRUSTS, DEFAULT_TRUST, builderModel, canAdvance, consequences, enterHint, folderName, footnote, nextStep, prevStep, primary, secondary, takesKeys, templateFor, tilde, trustAfterKey } from "./rules"
+import { DEFAULT_TRUST, GENERAL, STEPS, SUGGESTIONS, TEMPLATES, builderModel, canAdvance, engineState, freeName, hasAnyAi, nextStep, prevStep, templateFor } from "./rules"
+import type { Scan } from "./use-scan"
 
 afterEach(() => setLocale("en"))
 
@@ -41,59 +42,55 @@ test("every template has its texts in both languages and English instructions", 
   for (const template of [...TEMPLATES, GENERAL]) {
     for (const lang of ["en", "pt-BR"] as const) {
       setLocale(lang)
-      for (const part of ["role", "does1", "does2", "does3"]) {
-        const key = `firstRun.agents.${template.key}.${part}` as MessageKey
-        expect(t(key), `${lang} lacks ${key}`).not.toBe(key)
-      }
+      const key = `firstRun.agents.${template.key}.role` as MessageKey
+      expect(t(key), `${lang} lacks ${key}`).not.toBe(key)
     }
     expect(/^[\x20-\x7e]+$/.test(template.instructions), `${template.name} is told in English`).toBe(true)
   }
   expect(locale()).toBe("pt-BR")
 })
 
-test("the levels say what the engine policy does", () => {
-  const allowed = (level: (typeof TRUSTS)[number]) => consequences(level).filter(([, ok]) => ok).map(([rule]) => rule)
-  expect(allowed("ask")).toEqual(["readFolder"])
-  expect(allowed("workspace")).toEqual(["readFolder", "editFolder", "runCommands"])
-  expect(allowed("full").length).toBe(RULES.length)
-  expect(DEFAULT_TRUST).toBe("workspace")
-  expect(TRUSTS).toEqual(["ask", "workspace", "full"])
+test("a suggested name steps aside for one already taken", () => {
+  expect(freeName("Duda", ["Alice"])).toBe("Duda")
+  expect(freeName("Téo", ["teo", "Téo 2"])).toBe("Téo 3")
 })
 
-test("the arrows move the trust level within the ends", () => {
-  expect(trustAfterKey("workspace", "ArrowLeft")).toBe("ask")
-  expect(trustAfterKey("ask", "ArrowLeft")).toBe("ask")
-  expect(trustAfterKey("workspace", "ArrowRight")).toBe("full")
-  expect(trustAfterKey("full", "ArrowRight")).toBe("full")
-  expect(trustAfterKey("full", "a")).toBe("full")
-})
-
-test("the steps go one after the other, Back from the second, and the last has no next", () => {
-  expect(STEPS).toEqual(["hello", "scan", "ask", "trust", "perms", "suggest"])
+test("four steps, one after the other; an agent works in its project's folder unless told otherwise", () => {
+  expect(STEPS).toEqual(["hello", "scan", "ask", "meet"])
   expect(prevStep("hello")).toBeNull()
-  expect(prevStep("scan")).toBe("hello")
-  expect(nextStep("perms")).toBe("suggest")
-  expect(nextStep("suggest")).toBeNull()
+  expect(nextStep("hello")).toBe("scan")
+  expect(nextStep("meet")).toBeNull()
+  expect(DEFAULT_TRUST).toBe("workspace")
 })
 
-test("Enter and the footer do what each step offers", () => {
-  expect(primary("hello")).toEqual({ label: "firstRun.continue", move: { kind: "advance" } })
-  expect(primary("suggest").move).toEqual({ kind: "suggest", enabled: true })
-  expect(secondary("perms")?.move).toEqual({ kind: "later" })
-  expect(secondary("suggest")?.move).toEqual({ kind: "suggest", enabled: false })
-  expect(secondary("trust")).toBeNull()
-  expect(enterHint("hello")).toBe(true)
-  expect(enterHint("scan")).toBe(false)
-  expect(footnote("suggest")).toBe("suggest.later")
-  expect(STEPS.filter(takesKeys)).toEqual(["scan", "trust", "perms", "suggest"])
+test("the AIs' step waits only for the look at this computer, and the last for words that make an agent", () => {
+  expect(canAdvance("hello", { scanned: false, template: null })).toBe(true)
+  expect(canAdvance("scan", { scanned: false, template: null })).toBe(false)
+  expect(canAdvance("scan", { scanned: true, template: null })).toBe(true)
+  expect(canAdvance("ask", { scanned: true, template: null })).toBe(false)
+  expect(canAdvance("ask", { scanned: false, template: GENERAL })).toBe(true)
 })
 
-test("Scan waits for an AI and Ask for words that make an agent", () => {
-  expect(canAdvance("scan", { aiReady: false, template: null })).toBe(false)
-  expect(canAdvance("scan", { aiReady: true, template: null })).toBe(true)
-  expect(canAdvance("ask", { aiReady: true, template: null })).toBe(false)
-  expect(canAdvance("ask", { aiReady: false, template: GENERAL })).toBe(true)
-  expect(canAdvance("hello", { aiReady: false, template: null })).toBe(true)
+test("where each AI stands on this computer", () => {
+  const account = (over: object) => ({ provider: "claude", installed: true, loggedIn: false, loggingIn: false, ...over })
+  const scan = (over: object) => ({ accounts: [], models: [], cli: [], ...over }) as unknown as Scan
+  const claude = (over: object) => engineState("claude", scan({ accounts: [account(over)] }))
+  expect(engineState("claude", null)).toBe("reading")
+  expect(engineState("claude", scan({}))).toBe("missing")
+  expect(claude({ installed: false })).toBe("missing")
+  expect(claude({})).toBe("signedOut")
+  expect(claude({ loggingIn: true })).toBe("signingIn")
+  expect(claude({ loggedIn: true })).toBe("ready")
+  expect(engineState("antigravity", scan({ cli: null }))).toBe("reading")
+  expect(engineState("antigravity", scan({ cli: [{ id: "antigravity", version: null }] }))).toBe("missing")
+  expect(engineState("antigravity", scan({ cli: [{ id: "antigravity", version: "1.0" }] }))).toBe("terminal")
+  expect(engineState("antigravity", scan({ models: [{ provider: "antigravity", available: true }] }))).toBe("ready")
+  expect(engineState("local", scan({ models: [{ provider: "ollama", available: false }] }))).toBe("missing")
+  expect(engineState("local", scan({ models: [{ provider: "lmstudio", available: true }] }))).toBe("ready")
+  expect(hasAnyAi(null)).toBe(false)
+  expect(hasAnyAi(scan({ accounts: [account({})] }))).toBe(false)
+  // An API key lights none of the four, and still answers.
+  expect(hasAnyAi(scan({ models: [{ provider: "openrouter", available: true }] }))).toBe(true)
 })
 
 test("the first agent runs on Sonnet, then a Codex model, then a subscription, then any model that is ready", () => {
@@ -103,13 +100,4 @@ test("the first agent runs on Sonnet, then a Codex model, then a subscription, t
   expect(builderModel([model("openai/gpt", true), model("gemini/x", true, "subscription")])).toBe("gemini/x")
   expect(builderModel([model("openai/gpt", true), model("pending…", true, "subscription")])).toBe("openai/gpt")
   expect(builderModel([model("openai/gpt", false)])).toBeNull()
-})
-
-test("a folder shows from the home folder and names its project", () => {
-  expect(tilde("/Users/me/Projetos", "/Users/me")).toBe("~/Projetos")
-  expect(tilde("/Users/me", "/Users/me")).toBe("~")
-  expect(tilde("/Users/meow/x", "/Users/me")).toBe("/Users/meow/x")
-  expect(tilde("/work/loja", undefined)).toBe("/work/loja")
-  expect(folderName("/work/loja")).toBe("loja")
-  expect(folderName("C:\\work\\loja\\")).toBe("loja")
 })

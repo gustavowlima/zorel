@@ -17,7 +17,7 @@ export function PinPreview({ thread, number, at, find }: { thread: Thread; numbe
       placement="right-start"
       gap={16}
       bare
-      className="pointer-events-none w-72 max-w-[80vw] flex-col gap-1.5 rounded-menu border border-border-strong bg-float p-3 shadow-float"
+      className="pointer-events-none w-72 max-w-[80vw] flex-col gap-1.5 rounded-menu border border-border-floating bg-float p-3 shadow-float"
       role="tooltip"
     >
       <div className="flex items-center gap-2">

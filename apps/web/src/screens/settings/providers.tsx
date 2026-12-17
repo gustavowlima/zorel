@@ -1,11 +1,11 @@
 // Settings › Providers (GPUI providers.rs and providers/list.rs): the signed-in subscriptions in the order Zorel uses
-// them, the other providers as cards, the API keys of the vendors that also have a subscription, then the agent CLI; each
+// them, the other providers as rows, the API keys of the vendors that also have a subscription, then the agent CLI; each
 // opens its page: sign-in steps as the CLI printed them, Add account, Remove (asked first), the API key (kept in the
 // system keychain by the engine), the CLI's version, whether a local server answers, and the models it offers.
 // Zorel never reads a CLI's login: the engine only reports who is signed in.
 import { t } from "@zorel/i18n"
 import { Button, Note, Pill, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Check, ChevronLeft } from "@zorel/icons"
+import { Check } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { CliSection, cliUpdate } from "./cli"
@@ -13,6 +13,7 @@ import { providerLabel } from "./labels"
 import { Hint, InlineStatus, SetStack, Tag } from "./parts"
 import { Failed, Loading } from "../../components/loaded"
 import { ProviderMark, Subscriptions } from "./provider-accounts"
+import { BackButton } from "./sections-b/ui"
 import { KeySection } from "./provider-key"
 import { PROVIDERS, hasSubscriptionAndKey, isConnected, providerPage, stateOf, summary, type Provider, type ProviderState } from "./provider-data"
 import { dataOf, useProviderData, type ProviderData } from "./use-provider-data"
@@ -52,7 +53,7 @@ function ProviderList({ data }: { data: ProviderData }) {
     <SetStack>
       {(keysFailed || data.cli.failed) && <Failed onRetry={data.reloadAll} text={t("providers.loadFailed")} />}
       {subscriptions.some(({ state }) => state.accounts.some((a) => a.loggedIn)) && (
-        <SettingsGroup title={t("providers.subscriptions")} hint={t("providers.subscriptionsNote")}>
+        <SettingsGroup title={t("providers.subscriptions")}>
           {subscriptions.flatMap(({ provider, state }) =>
             state.accounts.filter((a) => a.loggedIn).map((a) => {
               const name = t(`providers.names.${provider.id}`)
@@ -76,33 +77,23 @@ function ProviderList({ data }: { data: ProviderData }) {
         </SettingsGroup>
       )}
       {cards.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <header><h2 className="m-0 text-body-xs leading-small font-normal text-fg-muted">{t("providers.others")}</h2></header>
-          <div className="grid grid-cols-2 gap-2.5">
-            {cards.map(({ provider, state }) => {
-              const behind = provider.program !== null && cliUpdate(data.cli.clis, provider.program)
-              const { hint, warn } = cardLine(provider, state, behind)
-              // The first action that applies: manage what is connected, else sign in, else add a key, else look again.
-              const actions = [[isConnected(state), t("providers.manage")], [provider.account !== null, t("providers.signInAction")], [provider.key !== null, t("providers.addKey")], [true, t("providers.checkAgain")]] as const
-              const label = actions.find(([applies]) => applies)![1]
-              return (
-                <div key={provider.id} data-provider={provider.id} className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4">
-                  <div className="flex items-start justify-between">
-                    <ProviderMark provider={provider} />
-                    <Button variant="secondary" size="sm" aria-label={`${label}: ${t(`providers.names.${provider.id}`)}`} onPress={() => open(provider.id)}>{label}</Button>
-                  </div>
-                  <div>
-                    <div className="font-medium">{t(`providers.names.${provider.id}`)}</div>
-                    <Hint tone={warn ? "warning" : undefined}>{hint}</Hint>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
+        <SettingsGroup title={t("providers.others")}>
+          {cards.map(({ provider, state }) => {
+            const behind = provider.program !== null && cliUpdate(data.cli.clis, provider.program)
+            const { hint, warn } = cardLine(provider, state, behind)
+            // The first action that applies: manage what is connected, else sign in, else add a key, else look again.
+            const actions = [[isConnected(state), t("providers.manage")], [provider.account !== null, t("providers.signInAction")], [provider.key !== null, t("providers.addKey")], [true, t("providers.checkAgain")]] as const
+            const label = actions.find(([applies]) => applies)![1]
+            return (
+              <SettingRow key={provider.id} lead={<ProviderMark provider={provider} />}
+                title={t(`providers.names.${provider.id}`)} hint={hint} tone={warn ? "warning" : undefined}
+                control={<Button variant="secondary" size="sm" aria-label={`${label}: ${t(`providers.names.${provider.id}`)}`} onPress={() => open(provider.id)}>{label}</Button>} />
+            )
+          })}
+        </SettingsGroup>
       )}
       {subscriptions.length > 0 && (
-        <SettingsGroup title={t("providers.apiKeys")} hint={t("providers.apiKeysNote")}>
+        <SettingsGroup title={t("providers.apiKeys")}>
           {subscriptions.map(({ provider, state }) => (
             <SettingRow
               key={provider.id}
@@ -129,17 +120,12 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
 
   return (
     <SetStack>
-      <div>
-        <Button variant="ghost" size="sm" onPress={() => navigate("/settings/providers")}>
-          <ChevronLeft size={16} aria-hidden />
-          {t("settings.providers")}
-        </Button>
-      </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
+        <BackButton label={t("settings.providers")} onPress={() => navigate("/settings/providers")} />
         <ProviderMark provider={provider} size="lg" />
         <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="m-0 text-lead leading-lead font-semibold">{name}</h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="m-0 text-metric leading-tight font-semibold">{name}</h1>
             <Pill tone={connected ? "success" : "neutral"}>{connected ? t("providers.isConnected") : t("providers.notConnected")}</Pill>
           </div>
           <Hint>{users > 0 ? t("providers.agentsUse", { count: users }) : t("providers.noAgentsUse")}</Hint>
@@ -180,10 +166,10 @@ function ModelsOf({ state }: { state: ProviderState }) {
         return (
           <div key={h} className="flex flex-col gap-2 py-3">
             <div className="flex items-center gap-2 text-fg-muted">{providerLabel(h)}{none && <Tag>{why}</Tag>}</div>
-            <ul className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-2 p-0">
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-x-6 gap-y-2 p-0">
               {list.map((m) => (
                 <li key={m.id} className="flex min-w-0 flex-col">
-                  <span>{m.name ?? m.id}</span>
+                  <span className="[overflow-wrap:anywhere]">{m.name ?? m.id}</span>
                   {m.note && <Hint>{m.note}</Hint>}
                 </li>
               ))}

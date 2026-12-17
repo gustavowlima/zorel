@@ -10,7 +10,7 @@ import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { Failed, Loading } from "../../components/loaded"
 import { ArtifactStorageSettings } from "./artifact-storage"
-import { Hint, SetStack, logFailure } from "./parts"
+import { SetStack, logFailure } from "./parts"
 import { shell } from "./shell"
 import type { ImportState, StorageReport } from "./types"
 
@@ -69,7 +69,7 @@ export default function Storage() {
     setFailed(null)
     shell.exportWorkspace().catch((e) => {
       logFailure("storage: export")(e)
-      setFailed(t("common.loadFailed"))
+      setFailed(t("storage.move.exportFailed"))
     })
   }
   const importWorkspace = async () => {
@@ -81,41 +81,39 @@ export default function Storage() {
       else if (answer.status === "staged") setLoad({ kind: "ready", report, import: { pending: true, projects: answer.projects, chats: answer.chats } })
     } catch (e) {
       logFailure("storage: import")(e)
-      setFailed(t("common.loadFailed"))
+      setFailed(t("storage.move.importFailed"))
     }
   }
   const cancelImport = () => engine.settings.cancelImport().then(() => setLoad({ kind: "ready", report, import: { pending: false } })).catch(logFailure("storage: cancel import"))
 
   const pending = load.import?.pending === true
   const importHint = pending
-    ? load.import?.projects !== undefined ? t("storage.move.pending", { count: load.import.projects, chats: load.import.chats ?? 0 }) : t("storage.move.pendingShort")
+    ? load.import?.projects !== undefined ? t("storage.move.pending", { projects: load.import.projects, chats: load.import.chats ?? 0 }) : t("storage.move.pendingShort")
     : t("storage.move.importHint")
 
   return (
     <SetStack>
       {failed && <Note tone="danger">{failed}</Note>}
-      <section className="flex flex-col gap-3 rounded-card border border-border bg-surface px-5.5 py-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <Hint>{t("storage.onThisComputer")}</Hint>
-            <div className="text-display leading-display font-bold tracking-tight tabular-nums">{formatBytes(report.total)}</div>
-            <Hint>{measured}</Hint>
+      <SettingsGroup title={t("storage.onThisComputer")}>
+        <SettingRow title={<span className="text-title font-semibold tabular-nums">{formatBytes(report.total)}</span>} hint={measured}
+          control={<Button variant="secondary" size="sm" isDisabled={measuring} onPress={measure}><Refresh size={16} aria-hidden />{t("storage.measure")}</Button>} />
+        {parts.length > 0 && (
+          <div className="flex flex-col gap-3 py-3">
+            <div className="flex h-3 gap-0.5 overflow-hidden rounded-tag" role="img" aria-label={t("storage.onThisComputer")}>
+              {parts.map((p) => <span key={p.id} className="basis-0" style={{ flexGrow: p.bytes, background: colourOf(p.id) }} />)}
+            </div>
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-1.5 p-0">
+              {parts.map((p) => (
+                <li key={p.id} className="flex items-center gap-2 text-body-xs text-fg-secondary">
+                  <i className="size-2 flex-none rounded-full" style={{ background: colourOf(p.id) }} aria-hidden />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{p.id === "other" ? `${t("storage.categories.other")} · ${t("storage.otherShort")}` : t(`storage.categories.${p.id}` as MessageKey)}</span>
+                  <b className="font-semibold text-fg">{formatBytes(p.bytes)}</b>
+                </li>
+              ))}
+            </ul>
           </div>
-          <Button variant="secondary" size="sm" isDisabled={measuring} onPress={measure}><Refresh size={16} aria-hidden />{t("storage.measure")}</Button>
-        </div>
-        <div className="flex h-3 gap-0.5 overflow-hidden rounded-tag" role="img" aria-label={t("storage.onThisComputer")}>
-          {parts.map((p) => <span key={p.id} className="basis-0" style={{ flexGrow: p.bytes, background: colourOf(p.id) }} />)}
-        </div>
-        <ul className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-1.5 p-0">
-          {parts.map((p) => (
-            <li key={p.id} className="flex items-center gap-2 text-body-xs text-fg-secondary">
-              <i className="size-2 flex-none rounded-full" style={{ background: colourOf(p.id) }} aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{p.id === "other" ? `${t("storage.categories.other")} · ${t("storage.otherShort")}` : t(`storage.categories.${p.id}` as MessageKey)}</span>
-              <b className="font-semibold text-fg">{formatBytes(p.bytes)}</b>
-            </li>
-          ))}
-        </ul>
-      </section>
+        )}
+      </SettingsGroup>
       {report.projects.length > 0 && (
         <SettingsGroup title={t("storage.projects")}>
           {report.projects.map((p) => (
@@ -136,25 +134,27 @@ export default function Storage() {
           })}
         </SettingsGroup>
       )}
-      <SettingsGroup title={t("storage.cleanUp")} hint={freeable > 0 ? t("storage.canFreeNote", { size: formatBytes(freeable) }) : undefined}>
-        {report.cleanup.map((c) => {
-          const name = t(`storage.cleanups.${c.id}`)
-          return (
-            <SettingRow key={c.id} title={`${name} · ${formatBytes(c.bytes)}`} hint={t(`storage.cleanups.${c.id}Hint`)}
-              control={<Button variant="secondary" size="sm" isDisabled={c.bytes === 0} aria-label={`${t("storage.clean")}: ${name}`} onPress={() => setCleaning(c.id)}>{t("storage.clean")}</Button>} />
-          )
-        })}
-      </SettingsGroup>
+      {freeable > 0 && (
+        <SettingsGroup title={t("storage.cleanUp")}>
+          {report.cleanup.filter((c) => c.bytes > 0).map((c) => {
+            const name = t(`storage.cleanups.${c.id}`)
+            return (
+              <SettingRow key={c.id} title={`${name} · ${formatBytes(c.bytes)}`} hint={t(`storage.cleanups.${c.id}Hint`)}
+                control={<Button variant="secondary" size="sm" aria-label={`${t("storage.clean")}: ${name}`} onPress={() => setCleaning(c.id)}>{t("storage.clean")}</Button>} />
+            )
+          })}
+        </SettingsGroup>
+      )}
+      <ArtifactStorageSettings />
       <SettingsGroup title={t("storage.move.title")}>
         <SettingRow title={t("storage.move.export")} hint={t("storage.move.exportHint")} control={<Button variant="secondary" size="sm" onPress={exportWorkspace}>{t("storage.move.exportAction")}</Button>} />
         <SettingRow title={t("storage.move.import")} hint={importHint}
           control={<>{pending && <Button variant="ghost" size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
       </SettingsGroup>
-      <ArtifactStorageSettings />
       <ConfirmDialog isOpen={cleaning !== null} title={t("storage.confirmTitle", { name: cleaning ? t(`storage.cleanups.${cleaning}`).toLowerCase() : "" })}
         body={t("storage.confirmBody", { size: formatBytes(report.cleanup.find((c) => c.id === cleaning)?.bytes ?? 0) })} action={t("storage.clean")} cancel={t("common.cancel")}
         onCancel={() => setCleaning(null)} onConfirm={() => cleaning && void clean(cleaning)} />
-      <ConfirmDialog isOpen={confirmImport} title={t("storage.move.confirmTitle")} body={t("storage.move.confirmBody", { name: t("storage.move.import") })} action={t("storage.move.confirm")} cancel={t("common.cancel")}
+      <ConfirmDialog isOpen={confirmImport} title={t("storage.move.confirmTitle")} body={t("storage.move.confirmBody")} action={t("storage.move.confirm")} cancel={t("common.cancel")}
         onCancel={() => setConfirmImport(false)} onConfirm={() => void importWorkspace()} />
     </SetStack>
   )

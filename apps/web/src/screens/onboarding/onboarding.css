@@ -1,19 +1,50 @@
-/* The first run's motion: keyframes and the animation classes that use them (utilities cannot declare keyframes). Layout, colour and
-   type are utilities in the components; a step slides in transform-only from the side it was reached from, and none of this runs
-   under reduced motion. */
-@keyframes zr-onb-in { from { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * 32px)); } to { opacity: 1; transform: none; } }
-@keyframes zr-onb-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes zr-onb-rip { from { transform: scale(1); opacity: 0.55; } to { transform: scale(3.6); opacity: 0; } }
-@keyframes zr-onb-ripple { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }
-@keyframes zr-orb-turn { to { transform: rotate(360deg); } }
+/* The first run's motion (stage.tsx). Everything moves by transform and opacity; only a cell's two colours ease besides.
+   The stage is the one place in the app allowed past 300ms: a step change is a single movement the person asked for.
+   html[data-motion="off"] already stills it (components.css); the query at the end does it for the system's setting. */
+@keyframes zr-onb-step { from { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * 14px)); } }
+@keyframes zr-onb-leave { to { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * -14px)); } }
+@keyframes zr-onb-gather { from { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(0.5); } }
+@keyframes zr-onb-breathe { 50% { opacity: 0.35; } }
+@keyframes zr-onb-face { from { opacity: 0; } }
 
-.zr-onb-slide { animation: zr-onb-in 420ms ease-out both; }
-.zr-onb-rise { animation: zr-onb-rise 300ms ease-out both; }
-.zr-onb-rip { animation: zr-onb-rip 2.8s ease-out 0.6s infinite; }
-.zr-onb-ripple { animation: zr-onb-ripple 2400ms ease-out infinite; }
-.zr-onb-turn { animation: zr-orb-turn 90s linear infinite; }
+.zr-onb-step { animation: zr-onb-step 560ms var(--ease-out) 80ms backwards; }
+.zr-onb-step[data-leaving] { animation: zr-onb-leave 240ms ease-in forwards; pointer-events: none; }
+
+/* A short step sits lower, nearer the middle of the window; the column glides there with the drawing. */
+.zr-onb-column { transition: transform 1100ms var(--ease-spring); }
+@media (min-height: 760px) {
+  .zr-onb-column[data-step="hello"] { transform: translateY(9vh); }
+  .zr-onb-column[data-step="ask"], .zr-onb-column[data-step="meet"] { transform: translateY(3vh); }
+}
+
+/* The agent comes forward when it is the subject. */
+.zr-onb-art { transition: transform 1100ms var(--ease-spring); }
+.zr-onb-art[data-step="meet"] { transform: scale(1.3); }
+
+.zr-onb-cell { position: absolute; transition: transform 1100ms var(--ease-spring) calc(var(--i) * 45ms); }
+.zr-onb-in { position: relative; animation: zr-onb-gather 1100ms var(--ease-spring) calc(120ms + var(--far) * 110ms) backwards; }
+
+.zr-onb-cell svg { display: block; overflow: visible; }
+.zr-onb-cell polygon { fill: var(--cell); stroke: var(--line, var(--cell)); transition: fill 600ms ease calc(var(--i) * 45ms), stroke 600ms ease calc(var(--i) * 45ms); }
+.zr-onb-cell[data-tone="top"] { --cell: var(--color-accent-text); }
+.zr-onb-cell[data-tone="mid"] { --cell: var(--color-text); }
+.zr-onb-cell[data-tone="bottom"], .zr-onb-cell[data-tone="core"] { --cell: var(--color-accent); }
+.zr-onb-cell[data-tone="on"] { --cell: var(--color-bg-logo-tile); }
+.zr-onb-cell[data-tone="off"], .zr-onb-cell[data-tone="hollow"] { --cell: transparent; --line: var(--color-border-strong); }
+.zr-onb-cell[data-tone="off"] polygon, .zr-onb-cell[data-tone="hollow"] polygon { stroke-width: 1.5px; }
+.zr-onb-cell[data-tone="gone"] { --cell: transparent; --line: transparent; }
+
+/* A logo is dark ink on its lit cell; before that, a quiet light silhouette of itself. */
+.zr-onb-cell img { position: absolute; inset: 32%; width: 36%; height: 36%; opacity: 0; transition: opacity 500ms ease; }
+.zr-onb-cell[data-tone="off"] img { opacity: 0.3; filter: brightness(0) invert(1); }
+.zr-onb-cell[data-tone="on"] img { opacity: 1; }
+.zr-onb-cell[data-wait] .zr-onb-in { animation: zr-onb-breathe 1.6s ease-in-out infinite; }
+
+/* The face appears over the cell that waited for it, and its lines draw themselves (agent-face's own transition). */
+.zr-onb-face { position: absolute; animation: zr-onb-face 500ms ease 200ms backwards; }
+@starting-style { .zr-onb-face .zr-face-edge { stroke-dashoffset: 1; opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .zr-onb-slide, .zr-onb-rise, .zr-onb-rip, .zr-onb-turn { animation: none; }
-  .zr-onb-ripple { animation: none; opacity: 0; }
+  .zr-onb-step, .zr-onb-step[data-leaving], .zr-onb-in, .zr-onb-face, .zr-onb-cell[data-wait] .zr-onb-in { animation: none; }
+  .zr-onb-column, .zr-onb-art, .zr-onb-cell, .zr-onb-cell polygon, .zr-onb-cell img { transition: none; }
 }

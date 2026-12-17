@@ -141,7 +141,7 @@ export function CommentLayer({ marks, cols, onOpen }: { marks: readonly Marker[]
           type="button"
           tabIndex={-1}
           data-sheet-hook="mark"
-          className="absolute z-5 -ml-3.25 size-3 cursor-pointer bg-transparent p-0 before:absolute before:top-0 before:right-0 before:size-2 before:origin-top-right before:bg-accent before:transition-transform before:duration-(--dur-fast) before:ease-out before:content-[''] before:[clip-path:polygon(0_0,100%_0,100%_100%)] hover:before:scale-140 data-[active]:before:scale-140 data-[resolved]:before:bg-fg-muted motion-reduce:before:transition-none"
+          className="absolute z-5 -ml-3.25 size-3 cursor-default bg-transparent p-0 before:absolute before:top-0 before:right-0 before:size-2 before:origin-top-right before:bg-accent before:transition-transform before:duration-(--dur-fast) before:ease-out before:content-[''] before:[clip-path:polygon(0_0,100%_0,100%_100%)] hover:before:scale-140 data-[active]:before:scale-140 data-[resolved]:before:bg-fg-muted motion-reduce:before:transition-none"
           data-active={k.active || undefined}
           data-resolved={k.resolved || undefined}
           aria-label={m("commentMark", { cell: k.cell })}

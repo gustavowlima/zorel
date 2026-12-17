@@ -7,7 +7,7 @@ export function Tooltip({ text, children, delay = 500, className, placement }: {
   return (
     <TooltipTrigger delay={delay} closeDelay={0}>
       {children}
-      <AriaTooltip className={cx("zr-tooltip rounded-menu border border-border-strong bg-float px-2.5 py-1.5 text-small text-fg-secondary", className)} placement={placement} offset={6}>{text}</AriaTooltip>
+      <AriaTooltip className={cx("zr-tooltip rounded-menu border border-border-floating bg-float px-2.5 py-1.5 text-small text-fg-secondary", className)} placement={placement} offset={6}>{text}</AriaTooltip>
     </TooltipTrigger>
   )
 }

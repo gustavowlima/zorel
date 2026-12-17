@@ -611,7 +611,8 @@ const ACP: Record<string, (model: string, home: string | null) => AcpCommand> = 
 // instead when it believes it runs over SSH (as on headless hosts), so each account folder holds its own login and
 // several accounts run side by side. If agy stops honouring this, extra accounts read as signed out; the default
 // account (keychain) is unaffected.
-export const ANTIGRAVITY_FILE_LOGIN: Readonly<Record<string, string>> = { SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" }
+// AGY_ACP_FORCE_FILE_STORAGE is the documented switch for the same thing: runtimes that honour it need no SSH guess (1.5 ignores it).
+export const ANTIGRAVITY_FILE_LOGIN: Readonly<Record<string, string>> = { SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0", AGY_ACP_FORCE_FILE_STORAGE: "1" }
 // An account folder holds agy's data in .gemini, where agy looks when HOME is that folder (agy -p /usage has no
 // --gemini-dir); its file login lives in there (agy writes it; Zorel reads only its e-mail).
 export const antigravityGeminiDir = (home: string) => join(home, ".gemini")

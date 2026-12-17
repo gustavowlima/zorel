@@ -22,7 +22,7 @@ export function ShapeGrid({ current, onPick }: { current?: ShapeKind; onPick(kin
   const kinds = SHAPE_KINDS.filter((k) => labelOf(k).toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <>
-      <label className="mb-2 flex h-(--control-h) items-center gap-2 rounded-item border border-border-strong px-2.5 text-fg-muted focus-within:border-accent">
+      <label className="mb-2 flex h-(--control-h) items-center gap-2 rounded-item border border-border-strong px-2.5 text-fg-muted focus-within:border-border-field-focus">
         <Search size={16} aria-hidden />
         <input
           className="min-w-0 flex-1 bg-transparent text-fg outline-none [font-family:inherit]"

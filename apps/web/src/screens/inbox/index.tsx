@@ -18,6 +18,7 @@ import { useShell } from "../../shell/store"
 import type { Task, UncertainStep } from "../../shell/types"
 import { ApprovalCard } from "./approval-card"
 import { history, type Past } from "./history"
+import { NotifyInvite } from "./notify-invite"
 import { TopBar } from "../../shell/top-bar"
 import { ApCard } from "./approval-parts"
 import { ROW_LIST, ROW_RULE } from "../row-list"
@@ -93,6 +94,7 @@ export default function Inbox() {
           ]}
         />
       </TopBar>
+      <NotifyInvite />
       {shell.failed && <Note tone="danger">{t("common.loadFailed")}: {shell.failed}</Note>}
       {problem && <Note tone="danger">{problem}</Note>}
       {!shell.loaded && !shell.failed && <Skeleton rows={4} label={t("common.loading")} />}

@@ -10,7 +10,7 @@ import { halfOf, pageLabel } from "./page-model";
 
 export type DropMark = "before" | "after" | null;
 
-const ROW = "group/row relative flex items-center gap-0.5 rounded-item focus-within:bg-hover hover:bg-hover data-[active]:bg-accent-soft data-[active]:text-accent-text";
+const ROW = "group/row relative flex items-center gap-0.5 rounded-item focus-within:bg-hover hover:bg-hover data-[active]:bg-select data-[active]:text-fg";
 /** The insertion line at the edge the dragged page would land on. */
 const DROP = {
   before: "before:absolute before:inset-x-2 before:-top-px before:h-0.5 before:rounded-seg before:bg-accent before:content-['']",

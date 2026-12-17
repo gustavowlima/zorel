@@ -32,6 +32,10 @@ test("form controls and filters share a shape; actions have their own", () => {
     <Select label="Model" {...choice} /><Select label="Filter" prefix="Filter:" {...choice} /><Button>Save</Button>
   </>)
   const fields = container.querySelectorAll(".zr-input, .zr-search, .zr-select-trigger")
+  for (const field of fields) {
+    expect(field.classList.contains("bg-field")).toBe(true)
+    expect(field.classList.contains("border-border-field")).toBe(true)
+  }
   expect([...fields].map((field) => field.className.match(/\brounded-[\w-]+/g))).toEqual([
     ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"]
   ])
@@ -95,4 +99,13 @@ test("icon buttons follow the control scale and keep explicit icon overrides", (
   expect(icon().getAttribute("width")).toBe("24")
   view.rerender(<IconButton icon={Plus} iconSize={16} size="md" label="Add" />)
   expect(icon().getAttribute("width")).toBe("16")
+})
+
+test("a Select with marks: the face leads the row, the role is under the name, and only the chosen one is checked", () => {
+  render(<Select label="Who" value="a" onChange={() => {}} options={[{ id: "a", label: "Duda", hint: "Customers", mark: <i /> }, { id: "b", label: "Duda", hint: "Planning", mark: <i /> }]} />)
+  fireEvent.click(screen.getByRole("button"))
+  const [first, second] = screen.getAllByRole("option")
+  expect(second!.textContent).toBe("DudaPlanning")
+  expect(first!.querySelectorAll(".zr-menu-check").length).toBe(1)
+  expect(second!.querySelectorAll(".zr-menu-check, .zr-menu-lead").length).toBe(0)
 })

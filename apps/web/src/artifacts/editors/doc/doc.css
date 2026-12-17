@@ -64,6 +64,6 @@ span.zr-field { display: inline-block; padding: 0 6px; border-radius: var(--radi
 @media (hover: hover) and (pointer: fine) { .doc-editor .mem-prose .doc-cm:hover { background: var(--color-accent-line); } }
 .doc-editor .mem-prose .doc-cm-block { position: relative; }
 /* The dot is a widget at the start of the text block the range begins in: absolute with an auto top = that block's first line. */
-.doc-editor .mem-prose .doc-cm-dot { position: absolute; right: -32px; margin-top: 0.55em; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); opacity: 0.7; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+.doc-editor .mem-prose .doc-cm-dot { position: absolute; right: -32px; margin-top: 0.55em; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); opacity: 0.7; cursor: default; transition: opacity var(--dur-fast) var(--ease-out); }
 .doc-editor .mem-prose .doc-cm-dot-active { opacity: 1; box-shadow: 0 0 0 3px var(--color-accent-soft); }
 @media (prefers-reduced-motion: reduce) { .doc-editor .mem-prose .doc-cm, .doc-editor .mem-prose .doc-cm-dot { transition: none; } }

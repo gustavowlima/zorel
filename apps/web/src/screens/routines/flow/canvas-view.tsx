@@ -59,7 +59,7 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
             <Surface className={cx("flex w-70 items-center gap-3 px-4 py-3", d.flagged && "border-warning")}>
               <KindTile kind={d.kind} />
               <Lines>
-                <button type="button" className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" onClick={() => ed.setOpen(n.id)} onKeyDown={(e) => e.key === "Enter" && ed.setOpen(n.id)}>{d.title}</button>
+                <button type="button" className="min-w-0 cursor-default truncate border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" onClick={() => ed.setOpen(n.id)} onKeyDown={(e) => e.key === "Enter" && ed.setOpen(n.id)}>{d.title}</button>
                 <Lines.Sub className={cx(d.flagged && "text-warning")}>{d.flagged ?? d.detail}</Lines.Sub>
               </Lines>
             </Surface>

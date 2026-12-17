@@ -38,13 +38,13 @@ function FitHeight({ children }: { children: ReactNode }) {
   )
 }
 
-const TITLE = "zr-dialog-title m-0 min-w-0 [overflow-wrap:anywhere] text-lead leading-lead font-semibold"
+const TITLE = "zr-dialog-title m-0 min-w-0 [overflow-wrap:anywhere] text-title leading-title font-semibold text-fg"
 const WIDTH = { sm: "var(--dialog-w-sm)", md: "var(--dialog-w-md)", lg: "var(--dialog-w-lg)" }
 
 export function Dialog({ title, isOpen, onClose, children, size = "md", width, className, header }: DialogProps) {
   return (
     <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay fixed inset-0 z-100 flex items-center justify-center p-3 bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
-      <Modal className={cx("zr-modal min-w-0 w-full rounded-dialog border border-border-strong bg-float shadow-float data-[entering]:animate-pop-in data-[exiting]:animate-modal-out", className)} style={{ maxWidth: width ?? WIDTH[size] }}>
+      <Modal className={cx("zr-modal min-w-0 w-full rounded-dialog border border-border-floating bg-dialog shadow-float data-[entering]:animate-pop-in data-[exiting]:animate-modal-out", className)} style={{ maxWidth: width ?? WIDTH[size] }}>
         <FitHeight>
           <AriaDialog className="zr-dialog flex flex-col gap-4 px-(--dialog-pad-x) py-(--dialog-pad-y) outline-none [@media(max-height:540px)]:py-4 [@media(max-height:540px)]:[&_.zr-empty]:py-0 [@media(max-height:540px)]:[&_.zr-empty-art]:mb-0 [@media(max-height:540px)]:[&_.zr-empty-art]:max-w-[min(100%,32dvh)]">
             {header ? header(<Heading slot="title" className={TITLE}>{title}</Heading>) : <Heading slot="title" className={TITLE}>{title}</Heading>}
@@ -63,10 +63,10 @@ export function DialogBody({ className, ...props }: HTMLAttributes<HTMLParagraph
 
 /** The buttons of a dialog, on its right: the quiet one first, the action last. */
 export function DialogActions({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={cx("zr-dialog-actions mt-1 flex items-center justify-end gap-2", className)} />
+  return <div {...props} className={cx("zr-dialog-actions mt-1 flex flex-wrap items-center justify-end gap-2", className)} />
 }
 
 /** A form inside a dialog: its fields, then `DialogActions`. */
 export function DialogForm({ className, ...props }: FormHTMLAttributes<HTMLFormElement>) {
-  return <form {...props} className={cx("zr-dialog-form flex flex-col gap-3", className)} />
+  return <form {...props} className={cx("zr-dialog-form flex flex-col gap-4", className)} />
 }

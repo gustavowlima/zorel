@@ -111,7 +111,8 @@ test("a limit window reads by its id, and a burn that empties it early is a warn
   expect(windowLabel("model:Opus")).toBe("Opus")
   const now = 1_000_000_000_000
   const resets = now + 150 * 60_000 // half of the 5-hour window is gone
-  expect(toneOf(paceOf("five_hour", 90, resets, now))).toBe("warning")
+  expect(toneOf(paceOf("five_hour", 65, resets, now))).toBe("warning")
+  expect(toneOf(paceOf("five_hour", 80, resets, now))).toBe("critical")
   expect(toneOf(paceOf("five_hour", 20, resets, now))).toBe("ok")
   expect(toneOf(paceOf("five_hour", 96, resets, now))).toBe("critical")
 })

@@ -245,7 +245,7 @@ test("an invite comes with the QR and the link the phone reads, naming this serv
   const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
   const phone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel 8", newSecretKey(random(48)), http)
   const token = (await openSession(phone, http, nonce())).token
-  const body = JSON.stringify({ role: "member" })
+  const body = JSON.stringify({ role: "member", email: "new@x.test" })
   const made = await http(`${URL_}/api/team/invitations`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...signedHeaders(phone, "POST", "/api/team/invitations", body, nonce()) },

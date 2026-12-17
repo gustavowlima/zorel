@@ -15,7 +15,7 @@ import { loadUsage, rangeLabel, useNarrow } from "./load"
 import { Hero } from "./hero"
 import { agentOf, type Lookup, type Metric, type TopTurn } from "./model"
 import { ByAgent, ByModel, ByProject, Subscriptions, TopTurns } from "./sections"
-import { DAY, RANGES, scoped, startOf, type Range , type UsageRow } from "./rules"
+import { dayOf, RANGES, scoped, startOf, type Range , type UsageRow } from "./rules"
 import "./usage.css"
 
 export default function Usage() {
@@ -93,7 +93,7 @@ export default function Usage() {
     const turns = rows.reduce((sum, r) => sum + r.turns, 0)
     const subscriptions = <Subscriptions accounts={data.accounts} now={now} narrow={narrow} onOpen={setSheet} onManage={() => manage()} />
     // The agents that have replies in the range, and "All agents" first.
-    const withReplies = data.agents.filter((a) => data.rows.some((r) => r.agentId === a.id && r.day + DAY > since))
+    const withReplies = data.agents.filter((a) => data.rows.some((r) => r.agentId === a.id && r.day >= dayOf(since)))
     strip = (
       <div className="zr-usage-strip">
         <Select size="sm" label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...withReplies.map((a) => ({ id: a.id, label: a.name }))]} />

@@ -2,6 +2,7 @@
 // shortcuts (the registry is shortcuts.ts): Mod+K the palette, Mod+B the sidebar, Mod+N a new chat, Mod+, Settings.
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
+import { Pause } from "@zorel/icons"
 import { Banner, Skeleton } from "@zorel/ui"
 import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
@@ -62,10 +63,10 @@ export function Frame() {
           <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region>
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" data-tauri-drag-region />
           </div>
-          {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} className="mb-2 flex-none rounded-card border">{t("pause.banner")}</Banner>}
+          {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2">{t("pause.banner")}</Banner>}
           <ServerUpdateBanner />
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
-          <main className="min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
+          <main className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
             <TopBarSlot.Provider value={slot}>
               <Suspense fallback={<div className="zr-skel-page"><Skeleton rows={5} label={t("common.loading")} /></div>}>
                 <ScreenBoundary resetKey={location.pathname}><Outlet /></ScreenBoundary>

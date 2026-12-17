@@ -40,7 +40,7 @@ export function YourDay({ profile, put }: { profile: TimeProfile; put: Put }) {
   const quiet = profile.quietHours
 
   return (
-    <SettingsGroup title={t("day.title")} hint={t("day.hint")}>
+    <SettingsGroup title={t("day.title")}>
       <SettingRow
         title={t("day.start")}
         hint={startHint}

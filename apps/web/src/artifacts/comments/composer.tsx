@@ -125,12 +125,12 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
 
   return (
     <div className="flex flex-col gap-2">
-      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-control border border-accent-line bg-float shadow-float" : "flex items-end gap-2 rounded-control border border-accent-line bg-float py-2 pr-2 pl-4 shadow-float"))}>
+      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-control border border-border-floating bg-float focus-within:border-border-field-focus shadow-float" : "flex items-end gap-2 rounded-control border border-border-floating bg-float focus-within:border-border-field-focus py-2 pr-2 pl-4 shadow-float"))}>
       <textarea
         ref={area}
         className={cx(
           "block field-sizing-content w-full resize-none overflow-y-auto text-body text-fg outline-none [font:inherit]",
-          !pill && "max-h-48 min-h-16 rounded-item border border-border bg-field px-3 py-2 transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none",
+          !pill && "max-h-48 min-h-16 rounded-item border border-border-strong bg-field px-3 py-2 transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:not-focus:border-border-floating focus:border-border-field-focus motion-reduce:transition-none",
           pill && "border-0 bg-transparent",
           pill && !grown && "max-h-32 min-h-6 p-0",
           pill && grown && "max-h-40 min-h-12 px-4 pt-3 pb-2"
@@ -157,7 +157,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
       />
       {open && (
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: ARIA combobox popup; focus stays in the textarea and aria-activedescendant points at the option.
-        <ul id={list} role="listbox" aria-label={m("mentions")} className="absolute inset-x-0 top-full z-3 m-0 mt-1 max-h-(--menu-max-h) list-none overflow-y-auto rounded-menu border border-border-strong bg-float p-1.5 shadow-float">
+        <ul id={list} role="listbox" aria-label={m("mentions")} className="absolute inset-x-0 top-full z-3 m-0 mt-1 max-h-(--menu-max-h) list-none overflow-y-auto rounded-menu border border-border-floating bg-float p-1.5 shadow-float">
           {options.length === 0 && <li className="p-2 text-label text-fg-dim">{m("mentionsEmpty")}</li>}
           {options.map((target, i) => (
             // biome-ignore lint/a11y/useFocusableInteractive: option of the combobox popup; focus stays in the textarea (aria-activedescendant), so the option is not tabbable.

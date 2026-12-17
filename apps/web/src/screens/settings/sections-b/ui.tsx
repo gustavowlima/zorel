@@ -2,17 +2,12 @@
 // same); what is here is only what they leave out: a back button, a status mark, a confirm hook, a failure's words. The look of the
 // rest is utilities (tokens only).
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, cx } from "@zorel/ui"
+import { IconButton, ConfirmDialog, cx } from "@zorel/ui"
 import { ChevronLeft } from "@zorel/icons"
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react"
 
 export function BackButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Button className="-ml-2 self-start" variant="ghost" size="sm" onPress={onPress}>
-      <ChevronLeft size={16} aria-hidden />
-      {label}
-    </Button>
-  )
+  return <IconButton icon={ChevronLeft} label={label} onPress={onPress} />
 }
 
 /** A status: its icon, then its word (never colour alone). */
@@ -27,9 +22,9 @@ export function Status({ tone, icon, children }: { tone: "ok" | "warn" | "wait";
   )
 }
 
-/** A section's column: its groups, 18px apart. */
+/** Match SetStack spacing between settings groups. */
 export function Column({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col gap-4.5", className)} />
+  return <div {...props} className={cx("flex flex-col gap-7", className)} />
 }
 
 /** A line under a title: small and quiet. */
@@ -37,8 +32,8 @@ export function Muted({ className, ...props }: ComponentProps<"span">) {
   return <span {...props} className={cx("text-small text-fg-muted", className)} />
 }
 
-/** The small quiet heading above a group of rows. */
-export const GROUP_TITLE = "m-0 text-body-xs leading-small font-normal text-fg-muted"
+/** The small heading above a group of rows: the same one as on Home and the other settings. */
+export const GROUP_TITLE = "m-0 text-lead leading-lead font-semibold text-fg"
 
 /** A titled group: a quiet heading (with something at its end) over whatever the caller lays out. */
 export function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
@@ -86,7 +81,7 @@ export function Badge({ className, ...props }: ComponentProps<"span">) {
 
 /** A bordered panel for a block of content (a skill's text, the stats). */
 export function Panel({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("rounded-card border border-border bg-surface p-4", className)} />
+  return <div {...props} className={cx("rounded-block border border-border bg-surface p-4", className)} />
 }
 
 /** A button that reads as a link in running text. */

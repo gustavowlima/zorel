@@ -106,7 +106,7 @@ export function ChannelNewDialog({
           </DialogForm.Head>
           {available.length === 0 ? (
             <DialogForm.Callout layout="stack">
-              <strong>{m("noAgentsYet")}</strong>
+              <strong className="font-medium">{m("noAgentsYet")}</strong>
               <span>{t("channel.noAgent")}</span>
               <Button variant="secondary" size="sm" onPress={() => (onClose(), openNewAgent(project ? { kind: "project", id: project } : null))}>{m("makeAgent")}</Button>
             </DialogForm.Callout>

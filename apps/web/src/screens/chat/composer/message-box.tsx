@@ -308,7 +308,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   return (
     <div className="relative flex flex-col gap-2">
       {menu && (
-        <div className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-(--menu-max-h) w-[min(420px,100%)] overflow-y-auto rounded-menu border border-border-strong bg-float p-1.5 shadow-float" role="listbox" id={listId} aria-label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")}>
+        <div className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-(--menu-max-h) w-[min(420px,100%)] overflow-y-auto rounded-menu border border-border-floating bg-float p-1.5 shadow-float" role="listbox" id={listId} aria-label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")}>
           {menu.options.map((o, i) => (
             // biome-ignore lint/a11y/useFocusableInteractive: listbox pattern: focus stays in the text box and aria-activedescendant points at the option.
             <div
@@ -317,7 +317,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === menu.selected}
-              className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-item px-2.5 py-1 text-fg-secondary aria-selected:bg-control aria-selected:text-fg"
+              className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-inset px-2.5 py-1 text-fg-secondary aria-selected:bg-control aria-selected:text-fg"
               onMouseMove={() => i !== menu.selected && setMenu({ ...menu, selected: i })}
               onMouseDown={(event) => {
                 event.preventDefault() // the text keeps its focus
@@ -336,7 +336,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
-          "relative flex flex-col rounded-block border border-border bg-surface p-2 focus-within:border-accent-line",
+          "relative flex flex-col rounded-block border border-border-strong bg-surface p-2 transition-colors focus-within:border-border-field-focus",
           showDrop && "border-accent-line bg-accent-faint"
         )}
         data-testid="composer-box"

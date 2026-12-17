@@ -120,7 +120,7 @@ export const settingsBApi = (client: Client) => ({
   setRole: (userId: string, role: string) => client.patch(`/api/team/members/${enc(userId)}`, { role }, Unknown),
   memberCode: (userId: string) => client.post(`/api/team/members/${enc(userId)}/code`, {}, CodeAnswer),
   removeMember: (userId: string) => client.remove(`/api/team/members/${enc(userId)}`),
-  invite: (role: string) => client.post("/api/team/invitations", { role }, CodeAnswer),
+  invite: (role: string, email: string) => client.post("/api/team/invitations", { role, email }, CodeAnswer),
   cancelInvite: (id: string) => client.remove(`/api/team/invitations/${enc(id)}`),
 
   // ----- skills (Zorel's are memories of kind "skill"; the others are SKILL.md files on this computer) -----

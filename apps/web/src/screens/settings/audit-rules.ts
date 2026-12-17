@@ -15,7 +15,8 @@ const ACTIONS = new Set([
   "mcp_server.removed", "failover_terms.accepted", "approval.approved", "approval.denied", "turn.undone", "storage.cleaned",
   "chat.access_changed", "desktop.installed", "cli.installed", "computer.erased", "git.committed", "git.pushed",
   "git.branched", "git.pr_created", "git.merged", "git.discarded", "ssh.ran", "ssh.trusted",
-  "vault.created", "vault.changed", "vault.deleted", "vault.used", "vault.refused", "vault.signed_out"
+  "vault.created", "vault.changed", "vault.deleted", "vault.used", "vault.refused", "vault.signed_out",
+  "auth.signed_in", "web.signed_out", "web.sign_in_failed", "web.locked", "web.password_reset", "device.created", "device.paired", "device.renamed", "device.revoked", "device.approved", "device.code_made", "team.joined", "team.renamed", "team.invited", "team.invite_cancelled", "team.role_changed", "team.member_removed", "team.project_member_added", "team.project_member_removed"
 ])
 const FIELDS = new Set(["name", "brief", "path", "instructions", "model", "accountId", "effort", "failover", "access", "label", "mode", "enabled", "provider"])
 

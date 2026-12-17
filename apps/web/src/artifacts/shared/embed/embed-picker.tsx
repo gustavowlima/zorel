@@ -60,7 +60,7 @@ export function EmbedPicker({ isOpen, onClose, onPick, exclude }: EmbedPickerPro
           {items.map((a) => {
             const Icon = KIND_ICON[a.kind as ArtifactKind] ?? FileIcon
             return (
-              <button key={a.id} type="button" role="option" aria-selected={picked?.id === a.id} className="flex min-h-(--menu-row-h) cursor-pointer items-center gap-2 rounded-item bg-transparent px-2 text-start text-small text-fg outline-none [font:inherit] hover:bg-control focus-visible:bg-control aria-selected:bg-accent-soft [&>svg]:text-(--kind)" data-kind={a.kind} onClick={() => (setPicked(a), setTargetId(WHOLE_TARGET))}>
+              <button key={a.id} type="button" role="option" aria-selected={picked?.id === a.id} className="flex min-h-(--menu-row-h) cursor-default items-center gap-2 rounded-inset bg-transparent px-2 text-start text-small text-fg outline-none [font:inherit] hover:bg-control focus-visible:bg-control aria-selected:bg-select [&>svg]:text-(--kind)" data-kind={a.kind} onClick={() => (setPicked(a), setTargetId(WHOLE_TARGET))}>
                 <Icon size={16} aria-hidden />
                 <span className="truncate">{a.title || m("untitled")}</span>
               </button>

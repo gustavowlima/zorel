@@ -24,7 +24,7 @@ test("floating panel without onDismiss never closes itself", () => {
   expect(screen.getByText("x")).toBeTruthy()
 })
 
-test("menu row: icon column, description line, shortcut, check and the check-column variant", () => {
+test("menu row: icon column, description line, shortcut, check and a text-only picker", () => {
   const { container } = render(
     <MenuList label="List" role="listbox">
       <MenuRow role="option" label="Rename" description="Change the name" icon={Pencil} shortcut="F2" checked active onPress={() => {}} />
@@ -36,10 +36,10 @@ test("menu row: icon column, description line, shortcut, check and the check-col
   expect(first!.getAttribute("aria-selected")).toBe("true")
   expect(first!.textContent).toContain("Change the name")
   expect(first!.querySelector(".zr-menu-check")).toBeTruthy()
-  expect(second!.querySelector(".zr-menu-lead svg")).toBeTruthy()
-  expect(second!.querySelector(".zr-menu-check")).toBeNull()
+  expect(second!.querySelector(".zr-menu-lead")).toBeNull()
+  expect(second!.lastElementChild?.classList.contains("zr-menu-check")).toBe(true)
   // every row has the same fixed first column, even with no icon of its own
-  expect(container.querySelectorAll(".zr-menu-lead").length).toBe(3)
+  expect(container.querySelectorAll(".zr-menu-lead").length).toBe(2)
   expect(third!.querySelector(".zr-menu-lead svg")).toBeTruthy()
 })
 

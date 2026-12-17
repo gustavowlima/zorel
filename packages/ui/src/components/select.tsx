@@ -2,7 +2,7 @@ import { Check, ChevronDown, type ZIcon } from "@zorel/icons"
 import { buttonStyles } from "./button"
 import { cx } from "../cx"
 import { MenuLead } from "./menu-lead"
-import { menuItemStyles, menuSectionStyles, menuStyles, popoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks"
+import { menuItemStyles, menuSectionStyles, menuStyles, menuPopoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks"
 import type { CSSProperties, ReactNode } from "react"
 import type { ControlSize } from "./control-size"
 import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
@@ -13,8 +13,10 @@ export interface SelectOption {
   /** How the option itself is drawn (a font list shows each name in its own family). */
   style?: CSSProperties
   icon?: ZIcon
-  /** A small mark before the label, in the list and in the closed select (an agent's face). */
+  /** A small mark before the label, in the list and in the closed select (an agent's face). It takes the first column: the check goes to the end of the row. */
   mark?: ReactNode
+  /** A muted second line, in the list only: what tells two options apart (an agent's role). */
+  hint?: string | undefined
   /** The heading the option sits under; options of a group come together, in the order they are given. */
   group?: string
 }
@@ -34,20 +36,23 @@ export interface SelectProps {
   display?: string
   /** Text before the value in the closed select, for a filter with no label of its own ("Agent:"). */
   prefix?: string
-  /** The first column of the list: each option's icon, or a check mark on the chosen one (a pure value pick: sizes, levels). */
+  /** Value pickers use "check" to omit the icon column. Selection always appears on the right. */
   lead?: "icon" | "check"
   className?: string
 }
 
 export function Select({ label, options, value, onChange, placeholder, size = "md", variant = "field", minWidth, display, prefix, lead = "check", className }: SelectProps) {
+  const marked = options.some((o) => o.mark)
   const row = (option: SelectOption) => (
     <ListBoxItem key={option.id} id={option.id} textValue={option.label} className={menuItemStyles()} style={option.style}>
       {({ isSelected }) => (
         <>
-          <MenuLead lead={lead} icon={option.icon} selected={isSelected} />
-          {option.mark}
-          <span className="zr-menu-label min-w-0 flex-1">{option.label}</span>
-          {isSelected && lead === "icon" && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
+          {marked ? <span className="grid size-5 flex-none place-items-center">{option.mark}</span> : lead === "icon" && <MenuLead icon={option.icon} />}
+          <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]">
+            {option.label}
+            {option.hint && <span className="zr-select-hint block truncate text-label leading-label text-fg-muted">{option.hint}</span>}
+          </span>
+          {isSelected && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
         </>
       )}
     </ListBoxItem>
@@ -60,7 +65,7 @@ export function Select({ label, options, value, onChange, placeholder, size = "m
         {display !== undefined ? <span className="zr-select-display mr-auto">{display}</span> : <SelectValue className="zr-select-value mr-auto inline-flex min-w-0 items-center gap-2" />}
         <ChevronDown size={16} aria-hidden className={selectChevronStyles} />
       </Button>
-      <Popover className={cx(popoverStyles, "zr-select-pop min-w-(--trigger-width)")} offset={4}>
+      <Popover className={cx(menuPopoverStyles, "zr-select-pop min-w-(--trigger-width)")} offset={4}>
         <ListBox className={menuStyles}>
           {groups.map((group) => {
             const items = options.filter((o) => o.group === group).map(row)

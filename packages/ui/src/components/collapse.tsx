@@ -6,7 +6,8 @@ import { cx } from "../cx"
 
 const SLIDE_MS = 220 // a little over --dur, so the exit has finished before the content is removed
 
-const animates = (): boolean =>
+/** Whether things may move now: not with motion off in Settings, nor with the system's reduced motion. */
+export const animates = (): boolean =>
   document.documentElement.dataset.motion !== "off" && typeof window.matchMedia === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 export function Collapse({ open, id, className, children }: { open: boolean; id?: string; className?: string; children: ReactNode }) {

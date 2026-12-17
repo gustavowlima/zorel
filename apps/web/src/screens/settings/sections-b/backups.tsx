@@ -133,7 +133,7 @@ export default function Backups() {
   const navigate = useNavigate()
   return (
     <>
-      <SettingsGroup title={t("failover.title")} hint={t("failover.globalIntro")}>
+      <SettingsGroup title={t("failover.title")}>
         <Loaded resource={prefs.state} reload={prefs.reload}>
           {(p) => (
             <DefaultList

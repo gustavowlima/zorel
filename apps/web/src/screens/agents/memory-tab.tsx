@@ -104,7 +104,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
         </SettingsGroup>
         {error && <ErrorText role="alert">{error}</ErrorText>}
       </Section>
-      <Section title={t("agent.mem.whereTitle")} note={t("agent.mem.whereNote")}>
+      <Section title={t("agent.mem.whereTitle")}>
         <List>
           {places.map((p) => (
             <List.Item key={p.scope}>
@@ -121,8 +121,10 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
       </Section>
       <Section
         title={t("agent.skillsTab.title")}
-        {...(total > 0 ? { note: t("agent.skillsTab.inUse", { n: inUse, total }) } : {})}
-        action={<Link to="/settings" className={buttonStyles({ variant: "ghost", size: "sm" })}><Plus size={16} aria-hidden />{t("skills.new")}</Link>}
+        action={<Chips>
+          {total > 0 && <Hint as="span">{t("agent.skillsTab.inUse", { n: inUse, total })}</Hint>}
+          <Link to="/settings" className={buttonStyles({ variant: "ghost", size: "sm" })}><Plus size={16} aria-hidden />{t("skills.new")}</Link>
+        </Chips>}
       >
         {failed && (
           <div role="alert">

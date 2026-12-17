@@ -12,68 +12,76 @@
 :root { color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */ }
 @theme static {
   --color-eye: rgba(11, 12, 16, 1);
-  --color-bg-frame: rgba(0, 0, 0, 1);
-  --color-bg-glass: rgba(0, 0, 0, 1);
-  --color-bg-canvas: rgba(12, 12, 14, 1);
-  --color-series-1: rgba(57, 135, 229, 1);
-  --color-series-2: rgba(217, 89, 38, 1);
-  --color-series-3: rgba(25, 158, 112, 1);
-  --color-series-4: rgba(201, 133, 0, 1);
-  --color-series-5: rgba(213, 81, 129, 1);
-  --color-series-6: rgba(0, 131, 0, 1);
-  --color-series-7: rgba(144, 133, 233, 1);
-  --color-bg-surface: rgba(17, 17, 18, 1);
-  --color-bg-raised: rgba(17, 17, 18, 1);
+  /* Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
+  --color-bg-frame: #0e0e0f;
+  --color-bg-glass: #0e0e0f;
+  --color-bg-canvas: #19191a;
+  --color-series-1: rgba(91, 148, 220, 1);
+  --color-series-2: rgba(214, 120, 84, 1);
+  --color-series-3: rgba(72, 170, 132, 1);
+  --color-series-4: rgba(204, 158, 72, 1);
+  --color-series-5: rgba(210, 110, 148, 1);
+  --color-series-6: rgba(150, 166, 84, 1);
+  --color-series-7: rgba(152, 143, 222, 1);
+  --color-bg-surface: #202021;
+  --color-bg-raised: #252526;
   --color-bg-control: rgba(255, 255, 255, 0.1);
   /* The light tile a brand logo sits on (most marks are black-on-transparent). */
   --color-bg-logo-tile: rgba(255, 255, 255, 1);
   --color-bg-control-hover: rgba(255, 255, 255, 0.15);
   --color-control-active: rgba(255, 255, 255, 0.2);
-  --color-bg-hover: rgba(255, 255, 255, 0.05);
-  --color-bg-field: rgba(210, 214, 240, 0.035);
+  --color-bg-hover: rgb(255 255 255 / 6%);
+  --color-bg-field: rgb(0 0 0 / 14%);
   --color-bg-code: rgba(255, 255, 255, 0.05);
-  --color-border: rgba(255, 255, 255, 0.09);
-  --color-border-strong: rgba(255, 255, 255, 0.14);
+  --color-border: rgb(255 255 255 / 4%);
+  --color-border-strong: rgb(255 255 255 / 5.5%);
+  --color-border-field: rgb(255 255 255 / 8%);
   /* Scrollbar thumb: faint at rest, a step brighter while its scroll area is hovered (styles.css). */
   --color-scrollbar: rgba(255, 255, 255, 0.12);
   --color-scrollbar-hover: rgba(255, 255, 255, 0.26);
-  --color-select: rgba(255, 255, 255, 0.08);
-  --color-select-line: rgba(255, 255, 255, 0.09);
-  --color-text: rgba(255, 255, 255, 1);
-  --color-text-secondary: rgba(235, 235, 245, 0.82);
-  --color-text-muted: rgba(235, 235, 245, 0.6);
-  --color-text-dim: rgba(138, 139, 151, 1);
+  --color-select: rgba(255, 255, 255, 0.1); /* what is open or chosen in a list, a menu or a tab group: twice a hover, and never a border */
+  --color-text: rgba(255, 255, 255, 0.95);
+  --color-text-secondary: #dadadb;
+  --color-text-muted: #9b9b9d;
+  --color-text-dim: #949496;
   --color-accent: rgba(10, 132, 255, 1);
   --color-accent-hover: rgba(0, 112, 224, 1);
   --color-accent-text: rgba(122, 169, 255, 1);
   --color-accent-soft: rgba(42, 106, 240, 0.16);
   --color-accent-faint: rgba(42, 106, 240, 0.08);
   --color-accent-line: rgba(10, 132, 255, 0.35);
-  --color-success: rgba(48, 209, 88, 1);
-  --color-success-faint: rgba(48, 209, 88, 0.07);
-  --color-warning: rgba(255, 159, 10, 1);
-  --color-warning-soft: rgba(255, 159, 10, 0.18); /* the waiting count on Notificações */
-  --color-wait-soft: rgba(255, 159, 10, 0.18);
-  --color-danger: rgba(255, 69, 58, 1);
-  --color-danger-soft: rgba(255, 69, 58, 0.22);
-  --color-success-soft: rgba(48, 209, 88, 0.22);
-  --color-diff-add: rgba(48, 209, 88, 0.1);
-  --color-diff-del: rgba(255, 69, 58, 0.1);
+  --color-success: rgba(78, 190, 126, 1);
+  --color-success-faint: rgba(78, 190, 126, 0.07);
+  --color-warning: rgba(229, 160, 75, 1);
+  --color-warning-soft: rgba(229, 160, 75, 0.15); /* the waiting count on Notificações */
+  --color-wait-soft: rgba(229, 160, 75, 0.15);
+  --color-danger: rgba(236, 104, 98, 1);
+  --color-danger-soft: rgba(236, 104, 98, 0.16);
+  --color-success-soft: rgba(78, 190, 126, 0.16);
+  --color-diff-add: rgba(78, 190, 126, 0.1);
+  --color-diff-del: rgba(236, 104, 98, 0.1);
   --color-on-accent: rgba(255, 255, 255, 1);
   /* Illustration scale (the EmptyState scenes, empty-scenes.tsx): flat surfaces and strokes a step apart, and the light tones of a paper sheet. */
-  --color-illus-1: rgba(21, 21, 23, 1);
-  --color-illus-2: rgba(27, 27, 30, 1);
-  --color-illus-3: rgba(37, 37, 40, 1);
-  --color-illus-line-1: rgba(59, 59, 65, 1);
-  --color-illus-line-2: rgba(86, 86, 94, 1);
+  --color-illus-1: rgba(30, 30, 32, 1);
+  --color-illus-2: rgba(36, 36, 39, 1);
+  --color-illus-3: rgba(46, 46, 49, 1);
+  --color-illus-line-1: rgba(66, 66, 72, 1);
+  --color-illus-line-2: rgba(92, 92, 100, 1);
   --color-illus-sheet: rgba(169, 169, 177, 1);
   --color-illus-sheet-1: rgba(112, 112, 122, 1);
   --color-illus-sheet-2: rgba(140, 140, 150, 1);
   --color-illus-prong: rgba(163, 163, 171, 1);
-  --color-bg-float: rgba(17, 17, 18, 1);
+  --color-dialog: #1e1e1f;
+  --color-border-floating: rgb(255 255 255 / 11%);
+  --color-border-field-focus: rgb(255 255 255 / 23%);
+  --color-border-focus: #a0a0a2;
+  --color-bg-float: #161617;
+  /* A card inside a floating layer (dialog, popover): a step over the layer, as a card on a page is over the page (components.css). */
+  --color-float-surface: #282829;
+  --color-float-raised: #303031;
   --color-highlight: rgba(255, 255, 255, 0);
   --color-top-light: rgba(255, 255, 255, 0);
-  --color-overlay: rgba(0, 0, 0, 0.6);
+  --color-overlay: rgb(0 0 0 / 12%);
   --color-provider-anthropic: rgba(217, 119, 87, 1);
   --color-agent-1: rgba(157, 107, 245, 1);
   --color-agent-2: rgba(20, 184, 166, 1);
@@ -122,15 +130,16 @@
   --row-h: 60px;
   /* Buttons, fields and tab groups share the same outer curve. */
   --radius-tag: 6px;
-  --radius-menu: 14px;
+  --radius-menu: 12px;
+  --radius-toolbar: 14px;
   --radius-inset: calc(var(--radius-menu) - 6px); /* a row that fills a popover's 6px padding: concentric with its corner (outer radius minus the gap) */
-  --radius-item: 10px;
+  --radius-item: 9px;
   --radius-bubble: 16px; /* your own message in a chat */
   --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
   --radius-block: 18px;
   --radius-card: 20px;
   --radius-sheet: 22px;
-  --radius-dialog: 24px;
+  --radius-dialog: 16px;
   --radius-panel: 24px;
   --radius-row: var(--radius-item); /* a list or navigation row: the same corner everywhere */
   --radius-control: var(--radius-item);

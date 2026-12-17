@@ -233,7 +233,7 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
         <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
           <Calendar size={16} aria-hidden />
           <span className="flex min-w-0 flex-1 flex-col">
-            <strong>{t("agenda.google")}</strong>
+            <strong className="font-medium">{t("agenda.google")}</strong>
             <span className="text-small text-fg-muted">{t("agenda.googleHint")}</span>
           </span>
           <Button size="sm" onPress={() => (onClose(), onConnect())}>
@@ -243,7 +243,7 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
         <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
           <Calendar size={16} aria-hidden />
           <span className="flex min-w-0 flex-1 flex-col">
-            <strong>{t("agenda.outlook")}</strong>
+            <strong className="font-medium">{t("agenda.outlook")}</strong>
             <span className="text-small text-fg-muted">{t("agenda.outlookHint")}</span>
           </span>
           <span className="text-small text-fg-muted">{t("agenda.soon")}</span>

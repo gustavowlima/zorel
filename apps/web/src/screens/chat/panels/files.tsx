@@ -318,7 +318,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                 aria-selected={pick}
                 data-cursor={cursor === row.path || undefined}
                 draggable
-                className="flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-row pr-2 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg data-[cursor]:outline-1 data-[cursor]:outline-select-line"
+                className="flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-row pr-2 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg data-[cursor]:outline-1 data-[cursor]:outline-border-strong"
                 style={{ paddingLeft: 8 + row.depth * 14 }}
                 onClick={(e) => clickRow(row, e)}
                 onContextMenu={(e) => rowMenu(row, e)}

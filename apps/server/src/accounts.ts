@@ -189,6 +189,8 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       const fork = yield* scopedFork
       const readingLock = yield* Semaphore.make(1) // one limit reading at a time, across accounts
       const failures = new Map<string, { count: number; next: number }>()
+      // When every window was last read. Not the saved `readAt`: a turn's notice moves it too, and brings a single window.
+      const readAll = new Map<string, number>()
       const signingIn = new Map<string, SigningIn>()
       // Who each account is signed in as, asked of its CLI at most every 30 s.
       const statuses = yield* Cache.make({
@@ -340,14 +342,14 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
           Effect.gen(function* () {
             const a = yield* store.account(id)
             if (!a) return undefined
-            const cached = usageOf(a)
             const backoff = failures.get(id)
-            const fresh = !force && cached && Date.now() - cached.readAt < LIMITS_TTL_MS
+            const fresh = !force && Date.now() - (readAll.get(id) ?? 0) < LIMITS_TTL_MS
             const limits = CLIS[a.provider as AccountProvider].limits
             if (limits && !fresh && (!backoff || Date.now() >= backoff.next)) {
               const windows = yield* Semaphore.withPermit(readingLock)(limits(a).pipe(Effect.provide(platform), Effect.tapError((e) => Effect.logWarning(`accounts: couldn't read the limits of ${a.provider}`, e.message)), Effect.option))
               if (windows._tag === "Some") {
                 failures.delete(id)
+                readAll.set(id, Date.now())
                 yield* store.updateAccount(id, { usage: { windows: windows.value, readAt: Date.now() } })
               } else {
                 const n = (backoff?.count ?? 0) + 1

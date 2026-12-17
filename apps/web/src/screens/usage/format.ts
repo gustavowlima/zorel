@@ -1,4 +1,4 @@
-// Dates for Usage (zorel-model's format.rs, on Intl). The engine's days are UTC days, so a day's label is read in UTC (a
+// Dates for Usage (zorel-model's format.rs, on Intl). The engine writes a day as its date's UTC midnight, so its label is read in UTC (a
 // local read of its noon can land on the next day in a far zone); a moment ("resets 14:30") is read in the person's zone.
 import { locale } from "@zorel/i18n"
 

@@ -25,7 +25,7 @@ export function PickSearch({ className, ...props }: ComponentProps<"input">) {
     <input
       {...props}
       className={cx(
-        "box-border h-(--control-h-sm) w-full min-w-0 rounded-item bg-field px-2.5 text-small text-fg outline-none focus:shadow-[inset_0_0_0_1px_var(--color-accent-line)] aria-invalid:shadow-[inset_0_0_0_1px_var(--color-danger)]",
+        "box-border h-(--control-h-sm) w-full min-w-0 rounded-item bg-field px-2.5 text-small text-fg outline-none focus:shadow-[inset_0_0_0_1px_var(--color-border-field-focus)] aria-invalid:shadow-[inset_0_0_0_1px_var(--color-danger)]",
         className
       )}
     />

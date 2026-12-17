@@ -99,14 +99,14 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   .zr-field-hint { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-muted); }
   .zr-field-error { font-size: var(--text-small); color: var(--color-danger); }
   .zr-input {
-    height: var(--field-h); padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-item);
+    height: var(--field-h); padding: 0 12px; border: 1px solid var(--color-border-field); border-radius: var(--radius-control);
     background: var(--color-bg-field); color: var(--color-text); font: inherit;
   }
   .zr-textarea { height: auto; min-height: 96px; padding: 12px; resize: vertical; }
   .zr-input { transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
-  @media (hover: hover) and (pointer: fine) { .zr-input[data-hovered], input.zr-input:hover, textarea.zr-input:hover { background: transparent; border-color: var(--color-border-strong); } }
+  @media (hover: hover) and (pointer: fine) { .zr-input[data-hovered], input.zr-input:hover, textarea.zr-input:hover { border-color: var(--color-border-floating); } }
   /* Hovered or being typed in, a field keeps no fill of its own: the panel shows through and only the edge changes. */
-  .zr-input[data-focused], input.zr-input:focus, textarea.zr-input:focus { outline: none; background: transparent; border-color: var(--color-accent-line); }
+  .zr-input[data-focused], input.zr-input:focus, textarea.zr-input:focus { outline: none; border-color: var(--color-border-field-focus); }
   .zr-field[data-invalid] .zr-input { border-color: var(--color-danger); }
   .zr-input[data-size="sm"], .zr-search[data-size="sm"] { height: var(--control-h-sm); }
   .zr-input[data-size="sm"] { padding: 0 12px; font-size: var(--text-small); }
@@ -117,15 +117,16 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   @keyframes zr-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .zr-spinner { animation-duration: 3s; } }
   .zr-menu-item, .zr-card { transition: background var(--dur-fast) ease, color var(--dur-fast) ease; }
+  /* A floating layer is lighter than the page, so what sits on it takes its own steps: depth never goes backwards. */
+  .zr-input::placeholder { color: var(--color-text-muted); opacity: 1; }
+  .zr-modal, .zr-popover { --color-bg-surface: var(--color-float-surface); --color-bg-raised: var(--color-float-raised); }
   /* popover and menu */
-  .zr-popover { background: var(--color-bg-float); border: 1px solid var(--color-border-strong); border-radius: var(--radius-menu); padding: 6px; min-width: 180px; box-shadow: var(--shadow-float); }
+  .zr-popover { background: var(--color-bg-float); border: 1px solid var(--color-border-floating); border-radius: var(--radius-menu); padding: 6px; min-width: 180px; box-shadow: var(--shadow-float); }
   .zr-menu { outline: none; max-height: var(--menu-max-h); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; scrollbar-gutter: auto; }
   .zr-menu-item { display: flex; align-items: center; gap: 8px; min-height: var(--menu-row-h); padding: 4px 8px; font-size: var(--text-small); line-height: var(--leading-small); border-radius: var(--radius-inset); outline: none; color: var(--color-text); cursor: default; user-select: none; }
   .zr-menu-label { flex: 1; min-width: 0; }
-  .zr-menu-item[data-focused], .zr-menu-item[data-hovered] { background: var(--color-bg-control); }
+  .zr-menu-item[data-focused], .zr-menu-item[data-hovered] { background: var(--color-bg-hover); }
   /* The current choice: the subtle selected fill plus the check column (never an accent block). */
-  .zr-menu-item[data-selected], .zr-menu-item[data-checked] { background: var(--color-select); }
-  .zr-menu-item[data-selected][data-focused], .zr-menu-item[data-checked][data-focused] { background: var(--color-bg-control); }
   .zr-menu-item[data-disabled] { opacity: 0.5; }
   .zr-danger { color: var(--color-danger); }
   /* A destructive row: its icon takes the danger colour too, and hover / focus tint it red instead of grey. */
@@ -200,7 +201,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-row-top { align-items: flex-start; }
 .mem-teach { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 16px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-item); color: var(--color-text-dim); font-size: var(--text-body-sm); }
 .mem-teach-input::placeholder { color: var(--color-text-dim); }
-.mem-teach:focus-within { border-color: var(--color-accent-line); }
+.mem-teach:focus-within { border-color: var(--color-border-field-focus); }
 .mem-teach-input { flex: 1; min-width: 0; height: var(--control-h-sm); background: transparent; border: 0; outline: 0; color: var(--color-text); font: inherit; }
 .mem-group { display: flex; flex-direction: column; gap: 10px; }
 .mem-group + .mem-group { margin-top: 12px; }
@@ -234,7 +235,8 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-note { font-size: var(--text-small); color: var(--color-danger); }
 .mem-owner { padding: 0 8px; border-radius: var(--radius-tag); background: var(--color-bg-control); font-size: var(--text-label); }
 .mem-link { color: var(--color-text-secondary); }
-.mem-edit { width: 100%; min-height: 0; border-color: var(--color-accent-line); }
+.mem-edit { width: 100%; min-height: 0; }
+.mem-edit:focus { border-color: var(--color-border-field-focus); }
 .mem-empty { padding: 24px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
 .mem-empty-main { min-height: 320px; justify-content: center; }
 .mem-retry { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-card); background: var(--color-danger-soft); color: var(--color-danger); }
@@ -242,7 +244,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-map-skeleton { margin: 24px; height: 420px; }
 .mem-foot { padding: 0 4px; }
 .mem-foot-link { align-self: flex-start; gap: 6px; padding: 2px 4px; height: auto; color: var(--color-text-muted); font-weight: 400; }
-.mem-receipt { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 520px; padding: 8px 8px 8px 16px; background: var(--color-bg-float); border: 1px solid var(--color-border-strong); border-radius: var(--radius-card); box-shadow: var(--shadow-float); }
+.mem-receipt { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 520px; padding: 8px 8px 8px 16px; background: var(--color-bg-float); border: 1px solid var(--color-border-floating); border-radius: var(--radius-card); box-shadow: var(--shadow-float); }
 .mem-receipt-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
 .mem-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .mem-menu-heading { padding: 6px 12px; font-size: var(--text-label); color: var(--color-text-dim); }
@@ -299,7 +301,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-map-head { padding: 16px 24px 0; overflow: auto; }
 .mem-map-ground { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .mem-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-.mem-svg [role="button"] { cursor: pointer; outline: none; }
+.mem-svg [role="button"] { cursor: default; outline: none; }
 .mem-link-line { stroke: var(--color-text); stroke-width: 1; }
 .mem-bridge { stroke: var(--color-text-secondary); stroke-width: 1.5; }
 .mem-dot-ground { fill: var(--color-text-dim); opacity: 0.25; }

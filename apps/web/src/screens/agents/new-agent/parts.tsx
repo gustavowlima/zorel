@@ -44,12 +44,12 @@ export function Dim({ className, ...props }: ComponentProps<"span">) {
 }
 
 const PICK = {
-  card: "min-w-0 flex-col gap-2.5 border-border p-3.5 focus-visible:border-accent-line"
+  card: "min-w-0 flex-col gap-2.5 border-border p-3.5 focus-visible:border-border-focus"
 } as const
 
 /** The look of a pick in the browse step (a template card, the "Do zero" row): opaque, hover and focus change only tone and border. */
 export const pickStyles = (kind: keyof typeof PICK) =>
-  cx("flex w-full cursor-pointer rounded-card border bg-canvas text-left text-fg transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent", PICK[kind])
+  cx("flex w-full cursor-default rounded-card border bg-surface text-left text-fg transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus", PICK[kind])
 
 /** A group of the browse step: its title with a count, then its cards. */
 export function Group({ title, count, label, children }: { title?: string; count: number; label: string; children: ReactNode }) {

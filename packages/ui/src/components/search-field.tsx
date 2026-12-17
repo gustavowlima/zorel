@@ -19,14 +19,14 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
 
 const searchStyles = cva(
   [
-    "zr-search inline-flex cursor-text items-center gap-2 rounded-item border border-border bg-field pr-1.5 pl-3 text-fg-muted",
+    "zr-search inline-flex cursor-text items-center gap-2 rounded-item border border-border-field bg-field pr-1.5 pl-3 text-fg-muted",
     "transition-[background-color,border-color] duration-(--dur-fast) ease-out",
-    "hover:not-focus-within:border-border-strong hover:not-focus-within:bg-transparent focus-within:border-accent-line focus-within:bg-transparent"
+    "hover:not-focus-within:border-border-floating focus-within:border-border-field-focus"
   ],
   { variants: { size: { md: "h-(--field-h)", sm: "h-(--control-h-sm)" }, fill: { true: "w-full", false: "w-70" } }, defaultVariants: { size: "md", fill: false } }
 )
 
-/** The search box: the field look (fill, border, hover, accent when focused) around a bare input. Extra input props (role, aria-*) pass through. */
+/** The search box: the field look (fill, border, hover, neutral focus border) around a bare input. Extra input props (role, aria-*) pass through. */
 export function SearchField({ label, value, onChange, size = "md", fill = false, trailing, inputRef, className, ...input }: SearchFieldProps) {
   return (
     <label className={cx(searchStyles({ size, fill }), className)} data-size={size} data-fill={fill || undefined}>

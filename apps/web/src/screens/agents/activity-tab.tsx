@@ -47,7 +47,7 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
       <Loaded resource={versions.state} reload={versions.reload}>
         {(list) =>
           list.length < 2 ? null : (
-            <Section title={t("agent.history")} note={t("agent.historyNote")}>
+            <Section title={t("agent.history")}>
               <List>
                 {list.map((v, i) => (
                   <List.Item key={v.id}>
@@ -67,8 +67,7 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
         }
       </Loaded>
       <Section
-        title={t("agent.routinesOf", { name: agent.name })}
-        {...(mine.length > 0 ? { note: String(mine.length) } : {})}
+        title={t("agent.routinesOf", { name: agent.name }) + (mine.length ? ` (${mine.length})` : "")}
         action={<Link to={`/routines?agent=${agent.id}`} className={buttonStyles({ variant: "ghost", size: "sm" })}><Plus size={16} aria-hidden />{t("routines.new")}</Link>}
       >
         {mine.length === 0 ? (

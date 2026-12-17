@@ -132,6 +132,7 @@ const SPOTS: readonly Spot[] = [
   { section: "skills", title: "settings.zorelSkills" },
   { section: "skills", title: "settings.fileSkills" },
   { section: "processes", title: "workspaces.engines", hint: "workspaces.enginesHint" },
+  { section: "storage", title: "storage.onThisComputer" },
   { section: "storage", title: "storage.projects" },
   { section: "storage", title: "storage.largestChats" },
   { section: "storage", title: "storage.cleanUp" },

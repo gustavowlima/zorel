@@ -89,7 +89,7 @@ function Details({ usage, onCompact, onNewChat }: { usage: ContextUsage; onCompa
   return (
     <>
       <div className="flex items-baseline justify-between">
-        <strong>{t("context.title")}</strong>
+        <strong className="font-medium">{t("context.title")}</strong>
         {ratio !== undefined ? <span className={ratio >= ALERT ? TONE.warning : TONE.muted}>{t("context.used", { percent: formatPercent(ratio) })}</span> : null}
       </div>
       <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-control" aria-hidden>

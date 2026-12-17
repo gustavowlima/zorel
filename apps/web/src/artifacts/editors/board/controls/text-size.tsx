@@ -30,7 +30,7 @@ function Panel({ host, close }: { host: ControlHost; close: () => void }) {
   }
   return (
     <div className="flex min-w-28 flex-col gap-1.5">
-      <input ref={field} className="box-border h-(--control-h-sm) rounded-item border border-transparent bg-hover px-2.5 text-small tabular-nums text-fg outline-none [font-family:inherit] focus-visible:border-accent" inputMode="numeric" aria-label={m("barFontSize")} spellCheck={false} maxLength={3}
+      <input ref={field} className="box-border h-(--control-h-sm) rounded-item border border-transparent bg-hover px-2.5 text-small tabular-nums text-fg outline-none [font-family:inherit] focus-visible:border-border-field-focus" inputMode="numeric" aria-label={m("barFontSize")} spellCheck={false} maxLength={3}
         // biome-ignore lint/a11y/noAutofocus: the size box opens from the user's own action and takes the typing straight away.
         autoFocus defaultValue={typeof size === "number" ? size : ""}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit() } else if (e.key !== "Escape") e.stopPropagation() }} />

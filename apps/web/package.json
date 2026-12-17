@@ -43,6 +43,7 @@
     "@zorel/sheet-core": "workspace:*",
     "@zorel/table-core": "workspace:*",
     "@zorel/ui": "workspace:*",
+    "motion": "^15.0.3",
     "react": "19.3.1",
     "react-aria-components": "^1.22.1",
     "react-dom": "19.3.1",

@@ -122,7 +122,7 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
   const id = `audit-${e.id}`
 
   return (
-    <div className="flex min-h-16 items-start gap-3 py-3">
+    <div className="flex min-h-16 items-start gap-3 py-3 *:not-[.flex-1]:mt-1.5">
       <span className="flex size-7 flex-none items-center justify-center rounded-full bg-hover text-fg-secondary"><Glyph size={16} aria-hidden /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="font-medium">{sentence(e)}</div>

@@ -74,8 +74,8 @@ test("the pointer takes the nearest column and the keys move the readout within 
 })
 
 test("the fill warns from 60% or a crossing pace and is a danger from 80%", () => {
-  expect(meterTone(0.2, false)).toBe("accent")
-  expect(meterTone(0.59, false)).toBe("accent")
+  expect(meterTone(0.2, false)).toBe("success")
+  expect(meterTone(0.59, false)).toBe("success")
   expect(meterTone(0.6, false)).toBe("warning")
   expect(meterTone(0.3, true)).toBe("warning")
   expect(meterTone(0.79, true)).toBe("warning")

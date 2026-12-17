@@ -23,7 +23,7 @@ export function MemoryGroup({ model, put }: { model: string; put: (change: () =>
   const chosen = model !== ""
   const choose = (next: string) => void put(() => engine.settings.setMemoryModel(next))
   return (
-    <SettingsGroup title={t("settings.modelsTitle")} hint={t("settings.memoryHint")}>
+    <SettingsGroup title={t("settings.modelsTitle")}>
       <SettingRow
         title={t("settings.memoryModel")}
         hint={chosen ? t("settings.memoryModelChosen") : t("settings.memoryModelAuto")}

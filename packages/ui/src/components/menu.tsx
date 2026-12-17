@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react"
 import { MenuLead } from "./menu-lead"
 import { Menu as AriaMenu, Header, MenuItem, MenuSection, MenuTrigger, Popover, Separator } from "react-aria-components"
 import { cx } from "../cx"
-import { menuItemStyles, menuSectionStyles, menuStyles, popoverStyles } from "./looks"
+import { menuItemStyles, menuSectionStyles, menuStyles, menuPopoverStyles } from "./looks"
 import { actionIcon, isRow, menuGroups, type MenuRule } from "./menu-entries"
 
 export interface MenuEntry {
@@ -29,7 +29,7 @@ export interface MenuProps {
   /** Rows, dividers and headings: the same entries a `ContextMenu` takes. */
   items: readonly (MenuEntry | MenuRule)[]
   onAction: (id: string) => void
-  /** The first column: each row's icon, or a check mark on the chosen row (a value picker). Absent: icons for a menu of actions, none for a picker. */
+  /** Value pickers use "check" to omit the icon column. Selection always appears on the right. */
   lead?: "icon" | "check"
   /** The icon of a row by its id, before the table of common actions. */
   iconOf?: (id: string) => ZIcon | undefined
@@ -41,17 +41,17 @@ export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProp
   const lead = asked ?? (rows.some(icon) && rows.every((row) => row.checked === undefined) ? "icon" : undefined)
   const row = (item: MenuEntry) => (
     <MenuItem key={item.id} id={item.id} textValue={item.label} isDisabled={item.disabled} className={cx(menuItemStyles({ tone: item.danger ? "danger" : "default" }))} data-checked={item.checked || undefined} aria-current={item.checked || undefined}>
-      {lead && <MenuLead lead={lead} icon={icon(item)} kindId={item.kindId} selected={item.checked} />}
-      <span className="zr-menu-label min-w-0 flex-1">{item.label}</span>
-      {item.checked && lead !== "check" && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
+      {lead === "icon" && <MenuLead icon={icon(item)} kindId={item.kindId} />}
+      <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
       {item.trailing !== undefined && <span className="zr-menu-trailing flex-none text-label leading-label text-fg-muted tabular-nums">{item.trailing}</span>}
       {item.shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-muted [font-family:inherit]" aria-hidden>{item.shortcut}</kbd>}
+      {item.checked && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
     </MenuItem>
   )
   return (
     <MenuTrigger>
       {trigger}
-      <Popover className={popoverStyles} placement="bottom end" offset={4}>
+      <Popover className={menuPopoverStyles} placement="bottom end" offset={4}>
         <AriaMenu className={menuStyles} onAction={(key) => onAction(String(key))}>
           {menuGroups(items).map((group, i) => (
             <Fragment key={group.rows[0]!.id}>

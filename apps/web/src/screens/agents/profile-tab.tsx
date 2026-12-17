@@ -15,8 +15,7 @@ import { ModelField } from "./model-field"
 import { DESCRIPTION_MAX, type Draft, INSTRUCTIONS_MAX, NAME_MAX, parseLimit, TITLE_MAX, toggleMember } from "./rules"
 import { PERIOD_LABEL } from "./budget-period"
 import type { Agent, AgentTeam } from "./types"
-import { Setting, SettingList } from "./setting"
-import { ErrorText, FormCard, TwoCols, refusal } from "./ui"
+import { ErrorText, refusal } from "./ui"
 
 interface ProfileProps {
   agent: Agent | undefined
@@ -31,7 +30,7 @@ interface ProfileProps {
 }
 
 /** A token limit as a free field: digits only, empty is no limit; written at once when it loses focus or on Enter, as the web writes it. */
-function LimitField({ agent, field, label, hint, className }: { agent: Agent; field: "tokenBudget" | "replyTokens"; label: string; hint: string; className?: string }) {
+function LimitField({ agent, field, label }: { agent: Agent; field: "tokenBudget" | "replyTokens"; label: string }) {
   const current = agent[field]
   const shown = current === null ? "" : String(current)
   const [text, setText] = useState(shown)
@@ -45,9 +44,10 @@ function LimitField({ agent, field, label, hint, className }: { agent: Agent; fi
   }
   return (
     <Field
-      className={className}
+      className="w-40 max-w-full"
+      size="sm"
       label={label}
-      description={hint}
+      hideLabel
       placeholder={t("agent.noLimit")}
       inputMode="numeric"
       value={text}
@@ -73,77 +73,62 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
       onChange={(c) => set({ model: c.model, accountId: c.accountId, effort: c.effort })}
     />
   )
-  const here = teams // any team can hold any teammate (spec 041)
   return (
-    <div className="flex flex-col gap-6">
-      <Section title={t("agent.identity")} action={agent && !changed ? <span className="inline-flex h-6 items-center gap-1 rounded-control bg-success-soft px-2.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("agent.saved")}</span> : undefined}>
-        <FormCard>
-          <div className="flex flex-wrap items-center gap-6">
-            <AgentFace name={draft.name} color={agent?.color} position={position} size={72} />
+    <>
+      <SettingsGroup title={t("agent.identity")} action={agent && !changed ? <span className="inline-flex h-6 items-center gap-1 rounded-control bg-success-soft px-2.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("agent.saved")}</span> : undefined}>
+        <div className="flex flex-col gap-4 py-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <AgentFace name={draft.name} color={agent?.color} position={position} size={56} />
             {agent && (
               <ColorField color={agent.color} position={position} onPick={(key) => engine.agents.update(agent.id, { color: key }).then(() => setColorError(null), (e: unknown) => setColorError(refusal(e, t("agent.saveFailed"))))} />
             )}
           </div>
           {colorError && <ErrorText role="alert">{colorError}</ErrorText>}
-          <TwoCols>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
             <Field label={t("agent.name")} value={draft.name} onChange={(name) => set({ name })} maxLength={NAME_MAX} />
-            <Field label={t("agent.role")} description={t("agent.titleHint")} placeholder={t("agent.titlePlaceholder")} value={draft.title} onChange={(title) => set({ title })} maxLength={TITLE_MAX} />
-          </TwoCols>
-          <Field multiline label={t("agent.description")} description={t("agent.descriptionHint")} placeholder={t("agent.descriptionPlaceholder")} value={draft.description} onChange={(description) => set({ description })} maxLength={DESCRIPTION_MAX} />
-          {here.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-col"><Setting.Title>{t("teams.pick")}</Setting.Title><Setting.Hint>{t("teams.pickHint")}</Setting.Hint></div>
-              <SettingList>
-                {here.map((team) => (
-                  <Setting key={team.id}>
-                    <Switch isSelected={draft.teams.includes(team.id)} onChange={(on) => set({ teams: toggleMember(draft.teams, team.id, on) })}>
-                      <Setting.Text><Setting.Title>{team.name}</Setting.Title><Setting.Hint>@{team.handle}</Setting.Hint></Setting.Text>
-                    </Switch>
-                  </Setting>
-                ))}
-              </SettingList>
-            </div>
-          )}
-        </FormCard>
-      </Section>
-      <Section title={t("agent.instructions")} note={t("agent.roleHint")}>
-        <Field multiline label={t("agent.instructions")} value={draft.instructions} onChange={(instructions) => set({ instructions })} maxLength={INSTRUCTIONS_MAX} />
-      </Section>
-      <Section title={t("agent.brain")}>
-        <SettingsGroup>
-          <SettingRow title={t("agent.model")} hint={t("agent.modelHint")} control={model} />
-          <FailoverEditor
-            primary={{ model: draft.model, accountId: draft.accountId }}
-            targets={draft.backups}
-            onChange={(backups) => set({ backups })}
-            catalog={catalog}
-            accepted={terms.accepted}
-            pending={terms.pending}
-            onAccepted={terms.onAccepted}
-            fallsBack
-          />
+            <Field label={t("agent.role")} placeholder={t("agent.titlePlaceholder")} value={draft.title} onChange={(title) => set({ title })} maxLength={TITLE_MAX} />
+          </div>
+          <Field multiline inputClassName="min-h-16" label={t("agent.description")} description={t("agent.descriptionHint")} placeholder={t("agent.descriptionPlaceholder")} value={draft.description} onChange={(description) => set({ description })} maxLength={DESCRIPTION_MAX} />
+        </div>
+      </SettingsGroup>
+      {teams.length > 0 && (
+        <SettingsGroup title={t("teams.pick")}>
+          {teams.map((team) => (
+            <SettingRow key={team.id} title={team.name} hint={`@${team.handle}`}
+              control={<Switch aria-label={team.name} isSelected={draft.teams.includes(team.id)} onChange={(on) => set({ teams: toggleMember(draft.teams, team.id, on) })}>{""}</Switch>} />
+          ))}
         </SettingsGroup>
-      </Section>
-      {agent && (
-        <Section title={t("agent.limits")}>
-          <FormCard className="grid grid-cols-2 gap-4 max-[640px]:grid-cols-1">
-            <div className="flex items-start gap-3">
-              <LimitField agent={agent} field="tokenBudget" label={t("agent.budget")} hint={t("agent.budgetHint")} className="min-w-0 flex-1" />
-              <div className="flex flex-none flex-col gap-1.5">
-                <span className="text-small font-medium text-fg-secondary">{t("agent.budgetPeriod")}</span>
-                <Select
-                  label={t("agent.budgetPeriod")}
-                  options={periodOptions}
-                  value={agent.budgetPeriod}
-                  onChange={(id) => engine.agents.update(agent.id, { budgetPeriod: id as BudgetPeriod }).then(() => setPeriodError(null), (e: unknown) => setPeriodError(refusal(e, t("agent.saveFailed"))))}
-                />
-                {periodError && <ErrorText role="alert">{periodError}</ErrorText>}
-              </div>
-            </div>
-            <LimitField agent={agent} field="replyTokens" label={t("agent.replyLimit")} hint={t("agent.replyLimitHint")} />
-          </FormCard>
-        </Section>
       )}
-    </div>
+      <Section title={t("agent.instructions")}>
+        <Field multiline hideLabel inputClassName="min-h-36" placeholder={t("agent.roleHint")} label={t("agent.instructions")} value={draft.instructions} onChange={(instructions) => set({ instructions })} maxLength={INSTRUCTIONS_MAX} />
+      </Section>
+      <SettingsGroup title={t("agent.brain")}>
+        <SettingRow title={t("agent.model")} hint={t("agent.modelHint")} control={model} />
+        <FailoverEditor
+          primary={{ model: draft.model, accountId: draft.accountId }}
+          targets={draft.backups}
+          onChange={(backups) => set({ backups })}
+          catalog={catalog}
+          accepted={terms.accepted}
+          pending={terms.pending}
+          onAccepted={terms.onAccepted}
+          fallsBack
+        />
+      </SettingsGroup>
+      {agent && (
+        <SettingsGroup title={t("agent.limits")}>
+          <SettingRow title={t("agent.budget")} hint={t("agent.budgetHint")}
+            control={<LimitField agent={agent} field="tokenBudget" label={t("agent.budget")} />} />
+          <SettingRow title={t("agent.budgetPeriod")}
+            control={<div className="flex flex-col gap-1">
+              <Select size="sm" label={t("agent.budgetPeriod")} options={periodOptions} value={agent.budgetPeriod}
+                onChange={(id) => engine.agents.update(agent.id, { budgetPeriod: id as BudgetPeriod }).then(() => setPeriodError(null), (e: unknown) => setPeriodError(refusal(e, t("agent.saveFailed"))))} />
+              {periodError && <ErrorText role="alert">{periodError}</ErrorText>}
+            </div>} />
+          <SettingRow title={t("agent.replyLimit")} hint={t("agent.replyLimitHint")}
+            control={<LimitField agent={agent} field="replyTokens" label={t("agent.replyLimit")} />} />
+        </SettingsGroup>
+      )}
+    </>
   )
 }

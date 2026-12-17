@@ -67,7 +67,7 @@ export function ContextMenu({ at, placement = "bottom-start", entries: given, ic
   }, [active])
   const navigate = useListNavigation({ labels: items.map((item) => (item.disabled ? null : item.label)), active, onActive: setActive })
   return (
-    <FloatingPanel fitViewport className="w-max min-w-[min(13.5rem,calc(100vw-1rem))]" anchor={at} placement={placement} gap={at instanceof Element ? 4 : 0} onDismiss={onClose} restoreFocus>
+    <FloatingPanel fitViewport className="p-1 w-max min-w-[min(13.5rem,calc(100vw-1rem))]" anchor={at} placement={placement} gap={at instanceof Element ? 4 : 0} onDismiss={onClose} restoreFocus>
       <MenuList className="flex-none gap-x-3 overflow-visible data-[compact]:block data-[compact]:[--menu-row-h:var(--control-h-xs)] data-[compact]:[&_.zr-context-sep]:my-0.5 [&>li]:break-inside-avoid [&_kbd]:whitespace-nowrap" label={label} listRef={list} onKeyDown={navigate}>
         {entries.map((entry, i) =>
           entry.type === "separator" ? (

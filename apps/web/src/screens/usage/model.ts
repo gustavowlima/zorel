@@ -5,7 +5,7 @@ import { formatCompact, formatCost, formatPercent, t } from "@zorel/i18n"
 import { hueColor, niceTop, type ChartSeries } from "@zorel/ui"
 import { PERIOD_WORD } from "../agents/budget-period"
 import { dayMonthUtc } from "./format"
-import { DAY, groupBy, LINES, modelName, owner, paceOver, periodPace, periodSpan, type PeriodPace, providerLabel, ranked, scoped, share, splitModel, tokensOf, windowLabel, type LimitWindow, type UsageRow } from "./rules"
+import { DAY, dayOf, groupBy, LINES, modelName, owner, paceOver, periodPace, periodSpan, type PeriodPace, providerLabel, ranked, scoped, share, splitModel, tokensOf, windowLabel, type LimitWindow, type UsageRow } from "./rules"
 
 export type Metric = "cost" | "tokens"
 
@@ -78,8 +78,8 @@ interface DaysChart {
 
 /** The days of the range as lines: one per model (or agent) of the biggest few and one for the rest, a column per day from the range's first to today (named "Today"). */
 export function daysChart(rows: readonly UsageRow[], since: number, now: number, byModel: boolean, metric: Metric, lookup: Lookup): DaysChart {
-  const first = Math.floor(since / DAY) * DAY
-  const days = Math.max(1, (Math.floor(now / DAY) * DAY - first) / DAY + 1)
+  const first = dayOf(since)
+  const days = Math.max(1, (dayOf(now) - first) / DAY + 1)
   const lines = stacks(rows, byModel, metric, lookup)
   const series: ChartSeries[] = lines.map((l) => ({ name: l.name, color: l.color, values: new Array<number>(days).fill(0) }))
   const others = new Array<number>(days).fill(0)
@@ -140,7 +140,7 @@ export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], m
 /** What the pace says: over the limit, the day it is hit, or where the period closes. */
 function paceNote(pace: PeriodPace, spanStart: number, period: BudgetPeriod): string {
   if (pace.used >= 1) return t("usage.overLimit", { period: t(PERIOD_WORD[period]) })
-  if (pace.hitsOn !== null) return t("usage.paceHits", { date: dayMonthUtc(spanStart + (pace.hitsOn - 0.5) * DAY) })
+  if (pace.hitsOn !== null) return t("usage.paceHits", { date: dayMonthUtc(dayOf(spanStart) + (pace.hitsOn - 0.5) * DAY) })
   return t("usage.paceCloses", { share: formatPercent(pace.projected) })
 }
 

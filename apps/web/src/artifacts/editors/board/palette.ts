@@ -44,7 +44,7 @@ export const resolvePalette = (host: Element): Palette => {
   const get = (name: string, fallback: string): string => css.getPropertyValue(name).trim() || fallback
   const surface = get("--color-bg-raised", "#111112")
   // A default shape sits a step above the canvas so it reads as a surface, not a hole.
-  const raised = "#202024"
+  const raised = "#2a2a2d"
   const muted = get("--color-text-muted", "rgba(235,235,245,0.6)")
   const text = get("--color-text", "#ffffff")
   const dark = get("--color-bg-canvas", "#0c0c0e")

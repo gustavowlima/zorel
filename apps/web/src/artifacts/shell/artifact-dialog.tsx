@@ -30,7 +30,7 @@ export function ArtifactDialog({ id, onClose }: { id: string; onClose: () => voi
         aria-modal="true"
         aria-label={m("open")}
         tabIndex={-1}
-        className="flex h-full max-h-240 w-full max-w-300 flex-col overflow-hidden rounded-dialog border border-border-strong bg-surface shadow-float outline-none animate-pop-in motion-reduce:animate-none"
+        className="flex h-full max-h-240 w-full max-w-300 flex-col overflow-hidden rounded-dialog border border-border-floating bg-dialog shadow-float outline-none animate-pop-in motion-reduce:animate-none"
         // Only from the dialog itself: inside, Escape belongs to the editor (a cell, a selection, a menu).
         onKeyDown={(e) => e.key === "Escape" && e.target === e.currentTarget && onClose()}
       >

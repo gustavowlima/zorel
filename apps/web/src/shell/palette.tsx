@@ -132,8 +132,12 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
 
   let index = -1
   return (
-    <Dialog title={t("palette.label")} isOpen onClose={onClose} width={576}>
-      <div className="flex flex-col gap-2">
+    <Dialog title={t("palette.label")} isOpen onClose={onClose} width={576}
+      header={(title) => <div className="sr-only">{title}</div>}
+      className="[&_.zr-dialog]:gap-0 [&_.zr-dialog]:p-0"
+    >
+      <div className="flex h-13 items-center gap-2.5 border-b border-border px-4 text-fg-muted focus-within:text-fg-secondary">
+        <Search size={18} aria-hidden />
         <input
           autoFocus
           role="combobox"
@@ -141,36 +145,36 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
           aria-controls="palette-list"
           aria-activedescendant={flat.length > 0 ? `palette-option-${selected}` : undefined}
           aria-label={t("palette.label")}
-          className="zr-input"
+          className="min-w-0 flex-1 p-0 text-fg placeholder:text-fg-muted outline-none"
           placeholder={t("palette.placeholder")}
           value={typed}
           onChange={(e) => (setTyped(e.target.value), setSelected(0))}
           onKeyDown={onKeyDown}
         />
-        <div id="palette-list" role="listbox" aria-label={t("palette.label")} ref={list} className="max-h-90 overflow-y-auto">
-          {flat.length === 0 && <p className="m-0 px-3 py-1 text-body-xs text-fg-muted">{t("palette.empty")}</p>}
-          {groups.map(([title, items]) => (
-            // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names a group of options inside the listbox.
-            <div key={title} role="group" aria-label={title}>
-              <div className="px-2.5 pt-2 pb-1 text-label text-fg-muted" aria-hidden>{title}</div>
-              {items.map((e) => {
-                const at = ++index
-                const Icon = e.icon
-                return (
-                  // biome-ignore lint/a11y/useKeyWithClickEvents: options are chosen from the combobox input (arrows and Enter, aria-activedescendant); the click is for the pointer.
-                  // biome-ignore lint/a11y/useFocusableInteractive: focus stays on the combobox input, which points at the active option with aria-activedescendant.
-                  <div key={`${title}-${at}`} id={`palette-option-${at}`} role="option" aria-selected={at === selected} className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-item px-2.5 py-1.5 text-fg-secondary aria-selected:bg-control aria-selected:text-fg" onMouseMove={() => setSelected(at)} onClick={() => confirm(at)}>
-                    <Icon size={20} aria-hidden />
-                    <RowText>
-                      <RowTitle>{e.label}</RowTitle>
-                      {e.hint && <RowDetail>{e.hint}</RowDetail>}
-                    </RowText>
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
+      </div>
+      <div id="palette-list" role="listbox" aria-label={t("palette.label")} ref={list} className="max-h-[min(23.5rem,calc(100dvh-6rem))] overflow-y-auto overscroll-contain p-2">
+        {flat.length === 0 && <p className="m-0 px-3 py-1 text-body-xs text-fg-muted">{t("palette.empty")}</p>}
+        {groups.map(([title, items]) => (
+          // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names a group of options inside the listbox.
+          <div key={title} role="group" aria-label={title}>
+            {q && <div className="px-2.5 pt-2 pb-1 text-label text-fg-muted" aria-hidden>{title}</div>}
+            {items.map((e) => {
+              const at = ++index
+              const Icon = e.icon
+              return (
+                // biome-ignore lint/a11y/useKeyWithClickEvents: options are chosen from the combobox input (arrows and Enter, aria-activedescendant); the click is for the pointer.
+                // biome-ignore lint/a11y/useFocusableInteractive: focus stays on the combobox input, which points at the active option with aria-activedescendant.
+                <div key={`${title}-${at}`} id={`palette-option-${at}`} role="option" aria-selected={at === selected} className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-inset px-2.5 py-1.5 text-fg-secondary aria-selected:bg-control aria-selected:text-fg" onMouseMove={() => setSelected(at)} onClick={() => confirm(at)}>
+                  <Icon size={18} className="shrink-0 text-fg-muted" aria-hidden />
+                  <RowText>
+                    <RowTitle>{e.label}</RowTitle>
+                    {e.hint && <RowDetail>{e.hint}</RowDetail>}
+                  </RowText>
+                </div>
+              )
+            })}
+          </div>
+        ))}
       </div>
     </Dialog>
   )

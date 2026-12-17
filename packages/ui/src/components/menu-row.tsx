@@ -9,7 +9,7 @@ export interface MenuRowProps {
   /** A line under the label. */
   description?: string
   icon?: ZIcon
-  /** The first column: the icon, or a check mark for a value picker. */
+  /** Value pickers use "check" to omit the icon column. Selection always appears on the right. */
   lead?: "icon" | "check"
   /** What sits at the end, muted (a count). */
   trailing?: ReactNode
@@ -47,18 +47,18 @@ export function MenuRow({ label, description, icon, lead = "icon", shortcut, tra
         aria-current={checked || undefined}
         data-checked={checked || undefined}
         data-focused={active || undefined}
-        className={cx(menuItemStyles({ tone }), "zr-context-item w-full justify-between border-0 bg-transparent text-left [font-family:inherit] focus:bg-control enabled:hover:bg-control disabled:opacity-50", tone === "danger" && "focus:bg-danger-soft enabled:hover:bg-danger-soft", className)}
+        className={cx(menuItemStyles({ tone }), "zr-context-item w-full justify-between border-0 bg-transparent text-left [font-family:inherit] focus:bg-hover enabled:hover:bg-hover disabled:opacity-50", tone === "danger" && "focus:bg-danger-soft enabled:hover:bg-danger-soft", className)}
         onPointerMove={onHover}
         onClick={onPress}
       >
-        <MenuLead lead={lead} icon={icon} selected={checked} />
+        {lead === "icon" && <MenuLead icon={icon} />}
         <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]" {...(labelFont ? { style: { fontFamily: labelFont } } : {})}>
           {label}
           {description && <span className="zr-menu-desc block text-label leading-label text-fg-muted">{description}</span>}
         </span>
-        {checked && lead === "icon" && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
         {trailing !== undefined && <span className="zr-menu-trailing flex-none text-label leading-label text-fg-muted tabular-nums">{trailing}</span>}
         {shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-muted [font-family:inherit]" aria-hidden>{shortcut}</kbd>}
+        {checked && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
       </button>
     </li>
   )

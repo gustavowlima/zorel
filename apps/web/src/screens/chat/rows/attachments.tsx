@@ -33,7 +33,7 @@ const attachmentSource = (a: Attachment, open: () => void): ViewerSource => ({ k
 
 function Chip({ attachment, onFail }: { attachment: Attachment; onFail: (error: unknown) => void }) {
   return (
-    <button type="button" className="inline-flex h-(--control-h-xs) cursor-pointer items-center gap-1.5 rounded-control bg-control px-2.5 text-small text-fg-secondary [font:inherit] hover:bg-bg-control-hover" title={m("attachment", { name: attachment.name })} onClick={() => openAttachment(attachment).catch(onFail)}>
+    <button type="button" className="inline-flex h-(--control-h-xs) cursor-default items-center gap-1.5 rounded-control bg-control px-2.5 text-small text-fg-secondary [font:inherit] hover:bg-bg-control-hover" title={m("attachment", { name: attachment.name })} onClick={() => openAttachment(attachment).catch(onFail)}>
       <Paperclip size={16} aria-hidden />
       {attachment.name}
     </button>
@@ -46,7 +46,7 @@ function Thumb({ attachment, onFail }: { attachment: Attachment; onFail: (error:
   if (picture.state === "failed") return <Chip attachment={attachment} onFail={onFail} />
   return (
     <>
-      <button type="button" className="flex h-28 max-w-60 min-w-28 cursor-pointer items-center justify-center overflow-hidden rounded-card border border-border bg-control p-0" aria-label={m("attachment", { name: attachment.name })} onClick={() => setViewing(true)}>
+      <button type="button" className="flex h-28 max-w-60 min-w-28 cursor-default items-center justify-center overflow-hidden rounded-card border border-border bg-control p-0" aria-label={m("attachment", { name: attachment.name })} onClick={() => setViewing(true)}>
         {picture.state === "ready" ? <img src={picture.url} alt="" className="h-full object-cover" /> : <Spinner label={t("common.loading")} />}
       </button>
       <Dialog title={attachment.name} isOpen={viewing} onClose={() => setViewing(false)} width={960}>

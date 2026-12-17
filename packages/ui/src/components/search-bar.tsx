@@ -28,7 +28,7 @@ export function SearchBar({ onClose, closeLabel, count, leading, tools, below, c
     onClose()
   }
   return (
-    <search className={cx("z-20 flex w-[min(--spacing(95),calc(100%_-_--spacing(8)))] flex-none animate-float-in flex-col gap-1 rounded-menu border border-border-strong bg-float p-1 shadow-float motion-reduce:animate-none", className)}>
+    <search className={cx("z-20 flex w-[min(--spacing(95),calc(100%_-_--spacing(8)))] flex-none animate-float-in flex-col gap-1 rounded-toolbar border border-border-floating bg-float p-1 shadow-float motion-reduce:animate-none", className)}>
       <div className="flex items-center gap-0.5">
         {leading}
         <SearchField

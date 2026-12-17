@@ -5,7 +5,7 @@
 // Restore; a file's with where it comes from, its switch, who uses it and the file itself.
 import { EngineError } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow, SearchField, cx } from "@zorel/ui"
+import { Button, Collapse, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow, SearchField, cx } from "@zorel/ui"
 import { Archive, ChevronRight, Pencil, Plus, Undo } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import Markdown from "react-markdown"
@@ -33,12 +33,15 @@ const DIFF_TONE = { context: "", added: "bg-diff-add", removed: "bg-diff-del" } 
 const DIFF_NUMBER = "w-[3ch] flex-none text-right text-fg-dim"
 
 /** A skill page's head: what it is, its name, then whatever says more. */
-function PageHead({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
+function PageHead({ kind, title, children, onBack }: { onBack: () => void; kind: string; title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-small font-medium text-fg-muted">{kind}</span>
-      <h2 className="m-0 text-lead leading-lead font-semibold">{title}</h2>
-      {children}
+    <div className="flex items-start gap-3">
+      <BackButton label={t("settings.skills")} onPress={onBack} />
+      <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+        <h2 className="m-0 text-title leading-title font-semibold">{title}</h2>
+        <Muted>{kind}</Muted>
+        {children}
+      </div>
     </div>
   )
 }
@@ -92,6 +95,7 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
   const prefs = useResource(() => engine.settings.preferences())
   const [query, setQuery] = useState("")
   const [archivedOpen, setArchivedOpen] = useState(false)
+  const [openSources, setOpenSources] = useState<Record<string, boolean>>({}) // a source's skills, folded until asked for (or searched)
   const [creating, setCreating] = useState(false)
   // The switch of a file skill answers at once; the list is read again behind it.
   const [override, setOverride] = useState<Record<string, boolean>>({})
@@ -100,6 +104,9 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
   const lists = skillLists(memories, shownFiles, query)
   const total = lists.active.length + lists.archived.length + lists.files.length
   const { used, off } = fileCounts(lists.files)
+  const bySource = new Map<string, FileSkill[]>()
+  for (const f of lists.files) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f])
+  const sources = [...bySource].map(([source, items]) => ({ source, label: sourceOf(items[0]!), items }))
   const native = prefs.state.kind === "ready" && prefs.state.data.nativeSkills
 
   const pick = (path: string, on: boolean) => {
@@ -165,21 +172,37 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
       {files.state.kind === "loading" && <Note>{t("common.loading")}</Note>}
       {lists.files.length > 0 && (
         <SettingsGroup title={t("skills.onComputer")} hint={used === 0 ? t("skills.offCount", { n: lists.files.length }) : t("skills.usedOff", { used, off })}>
-          {lists.files.map((f) => (
-            <div key={f.path} className={OPEN_ROW} data-testid={`file-skill-row-${f.path}`}>
-              <button type="button" className="flex min-w-0 flex-1 cursor-default border-0 bg-transparent p-0 text-left text-inherit [font:inherit]" onClick={() => onOpen({ kind: "file", path: f.path })}>
-                <RowText>
-                  <RowTitle>{f.name}</RowTitle>
-                  <RowHint className="truncate">{f.description === "" ? sourceOf(f) : f.description}</RowHint>
-                </RowText>
-              </button>
-              {f.enabled && <UsedByBadge ids={f.agents ?? []} team={ctx.team} />}
-              <Badge>{sourceOf(f)}</Badge>
-              <Switch isSelected={f.enabled} onChange={(on) => pick(f.path, on)} aria-label={t("skills.use", { name: f.name })}>
-                {""}
-              </Switch>
-            </div>
-          ))}
+          {sources.map(({ source, label, items }) => {
+            const open = query !== "" || openSources[source] === true
+            const on = items.filter((f) => f.enabled).length
+            return (
+              <div key={source} data-testid={`skill-source-${source}`}>
+                <button type="button" aria-expanded={open} className={cx(OPEN_ROW, "cursor-default border-0 bg-transparent")} onClick={() => setOpenSources((o) => ({ ...o, [source]: !open }))}>
+                  <ChevronRight size={16} aria-hidden className={cx("flex-none text-fg-muted transition-transform duration-(--dur-fast) motion-reduce:transition-none", open && "rotate-90")} />
+                  <RowText>
+                    <RowTitle>{label}</RowTitle>
+                  </RowText>
+                  <Muted>{on === 0 ? t("skills.offCount", { n: items.length }) : t("skills.usedOff", { used: on, off: items.length - on })}</Muted>
+                </button>
+                <Collapse open={open}>
+                  {items.map((f) => (
+                    <div key={f.path} className={cx(OPEN_ROW, "pl-7")} data-testid={`file-skill-row-${f.path}`}>
+                      <button type="button" className="flex min-w-0 flex-1 cursor-default border-0 bg-transparent p-0 text-left text-inherit [font:inherit]" onClick={() => onOpen({ kind: "file", path: f.path })}>
+                        <RowText>
+                          <RowTitle>{f.name}</RowTitle>
+                          {f.description !== "" && <RowHint className="truncate">{f.description}</RowHint>}
+                        </RowText>
+                      </button>
+                      {f.enabled && <UsedByBadge ids={f.agents ?? []} team={ctx.team} />}
+                      <Switch isSelected={f.enabled} onChange={(on) => pick(f.path, on)} aria-label={t("skills.use", { name: f.name })}>
+                        {""}
+                      </Switch>
+                    </div>
+                  ))}
+                </Collapse>
+              </div>
+            )
+          })}
         </SettingsGroup>
       )}
       {lists.archived.length > 0 && (
@@ -268,8 +291,7 @@ function ZorelSkill({ memory: m, ctx, onBack, onChanged }: { memory: Memory; ctx
     )
   return (
     <>
-      <BackButton label={t("settings.skills")} onPress={onBack} />
-      <PageHead kind={t("knowledge.skill")} title={titleOf(m)}>
+      <PageHead onBack={onBack} kind={t("knowledge.skill")} title={titleOf(m)}>
         <Muted>{meta}</Muted>
         {chat && (
           <Button className="-ml-2 self-start" variant="ghost" size="sm" onPress={() => navigate(`/chat/${chat.id}`)}>
@@ -392,8 +414,7 @@ function FileSkillPage({ file: f, team, onBack, onChanged }: { file: FileSkill; 
   }
   return (
     <>
-      <BackButton label={t("settings.skills")} onPress={onBack} />
-      <PageHead kind={sourceOf(f)} title={f.name}>
+      <PageHead onBack={onBack} kind={sourceOf(f)} title={f.name}>
         <Muted className={MONO}>{f.path}</Muted>
       </PageHead>
       {f.description !== "" && <p>{f.description}</p>}

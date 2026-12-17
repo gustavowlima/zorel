@@ -4,7 +4,7 @@
 import { t } from "@zorel/i18n"
 import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package } from "@zorel/icons"
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
-import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router"
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { cx } from "@zorel/ui"
 import { engine } from "../../engine"
 import { platform } from "../../platform"
@@ -12,6 +12,7 @@ import { useResource } from "../../state/resource"
 import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 import { applySavedAccent } from "./accent"
+import { providerPage } from "./provider-data"
 import Appearance from "./appearance"
 import Audit from "./audit"
 import General from "./general"
@@ -25,7 +26,7 @@ import Storage from "./storage"
 import Suggestions from "./suggestions"
 
 /** A nav row: quiet until hovered, washed with a hairline when it is the open section. */
-const NAV_LINK = "flex h-(--nav-h) items-center gap-2.5 rounded-row px-3 text-body font-medium text-fg-secondary no-underline transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg"
+const NAV_LINK = "flex h-8 items-center gap-2.5 rounded-row px-2.5 text-body font-medium text-fg-secondary no-underline transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg"
 
 interface SectionEntry {
   id: string
@@ -80,6 +81,10 @@ export default function Settings() {
   const [team, setTeam] = useState<boolean>()
   const onTeam = team === true
   const body = useRef<HTMLDivElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0
+  }, [pathname])
   const [reveal, setReveal] = useState<{ anchor: string; key: number } | null>(null)
   const accounts = useResource(() => engine.settings.accounts(), [])
 
@@ -146,9 +151,9 @@ export default function Settings() {
       <TopBar title={t("settings.title")}>
         {search.button}
       </TopBar>
-      <nav className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto py-6 pl-7" aria-label={t("settings.sections")}>
+      <nav className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border py-6 pr-3 pl-7" aria-label={t("settings.sections")}>
         {sections.filter((s) => !s.hidden).map((s) => (
-          <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg inset-ring-1 inset-ring-select-line")} onClick={() => setQuery("")}>
+          <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg")} onClick={() => setQuery("")}>
             <s.Icon size={16} aria-hidden />
             <span className="flex-1">{s.name}</span>
             {countOf(s.id) > 0 && <span className="text-small font-normal text-fg-muted tabular-nums">{countOf(s.id)}</span>}
@@ -173,12 +178,18 @@ export default function Settings() {
 }
 
 function SectionView({ sections, ready }: { sections: SectionEntry[]; ready: boolean }) {
-  const { section } = useParams()
+  const { section, "*": detail } = useParams()
   const entry = sections.find((s) => s.id === section)
   // A team section is not listed until the shell has answered: wait for that, then decide, instead of redirecting early.
   if (!entry) return ready ? <Navigate to="/settings/general" replace /> : null
   const View = entry.Component
-  return <View />
+  if (section === "providers" && detail && providerPage(detail.split("/")[0]!)) return <View />
+  return (
+    <div className="flex min-w-0 flex-col gap-7">
+      <h1 className="m-0 text-metric leading-tight font-semibold text-fg">{entry.name}</h1>
+      <View />
+    </div>
+  )
 }
 
 function Results({ found, query, lit, sections, onLit, onOpen }: { found: Found[]; query: string; lit: number; sections: SectionEntry[]; onLit: (i: number) => void; onOpen: (f: Found) => void }) {
@@ -193,12 +204,12 @@ function Results({ found, query, lit, sections, onLit, onOpen }: { found: Found[
     <SetStack id="settings-found" role="listbox" aria-label={t("settings.title")}>
       {groups.map((g) => (
         <section key={g.section} className="flex flex-col gap-2">
-          <header><h2 className="m-0 text-body-xs leading-small font-normal text-fg-muted">{sections.find((s) => s.id === g.section)?.name ?? g.section}</h2></header>
+          <header><h2 className="m-0 text-lead leading-lead font-semibold text-fg">{sections.find((s) => s.id === g.section)?.name ?? g.section}</h2></header>
           {g.items.map(({ f, ix }) => {
             const line = f.inHint ? snippet(f.hint, f.inHint, HINT_LEAD) : { text: f.hint, range: null }
             return (
               // biome-ignore lint/a11y/useKeyWithClickEvents: the search field owns the keyboard (arrows move the highlight, Enter opens it); the option itself is never focused
-              <div key={ix} role="option" aria-selected={ix === lit} tabIndex={-1} className={cx("flex cursor-default flex-col gap-0.5 rounded-item px-3 py-2.5", (ix === lit) && "bg-control")} onMouseMove={() => ix !== lit && onLit(ix)} onClick={() => onOpen(f)}>
+              <div key={ix} role="option" aria-selected={ix === lit} tabIndex={-1} className={cx("flex cursor-default flex-col gap-0.5 rounded-inset px-3 py-2.5", (ix === lit) && "bg-control")} onMouseMove={() => ix !== lit && onLit(ix)} onClick={() => onOpen(f)}>
                 <div className="font-medium"><Marked text={f.title} range={f.inTitle} /></div>
                 {line.text && <Hint><Marked text={line.text} range={line.range} /></Hint>}
               </div>

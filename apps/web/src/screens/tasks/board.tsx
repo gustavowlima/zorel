@@ -100,7 +100,7 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
                       data-back={refused === task.id ? "" : undefined}
                       data-testid={`task-card-${task.id}`}
                     >
-                      <button type="button" className="flex w-full cursor-pointer flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover motion-reduce:transition-none" onClick={() => onOpen(workChat(task))}>
+                      <button type="button" className="flex w-full cursor-default flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover motion-reduce:transition-none" onClick={() => onOpen(workChat(task))}>
                         <span className="line-clamp-2 max-w-full pr-7 text-body-sm leading-small font-semibold wrap-anywhere" title={task.title}>{task.title}</span>
                         <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={source}>{source}</span>
                         {activity && <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={activity}>{activity}</span>}

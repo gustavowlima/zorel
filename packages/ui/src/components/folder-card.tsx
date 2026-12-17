@@ -3,7 +3,6 @@ import type { HTMLAttributes, ReactNode } from "react"
 import { cx } from "../cx"
 import { FolderArt } from "./folder-art"
 import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame"
-import { TypeChip } from "./type-chip"
 
 export interface FolderItemProps {
   /** Lets a screen find the folder again (to give it focus). */
@@ -74,20 +73,8 @@ export function FolderCard(item: FolderItemProps) {
   )
 }
 
-/** A folder in the list: the same row as an artifact's (RowFrame): the folder icon, name, kind chip, owner, count, time. */
+/** A folder in the list: the same row as an artifact's (RowFrame), saying how much it holds. */
 export function FolderRow(item: FolderItemProps) {
   const Icon = item.locked ? Lock : Folder
-  return (
-    <RowFrame
-      icon={<Icon size={18} strokeWidth={1.6} className="text-fg-muted" />}
-      title={item.name}
-      kind={<TypeChip icon={Folder} label={item.kind} />}
-      who={<>{item.avatar}{item.owner}</>}
-      place={item.summary}
-      time={item.time}
-      badge={item.sharedLabel && <Shared label={item.sharedLabel} />}
-      className={cx("zr-folder zr-folder-row", item.className)}
-      button={button(item)}
-    />
-  )
+  return <RowFrame icon={<Icon size={20} strokeWidth={1.6} />} title={item.name} facts={[item.kind, item.summary]} avatar={item.avatar} owner={item.owner} time={item.time} badge={item.sharedLabel && <Shared label={item.sharedLabel} />} className={cx("zr-folder zr-folder-row", item.className)} button={button(item)} />
 }

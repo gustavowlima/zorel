@@ -23,7 +23,7 @@ export function ModelField({ value, onChange, catalog, withEffort, label }: { va
   const provider = ACCOUNT_PROVIDER[value.model.split("/")[0] ?? ""]
   const mine = provider ? accounts.filter((a) => a.provider === provider) : []
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full">
       <Select label={label} options={options} value={value.model} onChange={(model) => onChange({ ...value, model, accountId: null })} />
       {mine.length > 1 && (
         <Select

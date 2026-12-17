@@ -32,7 +32,7 @@ export const TeamView = Schema.Struct({
   me: Schema.Struct({ id: Schema.String, role: TeamRole }),
   name: Schema.NullOr(Schema.String),
   members: Schema.Array(TeamMember),
-  invitations: Schema.Array(Schema.Struct({ id: Schema.String, role: Schema.String, expiresAt: Schema.Number }))
+  invitations: Schema.Array(Schema.Struct({ id: Schema.String, role: Schema.String, email: Schema.NullOr(Schema.String), expiresAt: Schema.Number }))
 }).annotate({ identifier: "TeamView" })
 export type TeamView = typeof TeamView.Type
 export const TeamApi = HttpApi.make("team").add(HttpApiGroup.make("team").add(HttpApiEndpoint.get("get", "/api/team", { success: TeamView })))

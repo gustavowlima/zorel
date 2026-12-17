@@ -110,11 +110,12 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
 
   return (
     <>
-      <SettingsGroup title={t("computer.title")} hint={t("computer.intro")}>
+      <SettingsGroup title={t("computer.title")}>
         {body}
       </SettingsGroup>
       {error && <Note tone="danger">{error}</Note>}
       <Dialog title={t("computer.add")} isOpen={picking} onClose={() => setPicking(false)} size="md">
+        <p className="text-small text-fg-muted">{t("computer.intro")}</p>
         <AppPicker loaded={loaded} apps={apps} onToggle={toggle} />
         <div className="zr-dialog-actions"><Button onPress={() => setPicking(false)}>{t("common.close")}</Button></div>
       </Dialog>
@@ -151,7 +152,7 @@ function AppRow({ app, path, onLevel, onRemove }: { app: AgentApp; path: string 
   )
 }
 
-const PICKER_ROW = "flex w-full cursor-pointer items-center gap-2 rounded-item border-0 bg-transparent px-3 py-2 text-left text-fg [font:inherit] hover:bg-hover aria-pressed:bg-accent-soft"
+const PICKER_ROW = "flex w-full cursor-default items-center gap-2 rounded-item border-0 bg-transparent px-3 py-2 text-left text-fg [font:inherit] hover:bg-hover aria-pressed:bg-select"
 
 function AppPicker({ loaded, apps, onToggle }: { loaded: Loaded | null; apps: readonly AgentApp[]; onToggle: (name: string) => void }) {
   const [query, setQuery] = useState("")

@@ -326,7 +326,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                     {(["solo", "team"] as const).map((kind) => {
                       const example = t(kind === "solo" ? "newAgent.flow.soloExample" : "newAgent.flow.teamExample")
                       return (
-                        <button type="button" key={kind} className="flex flex-col gap-1 rounded-item border border-border bg-field p-3 text-left hover:border-border-strong focus-visible:border-accent" onClick={() => { setGoal(example); goalRef.current?.focus() }}>
+                        <button type="button" key={kind} className="flex flex-col gap-1 rounded-item border border-border bg-field p-3 text-left hover:border-border-strong focus-visible:border-border-focus" onClick={() => { setGoal(example); goalRef.current?.focus() }}>
                           <strong className="text-body font-medium">{t(kind === "solo" ? "newAgent.flow.solo" : "newAgent.flow.group")}</strong>
                           <span className="text-small text-fg-secondary">{example}</span>
                         </button>
@@ -380,7 +380,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                         </div>
                       )}
                       {assisting && !noModel && (
-                        <Panel strong data-busy={drafting || undefined} className="flex flex-col gap-2.5 px-4 py-3.5 focus-within:border-accent-line">
+                        <Panel strong data-busy={drafting || undefined} className="flex flex-col gap-2.5 px-4 py-3.5 focus-within:border-border-field-focus">
                           <textarea
                             id="na-prompt"
                             className="w-full resize-none text-body-sm border-0 bg-transparent leading-body text-fg outline-none font-[family-name:inherit] placeholder:text-fg-dim"

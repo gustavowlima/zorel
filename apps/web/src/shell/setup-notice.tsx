@@ -1,6 +1,7 @@
 // What is still missing before any agent can answer, said beside the box before a message is written, with the step that
 // solves it: an AI to think with (a signed-in account, a key or a local model), then an agent.
 import { t } from "@zorel/i18n"
+import { Agent, Plug } from "@zorel/icons"
 import { Banner } from "@zorel/ui"
 import { useNavigate } from "react-router"
 import { engine } from "../engine"
@@ -25,8 +26,8 @@ export function SetupNotice({ missing }: { missing: Missing }) {
   const navigate = useNavigate()
   const openNewAgent = useOpenNewAgent()
   const step = {
-    ai: { text: t("setupNotice.ai"), action: t("setupNotice.connectAi"), go: () => navigate("/settings/providers") },
-    agent: { text: t("setupNotice.agent"), action: t("setupNotice.createAgent"), go: () => openNewAgent() }
+    ai: { icon: Plug, text: t("setupNotice.ai"), action: t("setupNotice.connectAi"), go: () => navigate("/settings/providers") },
+    agent: { icon: Agent, text: t("setupNotice.agent"), action: t("setupNotice.createAgent"), go: () => openNewAgent() }
   }[missing]
-  return <Banner action={step.action} onAction={step.go} className="rounded-card border">{step.text}</Banner>
+  return <Banner action={step.action} onAction={step.go} card icon={step.icon}>{step.text}</Banner>
 }

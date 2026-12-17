@@ -179,7 +179,7 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
             </>
           )}
           {w > 0 && tip !== undefined && (
-            <div className={cx("zr-chart-tip pointer-events-none absolute top-2 left-0 flex flex-col gap-1.5 rounded-menu border border-border-strong bg-float px-3 py-2.5 tabular-nums shadow-float", FADE)} style={{ width: TIP_W, transform: `translateX(${tipLeft}px)`, opacity: presence }} aria-hidden>
+            <div className={cx("zr-chart-tip pointer-events-none absolute top-2 left-0 flex flex-col gap-1.5 rounded-menu border border-border-floating bg-float px-3 py-2.5 tabular-nums shadow-float", FADE)} style={{ width: TIP_W, transform: `translateX(${tipLeft}px)`, opacity: presence }} aria-hidden>
               <span className="zr-chart-tip-head text-fg-muted">{labels[tip]}</span>
               {series.map((s) => (
                 <span key={s.name} className="zr-chart-tip-row flex items-center gap-2">
