@@ -56,10 +56,10 @@ export function ArtifactTitle({ id, title, shown = title, canRename, onList, hea
   }
   return (
     <Crumbs>
-      {folder && <button type="button" className={cx(crumbButtonStyles, "px-1.5 text-fg-muted hover:text-fg")} aria-label={m("backToRoot")} onClick={backToFolder}><ArrowLeft size={16} /></button>}
+      {folder && <button type="button" className={cx(crumbButtonStyles, "px-1.5 text-fg-muted hover:text-fg")} aria-label={m("backToFolder")} onClick={backToFolder}><ArrowLeft size={16} /></button>}
       {!compact && <Crumbs.Link onPress={folder ? backToFolder : onList}>{m("crumb")}</Crumbs.Link>}
       {folder && !compact && folderPath?.map((f) => <Crumbs.Link key={f.id} onPress={() => navigate(`/artifacts?folder=${encodeURIComponent(f.id)}`)}>{f.name}</Crumbs.Link>)}
-      {folder && compact && <Crumbs.Link onPress={backToFolder}>{folder.name}</Crumbs.Link>}
+      {folder && compact && folderPath?.map((f) => <Crumbs.Link key={f.id} onPress={() => navigate(`/artifacts?folder=${encodeURIComponent(f.id)}`)}>{f.name}</Crumbs.Link>)}
       {parentId && !folder && <ParentCrumb id={parentId} />}
       {draft === null ? (
         <Crumbs.Current as={Heading}>

@@ -5,6 +5,7 @@ export const m = defineMessages({
   en: {
     loading: "Opening the artifact",
     crumb: "Artifacts",
+    backToFolder: "Back to folder",
     parentFallback: "Document",
     rename: "Rename",
     renameLabel: "Name",
@@ -123,6 +124,7 @@ export const m = defineMessages({
   "pt-BR": {
     loading: "Abrindo o artefato",
     crumb: "Artefatos",
+    backToFolder: "Voltar à pasta",
     parentFallback: "Documento",
     rename: "Renomear",
     renameLabel: "Nome",
