@@ -9,3 +9,4 @@ export { TaskClosed, TaskOutcome, Task, TasksQuery, TaskPatch, NewTask, Suggesti
 export * from "./agent-rings"
 export { loginOrigin, VAULT_PASSWORD_MIN, VaultItem, VaultUse, NewVaultItem, VaultBlock, VaultItemPatch } from "./vault"
 export * from "./agent-templates"
+export * from "./meetings"

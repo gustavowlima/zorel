@@ -10,15 +10,15 @@ Bun APIs. No test sends a message to a real model or opens a real call except th
 - [ ] T003 S4 bot account on a server: sign-in view, cookies-only profile restored for five calls, in-organization and outside accounts, expiry, guest refusal from the server's address.
 
 ## Phase 1 — Contracts and the state machine
-- [ ] T100 `packages/contracts`: `MeetingState` union, `FailureReason`, `Meeting`, `Segment`, `MeetingItem`; routes FR-001; access matrix entries.
-- [ ] T101 Tables and repo (`meetings`, `meeting_segments`, `meeting_items`, `meeting_rules`); sealed URL; boot recovery to `interrupted`.
-- [ ] T102 `MeetingBot` service: a `Semaphore` sized by the admin's limit (1 on a desktop), one `Scope` per session, stop via `Deferred`, hard limits (4 h, alone 60 s, silence 15 min). Tests on `TestClock`.
+- [~] T100 `packages/contracts/src/meetings.ts`: states, failure reasons, `Meeting`, `Segment`, `MeetingItem`, `cleanName`, `meetingKey` (done; names are prefixed because `Meeting*` and `FailureReason` already exist). Open: routes FR-001 and access matrix entries.
+- [~] T101 Tables, migration and repo done (`repo/meetings.ts`; the link arrives sealed, only its hash is searched; `interruptLiveMeetings`). Open: the code that seals the URL, and `MeetingBot.layer` wired into the server's boot.
+- [x] T102 `meetings/bot.ts`: `MeetingBot` with a counter limit (changeable while calls run, so not a fixed `Semaphore`), one `Scope` per session, stop via `Deferred`, hard limits, tests on `TestClock`. The 15 min of silence count any pause in speech, whoever is in the call.
 
 - [ ] T103 Server mode: owner person on every row, recipients, URL dedupe across people (M14), per-person hours/day, admin limits (`meeting_limits`), access matrix entries (per-caller routes, admin-only settings), activity log without link or words.
 - [ ] T104 Isolation: throwaway Chromium profile per call, unprivileged user, reuse `browser-guard.ts` / `egress-proxy.ts`; updater and restart wait for live calls.
 
 ## Phase 2 — The bot account and the audio port
-- [ ] T105 `AudioSource` port and `Chunker` in the engine; a fixture source for tests (used by every phase after this).
+- [x] T105 `meetings/audio.ts`: `AudioSource` port, energy-based `Chunker` (6 s minimum, 20 s maximum, cuts at pauses, speaker change, overlap on a hard cut), `fixtureSource`. The silence detector is plain RMS: S2's real VAD replaces `rms` later.
 - [ ] T106 `BotAccount` service (M15): sealed cookies-only store, per-call throwaway profile copy in and renewed cookies back, never overwrite a good sign-in with a signed-out one, `--allow-browser-signin=false`, one live call per account.
 - [ ] T107 Sign-in view: visible window on a desktop; on a server a remote view behind the admin's session and a one-time key, no debugger attached, nothing typed is logged; status and "sign in again" in Ajustes › Reuniões (FR-010); the account's organization rules in words.
 

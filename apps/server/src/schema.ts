@@ -741,3 +741,65 @@ export const vaultItems = sqliteTable(
 // Spec 044/045: the artifacts and live-editing tables live in ./schema/ and are part of the one schema.
 export * from "./schema/artifacts"
 export * from "./schema/live"
+
+// Spec 049: meetings the bot attends. The link is stored sealed (`urlSealed`) and only its hash is searchable (`keyHash`,
+// one bot per meeting per server, M14); the notes document, when there is one, belongs to the meeting until it is saved.
+export const meetings = sqliteTable(
+  "meetings",
+  {
+    id: text().primaryKey(),
+    personId: text("person_id").notNull(),
+    agentId: text("agent_id"),
+    platform: text().notNull().default("google-meet"),
+    title: text().notNull().default(""),
+    urlSealed: text("url_sealed").notNull(),
+    keyHash: text("key_hash").notNull(),
+    state: text().notNull().default("idle"),
+    failure: text(),
+    ending: text(),
+    startedAt: integer("started_at"),
+    endedAt: integer("ended_at"),
+    createdAt: integer("created_at").notNull()
+  },
+  (t) => [index("meetings_by_person").on(t.personId, t.createdAt), index("meetings_by_key").on(t.keyHash, t.state)]
+)
+
+// The transcript: one row per piece, written before the audio chunk is released. `gap` marks audio nobody transcribed.
+export const meetingSegments = sqliteTable(
+  "meeting_segments",
+  {
+    meetingId: text("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+    seq: integer().notNull(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    speaker: text(),
+    text: text().notNull(),
+    gap: integer({ mode: "boolean" }).notNull().default(false)
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.seq] })]
+)
+
+export const meetingItems = sqliteTable(
+  "meeting_items",
+  {
+    id: text().primaryKey(),
+    meetingId: text("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["decision", "action", "question", "risk"] }).notNull(),
+    text: text().notNull(),
+    owner: text(),
+    due: integer(),
+    segments: text().notNull().default("[]") // JSON array of seq numbers
+  },
+  (t) => [index("meeting_items_by_meeting").on(t.meetingId)]
+)
+
+// A person's Agenda rule (M9): `manual`, `ask_before` or `auto_with_others`, for all their calls or one event.
+export const meetingRules = sqliteTable(
+  "meeting_rules",
+  {
+    personId: text("person_id").notNull(),
+    eventId: text("event_id").notNull().default(""), // "" = the person's default
+    rule: text({ enum: ["manual", "ask_before", "auto_with_others"] }).notNull()
+  },
+  (t) => [primaryKey({ columns: [t.personId, t.eventId] })]
+)
