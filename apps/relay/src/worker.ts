@@ -1,10 +1,13 @@
-// The relay on Cloudflare (specs/021-mobile-app/relay.md). A Worker sends each server to one Durable Object, named by
+// The relay on Cloudflare (specs/021-mobile-app/relay.md), in Effect (specs/051-zorel-cloud, section 1: everything is Effect, the
+// room included). The sockets' runtime calls (acceptWebSocket, getWebSockets, attachments) stay direct and synchronous, so
+// hibernation works as before; Effect runs the logic around them, one `runPromise` per event. A Worker sends each server to one Durable Object, named by
 // the server's id: the room. The room holds the server's outbound WebSocket and carries the phones' requests and sockets
 // to it as opaque frames (protocol.ts). It keeps no payload and no secret; the phone and the server seal everything end
 // to end. Limits per address are not here: a Worker's memory is per instance, so those belong to a Cloudflare rate
 // limiting rule.
 import { DurableObject } from "cloudflare:workers"
-import { b64u, verifyServer } from "./auth"
+import { Deferred, Effect } from "effect"
+import { b64u, identityOf } from "./auth"
 import { type Bytes, decodeFrame, encodeFrame, Kind, keyOf, newId } from "./protocol"
 
 export const LIMITS = {
@@ -47,9 +50,14 @@ function parseAuth(raw: string): { jwk: JsonWebKey; sig: string } | undefined {
   }
 }
 
+type Answer = { readonly status: number; readonly body?: Bytes }
+const run = <A>(effect: Effect.Effect<A>): Promise<A> => Effect.runPromise(effect)
+
 export class Room extends DurableObject<Env> {
   // Requests waiting on the server's answer, by request id. Lives while the room is awake; a request in flight keeps it awake.
-  private readonly pending = new Map<string, (status: number, body?: Bytes) => void>()
+  private readonly pending = new Map<string, Deferred.Deferred<Answer>>()
+  // Signed /v1 requests this identity made, by action: when (ms), for the limit per identity (section 2). Memory only.
+  private readonly used = new Map<string, number[]>()
   private limits() {
     const env = this.env
     return {
@@ -60,88 +68,125 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  override async fetch(request: Request): Promise<Response> {
+  override fetch(request: Request): Promise<Response> {
     const route = request.headers.get("x-route")
-    if (route === "register") return this.register(request.headers.get("x-server-id") ?? "")
-    if (route === "msg") return this.forward(request)
-    if (route === "ws") return this.openPhone()
-    return text("not found", 404)
+    if (route === "register") return run(this.register(request.headers.get("x-server-id") ?? ""))
+    if (route === "msg") return run(this.forward(request))
+    if (route === "ws") return run(this.openPhone())
+    if (route === "limit") return run(this.limit(request))
+    return Promise.resolve(text("not found", 404))
+  }
+
+  // One more use of `action` by this identity: allowed while it has made fewer than `max` in the last `windowMs`; else 429.
+  private limit(request: Request) {
+    const action = request.headers.get("x-action") ?? ""
+    const max = Number(request.headers.get("x-max"))
+    const windowMs = Number(request.headers.get("x-window-ms"))
+    return Effect.sync(() => {
+      const now = Date.now()
+      const seen = (this.used.get(action) ?? []).filter((t) => now - t < windowMs)
+      if (seen.length >= max) {
+        this.used.set(action, seen)
+        return new Response(null, { status: 429, headers: { "retry-after": String(Math.max(1, Math.ceil(((seen[0] ?? now) + windowMs - now) / 1000))) } })
+      }
+      this.used.set(action, [...seen, now])
+      return new Response(null, { status: 204 })
+    })
   }
 
   // A server's outbound socket: it gets a nonce, and must sign it with its identity key before anything else.
-  private register(expect: string): Response {
-    const pair = new WebSocketPair()
-    const client = pair[0]
-    const server = pair[1]
-    const nonce = b64u(crypto.getRandomValues(new Uint8Array(32)))
-    this.ctx.acceptWebSocket(server, ["server"])
-    server.serializeAttachment({ role: "server", expect, nonce } satisfies Attachment)
-    server.send(JSON.stringify({ t: "hello", nonce }))
-    void this.ctx.storage.setAlarm(Date.now() + AUTH_MS)
-    return new Response(null, { status: 101, webSocket: client })
+  private register(expect: string) {
+    return Effect.sync(() => {
+      const pair = new WebSocketPair()
+      const client = pair[0]
+      const server = pair[1]
+      const nonce = b64u(crypto.getRandomValues(new Uint8Array(32)))
+      this.ctx.acceptWebSocket(server, ["server"])
+      server.serializeAttachment({ role: "server", expect, nonce } satisfies Attachment)
+      server.send(JSON.stringify({ t: "hello", nonce }))
+      void this.ctx.storage.setAlarm(Date.now() + AUTH_MS)
+      return new Response(null, { status: 101, webSocket: client })
+    })
   }
 
   // One phone request: its body goes to the server as a REQUEST frame; the answer comes back as the response.
-  private async forward(request: Request): Promise<Response> {
-    const server = this.signedServer()
-    if (!server) return text("server not connected", 503)
-    if (Number(request.headers.get("content-length") ?? 0) > this.limits().maxBody) return text("too large", 413)
-    const body = new Uint8Array(await request.arrayBuffer())
-    if (body.byteLength > this.limits().maxBody) return text("too large", 413)
-    if (this.pending.size >= this.limits().maxPending) return text("busy", 503)
-    const id = newId()
-    const key = keyOf(id)
-    const answer = new Promise<Response>((resolve) => {
-      const timer = setTimeout(() => finish(504), this.limits().requestTimeoutMs)
-      const finish = (status: number, bytes?: Bytes) => {
-        clearTimeout(timer)
-        this.pending.delete(key)
-        resolve(status === 200 && bytes ? bytesResponse(bytes) : text(status === 504 ? "no answer in time" : "server offline", status))
-      }
-      this.pending.set(key, finish)
+  private forward(request: Request) {
+    return Effect.gen({ self: this }, function* () {
+      const server = this.signedServer()
+      if (!server) return text("server not connected", 503)
+      if (Number(request.headers.get("content-length") ?? 0) > this.limits().maxBody) return text("too large", 413)
+      const body = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
+      if (body.byteLength > this.limits().maxBody) return text("too large", 413)
+      if (this.pending.size >= this.limits().maxPending) return text("busy", 503)
+      const id = newId()
+      const key = keyOf(id)
+      const answered = yield* Deferred.make<Answer>()
+      this.pending.set(key, answered)
+      server.send(encodeFrame(id, Kind.REQUEST, body))
+      const answer = yield* Deferred.await(answered).pipe(
+        Effect.timeoutOption(this.limits().requestTimeoutMs),
+        Effect.map((o) => (o._tag === "Some" ? o.value : { status: 504 })),
+        Effect.ensuring(Effect.sync(() => this.pending.delete(key)))
+      )
+      return answer.status === 200 && answer.body ? bytesResponse(answer.body) : text(answer.status === 504 ? "no answer in time" : "server offline", answer.status)
     })
-    server.send(encodeFrame(id, Kind.REQUEST, body))
-    return answer
+  }
+
+  // Ends a waiting request with `answer` (a RESPONSE frame, or the server leaving).
+  private settle(key: string, answer: Answer) {
+    const waiting = this.pending.get(key)
+    if (waiting) Deferred.doneUnsafe(waiting, Effect.succeed(answer))
   }
 
   // A phone's socket: the server learns a channel opened, and every message the phone sends goes to it on that channel.
-  private openPhone(): Response {
+  private openPhone() {
+    return Effect.sync(() => {
+      const server = this.signedServer()
+      if (!server) return text("server not connected", 503)
+      const pair = new WebSocketPair()
+      const client = pair[0]
+      const phone = pair[1]
+      const channel = newId()
+      this.ctx.acceptWebSocket(phone, ["phone"])
+      phone.serializeAttachment({ role: "phone", channel: keyOf(channel) } satisfies Attachment)
+      server.send(encodeFrame(channel, Kind.OPEN))
+      return new Response(null, { status: 101, webSocket: client })
+    })
+  }
+
+  // The cloud's notices for this server (specs/051-zorel-cloud, section 4): one NOTICE frame; dropped when it isn't connected.
+  notify(payload: Uint8Array): boolean {
     const server = this.signedServer()
-    if (!server) return text("server not connected", 503)
-    const pair = new WebSocketPair()
-    const client = pair[0]
-    const phone = pair[1]
-    const channel = newId()
-    this.ctx.acceptWebSocket(phone, ["phone"])
-    phone.serializeAttachment({ role: "phone", channel: keyOf(channel) } satisfies Attachment)
-    server.send(encodeFrame(channel, Kind.OPEN))
-    return new Response(null, { status: 101, webSocket: client })
+    if (!server) return false
+    server.send(encodeFrame(newId(), Kind.NOTICE, payload))
+    return true
   }
 
-  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const a = attachOf(ws)
-    if (!a) return ws.close(1011, "no state")
-    if (a.role === "server") return this.fromServer(ws, a, message)
-    return this.fromPhone(ws, a, message)
+    if (!a) return Promise.resolve(ws.close(1011, "no state"))
+    return run(a.role === "server" ? this.fromServer(ws, a, message) : Effect.sync(() => this.fromPhone(ws, a, message)))
   }
 
-  private async fromServer(ws: WebSocket, a: Extract<Attachment, { role: "server" }>, message: string | ArrayBuffer): Promise<void> {
-    if (a.id === undefined) {
-      // Not signed in yet: the first message must be the signed nonce, from the key whose fingerprint is this room's name.
-      const auth = typeof message === "string" ? parseAuth(message) : undefined
-      const id = auth ? await verifyServer(a.nonce, auth.jwk, auth.sig) : undefined
-      if (!id || id !== a.expect) return ws.close(4401, "not the server's key")
-      for (const other of this.ctx.getWebSockets("server")) if (other !== ws) other.close(4000, "replaced by a newer connection")
-      ws.serializeAttachment({ role: "server", expect: a.expect, nonce: a.nonce, id } satisfies Attachment)
-      console.log(`server ${id.slice(0, 8)} connected`)
-      return ws.send(JSON.stringify({ t: "ok", id }))
-    }
-    if (typeof message === "string") return
-    const frame = decodeFrame(new Uint8Array(message))
-    if (!frame) return
-    if (frame.kind === Kind.RESPONSE) this.pending.get(frame.key)?.(200, frame.payload.slice())
-    else if (frame.kind === Kind.DOWN) this.phoneOn(frame.key)?.send(frame.payload.slice())
-    else if (frame.kind === Kind.CLOSE) this.phoneOn(frame.key)?.close(1000, "closed by the server")
+  private fromServer(ws: WebSocket, a: Extract<Attachment, { role: "server" }>, message: string | ArrayBuffer) {
+    return Effect.gen({ self: this }, function* () {
+      if (a.id === undefined) {
+        // Not signed in yet: the first message must be the signed nonce, from the key whose fingerprint is this room's name.
+        const auth = typeof message === "string" ? parseAuth(message) : undefined
+        const id = auth ? yield* identityOf(a.nonce, auth.jwk, auth.sig) : undefined
+        if (!id || id !== a.expect) return ws.close(4401, "not the server's key")
+        for (const other of this.ctx.getWebSockets("server")) if (other !== ws) other.close(4000, "replaced by a newer connection")
+        ws.serializeAttachment({ role: "server", expect: a.expect, nonce: a.nonce, id } satisfies Attachment)
+        console.log(`server ${id.slice(0, 8)} connected`)
+        return ws.send(JSON.stringify({ t: "ok", id }))
+      }
+      if (typeof message === "string") return
+      const frame = decodeFrame(new Uint8Array(message))
+      if (!frame) return
+      if (frame.kind === Kind.RESPONSE) this.settle(frame.key, { status: 200, body: frame.payload.slice() })
+      else if (frame.kind === Kind.DOWN) this.phoneOn(frame.key)?.send(frame.payload.slice())
+      else if (frame.kind === Kind.CLOSE) this.phoneOn(frame.key)?.close(1000, "closed by the server")
+    })
   }
 
   private fromPhone(ws: WebSocket, a: Extract<Attachment, { role: "phone" }>, message: string | ArrayBuffer): void {
@@ -161,29 +206,36 @@ export class Room extends DurableObject<Env> {
     server.send(encodeFrame(bytesOfKey(a.channel), Kind.UP, new Uint8Array(message)))
   }
 
-  override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    const a = attachOf(ws)
-    if (a?.role === "phone") {
-      this.signedServer()?.send(encodeFrame(bytesOfKey(a.channel), Kind.CLOSE))
-    } else if (a?.role === "server" && a.id !== undefined && !this.signedServers().some((s) => s !== ws)) {
-      // The server's last connection went: its requests fail, and its phones are told why.
-      for (const finish of this.pending.values()) finish(503)
-      this.pending.clear()
-      for (const phone of this.ctx.getWebSockets("phone")) phone.close(1012, "server went away")
-      console.log(`server ${a.id.slice(0, 8)} left`)
-    }
-    try {
-      ws.close(code, reason)
-    } catch {
-      // already closed
-    }
+  override webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    return run(
+      Effect.sync(() => {
+        const a = attachOf(ws)
+        if (a?.role === "phone") {
+          this.signedServer()?.send(encodeFrame(bytesOfKey(a.channel), Kind.CLOSE))
+        } else if (a?.role === "server" && a.id !== undefined && !this.signedServers().some((s) => s !== ws)) {
+          // The server's last connection went: its requests fail, and its phones are told why.
+          for (const key of [...this.pending.keys()]) this.settle(key, { status: 503 })
+          for (const phone of this.ctx.getWebSockets("phone")) phone.close(1012, "server went away")
+          console.log(`server ${a.id.slice(0, 8)} left`)
+        }
+        try {
+          ws.close(code, reason)
+        } catch {
+          // already closed
+        }
+      })
+    )
   }
 
-  override async alarm(): Promise<void> {
-    for (const ws of this.ctx.getWebSockets("server")) {
-      const a = attachOf(ws)
-      if (a?.role === "server" && a.id === undefined) ws.close(4408, "not signed in in time")
-    }
+  override alarm(): Promise<void> {
+    return run(
+      Effect.sync(() => {
+        for (const ws of this.ctx.getWebSockets("server")) {
+          const a = attachOf(ws)
+          if (a?.role === "server" && a.id === undefined) ws.close(4408, "not signed in in time")
+        }
+      })
+    )
   }
 
   private signedServers(): WebSocket[] {
@@ -203,8 +255,10 @@ export class Room extends DurableObject<Env> {
   }
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+// The relay's routes, as an Effect: what a server or phone asked for, sent to the room named by the server's id. (Not an
+// HttpRouter: a WebSocket upgrade answers 101 with a `webSocket`, which an HttpServerResponse can't carry.)
+const relayRoute = (request: Request, env: Env) =>
+  Effect.promise(async () => {
     const url = new URL(request.url)
     const register = /^\/register\/([A-Za-z0-9_-]{43})$/.exec(url.pathname)
     const phone = /^\/s\/([A-Za-z0-9_-]{43})\/(msg|ws)$/.exec(url.pathname)
@@ -217,5 +271,8 @@ export default {
     headers.set("x-route", route)
     headers.set("x-server-id", serverId)
     return env.ROOM.get(env.ROOM.idFromName(serverId)).fetch(new Request(request, { headers }))
-  }
+  })
+
+export default {
+  fetch: (request: Request, env: Env): Promise<Response> => run(relayRoute(request, env))
 } satisfies ExportedHandler<Env>
