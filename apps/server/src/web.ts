@@ -26,6 +26,22 @@ export const CSRF_HEADER = "x-zorel-csrf" // the page sets it on every call that
 const HASHED = /^\/assets\/.+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/
 export const cacheOf = (urlPath: string) => (HASHED.test(urlPath) ? "public, max-age=31536000, immutable" : "no-cache")
 
+// Text files go out gzipped to a browser that takes it (the biggest screen's script is 1.4 MB, 430 KB gzipped: over a slow
+// link it is most of a page change). Each file is compressed once, kept by its path, size and time, and sent again as is.
+const COMPRESSIBLE = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg\+xml)/
+const gzipped = new Map<string, Uint8Array>()
+export function gzipFor(target: string, type: string, bytes: Uint8Array, acceptEncoding: string | undefined): Uint8Array | undefined {
+  if (!COMPRESSIBLE.test(type) || bytes.length < 1024 || !/\bgzip\b/.test(acceptEncoding ?? "")) return undefined
+  const stat = statSync(target)
+  const key = `${target}:${stat.size}:${stat.mtimeMs}`
+  let out = gzipped.get(key)
+  if (!out) {
+    out = Bun.gzipSync(bytes)
+    gzipped.set(key, out)
+  }
+  return out.length < bytes.length ? out : undefined
+}
+
 // The file a URL path names inside `root` (a real path), or undefined. One decode only; no NUL, backslash or hidden
 // (dot) segment, so `..`, `.env` and `.git` never resolve; the real path of the result must still be inside the root
 // (a link pointing out is refused) and a file.
@@ -340,7 +356,9 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         if (!target) return json({ error: "not_found" }, 404)
         const index = !file || file.endsWith(`${sep}index.html`)
         const asset = Bun.file(target)
-        return HttpServerResponse.uint8Array(new Uint8Array(yield* Effect.promise(() => asset.arrayBuffer())), { contentType: asset.type, headers: { ...headers, "cache-control": index ? "no-cache" : cacheOf(path) } })
+        const bytes = new Uint8Array(yield* Effect.promise(() => asset.arrayBuffer()))
+        const small = gzipFor(target, asset.type, bytes, req.headers["accept-encoding"])
+        return HttpServerResponse.uint8Array(small ?? bytes, { contentType: asset.type, headers: { ...headers, vary: "accept-encoding", ...(small && { "content-encoding": "gzip" }), "cache-control": index ? "no-cache" : cacheOf(path) } })
       })
     )
   // Whether this server still waits for its first owner: the sign-up page hides its "sign in" link then, as /login would
