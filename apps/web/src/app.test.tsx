@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
 import { expect, test, vi } from "vitest"
 
@@ -17,8 +17,17 @@ import { App } from "./app"
 setLocale("en")
 
 test("the app renders its sidebar and the home screen", () => {
+  localStorage.setItem("zorel.firstRunDone", "1") // the guide is over here, so Home opens at once; the engine of this test never answers
   render(<App />)
   expect(screen.getByRole("tree", { name: "Navigation" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "What are we working on?" })).toBeTruthy()
+})
+
+test("while the lists load and the guide is not over, Home is not drawn: it would flash before the guide", () => {
+  cleanup()
+  localStorage.clear()
+  render(<App />)
+  expect(screen.getByRole("tree", { name: "Navigation" })).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: "What are we working on?" })).toBeNull()
 })
