@@ -1,0 +1,357 @@
+// Tarefas (spec 030 T011, 027 design): every task by its live state. Tabs Hoje (open tasks), Todas (plus the ones closed
+// in the last 7 days) and Agendados (routines with their next run); Lista or Quadro (remembered); filters by channel and
+// agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
+// (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
+import { t } from "@zorel/i18n"
+import { Button, EmptyState, Segmented, Select, type SelectOption, cx } from "@zorel/ui"
+import { Loaded } from "../../components/loaded"
+import { ROW_LIST } from "../row-list"
+import { Toast } from "../toast"
+import { Clock, Plus } from "@zorel/icons"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useNavigate } from "react-router"
+import { engine } from "../../engine"
+import { useShortcut } from "../../shell/shortcuts"
+import { TopBar } from "../../shell/top-bar"
+import { time } from "../agenda/format"
+import { Board } from "./board"
+import { useLive, useSuggestions, useTasksData, type TasksData } from "./data"
+import { m } from "./messages"
+import { NewTaskDialog } from "./new-task-dialog"
+import { usePref } from "./prefs"
+import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, type Filters, type TaskState } from "./rules"
+import { SuggestInvite } from "./suggest-invite"
+import { Suggestions } from "./suggestions"
+import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
+import type { Task } from "./types"
+
+/** How long the "task created" notice stays. */
+const CREATED_TOAST_MS = 6000
+
+type Tab = "today" | "all" | "scheduled"
+const TABS: readonly Tab[] = ["today", "all", "scheduled"]
+const VIEWS = ["list", "board"] as const
+
+export default function Tasks() {
+  const navigate = useNavigate()
+  const data = useTasksData()
+  const { statuses, approvals } = useLive()
+  const suggestions = useSuggestions()
+  const [tab, setTab] = useState<Tab>("today")
+  const [view, setView] = usePref<(typeof VIEWS)[number]>("zorel.tasksView", VIEWS, "list")
+  const [filters, setFilters] = useState<Filters>({ channel: null, agent: null })
+  const [dialog, setDialog] = useState<{ start: boolean } | null>(null)
+  const [created, setCreated] = useState<{ task: Task; n: number } | null>(null)
+  const [suggestFailed, setSuggestFailed] = useState(false)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const [updateFailed, setUpdateFailed] = useState(false)
+
+  const open = useCallback((chatId: string) => navigate(`/chat/${encodeURIComponent(chatId)}`), [navigate])
+
+  // N: Nova tarefa. The library skips it inside a field; a dialog of the shell (not this screen's state) is checked by hand.
+  useShortcut("newTask", () => {
+    if (!document.querySelector('[role="dialog"]')) setDialog({ start: true })
+  }, { enabled: dialog === null })
+
+  useEffect(() => {
+    if (!created) return
+    const timer = setTimeout(() => setCreated(null), CREATED_TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [created])
+
+  const reload = data.reload
+  const write = (task: Promise<unknown>) =>
+    task.then(() => setUpdateFailed(false)).catch((error) => {
+      console.error("task:", error)
+      setUpdateFailed(true)
+    }).finally(reload)
+  const close = (task: Task, closed: "done" | null) => write(engine.tasks.close(task.id, closed))
+  const start = (task: Task) => write(engine.tasks.start(task.id))
+
+  const startSuggestion = (id: string) => {
+    if (data.state.kind !== "ready") return
+    const { agents, chats } = data.state.data
+    const agent = lastUsed(chats, callable(agents, null).map((a) => a.id))
+    if (!agent) return setSuggestFailed(true)
+    setSuggestFailed(false)
+    engine.tasks
+      .startSuggestion(id, agent)
+      .then(({ chatId }) => {
+        setHidden((all) => new Set(all).add(id))
+        reload()
+        open(chatId)
+      })
+      .catch((error) => {
+        console.error("start suggestion:", error)
+        setSuggestFailed(true)
+      })
+  }
+  const hideSuggestion = (id: string) => {
+    setHidden((all) => new Set(all).add(id)) // gone at once; back if the engine refused
+    engine.tasks.hideSuggestion(id).catch((error) => {
+      console.error("hide suggestion:", error)
+      setHidden((all) => {
+        const next = new Set(all)
+        next.delete(id)
+        return next
+      })
+    })
+  }
+
+  const newButton = (id?: string, variant: "primary" | "secondary" = "primary") => (
+    <Button variant={variant} id={id} onPress={() => setDialog({ start: true })}>
+      <Plus size={16} aria-hidden />
+      {t("tasks.new.button")}
+    </Button>
+  )
+
+  const shownSuggestions = suggestions.state.kind === "ready" ? suggestions.state.data.filter((s) => !hidden.has(s.id)) : []
+
+  const body = (
+    <Loaded resource={data.state} reload={reload} failedDetail={t("common.loadFailedHint")}>
+      {(d) => (
+        <TasksBoard
+          data={d}
+          statuses={statuses}
+          approvals={approvals}
+          tab={tab}
+          view={view}
+          filters={filters}
+          setFilters={setFilters}
+          setView={setView}
+          suggestions={shownSuggestions}
+          suggestFailed={suggestFailed}
+          updateFailed={updateFailed}
+          onOpen={open}
+          onClose={close}
+          onStart={start}
+          onNew={(startNow) => setDialog({ start: startNow })}
+          onSeeAll={(done) => {
+            if (done) setTab("all")
+            setView("list")
+          }}
+          onStartSuggestion={startSuggestion}
+          onHideSuggestion={hideSuggestion}
+          newButton={newButton}
+        />
+      )}
+    </Loaded>
+  )
+
+  const ready = data.state.kind === "ready" ? data.state.data : null
+  return (
+    <div className="relative flex h-full min-h-0 flex-col">
+      <TopBar title={t("tasks.title")}>
+        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
+        <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: t(`tasks.tabs.${id}`) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
+        {newButton("tasks-new")}
+      </TopBar>
+      {body}
+      {created && (
+        <Toast className="absolute bottom-6 left-1/2 -translate-x-1/2 gap-4 p-2 pl-4">
+          <span>{created.task.taskChatId ? t("tasks.new.started") : t("tasks.new.planned")}</span>
+          {created.task.taskChatId ? (
+            <Button size="sm" onPress={() => (setCreated(null), open(created.task.taskChatId!))}>
+              {t("tasks.new.open")}
+            </Button>
+          ) : (
+            <Button size="sm" onPress={() => (setCreated(null), void start(created.task))}>
+              {t("tasks.begin")}
+            </Button>
+          )}
+        </Toast>
+      )}
+      {dialog && ready && (
+        <NewTaskDialog
+          channel={filters.channel}
+          start={dialog.start}
+          agents={ready.agents}
+          chats={ready.chats}
+          projects={ready.projects}
+          onClose={() => setDialog(null)}
+          onCreated={(task) => {
+            setCreated((c) => ({ task, n: (c?.n ?? 0) + 1 }))
+            reload()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+interface BoardProps {
+  data: TasksData
+  statuses: Crew["statuses"]
+  approvals: Parameters<typeof stateOf>[1]
+  tab: Tab
+  view: (typeof VIEWS)[number]
+  filters: Filters
+  setFilters: (f: Filters) => void
+  setView: (v: (typeof VIEWS)[number]) => void
+  suggestions: Parameters<typeof Suggestions>[0]["suggestions"]
+  suggestFailed: boolean
+  updateFailed: boolean
+  onOpen: (chatId: string) => void
+  onClose: (task: Task, closed: "done" | null) => void
+  onStart: (task: Task) => void
+  onNew: (start: boolean) => void
+  onSeeAll: (done: boolean) => void
+  onStartSuggestion: (id: string) => void
+  onHideSuggestion: (id: string) => void
+  newButton: (id?: string, variant?: "primary" | "secondary") => ReactNode
+}
+
+function TasksBoard(p: BoardProps) {
+  const { data, tab, view, filters } = p
+  const crew: Crew = { agents: data.agents, statuses: p.statuses }
+  const now = Date.now()
+  const today = tab === "today"
+
+  const open = useMemo(
+    () => data.open.filter((task) => keeps(task, filters)).map((task) => ({ task, state: stateOf(task, p.approvals, p.statuses) })),
+    [data.open, filters, p.approvals, p.statuses]
+  )
+  const closed = useMemo(() => recentlyClosed(data.closed, now).filter((task) => keeps(task, filters)), [data.closed, filters, now])
+
+  if (tab === "scheduled") return <Scheduled data={data} onOpen={p.onOpen} />
+
+  const board = view === "board"
+  const everyone = { id: "", label: t("tasks.filter.everyone") }
+  const channels: SelectOption[] = [everyone]
+  const agents: SelectOption[] = [everyone]
+  for (const task of [...data.open, ...data.closed]) {
+    if (!channels.some((o) => o.id === task.chatId)) channels.push({ id: task.chatId, label: `# ${task.chatTitle}` })
+    if (!agents.some((o) => o.id === task.agentId)) agents.push({ id: task.agentId, label: agentName(data.agents, task.agentId), mark: <Face agents={data.agents} id={task.agentId} size={16} /> })
+  }
+  const openCount = t("tasks.open", { count: open.length })
+  const count = today && p.suggestions.length > 0 ? `${openCount} · ${t("tasks.suggestionCount", { count: p.suggestions.length })}` : openCount
+
+  const filtersBar = (
+    // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filters.
+    <div className="flex flex-none flex-wrap items-center gap-2 pr-(--page-pad)" role="group" aria-label={m("filters")}>
+      <Select
+        label={t("tasks.filter.channel")}
+        prefix={`${t("tasks.filter.channel")}:`}
+        options={channels}
+        value={filters.channel ?? ""}
+        onChange={(id) => p.setFilters({ ...filters, channel: id || null })}
+      />
+      <Select
+        label={t("tasks.filter.agent")}
+        prefix={`${t("tasks.filter.agent")}:`}
+        options={agents}
+        value={filters.agent ?? ""}
+        onChange={(id) => p.setFilters({ ...filters, agent: id || null })}
+      />
+      <span className="ml-auto text-small text-fg-muted tabular-nums">{count}</span>
+      <Segmented
+        label={t("tasks.view.name")}
+        options={[
+          { id: "list", label: t("tasks.view.list") },
+          { id: "board", label: t("tasks.view.board") }
+        ]}
+        value={view}
+        onChange={(id) => p.setView(id as (typeof VIEWS)[number])}
+      />
+    </div>
+  )
+
+  const showSuggestions = today && p.suggestions.length > 0
+  const suggestionsBlock = showSuggestions ? <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} /> : null
+  const nothing = open.length === 0 && (tab === "today" || closed.length === 0)
+
+  let list: ReactNode
+  if (board) {
+    list = (
+      <Board
+        open={open}
+        closed={closed}
+        crew={crew}
+        onOpen={p.onOpen}
+        onClose={p.onClose}
+        onNewPlanned={() => p.onNew(false)}
+        onSeeAll={p.onSeeAll}
+      />
+    )
+  } else if (nothing && !showSuggestions) {
+    list = (
+      <EmptyState scene="tasks" title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
+    )
+  } else {
+    const groups: { state: TaskState; tasks: typeof open }[] = OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) }))
+    list = (
+      <div className="flex flex-col gap-4.5">
+        {groups
+          .filter((g) => g.tasks.length > 0)
+          .map((g) => (
+            <Group key={g.state} title={t(`tasks.group.${g.state}`)} count={g.tasks.length} note={g.state === "yours" ? t("tasks.yoursNote") : undefined}>
+              <ul className={ROW_LIST}>
+                {g.tasks.map(({ task, state }) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    state={state}
+                    crew={crew}
+                    onOpen={p.onOpen}
+                    onStart={p.onStart}
+                    onDone={(x) => p.onClose(x, "done")}
+                  />
+                ))}
+              </ul>
+            </Group>
+          ))}
+        {tab === "all" && closed.length > 0 && (
+          <Group title={t("tasks.group.done")} count={closed.length}>
+            <ul className={ROW_LIST}>
+              {closed.map((task) => (
+                <TaskRow key={task.id} task={task} state="done" crew={crew} onOpen={p.onOpen} />
+              ))}
+            </ul>
+          </Group>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-5.5 pl-(--page-pad)">
+      {filtersBar}
+      {p.updateFailed && (
+        <p className="m-0 text-small text-danger" role="alert">
+          {m("updateFailed")}
+        </p>
+      )}
+      <div className={cx("flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pb-6.5", !board && "pr-(--page-pad)")}>
+        {today && !board && <SuggestInvite />}
+        {list}
+        {suggestionsBlock}
+      </div>
+    </div>
+  )
+}
+
+/** Agendados: the routines that will run, soonest first, with their next run. */
+function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string) => void }) {
+  const routines = data.routines.filter((r) => r.enabled).sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity))
+  if (routines.length === 0) {
+    return (
+      <EmptyState scene="agenda" title={t("tasks.scheduledEmpty")} />
+    )
+  }
+  const now = Date.now()
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pr-(--page-pad) pb-6.5">
+      <ul className={ROW_LIST}>
+        {routines.map((r) => (
+          <li key={r.id} className={ROW}>
+            <button type="button" className={ROW_MAIN} onClick={() => onOpen(r.chatId)}>
+              <Face agents={data.agents} id={r.agentId} />
+              <RowText title={r.name} meta={`${agentName(data.agents, r.agentId)} · ${r.nextRunAt == null ? t("tasks.noNext") : t("tasks.nextRun", { when: time(r.nextRunAt, now) })}`} />
+              <Clock size={16} aria-hidden className="flex-none text-fg-muted" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

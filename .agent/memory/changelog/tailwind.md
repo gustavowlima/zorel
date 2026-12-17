@@ -1,0 +1,3 @@
+2026-12-07 | Tailwind v4 adopted: tokens in @theme static, theme.css aliases, cx = clsx-style join + tailwind-merge with token names, Button is the pilot (cva buttonStyles) | owner asked to migrate everything possible to Tailwind
+2026-12-07 | projects: projects.css (51 lines) -> utilities + screens/projects/parts.tsx (Body, Block, Heading, Muted, ErrorText, Rows, Failed, Row, NameSub); no css left | Tailwind migration
+2026-12-07 | doc.css `.zr-field` scoped to `span.zr-field`; onboarding ask/perms/suggest/ready migrated to utilities | unlayered rule restyled every Field; four steps had lost their legacy rules

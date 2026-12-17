@@ -1,0 +1,1 @@
+ALTER TABLE `turns` ADD `automatic` integer DEFAULT false NOT NULL;

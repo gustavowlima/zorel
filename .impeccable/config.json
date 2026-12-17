@@ -14,7 +14,47 @@
         "rule": "design-system-font-size",
         "value": "9px",
         "createdAt": "2026-11-03T17:07:31.450Z",
-        "reason": "Agent: initial inside the 16px AgentAvatar tile (ui/avatar.tsx); 11px, the ramp's smallest step, doesn't fit the tile"
+        "reason": "Agent: initial inside the 16px AgentAvatar tile (ui/avatar.tsx); 11px, the ramp's smallest step, doesn't fit the tile. Kept as history (2026-11-30): no 9px size exists in packages/ui or apps/web CSS now"
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.34, 1.3, 0.64, 1)",
+        "createdAt": "2026-11-16T15:05:38.570Z",
+        "reason": "intentional port of the native press spring (the GPUI client's ui/motion.rs, deleted 2026-11-30; 'quick, slightly bouncy spring'), used only for a 1px press-back. Kept as history: this value is not in packages/ui or apps/web CSS now"
+      },
+      {
+        "rule": "layout-transition",
+        "value": "*",
+        "files": [
+          "apps/web/src/screens/onboarding/onboarding.css",
+          "src/screens/onboarding/onboarding.css"
+        ],
+        "createdAt": "2026-12-05T01:33:00.051Z",
+        "reason": "Agent (Claude) triage: the only layout-transition in this file is the progress-dot width (.zr-onb-dots i, 6px to 22px inside the fixed 240px island, 7 elements). Reflow is confined to the island; the width change is the indicator's intended motion. A transform version would stop the neighbours shifting, which changes the design. Not a user confirmation."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "var(--dur-spring)",
+        "createdAt": "2026-12-05T01:51:50.395Z",
+        "reason": "Agent (Claude) triage: the spring token (--ease-spring, a linear() curve with a 1.04 overshoot, tokens.css) is the sanctioned native motion for dialogs and popovers (.zr-modal, .zr-popover in components.css). The ignore keys on the duration token var(--dur-spring), so it excuses only the spring's duration uses. Not a user confirmation."
+      },
+      {
+        "rule": "layout-transition",
+        "value": "*",
+        "files": [
+          "packages/ui/src/components.css"
+        ],
+        "createdAt": "2026-12-05T01:54:24.447Z",
+        "reason": "Agent (Claude) triage, approved by the user: .zr-sel (segmented and tab indicator) and .zr-modal-fit (dialog height follows its content) animate width and height. Both elements are small, and the width change is the design. A scale version would distort the indicator's radius for 180ms. Excused for components.css only, so other files still report. Known breach of the transform-only motion rule in the memory."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/ui/src/components.css"
+        ],
+        "createdAt": "2026-12-05T01:54:24.499Z",
+        "reason": "Agent (Claude) triage, approved by the user: the flagged 2px left border is .mem-prose blockquote, a neutral border (--color-border-strong), not an accent side-tab on a card. The side-tab rule has no value to key on, so the excuse covers components.css only. Likely false positive."
       }
     ]
   }

@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"] # a release
-    paths-ignore: [apps/site/**] # the landing is a static page, deployed with wrangler: no app checks for it
+    paths-ignore: [apps/site/**, apps/desktop/**, apps/web/**] # the landing is a static page (wrangler); the desktop and web apps have desktop.yml
   pull_request:
-    paths-ignore: [apps/site/**]
+    paths-ignore: [apps/site/**, apps/desktop/**, apps/web/**]
 
 permissions:
   contents: read
@@ -21,13 +21,11 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun run lint
-      - run: bun run check:ui
-      - run: bun run check:i18n
+      - run: bun run schema --check # the JSON Schema other clients generate from (spec 019) matches the contract
       - run: bun run typecheck
       - run: bun run test
       # Memory invariants on 1,000 memories, no model (apps/server/bench): recall in the needles' words, no leaks.
       - run: bun apps/server/bench/memory-recall.bench.ts 1000 --check
-      - run: bun run build
 
   # What depends on the system (the process table, ports, shells), on the systems not covered above: the full
   # suite runs on Linux; these run on macOS and Windows for real.
@@ -45,37 +43,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test apps/server/src/procs.test.ts apps/server/src/terminals.test.ts apps/server/src/engines/acp.test.ts
 
-  desktop:
-    # The desktop app for each system: .dmg/.zip (macOS), installer (Windows), AppImage (Linux). Signs only when the
-    # secrets exist (see apps/desktop/electron-builder.yml).
-    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
-    needs: [check, systems]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: |
-          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD # an empty secret would be read as a path
-          bun run desktop:build
-        shell: bash
-        env:
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }} # the Developer ID; Windows signing would take WIN_CSC_LINK
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: zorel-${{ runner.os }}
-          path: apps/desktop/artifacts/
-
   # One release per tag, made before the builds: three jobs that each found none created three (2026-11-04).
   release-create:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -90,18 +57,48 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
 
-  release:
-    # A tag v* builds, signs (with the secrets) and publishes the app for each system to one GitHub release, which
-    # the installed apps update from. Without CSC_LINK the macOS build is signed ad hoc: it installs and updates with install.sh.
+  # The server image (spec 017): what Zorel's Installer pulls on another computer and docs/server.md runs. A tag v*
+  # builds it after the checks, for amd64 and arm64, and pushes it to this repository's container registry (GHCR) as
+  # <version> and latest. Same reviewed environment as the app builds: a pushed tag alone can't publish it.
+  image:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, systems, release-create]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    # The signing secrets live in this environment: in Settings › Environments › release, require a reviewer and
-    # allow only tags v* to deploy, so a pushed tag alone can't publish a signed build.
+    needs: [check]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@1f40c72289eff860ee54a304f1438e3cff362e0a # v4.3.0 (arm64 on an amd64 runner)
+      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@80c7e94dd9b9319bd5eb7a0e0fe9291e23a2a2e9 # v6.1.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest
+      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+
+  # The Linux server bundles (curl -fsSL https://zorel.dev/server | sh downloads one and runs its setup wizard): x64
+  # and arm64, both compiled here, with SHA256SUMS, on the same release as the apps.
+  server-bundle:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, release-create]
+    runs-on: ubuntu-latest
     environment: release
     permissions:
       contents: write
@@ -111,22 +108,62 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      # A missing secret arrives as an empty CSC_LINK, which electron-builder reads as a path: unset it (ad hoc signing).
-      - run: |
-          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
-          bun run --cwd apps/desktop release
-        shell: bash
+      - run: bun apps/server/scripts/release-linux.ts
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }} # the Developer ID; Windows signing would take WIN_CSC_LINK
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      # The installer (macOS and Linux; how a macOS build without a Developer ID updates), next to the builds.
-      - if: runner.os == 'Linux'
-        run: gh release upload "$TAG" apps/desktop/scripts/install.sh --clobber
+          ZOREL_VERSION: ${{ github.ref_name }}
+      - run: gh release upload "$TAG" dist/zorel-server-linux-x64.tar.gz dist/zorel-server-linux-arm64.tar.gz dist/SHA256SUMS --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }} # through env, never pasted into the script
 
+  # The desktop release (Tauri bundles, unsigned: no certificates yet, so macOS asks to be opened with right-click and
+  # Windows shows SmartScreen) on the same release as the server bundles. Each system builds its own engine and bundles
+  # it (apps/desktop/scripts/stage-engine.ts). The Windows and Linux bundles have not been opened on those systems yet.
+  desktop-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, release-create]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `pack`: <file the build wrote>=<the name the release keeps, the one https://zorel.dev/install fetches>
+          - { os: macos-latest, pack: "dmg/*.dmg=Zorel-mac-arm64.dmg" }
+          - { os: windows-latest, pack: "nsis/*.exe=Zorel-win-x64-Setup.exe" }
+          - { os: ubuntu-24.04, pack: "deb/*.deb=Zorel-linux-x64.deb appimage/*.AppImage=Zorel-linux-x64.AppImage" }
+    runs-on: ${{ matrix.os }}
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: bun install --frozen-lockfile
+      # The tag's version (v0.8.0 -> 0.8.0) goes into the app (About) and the engine (ZOREL_VERSION).
+      - shell: bash
+        run: bun -e 'const f="apps/desktop/src-tauri/tauri.conf.json",c=JSON.parse(await Bun.file(f).text());c.version=process.env.TAG.replace(/^v/,"");await Bun.write(f,JSON.stringify(c,null,2)+"\n")'
+        env:
+          TAG: ${{ github.ref_name }}
+      - run: bun run desktop:build
+        env:
+          ZOREL_VERSION: ${{ github.ref_name }}
+          ZOREL_GOOGLE_CLIENT_ID: ${{ secrets.ZOREL_GOOGLE_CLIENT_ID }} # Zorel's Desktop client; unset, Connect asks for the person's own
+          ZOREL_GOOGLE_CLIENT_SECRET: ${{ secrets.ZOREL_GOOGLE_CLIENT_SECRET }}
+      # Each file under a name that does not change with the version, with the .sha256 the install scripts check it against.
+      - shell: bash
+        run: |
+          mkdir out
+          for pair in $PACK; do
+            cp target/release/bundle/${pair%%=*} "out/${pair##*=}"
+            if command -v sha256sum >/dev/null; then (cd out && sha256sum "${pair##*=}" > "${pair##*=}.sha256"); else (cd out && shasum -a 256 "${pair##*=}" > "${pair##*=}.sha256"); fi
+          done
+          gh release upload "$TAG" out/* --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }} # through env, never pasted into the script
+          PACK: ${{ matrix.pack }}

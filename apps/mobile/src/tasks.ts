@@ -1,0 +1,76 @@
+// Tasks on the phone (spec 027 live states, spec 030 FR-003): the live state is derived here from the task, its chat's
+// ChatStatus and the chats with an open approval, never stored. One state per task, by priority.
+import type { Agent, Chat, NewTask, Suggestion, Task } from "@zorel/contracts"
+import type { ChatStatus } from "@zorel/contracts/events"
+import { addDays, startOfDay } from "./agenda"
+
+export type TaskState = "needsYou" | "blocked" | "yourTurn" | "working" | "waitingAgent" | "queued"
+// The groups of the Tarefas list, in this order.
+export const TASK_ORDER: ReadonlyArray<TaskState> = ["yourTurn", "needsYou", "blocked", "working", "waitingAgent", "queued"]
+
+// Sua vez: open, and the agent reported done (the person reviews it and concludes).
+export const isYourTurn = (t: Pick<Task, "closed" | "outcome">) => t.closed === null && t.outcome === "done"
+
+// The chat whose status speaks for the task: its own hand-off chat, else the one it came from.
+export const taskChat = (t: Pick<Task, "taskChatId" | "chatId">) => t.taskChatId ?? t.chatId
+
+export function taskState(t: Task, statuses: Readonly<Record<string, ChatStatus>>, asking: ReadonlySet<string>): TaskState {
+  const chat = taskChat(t)
+  const s = statuses[chat]
+  if (asking.has(chat) || s?.state === "waiting") return "needsYou"
+  if (t.outcome === "blocked") return "blocked"
+  if (isYourTurn(t)) return "yourTurn"
+  if (s?.state === "running") return "working"
+  if (s?.waits?.length) return "waitingAgent"
+  return "queued"
+}
+
+export function groupTasks(tasks: ReadonlyArray<Task>, statuses: Readonly<Record<string, ChatStatus>>, asking: ReadonlySet<string>) {
+  const by = new Map<TaskState, Task[]>()
+  for (const t of [...tasks].sort((a, b) => b.updatedAt - a.updatedAt)) {
+    const s = taskState(t, statuses, asking)
+    by.set(s, [...(by.get(s) ?? []), t])
+  }
+  return TASK_ORDER.filter((s) => by.has(s)).map((s) => ({ state: s, tasks: by.get(s)! }))
+}
+
+// The closed tasks since a moment (today's history, the last days' done ones).
+export const closedSince = (tasks: ReadonlyArray<Task>, since: number): Task[] => tasks.filter((t) => (t.closedAt ?? 0) >= since)
+
+// Todas: the ones done in the last `days` days, today included.
+export const doneInDays = (tasks: ReadonlyArray<Task>, days: number, now = Date.now()): Task[] =>
+  closedSince(tasks, addDays(startOfDay(now), -(days - 1))).filter((t) => t.closed === "done")
+
+// A task made by hand (spec 030 US10, FR-012). A planned one has no chat of its own yet; Iniciar gives it one.
+export const isPlanned = (t: Pick<Task, "closed" | "taskChatId">) => t.closed === null && t.taskChatId === null
+
+export const TITLE_MAX = 200
+export type TaskDraft = { readonly title: string; readonly detail: string; readonly agentId: string | undefined; readonly chatId: string | undefined; readonly start: boolean }
+
+// The agent is the one used last (the first choice given) and the channel the one the page was opened from, when it exists.
+export const draftDefaults = (choices: ReadonlyArray<Pick<Agent, "id">>, chats: ReadonlyArray<Pick<Chat, "id">>, from?: string): TaskDraft => ({
+  title: "",
+  detail: "",
+  agentId: choices[0]?.id,
+  chatId: chats.find((c) => c.id === from)?.id ?? chats[0]?.id,
+  start: true
+})
+
+// The body to send, or undefined while the draft can't be saved (no title, no agent, no channel, a title too long).
+export function newTaskOf(d: TaskDraft): NewTask | undefined {
+  const title = d.title.trim()
+  if (!title || title.length > TITLE_MAX || !d.agentId || !d.chatId) return undefined
+  const detail = d.detail.trim()
+  return { title, ...(detail ? { detail } : {}), agentId: d.agentId, chatId: d.chatId, start: d.start }
+}
+
+// A suggestion past its expiry is hidden on the phone at once (the engine drops it on the next read). Checked on render
+// and refresh only: no timer runs while idle.
+export const suggestionLive = (s: Pick<Suggestion, "expiresAt">, now: number) => s.expiresAt == null || s.expiresAt > now
+
+// How long a suggestion stays: minutes under an hour ("some em 12 min"), the clock time after ("até 14:00").
+export function suggestionExpiry(s: Pick<Suggestion, "expiresAt">, now: number, until: (time: number) => string, soon: (minutes: number) => string): string | null {
+  if (s.expiresAt == null) return null
+  const minutes = Math.ceil((s.expiresAt - now) / 60_000)
+  return minutes < 60 ? soon(minutes) : until(s.expiresAt)
+}

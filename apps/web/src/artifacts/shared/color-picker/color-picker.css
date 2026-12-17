@@ -1,0 +1,3 @@
+/* A trigger is a toolbar tool (`.zr-tool`, the @zorel/ui toolbar's css) with a tighter box; its rules must live beside that css to override it. */
+.cpk-trigger { gap: 4px; padding: 0 6px; }
+.cpk-trigger-bare { padding: 0 3px; }

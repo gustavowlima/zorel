@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "include": ["src/screens/chat/**/*.ts", "src/screens/chat/**/*.tsx", "src/**/*.d.ts"] }

@@ -1,0 +1,68 @@
+import { expect, test } from "vitest"
+import { CATALOG, catalogBody, catalogOf, connectedOf, connectorBody, customServers, hiddenInReadMode, parsePasted, rowState } from "./connectors"
+
+const server = (over: object) => ({ id: "s1", projectId: null, name: "x", command: "", args: [], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0, ...over }) as never
+
+test("a connector is created with its project or for every chat", () => {
+  const body = connectorBody({ kind: "local", name: "docs", target: "npx -y docs", env: "TOKEN=abc" }, "p1")
+  expect(body.projectId).toBe("p1")
+  expect(body.command).toBe("npx")
+  expect(body.args).toEqual(["-y", "docs"])
+  expect(body.env.TOKEN).toBe("abc")
+  const remote = (kind: "open" | "key" | "oauth") => ({ kind, name: "web", target: "https://a.test/mcp", env: "Authorization=Bearer x" })
+  const global = connectorBody(remote("open"), null)
+  expect(global.projectId).toBeNull() // no project: every chat's
+  expect(global.url).toBe("https://a.test/mcp")
+  expect(global.auth).toBe("none")
+  expect(global.env).toEqual({}) // no key asked: no headers
+  expect(connectorBody(remote("key"), null).env.Authorization).toBe("Bearer x")
+  const signed = connectorBody(remote("oauth"), null)
+  expect(signed.auth).toBe("oauth")
+  expect(signed.env).toEqual({}) // a sign-in carries no key
+})
+
+test("a copied mcp config fills the form and anything else is refused", () => {
+  const found = parsePasted('{"mcpServers":{"fs":{"command":"npx","args":["-y","fs-mcp"],"env":{"ROOT":"~/dev"}}}}')
+  expect(found).toEqual({ kind: "local", name: "fs", target: "npx -y fs-mcp", env: "ROOT=~/dev" })
+  const keyed = parsePasted('{"doop":{"url":"https://mcp.test/mcp","headers":{"Authorization":"Bearer k"}}}')
+  expect([keyed?.kind, keyed?.env]).toEqual(["key", "Authorization=Bearer k"])
+  expect(parsePasted('{"mcpServers":{"web":{"url":"https://a.test/sse"}}}')?.kind).toBe("open")
+  expect(parsePasted("not json")).toBeUndefined()
+  expect(parsePasted('{"mcpServers":{}}')).toBeUndefined()
+})
+
+test("a read-only server hides the tools that would write", () => {
+  expect(hiddenInReadMode(true, "read")).toBe(false)
+  expect(hiddenInReadMode(true, "write")).toBe(true)
+  expect(hiddenInReadMode(true, "sensitive")).toBe(true)
+  expect(hiddenInReadMode(false, "write")).toBe(false) // other modes show every tool
+})
+
+test("a server is recognised as the catalog's by its address or its command", () => {
+  expect(catalogOf(server({ url: "https://mcp.notion.com/mcp" }))?.id).toBe("notion")
+  expect(catalogOf(server({ command: "npx", args: ["-y", "@playwright/mcp@latest"] }))?.id).toBe("playwright")
+  expect(catalogOf(server({ url: "https://mine.test/mcp" }))).toBeUndefined()
+  expect(CATALOG).toHaveLength(23)
+  const list = [server({ id: "a", url: "https://mcp.notion.com/mcp" }), server({ id: "b", url: "https://mine.test/mcp" }), server({ id: "c", url: "https://mine.test/other", projectId: "p1" })]
+  expect(customServers(list).map((s) => s.id)).toEqual(["b"]) // a project's own are on its page
+  expect(connectedOf(list, CATALOG.find((c) => c.id === "notion")!)?.id).toBe("a")
+})
+
+test("connecting from the catalog: a key goes as a bearer header, a command is split", () => {
+  const github = CATALOG.find((c) => c.id === "github")!
+  expect(catalogBody(github, " ghp_x ").env).toEqual({ Authorization: "Bearer ghp_x" })
+  expect(catalogBody(github).env).toEqual({})
+  const playwright = catalogBody(CATALOG.find((c) => c.id === "playwright")!)
+  expect([playwright.command, playwright.args, playwright.url]).toEqual(["npx", ["-y", "@playwright/mcp@latest"], ""])
+  expect(catalogBody(CATALOG.find((c) => c.id === "linear")!).auth).toBe("oauth")
+  expect(catalogBody(github).mode).toBe("approve")
+})
+
+test("a row says waiting, sign in again, finish setup or connected", () => {
+  const oauth = { id: "s1", auth: "oauth" } as const
+  expect(rowState(oauth, { signedIn: [], refused: [] }, "s1")).toBe("waiting")
+  expect(rowState(oauth, { signedIn: ["s1"], refused: ["s1"] }, undefined)).toBe("attention")
+  expect(rowState(oauth, { signedIn: [], refused: [] }, undefined)).toBe("notSignedIn")
+  expect(rowState(oauth, { signedIn: ["s1"], refused: [] }, undefined)).toBe("connected")
+  expect(rowState({ id: "s2", auth: "none" }, { signedIn: [], refused: [] }, undefined)).toBe("connected")
+})

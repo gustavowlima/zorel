@@ -4,71 +4,88 @@
 // Workspace snapshots are never compacted: their trees have no refs, so `git gc` would delete the history
 // diff and undo read.
 import type { StorageReport } from "@zorel/contracts"
-import { existsSync, readdirSync, rmSync, statfsSync } from "node:fs"
-import { lstat, readdir } from "node:fs/promises"
+import { Effect, FileSystem } from "effect"
+import { statfsSync } from "node:fs"
 import { join } from "node:path"
-import { BACKUP } from "./migrate.ts"
+import type { Repository } from "./db"
+import { backupsOf } from "./migrate"
+
+interface Size {
+  readonly bytes: number
+  readonly files: number
+}
+const NOTHING: Size = { bytes: 0, files: 0 }
 
 // Bytes under a path (files and folders, symlinks not followed); 0 when it doesn't exist.
-export async function sizeOf(path: string): Promise<{ bytes: number; files: number }> {
-  const info = await lstat(path).catch(() => undefined)
-  if (!info) return { bytes: 0, files: 0 }
-  if (!info.isDirectory()) return { bytes: info.size, files: 1 }
-  const entries = await readdir(path).catch(() => [] as string[])
-  const parts = await Promise.all(entries.map((e) => sizeOf(join(path, e))))
-  return parts.reduce((a, p) => ({ bytes: a.bytes + p.bytes, files: a.files + p.files }), { bytes: 0, files: 0 })
-}
+const sizeOf = (path: string): Effect.Effect<Size, never, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const info = yield* fs.lstat(path)
+    if (info.type !== "Directory") return { bytes: Number(info.size), files: 1 }
+    const parts = yield* Effect.forEach(yield* fs.readDirectory(path), (e) => sizeOf(join(path, e)), { concurrency: 16 })
+    return parts.reduce((a, p) => ({ bytes: a.bytes + p.bytes, files: a.files + p.files }), NOTHING)
+  }).pipe(
+    // Not there (or gone since it was listed) counts as nothing; anything else is said, and the rest is still measured.
+    Effect.catch((e) => (e.reason._tag === "NotFound" ? Effect.succeed(NOTHING) : Effect.as(Effect.logWarning("storage: not measured", path, e.message), NOTHING)))
+  )
 
-const list = (dir: string) => (existsSync(dir) ? readdirSync(dir) : [])
-const backups = (dataDir: string) =>
-  list(join(dataDir, "backups"))
-    .filter((f) => BACKUP.test(f))
-    .sort() // ISO date in the name: alphabetical = chronological
-    .map((f) => join(dataDir, "backups", f))
+const sum = (paths: ReadonlyArray<string>) => Effect.map(Effect.forEach(paths, sizeOf, { concurrency: 8 }), (all) => all.reduce((n, s) => n + s.bytes, 0))
 
-// Folders of chats and projects that no longer exist.
-function orphans(dataDir: string, chatIds: ReadonlySet<string>, projectIds: ReadonlySet<string>) {
-  const chatDirs = ["attachments", "runs"].flatMap((d) => list(join(dataDir, d)).filter((id) => !id.startsWith("_") && !chatIds.has(id)).map((id) => join(dataDir, d, id)))
-  const workspaces = list(join(dataDir, "workspaces"))
-    .filter((f) => f.endsWith(".git") && !projectIds.has(f.slice(0, -4)))
-    .map((f) => join(dataDir, "workspaces", f))
-  return [...chatDirs, ...workspaces]
-}
+type Cleanup = "backups" | "orphans"
+type Ids = Pick<Repository, "chatAccessAll" | "projects">
 
-const sum = async (paths: ReadonlyArray<string>) => (await Promise.all(paths.map(sizeOf))).reduce((n, s) => n + s.bytes, 0)
+// What each cleanup may remove. The folders are listed before asking what is in use: a chat made meanwhile has no folder
+// in the list, so it can't be taken for a deleted one. Not `chats()`: that one leaves out the hidden conversations (the
+// Builder's), whose files are in use too.
+const removable = (dataDir: string, id: Cleanup, store: Ids): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    if (id === "backups") return backupsOf(dataDir).slice(0, -1)
+    const fs = yield* FileSystem.FileSystem
+    const list = (dir: string) =>
+      fs.readDirectory(join(dataDir, dir)).pipe(
+        Effect.catch((e) => (e.reason._tag === "NotFound" ? Effect.succeed([]) : Effect.as(Effect.logWarning("storage: not listed", dir, e.message), []))),
+        Effect.map((names) => names.map((name) => ({ dir, name })))
+      )
+    const chatDirs = (yield* Effect.forEach(["attachments", "runs"], list)).flat().filter((f) => !f.name.startsWith("_"))
+    const snapshots = (yield* list("workspaces")).filter((f) => f.name.endsWith(".git"))
+    const chats = new Set((yield* store.chatAccessAll()).map((c) => c.id))
+    const projects = new Set((yield* store.projects()).map((p) => p.id))
+    return [...chatDirs.filter((f) => !chats.has(f.name)), ...snapshots.filter((f) => !projects.has(f.name.slice(0, -4)))].map((f) => join(dataDir, f.dir, f.name))
+  })
 
-export async function measure(
+export const measure = Effect.fn("storage.measure")(function* (
   dataDir: string,
   data: {
     projects: ReadonlyArray<{ id: string; name: string }>
     chats: ReadonlyArray<{ id: string; title: string; projectId: string | null }>
     messages: ReadonlyMap<string, number>
-  }
-): Promise<StorageReport> {
-  const db = await sum(["zorel.db", "zorel.db-wal", "zorel.db-shm", "zero.db", "zero.db-wal", "zero.db-shm"].map((f) => join(dataDir, f)))
+  },
+  store: Ids
+): Effect.fn.Return<StorageReport, never, FileSystem.FileSystem> {
+  const db = yield* sum(["zorel.db", "zorel.db-wal", "zorel.db-shm", "zero.db", "zero.db-wal", "zero.db-shm"].map((f) => join(dataDir, f)))
   const categories = {
-    workspaces: (await sizeOf(join(dataDir, "workspaces"))).bytes,
-    attachments: (await sizeOf(join(dataDir, "attachments"))).bytes,
+    workspaces: (yield* sizeOf(join(dataDir, "workspaces"))).bytes,
+    attachments: (yield* sizeOf(join(dataDir, "attachments"))).bytes,
     history: db,
-    backups: (await sizeOf(join(dataDir, "backups"))).bytes,
-    runs: (await sizeOf(join(dataDir, "runs"))).bytes,
-    accounts: (await sizeOf(join(dataDir, "accounts"))).bytes,
-    browser: (await sizeOf(join(dataDir, "browser"))).bytes // the agents' browser profile (logins, cache)
+    backups: (yield* sizeOf(join(dataDir, "backups"))).bytes,
+    runs: (yield* sizeOf(join(dataDir, "runs"))).bytes,
+    accounts: (yield* sizeOf(join(dataDir, "accounts"))).bytes,
+    browser: (yield* sizeOf(join(dataDir, "browser"))).bytes // the agents' browser profile (logins, cache)
   }
-  const total = (await sizeOf(dataDir)).bytes
+  const total = (yield* sizeOf(dataDir)).bytes
   const known = Object.values(categories).reduce((n, b) => n + b, 0)
 
-  const chats = await Promise.all(
-    data.chats.map(async (c) => {
-      const files = await sizeOf(join(dataDir, "attachments", c.id))
-      const run = await sizeOf(join(dataDir, "runs", c.id))
+  const chats = yield* Effect.forEach(data.chats, (c) =>
+    Effect.gen(function* () {
+      const files = yield* sizeOf(join(dataDir, "attachments", c.id))
+      const run = yield* sizeOf(join(dataDir, "runs", c.id))
       return { id: c.id, title: c.title, projectId: c.projectId, bytes: files.bytes + run.bytes, files: files.files, messages: data.messages.get(c.id) ?? 0 }
     })
   )
-  const projects = await Promise.all(
-    data.projects.map(async (p) => {
+  const projects = yield* Effect.forEach(data.projects, (p) =>
+    Effect.gen(function* () {
       const mine = chats.filter((c) => c.projectId === p.id)
-      const snapshots = (await sizeOf(join(dataDir, "workspaces", `${p.id}.git`))).bytes
+      const snapshots = (yield* sizeOf(join(dataDir, "workspaces", `${p.id}.git`))).bytes
       return { id: p.id, name: p.name, bytes: snapshots + mine.reduce((n, c) => n + c.bytes, 0), chats: mine.length }
     })
   )
@@ -87,15 +104,26 @@ export async function measure(
     projects: projects.sort((a, b) => b.bytes - a.bytes),
     chats: chats.filter((c) => c.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 8),
     cleanup: [
-      { id: "backups" as const, bytes: await sum(backups(dataDir).slice(0, -1)) },
-      { id: "orphans" as const, bytes: await sum(orphans(dataDir, new Set(data.chats.map((c) => c.id)), new Set(data.projects.map((p) => p.id)))) }
+      { id: "backups" as const, bytes: yield* sum(yield* removable(dataDir, "backups", store)) },
+      { id: "orphans" as const, bytes: yield* sum(yield* removable(dataDir, "orphans", store)) }
     ]
   }
-}
+})
 
-// Frees one cleanup item; returns what it removed.
-export function clean(dataDir: string, id: "backups" | "orphans", chatIds: ReadonlySet<string>, projectIds: ReadonlySet<string>) {
-  const paths = id === "backups" ? backups(dataDir).slice(0, -1) : orphans(dataDir, chatIds, projectIds)
-  for (const p of paths) rmSync(p, { recursive: true, force: true })
-  return paths.length
-}
+// Frees one cleanup item; returns what it removed. One that can't be removed is said, and the others still go.
+export const clean = Effect.fn("storage.clean")(function* (dataDir: string, id: Cleanup, store: Ids) {
+  const fs = yield* FileSystem.FileSystem
+  let items = 0
+  let bytes = 0
+  for (const path of yield* removable(dataDir, id, store)) {
+    const size = yield* sizeOf(path)
+    const gone = yield* fs.remove(path, { recursive: true, force: true }).pipe(
+      Effect.as(true),
+      Effect.catch((e) => Effect.as(Effect.logWarning("storage: not removed", path, e.message), false))
+    )
+    if (!gone) continue
+    items++
+    bytes += size.bytes
+  }
+  return { items, bytes }
+})

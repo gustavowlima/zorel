@@ -1,0 +1,10 @@
+/* Beside the list the history drawer (a @zorel/ui component with an inline width) and the chat panel overlay the editor instead of squeezing it (one at a time). */
+.ash[data-mode="panel"] .zr-drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; width: min(380px, 100%) !important; box-shadow: -12px 0 32px -12px rgba(0, 0, 0, 0.6); }
+.ash[data-mode="panel"] .zr-drawer .zr-splitter { display: none; }
+
+/* The chat panel leaves like a drawer (Presence marks the wrapper while it plays its exit). */
+
+/* Keep a narrow editor usable when a 360px drawer would consume most of the canvas. */
+@container editor (max-width: 680px) {
+  .ash[data-mode="page"] .zr-drawer { position: absolute; inset: 0 0 0 auto; z-index: 30; max-width: 100%; box-shadow: var(--shadow-float); }
+}

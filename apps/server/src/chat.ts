@@ -1,20 +1,23 @@
 // Turn context (layers) and consolidation (continuous learning). The turn itself runs in runtime.ts.
-import { asMemory, picked } from "./file-skills.ts"
+import { asMemory, picked } from "./file-skills"
 import { type Agent, type Chat, type Memory, namedSkills, type Project } from "@zorel/contracts"
 import { Context, Data, Effect, Layer, Stream } from "effect"
 import { join } from "node:path"
 import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
-} from "./context.ts"
-import { hasCredential, redact } from "./observability.ts"
-import { normalize, Store, type Repository } from "./db.ts"
-import { nearest, vectorsReady } from "./vectors.ts"
+} from "./context"
+import { hasCredential, redact } from "./observability"
+import { normalize, Store, type Repository } from "./db"
+import { LOCAL_ACTOR } from "./access"
+import { ownedStore } from "./visibility"
+import { nearest, vectorsReady } from "./vectors"
 
 // How much of the memory rides along pinned: the full budget until the local model is ready (without it, paraphrased
 // questions only reach unpinned facts by the map and words), half once it is.
 export const pinBudget = () => (vectorsReady() ? LEAN_MEMORY_BUDGET : MEMORY_BUDGET)
-import { knowledgeOf, learningOf, memoryModeOf } from "./team.ts"
-import { cheapModel, Engines, type EngineEvent, type TurnTools } from "./engines.ts"
+import { knowledgeOf, learningOf, memoryModeOf } from "./team"
+import { cheapModel, Engines, type EngineEvent, type TurnTools } from "./engines"
+import { reachOf } from "./engines/fs-scope"
 
 export class NotFound extends Data.TaggedError("NotFound")<{}> {}
 export class Busy extends Data.TaggedError("Busy")<{}> {}
@@ -28,8 +31,7 @@ export class DbPath extends Context.Service<DbPath, string>()("DbPath") {
   static layer = (path: string) => Layer.succeed(DbPath, path)
 }
 
-const MAX_PENDING = 20 // proposals awaiting review; above this, consolidation only updates the summary
-const MAX_AUTO = 20 // facts saved on their own by one consolidation (agents in "auto" memory mode)
+const MAX_AUTO = 20 // memories one consolidation keeps (a model gone wild doesn't flood them; past it, dropped and logged)
 const QUERY_MESSAGES = 3 // the person's latest messages that make the memory search (one alone is often "ok, do it")
 const consolidating = new Set<string>()
 
@@ -39,7 +41,7 @@ export const members = (store: Repository, chat: Chat) =>
 
 // The model that learns from a chat: the one chosen in Settings, else ZOREL_MEMORY_MODEL, else the chat's provider's
 // small model (consolidate falls back to the chat's own model when that one fails).
-export const memoryModelFor = (store: Repository, chatModel: string) =>
+const memoryModelFor = (store: Repository, chatModel: string) =>
   Effect.map(store.preference("memoryModel"), (chosen) => chosen || process.env.ZOREL_MEMORY_MODEL || cheapModel(chatModel))
 
 const STREAM = 10 // candidates each recall source (map, facts by words, past messages) brings to the fusion
@@ -48,7 +50,7 @@ const MEANING_MIN = 0.25 // cosine below this isn't "about the same thing" for a
 const RECALL_CHARS = 2_000 // the most the recalled facts take in a turn
 
 // A bounded piece of a past message around the words that matched, with who said it and where.
-export interface Excerpt {
+interface Excerpt {
   readonly id: string
   readonly chatId: string
   readonly chatTitle: string
@@ -97,7 +99,7 @@ export const recall = (store: Repository, scopes: ReadonlyArray<string>, query: 
     }
     // By meaning (vectors.ts): only once the local model is ready; facts not processed yet are queued, not awaited.
     const facts = vectorsReady() ? (yield* store.activeMemories(scopes)).filter((m) => !exclude.includes(m.id)) : []
-    const byMeaning = facts.length ? yield* Effect.promise(() => nearest(query, facts, STREAM, MEANING_MIN)) : []
+    const byMeaning = facts.length ? yield* nearest(query, facts, STREAM, MEANING_MIN) : []
     const excerpts = messages ? yield* pastMessages(store, scopes, query, messages, [...byAssociation, ...byWords, ...byMeaning]) : []
     // Reciprocal rank fusion (k = 60): an item found by several sources outranks one found by one at the same place.
     type Item = { kind: "fact"; memory: Memory } | { kind: "message"; excerpt: Excerpt }
@@ -174,10 +176,12 @@ export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined,
     const named = namedSkills(last, all)
     // Facts and what was said in the project's other chats (this chat's window is already in the turn).
     const recalled = yield* recall(store, scopes, query, fixed.map((m) => m.id), { projectId: chat.projectId, chatId: chat.id, after: chat.summaryUntil })
+    const project = chat.projectId ? yield* store.project(chat.projectId) : undefined
     return buildTurn({
       chat,
       model,
-      project: projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined), // its worktree's folder, if any
+      project: projectFor(chat, project, agent?.id), // the agent's own copy, else the chat's worktree, else the project folder
+      ownCopy: agent ? chat.agentWorktrees[agent.id] : undefined,
       agent,
       members: yield* members(store, chat),
       pinned: fixed,
@@ -190,28 +194,39 @@ export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined,
       messages,
       cwd,
       filesDir: join(dataDir, "attachments", chat.id),
+      reach: reachOf(dataDir, chat.id, agent?.id),
       tools
     })
   })
 
 // The project as a chat sees it: a chat in a git worktree works (and is checkpointed) in the worktree's folder.
 // The shadow repository is the project's either way; trees are content, so diffs and undo hold across folders.
-export const projectFor = (chat: { readonly worktree: string | null }, project: Project | undefined): Project | undefined =>
-  project && chat.worktree && project.path ? { ...project, path: chat.worktree } : project
+// An agent with a worktree of its own in the chat (spec 016) works there instead.
+export const projectFor = (chat: { readonly worktree: string | null; readonly agentWorktrees?: Readonly<Record<string, { readonly path: string }>> }, project: Project | undefined, agentId?: string | null): Project | undefined => {
+  const own = agentId ? chat.agentWorktrees?.[agentId]?.path : undefined
+  const path = own ?? chat.worktree
+  return project && path && project.path ? { ...project, path } : project
+}
 
-// One question to a model, no tools, no history: its whole answer (git drafts).
-export const ask = Effect.fn("ask")(function* (model: string, text: string) {
+// One question to a model, no tools, no history: its whole answer (git drafts, agent drafts). room: its own empty
+// folder under runs/ (and the reach of that folder only).
+export const ask = Effect.fn("ask")(function* (model: string, text: string, room = "_ask") {
   const engines = yield* Engines
   const dataDir = yield* DataDir
-  return yield* collect(engines.run({ model, system: "", messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_ask") }))
+  return yield* collect(engines.run({ model, system: "", messages: [{ role: "user", text }], cwd: join(dataDir, "runs", room), reach: reachOf(dataDir, room, undefined) }))
 })
 
 // ---------- consolidation (continuous learning) ----------
 
+// The reply's text, its error and what it used (spec 012: a routine's cheap check counts toward the agent's month).
+const COLLECT: Partial<Record<EngineEvent["type"], (acc: Collected, ev: never) => Collected>> = {
+  text: (acc, ev: Extract<EngineEvent, { type: "text" }>) => ({ ...acc, text: acc.text + ev.delta }),
+  error: (acc, ev: Extract<EngineEvent, { type: "error" }>) => ({ ...acc, error: ev.message }),
+  done: (acc, ev: Extract<EngineEvent, { type: "done" }>) => ({ ...acc, tokens: ev.usage.inputTokens + ev.usage.outputTokens })
+}
+type Collected = { text: string; error: string | undefined; tokens: number }
 const collect = (events: Stream.Stream<EngineEvent>) =>
-  Stream.runFold(events, () => ({ text: "", error: undefined as string | undefined }), (acc, ev) =>
-    ev.type === "text" ? { ...acc, text: acc.text + ev.delta } : ev.type === "error" ? { ...acc, error: ev.message } : acc
-  )
+  Stream.runFold(events, (): Collected => ({ text: "", error: undefined, tokens: 0 }), (acc, ev) => COLLECT[ev.type]?.(acc, ev as never) ?? acc)
 
 // How much a consolidation takes. "window": what leaves the window once it's over MAX_AFTER messages or
 // HISTORY_CHARS characters (summary + learning);
@@ -236,20 +251,26 @@ export function stretchOf<M extends { role: string; at: number; text: string }>(
   return [...after.filter((m) => m.at <= learnedUntil).slice(-QUIET_CONTEXT), ...fresh]
 }
 
-// Folds what leaves the window into the summary and proposes memories and skills (pending until the user approves).
+// Folds what leaves the window into the summary and keeps the memories and skills it shows (at once, with Undo).
 // The "agent" scope goes to the agent that replied after the proof (the lead when none did). A message already learned from is read for context only: it can't be
 // the evidence of a memory twice. It runs on the provider's small model (ZOREL_MEMORY_MODEL overrides), falling
 // back to the chat's own when that one fails.
-// Whether the chat learns (learningOf: an agent that doesn't learn keeps it from learning) and what becomes of a new
-// fact (Preferences.memoryApproval): "review" proposes it; "undo" keeps it at once and tells `onRemembered`. A
-// correction of an existing memory and every skill still wait (a skill is instructions for the agent, so it never
-// turns on by itself); a chat that doesn't learn only folds the summary.
+// Whether the chat learns (learningOf: an agent that doesn't learn keeps it from learning); what it learns is kept at
+// once and `onRemembered` tells the chat, which shows it where it was learned with Undo. A correction replaces the
+// fact it corrects (Undo brings that back); a skill's improvement keeps the old text as a version. The safety is in
+// the rules, not a queue: the person's own words as proof (never text from outside), no credential, no name or
+// number only an agent said, nothing the person asked to forget. A chat that doesn't learn only folds the summary.
 export const consolidate = Effect.fn("consolidate")(function* (chatId: string, how: Consolidation = "window", onRemembered: (saved: ReadonlyArray<Memory>) => Effect.Effect<void> = () => Effect.void) {
-  const store = yield* Store
+  const base = yield* Store
   const engines = yield* Engines
   const dataDir = yield* DataDir
-  const chat = yield* store.chat(chatId)
+  const chat = yield* base.chat(chatId)
   if (!chat) return yield* new NotFound()
+  // Whose facts these are (spec 014): the chat's owner. In a team's project chat several people talk, so nothing is
+  // kept about "the user" there: one person's facts would land with another.
+  const owner = (yield* base.chatAccess(chatId))?.ownerId ?? LOCAL_ACTOR.id
+  const store = ownedStore(base, owner)
+  const shared = !!chat.projectId && owner !== LOCAL_ACTOR.id
   if (consolidating.has(chatId)) return yield* new Busy()
   const learnedUntil = Math.max(chat.summaryUntil, chat.learnedUntil)
   const stretch = stretchOf((yield* store.messagesAfter(chat.id, chat.summaryUntil)).filter((m) => m.text.trim()), learnedUntil, how)
@@ -275,15 +296,17 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
       summary: chat.summary, chunk, existing: shown, hidden: existing.length - shown.length, skills, forgotten, learnedUntil, summarize: how !== "quiet",
       hasProject: !!chat.projectId, hasAgent: !!lead, names: (id) => agents.find((a) => a.id === id)?.name ?? "assistant"
     })
-    const call = (model: string) => collect(engines.run({ model, system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory") }))
+    const call = (model: string) => collect(engines.run({ model, system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory"), reach: reachOf(dataDir, "_memory", undefined) }))
     const small = (yield* memoryModelFor(store, chat.model))
     const first = yield* call(small)
     const result = first.error && small !== chat.model ? yield* call(chat.model) : first
     const allowed = ["user", ...(chat.projectId ? ["project"] : []), ...(lead ? ["agent"] : [])]
     const agentsSaid = chunk.filter((m) => m.role === "assistant").map((m) => m.text).join("\n")
+    // Proof is the person's own words: a message from outside (a webhook's body, a connector's items) never is.
+    const fromOutside = yield* store.outsideIds(chat.id, stretch[0]!.at - 1, stretch.at(-1)!.at)
     const said = (n: number) => {
       const m = chunk[n - 1]
-      return m?.role === "user" && m.at > learnedUntil ? m.text : undefined
+      return m?.role === "user" && m.at > learnedUntil && !fromOutside.has(m.id) ? m.text : undefined
     }
     const raw = result.error ? undefined : parseConsolidation(result.text, allowed, said, agentsSaid, how !== "quiet")
     // Whatever the model wrote, no credential gets stored: the summary loses it, a memory or skill holding one goes.
@@ -311,13 +334,12 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
     else yield* store.setSummary(chat.id, parsed.summary, chunk.at(-1)!.at)
     if (mode === "read") return (yield* store.chat(chat.id))!
     yield* store.confirmMemories(parsed.confirm.flatMap((i) => (shown[i] ? [shown[i].id] : [])))
-    // A proposal that only rewords an active memory confirms it; one that rewords a pending one is dropped. A
-    // correction (replaces) waits for review as an update of the memory it replaces.
-    const pending = yield* store.pendingMemories(scopes)
+    // A fact that only rewords an active memory confirms it; a correction (replaces) takes the place of the old one.
     const facts: Array<{ scope: string; kind: "fact"; title: string; text: string; keywords: string; replaces: string | null; reason: string | null; agentId: string | null; mapped: Mapped }> = []
     for (const m of parsed.memories) {
       const credited = m.scope === "agent" ? creditedAgent(m.evidence) : null
       const scope = m.scope === "agent" ? `agent:${credited}` : scopeOf[m.scope]
+      if (shared && scope === "user") continue
       const target = m.replaces !== undefined ? shown[m.replaces] : undefined
       if (!target) {
         const same = existing.find((e) => e.scope === scope && similar(e.text, m.text))
@@ -325,31 +347,24 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
           yield* store.confirmMemories([same.id])
           continue
         }
-        if (pending.some((p) => p.scope === scope && similar(p.text, m.text))) continue
       }
       facts.push({ scope: target?.scope ?? scope, kind: "fact", title: "", text: m.text, keywords: m.keywords, replaces: target?.id ?? null, reason: null, agentId: credited, mapped: { entities: m.entities, relations: m.relations } })
     }
-    // Each fact kept or proposed goes on the map of its scope (what it's about, how those relate).
+    // Each fact kept goes on the map of its scope (what it's about, how those relate).
     const known = yield* knownNames(store, chat)
     const map = (m: Memory | undefined, mapped: Mapped) => (m ? store.linkMemory(m.id, m.scope, mapped, known).pipe(Effect.asVoid) : Effect.void)
-    const onItsOwn = (yield* store.preference("memoryApproval")) === "undo" ? facts.filter((f) => !f.replaces) : []
+    // Everything learned is kept at once: the chat shows it where it was learned, with Undo (a correction undone
+    // brings back what it replaced). Skills never come from a stretch with outside text in it.
+    const newSkills = fromOutside.size ? [] : parsed.skills.map((s) => ({ scope: scopeOf[s.scope], kind: "skill" as const, title: s.title, text: s.text, keywords: "", replaces: null, reason: null, agentId: lead ?? null, mapped: undefined as Mapped | undefined }))
+    const learned = [...facts, ...newSkills]
+    if (learned.length > MAX_AUTO) yield* Effect.logWarning("more learned than one consolidation keeps; the rest was dropped", { cap: MAX_AUTO, learned: learned.length })
     const saved: Memory[] = []
-    for (const { mapped, ...f } of onItsOwn.slice(0, MAX_AUTO)) {
-      const m = yield* store.addMemory({ ...f, state: "active", origin: "auto", chatId: chat.id })
-      yield* map(m, mapped)
+    for (const { mapped, ...f } of learned.slice(0, MAX_AUTO)) {
+      const m = yield* store.keep({ ...f, origin: "auto", chatId: chat.id })
+      if (mapped) yield* map(m, mapped)
       if (m) saved.push(m)
     }
-    if (onItsOwn.length > MAX_AUTO) yield* Effect.logInfo("facts over the automatic cap; the extra ones were dropped", { cap: MAX_AUTO, proposed: onItsOwn.length })
     if (saved.length) yield* onRemembered(saved)
-    // Pending cap: human review is the bottleneck; above it, new proposals are dropped.
-    const proposals = [...facts.filter((f) => !onItsOwn.includes(f)), ...parsed.skills.map((s) => ({ scope: scopeOf[s.scope], kind: "skill" as const, title: s.title, text: s.text }))]
-    const room = Math.max(0, MAX_PENDING - (yield* store.pendingCount(scopes)))
-    if (proposals.length > room) yield* Effect.logInfo("proposals over the pending cap; the extra ones were dropped", { room, proposed: proposals.length })
-    for (const p of proposals.slice(0, room)) {
-      const { mapped, ...rest } = { mapped: undefined as Mapped | undefined, ...p }
-      const m = yield* store.addMemory({ ...rest, state: "pending", origin: "auto", chatId: chat.id })
-      if (mapped) yield* map(m, mapped)
-    }
     return (yield* store.chat(chat.id))!
   }).pipe(Effect.ensuring(Effect.sync(() => consolidating.delete(chatId))))
 })
@@ -391,7 +406,7 @@ export const mapEarlierFacts = Effect.fn("mapEarlierFacts")(function* () {
     const facts = yield* store.unmappedMemories(MAP_BATCH, after, since)
     if (!facts.length) return read
     const text = facts.map((f, i) => `#${i + 1} ${f.text}`).join("\n")
-    const result = yield* collect(engines.run({ model, system: MAP_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory") }))
+    const result = yield* collect(engines.run({ model, system: MAP_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory"), reach: reachOf(dataDir, "_memory", undefined) }))
     if (result.error) {
       yield* Effect.logWarning("memory map backfill stopped", result.error)
       return read

@@ -8,16 +8,23 @@ import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotoc
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js"
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import { CallToolRequestSchema, CallToolResultSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type { McpServer, ToolInfo } from "@zorel/contracts"
-import { Context, Effect, Layer } from "effect"
+import { Context, Data, Duration, Effect, Exit, Layer, Schedule, ScopedCache, Stream } from "effect"
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
-import { McpOAuth } from "./oauth.ts"
-import { mcpEnv, Secrets, type SecretStore } from "./secrets.ts"
+import { reasonOf } from "./command"
+import { McpOAuth } from "./oauth"
+import { LOCAL_ACTOR } from "./access"
+import { scopedRun } from "./scoped-run"
+import { mcpEnv, Secrets, type SecretStore } from "./secrets"
+
+// A tool argument as text ("" for anything else). With max: trimmed and cut to that many characters; without, as sent
+// (typed text keeps its spaces).
+export const str = (v: unknown, max?: number): string => (typeof v !== "string" ? "" : max === undefined ? v : v.trim().slice(0, max))
 
 const CONNECT_MS = 20_000
 const CALL_MS = 5 * 60_000
-export const MAX_RESULT_CHARS = 40_000
+const MAX_RESULT_CHARS = 40_000
 
 // ---------- policy ----------
 
@@ -87,7 +94,7 @@ export function guarded(r: CallToolResult, source: string): CallToolResult {
 // A result of Zorel's own tools (MCP, browser) over COMPACT_AT characters reaches the agent as its first COMPACT_HEAD
 // and a handle; the whole text stays here, readable with zorel_read_result. A big result would otherwise be sent
 // again at every later step of the turn.
-export const COMPACT_AT = 16_000
+const COMPACT_AT = 16_000
 export const COMPACT_HEAD = 3_000
 const KEPT_PER_CHAT = 20
 const KEPT_CHATS = 50
@@ -136,72 +143,134 @@ export function readResult(chatId: string, args: Record<string, unknown>): CallT
 
 export interface RemoteTool extends ToolInfo {
   readonly inputSchema: Record<string, unknown>
+  readonly outputSchema?: Record<string, unknown> | undefined // spec 013: the shape of its result, when declared
 }
 
-export class Hub {
-  private clients = new Map<string, Promise<Client>>()
-  private pids = new Map<string, number>() // local (stdio) servers' processes
-  // Servers that refused the stored sign-in (token revoked or expired, refresh failed): Settings asks to reconnect.
-  readonly refused = new Set<string>()
-  // Servers with a client open now (a local one is a process of its own).
-  connected = () => [...this.clients.keys()]
-  pidOf = (id: string) => this.pids.get(id)
-  constructor(private secrets: SecretStore) {}
+/** A connector that didn't connect or answer. `cause`: what the MCP SDK threw (flows.ts reads its code). */
+export class ConnectorFailed extends Data.TaggedError("ConnectorFailed")<{ readonly message: string; readonly cause: unknown }> {}
+const failed = (cause: unknown) => new ConnectorFailed({ message: reasonOf(cause), cause })
 
-  private connect(s: McpServer): Promise<Client> {
-    const cached = this.clients.get(s.id)
-    if (cached) return cached
-    const p = (async () => {
+// What a failed request says about the connection, by HTTP status.
+const statusOf = ({ cause }: ConnectorFailed) => (cause instanceof UnauthorizedError ? 401 : (cause as { code?: unknown } | null | undefined)?.code)
+const signInRefused = (e: ConnectorFailed) => statusOf(e) === 401
+const sessionGone = (e: ConnectorFailed) => statusOf(e) === 404 // the service restarted and forgot this client
+
+// One connection: a server as configured now, for one person. An edited server is another connection.
+class Slot extends Data.Class<{ readonly id: string; readonly who: string; readonly url: string; readonly command: string; readonly args: ReadonlyArray<string>; readonly auth: McpServer["auth"] }> {}
+// One client per server and, for a sign-in connector, per person: a turn uses the accounts of whoever asked (spec 030).
+// A connector without sign-in has one client for everyone (the local person's slot).
+const slotOf = (s: McpServer, personId: string) => new Slot({ id: s.id, who: s.auth === "oauth" ? personId : LOCAL_ACTOR.id, url: s.url, command: s.command, args: s.args, auth: s.auth })
+
+const transportOf = (secrets: SecretStore, s: Slot) => {
+  const env = mcpEnv(secrets, s.id)
+  return s.url
+    ? new StreamableHTTPClientTransport(new URL(s.url), {
+        requestInit: { headers: env }, // http: variables become headers (e.g. Authorization)
+        ...(s.auth === "oauth" && { authProvider: new McpOAuth(secrets, s.id, s.who) }) // signed in through the browser; refreshed here
+      })
+    : new StdioClientTransport({ command: s.command, args: [...s.args], env: { ...getDefaultEnvironment(), ...env }, stderr: "ignore" })
+}
+
+/** The connections to the configured servers, reused across turns; they close with the scope. */
+export const makeHub = Effect.fnUntraced(function* (secrets: SecretStore) {
+  const fork = yield* scopedRun
+  const open = new Map<Client, { readonly id: string; readonly pid: number | undefined }>() // connected now; pid: a local (stdio) server's process
+  // server id → the people whose stored sign-in it refused (token revoked or expired, refresh failed): Settings asks
+  // them to reconnect.
+  const refusedBy = new Map<string, Set<string>>()
+  const noteRefusal = (slot: Slot) => (e: ConnectorFailed) => Effect.sync(() => {
+    if (signInRefused(e)) refusedBy.set(slot.id, (refusedBy.get(slot.id) ?? new Set()).add(slot.who))
+  })
+
+  // Callers at the same time share one attempt, which stops when all of them leave; a failed one isn't remembered.
+  const clients = yield* ScopedCache.makeWith<Slot, Client, ConnectorFailed>({
+    capacity: Number.POSITIVE_INFINITY,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
+    lookup: Effect.fnUntraced(function* (slot: Slot) {
       const client = new Client({ name: "zorel", version: "0.1.0" })
-      const env = mcpEnv(this.secrets, s.id)
-      const transport = s.url
-        ? new StreamableHTTPClientTransport(new URL(s.url), {
-            requestInit: { headers: env }, // http: variables become headers (e.g. Authorization)
-            ...(s.auth === "oauth" && { authProvider: new McpOAuth(this.secrets, s.id) }) // signed in through the browser; refreshed here
-          })
-        : new StdioClientTransport({ command: s.command, args: [...s.args], env: { ...getDefaultEnvironment(), ...env }, stderr: "ignore" })
-      await client.connect(transport, { timeout: CONNECT_MS })
-      if ("pid" in transport && transport.pid) this.pids.set(s.id, transport.pid)
-      this.refused.delete(s.id)
+      const close = Effect.tryPromise(() => client.close()).pipe(
+        Effect.catch((e) => Effect.logWarning("connector didn't close cleanly", { serverId: slot.id, error: String(e.cause) })),
+        Effect.ensuring(Effect.sync(() => open.delete(client)))
+      )
+      yield* Effect.addFinalizer(() => close)
+      const transport = yield* Effect.try({ try: () => transportOf(secrets, slot), catch: failed })
+      yield* Effect.tryPromise({
+        try: (signal) =>
+          client.connect(transport, { timeout: CONNECT_MS, signal }).then(() => {
+            open.set(client, { id: slot.id, pid: ("pid" in transport && transport.pid) || undefined })
+            client.onclose = () => fork(drop(slot, client)) // its process ended: the next call starts another
+          }),
+        catch: failed
+      }).pipe(
+        Effect.tapError(noteRefusal(slot)),
+        Effect.onError(() => close) // now, not when the cache next looks at the failed entry
+      )
+      refusedBy.get(slot.id)?.delete(slot.who)
       return client
-    })()
-    p.catch((e: unknown) => {
-      this.clients.delete(s.id)
-      if (e instanceof UnauthorizedError || (e as { code?: unknown })?.code === 401) this.refused.add(s.id)
     })
-    this.clients.set(s.id, p)
-    return p
-  }
+  })
+  // This client, unless another already took its place.
+  const drop = (slot: Slot, client: Client) => ScopedCache.invalidateWhen(clients, slot, (c) => c === client).pipe(Effect.asVoid)
 
-  async tools(s: McpServer): Promise<RemoteTool[]> {
-    const client = await this.connect(s)
+  // One request on the shared connection. When the caller stops, the server is told to stop too (the signal).
+  const request = Effect.fnUntraced(function* <A>(slot: Slot, send: (client: Client, signal: AbortSignal) => Promise<A>) {
+    const client = yield* ScopedCache.get(clients, slot)
+    return yield* Effect.tryPromise({ try: (signal) => send(client, signal), catch: failed }).pipe(
+      Effect.tapError((e) => Effect.andThen(noteRefusal(slot)(e), signInRefused(e) || sessionGone(e) ? drop(slot, client) : Effect.void)) // the next call connects again
+    )
+  })
+
+  const tools = Effect.fnUntraced(function* (s: McpServer, personId: string) {
+    const slot = slotOf(s, personId)
     const listed: Array<Awaited<ReturnType<Client["listTools"]>>["tools"][number]> = []
     let cursor: string | undefined
     do {
-      const page = await client.listTools(cursor ? { cursor } : undefined, { timeout: CONNECT_MS })
+      const from = cursor
+      const page = yield* request(slot, (client, signal) => client.listTools(from ? { cursor: from } : undefined, { timeout: CONNECT_MS, signal })).pipe(
+        Effect.retry({ times: 1, while: sessionGone }) // reading the list again is harmless
+      )
       listed.push(...page.tools)
       cursor = page.nextCursor
     } while (cursor)
     // Classified once the whole list shows whether the names share a namespace word ("desktop_…").
     const prefix = sharedPrefix(listed.map((t) => t.name))
-    return listed.map((t) => ({ name: t.name, description: t.description ?? "", cls: classify(t, prefix), inputSchema: t.inputSchema as Record<string, unknown> }))
-  }
+    return listed.map((t): RemoteTool => ({ name: t.name, description: t.description ?? "", cls: classify(t, prefix), inputSchema: t.inputSchema as Record<string, unknown>, ...(t.outputSchema && { outputSchema: t.outputSchema as Record<string, unknown> }) }))
+  })
 
-  async call(s: McpServer, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    const client = await this.connect(s)
-    return (await client.callTool({ name, arguments: args }, undefined, { timeout: CALL_MS })) as CallToolResult
-  }
+  // tools/call as is: the SDK's callTool also checks the result against the tool's outputSchema and throws
+  // InvalidParams when it doesn't fit, after the tool ran. A routine's write (spec 013) reads InvalidParams as "refused
+  // before running", so every protocol error here must be the server's own.
+  const call = (s: McpServer, name: string, args: Record<string, unknown>, personId: string): Effect.Effect<CallToolResult, ConnectorFailed> =>
+    request(slotOf(s, personId), (client, signal) => client.request({ method: "tools/call", params: { name, arguments: args } }, CallToolResultSchema, { timeout: CALL_MS, signal }) as Promise<CallToolResult>)
 
-  async close(id: string) {
-    const c = this.clients.get(id)
-    this.clients.delete(id)
-    this.refused.delete(id) // new credentials: try again before saying it's refused
-    this.pids.delete(id)
-    await c?.then((x) => x.close()).catch(() => {})
-  }
+  // Closes every client of a server (all the people's), or one person's sign-in only.
+  const close = Effect.fnUntraced(function* (id: string, personId?: string) {
+    // new credentials: try again before saying it's refused
+    if (personId) refusedBy.get(id)?.delete(personId)
+    else refusedBy.delete(id)
+    const slots = (yield* ScopedCache.keys(clients)).filter((k) => k.id === id && (!personId || k.who === personId))
+    yield* Effect.forEach(slots, (k) => ScopedCache.invalidate(clients, k), { concurrency: "unbounded", discard: true })
+  })
 
-  closeAll = () => Promise.all([...this.clients.keys()].map((id) => this.close(id)))
-}
+  const refused = (serverId: string, personId: string) => refusedBy.get(serverId)?.has(personId) ?? false
+  return {
+    tools,
+    call,
+    close,
+    refused,
+    // Servers with a client open now (a local one is a process of its own).
+    connected: () => [...new Set([...open.values()].map((c) => c.id))],
+    pidOf: (id: string) => [...open.values()].find((c) => c.id === id)?.pid,
+    // One person's view of the connectors (spec 030): their own sign-ins, never anyone else's.
+    as: (personId: string) => ({
+      tools: (s: McpServer) => tools(s, personId),
+      call: (s: McpServer, name: string, args: Record<string, unknown>) => call(s, name, args, personId),
+      refused: (serverId: string) => refused(serverId, personId)
+    })
+  }
+})
+export type Hub = Effect.Success<ReturnType<typeof makeHub>>
+export type ConnectorView = ReturnType<Hub["as"]>
 
 // ---------- gateway ----------
 
@@ -213,7 +282,7 @@ export interface ToolDef {
 
 export interface Session {
   readonly tools: ReadonlyArray<ToolDef>
-  readonly call: (name: string, args: Record<string, unknown>) => Promise<CallToolResult>
+  readonly call: (name: string, args: Record<string, unknown>) => Promise<CallToolResult> // the engines and the MCP server wait for promises
 }
 
 export interface GatewayHandle {
@@ -223,107 +292,75 @@ export interface GatewayHandle {
 }
 
 // No tools: what a native session's gateway serves between turns.
-export const NO_TOOLS: Session = { tools: [], call: async (name) => textResult(`Tool not allowed: ${name}`, true) }
+export const NO_TOOLS: Session = { tools: [], call: (name) => Promise.resolve(textResult(`Tool not allowed: ${name}`, true)) }
 
-export class Gateway {
-  private sessions = new Map<string, Session>()
-  private server: ReturnType<typeof Bun.serve> | undefined
+// One request. Stateless: one MCP server per request, bound to this session's tools.
+const answerMcp = Effect.fnUntraced(function* (session: Session, req: Request) {
+  const server = new Server({ name: "zorel", version: "0.1.0" }, { capabilities: { tools: {} } })
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: session.tools.map((t) => ({ ...t, inputSchema: { type: "object" as const, ...t.inputSchema } })) }))
+  server.setRequestHandler(CallToolRequestSchema, (r) =>
+    // Defense in depth: a tool outside the turn's list never runs.
+    session.tools.some((t) => t.name === r.params.name) ? session.call(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>) : textResult(`Tool not allowed: ${r.params.name}`, true)
+  )
+  const close = Effect.ignore(Effect.tryPromise(() => server.close()))
+  // SSE responses (no sessionIdGenerator: stateless): the headers go out at once and a ping every 30 s keeps the
+  // call open while a card waits for the person. A JSON response sent only at the end hit the engines' HTTP
+  // client limit (undici: 300 s to the first byte), so an approval or question over 5 minutes failed.
+  const transport = new WebStandardStreamableHTTPServerTransport({})
+  const res = yield* Effect.promise(() => server.connect(transport)).pipe(Effect.andThen(Effect.promise(() => transport.handleRequest(req))), Effect.onError(() => close))
+  if (res.body && res.headers.get("content-type")?.includes("text/event-stream")) return new Response(withPings(res.body, close), { status: res.status, headers: res.headers })
+  yield* close
+  return res
+})
 
-  start() {
-    this.server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, fetch: (req) => this.handle(req) })
-  }
-  stop() {
-    this.server?.stop(true)
-  }
-
-  // URL handed to the engine, a way to swap the tools behind it (native sessions keep one URL across
-  // turns), and the function that revokes it.
-  open(session: Session): GatewayHandle {
-    const token = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex")
-    this.sessions.set(token, session)
-    return {
-      url: `http://127.0.0.1:${this.server!.port}/mcp/${token}`,
-      update: (next) => void this.sessions.set(token, next),
-      close: () => this.sessions.delete(token)
+/** The local MCP server the engines reach; it stops with the scope. */
+export const makeGateway = Effect.gen(function* () {
+  const sessions = new Map<string, Session>()
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        idleTimeout: 0,
+        // Bun waits for a promise.
+        fetch: (req) => {
+          const token = /^\/mcp\/([a-f0-9]{48})$/.exec(new URL(req.url).pathname)?.[1]
+          const session = token ? sessions.get(token) : undefined
+          return session ? Effect.runPromise(answerMcp(session, req)) : new Response(null, { status: 404 })
+        }
+      })
+    ),
+    (s) => Effect.sync(() => void s.stop(true))
+  )
+  return {
+    // URL handed to the engine, a way to swap the tools behind it (native sessions keep one URL across
+    // turns), and the function that revokes it.
+    open: (session: Session): GatewayHandle => {
+      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex")
+      sessions.set(token, session)
+      return {
+        url: `http://127.0.0.1:${server.port}/mcp/${token}`,
+        update: (next) => void sessions.set(token, next),
+        close: () => void sessions.delete(token)
+      }
     }
   }
+})
 
-  private async handle(req: Request): Promise<Response> {
-    const token = /^\/mcp\/([a-f0-9]{48})$/.exec(new URL(req.url).pathname)?.[1]
-    const session = token ? this.sessions.get(token) : undefined
-    if (!session) return new Response(null, { status: 404 })
-    // Stateless: one MCP server per request, bound to this session's tools.
-    const server = new Server({ name: "zorel", version: "0.1.0" }, { capabilities: { tools: {} } })
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: session.tools.map((t) => ({ ...t, inputSchema: { type: "object" as const, ...t.inputSchema } })) }))
-    server.setRequestHandler(CallToolRequestSchema, async (r) => {
-      // Defense in depth: a tool outside the turn's list never runs.
-      if (!session.tools.some((t) => t.name === r.params.name)) return textResult(`Tool not allowed: ${r.params.name}`, true)
-      return session.call(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
-    })
-    // SSE responses (no sessionIdGenerator: stateless): the headers go out at once and a ping every 30 s keeps the
-    // call open while a card waits for the person. A JSON response sent only at the end hit the engines' HTTP
-    // client limit (undici: 300 s to the first byte), so an approval or question over 5 minutes failed.
-    const transport = new WebStandardStreamableHTTPServerTransport({})
-    await server.connect(transport)
-    const res = await transport.handleRequest(req).catch((e: unknown) => {
-      void server.close()
-      throw e
-    })
-    if (!res.body || !res.headers.get("content-type")?.includes("text/event-stream")) {
-      void server.close()
-      return res
-    }
-    return new Response(withPings(res.body, () => void server.close()), { status: res.status, headers: res.headers })
-  }
-}
-
-// An SSE body with a comment line (": ping") every `every` ms until it ends; `onEnd` when it ends or is cancelled.
-export function withPings(body: ReadableStream<Uint8Array>, onEnd: () => void, every = 30_000): ReadableStream<Uint8Array> {
-  const reader = body.getReader()
-  const ping = new TextEncoder().encode(": ping\n\n")
-  let timer: ReturnType<typeof setInterval> | undefined
-  const end = () => {
-    clearInterval(timer)
-    onEnd()
-  }
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      timer = setInterval(() => controller.enqueue(ping), every)
-    },
-    async pull(controller) {
-      const { value, done } = await reader.read()
-      if (done) {
-        end()
-        controller.close()
-      } else controller.enqueue(value)
-    },
-    cancel() {
-      end()
-      void reader.cancel()
-    }
-  })
-}
+// An SSE body with a comment line (": ping") every `every` until it ends; `onEnd` when it ends, fails or is cancelled.
+export const withPings = (body: ReadableStream<Uint8Array>, onEnd: Effect.Effect<void>, every: Duration.Input = "30 seconds"): ReadableStream<Uint8Array> =>
+  Stream.fromReadableStream({ evaluate: () => body, onError: (e) => e }).pipe(
+    Stream.merge(Stream.map(Stream.fromSchedule(Schedule.spaced(every)), () => new TextEncoder().encode(": ping\n\n")), { haltStrategy: "left" }),
+    Stream.ensuring(onEnd),
+    Stream.toReadableStream()
+  )
 
 // Exposed name: only [a-zA-Z0-9_-], up to 64 characters (common provider limit).
 export const exposedName = (server: string, tool: string) => `${server}__${tool}`.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 64)
 
-export class Tools extends Context.Service<Tools, { readonly hub: Hub; readonly gateway: Gateway }>()("Tools") {
-  static layer = Layer.effect(
-    Tools,
-    Effect.gen(function* () {
-      const secrets = yield* Secrets
-      return yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const gateway = new Gateway()
-          gateway.start()
-          return { hub: new Hub(secrets), gateway }
-        }),
-        (t) =>
-          Effect.promise(async () => {
-            t.gateway.stop()
-            await t.hub.closeAll()
-          })
-      )
-    })
-  )
+export class Tools extends Context.Service<Tools, { readonly hub: Hub; readonly gateway: Effect.Success<typeof makeGateway> }>()("Tools") {
+  // The gateway stops first, then the connections close.
+  static layer = Layer.effect(Tools, Effect.gen(function* () {
+    return { hub: yield* makeHub(yield* Secrets), gateway: yield* makeGateway }
+  }))
 }

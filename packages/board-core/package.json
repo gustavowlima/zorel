@@ -1,0 +1,18 @@
+{
+  "name": "@zorel/board-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./json": "./src/json.ts",
+    "./yjs": "./src/yjs.ts"
+  },
+  "dependencies": {
+    "@zorel/contracts": "workspace:*",
+    "rbush": "^4.0.1",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@types/rbush": "^4.0.0"
+  }
+}

@@ -1,18 +1,23 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 process.env.ZOREL_API_ENGINE = "direct" // these tests drive the direct API engine against a mock server
 import { type Agent, DEFAULT_PERMISSIONS, type Memory, type Message, namedSkills, skillHandle } from "@zorel/contracts"
 import { Effect, Stream } from "effect"
-import { buildTurn, OUTSIDE_TEXT_RULE, PINNED_PAGES_CHARS, pinnedPagesText, UNTRUSTED_NOTICE, grounded, mappedOf, memoryNote, mentioned, namedPoints, parseConsolidation, pinned, readPage, reviewed, sectionOf, similar, spread, withinBudget } from "./context.ts"
-import { cheapModel, claudeArgs, claudeParser, classifyMessage, codexArgs, codexParser, commandStep, Engines, engineLabel, sessionless, splitModel, transcript, type EngineEvent, type Parser, type Turn } from "./engines.ts"
-import { codexFailure, codexStep, windowsOf } from "./engines/codex.ts"
-import { hasCredential, redact } from "./observability.ts"
-import { stretchOf } from "./chat.ts"
-import { routerModel } from "./router.ts"
-import { ftsQuery } from "./db.ts"
-import { Secrets } from "./secrets.ts"
-import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, guarded, injectionWarning, needsApproval, readResult, textResult } from "./tools.ts"
+import { buildTurn, OUTSIDE_TEXT_RULE, PINNED_PAGES_CHARS, pinnedPagesText, UNTRUSTED_NOTICE, grounded, mappedOf, memoryNote, mentioned, namedPoints, parseConsolidation, pinned, readPage, reviewed, sectionOf, similar, spread, withinBudget } from "./context"
+import { ANTIGRAVITY_SETTINGS, antigravityDir, imagesNotShown, parseAntigravityModels, parseAntigravityUsage, cheapModel, claudeArgs, claudeParser, classifyMessage, codexArgs, codexParser, commandStep, Engines, engineLabel, sessionless, splitModel, transcript, type EngineEvent, type Parser, type Turn, type TurnFile, type TurnMessage } from "./engines"
+import { codexFailure, codexStep, windowsOf } from "./engines/codex"
+import { hasCredential, redact } from "./observability"
+import { stretchOf } from "./chat"
+import { reachOf } from "./engines/fs-scope"
+import { routerModel } from "./router"
+import { ftsQuery } from "./db"
+import { Secrets } from "./secrets"
+import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, guarded, injectionWarning, needsApproval, readResult, textResult } from "./tools"
 
+const REACH = reachOf("/tmp/zorel-data", "c", undefined) // what every turn names (tests)
 const feed = (p: Parser, file: string) =>
   Bun.file(new URL(`./fixtures/${file}`, import.meta.url)).text().then((t) => [...t.split("\n").flatMap((l) => p.line(l)), ...p.end(0, "")] as EngineEvent[])
 
@@ -32,7 +37,7 @@ test("Codex parser: agent_message + turn.completed; ignores hook error items", a
 })
 
 test("CLI args: no session, no tools, model from the id", () => {
-  const t = { model: "claude-cli/opus", system: "S", messages: [{ role: "user" as const, text: "hi" }], cwd: "/tmp/x" }
+  const t = { model: "claude-cli/opus", system: "S", messages: [{ role: "user" as const, text: "hi" }], cwd: "/tmp/x", reach: REACH }
   expect(claudeArgs(t)).toContain("--no-session-persistence")
   expect(claudeArgs(t).join(" ")).toContain("--model opus")
   expect(codexArgs({ ...t, model: "codex-cli/default" })).not.toContain("-m")
@@ -42,16 +47,17 @@ test("CLI args: no session, no tools, model from the id", () => {
 })
 
 const mem = (text: string, confirmedAt: number, scope = "user", kind: Memory["kind"] = "fact", title = ""): Memory => ({ id: text, scope, kind, title, text, state: "active", origin: "manual", chatId: null, createdAt: 0, confirmedAt })
-const agentOf = (id: string, name: string, instructions = ""): Agent => ({ id, projectId: "p", archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", name, title: "", description: "", instructions, model: "x/y", accountId: null, effort: null, failover: [], permissions: DEFAULT_PERMISSIONS, access: "workspace", createdAt: 0 })
-const msg = (role: "user" | "assistant", text: string, agentId: string | null = null): Message => ({ id: text, chatId: "c", role, agentId, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
+const agentOf = (id: string, name: string, instructions = ""): Agent => ({ id, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", name, title: "", description: "", instructions, model: "x/y", accountId: null, effort: null, failover: [], permissions: DEFAULT_PERMISSIONS, access: "workspace", createdAt: 0 })
+const msg = (role: "user" | "assistant", text: string, agentId: string | null = null): Message => ({ id: text, chatId: "c", role, agentId, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, roundOf: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
 
 test("context: the memory budget favors the recent ones; layers in stable → volatile order", () => {
   expect(pinned([mem("stale", 1), mem("fresh", 2), mem("x".repeat(50), 3)], 59).map((m) => m.id)).toEqual(["x".repeat(50)])
   const dev = agentOf("a", "Dev", "INSTR")
   const turn = buildTurn({
-    chat: { id: "c", projectId: "p", agentIds: ["a", "b"], title: "", accountId: null, effort: null, access: null, model: "anthropic/m", summary: "SUMMARYTEXT", summaryUntil: 0, learnedUntil: 0, failover: null, position: null, worktree: null, resumeAt: null, preview: null, lastAt: null, createdAt: 0 },
+      reach: REACH,
+    chat: { id: "c", projectId: "p", agentIds: ["a", "b"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "anthropic/m", summary: "SUMMARYTEXT", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
     model: "anthropic/m",
-    project: { id: "p", name: "P", brief: "BRIEF", path: null, defaultAgentId: null, createdAt: 0 },
+    project: { id: "p", name: "P", brief: "BRIEF", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 },
     agent: dev,
     members: [dev, agentOf("b", "Senior Reviewer", "Reviews PRs")],
     pinned: [mem("MINE", 1), mem("PROJ", 1, "project:p"), mem("AG", 1, "agent:a")],
@@ -65,9 +71,23 @@ test("context: the memory budget favors the recent ones; layers in stable → vo
   expect(turn.messages.map(({ role, text }) => ({ role, text }))).toEqual([
     { role: "user", text: "hi" },
     { role: "assistant", text: "my line" },
-    { role: "user", text: "[Senior Reviewer]\nthe reviewer's line" },
+    { role: "user", text: "[Senior Reviewer · teammate]\nthe reviewer's line" },
     { role: "user", text: "so?" }
   ])
+})
+
+test("context: an agent is told its own folder, once; no agent, no section", () => {
+  const dev = agentOf("a", "Dev")
+  const input = {
+    chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "anthropic/m", summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private" as const, people: [], createdAt: 0 },
+    model: "anthropic/m", project: undefined, agent: dev, members: [dev], pinned: [], retrieved: [], skills: { all: [], relevant: [] }, messages: [msg("user", "hi")], cwd: "/tmp"
+  }
+  const reach = { dataDir: "/d", workDir: "/d/agent-work/a", filesDir: "/d/attachments/c" }
+  const told = buildTurn({ ...input, reach })
+  expect(told.system.split("## Your folder").length).toBe(2)
+  expect(told.system).toContain("/d/agent-work/a")
+  expect(told.reach).toEqual(reach)
+  expect(buildTurn({ ...input, agent: undefined, reach }).system).not.toContain("## Your folder")
 })
 
 test("mentions: by handle without accents, in order, ignoring code", () => {
@@ -157,7 +177,7 @@ test("API engine (OpenAI-compatible): system + history go as messages; the strea
   ]])
   process.env.OLLAMA_URL = `http://localhost:${server.port}/v1`
   try {
-    const events = await runApi({ model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "a" }, { role: "assistant", text: "b" }, { role: "user", text: "c" }], cwd: "/tmp" })
+    const events = await runApi({ model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "a" }, { role: "assistant", text: "b" }, { role: "user", text: "c" }], cwd: "/tmp", reach: REACH })
     expect(sent[0].model).toBe("llama3")
     expect(sent[0].messages.map((m: any) => [m.role, m.content])).toEqual([["system", "S"], ["user", "a"], ["assistant", "b"], ["user", "c"]])
     expect(events.filter((e) => e.type === "text").map((e: any) => e.delta).join("")).toBe("done")
@@ -185,7 +205,7 @@ test("API engine with tools: the model asks for the tool, Zorel runs it and retu
   const calls: unknown[] = []
   try {
     const events = await runApi({
-      model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "where is the deploy?" }], cwd: "/tmp",
+      model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "where is the deploy?" }], cwd: "/tmp", reach: REACH,
       tools: {
         url: "http://unused",
         defs: [{ name: "docs__search", description: "busca", inputSchema: { type: "object", properties: { q: { type: "string" } } } }],
@@ -259,7 +279,7 @@ test("skills by $handle: the title becomes the handle; only the exact handle cal
 test("commandStep: a command with no description is \"Run\" and its program, with the whole command as the detail", () => {
   expect(commandStep("git status --short")).toEqual({ title: "Run git", detail: "git status --short" })
   expect(commandStep("/usr/bin/git log")).toEqual({ title: "Run git", detail: "/usr/bin/git log" })
-  expect(commandStep("cd apps/web && bun test")).toEqual({ title: "Run bun", detail: "cd apps/web && bun test" })
+  expect(commandStep("cd apps/site && bun test")).toEqual({ title: "Run bun", detail: "cd apps/site && bun test" })
   expect(commandStep("CI=1 NODE_ENV=test bun test").title).toBe("Run bun")
   expect(commandStep("   ")).toEqual({ title: "Run a command", detail: "" })
   expect(commandStep("x".repeat(500)).detail.length).toBe(300)
@@ -309,7 +329,9 @@ test("commandStep on Windows: backslash paths, .exe, quoted paths, PowerShell an
 test("background calls go to the provider's small model; others keep the chat's", () => {
   expect(cheapModel("claude-cli/opus")).toBe("claude-cli/haiku")
   expect(cheapModel("anthropic/claude-opus-5-5")).toBe("anthropic/claude-haiku-5-5")
-  expect(cheapModel("codex-cli/default")).toBe("codex-cli/default")
+  expect(cheapModel("codex-cli/default")).toBe("codex-cli/gpt-6.1-terra")
+  expect(cheapModel("openai/gpt-6.2-astra")).toBe("openai/gpt-6-luna")
+  expect(cheapModel("opencode/default")).toBe("opencode/default")
 })
 
 test("search terms: common words don't match anything, accents and case don't matter", () => {
@@ -425,9 +447,10 @@ test("sessionless engines: two turns that recall different memories send the sam
   const dev = agentOf("a", "Dev", "INSTR")
   const turnWith = (found: string) =>
     sessionless(buildTurn({
-      chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", accountId: null, effort: null, access: null, model: "claude-cli/sonnet", summary: "SUMMARYTEXT", summaryUntil: 0, learnedUntil: 0, failover: null, position: null, worktree: null, resumeAt: null, preview: null, lastAt: null, createdAt: 0 },
+      reach: REACH,
+      chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "claude-cli/sonnet", summary: "SUMMARYTEXT", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
       model: "claude-cli/sonnet",
-      project: { id: "p", name: "P", brief: "BRIEF", path: null, defaultAgentId: null, createdAt: 0 },
+      project: { id: "p", name: "P", brief: "BRIEF", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 },
       agent: dev,
       members: [dev],
       pinned: [mem("MINE", 1)],
@@ -450,7 +473,7 @@ test("sessionless engines: two turns that recall different memories send the sam
   expect(a.messages.slice(0, -1)).toEqual(b.messages.slice(0, -1))
   expect(ta.indexOf("<context>")).toBeGreaterThan(ta.indexOf("so?")) // after the new message
   // An internal task (no stable part) is sent as it is.
-  const plain = { model: "claude-cli/haiku", system: "S", messages: [{ role: "user" as const, text: "x" }], cwd: "/tmp" }
+  const plain = { model: "claude-cli/haiku", system: "S", messages: [{ role: "user" as const, text: "x" }], cwd: "/tmp", reach: REACH }
   expect(sessionless(plain)).toBe(plain)
 })
 
@@ -472,9 +495,10 @@ test("recalled content is marked as data and can't close the <context> block", (
   const dev = agentOf("a", "Dev", "INSTR")
   const turnWith = (retrieved: Memory[], excerpts: Array<{ chatTitle: string; author: string; at: number; text: string }> = []) =>
     buildTurn({
-      chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", accountId: null, effort: null, access: null, model: "claude-cli/sonnet", summary: "", summaryUntil: 0, learnedUntil: 0, failover: null, position: null, worktree: null, resumeAt: null, preview: null, lastAt: null, createdAt: 0 },
+      reach: REACH,
+      chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "claude-cli/sonnet", summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
       model: "claude-cli/sonnet",
-      project: { id: "p", name: "P", brief: "", path: null, defaultAgentId: null, createdAt: 0 },
+      project: { id: "p", name: "P", brief: "", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 },
       agent: dev,
       members: [dev],
       pinned: [],
@@ -546,7 +570,8 @@ test("the outside-text rule is in the instructions only when the turn has tools"
   const dev = agentOf("a", "Dev", "INSTR")
   const turnWith = (tools: boolean) =>
     buildTurn({
-      chat: { id: "c", projectId: null, agentIds: ["a"], title: "", accountId: null, effort: null, access: null, model: "claude-cli/sonnet", summary: "", summaryUntil: 0, learnedUntil: 0, failover: null, position: null, worktree: null, resumeAt: null, preview: null, lastAt: null, createdAt: 0 },
+      reach: REACH,
+      chat: { id: "c", projectId: null, agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "claude-cli/sonnet", summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
       model: "claude-cli/sonnet",
       project: undefined,
       agent: dev,
@@ -573,4 +598,34 @@ test("a namespace word every tool of a server shares is skipped to find the verb
   expect(classify({ name: "status" })).toBe("read")
   expect(sharedPrefix(["search_docs", "delete_page", "search_pages"])).toBeUndefined()
   expect(sharedPrefix(["gh_get", "gh_list"])).toBeUndefined() // too few to call it a namespace
+})
+
+test("Antigravity: its models from `agy models`, and a settings folder of Zorel's that asks before edits and commands", () => {
+  const out = "Fetching available models...\ngemini-3.8-flash-low\tGemini 3.8 Flash (Low)\nclaude-sonnet-4-6\tClaude Sonnet 4.6 (Thinking)\nError: something\n"
+  expect(parseAntigravityModels(out)).toEqual([
+    { id: "gemini-3.8-flash-low", name: "Gemini 3.8 Flash (Low)", note: "" },
+    { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (Thinking)", note: "" }
+  ])
+  const home = mkdtempSync(join(tmpdir(), "zorel-agy-"))
+  const dir = antigravityDir(join(home, ".gemini", "zorel"))
+  // The person's "always-proceed" never applies: Zorel's access level decides each edit and command.
+  expect(JSON.parse(readFileSync(join(dir, "antigravity-cli", "settings.json"), "utf8")).toolPermission).toBe("request-review")
+  expect(ANTIGRAVITY_SETTINGS.permissions.allow).toEqual(["mcp(zorel/*)"])
+  expect(JSON.parse(readFileSync(join(dir, "config", "mcp_config.json"), "utf8"))).toEqual({ mcpServers: {} })
+})
+
+test("Antigravity limits: agy /usage lines become windows with the share used", () => {
+  const out = "Gemini Models\tWeekly Limit Remaining\t98%\t2026-11-16T12:00:47Z\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t2026-11-12T00:55:14Z\nsomething else\n"
+  expect(parseAntigravityUsage(out)).toEqual([
+    { id: "10080m:Gemini", usedPercent: 2, resetsAt: Date.parse("2026-11-16T12:00:47Z") },
+    { id: "300m:Claude and GPT", usedPercent: 0, resetsAt: Date.parse("2026-11-12T00:55:14Z") }
+  ])
+  expect(parseAntigravityUsage("Authentication required. Please visit the URL to log in:")).toEqual([])
+})
+
+test("ACP agents are told an attached image wasn't shown to them, and only then", () => {
+  const image: TurnFile = { name: "shot.png", mime: "image/png", path: "/x/shot.png" }
+  const said = (m: TurnMessage) => imagesNotShown([m])
+  expect(said({ role: "user", text: "look", files: [image] })).toContain("couldn't be shown")
+  expect(said({ role: "user", text: "hi" })).toBe("")
 })

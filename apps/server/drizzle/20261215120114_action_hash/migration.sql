@@ -1,0 +1,1 @@
+ALTER TABLE `approvals` ADD `action_hash` text;

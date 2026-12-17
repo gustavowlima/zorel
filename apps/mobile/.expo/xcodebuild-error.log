@@ -1,0 +1,7 @@
+** BUILD FAILED **
+
+
+The following build commands failed:
+	PhaseScriptExecution [Expo]\ Configure\ project /Volumes/Gustavo_SSD/Library/xcode_derived_data/Zorel-gybjpqdvcphbkresalvkfjciisvx/Build/Intermediates.noindex/Zorel.build/Debug-iphonesimulator/Zorel.build/Script-C2223C0B612B1FC9E4EC8381.sh (in target 'Zorel' from project 'Zorel')
+	Building workspace Zorel with scheme Zorel and configuration Debug
+(2 failures)

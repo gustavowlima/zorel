@@ -6,8 +6,8 @@
 import { AUDIT_PAGE, type AuditEntry, type AuditKind, type AuditPage } from "@zorel/contracts"
 import { Context, Effect, Layer } from "effect"
 import { type AuditActor, audit, auditDiff, defineAuditAction, initLogger } from "evlog"
-import { LOCAL_ACTOR } from "./access.ts"
-import { Store } from "./db.ts"
+import { LOCAL_ACTOR } from "./access"
+import { Store } from "./db"
 
 const action = <A extends string>(name: A, target: string) => defineAuditAction(name, { target })
 export const Actions = {
@@ -17,6 +17,10 @@ export const Actions = {
   agentCreated: action("agent.created", "agent"),
   agentUpdated: action("agent.updated", "agent"),
   agentDeleted: action("agent.deleted", "agent"),
+  teamCreated: action("team.created", "agent"),
+  teamUpdated: action("team.updated", "agent"),
+  teamDeleted: action("team.deleted", "agent"),
+  routineHistoryCleared: action("routine.history_cleared", "agent"),
   chatAccessChanged: action("chat.access_changed", "chat"),
   accountAdded: action("account.added", "account"),
   accountRenamed: action("account.renamed", "account"),
@@ -25,10 +29,22 @@ export const Actions = {
   apiKeySet: action("api_key.set", "api_key"),
   apiKeyCleared: action("api_key.cleared", "api_key"),
   desktopInstalled: action("desktop.installed", "tool"),
+  cliInstalled: action("cli.installed", "tool"),
   computerErased: action("computer.erased", "agent"),
+  browserControlTaken: action("browser.control_taken", "chat"),
+  browserControlReturned: action("browser.control_returned", "chat"),
   mcpAdded: action("mcp_server.added", "mcp_server"),
   mcpUpdated: action("mcp_server.updated", "mcp_server"),
   mcpRemoved: action("mcp_server.removed", "mcp_server"),
+  vaultCreated: action("vault.created", "login"),
+  vaultChanged: action("vault.changed", "login"),
+  vaultDeleted: action("vault.deleted", "login"),
+  vaultUsed: action("vault.used", "login"), // an agent signed in with it
+  vaultRefused: action("vault.refused", "login"),
+  vaultSignedOut: action("vault.signed_out", "login"),
+  meetingStarted: action("meeting.started", "meeting"), // the target is the meeting's id; never its link or what was said
+  meetingLeft: action("meeting.left", "meeting"),
+  meetingFailed: action("meeting.failed", "meeting"),
   failoverTermsAccepted: action("failover_terms.accepted", "preference"),
   approvalApproved: action("approval.approved", "approval"),
   approvalDenied: action("approval.denied", "approval"),
@@ -37,7 +53,12 @@ export const Actions = {
   gitCommitted: action("git.committed", "project"),
   gitPushed: action("git.pushed", "project"),
   gitBranched: action("git.branched", "project"),
-  gitPrCreated: action("git.pr_created", "project")
+  gitPrCreated: action("git.pr_created", "project"),
+  gitMerged: action("git.merged", "project"), // an agent's own worktree merged into the chat's folder (spec 016)
+  gitDiscarded: action("git.discarded", "project"),
+  sshRan: action("ssh.ran", "host"), // a command the person approved, run on another computer (spec 017)
+  sshTrusted: action("ssh.trusted", "host"), // a host key the person compared and pinned
+  workspaceCopied: action("workspace.copied", "workspace") // spec 023: items imported from another workspace (counts only)
 } as const
 type Action = (typeof Actions)[keyof typeof Actions]
 
@@ -45,7 +66,7 @@ const REDACT = ["**.key", "**.token", "**.secret", "**.password", "**.env"]
 // Phase 8 seam: the hosted mode passes the request's Actor; locally it is always the owner.
 const owner: AuditActor = { type: "user", id: LOCAL_ACTOR.id }
 
-export interface AuditInput {
+interface AuditInput {
   readonly target: { readonly id: string; readonly name: string }
   readonly before?: Record<string, unknown> | undefined // only the fields that changed are kept
   readonly after?: Record<string, unknown> | undefined
@@ -54,12 +75,12 @@ export interface AuditInput {
   readonly actor?: AuditActor
 }
 
-export interface AuditService {
+interface AuditService {
   readonly record: (action: Action, input: AuditInput) => Effect.Effect<void>
   readonly list: (q: AuditFilter) => Effect.Effect<AuditPage>
 }
 
-export interface AuditFilter {
+interface AuditFilter {
   readonly kind?: AuditKind | undefined
   readonly q?: string | undefined
   readonly from?: number | undefined
@@ -71,7 +92,7 @@ export interface AuditFilter {
 const KIND_PREFIXES: Record<Exclude<AuditKind, "all">, ReadonlyArray<string>> = {
   providers: ["account", "api_key", "failover_terms"],
   projects: ["project", "agent", "chat", "git"],
-  tools: ["mcp_server"],
+  tools: ["mcp_server", "vault"],
   approvals: ["approval", "turn"]
 }
 

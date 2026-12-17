@@ -1,0 +1,1 @@
+ALTER TABLE `steps` ADD `args` text DEFAULT '' NOT NULL;
