@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // The conversations the person sees, read once for every place that shows them (Home, Recentes, Pendências' titles):
 // again when the link comes back, when someone changed the list, and when a screen asks (pull, focus). Offline with the
 // list already here, it keeps it and tries again. Also the pieces those places share: a row, the gate in front of a
@@ -94,7 +95,7 @@ export function PlaceGate({ children }: { children: ReactNode }) {
 // A conversation's row (frames 02, 05): face (ring when working, amber dot when waiting), title, a sub line (what's
 // happening when there's news, else the preview with who wrote it), and at the right the time over a state dot
 // (amber waiting, blue working or unread).
-type Look = { readonly line: () => string; readonly ink: Tone; readonly face: FaceState; readonly dot?: string }
+type Look = { readonly line: () => string; readonly ink: Tone; readonly face: FaceState; readonly dot?: ColorValue }
 const LOOK: Record<RowState, (status: ChatStatus | undefined) => Look> = {
   waiting: () => ({ line: () => t("mobile.state.waiting"), ink: "warning", face: "waiting", dot: color.warning }),
   running: (s) => ({ line: () => s?.label || t("mobile.state.running"), ink: "muted", face: "working", dot: color.accent }),

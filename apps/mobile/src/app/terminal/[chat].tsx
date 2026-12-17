@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // The terminal (design spec M4–M6 §1.3, board 15), only with the dev tools on: a shell on the team's computer, in the
 // conversation's folder. Opening one is "decide or control": the sheet "Open a terminal in {project}?", the phone's
 // lock, and the socket opens signed. The screen (frame 08): the output in monospace in a card on the code tone (ANSI
@@ -37,7 +38,7 @@ import { styles as ui } from "../../ui-styles"
 import { MONO, T } from "../../ui-text"
 
 const SIZES = [type.label, type.small, type.body] as const // A− A+: 11.5 · 12.5 · 14
-const INK: Readonly<Record<Ansi, string>> = {
+const INK: Readonly<Record<Ansi, ColorValue>> = {
   black: color.muted,
   red: color.danger,
   green: color.success,

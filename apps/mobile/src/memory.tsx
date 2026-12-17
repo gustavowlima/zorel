@@ -2,6 +2,7 @@
 // (or project) kept, one card each, a FactRow per memory: the text, who kept it, where and when, the pin when it is
 // always in context, and Desfazer on one learned today. Pressing an older one asks to forget it; what was forgotten
 // sits last and can be kept again. A pending memory waits in Pendências.
+import { Pin } from "@zorel/icons/native"
 import type { Memory, Project } from "@zorel/contracts"
 import { formatAge, t } from "@zorel/i18n"
 import { useFocusEffect } from "expo-router"
@@ -261,17 +262,7 @@ function FactRow({ memory: m, origin, action, onPress, muted = false }: { memory
         </Pressable>
       ) : <View style={ui.grow} accessible accessibilityLabel={label}>{body}</View>}
       {action}
-      {m.essential && <Pin />}
-    </View>
-  )
-}
-
-// The pin of an always-in-context memory: a filled head on a short stem, in the accent text blue.
-function Pin() {
-  return (
-    <View style={styles.pin}>
-      <View style={styles.pinHead} />
-      <View style={styles.pinStem} />
+      {m.essential && <Pin size={16} color={color.accentText} />}
     </View>
   )
 }
@@ -280,8 +271,5 @@ const styles = StyleSheet.create({
   group: { gap: space.m },
   head: { flexDirection: "row", alignItems: "center", gap: space.s, paddingLeft: space.xs },
   search: { ...type.body, minHeight: size.cardButton, paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border, color: color.text },
-  fact: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.row, paddingVertical: space.s + 2, paddingLeft: space.l, paddingRight: space.m },
-  pin: { width: size.touch / 2, alignItems: "center" },
-  pinHead: { width: space.s + 2, height: space.m, borderTopLeftRadius: space.xs, borderTopRightRadius: space.xs, backgroundColor: color.accentText },
-  pinStem: { width: 2, height: space.s - 2, backgroundColor: color.accentText }
+  fact: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.row, paddingVertical: space.s + 2, paddingLeft: space.l, paddingRight: space.m }
 })
