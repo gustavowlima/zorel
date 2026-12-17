@@ -9,19 +9,40 @@ interface AppRoute {
   /** The sidebar entry's catalog key; no entry when absent. */
   nav?: MessageKey
   Component: LazyExoticComponent<ComponentType>
+  /** Fetches the screen's code ahead of the first visit (see preloadRoutes). */
+  load: () => Promise<unknown>
 }
 
+const screen = (path: string, load: () => Promise<{ default: ComponentType }>, nav?: MessageKey): AppRoute => ({ path, ...(nav && { nav }), Component: lazy(load), load })
+
 export const routes: AppRoute[] = [
-  { path: "inbox", nav: "nav.needsYou", Component: lazy(() => import("./screens/inbox")) },
-  { path: "tasks", nav: "tasks.title", Component: lazy(() => import("./screens/tasks")) },
-  { path: "agenda", nav: "agenda.title", Component: lazy(() => import("./screens/agenda")) },
-  { path: "routines/*", nav: "routines.title", Component: lazy(() => import("./screens/routines")) },
-  { path: "agents/*", nav: "agents.title", Component: lazy(() => import("./screens/agents")) },
-  { path: "memory/*", nav: "memory.title", Component: lazy(() => import("./screens/memory")) },
-  { path: "projects/*", nav: "nav.projects", Component: lazy(() => import("./screens/projects")) },
-  { path: "artifacts/*", nav: "nav.artifacts", Component: lazy(() => import("./screens/artifacts")) },
-  { path: "usage", nav: "usage.title", Component: lazy(() => import("./screens/usage")) },
-  { path: "settings/*", nav: "settings.title", Component: lazy(() => import("./screens/settings")) },
-  { path: "chat/:chatId", Component: lazy(() => import("./screens/chat")) },
-  { path: "onboarding", Component: lazy(() => import("./screens/onboarding")) }
+  screen("inbox", () => import("./screens/inbox"), "nav.needsYou"),
+  screen("tasks", () => import("./screens/tasks"), "tasks.title"),
+  screen("agenda", () => import("./screens/agenda"), "agenda.title"),
+  screen("routines/*", () => import("./screens/routines"), "routines.title"),
+  screen("agents/*", () => import("./screens/agents"), "agents.title"),
+  screen("memory/*", () => import("./screens/memory"), "memory.title"),
+  screen("projects/*", () => import("./screens/projects"), "nav.projects"),
+  screen("artifacts/*", () => import("./screens/artifacts"), "nav.artifacts"),
+  screen("usage", () => import("./screens/usage"), "usage.title"),
+  screen("settings/*", () => import("./screens/settings"), "settings.title"),
+  screen("chat/:chatId", () => import("./screens/chat")),
+  screen("onboarding", () => import("./screens/onboarding"))
 ]
+
+// A page change over a slow link waits for the screen's code, once per screen. After the first screen is up and the
+// browser is idle, the others are fetched one by one (they are cached for good: hashed files), so the first visit costs
+// no more than the next ones.
+export function preloadRoutes(): () => void {
+  let stopped = false
+  const idle = (run: () => void) => ("requestIdleCallback" in window ? window.requestIdleCallback(run, { timeout: 3000 }) : setTimeout(run, 500))
+  const next = (rest: ReadonlyArray<AppRoute>) => {
+    if (stopped || rest.length === 0) return
+    idle(() => {
+      if (stopped) return
+      void rest[0]!.load().catch(() => undefined).finally(() => next(rest.slice(1)))
+    })
+  }
+  next(routes)
+  return () => void (stopped = true)
+}

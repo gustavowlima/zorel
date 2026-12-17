@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { browserName, normalizeEmail } from "./auth"
 import { passwordProblem, throttle } from "./passwords"
 import { serverModeFrom } from "./server-mode"
-import { cacheOf, resolveStatic, securityHeaders } from "./web"
+import { cacheOf, gzipFor, resolveStatic, securityHeaders } from "./web"
 import { openPath } from "./server-routes"
 import { adminCheck } from "@zorel/contracts/capabilities"
 
@@ -104,4 +104,19 @@ test("access matrix: web pages open, /api/web for any signed-in person, devices 
     expect(openPath(path), `${method} ${path}`).toBe(false) // needs a session…
     expect(adminCheck(method, path, member), `${method} ${path}`).toBeUndefined() // …and a member may use it (the handler keeps it to their own)
   }
+})
+
+test("static text goes out gzipped to a browser that takes it, once compressed per file; images and tiny files go as they are", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-gzip-"))
+  const file = join(dir, "app.js")
+  const text = new TextEncoder().encode("export const x = 1\n".repeat(500))
+  writeFileSync(file, text)
+  const small = gzipFor(file, "text/javascript;charset=utf-8", text, "gzip, deflate, br")!
+  expect(small.length).toBeLessThan(text.length / 4)
+  expect(new TextDecoder().decode(Bun.gunzipSync(small))).toBe(new TextDecoder().decode(text))
+  expect(gzipFor(file, "text/javascript", text, "gzip")).toBe(small) // the same bytes again, not compressed twice
+  expect(gzipFor(file, "text/javascript", text, undefined)).toBeUndefined()
+  expect(gzipFor(file, "text/javascript", text, "br")).toBeUndefined()
+  expect(gzipFor(file, "image/png", text, "gzip")).toBeUndefined()
+  expect(gzipFor(file, "text/javascript", text.slice(0, 100), "gzip")).toBeUndefined()
 })

@@ -2,7 +2,8 @@
 import { locale } from "@zorel/i18n"
 import { I18nProvider } from "react-aria-components"
 import { createHashRouter, RouterProvider } from "react-router"
-import { routes } from "./routes"
+import { useEffect } from "react"
+import { preloadRoutes, routes } from "./routes"
 import Home from "./screens/home"
 import { FirstRun } from "./shell/first-run"
 import { Frame } from "./shell/frame"
@@ -18,6 +19,7 @@ export const router = withViewTransitions(createHashRouter([
 ]))
 
 export function App() {
+  useEffect(() => preloadRoutes(), [])
   // React Aria's calendars, dates and number formats follow the app's language.
   return (
     <I18nProvider locale={locale()}>
