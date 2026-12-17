@@ -6,8 +6,10 @@
 // to end. Limits per address are not here: a Worker's memory is per instance, so those belong to a Cloudflare rate
 // limiting rule.
 import { DurableObject } from "cloudflare:workers"
-import { Deferred, Effect } from "effect"
+import { Context, Deferred, Effect } from "effect"
 import { b64u, identityOf } from "./auth"
+import { CloudLimited } from "@zorel/contracts/cloud"
+import { CLOUD_LIMITS, type CloudAction, CloudConfig, cloudHandler, GoogleClient, googleClientOver, isCloudPath, Limiter } from "./cloud"
 import { type Bytes, decodeFrame, encodeFrame, Kind, keyOf, newId } from "./protocol"
 
 export const LIMITS = {
@@ -28,6 +30,13 @@ export interface Env {
   REQUEST_TIMEOUT_MS?: string
   REQUEST_MAX_BODY?: string
   PHONE_MAX_MESSAGE?: string
+  // The Google broker (specs/051-zorel-cloud, section 3). The client's secret and the state keys are Workers Secrets, never in the repository.
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  STATE_KEY?: string
+  STATE_KEY_PREVIOUS?: string
+  CLOUD_REDIRECT_URI?: string // default https://zorel.dev/oauth/google
+  GOOGLE_TOKEN_URL?: string // tests only: a fake Google
 }
 const num = (value: string | undefined, fallback: number) => (value === undefined ? fallback : Number(value))
 
@@ -74,6 +83,7 @@ export class Room extends DurableObject<Env> {
     if (route === "msg") return run(this.forward(request))
     if (route === "ws") return run(this.openPhone())
     if (route === "limit") return run(this.limit(request))
+    if (route === "notice") return run(this.notice(request))
     return Promise.resolve(text("not found", 404))
   }
 
@@ -154,12 +164,15 @@ export class Room extends DurableObject<Env> {
     })
   }
 
-  // The cloud's notices for this server (specs/051-zorel-cloud, section 4): one NOTICE frame; dropped when it isn't connected.
-  notify(payload: Uint8Array): boolean {
-    const server = this.signedServer()
-    if (!server) return false
-    server.send(encodeFrame(newId(), Kind.NOTICE, payload))
-    return true
+  // The cloud's notice for this server (specs/051-zorel-cloud, section 4): one NOTICE frame with the body as its payload.
+  // Not reachable from outside: no public path maps to this route, only the Worker's own code calls the room with it.
+  private notice(request: Request) {
+    return Effect.gen({ self: this }, function* () {
+      const server = this.signedServer()
+      if (!server) return new Response(null, { status: 204, headers: { "x-delivered": "0" } }) // not connected: dropped, nothing kept
+      server.send(encodeFrame(newId(), Kind.NOTICE, new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))))
+      return new Response(null, { status: 204, headers: { "x-delivered": "1" } })
+    })
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -273,6 +286,38 @@ const relayRoute = (request: Request, env: Env) =>
     return env.ROOM.get(env.ROOM.idFromName(serverId)).fetch(new Request(request, { headers }))
   })
 
+// The cloud API, built once per isolate over this Worker's bindings. Not configured (no secrets set): it refuses, it never guesses.
+let cloud: ReturnType<typeof cloudHandler> | undefined
+const cloudOf = (env: Env) =>
+  (cloud ??= cloudHandler(
+    Context.make(CloudConfig, {
+      googleClientId: env.GOOGLE_CLIENT_ID ?? "",
+      googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? "",
+      stateKeys: [env.STATE_KEY, env.STATE_KEY_PREVIOUS].filter((k): k is string => !!k && k.length >= 32),
+      redirectUri: env.CLOUD_REDIRECT_URI ?? "https://zorel.dev/oauth/google",
+      now: Date.now
+    }).pipe(
+      Context.add(Limiter, {
+        take: (id: string, action: CloudAction) =>
+          Effect.promise(() => env.ROOM.get(env.ROOM.idFromName(id)).fetch("http://room/limit", { headers: { "x-route": "limit", "x-action": action, "x-max": String(CLOUD_LIMITS[action].max), "x-window-ms": String(CLOUD_LIMITS[action].windowMs) } })).pipe(
+            Effect.flatMap((res) => (res.status === 429 ? Effect.fail(new CloudLimited({ message: "too many requests", retryAfter: Number(res.headers.get("retry-after") ?? 60) })) : Effect.void))
+          )
+      }),
+      Context.add(GoogleClient, googleClientOver(fetch, env.GOOGLE_TOKEN_URL))
+    )
+  ))
+
 export default {
-  fetch: (request: Request, env: Env): Promise<Response> => run(relayRoute(request, env))
+  fetch: (request: Request, env: Env): Promise<Response> => {
+    if (!isCloudPath(new URL(request.url).pathname)) return run(relayRoute(request, env))
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.STATE_KEY) return Promise.resolve(text("not configured", 503))
+    return cloudOf(env)
+      .handler(request)
+      .then(async (res) => {
+        if (res.status !== 429) return res
+        // The error carries its wait in the body; the standard header says it too.
+        const wait = ((await res.clone().json().catch(() => ({}))) as { retryAfter?: number }).retryAfter
+        return wait ? new Response(res.body, { status: 429, headers: { ...Object.fromEntries(res.headers), "retry-after": String(wait) } }) : res
+      })
+  }
 } satisfies ExportedHandler<Env>
