@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./model-picker": "./src/model-picker.ts",
+    "./memory-map": "./src/memory-map.ts",
     "./tokens.css": "./src/tokens.css",
     "./theme.css": "./src/theme.css",
     "./components.css": "./src/components.css"

@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agenda, type Agent, Api, Attachment, type Chat, ChatPatch, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type WorkspaceFile } from "@zorel/contracts"
+import { type Agenda, type Agent, Api, Attachment, type Chat, ChatPatch, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, MemoryPatch, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, TeamApi, type TeamView } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
@@ -93,11 +93,16 @@ export const setRoutineEnabled = (d: Device, id: string, enabled: boolean, c: Co
   request(d, (api) => api.routines.update({ params: { id }, payload: { enabled } }), c)
 // Spec 031: the person's own agenda for a range (meetings from their calendar account, routines' next runs).
 export const getAgenda = (d: Device, from: number, to: number): Promise<Agenda> => request(d, (api) => api.agenda.list({ query: { from, to } }))
+export const getMemoryMap = (d: Device) => request(d, (api) => api.memories.map({ query: {} }))
+export const listPages = (d: Device) => request(d, (api) => api.pages.list())
+export const setPagePinned = (d: Device, id: string, pinned: boolean) => request(d, (api) => api.pages.update({ params: { id }, payload: { pinned } }))
 export const listMemories = (d: Device): Promise<ReadonlyArray<Memory>> => request(d, (api) => api.memories.list())
 // Keep a proposed memory, or let one go (Discard, Undo): its state. A phone's session may be refused this (the
 // card then says to decide on the computer).
 export const setMemoryState = (d: Device, id: string, state: "active" | "forgotten"): Promise<Memory> =>
-  request(d, (api) => api.memories.update({ params: { id }, payload: { state } }))
+  updateMemory(d, id, { state })
+export const updateMemory = (d: Device, id: string, payload: typeof MemoryPatch.Type): Promise<Memory> =>
+  request(d, (api) => api.memories.update({ params: { id }, payload }))
 
 // Tasks (spec 027): the open ones, or the closed ones newest first. Concluding one (Sua vez) is work, not a decision.
 export const listOpenTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "1" } }))
