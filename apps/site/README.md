@@ -1,7 +1,11 @@
 # zorel.dev
 
-A single static page, no build step: `index.html` (CSS and JS inline; fonts from Google Fonts). Open it in a browser
-to preview. The install section links to the latest GitHub release page, where the release job uploads the
+Open `index.html` in a browser to preview the static page. No build step is required.
+The page loads fonts from Google Fonts. GSAP and ScrollTrigger 3.15.1 are served locally from
+`vendor/`. To update them, copy both minified files from the same npm `gsap` package's
+`dist/` directory and keep their license headers. Test the replay and reduced-motion mode after updating.
+
+The install section links to the latest GitHub release page, where the release job uploads the
 desktop bundles (dmg, NSIS exe, deb, AppImage; nothing to keep in sync here).
 
 The install commands are files of this folder, served as they are: `install` (macOS and Linux app: `curl -fsSL https://zorel.dev/install | sh`),
