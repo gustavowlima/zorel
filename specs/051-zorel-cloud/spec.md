@@ -158,7 +158,7 @@ Novos gatilhos leem esse formato; polling e push escrevem o mesmo sinal, então 
   além disso, avaliação de segurança anual por terceiro (CASA) e uso limitado aos dados do app; como os tokens passam pelo broker, deve-se assumir que se aplica.
   Sem verificação, o app fica em "Testing": até 100 usuários e refresh token que expira em 7 dias. Pré-requisitos: política de privacidade em `zorel.dev/privacy`, domínio verificado no Search Console e no Cloud (necessário também ao endereço do webhook), tela de consentimento com os escopos exatos.
 - **Privacidade**: o broker vê tokens em trânsito (memória). O Pub/Sub vê o e-mail do usuário do Gmail e o `historyId`. Política de privacidade e documentação precisam dizer isso com clareza.
-- **Phishing de consentimento**: um link `begin` de um atacante leva a vítima ao Google com o app "Zorel"; o atacante receberia o code no seu `dest`. Mitigação: `dest` fixo no state, página intermediária mostra o host, o Google mostra o app e os escopos; risco residual aceito.
+- **Phishing de consentimento**: um link `begin` de um atacante leva a vítima ao Google com o app "Zorel"; o atacante receberia o code no seu `dest`. Mitigação: `dest` fixo no state (só loopback ou https com nome) e o Google mostra o app e os escopos; a página intermediária com o host do destino não foi construída (o callback é um 302); risco residual aceito.
 - **Dependência de Effect no Worker e no `Room`**: tamanho do bundle, cold start e latência do `Room`; medir no spike da fase 2 antes de migrar.
 
 ## Custos (ordem de grandeza; conferir as tabelas atuais antes de decidir)
