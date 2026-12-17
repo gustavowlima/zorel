@@ -42,6 +42,14 @@ desktop); não há aviso de mudança (só polling); o relay não está no ar; ga
 - Cloud é escolha por instalação: constante de build `CLOUD_URL` (como `RELAY_URL`, nunca variável de ambiente), mais
   configuração para trocar o relay e o cliente Google pelos próprios. Desligado, o servidor se comporta como hoje.
 
+### Spike da fase 2 (2026-12-18, Miniflare/workerd local, Effect 4.2.1)
+
+- **Bundle** (`wrangler deploy --dry-run --minify`): relay de hoje 6 KiB (2,6 KiB gzip); Worker com HttpApi + Schema 573 KiB (190 KiB gzip). Longe do limite de 3 MiB do plano gratuito.
+- **Cold start** (primeira resposta de uma instância nova): ~4–5 ms hoje; ~16–20 ms com HttpApi. Longe do limite de 1 s de inicialização.
+- **`Room` em Effect** (500 pedidos sequenciais e 200 em paralelo pelo DO, 3 rodadas alternadas contra o `Room` antigo): sequencial 4,2 ms vs 3,9 ms, paralelo 1,6–2,9 ms vs 1,5–2,6 ms por pedido. Diferença ≤ 0,3 ms, dentro do ruído da máquina (desvio ~0,6 ms); não é mensurável de forma estável. O `worker.test.ts` passa sem edição (11 de 11).
+- Não medido: hibernação real em produção (o Miniflare não prova que o DO dorme e acorda); a lógica usa os mesmos anexos de socket de antes.
+- `/register` e `/s/*` continuam como uma função em Effect (não um `HttpRouter`): a resposta 101 com `webSocket` não cabe num `HttpServerResponse`.
+
 ## 2. Identidade sem senha
 
 - Todo pedido a `/v1/*` é assinado com a chave que o servidor/desktop já tem (ECDSA P-256, SHA-256). Cabeçalhos:
