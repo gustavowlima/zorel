@@ -2,6 +2,7 @@
 // something else here (the Agenda's calendar events, a turn's failure). Everything said in a call and every
 // participant name is untrusted data (M8): `cleanName` is how a name from the page becomes one safe line.
 import { Schema } from "effect"
+import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
 
 // idle · joining · waiting_room · in_call · paused · leaving · ended · failed(reason) · interrupted (boot found it live).
 export const MEETING_STATES = ["idle", "joining", "waiting_room", "in_call", "paused", "leaving", "ended", "failed", "interrupted"] as const
@@ -22,6 +23,7 @@ export const MEETING_FAILURES = [
   "worker_lost",
   "time_limit",
   "limit_reached",
+  "unavailable", // this server has no way to join this kind of call (yet), or an admin turned it off
   "unknown"
 ] as const
 export const MeetingFailure = Schema.Literals(MEETING_FAILURES)
@@ -104,3 +106,26 @@ export const meetingKey = (link: string): string | undefined => {
   const code = /^\/([a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/i.exec(url.pathname)?.[1]
   return code ? `google-meet:${code.toLowerCase()}` : undefined
 }
+
+// FR-001. Per-caller: a meeting is its person's alone (anyone else: not found). The link goes in and never comes back out.
+export const NewMeetingCall = Schema.Struct({
+  url: Schema.String.check(Schema.isMaxLength(2000)),
+  agentId: Schema.optionalKey(Id),
+  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200)))
+}).annotate({ identifier: "NewMeetingCall" })
+export type NewMeetingCall = typeof NewMeetingCall.Type
+
+export const SEGMENT_PAGE = 500
+export const MeetingDetail = Schema.Struct({
+  meeting: Meeting,
+  segments: Schema.Array(Segment), // from `from`, at most SEGMENT_PAGE
+  items: Schema.Array(MeetingItem)
+}).annotate({ identifier: "MeetingDetail" })
+export type MeetingDetail = typeof MeetingDetail.Type
+
+// The link is not a Meet call, or the person asked for one that is not theirs; a call already live for another person; no room.
+export const MeetingsGroup = HttpApiGroup.make("meetings")
+  .add(HttpApiEndpoint.get("list", "/api/meetings", { success: Schema.Array(Meeting) }))
+  .add(HttpApiEndpoint.post("start", "/api/meetings", { payload: NewMeetingCall, success: Meeting, error: [HttpApiError.BadRequest, HttpApiError.Conflict] }))
+  .add(HttpApiEndpoint.get("get", "/api/meetings/:id", { params: Schema.Struct({ id: Id }), query: { from: Schema.optionalKey(Schema.NumberFromString) }, success: MeetingDetail, error: HttpApiError.NotFound }))
+  .add(HttpApiEndpoint.delete("leave", "/api/meetings/:id", { params: Schema.Struct({ id: Id }), error: HttpApiError.NotFound }))

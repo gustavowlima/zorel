@@ -10,8 +10,8 @@ Bun APIs. No test sends a message to a real model or opens a real call except th
 - [ ] T003 S4 bot account on a server: sign-in view, cookies-only profile restored for five calls, in-organization and outside accounts, expiry, guest refusal from the server's address.
 
 ## Phase 1 — Contracts and the state machine
-- [~] T100 `packages/contracts/src/meetings.ts`: states, failure reasons, `Meeting`, `Segment`, `MeetingItem`, `cleanName`, `meetingKey` (done; names are prefixed because `Meeting*` and `FailureReason` already exist). Open: routes FR-001 and access matrix entries.
-- [~] T101 Tables, migration and repo done (`repo/meetings.ts`; the link arrives sealed, only its hash is searched; `interruptLiveMeetings`). Open: the code that seals the URL, and `MeetingBot.layer` wired into the server's boot.
+- [~] T100 `packages/contracts/src/meetings.ts`: states, failure reasons, `Meeting`, `Segment`, `MeetingItem`, `cleanName`, `meetingKey` (done; names are prefixed because `Meeting*` and `FailureReason` already exist). Routes FR-001 (`POST/GET /api/meetings`, `GET/DELETE /api/meetings/:id`) and their access matrix entries are done; without a driver a call ends `unavailable` (`meetings/runner.ts`). Open: the admin settings routes `GET/PUT /api/settings/meetings`.
+- [~] T101 Tables, migration and repo done (`repo/meetings.ts`; the link arrives sealed, only its hash is searched; `interruptLiveMeetings`). The URL is sealed with the `meetings-key` secret and found by an HMAC of its key; `MeetingBotLive` is part of `AppLive` (boot recovery runs there).
 - [x] T102 `meetings/bot.ts`: `MeetingBot` with a counter limit (changeable while calls run, so not a fixed `Semaphore`), one `Scope` per session, stop via `Deferred`, hard limits, tests on `TestClock`. The 15 min of silence count any pause in speech, whoever is in the call.
 
 - [ ] T103 Server mode: owner person on every row, recipients, URL dedupe across people (M14), per-person hours/day, admin limits (`meeting_limits`), access matrix entries (per-caller routes, admin-only settings), activity log without link or words.
