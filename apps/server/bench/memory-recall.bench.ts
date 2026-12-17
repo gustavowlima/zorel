@@ -7,12 +7,12 @@ import { Effect } from "effect"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { pinBudget, prepare, recall } from "../src/chat.ts"
-import { type Mapped, MEMORY_BUDGET, pinned, RETRIEVED, scopesOf } from "../src/context.ts"
-import { type Repository, Store } from "../src/db.ts"
-import { ensure, settled, startVectors } from "../src/vectors.ts"
+import { pinBudget, prepare, recall } from "../src/chat"
+import { type Mapped, MEMORY_BUDGET, pinned, RETRIEVED, scopesOf } from "../src/context"
+import { type Repository, Store } from "../src/db"
+import { ensure, settled, startVectors } from "../src/vectors"
 import { homedir } from "node:os"
-import { type Needle, NEEDLES } from "./needles.ts"
+import { type Needle, NEEDLES } from "./needles"
 
 // The real map of each needle (extract-needle-map.ts, frozen); a needle without one fails the run.
 const NEEDLE_MAP = new Map((await Bun.file(join(import.meta.dir, "fixtures", "needle-map.json")).json() as Array<{ text: string } & Mapped>).map((x) => [x.text, x]))
@@ -177,9 +177,9 @@ const bench = (total: number, r: Repository, dataDir: string) =>
 
     // --vectors: the local model (spec 003) gives every fact its vector before the questions.
     if (VECTORS) {
-      yield* Effect.promise(() => startVectors(join(homedir(), ".cache", "zorel")))
-      ensure(yield* r.activeMemories(scopes))
-      yield* Effect.promise(settled)
+      yield* startVectors(join(homedir(), ".cache", "zorel"))
+      yield* ensure(yield* r.activeMemories(scopes))
+      yield* settled
     }
         // Pinned set is the same for every query (recency only): compute once, as prepare does.
     const active = yield* r.activeMemories(scopes)

@@ -1,0 +1,173 @@
+// Settings › General › Backup models (ARCHITECTURE §6.1; ported from settings/backups.rs and screens/failover.rs): the default
+// list every agent whose own list is empty falls back to, in order. The page shows a read-only summary; "Manage" opens the
+// editor: a grip (drag, or Alt+↑/↓), a model picker, remove, and Add, which starts a fresh row on the first model no row uses
+// yet; the list holds 8 at most. Two subscriptions of one provider in the chain show the terms notice, and the save waits
+// until it is accepted. It saves as it changes. The editor is exported for the agent page's own list.
+import { t } from "@zorel/i18n"
+import { Button, Dialog, IconButton, SortableList, SettingsGroup } from "@zorel/ui"
+import { ErrorIcon, Plus, Close } from "@zorel/icons"
+import { useRef, useState } from "react"
+import { useNavigate } from "react-router"
+import { engine } from "../../../engine"
+import { useResource } from "../../../state/resource"
+import { freshTarget, isPerToken, MAX_BACKUPS, termsPending, type Target } from "../../agents/rules"
+import { ModelPicker } from "../../chat/model-picker"
+import { modelName } from "../../../shell/labels"
+import { Actions, FieldBlock, LinkButton, Muted, Panel } from "./ui"
+import { Loaded } from "../../../components/loaded"
+import type { ModelInfo, ProviderAccount } from "./types"
+
+interface Row {
+  key: string
+  target: Target
+}
+
+/** The terms look at the whole chain, primary included; the default list belongs to no model, so its first row stands for the primary. */
+function pendingTerms(targets: readonly Target[], primary: Target | undefined, accounts: readonly ProviderAccount[], accepted: boolean): boolean {
+  if (primary) return termsPending(primary, targets, accounts, accepted)
+  const [first, ...rest] = targets
+  return first !== undefined && termsPending(first, rest, accounts, accepted)
+}
+
+interface FailoverEditorProps {
+  targets: readonly Target[]
+  /** The list changed (a row added, removed, moved or re-picked): save it, unless `pending`. */
+  onChange: (targets: Target[]) => void
+  models: readonly ModelInfo[]
+  accounts: readonly ProviderAccount[]
+  /** The agent's own primary model, when the editor is an agent's; none: the default list in Settings. */
+  primary?: Target
+  accepted: boolean
+  onAccept: () => void
+  /** An agent's own list: empty, it says the default list in Settings is used, with a link there. */
+  fallsBack?: boolean
+  onOpenDefaults?: () => void
+  /** A row's "Set up" (its provider's id): the host opens that provider's page. */
+  onSetUp?: (provider: string) => void
+}
+
+let counter = 0
+const keyed = (target: Target): Row => {
+  counter += 1
+  return { key: `backup-${counter}`, target }
+}
+
+export function FailoverEditor({ targets, onChange, models, accounts, primary, accepted, onAccept, fallsBack, onOpenDefaults, onSetUp }: FailoverEditorProps) {
+  // Rows keep a key that outlives their place; the keys follow the list the host holds.
+  const rows = useRef<Row[]>([])
+  const pool = [...rows.current]
+  rows.current = targets.map((target) => {
+    const at = pool.findIndex((r) => r.target === target)
+    return at >= 0 ? pool.splice(at, 1)[0]! : keyed(target)
+  })
+  const [managing, setManaging] = useState(false)
+  const list = rows.current
+  const full = list.length >= MAX_BACKUPS
+  const pending = pendingTerms(targets, primary, accounts, accepted)
+  const emit = (next: Row[]) => onChange(next.map((r) => r.target))
+  const add = () => !full && emit([...list, keyed(freshTarget(primary?.model ?? "", targets, models))])
+  const remove = (key: string) => emit(list.filter((r) => r.key !== key))
+  const reorder = (keys: string[]) => emit(keys.map((k) => list.find((r) => r.key === k)!))
+  const pickModel = (key: string, choice: { model: string; accountId: string | null }) =>
+    emit(list.map((r) => (r.key === key ? { key, target: { model: choice.model, accountId: choice.accountId } } : r)))
+
+  return (
+    <FieldBlock className="gap-2 py-2">
+      <Actions className="justify-between gap-4">
+        {list.length === 0 ? (
+          <Muted>
+            {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}
+            {fallsBack && onOpenDefaults && <LinkButton onClick={onOpenDefaults} data-testid="failover-open-defaults">{t("failover.openDefaults")}</LinkButton>}
+          </Muted>
+        ) : <span />}
+        <Actions>
+          {full && <Muted>{t("failover.max", { max: MAX_BACKUPS })}</Muted>}
+          <Button size="sm" onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
+        </Actions>
+      </Actions>
+      {pending && (
+        <Panel className="flex flex-col gap-2" role="alert" data-testid="failover-terms">
+          <Actions className="font-medium"><ErrorIcon size={16} aria-hidden style={{ color: "var(--color-warning)" }} />{t("failover.termsTitle")}</Actions>
+          <Muted>{t("failover.termsBody")}</Muted>
+          <div><Button size="sm" onPress={onAccept} data-testid="failover-terms-accept">{t("failover.termsAccept")}</Button></div>
+        </Panel>
+      )}
+      {managing && (
+        <Dialog title={t("failover.title")} isOpen onClose={() => setManaging(false)} size="lg">
+          <Muted className="block">{t("failover.intro")}</Muted>
+          {list.length > 0 && (
+            <SortableList
+              label={t("failover.title")}
+              items={list}
+              getKey={(r) => r.key}
+              gripLabel={(r, i) => t("failover.reorder", { n: i + 1 })}
+              onReorder={reorder}
+            >
+              {(r, i) => (
+                <>
+                  <Muted className="w-5 text-right">{i + 1}</Muted>
+                  <span className="min-w-0 flex-1">
+                    <ModelPicker value={{ model: r.target.model, accountId: r.target.accountId, effort: null, pinned: true }} onChange={(c) => pickModel(r.key, c)} above={false} onSetUp={onSetUp} />
+                  </span>
+                  {isPerToken(r.target.model, models) && <Muted data-testid={`failover-per-token-${i}`}>{t("failover.perToken")}</Muted>}
+                  <IconButton icon={Close} label={`${t("failover.remove")} ${modelName(r.target.model, models)}`} onPress={() => remove(r.key)} />
+                </>
+              )}
+            </SortableList>
+          )}
+          <Actions className="justify-between">
+            <Button size="sm" isDisabled={full} onPress={add} data-testid="failover-manage-add"><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
+            <Button onPress={() => setManaging(false)}>{t("common.close")}</Button>
+          </Actions>
+        </Dialog>
+      )}
+    </FieldBlock>
+  )
+}
+
+/** The group in General: the default list as the preferences hold it, saved as it changes unless the terms wait. */
+export default function Backups() {
+  const prefs = useResource(engine.settings.preferences)
+  const models = useResource(engine.settings.models)
+  const accounts = useResource(engine.settings.accounts)
+  const navigate = useNavigate()
+  return (
+    <>
+      <SettingsGroup title={t("failover.title")}>
+        <Loaded resource={prefs.state} reload={prefs.reload}>
+          {(p) => (
+            <DefaultList
+              initial={p.failover.map((f) => ({ model: f.model, accountId: f.accountId }))}
+              accepted={p.failoverTermsAcceptedAt !== null}
+              models={models.state.kind === "ready" ? models.state.data : []}
+              accounts={accounts.state.kind === "ready" ? accounts.state.data : []}
+              onSetUp={(provider) => navigate(`/settings/providers/${provider}`)}
+            />
+          )}
+        </Loaded>
+      </SettingsGroup>
+    </>
+  )
+}
+
+function DefaultList({ initial, accepted: wasAccepted, models, accounts, onSetUp }: { initial: Target[]; accepted: boolean; models: readonly ModelInfo[]; accounts: readonly ProviderAccount[]; onSetUp: (provider: string) => void }) {
+  const [targets, setTargets] = useState<Target[]>(initial)
+  const [accepted, setAccepted] = useState(wasAccepted)
+  const save = (list: Target[]) => engine.settingsB.setFailover(list).catch((e: unknown) => console.error("failover", e))
+  const change = (next: Target[]) => {
+    setTargets(next)
+    // The save waits while the terms do ("I understand" saves it).
+    if (!pendingTerms(next, undefined, accounts, accepted)) void save(next)
+  }
+  return (
+    <FailoverEditor
+      targets={targets}
+      onChange={change}
+      models={models}
+      accounts={accounts}
+      accepted={accepted}
+      onAccept={() => void engine.settingsB.acceptFailoverTerms().then(() => (setAccepted(true), save(targets)), (e: unknown) => console.error("terms", e))}
+      onSetUp={onSetUp}
+    />
+  )
+}

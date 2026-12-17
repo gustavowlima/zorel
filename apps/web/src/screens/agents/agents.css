@@ -1,0 +1,4 @@
+/* Only what utilities cannot reach: the agent page's look for markup it does not own (Section and the Settings rows from @zorel/ui and screens/settings, which take no className). Drop a rule when its component does. */
+.ag-panel .zr-set-card .zr-note { margin: 12px 0 0; font-size: var(--text-small); color: var(--color-text-muted); }
+/* No decorative icon on a setting row of the agent page: a row says what it is in words. Logos that identify something (a connector, an installed app) stay. */
+.ag-panel .zr-set-lead:has(> svg) { display: none; }

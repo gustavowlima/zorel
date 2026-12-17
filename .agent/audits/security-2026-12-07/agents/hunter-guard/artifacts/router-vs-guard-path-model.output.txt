@@ -1,0 +1,7 @@
+{"target":"/api/workspace/export","bunReqUrlPath":"/api/workspace/export","guardPath":"/api/workspace/export","guardOpen":false,"guardAdminMatch":true,"routerMatch":"EXPORT","params":{}}
+{"target":"//api/workspace/export","bunReqUrlPath":"//api/workspace/export","guardPath":"/workspace/export","guardOpen":true,"guardAdminMatch":false,"routerMatch":"EXPORT","params":{}}
+{"target":"/api//workspace/export","bunReqUrlPath":"/api//workspace/export","guardPath":"/api//workspace/export","guardOpen":false,"guardAdminMatch":false,"routerMatch":"EXPORT","params":{}}
+{"target":"/api/%77orkspace/export","bunReqUrlPath":"/api/%77orkspace/export","guardPath":"/api/%77orkspace/export","guardOpen":false,"guardAdminMatch":false,"routerMatch":"EXPORT","params":{}}
+{"target":"/%61pi/chats/x","bunReqUrlPath":"/%61pi/chats/x","guardPath":"/%61pi/chats/x","guardOpen":true,"guardAdminMatch":false,"routerMatch":"CHAT","params":{"id":"x"}}
+{"target":"/API/workspace/export","bunReqUrlPath":"/API/workspace/export","guardPath":"/API/workspace/export","guardOpen":true,"guardAdminMatch":false,"routerMatch":"EXPORT","params":{}}
+{"target":"/api/chats/%41bc","bunReqUrlPath":"/api/chats/%41bc","guardPath":"/api/chats/%41bc","guardOpen":false,"guardAdminMatch":false,"routerMatch":"CHAT","params":{"id":"Abc"}}

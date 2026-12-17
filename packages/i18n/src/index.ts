@@ -1,23 +1,52 @@
 // Interface text (ARCHITECTURE §10.1, D13): every visible string comes from a typed catalog. English is
 // the source; another language enters only complete (`satisfies Messages` breaks the typecheck on a
 // missing or extra key). Plurals, numbers, dates and durations go through Intl, no library.
-import { en } from "./en.ts"
+import { en } from "./en"
+import { ptBR } from "./pt-BR"
 
 type Plural = { readonly one: string; readonly other: string }
 type Leaf = string | Plural
 type Tree = { readonly [key: string]: Leaf | Tree }
 export type Messages = typeof en
 
-// "chat.send", "inbox.title"… only keys that exist compile.
+// "chat.send", "inbox.empty"… only keys that exist compile.
 type Paths<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends Leaf ? `${P}${K}` : Paths<T[K], `${P}${K}.`>
 }[keyof T & string]
 export type MessageKey = Paths<Messages>
-export type Params = Readonly<Record<string, string | number>>
+type Params = Readonly<Record<string, string | number>>
 
-// The single place that decides the language. Only "en" exists today.
-const CATALOGS: Record<string, Tree> = { en }
-export const locale = (): string => "en"
+// The single place that decides the language: the person's choice on this computer (Settings › General), else the
+// system's (a Portuguese system gets pt-BR), else English. Read once per page load: changing it reloads the app.
+const LANGUAGES = ["en", "pt-BR"] as const
+export type Language = (typeof LANGUAGES)[number]
+export type LanguagePref = "system" | Language
+const CATALOGS: Record<Language, Tree> = { en, "pt-BR": ptBR }
+const PREF_KEY = "zorel.language"
+export function languagePref(): LanguagePref {
+  try {
+    const v = globalThis.localStorage?.getItem(PREF_KEY)
+    return v === "en" || v === "pt-BR" ? v : "system"
+  } catch {
+    return "system" // storage blocked: follow the system
+  }
+}
+export function setLanguagePref(pref: LanguagePref) {
+  try {
+    if (pref === "system") globalThis.localStorage?.removeItem(PREF_KEY)
+    else globalThis.localStorage?.setItem(PREF_KEY, pref)
+  } catch {}
+}
+const systemLanguage = (): Language => (globalThis.navigator?.language?.toLowerCase().startsWith("pt") ? "pt-BR" : "en")
+let current: Language | undefined
+export const locale = (): Language => {
+  current ??= languagePref() === "system" ? systemLanguage() : (languagePref() as Language)
+  return current
+}
+// Outside a browser (the server's setup wizard): the language it settled on, before the first t().
+export const setLocale = (language: Language) => {
+  current = language
+}
 
 const lookup = (key: string): Leaf | undefined => {
   let node: Leaf | Tree | undefined = CATALOGS[locale()]
@@ -31,7 +60,11 @@ const lookup = (key: string): Leaf | undefined => {
 }
 
 let plurals: Intl.PluralRules | undefined
-const pluralOf = (count: number) => {
+// Zero takes the plural in Brazilian Portuguese as in English ("0 agentes"): CLDR files 0 with 1 for pt, but the UI's
+// convention is the plural. Hermes (the phone's JS engine) may ship without Intl.PluralRules: then the rule is written here.
+const pluralOf = (count: number): string => {
+  if (count === 0) return "other"
+  if (typeof Intl.PluralRules !== "function") return (locale() === "pt-BR" ? count < 2 : count === 1) ? "one" : "other"
   plurals ??= new Intl.PluralRules(locale())
   return plurals.select(count)
 }
@@ -62,6 +95,10 @@ const numberFormat = (key: string, options: Intl.NumberFormatOptions) => {
 export const formatNumber = (n: number) => numberFormat("n", {}).format(n)
 // 1.2K, 42K, 3.4M: token counts.
 export const formatCompact = (n: number) => numberFormat("c", { notation: "compact", maximumFractionDigits: 1 }).format(n)
+// $1.24 (US$ 1,24 in pt-BR); under a cent, two significant digits: $0.0042.
+const USD = { style: "currency", currency: "USD" } as const
+export const formatCost = (usd: number) =>
+  usd > 0 && usd < 0.01 ? numberFormat("$s", { ...USD, maximumSignificantDigits: 2 }).format(usd) : numberFormat("$", { ...USD, maximumFractionDigits: 2 }).format(usd)
 export const formatPercent = (ratio: number) => numberFormat("p", { style: "percent", maximumFractionDigits: 0 }).format(ratio)
 
 // 512 B · 94 KB · 6.3 GB (decimal units, like the system's disk usage).
@@ -84,6 +121,9 @@ export function formatDuration(ms: number): string {
   const h = Math.floor(m / 60)
   return m % 60 ? `${unit("hour", h)} ${unit("minute", m % 60)}` : unit("hour", h)
 }
+
+// A step's time in a trace (spec 035): tenths under ten seconds ("0.4s", "1.5s"), then as formatDuration.
+export const formatStepDuration = (ms: number): string => (ms < 9_950 ? unit("second", Math.round(ms / 100) / 10) : formatDuration(ms))
 
 // Short age for lists: 5m, 2h, 3d, 2w; under a minute → "now" from the catalog.
 const SANE_SINCE = Date.UTC(2000, 0, 1)

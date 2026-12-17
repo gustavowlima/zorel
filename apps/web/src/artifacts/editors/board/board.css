@@ -1,0 +1,40 @@
+/* What utilities on the board's own elements cannot reach: rules that restyle the shared dock's markup (.fdock, .zr-tool, the zoom card, the
+   container-query placement of the zoom card) and the shapes button's pressed look (:has on the library's tool button), plus a keyframe.
+   Everything else on the board is Tailwind in the components. */
+/* Not enough room beside the tool bar: the zoom card rides one row above it. */
+@container (max-width: 1180px) { .brd-stage .fdock-slot[data-place="end"] { bottom: 72px; } }
+/* ...and above the tool-options bar while that is open. */
+@container (max-width: 1180px) { .brd-stage:has(.brd-opts) .fdock-slot[data-place="end"] { bottom: 128px; } }
+.brd-selbar .zr-toolbar, .brd-opts-card .zr-toolbar { gap: 2px; }
+.brd-opts-card .zr-toolbar { align-items: center; }
+@keyframes brd-opts-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* The board's tool bar uses the same control size as the other editors' docks (30px, 16px icons): one scale across Artefatos. */
+/* The zoom card stays compact: it is a readout, not a tool bar. */
+.brd-stage .fdock-slot[data-place="end"] .fdock { padding: 2px; }
+.brd-stage .fdock-slot[data-place="end"] .zr-tool { min-width: var(--control-h-sm); height: var(--control-h-sm); padding: 0 8px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.brd-stage .fdock-slot[data-place="end"] .zr-tool svg { width: 16px; height: 16px; }
+
+/* The shapes entry of the options bar: the tool button and its arrow read as one control. */
+.brd-shapes-anchor { display: inline-flex; align-items: center; border-radius: var(--radius-item); cursor: default; }
+.brd-shapes-anchor:hover { background: var(--color-bg-hover); }
+.brd-shapes-anchor:has(.zr-tool[aria-pressed="true"]) { background: var(--color-accent-soft); color: var(--color-accent-text); }
+.brd-shapes-anchor .zr-tool, .brd-shapes-anchor .zr-tool:hover:not(:disabled), .brd-shapes-anchor .zr-tool[aria-pressed="true"] { background: none; }
+.brd-shapes-anchor:has(.zr-tool[aria-pressed="true"]) .brd-shapes-chev { color: inherit; }
+.brd-shapes-anchor .zr-tool { padding-right: 2px; }
+.brd-shapes-anchor .zr-tool svg { width: 18px; height: 18px; }
+.brd-shapes-chev { margin: 0 6px 0 2px; color: var(--color-text-secondary); }
+/* The grid of every shape kind: bigger cells than a tool bar's. */
+.brd-shapes-grid .zr-tool { width: 100%; height: 44px; }
+.brd-shapes-grid .zr-tool svg { width: 22px; height: 22px; }
+
+/* The minimap sits in the bottom left corner; where the tool bar would run under it, it rides one row above (like the zoom card), and above the options bar while that is open. */
+.brd-minimap { bottom: 16px; }
+@container (max-width: 1180px) { .brd-stage .brd-minimap { bottom: 72px; } }
+@container (max-width: 1180px) { .brd-stage:has(.brd-opts) .brd-minimap { bottom: 128px; } }
+
+/* Leave a full row between the map and zoom when the two corners meet. */
+@container (max-width: 400px) {
+  .brd-stage .brd-minimap { bottom: 120px; }
+  .brd-stage:has(.brd-opts) .brd-minimap { bottom: 176px; }
+}

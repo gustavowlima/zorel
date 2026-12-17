@@ -1,0 +1,85 @@
+// Your AIs: what this computer already has, found live. Claude or ChatGPT: signed in, installed and signed out (Sign in), or
+// missing (Install). Gemini (Antigravity) has no sign-in command: it asks for the Google account the first time `agy` runs.
+// Local models (Ollama, LM Studio) are running on this computer. The stage above lights one cell per AI connected.
+import { t } from "@zorel/i18n"
+import { Button, Spinner } from "@zorel/ui"
+import { Check, Copy } from "@zorel/icons"
+import type { ReactNode } from "react"
+import { LogoTile } from "../../components/logo-tile"
+import { providerLabel } from "../usage/rules"
+import { Head } from "./chrome"
+import { m } from "./messages"
+import { ENGINES, engineState, hasAnyAi, isLocal, type Engine } from "./rules"
+import { LOGO } from "./stage"
+import { openUrl, type Ais } from "./use-ais"
+
+interface ScanProps {
+  name: string
+  ais: Ais
+  onApiKey: () => void
+}
+
+function titleOf(name: string, { scan, failed }: Ais): string {
+  if (failed || (scan && !hasAnyAi(scan))) return t("firstRun.connectTitle")
+  const key = scan ? "aisTitle" : "scanTitle"
+  return name === "" ? t(`firstRun.${key}Anon`) : t(`firstRun.${key}`, { name })
+}
+
+export function ScanStep({ name, ais, onApiKey }: ScanProps) {
+  return (
+    <>
+      <Head title={titleOf(name, ais)} lede={m("connectLede")} />
+      {ais.failed ? (
+        <p className="m-0 text-center text-fg-secondary" role="alert">{m("readFailed")}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col divide-y divide-border border-y border-border p-0">
+          {ENGINES.map((engine) => <EngineRow key={engine} engine={engine} ais={ais} />)}
+        </ul>
+      )}
+      <div className="flex justify-center gap-5">
+        <Button variant="link" className="px-0!" onPress={onApiKey}>{t("firstRun.useKey")}</Button>
+        <Button variant="link" className="px-0!" onPress={ais.reload}>{t("firstRun.checkAgain")}</Button>
+      </div>
+      {ais.scan && !ais.failed && !hasAnyAi(ais.scan) && <p className="m-0 text-center text-small leading-small text-balance text-fg-muted" role="note">{m("noAi")}</p>}
+    </>
+  )
+}
+
+const nameOf = (engine: Engine) => (engine === "local" ? t("firstRun.localModels") : t(`firstRun.engines.${engine}`))
+
+function EngineRow({ engine, ais }: { engine: Engine; ais: Ais }) {
+  const label = nameOf(engine)
+  return (
+    <li data-row className="flex min-h-14 items-center gap-3 py-2">
+      <LogoTile kind="providers" name={label} ids={[LOGO[engine]]} className="inline-flex size-8 flex-none items-center justify-center rounded-item" />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">{label}</div>
+        <div className="text-small leading-small text-fg-muted">{statusOf(engine, ais)}</div>
+      </div>
+      <EngineAction engine={engine} label={label} ais={ais} />
+    </li>
+  )
+}
+
+/** The line under the name; connected, it says who is signed in and leaves "Connected" to the badge. */
+function statusOf(engine: Engine, { scan, installing }: Ais): string | null {
+  if (engine !== "local" && installing.has(engine)) return t("firstRun.installing")
+  const state = engineState(engine, scan)
+  if (state !== "ready") return engine === "local" && state === "missing" ? t("firstRun.localNone") : t(`firstRun.engineState.${state}`)
+  if (engine === "local") return t("firstRun.localFound", { names: [...new Set(scan?.models.filter(isLocal).map((x) => providerLabel(x.provider)))].join(", ") })
+  return scan?.accounts.find((a) => a.provider === engine)?.identity ?? null
+}
+
+function EngineAction({ engine, label, ais }: { engine: Engine; label: string; ais: Ais }): ReactNode {
+  const { scan, installing, links, copied } = ais
+  const state = engineState(engine, scan)
+  if (state === "reading" || (engine !== "local" && installing.has(engine))) return <Spinner label={t("common.loading")} />
+  if (state === "ready") return <span className="inline-flex items-center gap-1.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("firstRun.aisConnected")}</span>
+  if (engine === "local") return null
+  if (state === "terminal") return <Button size="sm" onPress={() => void ais.copyAgy()}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("firstRun.copied") : t("firstRun.copy")}</Button>
+  const account = scan?.accounts.find((a) => a.provider === engine)
+  if (state === "missing") return <Button size="sm" isDisabled={engine !== "antigravity" && !account} onPress={() => void ais.install(engine, label)}>{t("providers.install")}</Button>
+  const link = links[engine]
+  if (state === "signingIn" && link) return <Button size="sm" onPress={() => openUrl(link)}>{t("accounts.openLogin")}</Button>
+  return <Button size="sm" isDisabled={state === "signingIn"} onPress={() => account && engine !== "antigravity" && void ais.signIn(engine, account.id)}>{t("accounts.signIn")}</Button>
+}

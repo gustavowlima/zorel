@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/out
+.git
+.agent
+specs
+docs
+*.log
+.env*
+**/.DS_Store
+target

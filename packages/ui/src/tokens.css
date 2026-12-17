@@ -1,0 +1,176 @@
+/* The design tokens (dark only; a light theme is postponed). Brought from the GPUI client's palette when it was retired (spec 036); this file is the source now. */
+/* Tailwind: the defaults are cleared so only these names exist as utilities (bg-accent, rounded-card, text-body, h-(--control-h)). */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --leading-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+  --font-*: initial;
+}
+:root { color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */ }
+@theme static {
+  --color-eye: rgba(11, 12, 16, 1);
+  /* Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
+  --color-bg-frame: #0e0e0f;
+  --color-bg-glass: #0e0e0f;
+  --color-bg-canvas: #19191a;
+  --color-series-1: rgba(91, 148, 220, 1);
+  --color-series-2: rgba(214, 120, 84, 1);
+  --color-series-3: rgba(72, 170, 132, 1);
+  --color-series-4: rgba(204, 158, 72, 1);
+  --color-series-5: rgba(210, 110, 148, 1);
+  --color-series-6: rgba(150, 166, 84, 1);
+  --color-series-7: rgba(152, 143, 222, 1);
+  --color-bg-surface: #202021;
+  --color-bg-raised: #252526;
+  --color-bg-control: rgba(255, 255, 255, 0.1);
+  /* The light tile a brand logo sits on (most marks are black-on-transparent). */
+  --color-bg-logo-tile: rgba(255, 255, 255, 1);
+  --color-bg-control-hover: rgba(255, 255, 255, 0.15);
+  --color-control-active: rgba(255, 255, 255, 0.2);
+  --color-bg-hover: rgb(255 255 255 / 6%);
+  --color-bg-field: rgb(0 0 0 / 14%);
+  --color-bg-code: rgba(255, 255, 255, 0.05);
+  --color-border: rgb(255 255 255 / 4%);
+  --color-border-strong: rgb(255 255 255 / 5.5%);
+  --color-border-field: rgb(255 255 255 / 8%);
+  /* Scrollbar thumb: faint at rest, a step brighter while its scroll area is hovered (styles.css). */
+  --color-scrollbar: rgba(255, 255, 255, 0.12);
+  --color-scrollbar-hover: rgba(255, 255, 255, 0.26);
+  --color-select: rgba(255, 255, 255, 0.1); /* what is open or chosen in a list, a menu or a tab group: twice a hover, and never a border */
+  --color-text: rgba(255, 255, 255, 0.95);
+  --color-text-secondary: #dadadb;
+  --color-text-muted: #9b9b9d;
+  --color-text-dim: #949496;
+  --color-accent: rgba(10, 132, 255, 1);
+  --color-accent-hover: rgba(0, 112, 224, 1);
+  --color-accent-text: rgba(122, 169, 255, 1);
+  --color-accent-soft: rgba(42, 106, 240, 0.16);
+  --color-accent-faint: rgba(42, 106, 240, 0.08);
+  --color-accent-line: rgba(10, 132, 255, 0.35);
+  --color-success: rgba(78, 190, 126, 1);
+  --color-success-faint: rgba(78, 190, 126, 0.07);
+  --color-warning: rgba(229, 160, 75, 1);
+  --color-warning-soft: rgba(229, 160, 75, 0.15); /* the waiting count on Notificações */
+  --color-wait-soft: rgba(229, 160, 75, 0.15);
+  --color-danger: rgba(236, 104, 98, 1);
+  --color-danger-soft: rgba(236, 104, 98, 0.16);
+  --color-success-soft: rgba(78, 190, 126, 0.16);
+  --color-diff-add: rgba(78, 190, 126, 0.1);
+  --color-diff-del: rgba(236, 104, 98, 0.1);
+  --color-on-accent: rgba(255, 255, 255, 1);
+  /* Illustration scale (the EmptyState scenes, empty-scenes.tsx): flat surfaces and strokes a step apart, and the light tones of a paper sheet. */
+  --color-illus-1: rgba(30, 30, 32, 1);
+  --color-illus-2: rgba(36, 36, 39, 1);
+  --color-illus-3: rgba(46, 46, 49, 1);
+  --color-illus-line-1: rgba(66, 66, 72, 1);
+  --color-illus-line-2: rgba(92, 92, 100, 1);
+  --color-illus-sheet: rgba(169, 169, 177, 1);
+  --color-illus-sheet-1: rgba(112, 112, 122, 1);
+  --color-illus-sheet-2: rgba(140, 140, 150, 1);
+  --color-illus-prong: rgba(163, 163, 171, 1);
+  --color-dialog: #1e1e1f;
+  --color-border-floating: rgb(255 255 255 / 11%);
+  --color-border-field-focus: rgb(255 255 255 / 23%);
+  --color-border-focus: #a0a0a2;
+  --color-bg-float: #161617;
+  /* A card inside a floating layer (dialog, popover): a step over the layer, as a card on a page is over the page (components.css). */
+  --color-float-surface: #282829;
+  --color-float-raised: #303031;
+  --color-highlight: rgba(255, 255, 255, 0);
+  --color-top-light: rgba(255, 255, 255, 0);
+  --color-overlay: rgb(0 0 0 / 12%);
+  --color-provider-anthropic: rgba(217, 119, 87, 1);
+  --color-agent-1: rgba(157, 107, 245, 1);
+  --color-agent-2: rgba(20, 184, 166, 1);
+  --color-agent-3: rgba(240, 71, 154, 1);
+  --color-agent-4: rgba(170, 184, 44, 1);
+  --color-agent-5: rgba(221, 150, 205, 1);
+  --color-agent-6: rgba(235, 154, 117, 1);
+  --color-agent-7: rgba(96, 189, 235, 1);
+  --color-agent-8: rgba(143, 176, 248, 1);
+  --color-agent-9: rgba(196, 178, 91, 1);
+  --color-agent-10: rgba(153, 187, 159, 1);
+  --color-agent-11: rgba(198, 172, 143, 1);
+  --color-agent-12: rgba(167, 178, 193, 1);
+  --text-label: 12px;
+  --text-small: 13px;
+  --text-body: 14px;
+  --text-body-sm: 14px; /* fields, banners and the teach line */
+  --text-body-xs: 13px; /* group headings */
+  --text-small-sm: 12px; /* a banner's second line */
+  --text-lead: 15px;
+  --text-title: 17px;
+  --text-metric: 22px; /* a big number on a stat card (Processos, Armazenamento) */
+  --text-headline: 30px;
+  --text-display: 36px;
+  --leading-label: 16px;
+  --leading-small: 18px;
+  --leading-body: 21px;
+  --leading-lead: 23px;
+  --leading-title: 24px;
+  --leading-headline: 35px;
+  --leading-display: 40px;
+  --control-h: 36px; /* md: buttons, inputs, selects, search (forms, dialogs) */
+  --control-h-sm: 30px; /* sm: toolbars and inline rows */
+  --control-h-xs: 26px;
+  --control-h-lg: 44px;
+  --topbar-h: 52px; /* the frame's top bar: Back, Forward, the title and the screen's actions */
+  --field-h: var(--control-h); /* a field is as tall as a button, so a field and its button share a baseline */
+  --menu-row-h: 30px; /* a menu or listbox row; its 8px side padding and 2px gap sit inside the popover's 6px padding */
+  --dialog-pad-y: 20px;
+  --dialog-pad-x: 24px;
+  --dialog-w-sm: 420px;
+  --dialog-w-md: 520px;
+  --dialog-w-lg: 640px;
+  --nav-h: 36px;
+  --nav-h-tall: 56px;
+  --row-h: 60px;
+  /* Buttons, fields and tab groups share the same outer curve. */
+  --radius-tag: 6px;
+  --radius-menu: 12px;
+  --radius-toolbar: 14px;
+  --radius-inset: calc(var(--radius-menu) - 6px); /* a row that fills a popover's 6px padding: concentric with its corner (outer radius minus the gap) */
+  --radius-item: 9px;
+  --radius-bubble: 16px; /* your own message in a chat */
+  --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
+  --radius-block: 18px;
+  --radius-card: 20px;
+  --radius-sheet: 22px;
+  --radius-dialog: 16px;
+  --radius-panel: 24px;
+  --radius-row: var(--radius-item); /* a list or navigation row: the same corner everywhere */
+  --radius-control: var(--radius-item);
+  --radius-control-sm: var(--radius-control);
+  --segment-inset: 3px;
+  --radius-seg: calc(var(--radius-control) - var(--segment-inset));
+  --inset-card: 8px;
+  --page-pad: 24px; /* the side space of every screen's content */
+  --chat-w: 980px; /* the conversation's column: wider than Home's, so replies, code and tables breathe */
+  --page-w: 760px; /* the reading column: Home (the conversation uses --chat-w). Pages fill the panel (Page in @zorel/ui) */
+  --dur-fast: 120ms; /* press, hover */
+  --dur: 180ms; /* enter, leave */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* A spring (response 0.34 s, damping 0.8) sampled as linear(): a small settle past 1 instead of a flat stop. */
+  --ease-spring: linear(0, 0.157 6.5%, 0.48 15%, 0.752 24%, 0.923 33%, 1.012 42%, 1.04 50%, 1.036 58%, 1.017 70%, 1.003 82%, 1);
+  --dur-spring: 340ms;
+  --menu-max-h: 280px;
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.25); /* a floating card: popover, menu, dialog, tooltip */
+  --shadow-paper: 0 6px 16px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3); /* a sheet of paper on a stage (artifact previews) */
+  --shadow-knob: 0 1px 3px rgb(0 0 0 / 0.4); /* a switch or stepper knob */
+  --color-shimmer: rgba(255, 255, 255, 0.045); /* the moving highlight of a skeleton */
+  --color-mix-light: white; /* what the accent text tone mixes toward (accent.ts): light on dark, ink on light */
+  /* One colour per artifact kind: identity only (never an action; actions stay on the accent). Each is a series/status tone with
+     4.5:1 or better against the dark surfaces; the kind's icon and word always travel with it, so colour is never the only cue.
+     html reads as a document and a diagram as a board (data-kind aliases in components.css). */
+  --kind-document: var(--color-series-1);
+  --kind-sheet: var(--color-success);
+  --kind-board: var(--color-series-7);
+  --kind-table: var(--color-series-3);
+  --kind-image: var(--color-series-2);
+  --kind-pdf: var(--color-danger);
+  --kind-folder: rgba(110, 152, 186, 1); /* cool steel: distinct from the document blue, a place rather than content */
+  --kind-file: var(--color-text-dim);
+}

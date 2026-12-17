@@ -1,4 +1,4 @@
-# LF everywhere, whatever core.autocrlf says: a Windows checkout with CRLF breaks the shell scripts (install.sh)
+# LF everywhere, whatever core.autocrlf says: a Windows checkout with CRLF breaks the shell scripts
 # and makes every diff noisy.
 * text=auto eol=lf
 *.cmd text eol=crlf

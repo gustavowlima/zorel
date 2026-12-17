@@ -3,31 +3,48 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun scripts/dev.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.317",
-    "@effect/ai-anthropic": "4.1.2",
-    "@effect/ai-openai-compat": "4.1.2",
-    "@effect/platform-bun": "4.1.2",
-    "@effect/sql-sqlite-bun": "4.1.2",
+    "@clack/prompts": "1.8.1",
+    "@effect/ai-anthropic": "4.2.1",
+    "@effect/ai-openai-compat": "4.2.1",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/sql-sqlite-bun": "4.2.1",
     "@huggingface/transformers": "4.3.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@secretlint/core": "13.0.7",
     "@secretlint/secretlint-rule-preset-recommend": "13.0.7",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/y-tiptap": "^3.3.1",
+    "@zorel/board-core": "workspace:*",
+    "@zorel/comment-core": "workspace:*",
     "@zorel/contracts": "workspace:*",
+    "@zorel/doc-core": "workspace:*",
+    "@zorel/i18n": "workspace:*",
+    "@zorel/sheet-core": "workspace:*",
+    "@zorel/table-core": "workspace:*",
+    "ajv": "^8.20.0",
+    "better-auth": "1.7.14",
     "croner": "10.0.1",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.1.2",
+    "effect": "4.2.1",
     "evlog": "2.34.0",
-    "playwright-core": "1.64.1"
+    "lib0": "^0.2.120",
+    "playwright-core": "1.64.1",
+    "reflect-metadata": "0.2.2",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@noble/curves": "2.4.0",
     "@types/bun": "^1.4.4",
     "drizzle-kit": "1.0.0-rc.5"
   },
   "imports": {
-    "#server/*": "./src/*"
+    "#server/*": "./src/*.ts"
   }
 }

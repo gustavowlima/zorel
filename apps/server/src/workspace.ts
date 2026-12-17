@@ -4,17 +4,25 @@
 // turn. The diff of a turn and its undo come from those two trees, the same for every harness.
 // Ignored files (the project's .gitignore, plus node_modules) are outside the checkpoints.
 import { type FileChange, type FileDiff, type Project, WorkspaceInvalid, type WorkspaceFile, MAX_WORKSPACE_FILES } from "@zorel/contracts"
-import { Context, Effect, Layer, Semaphore } from "effect"
-import { existsSync, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { BunServices } from "@effect/platform-bun"
+import { Context, Data, Effect, FileSystem, Layer, type PlatformError, Semaphore } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { existsSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve, sep } from "node:path"
-import { DataDir } from "./chat.ts"
+import { DataDir, projectFor } from "./chat"
+import { runToEnd } from "./command"
+import { Store } from "./db"
+import { which } from "./cli/index"
 
 const EXCLUDE = ["node_modules/", ".DS_Store"].join("\n")
 type Status = FileChange["status"]
+class GitError extends Data.TaggedError("GitError")<{ readonly message: string }> {}
+type Failed = GitError | PlatformError.PlatformError
+type OnDisk = Project & { readonly path: string }
 const STATUS: Record<string, Status> = { A: "added", M: "modified", D: "deleted", T: "modified" }
 
-export interface WorkspaceService {
+interface WorkspaceService {
   // The folder as stored: absolute, real, an existing directory, and not one agents must never own.
   readonly validate: (path: string) => Effect.Effect<string, WorkspaceInvalid>
   // Where a chat's agents work: the project folder, or an empty Zorel folder for the chat.
@@ -34,7 +42,9 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
     Workspace,
     Effect.gen(function* () {
       const dataDir = resolve(yield* DataDir)
-      const gitBin = Bun.which("git")
+      const gitBin = which("git")
+      const fs = yield* FileSystem.FileSystem
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const locks = new Map<string, Semaphore.Semaphore>()
       const lockOf = (id: string) => {
         let l = locks.get(id)
@@ -46,43 +56,51 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
       }
       const gitDir = (projectId: string) => join(dataDir, "workspaces", `${projectId}.git`)
 
-      // Runs git on the shadow repository of a project. Throws with git's message on failure.
-      const git = async (projectId: string, workTree: string, args: string[], allowFail = false) => {
-        const env: Record<string, string> = {}
-        for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
-        Object.assign(env, { GIT_DIR: gitDir(projectId), GIT_WORK_TREE: workTree, GIT_AUTHOR_NAME: "Zorel", GIT_AUTHOR_EMAIL: "zorel@localhost", GIT_COMMITTER_NAME: "Zorel", GIT_COMMITTER_EMAIL: "zorel@localhost" })
-        const proc = Bun.spawn([gitBin!, "-c", "core.quotepath=false", "-c", "core.autocrlf=false", ...args], { cwd: workTree, env, stdout: "pipe", stderr: "pipe" })
-        const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
-        if (code !== 0 && !allowFail) throw new Error(`git ${args[0]}: ${err.trim() || `exit ${code}`}`)
-        return out
-      }
-      const ensure = async (project: Project & { path: string }) => {
-        const dir = gitDir(project.id)
-        if (existsSync(join(dir, "HEAD"))) return
-        mkdirSync(dir, { recursive: true })
-        await git(project.id, project.path, ["init", "--quiet"])
-        mkdirSync(join(dir, "info"), { recursive: true })
-        writeFileSync(join(dir, "info", "exclude"), `${EXCLUDE}\n`)
-      }
-      const treeNow = async (project: Project & { path: string }) => {
-        await ensure(project)
-        await git(project.id, project.path, ["add", "--all", "--", "."])
-        return (await git(project.id, project.path, ["write-tree"])).trim()
-      }
-      const withPath = (p: Project | undefined): (Project & { path: string }) | undefined => (p?.path && gitBin && existsSync(p.path) ? (p as Project & { path: string }) : undefined)
+      // Runs git on the shadow repository of a project; fails with git's message.
+      const git = (projectId: string, workTree: string, args: ReadonlyArray<string>): Effect.Effect<string, Failed> =>
+        runToEnd(
+          ChildProcess.make(gitBin!, ["-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false", ...args], {
+            cwd: workTree,
+            env: { GIT_DIR: gitDir(projectId), GIT_WORK_TREE: workTree, GIT_AUTHOR_NAME: "Zorel", GIT_AUTHOR_EMAIL: "zorel@localhost", GIT_COMMITTER_NAME: "Zorel", GIT_COMMITTER_EMAIL: "zorel@localhost" },
+            extendEnv: true,
+            stdin: "ignore",
+            forceKillAfter: "5 seconds"
+          })
+        ).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.flatMap((r) => (r.code === 0 ? Effect.succeed(r.out) : Effect.fail(new GitError({ message: `git ${args[0]}: ${r.err.trim() || `exit ${r.code}`}` }))))
+        )
+      // The exclude file is written last and git's template (which has one) isn't used: there, the repository is whole.
+      // One cut in the middle would otherwise take node_modules into the checkpoints.
+      const ensure = Effect.fnUntraced(function* (project: OnDisk) {
+        const info = join(gitDir(project.id), "info")
+        if (yield* fs.exists(join(info, "exclude"))) return
+        yield* fs.makeDirectory(info, { recursive: true })
+        yield* git(project.id, project.path, ["init", "--quiet", "--template="])
+        yield* fs.writeFileString(join(info, "exclude"), `${EXCLUDE}\n`)
+      })
+      const treeNow = Effect.fnUntraced(function* (project: OnDisk) {
+        yield* ensure(project)
+        // Only this service writes here, one at a time: a lock found now is of a git that was killed, and would stop
+        // every later checkpoint of the project.
+        yield* fs.remove(join(gitDir(project.id), "index.lock"), { force: true })
+        yield* git(project.id, project.path, ["add", "--all", "--", "."])
+        return (yield* git(project.id, project.path, ["write-tree"])).trim()
+      })
+      const withPath = (p: Project | undefined): OnDisk | undefined => (p?.path && gitBin && existsSync(p.path) ? (p as OnDisk) : undefined)
 
-      const nameStatus = async (projectId: string, workTree: string, a: string, b: string) => {
-        const out = await git(projectId, workTree, ["diff", "--no-renames", "--name-status", "-z", a, b])
-        const parts = out.split("\0").filter(Boolean)
-        const map = new Map<string, Status>()
-        for (let i = 0; i + 1 < parts.length; i += 2) map.set(parts[i + 1]!, STATUS[parts[i]![0]!] ?? "modified")
-        return map
-      }
+      const nameStatus = (projectId: string, workTree: string, a: string, b: string) =>
+        Effect.map(git(projectId, workTree, ["diff", "--no-renames", "--name-status", "-z", a, b]), (out) => {
+          const parts = out.split("\0").filter(Boolean)
+          const map = new Map<string, Status>()
+          for (let i = 0; i + 1 < parts.length; i += 2) map.set(parts[i + 1]!, STATUS[parts[i]![0]!] ?? "modified")
+          return map
+        })
       // Tree-to-tree diffs don't read the work tree; any folder works as one.
-      const changesOf = async (projectId: string, before: string, after: string): Promise<FileChange[]> => {
+      const changesOf = Effect.fnUntraced(function* (projectId: string, before: string, after: string): Effect.fn.Return<FileChange[], Failed> {
         if (before === after || !gitBin) return []
-        const status = await nameStatus(projectId, dataDir, before, after)
-        const numstat = await git(projectId, dataDir, ["diff", "--no-renames", "--numstat", "-z", before, after])
+        const status = yield* nameStatus(projectId, dataDir, before, after)
+        const numstat = yield* git(projectId, dataDir, ["diff", "--no-renames", "--numstat", "-z", before, after])
         return numstat
           .split("\0")
           .filter(Boolean)
@@ -90,7 +108,13 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
             const [added, removed, path] = line.split("\t") as [string, string, string]
             return { path, added: Number(added) || 0, removed: Number(removed) || 0, status: status.get(path) ?? "modified" }
           })
-      }
+      })
+      // The touched files as `tree` has them; the ones marked `gone` aren't in it. Names are taken as they are: in
+      // `[id].tsx` git would see a pattern, and write over `i.tsx` too.
+      const put = Effect.fnUntraced(function* (p: OnDisk, touched: ReadonlyMap<string, Status>, tree: string, gone: Status) {
+        for (const [file, s] of touched) if (s === gone) yield* fs.remove(join(p.path, file), { force: true })
+        for (const [file, s] of touched) if (s !== gone) yield* git(p.id, p.path, ["--literal-pathspecs", "checkout", tree, "--", file])
+      })
 
       const service: WorkspaceService = {
         validate: (raw) =>
@@ -109,58 +133,70 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
           const p = withPath(project)
           if (!p) return Effect.succeed(null)
           return lockOf(p.id).withPermits(1)(
-            Effect.tryPromise(() => treeNow(p)).pipe(
-              Effect.tapError((e) => Effect.logWarning("workspace checkpoint failed", { projectId: p.id, error: String(e) })),
+            treeNow(p).pipe(
+              Effect.tapError((e) => Effect.logWarning("workspace checkpoint failed", { projectId: p.id, error: e.message })),
               Effect.orElseSucceed(() => null)
             )
           )
         },
-        changes: (projectId, before, after) => Effect.promise(() => changesOf(projectId, before, after)),
+        changes: (projectId, before, after) => Effect.orDie(changesOf(projectId, before, after)),
         diff: (projectId, before, after) =>
-          Effect.promise(async () => {
-            const changes = await changesOf(projectId, before, after)
+          Effect.gen(function* () {
+            const changes = yield* changesOf(projectId, before, after)
             if (!changes.length) return []
-            const patch = await git(projectId, dataDir, ["diff", "--no-renames", "--no-color", before, after])
+            const patch = yield* git(projectId, dataDir, ["diff", "--no-renames", "--no-color", before, after])
             const byPath = new Map<string, string>()
             for (const chunk of patch.split(/^(?=diff --git )/m)) {
               const m = /^diff --git a\/(.+?) b\/(.+)$/m.exec(chunk)
               if (m) byPath.set(m[2]!, chunk)
             }
             return changes.map((c) => ({ ...c, patch: byPath.get(c.path) ?? "" }))
-          }),
+          }).pipe(Effect.orDie),
         restore: (project, before, after) => {
           const p = withPath(project)
           if (!p) return Effect.succeed({ conflicts: [] })
           return lockOf(p.id).withPermits(1)(
-            Effect.promise(async () => {
-              const touched = await nameStatus(p.id, p.path, before, after)
-              const now = await treeNow(p)
-              const later = await nameStatus(p.id, p.path, after, now)
+            Effect.gen(function* () {
+              const touched = yield* nameStatus(p.id, p.path, before, after)
+              const now = yield* treeNow(p)
+              const later = yield* nameStatus(p.id, p.path, after, now)
               const conflicts = [...touched.keys()].filter((f) => later.has(f))
               if (conflicts.length) return { conflicts }
-              for (const [file, status] of touched) {
-                if (status === "added") rmSync(join(p.path, file), { force: true })
-                else await git(p.id, p.path, ["checkout", before, "--", file])
-              }
+              // All of them or none: not left halfway, and one that can't be written puts the others back.
+              yield* Effect.uninterruptible(
+                put(p, touched, before, "added").pipe(
+                  Effect.onError(() => Effect.catch(put(p, touched, after, "deleted"), (e) => Effect.logError("undo: files not put back", { projectId: p.id, error: e.message })))
+                )
+              )
               return { conflicts: [] }
-            })
+            }).pipe(Effect.orDie)
           )
         },
         files: (project, since) => {
           const p = withPath(project)
           if (!p) return Effect.succeed([])
           return lockOf(p.id).withPermits(1)(
-            Effect.promise(async () => {
-              const now = await treeNow(p)
-              const listed = (await git(p.id, p.path, ["ls-tree", "-r", "--name-only", "-z", now])).split("\0").filter(Boolean)
-              const marks = since ? await nameStatus(p.id, p.path, since, now) : new Map<string, Status>()
+            Effect.gen(function* () {
+              const now = yield* treeNow(p)
+              const listed = (yield* git(p.id, p.path, ["ls-tree", "-r", "--name-only", "-z", now])).split("\0").filter(Boolean)
+              const marks = since ? yield* nameStatus(p.id, p.path, since, now) : new Map<string, Status>()
               const deleted = [...marks].filter(([, s]) => s === "deleted").map(([f]) => f)
               return [...listed, ...deleted].slice(0, MAX_WORKSPACE_FILES).map((path) => ({ path, status: marks.get(path) ?? null }))
-            })
+            }).pipe(Effect.orDie)
           )
         }
       }
       return service
     })
-  )
+  ).pipe(Layer.provide(BunServices.layer))
 }
+
+// The folder a chat works in, for every route that reads its files: its project's, or its own worktree. undefined when
+// the chat isn't there, so each route answers a missing chat as it sees fit.
+export const chatFolder = (chatId: string) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.chat(chatId)
+    if (!chat) return undefined
+    return (yield* Workspace).cwdOf(chat.id, projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined))
+  })

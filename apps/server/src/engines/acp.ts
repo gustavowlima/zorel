@@ -11,16 +11,25 @@
 // temporary folders, caches and the CLI's own state. Reads, network and process starts stay open, as the access
 // level says. On Linux the same rule runs in bubblewrap (bwrap: the whole system read-only, the roots bound writable),
 // when it is installed. On Windows there is no such sandbox yet: below "full" the turn is refused.
-import { existsSync, readFileSync, realpathSync } from "node:fs"
+// Reads: the person's home is closed except the project, the agent's own folder, the chat's attachments, the CLI's own
+// folder and the tools a shell needs; Zorel's data and the credential folders stay closed even inside the project
+// (fs-scope.ts, which also says what is not covered). This file only writes those rules in each sandbox's syntax.
+import { existsSync, mkdirSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { basename, dirname, join, resolve } from "node:path"
-import type { Access } from "@zorel/contracts"
-import { Stream } from "effect"
-import { commandStep, type EngineEvent, type NativeStep, STEP_DETAIL_MAX, STEP_TITLE_MAX } from "../engines.ts"
-import { approvalFor } from "./policy.ts"
-import { type Approver, type NativeApproval, withoutAppEnv } from "./session.ts"
+import { basename, dirname } from "node:path"
+import type { Access, FailureReason } from "@zorel/contracts"
+import { Effect, Queue, Stream } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
+import { commandStep, type EngineEvent, type NativeStep, STEP_DETAIL_MAX, STEP_TITLE_MAX } from "../engines"
+import { bwrapArgs, bwrapPath } from "./bwrap"
+import { SANDBOX_EXEC, seatbeltProfile } from "./seatbelt"
+import { CACHE_PATHS, type Confinement, confinement, ensureReach, type Reach, real, type Rule, within } from "./fs-scope"
+import { approvalFor, decideCommand } from "./policy"
+import { type Approver, asked, EVENT_BUFFER, type NativeApproval, prepared, withoutAppEnv } from "./session"
+import { which } from "../cli/index"
+import { type Json, openRpc } from "./rpc"
 
-export interface AcpTurn {
+interface AcpTurn {
   readonly bin: string
   readonly args: ReadonlyArray<string>
   readonly model: string // the agent's own model id; "default" keeps the agent's choice
@@ -29,7 +38,8 @@ export interface AcpTurn {
   readonly access: Access
   readonly gatewayUrl?: string | undefined
   readonly web?: boolean // the agent may fetch and search the web
-  readonly state?: ReadonlyArray<string> // folders under home the CLI writes its own data to
+  readonly state?: ReadonlyArray<string> // folders (under home, or absolute) the CLI writes its own data to
+  readonly reach: Reach // the agent's own folder, the chat's attachments and Zorel's data: what the sandbox opens or closes
   readonly env?: Readonly<Record<string, string>> // extra environment (OpenCode's injected config and the API key)
   readonly approve?: Approver | undefined // at "ask", each permission request becomes the turn's approval card
 }
@@ -55,246 +65,151 @@ export function opencodeEnv(provider: string, model: string, o: { key?: string |
   }
 }
 
-type Json = Record<string, any>
 const PROTOCOL = 1
+// The line a tool works on, when the agent's locations give one: the first location that has a line (ACP's own field).
+export const lineOfLocations = (locations: ReadonlyArray<Json> | undefined): { line?: number } => {
+  const line = (locations ?? []).map((l) => l.line).find((n): n is number => typeof n === "number")
+  return line === undefined ? {} : { line }
+}
 
 // ACP tool kinds to Zorel's step kinds.
 export const kindOf = (k: unknown): NativeStep["kind"] => (k === "read" ? "read" : k === "edit" || k === "delete" || k === "move" ? "edit" : k === "execute" ? "run" : k === "search" || k === "fetch" ? "search" : "tool")
 
-const CANCELLED = { outcome: { outcome: "cancelled" } }
+const CANCELLED: Json = { outcome: { outcome: "cancelled" } }
 // The approval card's kind for an ACP tool kind.
 const CARD_KIND: Record<string, NativeApproval["kind"]> = { edit: "edit", delete: "edit", move: "edit", execute: "command", fetch: "network" }
 
 // The permission answer for an access level: the first "allow once" option, else cancelled.
 export function permission(options: ReadonlyArray<{ optionId: string; kind: string }>, access: Access): Json {
   const allow = access !== "ask" && (options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind === "allow_always"))
-  return allow ? { outcome: { outcome: "selected", optionId: allow.optionId } } : { outcome: { outcome: "cancelled" } }
+  return allow ? { outcome: { outcome: "selected", optionId: allow.optionId } } : CANCELLED
 }
 
-const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-// .native: on Windows it also expands short names (RUNNER~1), so a path compares equal however it was written.
-const real = (p: string) => {
-  try {
-    return realpathSync.native(p)
-  } catch {
-    return resolve(p)
-  }
-}
-const quote = (p: string) => JSON.stringify(p) // Seatbelt strings use the same escapes as JSON
+// What a confined ACP agent may write besides the project and its own folder: tmp, toolchain caches, the CLI's state.
+const writeExtra = (state: ReadonlyArray<string>) => [tmpdir(), "/tmp", "/private/tmp", ...CACHE_PATHS, ...state]
 
-// A git worktree keeps its index and refs in the main repository's .git: commits there need it writable. cwd/.git is
-// a file the agent itself can write, so its "gitdir:" is believed only for a real worktree: <repo>/.git/worktrees/<name>
-// whose own gitdir file (outside cwd, out of the agent's reach) points back at this .git.
-export function gitCommonDir(cwd: string): string | undefined {
-  const dotGit = join(cwd, ".git")
-  if (!existsSync(dotGit)) return undefined
-  const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, "utf8").toString().trim())
-  if (!m) return undefined
-  const gitdir = real(resolve(cwd, m[1]!.trim()))
-  const common = dirname(dirname(gitdir))
-  if (basename(dirname(gitdir)) !== "worktrees" || basename(common) !== ".git") return undefined
-  try {
-    return real(readFileSync(join(gitdir, "gitdir"), "utf8").trim()) === real(dotGit) ? common : undefined
-  } catch {
+// The CLI's own folder when it lives in the person's home (the binary, and its install folder when it sits in <root>/bin,
+// like ~/.opencode/bin/opencode), so a closed home doesn't stop it starting. Elsewhere the folder is open already.
+const cliFolders = (path: string, home = real(homedir())): string[] => {
+  const dir = dirname(real(path))
+  const folders = basename(dir) === "bin" ? [dir, dirname(dir)] : [dir]
+  return folders.filter((f) => within(home, f) && f !== home)
+}
+
+/** The rules of an ACP turn (fs-scope.ts confinement with what the CLI itself needs). */
+export const acpConfinement = (path: string, t: Pick<AcpTurn, "access" | "cwd" | "state" | "reach">, home = homedir()): Confinement =>
+  confinement({ cwd: t.cwd, reach: t.reach, access: t.access, read: cliFolders(path, real(home)), write: writeExtra(t.state ?? []), home })
+
+// The command line for a turn: confined below "full"; undefined when it can't be confined here.
+export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state" | "reach">, platform = process.platform, bwrap: string | null | undefined = bwrapPath(), home = homedir()): string[] | undefined {
+  if (t.access === "full") return [path, ...t.args]
+  if (platform === "darwin" && existsSync(SANDBOX_EXEC)) return [SANDBOX_EXEC, "-p", seatbeltProfile(acpConfinement(path, t, home)), path, ...t.args]
+  if (platform === "linux" && bwrap) return [...bwrapArgs(bwrap, acpConfinement(path, t, home)), path, ...t.args]
+  return undefined
+}
+
+const failed = (message: string, reason: FailureReason = "unavailable"): EngineEvent => ({ type: "error", message, failure: { reason } })
+
+// The agent lives in the turn's scope: it ends with the turn, or at once on Stop, with a permission it still waits on.
+export const acpRun = (t: AcpTurn): Stream.Stream<EngineEvent, never, ChildProcessSpawner.ChildProcessSpawner> =>
+  Stream.callback<EngineEvent, never, ChildProcessSpawner.ChildProcessSpawner>(
+    (out) =>
+      run(t, (e) => Effect.asVoid(Queue.offer(out, e))).pipe(
+        Effect.scoped,
+        Effect.catch((e) => {
+          const message = e._tag === "CliFailed" || e.gone ? e.message : `${t.bin}: ${e.message}` // one that's gone already names the agent and carries its stderr
+          return Queue.offer(out, failed(message, /SUBSCRIPTION_REQUIRED/.test(message) ? "billing" : /auth|login|credential/i.test(message) ? "auth" : "unavailable")) // Antigravity: the account's plan doesn't include it
+        }),
+        Effect.andThen(Queue.end(out))
+      ),
+    { bufferSize: EVENT_BUFFER }
+  )
+
+// A command's title is its summary when the agent gave one that isn't the command itself; otherwise "Run git".
+const labelOf = (u: Json): Pick<NativeStep, "title" | "detail" | "kind"> => {
+  const kind = kindOf(u.kind)
+  const title = String(u.title ?? "Tool")
+  if (kind !== "run") return { kind, title, detail: "" }
+  const command = typeof u.rawInput?.command === "string" ? u.rawInput.command : title
+  return command === title ? { kind, ...commandStep(command) } : { kind, title: title.slice(0, STEP_TITLE_MAX), detail: command.slice(0, STEP_DETAIL_MAX) }
+}
+
+// The agent's session/update notifications as events: the reply's text, thinking and work steps.
+const updates = () => {
+  const steps = new Map<string, Pick<NativeStep, "title" | "detail" | "kind">>()
+  return (u: Json): EngineEvent | undefined => {
+    if (u.sessionUpdate === "agent_message_chunk" && u.content?.type === "text") return { type: "text", delta: String(u.content.text ?? "") }
+    if (u.sessionUpdate === "agent_thought_chunk") return { type: "thinking" }
+    if (u.sessionUpdate === "tool_call") {
+      const step = labelOf(u)
+      steps.set(u.toolCallId, step)
+      return { type: "step", step: { id: u.toolCallId, ...step, files: (u.locations ?? []).map((l: Json) => String(l.path)), ...lineOfLocations(u.locations), status: "running", output: "" } }
+    }
+    if (u.sessionUpdate === "tool_call_update" && (u.status === "completed" || u.status === "failed")) {
+      const step = steps.get(u.toolCallId) ?? labelOf(u)
+      const text = (u.content ?? []).map((c: Json) => c?.content?.text ?? "").join("\n")
+      return { type: "step", step: { id: u.toolCallId, ...step, files: [], status: u.status === "completed" ? "ok" : "error", output: String(text).slice(0, 2000) } }
+    }
     return undefined
   }
 }
 
-// The folders a confined agent may write, by access level.
-export function writableRoots(access: Access, cwd: string, state: ReadonlyArray<string>, home = homedir()): string[] {
-  const roots = [tmpdir(), "/tmp", "/private/tmp", join(home, ".cache"), join(home, "Library/Caches"), ...state.map((s) => join(home, s))]
-  if (access === "workspace") {
-    roots.push(cwd)
-    try {
-      const common = gitCommonDir(cwd)
-      if (common) roots.push(common)
-    } catch {
-      // .git is a folder (a normal repo inside cwd): already writable
-    }
-  }
-  return [...new Set(roots.map(real))]
+// The agent asks before it acts: what it gets back.
+const answerPermission = (t: AcpTurn, params: Json): Effect.Effect<Json> => {
+  const options = params.options ?? []
+  const call = params.toolCall ?? {}
+  if (call.kind === "fetch" && !t.web) return Effect.succeed(CANCELLED)
+  // "Ask first" asks for everything; at workspace a risky command (push, rm -rf, curl…) asks as it does under the
+  // other engines: the confinement keeps writes in the folder but leaves the network open.
+  const raw = call.rawInput?.command
+  const command = Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : String(call.title ?? "")
+  const asks = t.access === "ask" || (t.access === "workspace" && call.kind === "execute" && decideCommand("workspace", command, t.cwd, true) === "ask")
+  if (!asks) return Effect.succeed(permission(options, t.access))
+  if (!t.approve) return Effect.succeed(CANCELLED)
+  // The person decides on the turn's approval card while the agent waits.
+  const title = String(call.title ?? "A tool call")
+  return Effect.map(asked(t.approve, approvalFor(CARD_KIND[String(call.kind)] ?? "tool", title, title, call.rawInput ?? call, t.cwd)), (ok) => (ok ? permission(options, "workspace") : CANCELLED))
 }
 
-// Seatbelt profile: everything allowed except writing outside the roots (and the terminal devices a shell needs).
-export function seatbeltProfile(roots: ReadonlyArray<string>): string {
-  return [
-    "(version 1)",
-    "(allow default)",
-    "(deny file-write*)",
-    `(allow file-write* ${roots.map((r) => `(subpath ${quote(r)})`).join(" ")})`,
-    '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))'
-  ].join("\n")
-}
-
-// The command line for a turn: confined below "full"; undefined when it can't be confined here.
-export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state">, platform = process.platform, bwrap = Bun.which("bwrap")): string[] | undefined {
-  if (t.access === "full") return [path, ...t.args]
-  const roots = () => writableRoots(t.access, t.cwd, t.state ?? [])
-  if (platform === "darwin" && existsSync(SANDBOX_EXEC)) return [SANDBOX_EXEC, "-p", seatbeltProfile(roots()), path, ...t.args]
-  if (platform === "linux" && bwrap) return [...bwrapArgs(bwrap, roots().filter((r) => existsSync(r))), path, ...t.args]
-  return undefined
-}
-
-// bubblewrap: everything read-only, then each root bound writable over it; devices and /proc as usual. Network and
-// process starts stay open, as on macOS. Exits with Zorel (--die-with-parent).
-export const bwrapArgs = (bwrap: string, roots: ReadonlyArray<string>) => [
-  bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...roots.flatMap((r) => ["--bind", r, r]), "--die-with-parent", "--"
-]
-
-export function acpRun(t: AcpTurn): Stream.Stream<EngineEvent> {
-  return Stream.fromAsyncIterable(run(t), (e) => e).pipe(Stream.catch((e) => Stream.make<EngineEvent[]>({ type: "error", message: String(e instanceof Error ? e.message : e), failure: { reason: "unavailable" } })))
-}
-
-async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
-  const path = Bun.which(t.bin)
-  if (!path) {
-    yield { type: "error", message: `${t.bin} is not installed or not on the PATH.`, failure: { reason: "unavailable" } }
-    return
-  }
-  const cmd = commandFor(path, t)
-  if (!cmd) {
-    yield { type: "error", message: process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed (install the bubblewrap package), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`, failure: { reason: "unavailable" } }
-    return
-  }
-  const proc = Bun.spawn(cmd, { cwd: t.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...withoutAppEnv(process.env), ...t.env } })
-  const queue: EngineEvent[] = []
-  let wake: (() => void) | undefined
-  const push = (e: EngineEvent) => {
-    queue.push(e)
-    wake?.()
-  }
-  const pending = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void }>()
-  let nextId = 1
-  const send = (msg: Json) => proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`)
-  const request = (method: string, params: Json) =>
-    new Promise<Json>((resolve, reject) => {
-      const id = nextId++
-      pending.set(id, { resolve, reject })
-      send({ id, method, params })
-    })
-  // A command's title is its summary when the agent gave one that isn't the command itself; otherwise "Run git".
-  const labelOf = (u: Json): Pick<NativeStep, "title" | "detail" | "kind"> => {
-    const kind = kindOf(u.kind)
-    const title = String(u.title ?? "Tool")
-    if (kind !== "run") return { kind, title, detail: "" }
-    const command = typeof u.rawInput?.command === "string" ? u.rawInput.command : title
-    return command === title ? { kind, ...commandStep(command) } : { kind, title: title.slice(0, STEP_TITLE_MAX), detail: command.slice(0, STEP_DETAIL_MAX) }
-  }
-  const steps = new Map<string, Pick<NativeStep, "title" | "detail" | "kind">>()
-  let refused = 0
-
-  // The agent's messages: responses to ours, its notifications, and its own requests (permission).
-  const onMessage = (m: Json) => {
-    if (m.id !== undefined && m.method === undefined) {
-      const p = pending.get(m.id)
-      pending.delete(m.id)
-      if (m.error) p?.reject(new Error(m.error.message ?? JSON.stringify(m.error)))
-      else p?.resolve(m.result ?? {})
-      return
-    }
-    if (m.method === "session/request_permission") {
-      const options = m.params?.options ?? []
-      const call = m.params?.toolCall ?? {}
-      const reply = (answer: Json) => {
-        if (answer.outcome.outcome === "cancelled") refused++
-        send({ id: m.id, result: answer })
-      }
-      if (call.kind === "fetch" && !t.web) return reply(CANCELLED)
-      if (t.access !== "ask" || !t.approve) return reply(permission(options, t.access))
-      // "Ask first": the person decides on the turn's approval card while the agent waits.
-      const title = String(call.title ?? "A tool call")
-      void t.approve(approvalFor(CARD_KIND[String(call.kind)] ?? "tool", title, title, call.rawInput ?? call, t.cwd)).then(
-        (ok) => reply(ok ? permission(options, "workspace") : CANCELLED),
-        () => reply(CANCELLED)
-      )
-      return
-    }
-    if (m.method !== undefined && m.id !== undefined) {
-      send({ id: m.id, error: { code: -32601, message: `Zorel does not handle ${m.method}` } })
-      return
-    }
-    if (m.method !== "session/update") return
-    const u = m.params?.update ?? {}
-    if (u.sessionUpdate === "agent_message_chunk" && u.content?.type === "text") push({ type: "text", delta: String(u.content.text ?? "") })
-    else if (u.sessionUpdate === "agent_thought_chunk") push({ type: "thinking" })
-    else if (u.sessionUpdate === "tool_call") {
-      const step = labelOf(u)
-      steps.set(u.toolCallId, step)
-      push({ type: "step", step: { id: u.toolCallId, ...step, files: (u.locations ?? []).map((l: Json) => String(l.path)), status: "running", output: "" } })
-    } else if (u.sessionUpdate === "tool_call_update" && (u.status === "completed" || u.status === "failed")) {
-      const step = steps.get(u.toolCallId) ?? labelOf(u)
-      const text = (u.content ?? []).map((c: Json) => c?.content?.text ?? "").join("\n")
-      push({ type: "step", step: { id: u.toolCallId, ...step, files: [], status: u.status === "completed" ? "ok" : "error", output: String(text).slice(0, 2000) } })
-    }
-  }
-
-  // stdout: one JSON-RPC message per line.
-  void (async () => {
-    const decoder = new TextDecoder()
-    let buf = ""
-    for await (const chunk of proc.stdout) {
-      buf += decoder.decode(chunk, { stream: true })
-      const lines = buf.split("\n")
-      buf = lines.pop() ?? ""
-      for (const raw of lines) {
-        const line = raw.trim()
-        if (!line) continue
-        try {
-          onMessage(JSON.parse(line))
-        } catch {
-          // not JSON-RPC (a log line): ignore
-        }
-      }
-    }
-  })()
-  const stderr = new Response(proc.stderr).text()
-
-  const turn = (async () => {
-    const init = await request("initialize", { protocolVersion: PROTOCOL, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } })
-    const http = init.agentCapabilities?.mcpCapabilities?.http === true
-    const mcpServers = t.gatewayUrl && http ? [{ type: "http", name: "zorel", url: t.gatewayUrl, headers: [] }] : []
-    const session = await request("session/new", { cwd: t.cwd, mcpServers })
-    const sessionId = String(session.sessionId)
-    if (t.model && t.model !== "default") await request("session/set_model", { sessionId, modelId: t.model }).catch(() => undefined) // not every agent has it
-    return request("session/prompt", { sessionId, prompt: [{ type: "text", text: t.prompt }] })
-  })()
-  let done: { stopReason?: string; usage?: { inputTokens?: number; outputTokens?: number; cachedReadTokens?: number } } | undefined
-  let failed: Error | undefined
-  void turn.then(
-    (r) => {
-      done = r
-      wake?.()
-    },
-    (e: Error) => {
-      failed = e
-      wake?.()
-    }
-  )
-  void proc.exited.then(() => {
-    if (!done && !failed) failed = new Error("exited")
-    wake?.()
+const run = Effect.fnUntraced(function* (t: AcpTurn, emit: (e: EngineEvent) => Effect.Effect<void>) {
+  const path = which(t.bin)
+  if (!path) return yield* emit(failed(`${t.bin} is not installed or not on the PATH.`))
+  // Before the sandbox is built: bubblewrap binds only folders that exist. A chat with no project works in
+  // <data>/runs/<chat>, which nothing has made yet.
+  yield* prepared(() => {
+    ensureReach(t.reach)
+    mkdirSync(t.cwd, { recursive: true })
   })
-
-  try {
-    while (true) {
-      while (queue.length) yield queue.shift()!
-      if (done || failed) break
-      await new Promise<void>((r) => {
-        wake = r
-      })
-      wake = undefined
-    }
-    while (queue.length) yield queue.shift()!
-    if (failed) {
-      const err = (await Promise.race([stderr, Bun.sleep(300).then(() => "")])).trim().split("\n").slice(-3).join("\n")
-      yield { type: "error", message: `${t.bin}: ${failed.message}${err ? `\n${err}` : ""}`, failure: { reason: /auth|login|credential/i.test(`${failed.message} ${err}`) ? "auth" : "unavailable" } }
-      return
-    }
-    if (refused && !t.approve) yield { type: "text", delta: `\n\n_(${refused} action${refused > 1 ? "s" : ""} refused: this agent's access is "Ask first", and nobody was there to ask.)_` }
-    // The prompt's answer carries the turn's tokens (OpenCode does; an agent that doesn't counts 0).
-    const u = done?.usage
-    yield { type: "done", usage: { inputTokens: Number(u?.inputTokens) || 0, outputTokens: Number(u?.outputTokens) || 0, ...(u?.cachedReadTokens ? { cachedTokens: Number(u.cachedReadTokens) } : {}) } }
-  } finally {
-    proc.kill()
-  }
-}
+  const cmd = commandFor(path, t)
+  if (!cmd) return yield* emit(failed(process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed or can't start here (docs/server.md), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`))
+  const eventOf = updates()
+  let refused = 0
+  const rpc = yield* openRpc(cmd, {
+    cwd: t.cwd,
+    env: { ...withoutAppEnv(process.env), ...t.env },
+    name: t.bin,
+    jsonrpc: true,
+    onNotification: (method, params) => {
+      const event = method === "session/update" ? eventOf(params.update ?? {}) : undefined
+      return event ? emit(event) : Effect.void
+    },
+    // The agent's own requests: only permission is handled (others get "not handled").
+    onRequest: (method, params) =>
+      method === "session/request_permission"
+        ? Effect.tap(answerPermission(t, params), (answer) => Effect.sync(() => {
+            if (answer.outcome.outcome === "cancelled") refused++
+          }))
+        : Effect.succeed(undefined)
+  })
+  const init = yield* rpc.request("initialize", { protocolVersion: PROTOCOL, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } })
+  const http = init?.agentCapabilities?.mcpCapabilities?.http === true
+  const mcpServers = t.gatewayUrl && http ? [{ type: "http", name: "zorel", url: t.gatewayUrl, headers: [] }] : []
+  const session = yield* rpc.request("session/new", { cwd: t.cwd, mcpServers })
+  const sessionId = String(session?.sessionId)
+  if (t.model && t.model !== "default") yield* rpc.request("session/set_model", { sessionId, modelId: t.model }).pipe(Effect.catch((e) => Effect.logDebug(`${t.bin} kept its own model`, e.message))) // not every agent has it
+  const done = yield* rpc.request("session/prompt", { sessionId, prompt: [{ type: "text", text: t.prompt }] })
+  if (refused && !t.approve) yield* emit({ type: "text", delta: `\n\n_(${refused} action${refused > 1 ? "s" : ""} refused: this agent's access is "Ask first", and nobody was there to ask.)_` })
+  // The prompt's answer carries the turn's tokens (OpenCode does; an agent that doesn't counts 0).
+  const u = done?.usage
+  yield* emit({ type: "done", usage: { inputTokens: Number(u?.inputTokens) || 0, outputTokens: Number(u?.outputTokens) || 0, ...(u?.cachedReadTokens ? { cachedTokens: Number(u.cachedReadTokens) } : {}) } })
+})

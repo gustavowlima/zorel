@@ -17,22 +17,25 @@ Parts of this project derive from:
   Not bundled: downloaded from its official release when the person installs it (apps/server/src/desktop.ts).
 
 - Lobe Icons (https://github.com/lobehub/lobe-icons), MIT License, Copyright LobeHub.
-- Open Bot Avatar (https://github.com/DominikScholz/open-bot-avatar), MIT License, Copyright Dominik Scholz: the agents' avatars.
   Used: provider logos (Claude, Codex, opencode, OpenRouter, Ollama) in
-  apps/web/src/ui/provider-icon.tsx, from @lobehub/icons-static-svg 1.102.0.
+  apps/web/public/brand/providers (first drawn for the old web app's provider-icon.tsx), from @lobehub/icons-static-svg 1.102.0.
+
+- Simple Icons (https://github.com/simple-icons/simple-icons), CC0-1.0.
+  Used: connector logos and brand colours in apps/web/public/brand/connectors and the app's connector screens
+  (apps/web/src/screens/settings), from simple-icons 13.21.0. The brands remain their owners'
+  trademarks.
 
 - shadcn/ui (https://github.com/shadcn-ui/ui), MIT License, Copyright (c) 2023 shadcn.
-  Used: components generated with the shadcn CLI and adapted (apps/web/src/ui/button.tsx,
+  Used: components generated with the shadcn CLI and adapted (the web app's src/ui/button.tsx,
   dialog.tsx, select.tsx, date-range.tsx).
 
-Bundled with the app under their own terms:
+- Symbols (https://github.com/miguelsolorio/vscode-symbols), MIT License, Copyright (c) 2020-22 Miguel Solorio.
+  Used: the file-type icons in apps/web/public/brand/filetypes (the Files panel's tree and tabs); its licence is
+  kept there as LICENSE.symbols.
 
-- Inter (https://github.com/rsms/inter), SIL Open Font License 1.1, Copyright 2016 The Inter
-  Project Authors. The font files ship in the web app (via @fontsource-variable/inter).
-
-The full license text of every package that ships inside the app (the font's included) is in
-THIRD_PARTY_LICENSES.md, generated at build time (scripts/third-party-licenses.ts) and placed
-next to the app's resources.
+The full license text of every package that ships inside the app is in THIRD_PARTY_LICENSES.md,
+generated when the app is packaged (scripts/third-party-licenses.ts, run by apps/desktop/scripts/stage-engine.ts
+during `bun run desktop:build`) and placed in the engine's folder.
 
 - Claude Agent SDK (@anthropic-ai/claude-agent-sdk), Copyright Anthropic PBC, all rights reserved.
   Not covered by Zorel's license: its use is subject to Anthropic's legal agreements

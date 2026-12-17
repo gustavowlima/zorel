@@ -1,0 +1,141 @@
+// Tasks (specs 027 and 030): the live state of each open task, derived from what the engine already holds (the open
+// approvals, the chats' statuses and the task's last report), so it never goes stale; the rules of a new task; the
+// board's drop rules. Pure (ported from zorel-model `tasks.rs`).
+import type { Agent, Approval, Chat, ChatStatus, NewTask, Suggestion, Task } from "./types"
+
+/** One live state per open task, in priority order (027 design, "Live states"); `done` is the board's closed column. */
+export type TaskState = "needs" | "blocked" | "yours" | "working" | "waiting" | "queued" | "done"
+
+/** The open states in the order their groups and columns are drawn. */
+export const OPEN: readonly TaskState[] = ["needs", "blocked", "yours", "working", "waiting", "queued"]
+
+/** The chat the task's work happens in: its own hand-off chat, else the chat it came from. */
+export const workChat = (task: Task): string => task.taskChatId ?? task.chatId
+
+/** Sua vez: the agent reported done and the person has not closed it yet. */
+export const isYours = (task: Task): boolean => task.closed === null && task.outcome === "done"
+
+/**
+ * The task's live state, by priority: an open request of its agent in its chat, then the report, then what the chat is
+ * doing.
+ */
+export function stateOf(task: Task, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>): TaskState {
+  if (task.closed !== null) return "done"
+  const chat = workChat(task)
+  if (approvals.some((a) => a.chatId === chat && (a.agentId == null || a.agentId === task.agentId))) return "needs"
+  if (task.outcome === "blocked") return "blocked"
+  if (task.outcome === "done") return "yours"
+  const status = statuses[chat]
+  if (!status) return "queued"
+  const byAgent = status.agentId === task.agentId || (status.agentIds ?? []).includes(task.agentId)
+  if (status.state === "running" && byAgent) return "working"
+  if ((status.waits ?? []).some((w) => w.agentId === task.agentId)) return "waiting"
+  return "queued"
+}
+
+/** Where a task made by hand comes from (POST /api/tasks): a channel the person sees, or a project (a new private channel there). */
+export type TaskPlace = { kind: "chat"; id: string } | { kind: "project"; id: string }
+
+/** Why a new task can't be sent yet; the dialog says which. */
+export type NewTaskProblem = "title" | "detail" | "agent" | "place"
+
+export const TITLE_MAX = 200
+const DETAIL_MAX = 8000
+
+/**
+ * The body of POST /api/tasks: the title and the detail trimmed (an empty detail is left out), the contract's limits
+ * checked here so a refusal never leaves the dialog.
+ */
+export function newTask(
+  title: string,
+  detail: string,
+  agent: string | null,
+  place: TaskPlace | null,
+  start: boolean
+): { body: NewTask } | { problem: NewTaskProblem } {
+  const cleanTitle = title.trim()
+  if (cleanTitle === "" || cleanTitle.length > TITLE_MAX) return { problem: "title" }
+  const cleanDetail = detail.trim()
+  if (cleanDetail.length > DETAIL_MAX) return { problem: "detail" }
+  if (!agent) return { problem: "agent" }
+  if (!place) return { problem: "place" }
+  const body: NewTask = {
+    title: cleanTitle,
+    agentId: agent,
+    start,
+    ...(place.kind === "chat" ? { chatId: place.id } : { projectId: place.id }),
+    ...(cleanDetail === "" ? {} : { detail: cleanDetail })
+  }
+  return { body }
+}
+
+/**
+ * The agent used last: the first callable agent of the most recent chat that has one, else the first callable. Callable
+ * agents are the teammates (not Zorel, not the hidden Installer), not archived, global or of this project.
+ */
+export function lastUsed(chats: readonly Chat[], callable: readonly string[]): string | null {
+  const recent = [...chats].sort((a, b) => (b.lastAt ?? b.createdAt) - (a.lastAt ?? a.createdAt))
+  for (const chat of recent) {
+    const hit = chat.agentIds.find((id) => callable.includes(id))
+    if (hit) return hit
+  }
+  return callable[0] ?? null
+}
+
+/** Teammates placed where the task goes (spec 041): `placed` is the place's agents; null: anywhere (no place yet). */
+export function callable(agents: readonly Agent[], placed: readonly string[] | null): Agent[] {
+  return agents.filter((a) => a.builtin == null && a.archivedAt === null && (placed === null || placed.includes(a.id)))
+}
+
+/** The agent a new task starts with: the lead (first callable agent) of the channel it comes from, else the agent used last. */
+export function defaultAgent(channel: Chat | null, chats: readonly Chat[], callableIds: readonly string[]): string | null {
+  return channel?.agentIds.find((id) => callableIds.includes(id)) ?? lastUsed(chats, callableIds)
+}
+
+/** The count on Notificações: what waits on the person (open approvals and questions, plus the tasks in Sua vez). */
+export const waitingOnYou = (needsYou: number, tasks: readonly Task[]): number => needsYou + tasks.filter(isYours).length
+
+// ---- the board's drop rules ------------------------------------------------------------------------------------
+
+/** How many days back Todas and the board's Done column reach. */
+const CLOSED_DAYS = 7
+/** The most cards a board column draws; the rest are behind "See all" (the list). */
+export const COLUMN_CAP = 20
+
+/** The tasks closed in the last `CLOSED_DAYS` days, as the engine ordered them (newest first). */
+export const recentlyClosed = (closed: readonly Task[], now: number): Task[] =>
+  closed.filter((t) => (t.closedAt ?? t.updatedAt) >= now - CLOSED_DAYS * 86_400_000)
+
+export interface Filters {
+  /** The chat the list is narrowed to; null: every one. */
+  channel: string | null
+  agent: string | null
+}
+
+export const keeps = (task: Task, filters: Filters): boolean =>
+  (filters.channel === null || filters.channel === task.chatId) && (filters.agent === null || filters.agent === task.agentId)
+
+/**
+ * What dropping a card on a column does. Cards move only to and from Done (the live columns follow what the agents do):
+ * an open card on Done closes it; a closed card on a live column reopens it; an open card on another live column is
+ * refused (the card springs back and the hint shows why); a closed card on Done is nothing.
+ */
+export type Drop = "close" | "reopen" | "refuse" | "none"
+export function dropOn(cardClosed: boolean, columnDone: boolean): Drop {
+  if (cardClosed !== columnDone) return columnDone ? "close" : "reopen"
+  return columnDone ? "none" : "refuse"
+}
+
+/** Whether a column takes the card being dragged (outlined) or moves by itself (dimmed). */
+export const columnTakes = (cardClosed: boolean, columnDone: boolean): boolean => cardClosed !== columnDone
+
+// ---- suggestions -----------------------------------------------------------------------------------------------
+
+/** A suggestion past its expiry is hidden on render; the engine drops it on the next read. */
+export const suggestionExpired = (s: Pick<Suggestion, "expiresAt">, now: number): boolean => s.expiresAt != null && s.expiresAt <= now
+
+/** The kinds that show a calendar mark in place of their service's tile (the detectors on meetings). */
+export const CALENDAR_KINDS: ReadonlySet<string> = new Set(["meeting_soon", "meeting_ended"])
+
+/** How long a suggestion stays: whole minutes left, rounded up. */
+export const minutesLeft = (expiresAt: number, now: number): number => Math.ceil((expiresAt - now) / 60_000)

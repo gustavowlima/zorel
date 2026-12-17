@@ -1,7 +1,7 @@
 // Before Drizzle: adopts the MVP database and backs up before any pending migration.
 // Runs synchronously (bun:sqlite) before SqliteClient opens the file.
 import { Database } from "bun:sqlite"
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 // Read at call time (not on import): the desktop app sets ZOREL_MIGRATIONS before starting the server.
@@ -114,10 +114,11 @@ export const LEGACY_MIGRATIONS = [
 const ts = () => new Date().toISOString().replace(/[:.]/g, "-")
 const KEEP = 7
 // zero-: backups from before the rename to Zorel, still kept and pruned with the new ones.
-export const BACKUP = /^(zorel|zero)-.*\.db$/
+const BACKUP = /^(zorel|zero)-.*\.db$/
 const DAY = 24 * 60 * 60_000
-const backupsOf = (path: string) => {
-  const dir = join(dirname(path), "backups")
+// The backups beside a database folder, oldest first.
+export const backupsOf = (dbDir: string) => {
+  const dir = join(dbDir, "backups")
   return existsSync(dir) ? readdirSync(dir).filter((f) => BACKUP.test(f)).sort().map((f) => join(dir, f)) : []
 }
 
@@ -126,8 +127,12 @@ export function backup(db: Database, path: string): string {
   const dir = join(dirname(path), "backups")
   mkdirSync(dir, { recursive: true })
   const file = join(dir, `zorel-${ts()}.db`)
-  db.run(`VACUUM INTO '${file.replaceAll("'", "''")}'`)
-  for (const old of backupsOf(path).slice(0, -KEEP)) rmSync(old) // name with ISO date: alphabetical order = chronological
+  // Written under another name first: a copy cut short (Zorel killed) must never count as the newest backup, the one
+  // cleaning and pruning keep.
+  for (const cut of readdirSync(dir).filter((f) => f.endsWith(".db.part"))) rmSync(join(dir, cut), { force: true })
+  db.run(`VACUUM INTO '${`${file}.part`.replaceAll("'", "''")}'`)
+  renameSync(`${file}.part`, file)
+  for (const old of backupsOf(dirname(path)).slice(0, -KEEP)) rmSync(old) // name with ISO date: alphabetical order = chronological
   return file
 }
 
@@ -143,7 +148,7 @@ export function prepare(path: string, dir = migrationsDir()): string | undefined
     const local = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).length
     if (applied >= local) {
       // Nothing to migrate: still one backup per day (ARCHITECTURE §12).
-      const last = backupsOf(path).at(-1)
+      const last = backupsOf(dirname(path)).at(-1)
       return !last || Date.now() - statSync(last).mtimeMs > DAY ? backup(db, path) : undefined
     }
     const file = backup(db, path)

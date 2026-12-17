@@ -9,18 +9,25 @@
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic"
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import type { Access, AccountWindow, FailureReason, ModelInfo } from "@zorel/contracts"
-import { acpRun, opencodeEnv } from "./engines/acp.ts"
-import { Context, Effect, Layer, Queue, Redacted, Stream } from "effect"
+import { acpRun, opencodeEnv } from "./engines/acp"
+import { BunServices } from "@effect/platform-bun"
+import { Context, Effect, Fiber, Layer, Queue, Redacted, Schema, type Scope, Stream } from "effect"
 import { LanguageModel, Prompt, Tool, Toolkit } from "effect/ai"
-import { FetchHttpClient } from "effect/http"
-import { readFileSync, statSync } from "node:fs"
+import { FetchHttpClient, HttpClient } from "effect/http"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
 import { join } from "node:path"
-import { openClaudeSession } from "#server/engines/claude-sdk.ts"
-import { openCodexSession } from "#server/engines/codex.ts"
-import type { Approver } from "#server/engines/session.ts"
-import type { EngineSession } from "#server/engines/session.ts"
-import { Secrets, type SecretStore } from "./secrets.ts"
-import { resultText, type Session, type ToolDef } from "./tools.ts"
+import { type EngineCommand, makeClaudeCommands, openClaudeSession } from "#server/engines/claude-sdk"
+import type { Reach } from "#server/engines/fs-scope"
+import { openCodexSession } from "#server/engines/codex"
+import type { Approver } from "#server/engines/session"
+import type { EngineSession } from "#server/engines/session"
+import { CliFailed, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, prepared } from "#server/engines/session"
+import { Secrets, type SecretStore } from "./secrets"
+import { resultText, type Session, type ToolDef } from "./tools"
+import { which } from "./cli/index"
+import { exitNumber, lastWords, lines, runToEnd, whyNotRun } from "./command"
 
 export interface TurnFile {
   readonly name: string
@@ -49,12 +56,17 @@ export interface Turn {
   readonly dynamic?: string // part sent with the message each turn in a native session
   readonly memories?: ReadonlyArray<{ readonly id: string; readonly text: string }> // the memories in `stable`
   readonly activeMemoryIds?: ReadonlyArray<string> // every memory still active in scope (in `stable` or not)
+  readonly shownMemoryIds?: ReadonlyArray<string> // the facts this turn gave the model: pinned and recalled (the memory scorecard)
   readonly messages: ReadonlyArray<TurnMessage> // ends with a user message
   readonly cwd: string // empty directory: the CLI gets nobody's files
+  // The agent's own folder and what a confined engine closes or opens around it (engines/fs-scope.ts). Required: without
+  // it a sandbox wouldn't know Zorel's data folder to close. Internal tasks (titles, memory) name a folder of their own.
+  readonly reach: Reach
   readonly tools?: TurnTools | undefined
   readonly access?: Access | undefined // what the agent may do without asking (ACP agents ask through Zorel)
   readonly approve?: Approver | undefined // the turn's approval card, for an engine that asks mid-turn (ACP at "ask")
   readonly web?: boolean | undefined // the agent may search and read the web (its permissions)
+  readonly account?: { readonly id: string; readonly home: string | null } | undefined // §6.1: whose login runs an ACP turn
   // Characters of each part of the context (the composer's context meter estimates tokens from them).
   readonly parts?: { readonly instructions: number; readonly memories: number; readonly skills: number; readonly summary: number }
 }
@@ -75,11 +87,15 @@ export interface EngineFailure {
 export type EngineEvent =
   | { readonly type: "text"; readonly delta: string }
   // The engine is reasoning (Claude thinking blocks, Codex reasoning items, ACP thought chunks), one per sign of it.
-  // No content: Zorel only times it. Engines that don't show their reasoning never send it.
-  | { readonly type: "thinking" }
+  // Zorel times it and shows its words live when the engine gives them (Claude's thinking deltas). Engines that don't
+  // show their reasoning never send it.
+  | { readonly type: "thinking"; readonly delta?: string }
   | { readonly type: "done"; readonly usage: Usage }
   // The turn's tokens so far (engines that report them while it runs: Claude, Codex), for a reply's token limit.
   | { readonly type: "usage"; readonly usage: Usage }
+  // Spec 035: one model request inside the turn ended, with its own tokens (Claude: each assistant message; Codex:
+  // each token-usage update). The runtime times it; engines that can't tell requests apart never send it.
+  | { readonly type: "call"; readonly usage: Usage }
   | { readonly type: "error"; readonly message: string; readonly failure?: EngineFailure | undefined }
   // A limit reading of the account the session runs on (Claude rate_limit_event, Codex account/rateLimits).
   | { readonly type: "limits"; readonly windows: ReadonlyArray<AccountWindow> }
@@ -94,6 +110,7 @@ export interface NativeStep {
   readonly files: ReadonlyArray<string> // relative to the workspace
   readonly status: "running" | "ok" | "error" | "refused"
   readonly output: string // start of the result
+  readonly line?: number // where an edit starts, when the engine knows it; absent otherwise
 }
 
 export const STEP_TITLE_MAX = 120
@@ -149,7 +166,7 @@ const CLAUDE_ERRORS: Record<string, FailureReason | undefined> = {
 }
 
 const one = (e: EngineEvent): Stream.Stream<EngineEvent> => Stream.make(e)
-export const MAX_TOOL_STEPS = 12
+const MAX_TOOL_STEPS = 12
 
 // ---------- providers ----------
 
@@ -171,15 +188,20 @@ const COMPAT: Record<string, () => string> = {
   lmstudio: () => process.env.LMSTUDIO_URL ?? "http://localhost:1234/v1"
 }
 
+// cheap: the small model for the app's own quick calls (routing, consolidation); none: the chat's own model.
+// ponytail: names pinned by hand (Codex catalog and OpenAI docs, 2026-11-26); a renamed model fails the call and
+// routing falls back to the lead. Read the provider's model list when that starts to bite.
 export const PROVIDERS: Record<string, Provider> = {
   "claude-cli": { kind: "subscription", hint: "Claude Code logado (claude auth login)", suggestions: ["sonnet", "opus", "haiku"], bin: "claude", cheap: "haiku" },
-  "codex-cli": { kind: "subscription", hint: "Codex signed in (codex login); 'default' uses its default model", suggestions: ["default"], bin: "codex" },
+  "codex-cli": { kind: "subscription", hint: "Codex signed in (codex login); 'default' uses its default model", suggestions: ["default"], bin: "codex", cheap: "gpt-6.1-terra" },
   anthropic: { kind: "api", hint: "ANTHROPIC_API_KEY", suggestions: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"], key: "ANTHROPIC_API_KEY", cheap: "claude-haiku-5-5" },
-  openai: { kind: "api", hint: "OPENAI_API_KEY (OPENAI_BASE_URL opcional)", suggestions: [], key: "OPENAI_API_KEY" },
+  openai: { kind: "api", hint: "OPENAI_API_KEY (OPENAI_BASE_URL opcional)", suggestions: [], key: "OPENAI_API_KEY", cheap: "gpt-6-luna" },
   openrouter: { kind: "api", hint: "OPENROUTER_API_KEY", suggestions: [], key: "OPENROUTER_API_KEY" },
   // ACP agents (phase 5): any CLI that speaks the Agent Client Protocol, through one adapter (engines/acp.ts).
   "gemini-cli": { kind: "subscription", hint: "Gemini CLI logado (gemini, then sign in)", suggestions: ["default", "gemini-2.5-pro", "gemini-2.5-flash"], bin: "gemini", cheap: "gemini-2.5-flash" },
   opencode: { kind: "subscription", hint: "OpenCode set up (opencode auth login); uses its own providers and keys", suggestions: ["default"], bin: "opencode" },
+  // Google's Antigravity CLI (agy): signed in with a Google account; its models come from `agy models`.
+  antigravity: { kind: "subscription", hint: "Antigravity CLI signed in (run agy, then sign in with Google)", suggestions: ["default"], bin: "agy", cheap: "gemini-3.8-flash-low" },
   ollama: { kind: "api", hint: "Ollama rodando (OLLAMA_URL)", suggestions: [], local: true },
   lmstudio: { kind: "api", hint: "LM Studio rodando (LMSTUDIO_URL)", suggestions: [], local: true }
 }
@@ -196,7 +218,7 @@ export const cheapModel = (model: string) => {
   return cheap ? `${provider}/${cheap}` : model
 }
 
-const ENGINE_NAMES: Record<string, string> = { "claude-cli": "Claude Code", "codex-cli": "Codex", "gemini-cli": "Gemini CLI", opencode: "OpenCode", anthropic: "Anthropic", openai: "OpenAI", openrouter: "OpenRouter", ollama: "Ollama", lmstudio: "LM Studio" }
+const ENGINE_NAMES: Record<string, string> = { "claude-cli": "Claude Code", "codex-cli": "Codex", "gemini-cli": "Gemini CLI", opencode: "OpenCode", antigravity: "Antigravity", anthropic: "Anthropic", openai: "OpenAI", openrouter: "OpenRouter", ollama: "Ollama", lmstudio: "LM Studio" }
 
 // "claude-cli/opus" → "Claude Code · Opus"; "claude-cli/claude-sonnet-5-5" → "Claude Code · Sonnet 5.5"; API models keep their id.
 // Saved as text on the timing steps, so it reads without the model list (the picker's own names come from it).
@@ -209,16 +231,14 @@ export function engineLabel(id: string): string {
 }
 
 // Models a local OpenAI-compatible server lists; undefined if it doesn't respond.
-async function probe(url: string): Promise<string[] | undefined> {
-  try {
-    const r = await fetch(`${url}/models`, { signal: AbortSignal.timeout(500) })
-    if (!r.ok) return undefined
-    const body = (await r.json()) as { data?: Array<{ id: unknown }> }
-    return (body.data ?? []).map((m) => String(m.id))
-  } catch {
-    return undefined
-  }
-}
+const Listed = Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.Unknown }))) })
+const probe = (url: string) =>
+  HttpClient.get(`${url}/models`).pipe(
+    Effect.flatMap((r) => (r.status < 300 ? Effect.flatMap(r.json, Schema.decodeUnknownEffect(Listed)) : Effect.succeed(undefined))),
+    Effect.map((body) => body && (body.data ?? []).map((m) => String(m.id))),
+    Effect.timeout("500 millis"),
+    Effect.catch((e) => Effect.as(Effect.logDebug(`no local models at ${url}`, e.message), undefined)) // the usual case: it isn't running
+  )
 
 // A model a subscription CLI offers today, as the CLI names it ("opus" → "Opus 5.5").
 export interface CliModel {
@@ -228,12 +248,12 @@ export interface CliModel {
 }
 
 // Known suggestions (or those the local server lists) + free "<provider>/…": any model can be typed.
-export async function listModels(secrets: SecretStore, cli: Partial<Record<string, ReadonlyArray<CliModel>>> = {}): Promise<ModelInfo[]> {
+export const listModels = Effect.fnUntraced(function* (secrets: SecretStore, cli: Partial<Record<string, ReadonlyArray<CliModel>>> = {}) {
   const entries = Object.entries(PROVIDERS)
-  const found = await Promise.all(entries.map(([id, p]) => (p.local ? probe(COMPAT[id]!()) : Promise.resolve(undefined))))
-  return entries.flatMap(([provider, p], i) => {
+  const found = yield* Effect.forEach(entries, ([id, p]) => (p.local ? probe(COMPAT[id]!()) : Effect.succeed(undefined)), { concurrency: "unbounded" })
+  return entries.flatMap(([provider, p], i): ModelInfo[] => {
     const local = found[i]
-    const available = p.local ? !!local : p.key ? !!secrets.get(p.key) : !!Bun.which(p.bin!)
+    const available = p.local ? !!local : p.key ? !!secrets.get(p.key) : !!which(p.bin!)
     const named = cli[provider]
     if (named?.length) {
       // Codex keeps "default" (its own pick) ahead of the listed models.
@@ -243,7 +263,7 @@ export async function listModels(secrets: SecretStore, cli: Partial<Record<strin
     const suggestions = local?.length ? local : p.suggestions
     return (suggestions.length ? suggestions : ["…"]).map((m) => ({ id: `${provider}/${m}`, provider, kind: p.kind, available, hint: p.hint }))
   })
-}
+}, Effect.provide(FetchHttpClient.layer))
 
 // ---------- CLIs ----------
 
@@ -282,6 +302,13 @@ function fileNote(f: TurnFile): string {
 }
 const withFiles = (m: TurnMessage) => (m.files?.length ? `${m.text}\n\n${m.files.map(fileNote).join("\n")}` : m.text)
 
+// ACP agents get text only: an attached image is named in the transcript but never seen. Said plainly, so the model
+// doesn't describe a picture it didn't get.
+export const imagesNotShown = (messages: ReadonlyArray<TurnMessage>) =>
+  messages.some((m) => m.files?.some(isImage))
+    ? "\n\n(Note from Zorel: the images attached in this conversation couldn't be shown to you; this agent takes text only. If asked about an image, say you couldn't see it.)"
+    : ""
+
 export function transcript(messages: ReadonlyArray<TurnMessage>): string {
   const last = messages.at(-1)!
   const before = messages.slice(0, -1)
@@ -314,7 +341,7 @@ export const claudeArgs = (t: Turn) => [
   "--setting-sources", "", // ignores the user's hooks, plugins and permissions
   "--no-session-persistence",
   ...(t.tools
-    ? ["--mcp-config", JSON.stringify({ mcpServers: { [GATEWAY]: { type: "http", url: t.tools.url } } }), "--allowedTools", `mcp__${GATEWAY}`] // the gateway decides
+    ? ["--mcp-config", JSON.stringify({ mcpServers: { [GATEWAY]: { type: "http", url: t.tools.url, timeout: GATEWAY_TOOL_TIMEOUT_MS } } }), "--allowedTools", `mcp__${GATEWAY}`] // the gateway decides
     : [])
 ]
 
@@ -347,7 +374,8 @@ export function claudeParser(): Parser {
           wrote = true
           return [{ type: "text", delta: sep + d.text }]
         }
-        if ((e.type === "content_block_start" && e.content_block?.type === "thinking") || (e.type === "content_block_delta" && d?.type === "thinking_delta")) return [{ type: "thinking" }]
+        if (e.type === "content_block_start" && e.content_block?.type === "thinking") return [{ type: "thinking" }]
+        if (e.type === "content_block_delta" && d?.type === "thinking_delta") return [typeof d.thinking === "string" ? { type: "thinking", delta: d.thinking } : { type: "thinking" }]
         return []
       }
       if (ev.type !== "result") return []
@@ -422,31 +450,27 @@ export function codexParser(): Parser {
   }
 }
 
-// Runs the CLI and turns each stdout line into events. Interrupting the stream kills the process.
-async function* runCli(bin: string, args: string[], stdin: string, cwd: string, parser: Parser): AsyncGenerator<EngineEvent> {
-  await Bun.$`mkdir -p ${cwd}`.quiet()
-  const proc = Bun.spawn([bin, ...args], { cwd, stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" })
-  const stderr = new Response(proc.stderr).text()
-  try {
-    let buf = ""
-    for await (const chunk of proc.stdout.pipeThrough(new TextDecoderStream())) {
-      buf += chunk
-      for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-        yield* parser.line(buf.slice(0, nl))
-        buf = buf.slice(nl + 1)
-      }
-    }
-    if (buf.trim()) yield* parser.line(buf)
-    yield* parser.end(await proc.exited, await stderr)
-  } finally {
-    if (proc.exitCode === null) proc.kill()
-  }
-}
+// Runs the CLI and turns each stdout line into events. It lives in the stream's scope: Stop ends it and what it started.
+const runCli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser) =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      yield* prepared(() => mkdirSync(cwd, { recursive: true }))
+      const child = yield* ChildProcess.make(bin, args, { cwd, stdin: Stream.make(new TextEncoder().encode(stdin)), forceKillAfter: "1 second" })
+      const stderr = yield* Effect.forkScoped(lastWords(child.stderr))
+      const ending = Effect.map(Effect.all([child.exitStatus, Fiber.join(stderr)]), ([status, err]) => Stream.fromIterable(parser.end(exitNumber(status), err)))
+      return Stream.concat(Stream.flatMap(lines(child.stdout), (line) => Stream.fromIterable(parser.line(line))), Stream.unwrap(ending))
+    })
+  )
 
-const cli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser): Stream.Stream<EngineEvent> => {
-  const path = Bun.which(bin)
+const cli = (bin: string, args: string[], stdin: string, cwd: string, parser: Parser): Stream.Stream<EngineEvent, never, ChildProcessSpawner.ChildProcessSpawner> => {
+  const path = which(bin)
   if (!path) return one({ type: "error", message: `${bin} isn't installed or isn't on the PATH.`, failure: { reason: "unavailable" } })
-  return Stream.fromAsyncIterable(runCli(path, args, stdin, cwd, parser), (e) => e).pipe(Stream.catch((e) => one({ type: "error", message: String(e), failure: classifyMessage(String(e)) })))
+  return runCli(path, args, stdin, cwd, parser).pipe(
+    Stream.catch((e) => {
+      const message = e._tag === "PlatformError" ? whyNotRun(e) : e.message
+      return one({ type: "error", message, failure: classifyMessage(message) })
+    })
+  )
 }
 
 // ---------- API (effect/ai) ----------
@@ -469,11 +493,11 @@ function apiLayer(secrets: SecretStore, provider: string, model: string): Layer.
 
 // Gateway tools as an effect/ai toolkit; the handler goes through the same `call` (policy and approval).
 function toolkitOf(tools: TurnTools) {
-  const kit = Toolkit.make(...tools.defs.map((d) => Tool.dynamic(d.name, { description: d.description, parameters: { type: "object", ...d.inputSchema } as any })))
+  const kit = Toolkit.make(...tools.defs.map((d) => Tool.dynamic(d.name, { description: d.description, parameters: { type: "object", ...d.inputSchema } })))
   const handlers = Object.fromEntries(
     tools.defs.map((d) => [d.name, (params: unknown) => Effect.promise(() => tools.call(d.name, (params ?? {}) as Record<string, unknown>)).pipe(Effect.map(resultText))])
   )
-  return (kit as any).pipe(Effect.provide(kit.toLayer(handlers as any))) as Effect.Effect<any>
+  return kit.pipe(Effect.provide(kit.toLayer(handlers)))
 }
 
 // Tool loop: while the model asks for a tool, run it and return the result, up to MAX_TOOL_STEPS.
@@ -481,128 +505,210 @@ const api = (secrets: SecretStore, t: Turn): Stream.Stream<EngineEvent> => {
   const { provider, model } = splitModel(t.model)
   const layer = apiLayer(secrets, provider, model)
   if (typeof layer === "string") return one({ type: "error", message: layer, failure: { reason: "auth" } }) // missing key
-  return Stream.callback<EngineEvent>((q) =>
-    Effect.gen(function* () {
-      const toolkit = t.tools?.defs.length ? yield* toolkitOf(t.tools) : undefined
-      let prompt = Prompt.make([{ role: "system", content: t.system }, ...t.messages.map((m) => ({ role: m.role, content: m.text }))])
-      const usage = { inputTokens: 0, outputTokens: 0 }
-      let wrote = false
-      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-        const parts: any[] = []
-        let reason = "stop"
-        let first = true
-        yield* (LanguageModel.streamText(toolkit ? { prompt, toolkit } : { prompt }) as Stream.Stream<any, any, LanguageModel.LanguageModel>).pipe(
-          Stream.runForEach((part: any) =>
-            Effect.sync(() => {
-              parts.push(part)
-              if (part.type === "text-delta") {
-                Queue.offerUnsafe(q, { type: "text", delta: (first && wrote ? "\n\n" : "") + part.delta })
-                first = false
-                wrote = true
-              } else if (part.type === "error") Queue.offerUnsafe(q, { type: "error", message: String(part.error), failure: classifyMessage(String(part.error)) })
-              else if (part.type === "finish") {
-                reason = part.reason
-                usage.inputTokens += part.usage.inputTokens.total ?? 0
-                usage.outputTokens += part.usage.outputTokens.total ?? 0
-              }
-            })
-          )
-        )
-        if (reason !== "tool-calls" || !toolkit) break
-        prompt = Prompt.concat(prompt, Prompt.fromResponseParts(parts))
-      }
-      Queue.offerUnsafe(q, { type: "done", usage })
-      yield* Queue.end(q)
-    }).pipe(
-      Effect.provide(layer),
-      Effect.catch((e: any) =>
-        Effect.sync(() => {
+  return Stream.callback<EngineEvent>(
+    (q) =>
+      Effect.gen(function* () {
+        const toolkit = t.tools?.defs.length ? yield* toolkitOf(t.tools) : undefined
+        let prompt = Prompt.make([{ role: "system", content: t.system }, ...t.messages.map((m) => ({ role: m.role, content: m.text }))])
+        const usage = { inputTokens: 0, outputTokens: 0 }
+        let wrote = false
+        for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+          const parts: any[] = []
+          let reason = "stop"
+          let first = true
+          const take = (part: any): Effect.Effect<unknown> => {
+            parts.push(part)
+            if (part.type === "text-delta") {
+              const delta = (first && wrote ? "\n\n" : "") + part.delta
+              first = false
+              wrote = true
+              return Queue.offer(q, { type: "text", delta })
+            }
+            if (part.type === "error") return Queue.offer(q, { type: "error", message: String(part.error), failure: classifyMessage(String(part.error)) })
+            if (part.type === "finish") {
+              reason = part.reason
+              usage.inputTokens += part.usage.inputTokens.total ?? 0
+              usage.outputTokens += part.usage.outputTokens.total ?? 0
+            }
+            return Effect.void
+          }
+          yield* Stream.runForEach((toolkit ? LanguageModel.streamText({ prompt, toolkit }) : LanguageModel.streamText({ prompt })) as Stream.Stream<any, any, LanguageModel.LanguageModel>, take)
+          if (reason !== "tool-calls" || !toolkit) break
+          prompt = Prompt.concat(prompt, Prompt.fromResponseParts(parts))
+        }
+        yield* Queue.offer(q, { type: "done", usage })
+      }).pipe(
+        Effect.provide(layer),
+        Effect.catch((e: any) => {
           const message = e?.message ?? String(e)
-          Queue.offerUnsafe(q, { type: "error", message, failure: classifyMessage(`${message} ${e?.reason?.status ?? e?.status ?? ""}`) })
-          Queue.endUnsafe(q)
-        })
-      )
-    )
+          return Queue.offer(q, { type: "error", message, failure: classifyMessage(`${message} ${e?.reason?.status ?? e?.status ?? ""}`) })
+        }),
+        Effect.andThen(Queue.end(q))
+      ),
+    { bufferSize: EVENT_BUFFER }
   )
 }
 
 // ---------- service ----------
 
-export interface OpenSession {
+interface OpenSession {
   readonly model: string
   readonly system: string // stable part of the context
   readonly cwd: string
+  readonly reach: Reach // the agent's own folder and what a confined engine closes or opens around it
   readonly gatewayUrl: string // stable for the session; the runtime swaps the tools behind it each turn
   readonly dataDir: string // where Zorel-owned account folders live (e.g. CODEX_HOME)
   readonly account?: { readonly id: string; readonly home: string | null } | undefined // §6.1: whose login runs this session
   readonly access: Access // §9.2: what the agent may do in `cwd` without asking
   readonly web: boolean // the agent's web permission: the engine's own search/fetch tools on or off
   readonly nativeSkills: boolean // the harness may use its own skills (the person's, its plugins'), not only Zorel's
+  readonly hosts?: ReadonlyArray<string> | undefined // sites the sandbox lets the shell reach, besides the default (Claude Code only)
   readonly approve: Approver // asks the person (the approval card) for a native call
 }
 
-export interface EnginesService {
+interface EnginesService {
   // Stateless: every call gets the whole layered context (API engines, CLIs without a session, consolidation).
   readonly run: (turn: Turn) => Stream.Stream<EngineEvent>
   // Native session for providers that have one; undefined = use `run`; string = could not open (shown as the turn error).
-  readonly open?: (o: OpenSession) => EngineSession | string | undefined
+  readonly open?: (o: OpenSession) => Effect.Effect<EngineSession | string | undefined>
   readonly hasSession?: (model: string) => boolean
+  // The slash commands Claude Code offers in a folder, with an account's login.
+  readonly commands?: (configDir: string | undefined, cwd: string) => Effect.Effect<ReadonlyArray<EngineCommand>>
 }
 
-const NATIVE = new Set(["claude-cli", "codex-cli"])
-// ACP agents: the binary and its arguments for a model ("default": the agent's own choice).
-// `state`: folders (under home) the CLI writes its own sessions, logs and caches to; the sandbox lets it write there.
-const ACP: Record<string, (model: string) => { bin: string; args: string[]; state: string[] }> = {
-  "gemini-cli": (model) => ({ bin: "gemini", args: ["--acp", ...(model && model !== "default" ? ["-m", model] : [])], state: [".gemini"] }),
-  opencode: () => ({ bin: "opencode", args: ["acp"], state: [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"] })
+// The CLIs run stateless (one process per turn), by provider.
+const CLI_ENGINES: Record<string, (t: Turn) => Stream.Stream<EngineEvent, never, ChildProcessSpawner.ChildProcessSpawner>> = {
+  "claude-cli": (t) => cli("claude", claudeArgs(t), transcript(t.messages), t.cwd, claudeParser()),
+  "codex-cli": (t) => cli("codex", codexArgs(t), transcript(t.messages), t.cwd, codexParser())
 }
+// Providers with a native session, and how each opens.
+type Platform = ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+const SESSION_OPENERS: Record<string, (o: OpenSession) => Effect.Effect<EngineSession | string, never, Platform>> = {
+  "claude-cli": (o) => openClaudeSession({ ...o, configDir: o.account?.home ?? undefined }),
+  "codex-cli": (o) => openCodexSession({ ...o, home: o.account?.home ?? join(o.dataDir, "accounts", "codex-default") })
+}
+const NATIVE = new Set(Object.keys(SESSION_OPENERS))
+// ACP agents: the binary and its arguments for a model ("default": the agent's own choice).
+// `state`: folders (under home, or absolute) the CLI writes its own sessions, logs and caches to; the sandbox lets it
+// write there. `home`: the folder of the account the turn runs on (null: the CLI's own login).
+type AcpCommand = { bin: string; args: string[]; state: string[]; env?: Record<string, string> }
+const ACP: Record<string, (model: string, home: string | null) => AcpCommand> = {
+  "gemini-cli": (model) => ({ bin: "gemini", args: ["--acp", ...(model && model !== "default" ? ["-m", model] : [])], state: [".gemini"] }),
+  opencode: () => ({ bin: "opencode", args: ["acp"], state: [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"] }),
+  // The model is chosen in the session (session/set_model). agy runs from a folder of Zorel's (--gemini-dir): the
+  // person's settings could say "always-proceed" (no permission request ever reaches Zorel, at "Ask first" too),
+  // and their MCP servers, global rules and skills would load. The default login stays the system keychain's; an
+  // extra account's folder is its --gemini-dir, with the login in a file there (ANTIGRAVITY_FILE_LOGIN).
+  antigravity: (_model, home) => ({
+    bin: "agy",
+    args: ["acp", "--disable-telemetry", "--gemini-dir", antigravityDir(home ? antigravityGeminiDir(home) : undefined)],
+    state: [".gemini", ".antigravity", ...(home ? [home] : [])],
+    ...(home && { env: ANTIGRAVITY_FILE_LOGIN })
+  })
+}
+
+// HACK: agy keeps one Google login per computer user, in the system keychain. It keeps it in a file under --gemini-dir
+// instead when it believes it runs over SSH (as on headless hosts), so each account folder holds its own login and
+// several accounts run side by side. If agy stops honouring this, extra accounts read as signed out; the default
+// account (keychain) is unaffected.
+// AGY_ACP_FORCE_FILE_STORAGE is the documented switch for the same thing: runtimes that honour it need no SSH guess (1.5 ignores it).
+export const ANTIGRAVITY_FILE_LOGIN: Readonly<Record<string, string>> = { SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0", AGY_ACP_FORCE_FILE_STORAGE: "1" }
+// An account folder holds agy's data in .gemini, where agy looks when HOME is that folder (agy -p /usage has no
+// --gemini-dir); its file login lives in there (agy writes it; Zorel reads only its e-mail).
+export const antigravityGeminiDir = (home: string) => join(home, ".gemini")
+export const antigravityLoginFile = (geminiDir: string) => join(geminiDir, "antigravity-cli", "antigravity-oauth-token")
+
+// Antigravity's settings for Zorel: ask before edits and commands (Zorel's access level then decides, engines/acp.ts),
+// and Zorel's own tools without asking (its gateway applies its own approvals).
+export const ANTIGRAVITY_SETTINGS = { toolPermission: "request-review", permissions: { allow: ["mcp(zorel/*)"] }, notifications: false, showTips: false, showFeedbackSurvey: false }
+export function antigravityDir(dir = join(homedir(), ".gemini", "zorel")): string {
+  mkdirSync(join(dir, "antigravity-cli"), { recursive: true })
+  mkdirSync(join(dir, "config"), { recursive: true })
+  writeFileSync(join(dir, "antigravity-cli", "settings.json"), JSON.stringify(ANTIGRAVITY_SETTINGS, null, 2))
+  writeFileSync(join(dir, "config", "mcp_config.json"), JSON.stringify({ mcpServers: {} })) // the gateway comes with the session
+  return dir
+}
+
+// `agy models` prints "<id>\t<label>" per line after a "Fetching…" line; signed out, an error.
+export const parseAntigravityModels = (out: string): CliModel[] =>
+  out.split(/\r?\n/).flatMap((line) => {
+    const m = /^([a-z0-9][a-z0-9.-]*)\t(.+)$/i.exec(line.trim())
+    return m ? [{ id: m[1]!, name: m[2]!.trim(), note: "" }] : []
+  })
+const runAgy = (args: ReadonlyArray<string>, limit: "20 seconds" | "90 seconds", env?: Record<string, string | undefined>) =>
+  Effect.gen(function* () {
+    const bin = which("agy")
+    if (!bin) return yield* new CliFailed({ message: "agy is not installed" })
+    return yield* Effect.timeout(runToEnd(ChildProcess.make(bin, args, { stdin: "ignore", env, killSignal: "SIGKILL", windowsHide: true })), limit)
+  })
+export const readAntigravityModels = Effect.suspend(() => (which("agy") ? Effect.map(runAgy(["models"], "20 seconds"), ({ out }) => parseAntigravityModels(out)) : Effect.succeed([])))
+
+// `agy -p /usage` prints "<group>\t<window> Limit Remaining\t<n>%\t<ISO reset>" per line (its official quota
+// command; no model call). Each becomes a window "<minutes>m:<group>" (a length scoped to a model group) with the
+// share used; a window of an unknown length stays "model:<group> · <name>".
+const ANTIGRAVITY_WINDOWS: Record<string, number> = { "Five Hour": 300, Weekly: 10080 }
+export const parseAntigravityUsage = (out: string): AccountWindow[] =>
+  out.split(/\r?\n/).flatMap((line) => {
+    const m = /^([^\t]+)\t(.+?) Limit Remaining\t(\d+(?:\.\d+)?)%\t(\S+)$/.exec(line.trim())
+    if (!m) return []
+    const resets = Date.parse(m[4]!)
+    const group = m[1]!.replace(/ models$/i, "")
+    const minutes = ANTIGRAVITY_WINDOWS[m[2]!]
+    return [{ id: minutes ? `${minutes}m:${group}` : `model:${group} · ${m[2]}`, usedPercent: Math.max(0, Math.min(100, 100 - Number(m[3]))), resetsAt: Number.isFinite(resets) ? resets : null }]
+  })
+// An extra account (home) runs with HOME there and its file login (ANTIGRAVITY_FILE_LOGIN); null: the keychain login.
+export const readAntigravityLimits = Effect.fnUntraced(function* (home: string | null) {
+  const { out, err } = yield* runAgy(["-p", "/usage", "--print-timeout", "60s"], "90 seconds", home ? { ...process.env, HOME: home, USERPROFILE: home, ...ANTIGRAVITY_FILE_LOGIN } : undefined)
+  const windows = parseAntigravityUsage(out)
+  if (!windows.length) return yield* new CliFailed({ message: `agy /usage gave no reading: ${(err || out).trim().slice(0, 200)}` })
+  return windows
+})
 
 export class Engines extends Context.Service<Engines, EnginesService>()("Engines") {
   static layer = Layer.effect(
     Engines,
     Effect.gen(function* () {
       const secrets = yield* Secrets
+      const platform = yield* Effect.context<Platform>() // the scope is this layer's: a session left open ends with it
+      const onPlatform = Stream.provideContext(platform)
       return {
+        commands: yield* makeClaudeCommands,
         run: (turn: Turn) => {
           const t = sessionless(turn)
           const { provider } = splitModel(t.model)
-          if (provider === "claude-cli") return cli("claude", claudeArgs(t), transcript(t.messages), t.cwd, claudeParser())
-          if (provider === "codex-cli") return cli("codex", codexArgs(t), transcript(t.messages), t.cwd, codexParser())
+          const own = CLI_ENGINES[provider]
+          if (own) return onPlatform(own(t))
           const acp = ACP[provider]
           if (acp) {
             const { model } = splitModel(t.model)
-            return acpRun({ ...acp(model), model, cwd: t.cwd, prompt: `${t.system}\n\n${transcript(t.messages)}`, access: t.access ?? "workspace", web: t.web ?? false, gatewayUrl: t.tools?.url, approve: t.approve })
+            return onPlatform(acpRun({ ...acp(model, t.account?.home ?? null), model, cwd: t.cwd, reach: t.reach, prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`, access: t.access ?? "workspace", web: t.web ?? false, gatewayUrl: t.tools?.url, approve: t.approve }))
           }
           // An API-key model in a chat turn runs in OpenCode (files, shell, edits, its tools) when it's installed;
           // internal tasks (summaries, titles) and machines without it keep the direct API engine.
           const p = PROVIDERS[provider]
           // ZOREL_API_ENGINE=direct keeps the direct engine (tests, or if OpenCode misbehaves).
-          if (p?.kind === "api" && t.tools && process.env.ZOREL_API_ENGINE !== "direct" && Bun.which("opencode")) {
+          if (p?.kind === "api" && t.tools && process.env.ZOREL_API_ENGINE !== "direct" && which("opencode")) {
             const key = p.key ? secrets.get(p.key) : undefined
             if (p.key && !key) return one({ type: "error", message: `Set ${p.key} (in Settings or the environment) to use ${provider}.`, failure: { reason: "auth" } })
             const { model } = splitModel(t.model)
-            return acpRun({
-              ...ACP.opencode!("default"),
+            return onPlatform(acpRun({
+              ...ACP.opencode!("default", null),
               model: "default", // the injected config already names the model
               cwd: t.cwd,
-              prompt: `${t.system}\n\n${transcript(t.messages)}`,
+              reach: t.reach,
+              prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`,
               access: t.access ?? "workspace",
               web: t.web ?? false,
               gatewayUrl: t.tools.url,
               approve: t.approve,
               env: opencodeEnv(provider, model, { key, baseURL: COMPAT[provider]?.() })
-            })
+            }))
           }
           return api(secrets, t)
         },
         hasSession: (model: string) => NATIVE.has(splitModel(model).provider),
-        open: (o: OpenSession) => {
-          const { provider } = splitModel(o.model)
-          if (provider === "claude-cli") return openClaudeSession({ ...o, configDir: o.account?.home ?? undefined })
-          if (provider === "codex-cli") return openCodexSession({ ...o, home: o.account?.home ?? join(o.dataDir, "accounts", "codex-default") })
-          return undefined
-        }
+        open: (o: OpenSession) => Effect.provide(SESSION_OPENERS[splitModel(o.model).provider]?.(o) ?? Effect.succeed(undefined), platform)
       }
     })
-  )
+  ).pipe(Layer.provide(BunServices.layer))
 }

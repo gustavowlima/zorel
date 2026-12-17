@@ -1,20 +1,20 @@
 import { expect, test } from "bun:test"
 import { type Agent, DEFAULT_PERMISSIONS } from "@zorel/contracts"
-import { createInput, createInputs, effectiveAccess, findAgent, learningOf, narrower, staleWrite, updateInput, visibleTo, withheldTools } from "./team.ts"
+import { createInput, createInputs, effectiveAccess, findAgent, learningOf, narrower, staleWrite, updateInput, visibleTo, withheldTools, withOverride } from "./team"
 
 const agent = (over: Partial<Agent>): Agent => ({
-  id: "a1", projectId: null, name: "Code Reviewer", title: "", description: "", instructions: "x", model: "claude-cli/claude-sonnet-5-5",
-  accountId: null, effort: null, failover: [], access: "workspace", permissions: DEFAULT_PERMISSIONS, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
+  id: "a1", name: "Code Reviewer", title: "", description: "", instructions: "x", model: "claude-cli/claude-sonnet-5-5",
+  accountId: null, effort: null, failover: [], access: "workspace", permissions: DEFAULT_PERMISSIONS, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
 })
 const caller = { model: "codex-cli/default", effort: "high" as const, access: "workspace" as const }
 
-test("effectiveAccess: the chat's level for every agent in it when set, else the agent's own; the Builder keeps its own", () => {
-  expect(effectiveAccess({ access: null }, agent({ access: "ask" }))).toBe("ask")
-  expect(effectiveAccess({ access: "full" }, agent({ access: "ask" }))).toBe("full") // the person widened this chat
-  expect(effectiveAccess({ access: "ask" }, agent({ access: "full" }))).toBe("ask") // or narrowed it
-  expect(effectiveAccess({ access: null }, undefined)).toBe("workspace") // a chat with no agent
-  expect(effectiveAccess({ access: "full" }, undefined)).toBe("full")
-  expect(effectiveAccess({ access: "full" }, agent({ access: "workspace", builtin: "builder" }))).toBe("workspace")
+test("effectiveAccess: the agent's own level, whatever chat it is in; \"this computer\" is Full", () => {
+  expect(effectiveAccess(agent({ access: "ask" }))).toBe("ask")
+  expect(effectiveAccess(agent({ access: "full" }))).toBe("full")
+  expect(effectiveAccess(undefined)).toBe("workspace") // a chat with no agent
+  // "This computer" (no sandbox) is Full access, and it stays Full whatever the agent's own level says.
+  const host = { ...agent({ access: "ask" }), permissions: { computer: "host" } }
+  expect(effectiveAccess(host)).toBe("full")
 })
 
 test("narrower keeps the smaller access", () => {
@@ -23,12 +23,13 @@ test("narrower keeps the smaller access", () => {
 })
 
 test("a new agent gets the caller's model and at most its access", () => {
-  const a = createInput({ name: " Tester ", instructions: "Write tests", access: "full" }, caller, "p1")
-  expect(a).toMatchObject({ name: "Tester", model: "codex-cli/default", effort: "high", access: "workspace", projectId: "p1" })
-  expect(createInput({ name: "G", instructions: "i", scope: "global", model: "claude-cli/claude-opus-5-5" }, caller, "p1")).toMatchObject({ projectId: null, effort: null })
-  expect(() => createInput({ name: "", instructions: "i" }, caller, null)).toThrow("name")
-  expect(() => createInput({ name: "n", instructions: "i", model: "nope/x" }, caller, null)).toThrow("Unknown model")
-  expect(() => createInput({ name: "n", instructions: "i", access: "root" }, caller, null)).toThrow("access")
+  const a = createInput({ name: " Tester ", instructions: "Write tests", access: "full" }, caller)
+  expect(a).toMatchObject({ name: "Tester", model: "codex-cli/default", effort: "high", access: "workspace" })
+  expect(a).not.toHaveProperty("projectId") // agents have no scope (spec 041)
+  expect(createInput({ name: "G", instructions: "i", model: "claude-cli/claude-opus-5-5" }, caller)).toMatchObject({ effort: null })
+  expect(() => createInput({ name: "", instructions: "i" }, caller)).toThrow("name")
+  expect(() => createInput({ name: "n", instructions: "i", model: "nope/x" }, caller)).toThrow("Unknown model")
+  expect(() => createInput({ name: "n", instructions: "i", access: "root" }, caller)).toThrow("access")
 })
 
 test("an update only narrows access and keeps only real changes", () => {
@@ -39,31 +40,32 @@ test("an update only narrows access and keeps only real changes", () => {
 })
 
 test("agents are found by id or @handle among the visible ones", () => {
-  const all = [agent({}), agent({ id: "a2", name: "Other", projectId: "p2" })]
-  expect(visibleTo(all, "p1").map((a) => a.id)).toEqual(["a1"])
+  const all = [agent({}), agent({ id: "a2", name: "Other" })]
+  expect(visibleTo(all, ["a1"]).map((a) => a.id)).toEqual(["a1"]) // only those placed in the chat or its project
+  expect(visibleTo(all, [])).toEqual([])
   expect(findAgent(all, "@code-reviewer")?.id).toBe("a1")
   expect(findAgent(all, "a2")?.id).toBe("a2")
   expect(findAgent(all, "@missing")).toBeUndefined()
 })
 
 test("a team: up to 8 profiles, each checked, names distinct", () => {
-  const team = createInputs({ agents: [{ name: "Lead", instructions: "Plan" }, { name: "Dev", instructions: "Build", access: "full" }] }, caller, "p1")
+  const team = createInputs({ agents: [{ name: "Lead", instructions: "Plan" }, { name: "Dev", instructions: "Build", access: "full" }] }, caller)
   expect(team.map((a) => [a.name, a.access])).toEqual([["Lead", "workspace"], ["Dev", "workspace"]])
-  expect(createInputs({ name: "Solo", instructions: "x" }, caller, null)).toHaveLength(1)
-  expect(() => createInputs({ agents: [{ name: "A", instructions: "x" }, { name: "a", instructions: "y" }] }, caller, null)).toThrow("own name")
-  expect(() => createInputs({ agents: [{ name: "A", instructions: "x" }, { name: "B" }] }, caller, null)).toThrow("Agent 2")
-  expect(() => createInputs({ agents: Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, instructions: "x" })) }, caller, null)).toThrow("At most 8")
+  expect(createInputs({ name: "Solo", instructions: "x" }, caller)).toHaveLength(1)
+  expect(() => createInputs({ agents: [{ name: "A", instructions: "x" }, { name: "a", instructions: "y" }] }, caller)).toThrow("own name")
+  expect(() => createInputs({ agents: [{ name: "A", instructions: "x" }, { name: "B" }] }, caller)).toThrow("Agent 2")
+  expect(() => createInputs({ agents: Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, instructions: "x" })) }, caller)).toThrow("At most 8")
 })
 
 test("a proposal carries its powers: web, browser, connectors by name (others none), and the reason", () => {
   const servers = [{ id: "s1", name: "GitHub" }, { id: "s2", name: "Notion" }]
   const caller = { model: "claude-cli/sonnet", effort: null, access: "workspace" as const }
-  const input = createInput({ name: "Rev", instructions: "x", web: false, connectors: [{ name: "github", level: "read" }], reason: "PRs pile up" }, caller, null, servers)
+  const input = createInput({ name: "Rev", instructions: "x", web: false, connectors: [{ name: "github", level: "read" }], reason: "PRs pile up" }, caller, servers)
   expect(input.permissions).toEqual({ web: false, browser: false, grants: { s1: "read", s2: "none" }, always: [] })
   expect(input.notes).toEqual({ reason: "PRs pile up", connectors: "GitHub (read)" })
-  expect(() => createInput({ name: "Rev", instructions: "x", connectors: [{ name: "Jira" }] }, caller, null, servers)).toThrow('No connector "Jira"')
+  expect(() => createInput({ name: "Rev", instructions: "x", connectors: [{ name: "Jira" }] }, caller, servers)).toThrow('No connector "Jira"')
   // Nothing about connectors: it follows each server's own mode.
-  expect(createInput({ name: "Rev", instructions: "x" }, caller, null, servers).permissions.grants).toEqual({})
+  expect(createInput({ name: "Rev", instructions: "x" }, caller, servers).permissions.grants).toEqual({})
 })
 
 test("learning: a chat learns unless one of its agents doesn't; no agent learns", () => {
@@ -93,4 +95,11 @@ test("a page is changed only after reading it, and only if nobody changed it sin
   expect(staleWrite(new Map(), page)).toContain("Read the page first")
   expect(staleWrite(new Map([["p1", 90]]), page)).toContain("changed since you read it")
   expect(staleWrite(new Map([["p1", 100]]), page)).toBeUndefined()
+})
+
+test("withOverride: what the person set replaces what was proposed, nothing else", () => {
+  const [proposed] = createInputs({ name: "Dev", instructions: "Build.", access: "ask" }, { model: "claude-cli/sonnet", effort: null, access: "workspace" })
+  expect(withOverride(proposed!, undefined)).toBe(proposed!)
+  const set = withOverride(proposed!, { model: "codex-cli/gpt-5", access: "full", permissions: { ...DEFAULT_PERMISSIONS, browser: true } })
+  expect([set.model, set.access, set.permissions.browser, set.name, set.effort]).toEqual(["codex-cli/gpt-5", "full", true, "Dev", proposed!.effort])
 })

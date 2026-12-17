@@ -2,23 +2,24 @@
 // what changed, and the three steps that ship it — commit, push, open a pull request (GitHub, through the `gh`
 // CLI when it is installed and signed in). Messages are written by the person or drafted by the chat's model from
 // the diff, in the style of the repository's recent commits. Nothing here runs without the person pressing it.
-import type { GitStatus } from "@zorel/contracts"
+// How git itself is run, and why never plainly: git-run.ts.
+import { BunServices } from "@effect/platform-bun"
+import { GitFailed, type GitStatus } from "@zorel/contracts"
+import { Context, Effect, FileSystem, Layer } from "effect"
+import { rmdirSync } from "node:fs"
+import { which } from "./cli/index"
+import type { Ran } from "./command"
+import { readText } from "./fs-ops"
+import { ghRepo, isNetworkUrl, makeGitRun } from "./git-run"
 
 const MAX_DIFF = 40_000 // diff text handed to the model for a draft
 const OUT_CAP = 2_000 // git's message kept for an error
+const NO_REPO: GitStatus = { repo: false, branch: null, base: null, upstream: null, ahead: 0, behind: 0, files: [], remote: false, gh: false, pr: null, commits: [], conflicts: [] }
 
-export class GitFailed extends Error {}
-
-async function run(cwd: string, cmd: string[], allowFail = false): Promise<string> {
-  const p = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
-  if (code !== 0 && !allowFail) throw new GitFailed((err.trim() || out.trim() || `${cmd[0]} exited with ${code}`).slice(0, OUT_CAP))
-  return code === 0 ? out : ""
-}
-const git = (cwd: string, args: string[], allowFail = false) => run(cwd, ["git", ...args], allowFail)
-
-const ghPath = Bun.which("gh") // the GitHub CLI, if installed (looked up once)
-const gh = () => ghPath
+const failed = (message: string) => new GitFailed({ message })
+// What a command printed, or its own words as the failure.
+const said = (program: string) => ({ out, err, code }: Ran) =>
+  code === 0 ? Effect.succeed(out) : Effect.fail(failed((err.trim() || out.trim() || `${program} exited with ${code}`).slice(0, OUT_CAP)))
 
 // "## main...origin/main [ahead 2, behind 1]" and one " M file" line per change.
 export function parsePorcelain(out: string) {
@@ -41,24 +42,8 @@ const fileOf = (line: string) => {
   return { path: status === "renamed" ? path.slice(path.indexOf(" -> ") + 4) : path, status } as const
 }
 
-export async function status(cwd: string): Promise<GitStatus> {
-  const inside = (await git(cwd, ["rev-parse", "--is-inside-work-tree"], true)).trim() === "true"
-  if (!inside) return { repo: false, branch: null, base: null, upstream: null, ahead: 0, behind: 0, files: [], remote: false, gh: false, pr: null, commits: [] }
-  const s = parsePorcelain(await git(cwd, ["status", "--porcelain=v1", "-b", "--untracked-files=all"]))
-  const remote = (await git(cwd, ["remote"], true)).trim().length > 0
-  let pr: GitStatus["pr"] = null
-  if (gh() && remote && s.branch) {
-    const out = await run(cwd, [gh()!, "pr", "view", "--json", "number,url,state,title"], true)
-    try {
-      const v = JSON.parse(out) as { number: number; url: string; state: string; title: string }
-      pr = { number: v.number, url: v.url, state: v.state.toLowerCase(), title: v.title }
-    } catch {}
-  }
-  return { repo: true, ...s, base: await baseBranch(cwd), remote, gh: !!gh(), pr, commits: parseLog(await git(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"], true), s.ahead) }
-}
-
 // `git log --format=%h%x1f%s%x1f%ct`: the first `ahead` are not on the upstream yet.
-export const parseLog = (out: string, ahead: number) =>
+const parseLog = (out: string, ahead: number) =>
   out
     .split("\n")
     .filter(Boolean)
@@ -66,77 +51,6 @@ export const parseLog = (out: string, ahead: number) =>
       const [sha = "", subject = "", at = "0"] = line.split("\x1f")
       return { sha, subject, at: Number(at) * 1000, pushed: i >= ahead }
     })
-
-// Everything in the folder goes into the commit (what the panel shows is what gets committed).
-export async function commit(cwd: string, message: string) {
-  await git(cwd, ["add", "-A"])
-  await git(cwd, ["commit", "-m", message])
-  return (await git(cwd, ["rev-parse", "--short", "HEAD"])).trim()
-}
-
-// To the branch's upstream, or a new one of the same name on origin.
-export async function push(cwd: string) {
-  const s = await status(cwd)
-  if (!s.branch) throw new GitFailed("Not on a branch.")
-  await git(cwd, s.upstream ? ["push"] : ["push", "-u", "origin", s.branch])
-}
-
-export async function createPr(cwd: string, title: string, body: string) {
-  if (!gh()) throw new GitFailed("The GitHub CLI (gh) is not installed.")
-  await push(cwd)
-  const out = await run(cwd, [gh()!, "pr", "create", "--title", title, "--body", body])
-  return out.trim().split("\n").at(-1) ?? ""
-}
-
-// A new branch from where the folder is now (the changes come along).
-export async function switchToNewBranch(cwd: string, name: string) {
-  await git(cwd, ["check-ref-format", "--branch", name])
-  await git(cwd, ["switch", "-c", name])
-}
-
-// ---------- drafts: what the model reads to write a message ----------
-
-const clip = (s: string) => (s.length > MAX_DIFF ? `${s.slice(0, MAX_DIFF)}\n[… diff cut at ${MAX_DIFF} characters]` : s)
-
-export async function commitDraftPrompt(cwd: string) {
-  // The diff against the last commit, plus new files (read, not staged: the index is left as it is).
-  const [tracked, untracked, log] = await Promise.all([
-    git(cwd, ["diff", "HEAD"], true),
-    git(cwd, ["ls-files", "--others", "--exclude-standard"], true),
-    git(cwd, ["log", "-12", "--format=%B%n---"], true)
-  ])
-  const added = await Promise.all(
-    untracked.split("\n").filter(Boolean).slice(0, 50).map(async (f) => `new file ${f}\n${(await Bun.file(`${cwd}/${f}`).text().catch(() => "")).slice(0, 4000)}`)
-  )
-  const diff = [tracked, ...added].join("\n")
-  if (!diff.trim()) throw new GitFailed("Nothing to commit.")
-  return [
-    "Write the commit message for this diff, in the style of the repository's recent commits below (language, length, prefixes, trailers).",
-    "Answer with the message only: a subject line, then a blank line and a short body if it helps. No code fences.",
-    `Recent commits:\n${log.trim() || "(none)"}`,
-    `Diff:\n${clip(diff)}`
-  ].join("\n\n")
-}
-
-// The default branch: origin's HEAD when known, else main or master if one exists.
-async function baseBranch(cwd: string): Promise<string | null> {
-  const head = (await git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], true)).trim()
-  if (head) return head.replace(/^origin\//, "")
-  for (const b of ["main", "master"]) if ((await git(cwd, ["rev-parse", "--verify", "--quiet", b], true)).trim()) return b
-  return null
-}
-
-export async function prDraftPrompt(cwd: string) {
-  const base = `origin/${(await baseBranch(cwd)) ?? "main"}`
-  const [log, stat] = await Promise.all([git(cwd, ["log", `${base}..HEAD`, "--format=%B%n---"], true), git(cwd, ["diff", `${base}...HEAD`, "--stat"], true)])
-  if (!log.trim()) throw new GitFailed(`No commits ahead of ${base}.`)
-  return [
-    "Write the pull request for these commits.",
-    'Answer with JSON only: {"title": "…", "body": "…"}. The body is short markdown: what changed and why, then how it was tested if the commits say.',
-    `Commits:\n${clip(log)}`,
-    `Files:\n${stat}`
-  ].join("\n\n")
-}
 
 // The model's answer to a PR draft (tolerates a fence or text around the JSON).
 export function parsePrDraft(text: string): { title: string; body: string } {
@@ -150,25 +64,6 @@ export function parsePrDraft(text: string): { title: string; body: string } {
 
 export const cleanMessage = (text: string) => text.trim().replace(/^```\w*\n?|\n?```$/g, "").trim()
 
-// ---------- worktrees: a chat on its own branch, in its own folder ----------
-
-// A worktree of the repository at `repo`: on that branch when it exists (a chat coming back to its branch),
-// else on a new branch from the current HEAD.
-export async function addWorktree(repo: string, dir: string, branch: string) {
-  await git(repo, ["check-ref-format", "--branch", branch])
-  const exists = (await git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], true)).trim()
-  await git(repo, ["worktree", "add", ...(exists ? [dir, branch] : ["-b", branch, dir])])
-}
-
-// Removes the worktree when nothing in it is uncommitted (the branch and its commits stay). Returns false and
-// leaves it when it has changes, so no work is lost.
-export async function removeWorktree(repo: string, dir: string, force = false): Promise<boolean> {
-  if (!force && (await git(dir, ["status", "--porcelain"], true)).trim()) return false
-  await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), dir], true)
-  await git(repo, ["worktree", "prune"], true)
-  return true
-}
-
 // A branch name from a chat title: "Add min() to sum.ts" → "zorel/add-min-to-sum-ts".
 export const branchFor = (title: string, id: string) =>
   `zorel/${
@@ -181,3 +76,290 @@ export const branchFor = (title: string, id: string) =>
       .slice(0, 40)
       .replace(/-+$/, "") || "chat"
   }-${id.slice(0, 4)}`
+
+// "3 files changed, 12 insertions(+), 3 deletions(-)": the counts, zero when a part is missing.
+function parseShortstat(out: string): { files: number; added: number; removed: number } {
+  const n = (re: RegExp) => Number(re.exec(out)?.[1] ?? 0)
+  return { files: n(/(\d+) files? changed/), added: n(/(\d+) insertions?\(\+\)/), removed: n(/(\d+) deletions?\(-\)/) }
+}
+
+const clip = (s: string) => (s.length > MAX_DIFF ? `${s.slice(0, MAX_DIFF)}\n[… diff cut at ${MAX_DIFF} characters]` : s)
+const linesOf = (out: string) => out.split("\n").filter(Boolean)
+
+// A new file's start, read as the Files panel reads it: a link that leaves the folder gives nothing.
+const untrackedText = (cwd: string, path: string) => Effect.orElseSucceed(Effect.try(() => (readText(cwd, path).contents ?? "").slice(0, 4000)), () => "")
+
+// The folder, when it is empty: never what someone left in it (rmdir refuses that).
+const dropEmpty = (dir: string) => Effect.ignore(Effect.try(() => rmdirSync(dir)))
+
+const makeGit = Effect.gen(function* () {
+  const { local, clean } = yield* makeGitRun
+  const fs = yield* FileSystem.FileSystem
+  const gh = which("gh") // the GitHub CLI, if installed (looked up once)
+
+  // git in the sandbox (the repository's config and hooks are the agents' to write), and the same when a failure only
+  // means there is nothing to say.
+  const git = (cwd: string, args: ReadonlyArray<string>, also: ReadonlyArray<string> = []) => Effect.flatMap(local(cwd, args, { also }), said("git"))
+  const quiet = (cwd: string, args: ReadonlyArray<string>, also: ReadonlyArray<string> = []) => Effect.orElseSucceed(git(cwd, args, also), () => "")
+  const word = (cwd: string, args: ReadonlyArray<string>) => Effect.map(quiet(cwd, args), (out) => out.trim())
+
+  // The default branch: origin's HEAD when known, else main or master if one exists.
+  const baseBranch = Effect.fnUntraced(function* (cwd: string) {
+    const head = yield* word(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+    if (head) return head.replace(/^origin\//, "")
+    for (const b of ["main", "master"]) if (yield* word(cwd, ["rev-parse", "--verify", "--quiet", b])) return b
+    return null
+  })
+
+  /** Whether `dir` is inside a git work tree. */
+  const isRepo = (dir: string) => Effect.map(word(dir, ["rev-parse", "--is-inside-work-tree"]), (yes) => yes === "true")
+
+  // Where a branch's pull request lives: the "upstream" remote when there is one (origin is then a fork of it), else
+  // origin, or the only remote. Told to gh by name, so gh never reads the repository.
+  const prPlace = Effect.fnUntraced(function* (cwd: string, branch: string) {
+    const names = linesOf(yield* quiet(cwd, ["remote"]))
+    const at = (name: string | undefined) => (name ? Effect.map(word(cwd, ["remote", "get-url", "--", name]), ghRepo) : Effect.succeed(undefined))
+    const mine = yield* at(names.includes("origin") ? "origin" : names[0])
+    const theirs = names.includes("upstream") ? yield* at("upstream") : undefined
+    if (!mine) return undefined
+    return theirs && theirs !== mine ? { repo: theirs, head: `${mine.split("/").at(-2)}:${branch}` } : { repo: mine, head: branch }
+  })
+
+  // The branch's pull request; null without one, or when gh isn't signed in.
+  const prOf = Effect.fnUntraced(function* (cwd: string, branch: string) {
+    const place = gh ? yield* prPlace(cwd, branch) : undefined
+    if (!gh || !place) return null
+    const { out } = yield* clean(cwd, (run) => run(gh, ["pr", "view", place.head, "--repo", place.repo, "--json", "number,url,state,title"]))
+    const pr = JSON.parse(out) as { number: number; url: string; state: string; title: string }
+    return { number: pr.number, url: pr.url, state: pr.state.toLowerCase(), title: pr.title }
+  }, Effect.catchCause(() => Effect.succeed(null)))
+
+  const status = Effect.fn("git.status")(function* (cwd: string) {
+    if (!(yield* isRepo(cwd))) return NO_REPO
+    const now = parsePorcelain(yield* git(cwd, ["status", "--porcelain=v1", "-b", "--untracked-files=all"]))
+    const remote = (yield* word(cwd, ["remote"])) !== ""
+    const { pr, conflicts, base, log } = yield* Effect.all(
+      {
+        pr: remote && now.branch ? prOf(cwd, now.branch) : Effect.succeed(null),
+        conflicts: Effect.map(quiet(cwd, ["diff", "--name-only", "--diff-filter=U"]), linesOf),
+        base: baseBranch(cwd),
+        log: quiet(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"])
+      },
+      { concurrency: "unbounded" }
+    )
+    return { repo: true, ...now, base, remote, gh: !!gh, pr, commits: parseLog(log, now.ahead), conflicts } satisfies GitStatus
+  })
+
+  // ---------- commit, push, pull request ----------
+
+  // HEAD again, signed with the person's key, outside the sandbox and with nothing of the repository read.
+  const sign = Effect.fnUntraced(function* (cwd: string) {
+    const show = (format: string) => Effect.map(git(cwd, ["show", "-s", `--format=${format}`, "HEAD"]), (out) => out.replace(/\n$/, ""))
+    const [old, tree, parents, message, who, key] = yield* Effect.all([show("%H"), show("%T"), show("%P"), show("%B"), show("%an%x00%ae%x00%ad%x00%cn%x00%ce%x00%cd"), word(cwd, ["config", "--get", "user.signingkey"])])
+    const [an = "", ae = "", ad = "", cn = "", ce = "", cd = ""] = who.split("\0")
+    const env = { GIT_AUTHOR_NAME: an, GIT_AUTHOR_EMAIL: ae, GIT_AUTHOR_DATE: ad, GIT_COMMITTER_NAME: cn, GIT_COMMITTER_EMAIL: ce, GIT_COMMITTER_DATE: cd }
+    const parentArgs = parents.split(" ").filter(Boolean).flatMap((p) => ["-p", p])
+    const signed = yield* clean(cwd, (run) =>
+      run("git", [...(key && !key.startsWith("-") ? ["-c", `user.signingkey=${key}`] : []), "commit-tree", "-S", ...parentArgs, "-m", message, tree], env).pipe(
+        Effect.flatMap(said("git")),
+        Effect.flatMap((made) => Effect.flatMap(run("git", ["cat-file", "commit", made.trim()]), said("git")))
+      )
+    )
+    const id = yield* Effect.flatMap(local(cwd, ["hash-object", "-t", "commit", "-w", "--stdin"], { stdin: signed }), said("git"))
+    yield* git(cwd, ["update-ref", "HEAD", id.trim(), old])
+  })
+
+  // A command that makes a commit. Its hooks run in the sandbox, where the person's signing keys aren't: when their git
+  // signs commits, the commit is made unsigned there and signed after.
+  const committing = Effect.fnUntraced(function* (cwd: string, args: ReadonlyArray<string>) {
+    const signs = (yield* word(cwd, ["config", "--type=bool", "--get", "commit.gpgsign"])) === "true"
+    yield* git(cwd, signs ? ["-c", "commit.gpgsign=false", ...args] : args)
+    if (signs) yield* sign(cwd)
+  })
+
+  /** Everything in the folder goes into the commit (what the panel shows is what gets committed). */
+  const commit = Effect.fn("git.commit")(function* (cwd: string, message: string) {
+    yield* git(cwd, ["add", "-A"])
+    yield* committing(cwd, ["commit", "-m", message])
+    return (yield* git(cwd, ["rev-parse", "--short", "HEAD"])).trim()
+  })
+
+  /**
+   * To the branch's upstream, or a new one of the same name on origin. The push itself carries the person's keys, so it
+   * runs outside the sandbox and away from the repository (`clean`): its hooks don't run.
+   */
+  const push = Effect.fn("git.push")(function* (cwd: string) {
+    const { branch, upstream } = yield* status(cwd)
+    if (!branch) return yield* failed("Not on a branch.")
+    const setting = (key: string) => (upstream ? word(cwd, ["config", "--get", `branch.${branch}.${key}`]) : Effect.succeed(""))
+    const remote = (yield* setting("remote")) || "origin"
+    const target = (yield* setting("merge")) || `refs/heads/${branch}`
+    if (target !== `refs/heads/${branch}`) return yield* failed(`This branch follows ${upstream}, which has another name: push it from a terminal to say where it goes.`)
+    const url = (yield* git(cwd, ["remote", "get-url", "--push", "--", remote])).trim()
+    if (!isNetworkUrl(url)) return yield* failed("This remote isn't an address on the network: push it from a terminal.")
+    const sha = (yield* git(cwd, ["rev-parse", "HEAD"])).trim()
+    yield* clean(cwd, (run) => Effect.flatMap(run("git", ["push", "--", url, `${sha}:${target}`]), said("git")))
+    yield* git(cwd, ["update-ref", `refs/remotes/${remote}/${branch}`, sha])
+    if (!upstream) yield* quiet(cwd, ["branch", `--set-upstream-to=${remote}/${branch}`])
+    return branch
+  })
+
+  const createPr = Effect.fn("git.createPr")(function* (cwd: string, title: string, body: string) {
+    if (!gh) return yield* failed("The GitHub CLI (gh) is not installed.")
+    const place = yield* prPlace(cwd, yield* push(cwd))
+    if (!place) return yield* failed("This remote isn't a repository gh can open a pull request in.")
+    const out = yield* clean(cwd, (run) => Effect.flatMap(run(gh, ["pr", "create", "--repo", place.repo, "--head", place.head, "--title", title, "--body", body]), said("gh")))
+    return out.trim().split("\n").at(-1) ?? ""
+  })
+
+  // ---------- branches ----------
+
+  const aBranchName = (cwd: string, name: string) => git(cwd, ["check-ref-format", "--branch", name])
+
+  /** A new branch from where the folder is now (the changes come along). */
+  const switchToNewBranch = Effect.fn("git.switchToNewBranch")(function* (cwd: string, name: string) {
+    yield* aBranchName(cwd, name)
+    yield* git(cwd, ["switch", "-c", name])
+  })
+
+  /** The folder moves to an existing branch; git refuses when the uncommitted changes would be lost. */
+  const checkout = Effect.fn("git.checkout")(function* (cwd: string, name: string) {
+    yield* aBranchName(cwd, name)
+    yield* git(cwd, ["switch", name])
+  })
+
+  /** The local branches, and which one the folder is on. */
+  const branches = (cwd: string) =>
+    Effect.map(git(cwd, ["for-each-ref", "--format=%(HEAD)%09%(refname:short)", "refs/heads"]), (out) =>
+      linesOf(out).map((line) => {
+        const [head = "", name = ""] = line.split("\t")
+        return { name, current: head === "*" }
+      })
+    )
+
+  /** The files one commit changed (`--name-status` lines: "M\tpath", or "R100\told\tnew" for a rename). */
+  const commitFiles = (cwd: string, sha: string) =>
+    Effect.map(git(cwd, ["show", "--name-status", "--format=", sha]), (out) =>
+      linesOf(out).map((line) => {
+        const [code = "", from = "", to] = line.split("\t")
+        if (code.startsWith("R")) return { path: to ?? from, status: "renamed" as const }
+        return { path: from, status: code === "A" ? ("added" as const) : code === "D" ? ("deleted" as const) : ("modified" as const) }
+      })
+    )
+
+  // ---------- drafts: what the model reads to write a message ----------
+
+  const commitDraftPrompt = Effect.fn("git.commitDraftPrompt")(function* (cwd: string) {
+    // The diff against the last commit, plus new files (read, not staged: the index is left as it is).
+    const [tracked, untracked, log] = yield* Effect.all(
+      [quiet(cwd, ["diff", "HEAD"]), quiet(cwd, ["ls-files", "--others", "--exclude-standard"]), quiet(cwd, ["log", "-12", "--format=%B%n---"])],
+      { concurrency: "unbounded" }
+    )
+    const added = yield* Effect.forEach(linesOf(untracked).slice(0, 50), (f) => Effect.map(untrackedText(cwd, f), (text) => `new file ${f}\n${text}`))
+    const diff = [tracked, ...added].join("\n")
+    if (!diff.trim()) return yield* failed("Nothing to commit.")
+    return [
+      "Write the commit message for this diff, in the style of the repository's recent commits below (language, length, prefixes, trailers).",
+      "Answer with the message only: a subject line, then a blank line and a short body if it helps. No code fences.",
+      `Recent commits:\n${log.trim() || "(none)"}`,
+      `Diff:\n${clip(diff)}`
+    ].join("\n\n")
+  })
+
+  const prDraftPrompt = Effect.fn("git.prDraftPrompt")(function* (cwd: string) {
+    const base = `origin/${(yield* baseBranch(cwd)) ?? "main"}`
+    const [log, stat] = yield* Effect.all([quiet(cwd, ["log", `${base}..HEAD`, "--format=%B%n---"]), quiet(cwd, ["diff", `${base}...HEAD`, "--stat"])], { concurrency: "unbounded" })
+    if (!log.trim()) return yield* failed(`No commits ahead of ${base}.`)
+    return [
+      "Write the pull request for these commits.",
+      'Answer with JSON only: {"title": "…", "body": "…"}. The body is short markdown: what changed and why, then how it was tested if the commits say.',
+      `Commits:\n${clip(log)}`,
+      `Files:\n${stat}`
+    ].join("\n\n")
+  })
+
+  // ---------- worktrees: a chat on its own branch, in its own folder ----------
+
+  /**
+   * A worktree of the repository at `repo`: on that branch when it exists (a chat coming back to its branch), else on a
+   * new branch from the current HEAD.
+   */
+  const addWorktree = Effect.fn("git.addWorktree")(function* (repo: string, dir: string, branch: string) {
+    yield* aBranchName(repo, branch)
+    const exists = yield* word(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])
+    yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError((e) => failed(e.message))) // the sandbox opens a folder that is there; git takes an empty one
+    yield* git(repo, ["worktree", "add", ...(exists ? [dir, branch] : ["-b", branch, dir])], [dir]).pipe(Effect.onError(() => dropEmpty(dir)))
+  })
+
+  const takeWorktree = Effect.fnUntraced(function* (repo: string, dir: string, force: boolean) {
+    yield* quiet(repo, ["worktree", "remove", ...(force ? ["--force"] : []), dir], [dir])
+    yield* dropEmpty(dir) // in bubblewrap git empties it and can't remove the folder itself
+    yield* quiet(repo, ["worktree", "prune"])
+  })
+
+  /**
+   * Removes the worktree when nothing in it is uncommitted (the branch and its commits stay). False, and it stays, when
+   * it has changes, so no work is lost.
+   */
+  const removeWorktree = Effect.fn("git.removeWorktree")(function* (repo: string, dir: string) {
+    if (yield* word(dir, ["status", "--porcelain"])) return false
+    yield* takeWorktree(repo, dir, false)
+    return true
+  })
+
+  /**
+   * An agent's own worktree (spec 016) back into the folder it came from: what it left uncommitted is committed on its
+   * branch first, then the branch is merged with a merge commit. A conflict (or leaving halfway) aborts the merge, so
+   * the folder stays as it was. After a merge the worktree and its branch go.
+   */
+  const mergeWorktree = Effect.fn("git.mergeWorktree")(function* (into: string, dir: string, branch: string, message: string) {
+    if (yield* word(dir, ["status", "--porcelain"])) {
+      yield* git(dir, ["add", "-A"])
+      yield* committing(dir, ["commit", "-m", message])
+    }
+    yield* committing(into, ["merge", "--no-ff", "--no-edit", branch]).pipe(Effect.onError(() => quiet(into, ["merge", "--abort"])))
+    yield* takeWorktree(into, dir, true)
+    yield* quiet(into, ["branch", "-d", branch])
+  })
+
+  /** An agent's own worktree thrown away, with its branch. */
+  const discardWorktree = Effect.fn("git.discardWorktree")(function* (repo: string, dir: string, branch: string) {
+    yield* takeWorktree(repo, dir, true)
+    yield* quiet(repo, ["branch", "-D", branch])
+  })
+
+  /**
+   * True when the copy holds something the project lacks: an uncommitted, untracked or git-ignored file (--ignored: a
+   * local .env or installed packages are the agent's work too), or a commit on its branch that the project's HEAD
+   * doesn't have. Any git error counts as "holds work", so nothing is thrown away unless it's sure.
+   */
+  const copyHoldsWork = Effect.fn("git.copyHoldsWork")(function* (repo: string, dir: string, branch: string) {
+    if ((yield* git(dir, ["status", "--porcelain", "--ignored"])).trim()) return true
+    return Number((yield* git(repo, ["rev-list", "--count", `HEAD..refs/heads/${branch}`])).trim()) !== 0
+  }, Effect.orElseSucceed(() => true))
+
+  /**
+   * A worktree of a channel (spec 030, the Worktrees tab): its base, how far ahead and behind it is, what it changed
+   * against the base (commits and what is still uncommitted in its folder), and whether joining it would conflict.
+   */
+  const worktreeSummary = Effect.fn("git.worktreeSummary")(function* (repo: string, dir: string, branch: string) {
+    const base = yield* baseBranch(repo)
+    const open = parseShortstat(yield* quiet(dir, ["diff", "--shortstat", "HEAD"]))
+    if (!base) return { base, ahead: 0, behind: 0, ...open, conflict: false }
+    const [behind = 0, ahead = 0] = (yield* word(repo, ["rev-list", "--left-right", "--count", `${base}...${branch}`])).split(/\s+/).map(Number)
+    const committed = parseShortstat(yield* quiet(repo, ["diff", "--shortstat", `${base}...${branch}`]))
+    // merge-tree (git ≥ 2.38) answers 1 when the two sides conflict, without touching any folder.
+    const conflict = (yield* local(repo, ["merge-tree", "--write-tree", "--name-only", base, branch])).code === 1
+    return { base, ahead, behind, files: committed.files + open.files, added: committed.added + open.added, removed: committed.removed + open.removed, conflict }
+  })
+
+  return {
+    status, isRepo, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
+    addWorktree, removeWorktree, mergeWorktree, discardWorktree, copyHoldsWork, worktreeSummary
+  } as const
+})
+
+/** Git in the projects' folders. Needs the data folder, which the sandbox closes. */
+export class Git extends Context.Service<Git, Effect.Success<typeof makeGit>>()("Git") {
+  static layer = Layer.effect(Git, makeGit).pipe(Layer.provide(BunServices.layer))
+}

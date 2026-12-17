@@ -1,8 +1,11 @@
+import { Effect, Fiber } from "effect"
 import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, waitForPort } from "./preview.ts"
+import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, waitForPort } from "./preview"
+import { Procs } from "./procs"
+import { makePreviews } from "./runtime/previews"
 
 const scripts = [
   { name: "dev", command: "vite" },
@@ -31,9 +34,9 @@ test("what can't run is said in words", () => {
 
 test("the folder stays inside the project", () => {
   const root = mkdtempSync(join(tmpdir(), "zorel-preview-"))
-  mkdirSync(join(root, "apps", "web"), { recursive: true })
+  mkdirSync(join(root, "apps", "site"), { recursive: true })
   expect(previewFolder(root, undefined)).toEqual({ dir: root })
-  expect(previewFolder(root, "apps/web")).toEqual({ dir: join(root, "apps", "web") })
+  expect(previewFolder(root, "apps/site")).toEqual({ dir: join(root, "apps", "site") })
   expect(previewFolder(root, "../elsewhere")).toBe("folder: a path inside the project.")
   expect(previewFolder(root, "/etc")).toBe("folder: a path inside the project.")
   expect(previewFolder(root, "apps/missing")).toBe("No folder apps/missing in the project.")
@@ -42,7 +45,7 @@ test("the folder stays inside the project", () => {
 test("the page's URL, the reuse key and the output the agent reads", () => {
   expect(previewUrl(4000, undefined)).toBe("http://localhost:4000/")
   expect(previewUrl(4000, "login")).toBe("http://localhost:4000/login")
-  expect(previewKey("p1", "/r", "/r/apps/web", "dev")).toBe("preview:p1:apps/web:dev")
+  expect(previewKey("p1", "/r", "/r/apps/site", "dev")).toBe("preview:p1:apps/site:dev")
   expect(previewKey("p1", "/r", "/r", "dev")).toBe("preview:p1:.:dev")
   expect(outputTail(new TextEncoder().encode("\x1b[32mready\x1b[0m in 300ms\r\nerror: port in use\r\n"))).toBe("ready in 300ms\nerror: port in use")
 })
@@ -54,10 +57,31 @@ test.skipIf(process.platform === "win32")("waits for the port a server started f
   // On SIGTERM the shell stops the server it started: killing only `sh` left the server running, one per test run.
   const shell = Bun.spawn(["sh", "-c", `bun -e '${server}' & p=$!; trap 'kill $p' TERM; wait`], { env: { ...process.env, PORT: String(port) }, stdout: "ignore", stderr: "ignore" })
   try {
-    expect(await waitForPort(shell.pid, port, () => shell.exitCode !== null, 15_000)).toBe(port)
+    expect(await Effect.runPromise(Effect.provide(waitForPort(shell.pid, port, () => shell.exitCode !== null, 15_000), Procs.layer))).toBe(port)
   } finally {
     shell.kill()
     await shell.exited
   }
   expect(await fetch(`http://127.0.0.1:${port}/`).then(() => "still up", () => "gone")).toBe("gone") // no orphan left behind
 }, 20_000)
+
+test("Run pressed again while the server starts, even after leaving, is the same server", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    let shells = 0
+    let up = false
+    const shell = { id: "s", proc: { pid: 7 }, ended: false, output: { read: () => new Uint8Array() } }
+    const base = {
+      procs: { list: Effect.succeed([{ pid: 7, ppid: 1, name: "sh", cpuMs: 0, rss: 0 }]), listeners: Effect.sync(() => new Map(up ? [[7, [4123]]] : [])) },
+      terminals: { open: () => (shells++, shell), get: () => shell }
+    } as unknown as Parameters<typeof makePreviews>[0]
+    const { launchPreview, runningPreview } = yield* makePreviews(base)
+    const plan = (port: number) => ({ dir: "/", port, line: "dev", label: "dev", key: "c|dev" })
+    const left = yield* Effect.forkChild(launchPreview({ id: "c" }, plan(4123)), { startImmediately: true })
+    yield* Effect.sleep("20 millis")
+    yield* Fiber.interrupt(left)
+    const again = yield* Effect.forkChild(launchPreview({ id: "c" }, plan(4999)), { startImmediately: true })
+    up = true
+    expect(yield* Fiber.join(again)).toEqual({ port: 4123 })
+    expect(shells).toBe(1)
+    expect(runningPreview(plan(5000))).toBe(4123)
+  }))))
