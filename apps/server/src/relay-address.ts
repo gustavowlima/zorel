@@ -6,3 +6,7 @@ export const PHONE_PORT = 4318
 // RELAY_URL: the relay's address, for a phone away from this network. Empty until the relay is deployed: the bridge then
 // stays off the internet. Set it in a build, never from the environment (owner decision 1).
 export const RELAY_URL: string | undefined = "wss://relay.zorel.dev"
+
+// CLOUD_URL: where Zorel Cloud's signed API is (specs/051-zorel-cloud). A build constant like RELAY_URL, never from the environment.
+// The cloud is off until the person turns it on (preference `cloud:enabled`); off, nothing here is ever called.
+export const CLOUD_URL = "https://zorel.dev"

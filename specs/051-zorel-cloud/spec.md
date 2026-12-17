@@ -196,3 +196,9 @@ Plano pago dos Workers (US$ 5/mês de base) cobre o início. O que cresce: pedid
 ## Fora de escopo
 
 Conta com e-mail e senha no Cloud; guardar tokens, e-mails ou mensagens no serviço; Outlook e outros provedores; envio de e-mail e escrita no Gmail; Zorel Cloud como hospedagem de servidor; notificações push de celular (APNs/FCM); fila de avisos para servidor offline; painel de administração; cobrança.
+
+## Estado da implementação (2026-12-18, branch `feat/zorel-cloud`)
+
+- Fase 2 feita: `Room` e entrada em Effect (`apps/relay/src/worker.ts`), `NOTICE = 6`, assinatura de pedidos (`identityOf` em `auth.ts`, `signCloudRequest` em `packages/contracts/src/cloud.ts`), limites por identidade no `Room`. Bundle final do Worker com o broker: 601 KiB (200 KiB gzip).
+- Fase 3 feita no código: broker `begin`/callback/`token`/`refresh` (`apps/relay/src/cloud.ts`); no servidor `apps/server/src/cloud.ts` e `Stored.client = "cloud"` (`google.ts`), com `cloud:enabled` desligado por padrão e cliente próprio vencendo o broker.
+- Pendente: rota e tela para ligar `cloud:enabled` (hoje só `setEnabled` no código); secrets e `GOOGLE_CLIENT_ID` no Cloudflare; deploy, domínio e rate limit por IP (fase 1, do dono); a rota interna `notice` do `Room` existe, mas nada a chama até a fase 4.
