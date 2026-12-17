@@ -20,12 +20,19 @@ test("a workspace with no agent of the person's opens the guide", () => {
   expect(screen.getByText("guide")).toBeTruthy()
 })
 
-test("Home stays with an agent, before the lists arrive, and once the guide is over", () => {
+test("Home stays with an agent, and once the guide is over", () => {
   show({ agents: [agent("a", "Ana")] }).unmount()
-  show({ agents: [], loaded: false })
-  expect(screen.getByText("home")).toBeTruthy()
-  cleanup()
   saveFirstRunDone()
   show({ agents: [] })
+  expect(screen.getByText("home")).toBeTruthy()
+})
+
+test("before the lists arrive neither Home nor the guide is drawn, so Home never flashes ahead of the guide", () => {
+  const first = show({ agents: [], loaded: false })
+  expect(screen.queryByText("home")).toBeNull()
+  expect(screen.queryByText("guide")).toBeNull()
+  first.unmount()
+  saveFirstRunDone()
+  show({ agents: [], loaded: false }) // the guide is over here: nothing to wait for
   expect(screen.getByText("home")).toBeTruthy()
 })
