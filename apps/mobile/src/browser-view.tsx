@@ -24,7 +24,7 @@ import { Face, toneOf } from "./face"
 import { useLink } from "./link"
 import { session } from "./server"
 import { type Confirmation, socketSignature } from "./signed"
-import { agentHues, color, face, radius, size, space } from "./theme"
+import { color, face, radius, size, space } from "./theme"
 import { Button } from "./ui-buttons"
 import { Empty, Notice, Sheet } from "./ui-feedback"
 import { styles as ui } from "./ui-styles"
@@ -68,7 +68,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
   const lead = members[0]
   const acting = agents.find((a) => a.id === act?.agentId) ?? lead
   const actingName = acting?.name ?? t("common.assistant")
-  const actingHue = acting ? (agentHues[toneOf(acting, agents) % agentHues.length] ?? color.accent) : color.accent // its pointer and tag
+  const actingHue = acting ? toneOf(acting, agents) : color.accent // its pointer and tag
   const chosen = picked && members.some((a) => a.id === picked.id) ? picked : (acting ?? lead)
   const tabs = state?.tabs ?? []
   const active = tabs.find((x) => x.active)

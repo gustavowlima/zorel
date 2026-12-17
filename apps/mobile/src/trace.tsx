@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // The turn trace on the phone (spec 035; Doop "Mobile · Rastreamento", "… · Detalhe", "… · Estados"): the chip under a
 // reply ("5 etapas · 27 s", the whole round when it was one), the sheet it opens (totals that scroll sideways, a group
 // per agent turn, rows with a thin bar on the round's one time axis, a tap pushes the row's detail), a pass's quiet
@@ -22,7 +23,7 @@ const BAR_H = 4
 const ICON = 26
 const LIVE_MS = 2000 // refresh while a turn of the round still runs
 
-const CHIP_DOT: Partial<Record<Chip["state"], string>> = { live: color.accentText, failed: color.danger }
+const CHIP_DOT: Partial<Record<Chip["state"], ColorValue>> = { live: color.accentText, failed: color.danger }
 
 // TraceChip: a pill under the reply; a tap opens the trace of its turn.
 export function TraceChip({ chip, turnId }: { chip: Chip; turnId: string | null }) {
@@ -179,7 +180,7 @@ function Group({ turn, at, agents, children }: { turn: TraceTurn; at: number; ag
 }
 
 // Each kind's mark and colours: never an AI glyph for a model call (a speech bubble).
-const KIND: Record<TraceRowKind, { icon: () => ReactNode; bar: string; tile: string }> = {
+const KIND: Record<TraceRowKind, { icon: () => ReactNode; bar: ColorValue; tile: ColorValue }> = {
   model: { icon: () => <BubbleGlyph size={14} />, bar: color.dim, tile: color.fillFaint },
   estimated: { icon: () => <BubbleGlyph size={14} />, bar: color.dim, tile: color.fillFaint },
   tool: { icon: () => <GearGlyph size={14} />, bar: color.dim, tile: color.fillFaint },

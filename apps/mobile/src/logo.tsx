@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // Zorel's mark, drawn from the same paths as apps/desktop/assets/logo.svg (100×100 units): a core, two quarter arcs
 // round it and a dot at the end of each, always in the text colour. Drawn with react-native-svg so the arcs keep an
 // even weight (views with a per-side border tapered at the corners). It appears with a small pop and, while `busy`,
@@ -12,7 +13,7 @@ import { color as palette } from "./theme"
 const TURN_MS = 1100
 const REST_MS = 450
 
-export function Logo({ size, color = palette.text, busy = false }: { size: number; color?: string; busy?: boolean }) {
+export function Logo({ size, color = palette.text, busy = false }: { size: number; color?: ColorValue; busy?: boolean }) {
   const reduced = useReducedMotion()
   const shown = useRef(new Animated.Value(reduced ? 1 : 0)).current
   const turn = useRef(new Animated.Value(0)).current

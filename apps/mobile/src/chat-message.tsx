@@ -21,7 +21,7 @@ const LINE_W = 2
 
 const hueOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => {
   const agent = agents.find((a) => a.id === agentId)
-  return agentHues[(agent ? toneOf(agent, agents) : 0) % agentHues.length]
+  return agent ? toneOf(agent, agents) : agentHues[0]
 }
 
 // The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.

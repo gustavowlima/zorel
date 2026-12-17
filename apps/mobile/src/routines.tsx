@@ -208,7 +208,7 @@ function RoutineList() {
 }
 
 // RoutineRow (canvas c4545ld46y): the time lane, the agent's face (faded when off), the name over its line, the switch.
-function RoutineRow({ routine: r, time, tone, agentName, line, onOpen, onToggle }: { routine: Routine; time: string | undefined; tone: number; agentName: string; line: string; onOpen: () => void; onToggle: () => void }) {
+function RoutineRow({ routine: r, time, tone, agentName, line, onOpen, onToggle }: { routine: Routine; time: string | undefined; tone: string | 0; agentName: string; line: string; onOpen: () => void; onToggle: () => void }) {
   return (
     <Row
       title={r.name}

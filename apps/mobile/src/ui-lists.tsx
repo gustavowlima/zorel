@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // Lists on the phone: a card with inset dividers, a row, a section head and a pill of state.
 import { Children, Fragment, isValidElement, type ReactNode } from "react"
 import { Pressable, type StyleProp, View, type ViewStyle } from "react-native"
@@ -102,7 +103,7 @@ export function Section({ title, count, action }: { title: string; count?: numbe
 }
 
 // A pill of state (Início's "3 pendências"): the faint fill, a hairline, a dot in a tone.
-export function Pill({ label, dot }: { label: string; dot?: string | undefined }) {
+export function Pill({ label, dot }: { label: string; dot?: ColorValue | undefined }) {
   return (
     <View style={styles.pill}>
       {dot ? <View style={[styles.pillDot, { backgroundColor: dot }]} /> : null}

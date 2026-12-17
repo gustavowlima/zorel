@@ -2,17 +2,22 @@
 // (20% over the canvas). The drawing comes from the agent's name (agent-rings in the contracts: the same name always draws the
 // same); the ring tones are tints and shades of the one hue, never white. Working: the edges retract and draw again, outer
 // ring first (still under reduced motion). Waiting on you: an amber dot at the corner. Decorative: the row around it says who.
-import { type Agent, geometry, ringsOf, vertex } from "@zorel/contracts"
+import { AGENT_HUES, type Agent, geometry, ringsOf, vertex } from "@zorel/contracts"
 import { useEffect, useMemo, useRef } from "react"
-import { Animated, Easing, View } from "react-native"
+import { Animated, Easing, Platform, useColorScheme, View } from "react-native"
 import Svg, { Line, Polygon } from "react-native-svg"
 import { useReducedMotion } from "./motion"
-import { agentHues, color } from "./theme"
+import { agentHues, color, palette } from "./theme"
 
 export type FaceState = "idle" | "working" | "waiting" | "done"
 
-// The agent's hue: its place in the agents' order, as the web does.
-export const toneOf = (agent: Pick<Agent, "id">, agents: ReadonlyArray<Pick<Agent, "id">>) => Math.max(0, agents.findIndex((a) => a.id === agent.id))
+// A named or custom agent color wins over the positional hue.
+export function toneOf(agent: Pick<Agent, "id" | "color">, agents: ReadonlyArray<Pick<Agent, "id">>) {
+  if (agent.color?.startsWith("#")) return agent.color
+  const named = AGENT_HUES.findIndex((hue) => hue === agent.color)
+  const position = Math.max(0, agents.findIndex((a) => a.id === agent.id))
+  return agentHues[(named >= 0 ? named : position) % agentHues.length] ?? agentHues[0]
+}
 
 type Rgb = readonly [number, number, number]
 const WHITE: Rgb = [255, 255, 255]
@@ -27,9 +32,9 @@ export function mix(a: string, pct: number, b: string | Rgb): string {
 }
 
 /** The four ring tones of a hue (the web's zr-face-t0..t3) and the background hexagon's fill. */
-export const tonesOf = (hue: string) => ({
+export const tonesOf = (hue: string, canvas: string) => ({
   rings: [hue, mix(hue, 50, WHITE), mix(hue, 45, BLACK), mix(hue, 75, WHITE)] as const,
-  back: mix(hue, 20, color.canvas)
+  back: mix(hue, 20, canvas)
 })
 
 const PERIOD = 4200 // ms, one retract-and-draw loop
@@ -55,8 +60,10 @@ const AnimatedLine = Animated.createAnimatedComponent(Line)
 
 const hexPoints = (r: number) => Array.from({ length: 6 }, (_, j) => vertex(j, r).join(",")).join(" ")
 
-export function Face({ name, tone, size, state = "idle" }: { name: string; tone: number; size: number; state?: FaceState }) {
-  const hue = agentHues[((tone % agentHues.length) + agentHues.length) % agentHues.length] as string
+export function Face({ name, tone, size, state = "idle" }: { name: string; tone: string | 0; size: number; state?: FaceState }) {
+  const hue = tone || agentHues[0]
+  const scheme = useColorScheme()
+  const canvas = palette[Platform.OS === "ios" && scheme === "light" ? "light" : "dark"].canvas
   const reduced = useReducedMotion()
   const working = state === "working" && !reduced
   const clock = useRef(new Animated.Value(0)).current
@@ -70,7 +77,7 @@ export function Face({ name, tone, size, state = "idle" }: { name: string; tone:
     }
   }, [working, clock])
   const { radii, width, back, corner } = geometry(size)
-  const tones = useMemo(() => tonesOf(hue), [hue])
+  const tones = useMemo(() => tonesOf(hue, canvas), [hue, canvas])
   const rings = useMemo(() => ringsOf(name.trim() || "agent"), [name])
   // Built once per drawing: the animated edges each hold an interpolation of the shared clock.
   const edges = useMemo(
