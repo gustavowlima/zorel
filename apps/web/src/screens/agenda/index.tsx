@@ -191,6 +191,11 @@ export default function Agenda() {
           {m("waitingGoogle")}
         </p>
       )}
+      {google.notice && (
+        <p className="m-0 text-small text-fg-muted" role="note">
+          {google.notice}
+        </p>
+      )}
       {google.state.kind === "failed" && (
         <p className="m-0 text-small text-danger" role="alert">
           {google.state.message}

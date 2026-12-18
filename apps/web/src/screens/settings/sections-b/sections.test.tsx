@@ -222,7 +222,7 @@ test("Connectors: with Zorel's own Google client, the person can still type thei
   fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
   fake.answer.google = { configured: true, connected: false, email: null }
   fake.answer.servers = []
-  fake.answer.googleClient = { configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, team: false, canEdit: true }
+  fake.answer.googleClient = { configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, cloud: false, team: false, canEdit: true }
   view(<Connectors />)
   click(await screen.findByTestId("google-client"))
   const id = (await screen.findByLabelText(t("google.clientId"))) as HTMLInputElement

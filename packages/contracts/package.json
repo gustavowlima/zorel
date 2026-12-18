@@ -24,6 +24,7 @@
     "./files": "./src/files.ts",
     "./routes": "./src/routes.ts",
     "./seal": "./src/seal.ts",
+    "./cloud": "./src/cloud.ts",
     "./relay-http": "./src/relay-http.ts",
     "./capabilities": "./src/capabilities.ts",
     "./security-words": "./src/security-words.ts",

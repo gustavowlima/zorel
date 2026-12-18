@@ -4,7 +4,14 @@ name = "zorel-relay"
 main = "src/worker.ts"
 compatibility_date = "2026-08-06"
 compatibility_flags = ["nodejs_compat"]
-routes = [{ pattern = "relay.zorel.dev", custom_domain = true }]
+# The cloud's paths on zorel.dev (specs/051-zorel-cloud): the Google return address and the signed API. The rest of zorel.dev is the site.
+routes = [
+  { pattern = "relay.zorel.dev", custom_domain = true },
+  { pattern = "zorel.dev/oauth/*", zone_name = "zorel.dev" },
+  { pattern = "zorel.dev/v1/*", zone_name = "zorel.dev" }
+]
+# Secrets (wrangler secret put, never in this file): GOOGLE_CLIENT_SECRET, STATE_KEY (32+ characters; STATE_KEY_PREVIOUS while rotating).
+# GOOGLE_CLIENT_ID is set in the dashboard. Without them the cloud paths answer 503 "not configured" and the relay works as before.
 
 [[durable_objects.bindings]]
 name = "ROOM"
