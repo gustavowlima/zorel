@@ -1,4 +1,5 @@
 import { dark, agentHues, kindColor } from "@zorel/ui/native-tokens"
+// biome-ignore lint/correctness/useReactNativePlatformComponents: DynamicColorIOS is only called behind a Platform.OS check
 import { DynamicColorIOS, Platform, type ColorValue, type TextStyle } from "react-native"
 
 export { agentHues, kindColor }

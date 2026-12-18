@@ -103,6 +103,7 @@ function Graph({ points, links, selected, onSelect }: { points: typeof MemoryMap
   const side = graph.extent + 20
   return (
     <Svg width="100%" height={220} viewBox={`${-side} ${-side} ${side * 2} ${side * 2}`} accessibilityLabel={t("memory.mapLabel")}>
+      {/* biome-ignore lint/suspicious/noArrayIndexKey: edges have no id; a pair can repeat, so the index keeps the key unique */}
       {graph.edges.map(([a, b], i) => <Line key={`${a}-${b}-${i}`} x1={graph.bodies[a]!.x} y1={graph.bodies[a]!.y} x2={graph.bodies[b]!.x} y2={graph.bodies[b]!.y} stroke={color.muted} />)}
       {graph.shown.map((p, i) => <Circle key={p.id} cx={graph.bodies[i]!.x} cy={graph.bodies[i]!.y} r={Math.min(14, 6 + p.facts)} fill={p.id === selected ? color.accent : color.secondary} onPress={() => onSelect(p.id)} />)}
     </Svg>
