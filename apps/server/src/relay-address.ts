@@ -8,5 +8,6 @@ export const PHONE_PORT = 4318
 export const RELAY_URL: string | undefined = "wss://relay.zorel.dev"
 
 // CLOUD_URL: where Zorel Cloud's signed API is (specs/051-zorel-cloud). A build constant like RELAY_URL, never from the environment.
-// The cloud is off until the person turns it on (preference `cloud:enabled`); off, nothing here is ever called.
-export const CLOUD_URL = "https://zorel.dev"
+// On until the person opts out (preference `cloud:enabled` = "0"); it is only called for a Google sign-in with no client of their own.
+// The broker answers on relay.zorel.dev for now; this goes back to https://zorel.dev when the zone's /v1 routes exist.
+export const CLOUD_URL = "https://relay.zorel.dev"
