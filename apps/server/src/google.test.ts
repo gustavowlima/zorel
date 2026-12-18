@@ -80,7 +80,7 @@ run("the pasted client wins over the environment, is used by connect and its sec
   const g = yield* googleOf(secretsOf(), ENV, fetch)
   yield* g.setClient(" mine ", "shh")
   const info = g.clientInfo()
-  expect(info).toEqual({ configured: true, clientId: "mine", redirectUri: "http://127.0.0.1:5000/api/oauth/google/callback", fromEnv: false })
+  expect(info).toEqual({ configured: true, clientId: "mine", redirectUri: "http://127.0.0.1:5000/api/oauth/google/callback", fromEnv: false, cloud: false })
   expect(JSON.stringify(info)).not.toContain("shh")
   const url = yield* signIn(g, "ana", "ana")
   expect(url.searchParams.get("client_id")).toBe("mine")

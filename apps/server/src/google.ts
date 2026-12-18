@@ -41,15 +41,16 @@ const googleRedirect = (env: Record<string, string | undefined> = process.env) =
 const ZOREL_CLIENT = { id: process.env.ZOREL_GOOGLE_CLIENT_ID, secret: process.env.ZOREL_GOOGLE_CLIENT_SECRET }
 // The pasted client first. Else, on a loopback origin, the environment's Desktop client or Zorel's own (Google accepts any
 // loopback port); on a public origin only the environment's Web client: Google sends people back to registered addresses only.
+// With none of those, Zorel Cloud's broker (unless the person opted out).
 export function googleClient(env: Record<string, string | undefined> = process.env, secrets?: SecretStore, own: { id?: string | undefined; secret?: string | undefined } = ZOREL_CLIENT, cloud = false): Client | undefined {
   const redirect = googleRedirect(env)
   const pasted = secrets && pastedOf(secrets)
   if (pasted) return { id: pasted.id, secret: pasted.secret || undefined, redirect, fromEnv: false }
-  if (cloud) return { id: CLOUD_CLIENT, redirect, fromEnv: false, cloud: true } // the person's own client (above) wins; else the broker, when they turned it on
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(googleOrigin(env)).hostname)
   const desktop = env.ZOREL_GOOGLE_CLIENT_ID ? { id: env.ZOREL_GOOGLE_CLIENT_ID, secret: env.ZOREL_GOOGLE_CLIENT_SECRET } : own
   const { id, secret } = loopback ? desktop : { id: env.ZOREL_GOOGLE_WEB_CLIENT_ID, secret: env.ZOREL_GOOGLE_WEB_CLIENT_SECRET }
-  return id?.trim() ? { id: id.trim(), secret: secret?.trim() || undefined, redirect, fromEnv: true } : undefined
+  if (id?.trim()) return { id: id.trim(), secret: secret?.trim() || undefined, redirect, fromEnv: true }
+  return cloud ? { id: CLOUD_CLIENT, redirect, fromEnv: false, cloud: true } : undefined // nothing of theirs or built in: the broker, unless they opted out
 }
 
 const emailOf = (idToken: unknown): string | null => {
@@ -161,7 +162,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
       /** What the settings show: never the secret. */
       clientInfo: () => {
         const c = client()
-        return { configured: !!c, clientId: c?.id ?? null, redirectUri: c?.redirect ?? googleRedirect(env), fromEnv: c?.fromEnv ?? false }
+        return { configured: !!c, clientId: c?.id ?? null, redirectUri: c?.redirect ?? googleRedirect(env), fromEnv: c?.fromEnv ?? false, cloud: c?.cloud === true }
       },
       setClient: (id: string, secret?: string) => secrets.set(GOOGLE_CLIENT_KEY, JSON.stringify({ id: id.trim(), ...(secret?.trim() && { secret: secret.trim() }) })),
       clearClient: secrets.set(GOOGLE_CLIENT_KEY, ""),
@@ -222,6 +223,6 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
 
 /** Google Calendar, one for the server: the routes and the callback share the sign-ins under way. */
 export class GoogleCalendar extends Context.Service<GoogleCalendar, Effect.Success<ReturnType<typeof makeGoogleCalendar>>>()("GoogleCalendar") {
-  // With Zorel Cloud's client inside: used only when the person turned it on and has no client of their own (specs/051-zorel-cloud).
+  // With Zorel Cloud's client inside: used only when the person has not opted out and has no client of their own (specs/051-zorel-cloud).
   static layer = Layer.effect(GoogleCalendar, Effect.gen(function* () { return yield* makeGoogleCalendar(process.env, yield* CloudBroker) })).pipe(Layer.provide([FetchHttpClient.layer, Layer.provide(CloudBroker.layer, FetchHttpClient.layer)]))
 }

@@ -117,7 +117,7 @@ export const AgendaQuery = Schema.Struct({ from: Schema.NumberFromString, to: Sc
   .check(Schema.makeFilter(({ from, to }) => to > from && to - from <= 31 * 24 * 60 * 60_000, { title: "a window of at most 31 days" }))
   .annotate({ identifier: "AgendaQuery" })
 // Spec 032: the caller's Google Calendar sign-in; email null when Google sent none. configured: this Zorel has a client id.
-export const GoogleClientInfo = Schema.Struct({ configured: Schema.Boolean, clientId: Schema.NullOr(Schema.String), redirectUri: Schema.String, fromEnv: Schema.Boolean, team: Schema.Boolean, canEdit: Schema.Boolean }).annotate({ identifier: "GoogleClientInfo" })
+export const GoogleClientInfo = Schema.Struct({ configured: Schema.Boolean, clientId: Schema.NullOr(Schema.String), redirectUri: Schema.String, fromEnv: Schema.Boolean, cloud: Schema.Boolean, team: Schema.Boolean, canEdit: Schema.Boolean }).annotate({ identifier: "GoogleClientInfo" })
 const ClientText = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))
 export const GoogleClientInput = Schema.Struct({ clientId: ClientText, clientSecret: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))) }).annotate({ identifier: "GoogleClientInput" })
 export const GoogleAccount = Schema.Struct({ configured: Schema.Boolean, connected: Schema.Boolean, email: Schema.NullOr(Schema.String) }).annotate({ identifier: "GoogleAccount" })

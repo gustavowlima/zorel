@@ -1,11 +1,11 @@
-// Spec 051: Zorel Cloud on the server's side. Off by default and changing nothing; on, the broker makes the sign-in address
+// Spec 051: Zorel Cloud on the server's side. On by default (the preference only opts out), after the client of their own and the built-in one; the broker makes the sign-in address
 // and swaps codes and refresh tokens, and the tokens are kept here. No real Google and no real cloud: both are fakes.
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { Effect, Layer } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { CloudFailed, makeCloudBroker } from "./cloud"
-import { makeGoogleCalendar } from "./google"
+import { googleClient, makeGoogleCalendar } from "./google"
 import { googleKey, Secrets, type SecretStore } from "./secrets"
 import { serverIdentity } from "./devices"
 
@@ -81,7 +81,7 @@ run("an expired access token is renewed through the cloud, with the refresh toke
   expect(JSON.parse(secrets.get(googleKey("ana"))!)).toMatchObject({ client: "cloud", access_token: "fresh", refresh_token: "r-CODE" })
 }))
 
-run("cloud off (the default): nothing is asked of it and the old way is exactly as it was", () => Effect.gen(function* () {
+run("opted out of the cloud: nothing is asked of it and the old way is exactly as it was", () => Effect.gen(function* () {
   const cloud = fakeCloud(false)
   const g = yield* googleOf(secretsOf(), cloud.broker)
   expect(g.configured()).toBe(false) // no client at all, as before
@@ -91,6 +91,23 @@ run("cloud off (the default): nothing is asked of it and the old way is exactly 
   expect(url.origin).toBe("https://accounts.google.com")
   expect(url.searchParams.get("client_id")).toBe("desk")
   expect(cloud.calls).toEqual([])
+}))
+
+run("the desktop's built-in client (or the environment's) wins over the cloud; with none the cloud is the default, on a hosted server too", () => Effect.gen(function* () {
+  const cloud = fakeCloud(true)
+  const withEnv = yield* makeGoogleCalendar({ ...ENV, ZOREL_GOOGLE_CLIENT_ID: "desk" }, cloud.broker).pipe(Effect.provide(Layer.mergeAll(Layer.succeed(Secrets, secretsOf()), Layer.succeed(HttpClient.HttpClient, HttpClient.make(() => Effect.die("no http here"))))))
+  expect(new URL(yield* withEnv.start("ana")).searchParams.get("client_id")).toBe("desk")
+  expect(cloud.calls).toEqual([])
+  const own = { id: "zorel-id", secret: "z" }
+  expect(googleClient(ENV, undefined, own, true)).toMatchObject({ id: "zorel-id", fromEnv: true }) // the desktop's built-in one
+  expect(googleClient({ ZOREL_ORIGIN: "http://127.0.0.1:5000" }, undefined, { id: undefined }, true)).toMatchObject({ id: "cloud", cloud: true, redirect: "http://127.0.0.1:5000/api/oauth/google/callback" })
+  expect(googleClient({ ZOREL_ORIGIN: "https://dev-vps.tailb408c7.ts.net" }, undefined, own, true)).toMatchObject({ id: "cloud", cloud: true, redirect: "https://dev-vps.tailb408c7.ts.net/api/oauth/google/callback" })
+  expect(googleClient({ ZOREL_ORIGIN: "https://dev-vps.tailb408c7.ts.net" }, undefined, own, false)).toBeUndefined()
+  // a server: the dest the cloud is given is the server's public address
+  const hosted = yield* makeGoogleCalendar({ ZOREL_ORIGIN: "https://dev-vps.tailb408c7.ts.net" }, cloud.broker).pipe(Effect.provide(Layer.mergeAll(Layer.succeed(Secrets, secretsOf()), Layer.succeed(HttpClient.HttpClient, HttpClient.make(() => Effect.die("no http here"))))))
+  yield* hosted.start("ana")
+  expect(cloud.calls[0]).toMatchObject({ op: "begin", input: { dest: "https://dev-vps.tailb408c7.ts.net/api/oauth/google/callback" } })
+  expect(hosted.clientInfo()).toMatchObject({ configured: true, cloud: true })
 }))
 
 run("a Google client of their own wins over the cloud", () => Effect.gen(function* () {
@@ -124,7 +141,7 @@ run("the cloud's answer to a bad sign-in comes back as the calendar's failure, i
 // ---------- the client of the cloud's API ----------
 const reply = (status: number, body: unknown) => (request: Parameters<Parameters<typeof HttpClient.make>[0]>[0]) => Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })))
 
-run("the broker client signs each call with the server's identity key and is off until the preference is \"1\"", () => Effect.gen(function* () {
+run("the broker client signs each call with the server's identity key and is on until the preference is \"0\"", () => Effect.gen(function* () {
   let value: string | undefined
   const seen: Array<{ url: string; headers: Record<string, string>; body: string }> = []
   const id = yield* serverIdentity(undefined, () => Effect.void)
@@ -137,10 +154,12 @@ run("the broker client signs each call with the server's identity key and is off
       Effect.sync(() => {
         value = v
       }), identity, http, baseUrl: "https://cloud.test" })
+  expect(broker.enabled()).toBe(true) // nothing chosen: on
+  yield* broker.setEnabled(false)
+  expect(value).toBe("0")
   expect(broker.enabled()).toBe(false)
   yield* broker.setEnabled(true)
   expect(broker.enabled()).toBe(true)
-  expect(value).toBe("1")
   const url = yield* broker.begin({ features: ["calendar"], dest: "http://127.0.0.1:1/api/oauth/google/callback", challenge: "c".repeat(43) })
   expect(url).toContain("state=s")
   const call = seen[0]!
@@ -155,7 +174,7 @@ run("the broker client signs each call with the server's identity key and is off
   expect(ok).toBe(true)
   expect(JSON.parse(call.headers["x-zorel-key"]!)).toEqual(id.publicJwk)
   yield* broker.setEnabled(false)
-  expect(value).toBe("")
+  expect(value).toBe("0")
   expect(broker.enabled()).toBe(false)
 }))
 
