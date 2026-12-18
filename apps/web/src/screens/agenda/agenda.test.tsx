@@ -236,7 +236,7 @@ test("with no account the first answer offers to connect on every visit, and a f
 
 test("Connect with no Google client set up asks for it, saves it, then signs in and waits for the account", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
-  e.client.mockResolvedValue({ configured: false, clientId: null, redirectUri: "http://127.0.0.1:1/cb", fromEnv: false, team: false, canEdit: true })
+  e.client.mockResolvedValue({ configured: false, clientId: null, redirectUri: "http://127.0.0.1:1/cb", fromEnv: false, cloud: false, team: false, canEdit: true })
   e.setClient.mockResolvedValue({})
   e.connect.mockResolvedValue({ authorizeUrl: "https://accounts.google.com/o/oauth2/auth?x=1" })
   e.google.mockResolvedValueOnce({ configured: true, connected: false, email: null }).mockResolvedValue({ configured: true, connected: true, email: "me@x.com" })
@@ -258,7 +258,7 @@ test("Connect with no Google client set up asks for it, saves it, then signs in 
 
 test("a team member cannot set the team's client and is told to ask an admin", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
-  e.client.mockResolvedValue({ configured: false, clientId: null, redirectUri: "x", fromEnv: false, team: true, canEdit: false })
+  e.client.mockResolvedValue({ configured: false, clientId: null, redirectUri: "x", fromEnv: false, cloud: false, team: true, canEdit: false })
   await showFresh()
   fireEvent.click(await screen.findByRole("button", { name: "Connect" }))
   expect(await screen.findByText("Ask an admin to set up Google for the team.")).toBeTruthy()
@@ -266,7 +266,7 @@ test("a team member cannot set the team's client and is told to ask an admin", a
 
 test("with Zorel's own client, Connect goes straight to Google", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
-  e.client.mockResolvedValue({ configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, team: false, canEdit: true })
+  e.client.mockResolvedValue({ configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, cloud: false, team: false, canEdit: true })
   e.connect.mockResolvedValue({ authorizeUrl: "https://accounts.google.com/x" })
   e.google.mockResolvedValue({ configured: true, connected: true, email: "me@x.com" })
   await showFresh()
@@ -275,9 +275,21 @@ test("with Zorel's own client, Connect goes straight to Google", async () => {
   expect(screen.queryByRole("dialog", { name: "Your Google client" })).toBeNull()
 })
 
+test("with no client of their own, Connect goes through Zorel Cloud, with a line saying so and no setup dialog", async () => {
+  e.list.mockResolvedValue({ account: null, items: [] })
+  e.client.mockResolvedValue({ configured: true, clientId: "cloud", redirectUri: "x", fromEnv: false, cloud: true, team: false, canEdit: true })
+  e.connect.mockResolvedValue({ authorizeUrl: "https://accounts.google.com/x" })
+  e.google.mockResolvedValue({ configured: true, connected: false, email: null })
+  await showFresh()
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(e.open).toHaveBeenCalledWith("https://accounts.google.com/x"))
+  expect(screen.getByText(/goes through Zorel Cloud/)).toBeTruthy()
+  expect(screen.queryByRole("dialog", { name: "Your Google client" })).toBeNull()
+})
+
 test("a refused sign-in shows the engine's words", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
-  e.client.mockResolvedValue({ configured: true, clientId: "id", redirectUri: "x", fromEnv: false, team: false, canEdit: true })
+  e.client.mockResolvedValue({ configured: true, clientId: "id", redirectUri: "x", fromEnv: false, cloud: false, team: false, canEdit: true })
   e.connect.mockRejectedValue(Object.assign(new Error("x"), { body: { _tag: "AgendaFailed", message: "No client id" } }))
   vi.spyOn(console, "error").mockImplementation(() => {})
   await showFresh()

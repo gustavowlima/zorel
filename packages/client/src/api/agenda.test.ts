@@ -32,7 +32,7 @@ test("a calendar that refuses a write reaches the screen with its own words", as
 })
 
 test("the Google client is saved with a secret only when one was typed", async () => {
-  const info = { configured: true, clientId: "id", redirectUri: "r", fromEnv: false, team: false, canEdit: true }
+  const info = { configured: true, clientId: "id", redirectUri: "r", fromEnv: false, cloud: false, team: false, canEdit: true }
   const engine = createEngine(fake(info))
   await engine.agenda.setGoogleClient("id")
   expect(sent.at(-1)?.body).toEqual({ clientId: "id" })
