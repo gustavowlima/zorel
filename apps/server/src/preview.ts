@@ -3,14 +3,15 @@
 // listens, and opens the page in the chat's browser (the Browser panel shows it live; the agent's browser tools read
 // it). It runs outside the agent's sandbox, like "Run a script" in the Terminal panel, so below full access the person
 // approves the exact command (always-allowed per project and command).
+import { Effect, Schedule } from "effect"
 import { existsSync, statSync } from "node:fs"
 import { relative, resolve, sep } from "node:path"
-import { listeners, listProcs, subtree } from "./procs.ts"
+import { Procs, subtree } from "./procs"
 
 export const PREVIEW_TOOL = {
   name: "zorel_preview",
   description:
-    "Run the project's dev server and show it: the page opens in this chat's Browser panel, where the user sees it live, and in your browser tools; its output shows in the Terminal panel. script: a package.json script (\"dev\"), run with the project's package manager. command: for other stacks, any command, with {port} where the port goes (\"python manage.py runserver {port}\", \"rails server -p {port}\"). Zorel picks a free port: it is in the PORT variable and in {port}, and Vite and Astro scripts get --port too. folder: a subfolder of the project (a monorepo app, \"apps/web\"). path: the page to open (\"/login\"). Calling it again for the same server reuses it. Below full access the user approves the command first.",
+    "Run the project's dev server and show it: the page opens in this chat's Browser panel, where the user sees it live, and in your browser tools; its output shows in the Terminal panel. script: a package.json script (\"dev\"), run with the project's package manager. command: for other stacks, any command, with {port} where the port goes (\"python manage.py runserver {port}\", \"rails server -p {port}\"). Zorel picks a free port: it is in the PORT variable and in {port}, and Vite and Astro scripts get --port too. folder: a subfolder of the project (a monorepo app, \"apps/site\"). path: the page to open (\"/login\"). Calling it again for the same server reuses it. Below full access the user approves the command first.",
   inputSchema: {
     properties: { script: { type: "string" }, command: { type: "string" }, folder: { type: "string" }, path: { type: "string" } },
     required: []
@@ -22,7 +23,7 @@ const SCRIPT_NAME = /^[\w:.@/-]{1,100}$/
 const WAIT_MS = 90_000 // a first build can be slow (installing, compiling)
 
 // A port nothing listens on (the OS picks it), so a preview never collides with a server already running.
-export const freePort = async (): Promise<number> => {
+export const freePort = (): number => {
   const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } })
   const { port } = probe
   probe.stop(true)
@@ -65,20 +66,20 @@ export function previewUrl(port: number, path: unknown): string {
 
 // Waits until something started from the shell listens on a TCP port: the one it was given if it took it, else the
 // first one it opened (a server that ignores PORT). Undefined when the shell ended first or the time ran out.
-export async function waitForPort(shellPid: number, given: number, ended: () => boolean, ms = WAIT_MS): Promise<number | undefined> {
-  const until = Date.now() + ms
-  while (Date.now() < until) {
-    if (ended()) return undefined
-    const ports = listeners()
-    if (ports.size) {
-      const mine = new Set(subtree(await listProcs(), shellPid))
-      const open = [...ports].filter(([pid]) => mine.has(pid)).flatMap(([, list]) => list)
-      if (open.length) return open.includes(given) ? given : open.sort((a, b) => a - b)[0]
-    }
-    await Bun.sleep(500)
-  }
-  return undefined
-}
+export const waitForPort = (shellPid: number, given: number, ended: () => boolean, ms = WAIT_MS): Effect.Effect<number | undefined, never, Procs> =>
+  Effect.gen(function* () {
+    if (ended()) return "ended" as const
+    const { list, listeners } = yield* Procs
+    const ports = yield* listeners
+    if (!ports.size) return undefined
+    const mine = new Set(subtree(yield* list, shellPid))
+    const open = [...ports].filter(([pid]) => mine.has(pid)).flatMap(([, list]) => list)
+    return open.includes(given) ? given : open.sort((a, b) => a - b)[0]
+  }).pipe(
+    Effect.repeat({ schedule: Schedule.spaced("500 millis"), until: (port) => port !== undefined }),
+    Effect.timeoutOption(ms),
+    Effect.map((o) => (o._tag === "Some" && typeof o.value === "number" ? o.value : undefined))
+  )
 
 // The end of a shell's output, as text without terminal colours: what the agent reads when the server didn't come up.
 export function outputTail(bytes: Uint8Array, max = 2000): string {

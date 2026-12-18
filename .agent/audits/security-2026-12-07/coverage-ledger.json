@@ -1,0 +1,730 @@
+[
+  {
+    "coverage_id": ".github%2Fworkflows%23ci%2Cdesktop%2Cmobile%2Csecrets::Dockerfile%23build-inputs::profile%2Fquick%2Fall-in-scope-subsystems::SUPPLY-CHAIN-AND-RELEASE.md%23Mutable%20and%20unbound%20build%20inputs",
+    "canonical_refs": {
+      "surface": ".github/workflows#ci,desktop,mobile,secrets",
+      "boundary": "Dockerfile#build-inputs",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "SUPPLY-CHAIN-AND-RELEASE.md#Mutable and unbound build inputs"
+    },
+    "surface": ".github/workflows#ci,desktop,mobile,secrets",
+    "boundary": "Dockerfile#build-inputs",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "SUPPLY-CHAIN-AND-RELEASE.md#Mutable and unbound build inputs",
+    "starting_paths": [
+      ".github/workflows/ci.yml",
+      "Dockerfile"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "SUPPLY-CHAIN-AND-RELEASE.md#Mutable and unbound build inputs",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-ops",
+    "reviewed_paths": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/desktop.yml",
+      ".github/workflows/mobile.yml",
+      ".github/workflows/secrets.yml",
+      "Dockerfile",
+      "package.json"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-ops",
+        "reviewed_paths": [
+          ".github/workflows/ci.yml",
+          ".github/workflows/desktop.yml",
+          ".github/workflows/mobile.yml",
+          ".github/workflows/secrets.yml",
+          "Dockerfile",
+          "package.json"
+        ],
+        "invariant": "Actions pinned by SHA, frozen lockfile, least-privilege tokens, no install scripts, no pull_request_target.",
+        "method": "source",
+        "result": "Held (informational: mobile.yml runs npx --yes eas-cli at a pinned version without an integrity check).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fdesktop%2Fsrc-tauri%2Fsrc%2Fengine_bridge.rs%23commands::apps%2Fdesktop%2Fsrc-tauri%2Ftauri.conf.json%23csp::profile%2Fquick%2Fall-in-scope-subsystems::DESKTOP-MOBILE-AND-LOCAL-IPC.md%23Over-broad%20native%20bridge%20capabilities",
+    "canonical_refs": {
+      "surface": "apps/desktop/src-tauri/src/engine_bridge.rs#commands",
+      "boundary": "apps/desktop/src-tauri/tauri.conf.json#csp",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Over-broad native bridge capabilities"
+    },
+    "surface": "apps/desktop/src-tauri/src/engine_bridge.rs#commands",
+    "boundary": "apps/desktop/src-tauri/tauri.conf.json#csp",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Over-broad native bridge capabilities",
+    "starting_paths": [
+      "apps/desktop/src-tauri/tauri.conf.json",
+      "apps/desktop/src-tauri/src/engine_bridge.rs"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Over-broad native bridge capabilities",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-client",
+    "reviewed_paths": [
+      "apps/desktop/src-tauri/tauri.conf.json",
+      "apps/desktop/src-tauri/capabilities/default.json",
+      "apps/desktop/src-tauri/src/engine_bridge.rs",
+      "apps/desktop/src-tauri/src/engine.rs",
+      "apps/desktop/src-tauri/src/os.rs",
+      "apps/desktop/src-tauri/src/team.rs",
+      "apps/desktop/src-tauri/src/main.rs",
+      "apps/desktop/src-tauri/src/shell/url_scheme.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-client",
+        "reviewed_paths": [
+          "apps/desktop/src-tauri/tauri.conf.json",
+          "apps/desktop/src-tauri/capabilities/default.json",
+          "apps/desktop/src-tauri/src/engine_bridge.rs",
+          "apps/desktop/src-tauri/src/engine.rs",
+          "apps/desktop/src-tauri/src/os.rs",
+          "apps/desktop/src-tauri/src/team.rs",
+          "apps/desktop/src-tauri/src/main.rs",
+          "apps/desktop/src-tauri/src/shell/url_scheme.rs"
+        ],
+        "invariant": "The page reaches only /api paths, http(s) opens, and passive attachment types.",
+        "method": "source",
+        "result": "api_path and open_external held; CSP is null; attachment denylist is incomplete.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.desktop.tauri.csp-disabled",
+      "zorel.desktop.open-attachment.incomplete-executable-denylist"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fmobile%2Fsrc%23all::apps%2Fmobile%23Expo%20app::profile%2Fquick%2Fall-in-scope-subsystems::DESKTOP-MOBILE-AND-LOCAL-IPC.md%23Custom-scheme%20and%20deep-link%20ambiguity",
+    "canonical_refs": {
+      "surface": "apps/mobile/src#all",
+      "boundary": "apps/mobile#Expo app",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Custom-scheme and deep-link ambiguity"
+    },
+    "surface": "apps/mobile/src#all",
+    "boundary": "apps/mobile#Expo app",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Custom-scheme and deep-link ambiguity",
+    "starting_paths": [
+      "apps/mobile/src"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Custom-scheme and deep-link ambiguity",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "quick profile: the Expo app, relay (apps/relay) and phone pairing seal were not reviewed"
+    ]
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%23remaining-subsystems::engines%2C%20flows%2C%20memory%2C%20routines%2C%20accounts%2C%20MCP%20connectors%2C%20transfer%20import::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Injection",
+    "canonical_refs": {
+      "surface": "apps/server/src#remaining-subsystems",
+      "boundary": "engines, flows, memory, routines, accounts, MCP connectors, transfer import",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Injection"
+    },
+    "surface": "apps/server/src#remaining-subsystems",
+    "boundary": "engines, flows, memory, routines, accounts, MCP connectors, transfer import",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Injection",
+    "starting_paths": [
+      "apps/server/src/engines",
+      "apps/server/src/transfer.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "quick profile: engine permission sandboxing, workspace import extraction, MCP connector SSRF, memory and routines were not reviewed"
+    ]
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fartifacts%2Flink-routes.ts%23GET%20%2Fapi%2Fpublic%2Fartifacts%2F%3Atoken::apps%2Fserver%2Fsrc%2Fartifacts%2Flinks.ts%23open::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/server/src/artifacts/link-routes.ts#GET /api/public/artifacts/:token",
+      "boundary": "apps/server/src/artifacts/links.ts#open",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Business logic"
+    },
+    "surface": "apps/server/src/artifacts/link-routes.ts#GET /api/public/artifacts/:token",
+    "boundary": "apps/server/src/artifacts/links.ts#open",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Business logic",
+    "starting_paths": [
+      "apps/server/src/artifacts/link-routes.ts",
+      "apps/server/src/artifacts/links.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Pre-authentication work imbalance",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-routes",
+    "reviewed_paths": [
+      "apps/server/src/artifacts/link-routes.ts",
+      "apps/server/src/artifacts/links.ts",
+      "apps/server/src/artifacts/rate-limit.ts",
+      "apps/server/src/devices.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-routes",
+        "reviewed_paths": [
+          "apps/server/src/artifacts/link-routes.ts",
+          "apps/server/src/artifacts/links.ts",
+          "apps/server/src/artifacts/rate-limit.ts",
+          "apps/server/src/devices.ts"
+        ],
+        "invariant": "Public link access is token-bound, revocable and rate limited per link and per real address.",
+        "method": "source",
+        "result": "Token handling held; limiter keyed on proxy address and blind to failed passwords.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.server.artifacts.public-link-limiter-shared-address-and-no-failed-password-limit"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fartifacts%2Fraw-routes.ts%23bytes%2Cthumb%2Cupload::apps%2Fserver%2Fsrc%2Fartifacts%2Fartifact-service.ts%23reach::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/server/src/artifacts/raw-routes.ts#bytes,thumb,upload",
+      "boundary": "apps/server/src/artifacts/artifact-service.ts#reach",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/server/src/artifacts/raw-routes.ts#bytes,thumb,upload",
+    "boundary": "apps/server/src/artifacts/artifact-service.ts#reach",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Access control",
+    "starting_paths": [
+      "apps/server/src/artifacts/raw-routes.ts",
+      "apps/server/src/artifacts/artifact-service.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Missing tenant or owner enforcement",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-routes",
+    "reviewed_paths": [
+      "apps/server/src/artifacts/raw-routes.ts",
+      "apps/server/src/artifacts/routes.ts",
+      "apps/server/src/artifacts/artifact-service.ts",
+      "apps/server/src/artifacts/levels.ts",
+      "apps/server/src/artifacts/access.ts",
+      "apps/server/src/artifacts/locate.ts",
+      "apps/server/src/artifacts/sheet-routes.ts",
+      "apps/server/src/artifacts/lazy-index.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-routes",
+        "reviewed_paths": [
+          "apps/server/src/artifacts/raw-routes.ts",
+          "apps/server/src/artifacts/routes.ts",
+          "apps/server/src/artifacts/artifact-service.ts",
+          "apps/server/src/artifacts/levels.ts",
+          "apps/server/src/artifacts/access.ts",
+          "apps/server/src/artifacts/locate.ts",
+          "apps/server/src/artifacts/sheet-routes.ts",
+          "apps/server/src/artifacts/lazy-index.ts"
+        ],
+        "invariant": "Every artifact byte/metadata route resolves a principal and goes through ArtifactReader/Writer before touching rows or blobs.",
+        "method": "source",
+        "result": "Held; not-allowed answers 404; locate re-checks real path and attachment root.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fartifacts%2Frefs%2Froutes.ts%23resolve%2Cpreview%2Cused-in::apps%2Fserver%2Fsrc%2Fartifacts%2Frefs%2Fpreview.ts%23show::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Injection",
+    "canonical_refs": {
+      "surface": "apps/server/src/artifacts/refs/routes.ts#resolve,preview,used-in",
+      "boundary": "apps/server/src/artifacts/refs/preview.ts#show",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Injection"
+    },
+    "surface": "apps/server/src/artifacts/refs/routes.ts#resolve,preview,used-in",
+    "boundary": "apps/server/src/artifacts/refs/preview.ts#show",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Injection",
+    "starting_paths": [
+      "apps/server/src/artifacts/refs/routes.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#DOM-based XSS",
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-routes",
+    "reviewed_paths": [
+      "apps/server/src/artifacts/refs/routes.ts",
+      "apps/server/src/artifacts/refs/preview.ts",
+      "apps/server/src/artifacts/refs/render.ts",
+      "apps/server/src/artifacts/refs/resolver.ts",
+      "apps/server/src/artifacts/refs/used-in.ts",
+      "packages/board-core/src/svg.ts",
+      "packages/doc-core/src/doc-svg.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-routes",
+        "reviewed_paths": [
+          "apps/server/src/artifacts/refs/routes.ts",
+          "apps/server/src/artifacts/refs/preview.ts",
+          "apps/server/src/artifacts/refs/render.ts",
+          "apps/server/src/artifacts/refs/resolver.ts",
+          "apps/server/src/artifacts/refs/used-in.ts",
+          "packages/board-core/src/svg.ts",
+          "packages/doc-core/src/doc-svg.ts"
+        ],
+        "invariant": "Access is decided per call; SVG output escapes content and is sandboxed.",
+        "method": "source",
+        "result": "Held (rejected candidate zorel.server.refs.preview-svg-injection).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fbrowser.ts%23navigate::apps%2Fserver%2Fsrc%2Fbrowser.ts%23WEB::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "apps/server/src/browser.ts#navigate",
+      "boundary": "apps/server/src/browser.ts#WEB",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "apps/server/src/browser.ts#navigate",
+    "boundary": "apps/server/src/browser.ts#WEB",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "starting_paths": [
+      "apps/server/src/browser.ts",
+      "apps/server/src/browser-tools.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-routes",
+    "reviewed_paths": [
+      "apps/server/src/browser.ts",
+      "apps/server/src/browser-tools.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-routes",
+        "reviewed_paths": [
+          "apps/server/src/browser.ts",
+          "apps/server/src/browser-tools.ts"
+        ],
+        "invariant": "Server-side browser navigation cannot reach internal addresses.",
+        "method": "source",
+        "result": "Only the scheme is checked.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.server.browser.no-destination-filter"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Flive%2Froutes.ts%23GET%20%2Fapi%2Flive%2F%3Aid::apps%2Fserver%2Fsrc%2Flive%2Frooms.ts%23receive::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+    "canonical_refs": {
+      "surface": "apps/server/src/live/routes.ts#GET /api/live/:id",
+      "boundary": "apps/server/src/live/rooms.ts#receive",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+    },
+    "surface": "apps/server/src/live/routes.ts#GET /api/live/:id",
+    "boundary": "apps/server/src/live/rooms.ts#receive",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Resource and file handling",
+    "starting_paths": [
+      "apps/server/src/live/rooms.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Unbounded buffering and cardinality",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-routes",
+    "reviewed_paths": [
+      "apps/server/src/live/routes.ts",
+      "apps/server/src/live/rooms.ts",
+      "apps/server/src/live/protocol.ts",
+      "apps/server/src/live/service.ts",
+      "apps/server/src/live/repo.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-routes",
+        "reviewed_paths": [
+          "apps/server/src/live/routes.ts",
+          "apps/server/src/live/rooms.ts",
+          "apps/server/src/live/protocol.ts",
+          "apps/server/src/live/service.ts",
+          "apps/server/src/live/repo.ts"
+        ],
+        "invariant": "A socket is writable only while the level is edit and is bounded in what it can make the room store.",
+        "method": "source",
+        "result": "Access held (level check, recheck, 404 before upgrade); no size/rate/cardinality bounds.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.server.live.unbounded-room-updates"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fserver-routes.ts%23Guard::apps%2Fserver%2Fsrc%2Fserver-routes.ts%23openPath::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/server/src/server-routes.ts#Guard",
+      "boundary": "apps/server/src/server-routes.ts#openPath",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/server/src/server-routes.ts#Guard",
+    "boundary": "apps/server/src/server-routes.ts#openPath",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Access control",
+    "starting_paths": [
+      "apps/server/src/server-routes.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Host and forwarded-header trust",
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-guard",
+    "reviewed_paths": [
+      "apps/server/src/server-routes.ts",
+      "apps/server/src/access.ts",
+      "apps/server/src/http/guard.ts",
+      "packages/contracts/src/capabilities.ts",
+      "apps/server/src/visibility.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-guard",
+        "reviewed_paths": [
+          "apps/server/src/server-routes.ts",
+          "apps/server/src/access.ts",
+          "apps/server/src/http/guard.ts",
+          "packages/contracts/src/capabilities.ts",
+          "apps/server/src/visibility.ts"
+        ],
+        "invariant": "A request is authenticated and authorized on the same path string the router dispatches on.",
+        "method": "local",
+        "result": "Violated: /API/, //api and %-encoded variants bypass the guard (unauthenticated owner) and admin/visibility checks.",
+        "artifact": "agents/hunter-guard/artifacts/server-mode-guard-probe.output.txt"
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.server.guard.open-path-raw-pathname-bypass",
+      "zorel.server.guard.role-and-visibility-checks-on-raw-pathname"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fterminals.ts%23TerminalSocket::packages%2Fcontracts%2Fsrc%2Fcapabilities.ts%23ADMIN_READ::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/server/src/terminals.ts#TerminalSocket",
+      "boundary": "packages/contracts/src/capabilities.ts#ADMIN_READ",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/server/src/terminals.ts#TerminalSocket",
+    "boundary": "packages/contracts/src/capabilities.ts#ADMIN_READ",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Access control",
+    "starting_paths": [
+      "apps/server/src/terminals.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-guard",
+    "reviewed_paths": [
+      "apps/server/src/terminals.ts",
+      "packages/contracts/src/capabilities.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-guard",
+        "reviewed_paths": [
+          "apps/server/src/terminals.ts",
+          "packages/contracts/src/capabilities.ts"
+        ],
+        "invariant": "Host-level capabilities are admin-only on a team server.",
+        "method": "source",
+        "result": "No role check before Bun.spawn of a login shell.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.server.terminals.member-host-shell"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fturn-tools%2Fartifacts.ts%23zorel_artifact_share::apps%2Fserver%2Fsrc%2Fturn-tools%2Fartifacts.ts%23widens::profile%2Fquick%2Fall-in-scope-subsystems::AI-AND-LLM.md%23Action-confirmation%20and%20approval%20binding",
+    "canonical_refs": {
+      "surface": "apps/server/src/turn-tools/artifacts.ts#zorel_artifact_share",
+      "boundary": "apps/server/src/turn-tools/artifacts.ts#widens",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "AI-AND-LLM.md#Action-confirmation and approval binding"
+    },
+    "surface": "apps/server/src/turn-tools/artifacts.ts#zorel_artifact_share",
+    "boundary": "apps/server/src/turn-tools/artifacts.ts#widens",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "AI-AND-LLM.md#Action-confirmation and approval binding",
+    "starting_paths": [
+      "apps/server/src/turn-tools/artifacts.ts"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "AI-AND-LLM.md#Action-confirmation and approval binding",
+      "AI-AND-LLM.md#Core discipline",
+      "AI-AND-LLM.md#Universal moves",
+      "AI-AND-LLM.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-routes",
+    "reviewed_paths": [
+      "apps/server/src/turn-tools/artifacts.ts",
+      "apps/server/src/turn-tools/access.ts",
+      "apps/server/src/turn-tools/context.ts",
+      "apps/server/src/artifacts/artifact-service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-routes",
+        "reviewed_paths": [
+          "apps/server/src/turn-tools/artifacts.ts",
+          "apps/server/src/turn-tools/access.ts",
+          "apps/server/src/turn-tools/context.ts",
+          "apps/server/src/artifacts/artifact-service.ts"
+        ],
+        "invariant": "An agent can narrow sharing alone but widening needs the person's approval, applied as the person.",
+        "method": "source",
+        "result": "Held for share and access tools; the remaining docs/sheets/boards/tables tools were not traced line by line.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fserver%2Fsrc%2Fweb.ts%23login%2Cjoin%2Creset%2Cstatic::apps%2Fserver%2Fsrc%2Fweb.ts%23Guard-free%20pages%20and%20cookie%20attrs::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Cryptography%20and%20secrets",
+    "canonical_refs": {
+      "surface": "apps/server/src/web.ts#login,join,reset,static",
+      "boundary": "apps/server/src/web.ts#Guard-free pages and cookie attrs",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Cryptography and secrets"
+    },
+    "surface": "apps/server/src/web.ts#login,join,reset,static",
+    "boundary": "apps/server/src/web.ts#Guard-free pages and cookie attrs",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "starting_paths": [
+      "apps/server/src/web.ts",
+      "apps/server/src/auth.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Cookie scope and transport",
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-guard",
+    "reviewed_paths": [
+      "apps/server/src/web.ts",
+      "apps/server/src/auth.ts",
+      "apps/server/src/pairing.ts",
+      "apps/server/src/devices.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-guard",
+        "reviewed_paths": [
+          "apps/server/src/web.ts",
+          "apps/server/src/auth.ts",
+          "apps/server/src/pairing.ts",
+          "apps/server/src/devices.ts"
+        ],
+        "invariant": "Cookie is HttpOnly, SameSite=Strict, __Host- on https; sign-in is throttled; CSRF header required; static files cannot escape the web root.",
+        "method": "source",
+        "result": "Held; codes carry 60 bits, 10 min, single use.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fweb%2Fsrc%2Fartifacts%2Feditors%2Fdoc%2Fdoc-editor.tsx%23openLink::apps%2Fweb%2Fsrc%2Fartifacts%2Feditors%2Fdoc%2Fpanels.tsx%23safeHref::profile%2Fquick%2Fall-in-scope-subsystems::CLIENT-SIDE.md%23DOM-based%20XSS",
+    "canonical_refs": {
+      "surface": "apps/web/src/artifacts/editors/doc/doc-editor.tsx#openLink",
+      "boundary": "apps/web/src/artifacts/editors/doc/panels.tsx#safeHref",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "CLIENT-SIDE.md#DOM-based XSS"
+    },
+    "surface": "apps/web/src/artifacts/editors/doc/doc-editor.tsx#openLink",
+    "boundary": "apps/web/src/artifacts/editors/doc/panels.tsx#safeHref",
+    "subsystem": "profile/quick/all-in-scope-subsystems",
+    "attack_class": "CLIENT-SIDE.md#DOM-based XSS",
+    "starting_paths": [
+      "apps/web/src/artifacts/editors/doc/panels.tsx"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#DOM-based XSS",
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-client",
+    "reviewed_paths": [
+      "apps/web/src/artifacts/editors/doc/panels.tsx",
+      "apps/web/src/artifacts/editors/doc/doc-editor.tsx",
+      "apps/web/src/screens/chat/markdown.tsx",
+      "packages/doc-core/src/extensions.ts",
+      "packages/doc-core/src/links.ts",
+      "packages/ui/src/components/empty-state.tsx"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-client",
+        "reviewed_paths": [
+          "apps/web/src/artifacts/editors/doc/panels.tsx",
+          "apps/web/src/artifacts/editors/doc/doc-editor.tsx",
+          "apps/web/src/screens/chat/markdown.tsx",
+          "packages/doc-core/src/extensions.ts",
+          "packages/doc-core/src/links.ts",
+          "packages/ui/src/components/empty-state.tsx"
+        ],
+        "invariant": "Only web, mail and internal links navigate; no raw HTML sink takes user content.",
+        "method": "source",
+        "result": "Chat markdown and sinks held; the open-link allowlist has a whitespace gap.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "zorel.web.doc-editor.open-link-whitespace-scheme"
+    ],
+    "unresolved": []
+  }
+]

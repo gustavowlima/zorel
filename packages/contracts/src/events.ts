@@ -3,12 +3,11 @@
 // handoff between agents, model switch, learning, receipt and status of each chat.
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { FileChange, MAX_ATTACHMENTS, Message, ModelId, Switch } from "./index.ts"
+import { Access, AdminsOnly, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index"
+import { SelectionContext } from "./artifacts"
+import { ProposedAgent } from "./inputs"
 
-export { FileChange }
-
-const Id = Schema.String
-const Millis = Schema.Number // epoch or duration in ms
+export { WorkStep }
 
 // ---------- turn ----------
 
@@ -19,21 +18,17 @@ export const ErrorCode = {
   serverRestarted: "server_restarted", // the server went down midway; the partial was saved
   chatRemoved: "chat_removed",
   replyLimit: "reply_limit", // the reply passed its agent's token limit: it stopped (Continue goes on)
-  monthlyLimit: "monthly_limit" // the agent used its month's tokens: it didn't start
+  budgetLimit: "budget_limit" // the agent's token budget for its period has no room for this turn's estimate: it didn't start
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
-// Old messages stored "interrompido" as text.
-export const isInterruption = (error: string | null) =>
-  !!error && (error === ErrorCode.interrupted || error === ErrorCode.cancelled || error === ErrorCode.serverRestarted || error.startsWith("interrompido"))
 
-export const TurnState = Schema.Literals(["queued", "running", "completed", "failed", "interrupted"])
-export type TurnState = typeof TurnState.Type
+const TurnState = Schema.Literals(["queued", "running", "completed", "failed", "interrupted"])
 
 export const Usage = Schema.Struct({
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   cachedTokens: Schema.Number
-})
+}).annotate({ identifier: "Usage" })
 export type Usage = typeof Usage.Type
 
 export const Turn = Schema.Struct({
@@ -49,38 +44,38 @@ export const Turn = Schema.Struct({
   firstTokenAt: Schema.NullOr(Millis), // latency to first text
   error: Schema.NullOr(Schema.String), // ErrorCode or the engine message
   usage: Usage
-})
+}).annotate({ identifier: "Turn" })
 export type Turn = typeof Turn.Type
-
-// ---------- steps (the activity pill and the expanded detail) ----------
-
-export const StepKind = Schema.Literals(["read", "edit", "run", "search", "tool", "delegate"])
-export type StepKind = typeof StepKind.Type
-
-
-export const WorkStep = Schema.Struct({
-  id: Id,
-  turnId: Id,
-  kind: StepKind,
-  title: Schema.String, // a short summary: "Check git status", "Read context.ts"
-  detail: Schema.String, // what the summary stands for (the command, the path, the URL); "" when the title says it all
-  tool: Schema.NullOr(Schema.String), // MCP or native tool name
-  files: Schema.Array(Schema.String),
-  status: Schema.Literals(["running", "waiting", "ok", "error", "refused"]), // waiting: approval pending
-  startedAt: Millis,
-  durationMs: Schema.NullOr(Schema.Number),
-  changes: Schema.Array(FileChange), // edits made in this step; the full patch comes from Workspace (phase 3)
-  output: Schema.String // start of the result, truncated
-})
-export type WorkStep = typeof WorkStep.Type
 
 // ---------- approvals (ARCHITECTURE §9.2) ----------
 
-export const ApprovalKind = Schema.Literals(["command", "edit", "tool", "network", "question"]) // question: zorel_ask_user (summary: the question; args: {"options": [...]})
+// The tool an agent asks the person a question with (a "question" approval). Its steps use exactly this name: servers and clients compare for equality.
+export const ASK_TOOL_NAME = "zorel_ask_user"
+const ApprovalKind = Schema.Literals(["command", "edit", "tool", "network", "question"]) // question: zorel_ask_user (summary: the question; args: {"options": [...]})
+// One agent in a proposal to create agents: inputs.ts (the card and the New agent form share it).
+export { ProposedAgent }
+// What a proposal card is about, as data, so each screen words it in the person's language.
+export const ProposalOf = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("create"), agents: Schema.Array(ProposedAgent) }),
+  Schema.Struct({ kind: Schema.Literal("update"), name: Schema.String })
+]).annotate({ identifier: "ProposalOf" })
+export type ProposalOf = typeof ProposalOf.Type
+
+// Words a screen shows in the person's language: a key of packages/i18n's catalog and the values for its
+// placeholders. The server picks them from what it knows about a call (its kind, the tool, the connector or host it
+// goes to), never from text the agent wrote, so an agent can't word its own request to look harmless.
+export const Phrase = Schema.Struct({
+  key: Schema.String.check(Schema.isMaxLength(120)),
+  params: Schema.optional(Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(200))))
+}).annotate({ identifier: "Phrase" })
+export type Phrase = typeof Phrase.Type
+
 export const Approval = Schema.Struct({
   id: Id,
   chatId: Id,
-  turnId: Id,
+  turnId: Schema.NullOr(Id), // null: a routine flow's step asks (runStepId), not a turn
+  personId: Schema.optionalKey(Schema.NullOr(Id)), // spec 030: who started the turn, the one who decides in a shared channel; null: a routine (the channel's owners)
+  runStepId: Schema.optional(Schema.NullOr(Id)),
   stepId: Schema.NullOr(Id),
   agentId: Schema.NullOr(Id),
   kind: ApprovalKind,
@@ -89,10 +84,30 @@ export const Approval = Schema.Struct({
   args: Schema.String, // JSON with masked secrets
   cwd: Schema.NullOr(Schema.String),
   alwaysKey: Schema.NullOr(Schema.String), // set when "Always allow" applies: the rule it saves on the agent
+  proposal: Schema.optional(Schema.NullOr(ProposalOf)), // a proposal to create or change agents
   createdAt: Millis,
-  expiresAt: Millis
-})
+  expiresAt: Millis,
+  // Plain words for the Pendências (spec 021 M3). Absent on cards made before them: show `summary`.
+  title: Schema.optional(Phrase), // what the agent wants to do, after "{agent} wants to": "use Instagram: publish post"
+  consequence: Schema.optional(Phrase), // what happens if the person approves, after "If you approve:"
+  actionLabel: Schema.optional(Phrase), // the approve button's verb ("Publish"); absent: the screen's "Approve"
+  actionHash: Schema.optional(Schema.NullOr(Schema.String)), // spec 047: SHA-256 of the action this card approves; send it back with the decision (a stale card is refused)
+  preview: Schema.optional(Schema.String), // exactly what will be done or sent, secrets masked (≤ 2000 characters)
+  // Only in `expiredApprovals`: the request ended unanswered at `decidedAt` and nothing was done.
+  outcome: Schema.optional(Schema.Literal("expired")),
+  decidedAt: Schema.optional(Millis)
+}).annotate({ identifier: "Approval" })
 export type Approval = typeof Approval.Type
+
+// What the person set on a proposed agent before approving it (on the card): its AI and its powers.
+export const AgentOverride = Schema.Struct({
+  model: Schema.optional(ModelId),
+  accountId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
+  effort: Schema.optional(Schema.NullOr(Effort)),
+  access: Schema.optional(Access),
+  permissions: Schema.optional(AgentPermissions)
+}).annotate({ identifier: "AgentOverride" })
+export type AgentOverride = typeof AgentOverride.Type
 
 export const ApprovalOutcome = Schema.Literals(["approved", "always", "denied", "expired"])
 export type ApprovalOutcome = typeof ApprovalOutcome.Type
@@ -101,7 +116,7 @@ export type ApprovalOutcome = typeof ApprovalOutcome.Type
 
 // An agent of this chat waiting on teammates: their answers to its @mention here (taskChatId null), or a task it
 // gave with zorel_start_task (taskChatId: the task's chat).
-export const AgentWait = Schema.Struct({ agentId: Id, on: Schema.Array(Id), taskChatId: Schema.NullOr(Id) })
+export const AgentWait = Schema.Struct({ agentId: Id, on: Schema.Array(Id), taskChatId: Schema.NullOr(Id) }).annotate({ identifier: "AgentWait" })
 export type AgentWait = typeof AgentWait.Type
 
 export const ChatStatus = Schema.Struct({
@@ -111,19 +126,19 @@ export const ChatStatus = Schema.Struct({
   label: Schema.String, // "Architect is writing migrations", "Coder waits for your OK"
   unread: Schema.Boolean,
   updatedAt: Millis,
-  waits: Schema.optionalKey(Schema.Array(AgentWait)) // absent or empty: nobody waits on a teammate
-})
+  waits: Schema.optionalKey(Schema.Array(AgentWait)), // absent or empty: nobody waits on a teammate
+  agentIds: Schema.optionalKey(Schema.Array(Id)) // two or more agents at work at once (spec 016); absent: one or none
+}).annotate({ identifier: "ChatStatus" })
 export type ChatStatus = typeof ChatStatus.Type
-
-// ---------- turn context (the "18k context" and the inspector) ----------
-
-export const ContextLayer = Schema.Struct({ id: Schema.String, label: Schema.String, tokens: Schema.Number })
-export const ContextUsage = Schema.Struct({ layers: Schema.Array(ContextLayer), total: Schema.Number, limit: Schema.Number })
-export type ContextUsage = typeof ContextUsage.Type
 
 // ---------- chat events ----------
 
-export const ChatSnapshot = Schema.Struct({
+// Why a chain of hand-offs stopped (spec 035): a repeat of open or done work, rounds with no progress, an agent giving
+// the same answer, two hours without you, the turn budget, or names past the mention cap.
+export const ChainStop = Schema.Literals(["repeat", "stall", "same", "time", "budget", "mentions"])
+export type ChainStop = typeof ChainStop.Type
+
+const ChatSnapshot = Schema.Struct({
   messages: Schema.Array(Message), // since the summary
   turns: Schema.Array(Turn), // in progress and queued
   partial: Schema.Array(Schema.Struct({ turnId: Id, text: Schema.String })), // text so far of the running ones
@@ -131,7 +146,6 @@ export const ChatSnapshot = Schema.Struct({
   approvals: Schema.Array(Approval), // open
   status: ChatStatus
 })
-export type ChatSnapshot = typeof ChatSnapshot.Type
 
 export const ChatEvent = Schema.TaggedUnion({
   snapshot: { snapshot: ChatSnapshot }, // always first; reconnect = subscribe again
@@ -145,48 +159,86 @@ export const ChatEvent = Schema.TaggedUnion({
   approval: { approval: Approval },
   "approval-resolved": { approvalId: Id, outcome: ApprovalOutcome, reason: Schema.NullOr(Schema.String), by: Schema.Literals(["user", "rule", "expiry"]) },
   // reply: back to the agent that handed the work over; limit: the chain stopped; route: picked by the router (reason).
-  handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String) },
+  // via "limit": `stop` says why the chain stopped and `to` who it held back (Continue calls them again); "route":
+  // `reason` is the router's words.
+  handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String), stop: Schema.optional(ChainStop) },
   failover: { turnId: Id, switch: Switch }, // the turn moves to the next alternative; its partial text is dropped
-  "model-switched": { turnId: Id, from: Schema.String, to: Schema.String, resentTokens: Schema.Number, fromCheckpoint: Schema.Boolean },
-  learned: { pageIds: Schema.Array(Id), summary: Schema.String },
+  resumed: { turnId: Id }, // the server restarted mid-turn: the agent goes on from what was saved (spec 047)
+  continuing: { turnId: Id }, // the connection dropped mid-reply: the same agent is asked to go on once; text and steps are kept
   // An agent in "auto" memory mode saved facts from this chat on its own: the chat says what, and Undo forgets one
   // (PATCH /api/memories/:id with state "forgotten"). Sent after the chat's consolidation, to anyone subscribed.
   remembered: { memories: Schema.Array(Schema.Struct({ id: Id, scope: Schema.String, text: Schema.String })) },
-  "context-usage": { turnId: Id, usage: ContextUsage },
-  "turn-completed": { turn: Turn, message: Message },
+  "turn-completed": { turn: Turn, message: Schema.NullOr(Message) }, // null: a quiet routine run (no reply saved)
   "turn-failed": { turn: Turn, message: Schema.NullOr(Message) },
   interrupted: { turn: Turn, message: Schema.NullOr(Message) }, // partial text preserved
-  status: { status: ChatStatus }
+  status: { status: ChatStatus },
+  // An agent moved to a worktree of its own in this chat (spec 016): another turn was editing its folder.
+  worktree: { agentId: Id, worktree: AgentWorktree },
+  // An agent's own worktree in this chat was dropped because its turn ended with nothing in it (spec 016): the folder is
+  // the project's again for its next turn, and the card for it goes.
+  "worktree-removed": { agentId: Id }
 })
 export type ChatEvent = typeof ChatEvent.Type
 
 // ---------- RPC over WebSocket at /rpc ----------
 
 export class ChatNotFound extends Schema.TaggedError<ChatNotFound>()("ChatNotFound", { chatId: Id }) {}
+// Every reply comes from an agent: a chat whose agents are all gone (archived, deleted) asks who continues it first.
+export class ChatNeedsAgent extends Schema.TaggedError<ChatNeedsAgent>()("ChatNeedsAgent", { chatId: Id }) {}
 export class ApprovalNotFound extends Schema.TaggedError<ApprovalNotFound>()("ApprovalNotFound", { approvalId: Id }) {} // already decided or expired
 
-export const SendPayload = {
+const SendPayload = {
   chatId: Id,
   clientId: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(64)),
   text: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100_000)),
   model: Schema.optional(ModelId),
-  attachmentIds: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_ATTACHMENTS))) // uploaded first (POST /api/chats/:id/attachments)
+  attachmentIds: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_ATTACHMENTS))), // uploaded first (POST /api/chats/:id/attachments)
+  artifact: Schema.optional(SelectionContext) // the artifact open beside the chat and what is selected in it (spec 044 plan 3.6), structured, not pasted text
 }
 
+// What a routine run tells the person (spec 012): the web app turns it into a desktop notification.
+export const Notice = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literal("routine"),
+  runId: Schema.String,
+  routineId: Schema.String,
+  chatId: Schema.String,
+  title: Schema.String,
+  text: Schema.String,
+  outcome: Schema.Literals(["nothing", "something", "needs", "quiet"]) // quiet never reaches the hub: a quiet run is announced to no one
+}).annotate({ identifier: "Notice" })
+export type Notice = typeof Notice.Type
+
+// A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
+// itself comes filtered by what the reader may see. An artifact change also names the artifact `id` and its `version` (never
+// content): embeds of it resolve again, and that call does the access check.
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts", "pause"]), id: Schema.optional(Schema.String), version: Schema.optional(Schema.Number) }).annotate({ identifier: "ListChanged" })
+export type ListChanged = typeof ListChanged.Type
+
+// A comment thread of an artifact changed (specs/044-artifacts/comments.md): no content, only where and how new. Clients of
+// that artifact read the thread again; the read does the access check. Travels on the same `changes` stream.
+export const ThreadsChanged = Schema.Struct({ list: Schema.Literal("threads"), artifact: Schema.String, thread: Schema.String, version: Schema.Number }).annotate({ identifier: "ThreadsChanged" })
+export type ThreadsChanged = typeof ThreadsChanged.Type
+
 export const ZorelRpc = RpcGroup.make(
-  Rpc.make("send", { payload: SendPayload, success: Schema.Struct({ turnId: Id }), error: ChatNotFound }),
+  Rpc.make("send", { payload: SendPayload, success: Schema.Struct({ turnId: Id }), error: Schema.Union([ChatNotFound, ChatNeedsAgent]) }),
   Rpc.make("steer", {
     payload: { chatId: Id, text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000)), attachmentIds: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_ATTACHMENTS))) },
     // joined: the message went into the reply in progress; false: that reply was stopped and the message is a turn of its own.
     success: Schema.Struct({ joined: Schema.Boolean }),
     error: ChatNotFound
   }),
-  Rpc.make("interrupt", { payload: { chatId: Id } }),
+  // turnId: stop that one reply (several agents may be at work in the chat); absent: everything in the chat.
+  Rpc.make("interrupt", { payload: { chatId: Id, turnId: Schema.optional(Id) } }),
   // A reply that failed, was stopped or hit its limit: the same agent (or the lead) answers again.
   Rpc.make("retry", { payload: { chatId: Id, messageId: Id }, error: ChatNotFound }),
-  Rpc.make("decide", { payload: { approvalId: Id, outcome: Schema.Literals(["approved", "always", "denied"]), reason: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))) }, error: ApprovalNotFound }),
+  // overrides: on an agent proposal (zorel_create_agent), what the person set before approving, one per proposed agent
+  // in the proposal's order; applied as the agents are created.
+  Rpc.make("decide", { payload: { approvalId: Id, outcome: Schema.Literals(["approved", "always", "denied"]), reason: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))), overrides: Schema.optional(Schema.Array(AgentOverride).check(Schema.isMaxLength(8))), actionHash: Schema.optional(Schema.String) }, error: Schema.Union([ApprovalNotFound, AdminsOnly]) }),
   Rpc.make("subscribeChat", { payload: { chatId: Id }, success: ChatEvent, error: ChatNotFound, stream: true }),
   Rpc.make("subscribeStatus", { success: ChatStatus, stream: true }), // all chats: sidebar and "Needs you"
+  Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications
+  Rpc.make("changes", { success: Schema.Union([ListChanged, ThreadsChanged]), stream: true }), // lists (and comment threads) changed by anyone: read them again
   Rpc.make("approvals", { success: Schema.Array(Approval) }), // open approvals of every chat ("Needs you")
-  Rpc.make("runs", { payload: { chatId: Id }, success: Schema.Array(WorkStep) }) // commands the agents ran in this chat (terminal panel)
+  Rpc.make("expiredApprovals", { success: Schema.Array(Approval) }) // the ones that ended unanswered in the last 24 h
 )

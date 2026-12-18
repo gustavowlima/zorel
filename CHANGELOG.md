@@ -4,6 +4,68 @@ What changed in each version of Zorel. The format follows [Keep a Changelog](htt
 and versions follow [Semantic Versioning](https://semver.org) (while in 0.x, a minor version may change things). Each
 section is also the release's notes on GitHub.
 
+## [Unreleased]
+
+### Added
+
+- **One command installs the app:** `curl -fsSL https://zorel.dev/install | sh` (macOS Apple silicon, Linux x64) and `irm https://zorel.dev/install.ps1 | iex` (Windows x64). Each checks its download against the release's `.sha256`, has `--plan` (what it would do, nothing changed) and runs nothing from a cut download.
+- **One command sets up a team server on Linux:** `curl -fsSL https://zorel.dev/server | sh` fetches the server bundle, checks it against `SHA256SUMS` and opens the `zorel-server setup` wizard (how people reach it, Docker or a direct install, the first owner's code); run again, it updates, rolls back or removes. Updates undo themselves when the new version doesn't start, and the admin sees a notice when one is out.
+- **The vault:** logins an agent signs in with and never sees.
+- **Google Calendar with Zorel's own client** in the desktop app, with the option to paste your own client id and secret; a hosted server uses the client its admin brings.
+- **Artifacts:** pictures pasted, dropped and resized in documents, comments as joined conversations with a search field, find in the board, replies that show the artifacts they made as cards.
+- **First run:** a workspace with no agent opens the guide, and the Home, chat and artifact chat say plainly when no AI or agent is set up.
+- One `Select` everywhere, one menu style with dividers, one search bar and one side panel.
+
+### Changed
+
+- **The desktop app moved from the native GPUI client to a Tauri 2 shell with a React interface** (spec 036). The UI is shared: `apps/web` is the application; the shell (`apps/desktop`, Rust only) loads its build and a browser gets the same build from a server-mode engine (`ZOREL_WEB_DIR=apps/web/dist`, spec 037). The shell holds the engine's secret and talks to it with `crates/zorel-wire`; the page asks it over IPC. The GPUI app and the crates only it used (`flow-canvas`, `zorel-model`, `zorel-reactive`, `zorel-markdown`, `vendor/gpui-tray`) were removed on 2026-11-30. New root scripts: `dev:web`, `build:web`, `test:app`, `check:app`; `desktop:check` now gates the Tauri app and the web build; `check:native-ui`, `i18n:native`, `native:*` and `desktop:package` are gone.
+- Desktop releases will be unsigned and without auto-update for now (no code-signing certificates, no update feed): on macOS open a downloaded build with right-click then Open or `xattr -dr com.apple.quarantine`; Windows SmartScreen asks for More info, then Run anyway. The Velopack release job was removed; the Tauri release job publishes `Zorel-mac-arm64.dmg`, `Zorel-win-x64-Setup.exe`, `Zorel-linux-x64.deb` and `Zorel-linux-x64.AppImage`, each with a `.sha256`.
+
+- (Superseded by the first entry above.) The desktop app was the native client (GPUI). The web interface and the Electrobun shell are gone, and the server serves no web page. Features still being brought over from the web app are listed in `specs/022-native-client/parity/web-to-native.md`.
+
+### Removed
+
+- The GPUI desktop client, its Velopack packaging and its one-line installer (see Changed).
+- The `/api/login` link and its cookie (the web interface's sign-in), and the memory approval setting, which was always "undo" and had nothing reading it.
+
+## [0.6.0] - 2026-11-10
+
+### Added
+
+- **Routine flows.** A routine is a trigger plus steps (a connector's tool, an agent, a cheap check, a yes/no
+  condition, Ask me, end), built as a list in New routine or on a canvas. Runs go step by step, resume after a
+  restart and never send a write twice. Triggers: at a time (weekly, once, monthly), when your day starts, something
+  new in a connector, a message in a channel, a webhook, or by hand; **Test now** shows what one would find.
+- **Routines that report:** run history with outcomes, what changed since the last report, a week view and Today;
+  results go to a notification, Telegram (with Yes/No buttons), a page or any connector.
+- **Agent teams:** call `@team` and one member answers; projects name the agents and teams that take part, and each
+  message goes to the right one.
+- **Tasks beside the chat:** a task an agent gives a teammate opens in a drawer next to the chat instead of filling
+  the sidebar; the teammate's report shows its status, how it checked and a link to the task.
+- **Browser cards:** one card per agent's browser (and yours) with a live picture; open one to see its tabs. The
+  Browser panel also opens full screen, with the agent's pointer and what it's doing.
+- **Antigravity** (Google's agent CLI) as an engine, under Zorel's access levels; Antigravity and OpenCode install
+  from inside Zorel.
+- **Zorel in Brazilian Portuguese:** follows the system's language, or pick it in Settings › General.
+- Page editor with a formatting toolbar and real heading sizes; tool arguments in Form or JSON mode.
+
+### Changed
+
+- New logo, a darker neutral palette, and content that settles in softly on every tab and list; the new chat shows
+  the logo's orbits behind it.
+- Every screen works in a window 390 px wide.
+- Desktop updates: Restart shows it's updating, can't be pressed twice, and says why an install failed.
+
+### Security
+
+- The desktop app hands the server its secret on stdin, not in the environment; agents get their own process
+  namespace; agent-desktop downloads are checked against pinned SHA-256 values; containers run with
+  no-new-privileges and stop when Zorel exits.
+- Text from webhooks and watched connectors is outside data: runs it starts are capped at "Ask first" and facts
+  learned from it go to review.
+- Opening a local-network page (192.168.x, 10.x, .local) asks first; risky commands from every engine reach the
+  approval card; Codex on Windows asks before writing below full access.
+
 ## [0.5.0] - 2026-11-09
 
 ### Added
@@ -137,6 +199,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.6.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.6.0
 [0.5.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.5.0
 [0.4.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.3.0

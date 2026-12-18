@@ -1,0 +1,92 @@
+// Floating pieces the panels share: a right-click menu, a one-field prompt and a multiple-choice question.
+import { t } from "@zorel/i18n"
+import { Button, ContextMenu as UiContextMenu, Dialog, type ContextEntry } from "@zorel/ui"
+import { useState } from "react"
+import { Actions, Text } from "./ui"
+
+export interface ContextItem {
+  id: string
+  label: string
+  danger?: boolean
+  separator?: boolean
+  run: () => void
+}
+
+/** The chat's items as the shared menu's entries (a `separator` item starts a new group); choosing one runs it. */
+export function ContextMenu({ x, y, items, label, onClose }: { x: number; y: number; items: readonly ContextItem[]; label: string; onClose: () => void }) {
+  const entries = items.flatMap<ContextEntry>((item) => [...(item.separator ? [{ type: "separator" as const }] : []), { type: "item", id: item.id, label: item.label, danger: item.danger }])
+  return <UiContextMenu at={{ x, y }} label={label} entries={entries} onClose={onClose} onAction={(id) => items.find((item) => item.id === id)?.run()} />
+}
+
+/** One text field in a dialog (new file, rename); Enter confirms an entry the caller accepts. */
+export function TextPrompt({ title, description, initial = "", placeholder, confirm, label, accept, onSubmit, onClose }: {
+  title: string
+  description?: string
+  initial?: string
+  placeholder?: string
+  confirm: string
+  label: string
+  accept: (value: string) => boolean
+  onSubmit: (value: string) => void
+  onClose: () => void
+}) {
+  const [value, setValue] = useState(initial)
+  const ok = accept(value.trim())
+  const submit = () => {
+    if (!ok) return
+    onSubmit(value.trim())
+    onClose()
+  }
+  return (
+    <Dialog title={title} isOpen onClose={onClose} size="sm">
+      {description && <Text>{description}</Text>}
+      <input
+        className="zr-input"
+        autoFocus
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && submit()}
+      />
+      <Actions>
+        <Button variant="ghost" onPress={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button variant="primary" isDisabled={!ok} onPress={submit}>
+          {confirm}
+        </Button>
+      </Actions>
+    </Dialog>
+  )
+}
+
+export interface Answer {
+  label: string
+  variant?: "primary" | "secondary" | "ghost" | "danger"
+  run?: () => void
+}
+
+/** A question with its answers (the last one is usually Cancel); any answer closes it. */
+export function Choice({ title, body, answers, onClose }: { title: string; body?: string; answers: readonly Answer[]; onClose: () => void }) {
+  return (
+    <Dialog title={title} isOpen onClose={onClose} size="sm">
+      {body && <Text>{body}</Text>}
+      <Actions>
+        {answers.map((answer) => (
+          <Button
+            key={answer.label}
+            variant={answer.variant ?? "secondary"}
+            onPress={() => {
+              onClose()
+              answer.run?.()
+            }}
+          >
+            {answer.label}
+          </Button>
+        ))}
+      </Actions>
+    </Dialog>
+  )
+}

@@ -1,0 +1,53 @@
+{
+  "name": "@zorel/mobile",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@zorel/board-core": "workspace:*",
+    "@zorel/contracts": "workspace:*",
+    "@zorel/i18n": "workspace:*",
+    "@zorel/sheet-core": "workspace:*",
+    "effect": "4.2.1",
+    "expo": "58.0.20",
+    "expo-camera": "58.0.14",
+    "expo-clipboard": "~58.0.4",
+    "expo-constants": "58.0.14",
+    "expo-crypto": "58.0.7",
+    "expo-dev-client": "~58.0.21",
+    "expo-device": "~58.0.5",
+    "expo-document-picker": "~58.0.5",
+    "expo-image-picker": "~58.0.10",
+    "expo-linking": "58.0.15",
+    "expo-local-authentication": "~58.0.3",
+    "expo-notifications": "~58.1.9",
+    "expo-router": "58.0.28",
+    "expo-secure-store": "58.0.2",
+    "expo-updates": "~58.0.23",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm": "3.1.0",
+    "micromark-extension-gfm": "3.0.0",
+    "react": "^19.3.0",
+    "react-native": "0.88.1",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "5.10.1",
+    "react-native-screens": "4.30.1",
+    "react-native-svg": "15.16.0",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@types/mdast": "^4.0.4",
+    "@types/react": "^19.3.0"
+  },
+  "expo": {
+    "install": {
+      "exclude": ["react", "react-native"]
+    }
+  }
+}

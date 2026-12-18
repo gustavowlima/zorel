@@ -5,18 +5,28 @@
 // per-request timeouts, a dead process fails the turn, a line-size cap.
 // Isolation: CODEX_HOME is a Zorel-owned folder, so the user's config.toml (MCP servers, AGENTS.md,
 // memories) never reaches Zorel's agents (D8). Zorel never reads the login inside it.
-import { Effect, Queue, Stream } from "effect"
+import { Deferred, Effect, Exit, Fiber, Queue, Scope, Stream } from "effect"
 import { mkdirSync } from "node:fs"
 import type { Access, AccountWindow, FailureReason } from "@zorel/contracts"
 import { basename, relative } from "node:path"
-import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type EngineEvent, type EngineFailure, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, toMillis, type Usage } from "#server/engines.ts"
-import { approvalFor } from "#server/engines/policy.ts"
-import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
+import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type EngineEvent, type EngineFailure, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, toMillis, type Usage } from "#server/engines"
+import { dataFence } from "#server/engines/bwrap"
+import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope"
+import { approvalFor, decideCommand, decideEdit } from "#server/engines/policy"
+import { type Approver, asked, CliFailed, type EngineSession, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, prepared, type SessionTurnInput, withoutAppEnv } from "#server/engines/session"
+import { type Json, openRpc, type Rpc, RpcError } from "#server/engines/rpc"
+import { which } from "../cli/index"
 
 // Access level → Codex sandbox and approval policy (ARCHITECTURE §9.2). The shell is on in the app-server:
 // commands run in Codex's sandbox and what leaves it asks through Zorel.
 const SANDBOX: Record<Access, string> = { workspace: "workspace-write", ask: "read-only", full: "danger-full-access" }
-const APPROVAL: Record<Access, string> = { workspace: "on-request", ask: "on-request", full: "never" }
+// "Ask first": untrusted asks before every command that isn't a known read, as the other engines ask for each one.
+// On Windows Codex's own sandbox is experimental: below full access it reads only, and each write asks through Zorel.
+export const sandboxFor = (access: Access, platform: string = process.platform) => (platform === "win32" && access === "workspace" ? SANDBOX.ask : SANDBOX[access])
+// Below full access Codex asks Zorel before every command it doesn't trust (untrusted), and Zorel decides with the same
+// rules as every other engine (policy.ts decideCommand / decideEdit): what they allow runs at once, the rest is the card.
+// Before spec 035 FR-4.2, "workspace" was on-request, so Codex's model decided what to ask (a risky command ran unasked).
+const APPROVAL: Record<Access, string> = { workspace: "untrusted", ask: "untrusted", full: "never" }
 // A function, not a constant: engines.ts imports this module, so CODEX_DISABLED isn't ready at load time.
 const appServerDisabled = () => CODEX_DISABLED.filter((f) => f !== "shell_tool" && f !== "unified_exec")
 
@@ -33,114 +43,8 @@ export function codexStep(item: Json, cwd: string): NativeStep | undefined {
 }
 
 const REQUEST_TIMEOUT_MS = 60_000
-const INTERRUPT_GRACE_MS = 5_000
-const MAX_LINE = 16 * 1024 * 1024
-
-type Json = Record<string, any>
-
-// JSON-RPC over the child's stdio, one JSON object per line.
-class Rpc {
-  private id = 0
-  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: Timer }>()
-  private stderr = ""
-  exited: string | undefined
-  onNotification: (method: string, params: Json) => void = () => {}
-  // Requests from Codex (approvals). Returns the JSON-RPC result; undefined: not supported.
-  onRequest: (method: string, params: Json) => Promise<Json | undefined> = async () => undefined
-  onExit: () => void = () => {}
-
-  private constructor(private proc: Bun.Subprocess<"pipe", "pipe", "pipe">) {}
-
-  static start(bin: string, args: string[], cwd: string, env: Record<string, string>) {
-    const rpc = new Rpc(Bun.spawn([bin, ...args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }))
-    void rpc.read()
-    void new Response(rpc.proc.stderr).text().then((t) => {
-      rpc.stderr = t.trim().split("\n").slice(-5).join("\n")
-    })
-    void rpc.proc.exited.then((code) => rpc.fail(`codex app-server exited (code ${code}).${rpc.stderr ? `\n${rpc.stderr}` : ""}`))
-    return rpc
-  }
-
-  request(method: string, params: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<any> {
-    if (this.exited) return Promise.reject(new Error(this.exited))
-    const id = ++this.id
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id)
-        reject(new Error(`codex app-server didn't answer ${method} in ${timeoutMs / 1000}s.`))
-      }, timeoutMs)
-      this.pending.set(id, { resolve, reject, timer })
-      this.write({ id, method, params })
-    })
-  }
-
-  notify(method: string, params?: unknown) {
-    this.write(params === undefined ? { method } : { method, params })
-  }
-
-  get pid() {
-    return this.proc.pid
-  }
-  kill() {
-    this.proc.kill()
-  }
-
-  private write(m: object) {
-    if (!this.exited) this.proc.stdin.write(`${JSON.stringify(m)}\n`)
-  }
-
-  private fail(reason: string) {
-    if (this.exited) return
-    this.exited = reason
-    for (const p of this.pending.values()) {
-      clearTimeout(p.timer)
-      p.reject(new Error(reason))
-    }
-    this.pending.clear()
-    this.onExit()
-  }
-
-  private async read() {
-    let buf = ""
-    try {
-      for await (const chunk of this.proc.stdout.pipeThrough(new TextDecoderStream())) {
-        buf += chunk
-        if (buf.length > MAX_LINE) return this.fail("codex app-server sent a line that is too long.")
-        for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-          const line = buf.slice(0, nl)
-          buf = buf.slice(nl + 1)
-          if (line.trim()) this.dispatch(line)
-        }
-      }
-    } catch (e) {
-      this.fail(`codex app-server: ${e instanceof Error ? e.message : String(e)}`)
-    }
-  }
-
-  private dispatch(line: string) {
-    let m: Json
-    try {
-      m = JSON.parse(line)
-    } catch {
-      return // not ours to interpret (e.g. a stray log line)
-    }
-    if (m.id !== undefined && m.method === undefined) {
-      const p = this.pending.get(m.id)
-      if (!p) return
-      this.pending.delete(m.id)
-      clearTimeout(p.timer)
-      if (m.error) p.reject(new Error(m.error.message ?? "codex app-server error"))
-      else p.resolve(m.result)
-    } else if (m.id !== undefined) {
-      // A request from Codex (approvals, user input): answered when the person decides.
-      const id = m.id
-      void this.onRequest(m.method, m.params ?? {}).then(
-        (result) => this.write(result === undefined ? { id, error: { code: -32601, message: "not supported by Zorel" } } : { id, result }),
-        () => this.write({ id, result: { decision: "decline" } })
-      )
-    } else if (m.method) this.onNotification(m.method, m.params ?? {})
-  }
-}
+const APP_SERVER = "codex app-server"
+const HELLO = { clientInfo: { name: "zorel", title: "Zorel", version: "0.1.0" }, capabilities: null }
 
 // codexErrorInfo (app-server protocol) → failover reason; content and request errors don't switch.
 const CODEX_ERRORS: Record<string, FailureReason> = {
@@ -177,10 +81,11 @@ const childEnv = (home: string) => {
   return env
 }
 
-export interface CodexSessionOptions {
+interface CodexSessionOptions {
   readonly model: string // "<provider>/<model>"; "default" uses Codex's default
   readonly system: string // stable context → developerInstructions
   readonly cwd: string
+  readonly reach: Reach // the agent's own folder: Codex may write there too (its reads are barely narrowed: fs-scope.ts)
   readonly home: string // Zorel-owned CODEX_HOME for the account
   readonly gatewayUrl: string // this session's stable gateway URL (tools change per turn behind it)
   readonly access: Access
@@ -190,225 +95,257 @@ export interface CodexSessionOptions {
   readonly command?: ReadonlyArray<string> // tests: a fake app-server instead of `codex`
 }
 
-export const codexLoginHint = (home: string) => `Sign in to Zorel's Codex (once): run \`CODEX_HOME=${home} codex login\` in a terminal.`
+// A request the turn goes on without: undefined when it fails.
+const besides = (request: Effect.Effect<Json | undefined, RpcError>) => Effect.catch(request, (e) => Effect.as(Effect.logDebug("codex: went on without an answer", e.message), undefined))
 
-export function openCodexSession(o: CodexSessionOptions): EngineSession | string {
-  const bin = o.command?.[0] ?? Bun.which("codex")
-  if (!bin) return "codex isn't installed or isn't on the PATH."
-  mkdirSync(o.cwd, { recursive: true })
-  mkdirSync(o.home, { recursive: true })
-  // Skills on this machine (~/.agents/skills…) are the person's, not Zorel's (D8): host discovery off unless the person lets Codex use its own.
-  const args = o.command?.slice(1) ?? [
-    "app-server", "-c", "project_doc_max_bytes=0", "-c", `web_search="${o.web ? "live" : "disabled"}"`,
-    ...appServerDisabled().flatMap((f) => ["--disable", f]),
-    // The person's skills only when they let Codex use its own (Settings › Skills).
-    ...(o.nativeSkills ? [] : ["--disable", "skill_search", "--enable", "skip_host_skill_discovery"])
-  ]
-  const rpc = Rpc.start(bin, args, o.cwd, childEnv(o.home))
+const codexLoginHint = (home: string) => `Sign in to Zorel's Codex (once): run \`CODEX_HOME=${home} codex login\` in a terminal.`
 
-  let listener: ((method: string, params: Json) => void) | undefined
-  rpc.onNotification = (method, params) => listener?.(method, params)
-  rpc.onExit = () => listener?.("zorel/exited", {})
-  // File changes waiting for approval: their paths come with item/started, the request only has the item id.
-  const pendingFiles = new Map<string, ReadonlyArray<string>>()
-  rpc.onRequest = async (method, p) => {
-    if (method === "item/commandExecution/requestApproval") {
-      const command = String(p.command ?? "")
-      const ok = await o.approve(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, String(p.cwd ?? o.cwd)))
-      return { decision: ok ? "accept" : "decline" }
-    }
-    if (method === "item/fileChange/requestApproval") {
-      const files = pendingFiles.get(String(p.itemId)) ?? []
-      const ok = await o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd))
-      return { decision: ok ? "accept" : "decline" }
-    }
-    return undefined
-  }
+// The session has a scope of its own, inside the caller's: closing it ends Codex and all it runs. A string: why it couldn't open.
+export const openCodexSession = Effect.fnUntraced(
+  function* (o: CodexSessionOptions) {
+    const bin = o.command?.[0] ?? which("codex")
+    if (!bin) return "codex isn't installed or isn't on the PATH."
+    yield* prepared(() => {
+      mkdirSync(o.cwd, { recursive: true })
+      ensureReach(o.reach)
+      mkdirSync(o.home, { recursive: true })
+    })
+    // Only the writes of fs-scope.ts's rules reach Codex (writable_roots; its own sandbox adds cwd and tmp). Of its reads
+    // only Zorel's data folder is closed, and only on Linux with bubblewrap (bwrap.ts dataFence); the rest stay open.
+    const box = confinement({ cwd: o.cwd, reach: o.reach, access: o.access })
+    // Skills on this machine (~/.agents/skills…) are the person's, not Zorel's (D8): host discovery off unless the person lets Codex use its own.
+    const args = o.command?.slice(1) ?? [
+      "app-server", "-c", "project_doc_max_bytes=0", "-c", `web_search="${o.web ? "live" : "disabled"}"`,
+      ...appServerDisabled().flatMap((f) => ["--disable", f]),
+      // The person's skills only when they let Codex use its own (Settings › Skills).
+      ...(o.nativeSkills ? [] : ["--disable", "skill_search", "--enable", "skip_host_skill_discovery"])
+    ]
+    const fence = o.access === "full" ? undefined : dataFence({ cwd: o.cwd, reach: o.reach, access: o.access, codexHome: o.home })
 
-  const modelOf = (id: string) => {
-    const m = splitModel(id).model
-    return m === "default" ? undefined : m
-  }
-  // Handshake, account check and thread, once; every turn awaits it.
-  const thread: Promise<string> = (async () => {
-    await rpc.request("initialize", { clientInfo: { name: "zorel", title: "Zorel", version: "0.1.0" }, capabilities: null })
-    rpc.notify("initialized")
-    const account = await rpc.request("account/read", {})
-    if (!account?.account) throw new Error(codexLoginHint(o.home))
-    // Codex finds skills on the machine (~/.agents/skills, the repo, its own); they're not Zorel's (D8).
-    // Turned off in Zorel's CODEX_HOME config, never in the person's own.
-    // With the person's OK (nativeSkills) they're turned back on.
-    const listed = await rpc.request("skills/list", { cwds: [o.cwd] }).catch(() => undefined)
-    for (const entry of listed?.data ?? [])
-      for (const skill of entry.skills ?? [])
-        if (skill.enabled !== !!o.nativeSkills) await rpc.request("skills/config/write", { path: skill.path, enabled: !!o.nativeSkills }).catch(() => undefined)
-    const model = modelOf(o.model)
-    const started = await rpc.request("thread/start", {
-      ...(model && { model }),
-      cwd: o.cwd,
-      approvalPolicy: APPROVAL[o.access],
-      sandbox: SANDBOX[o.access],
-      ephemeral: true, // Zorel's context is the source of truth; resuming uses the checkpoint
-      developerInstructions: o.system,
-      config: {
-        "mcp_servers.zorel.url": o.gatewayUrl,
-        "mcp_servers.zorel.default_tools_approval_mode": "approve", // the gateway decides
-        "mcp_servers.zorel.tool_timeout_sec": GATEWAY_TOOL_TIMEOUT_MS / 1000 // outlasts an approval card
+    // File changes waiting for approval: their paths come with item/started, the request only has the item id.
+    const pendingFiles = new Map<string, ReadonlyArray<string>>()
+    const decided = (request: NativeApproval) => Effect.map(asked(o.approve, request), (ok) => ({ decision: ok ? "accept" : "decline" }))
+    const APPROVALS: Record<string, (p: Json) => Effect.Effect<Json>> = {
+      "item/commandExecution/requestApproval": (p) => {
+        const command = String(p.command ?? "")
+        const cwd = String(p.cwd ?? o.cwd)
+        // A network request always asks (as before); a command the shared rules allow runs without a card.
+        if (!p.networkApprovalContext && decideCommand(o.access, command, cwd, sandboxFor(o.access) === SANDBOX.workspace) === "allow") return Effect.succeed({ decision: "accept" })
+        return decided(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, cwd))
+      },
+      "item/fileChange/requestApproval": (p) => {
+        const files = pendingFiles.get(String(p.itemId)) ?? []
+        if (files.length && files.every((f) => decideEdit(o.access, o.cwd, f, [o.reach.workDir], box.read.deny) === "allow")) return Effect.succeed({ decision: "accept" })
+        return decided(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd))
       }
-    })
-    return String(started.thread.id)
-  })()
-  // Reported by the first turn; a failed start (e.g. no login yet) makes the session dead, so the runtime
-  // opens a fresh one next turn instead of repeating a stale failure.
-  let startFailed = false
-  thread.catch(() => {
-    startFailed = true
-    rpc.kill()
-  })
+    }
 
-  // Codex levels: "max" is its top one (xhigh); the others match.
-  const effortOf = (e: SessionTurnInput["effort"]) => (e === "max" ? "xhigh" : (e ?? undefined))
-  let active: { threadId: string; turnId: string } | undefined // the running turn, for steering
+    let listener: ((method: string, params: Json) => Effect.Effect<unknown>) | undefined // the running turn's; between turns nothing is kept
+    const scope = yield* Effect.flatMap(Effect.scope, Scope.fork)
+    const close = Scope.close(scope, Exit.void)
+    const rpc = yield* openRpc([...(fence ?? []), bin, ...args], {
+      cwd: o.cwd,
+      env: childEnv(o.home),
+      name: APP_SERVER,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      onNotification: (method, params) => Effect.asVoid(listener?.(method, params) ?? Effect.void),
+      onRequest: (method, params) => APPROVALS[method]?.(params) ?? Effect.succeed(undefined)
+    }).pipe(Scope.provide(scope), Effect.tapError(() => close))
 
-  const turn = (input: SessionTurnInput): Stream.Stream<EngineEvent> =>
-    Stream.callback<EngineEvent>((out) => {
-      const emit = (e: EngineEvent) => void Queue.offerUnsafe(out, e)
-      let threadId = ""
-      let turnId: string | undefined
-      let finish: () => void = () => {}
-      const finished = new Promise<void>((resolve) => {
-        finish = resolve
+    const modelOf = (id: string) => {
+      const m = splitModel(id).model
+      return m === "default" ? undefined : m
+    }
+    // Reported by the first turn; a failed start (e.g. no login yet) makes the session dead, so the runtime
+    // opens a fresh one next turn instead of repeating a stale failure.
+    let startFailed = false
+    // Handshake, account check and thread, once; every turn awaits it.
+    const thread = yield* Effect.gen(function* () {
+      yield* rpc.request("initialize", HELLO)
+      yield* rpc.notify("initialized")
+      const account = yield* rpc.request("account/read", {})
+      if (!account?.account) return yield* new RpcError({ message: codexLoginHint(o.home) })
+      // Codex finds skills on the machine (~/.agents/skills, the repo, its own); they're not Zorel's (D8).
+      // Turned off in Zorel's CODEX_HOME config, never in the person's own.
+      // With the person's OK (nativeSkills) they're turned back on.
+      const listed = yield* besides(rpc.request("skills/list", { cwds: [o.cwd] }))
+      for (const entry of listed?.data ?? [])
+        for (const skill of entry.skills ?? [])
+          if (skill.enabled !== !!o.nativeSkills) yield* besides(rpc.request("skills/config/write", { path: skill.path, enabled: !!o.nativeSkills }))
+      const model = modelOf(o.model)
+      const started = yield* rpc.request("thread/start", {
+        ...(model && { model }),
+        cwd: o.cwd,
+        approvalPolicy: APPROVAL[o.access],
+        sandbox: sandboxFor(o.access),
+        ephemeral: true, // Zorel's context is the source of truth; resuming uses the checkpoint
+        developerInstructions: o.system,
+        config: {
+          "mcp_servers.zorel.url": o.gatewayUrl,
+          "mcp_servers.zorel.default_tools_approval_mode": "approve", // the gateway decides
+          "mcp_servers.zorel.tool_timeout_sec": GATEWAY_TOOL_TIMEOUT_MS / 1000, // outlasts an approval card
+          "sandbox_workspace_write.writable_roots": box.write
+        }
       })
-      return Effect.gen(function* () {
-        threadId = yield* Effect.tryPromise({ try: () => thread, catch: (e) => (e instanceof Error ? e.message : String(e)) }).pipe(
-          Effect.catch((message) => Effect.sync(() => emit({ type: "error", message, failure: classifyMessage(message) ?? { reason: "unavailable" } })).pipe(Effect.as("")))
-        )
-        if (!threadId) return yield* Queue.end(out)
-        let usage: Usage = { inputTokens: 0, outputTokens: 0 }
-        let lastItem: string | undefined
-        let limits: ReadonlyArray<AccountWindow> = []
-        const readLimits = (snapshot: Json | undefined) => {
-          const windows = windowsOf(snapshot)
-          if (!windows.length) return
-          limits = windows
-          emit({ type: "limits", windows })
-        }
-        listener = (method, p) => {
-          if (method === "zorel/exited") {
-            emit({ type: "error", message: rpc.exited ?? "codex app-server encerrou.", failure: { reason: "unavailable" } })
-            return finish()
+      if (!started?.thread?.id) return yield* new RpcError({ message: `${APP_SERVER} opened no thread.` })
+      return String(started.thread.id)
+    }).pipe(
+      Effect.tapError(() => {
+        startFailed = true
+        return Effect.forkIn(rpc.kill, scope) // on its own: the turn is told why without waiting for the end
+      }),
+      Effect.forkIn(scope)
+    )
+
+    // Codex levels: "max" is its top one (xhigh); the others match.
+    const effortOf = (e: SessionTurnInput["effort"]) => (e === "max" ? "xhigh" : (e ?? undefined))
+    let active: { threadId: string; turnId: string } | undefined // the running turn, for steering
+
+    const turn = (input: SessionTurnInput): Stream.Stream<EngineEvent> =>
+      Stream.callback<EngineEvent>(
+        (out) => {
+          const emit = (e: EngineEvent) => Queue.offer(out, e)
+          const finished = Deferred.makeUnsafe<void>()
+          let threadId = ""
+          let starting: Fiber.Fiber<Json | undefined, RpcError> | undefined // asked of Codex: from here on Stop must reach it
+          let usage: Usage = { inputTokens: 0, outputTokens: 0 }
+          let lastItem: string | undefined
+          let limits: ReadonlyArray<AccountWindow> = []
+          const readLimits = (snapshot: Json | undefined): Effect.Effect<unknown> => {
+            const windows = windowsOf(snapshot)
+            if (!windows.length) return Effect.void
+            limits = windows
+            return emit({ type: "limits", windows })
           }
-          if (method === "account/rateLimits/updated") return readLimits(p.rateLimits) // account-wide, no threadId
-          if (p.threadId !== threadId) return
-          if (method === "item/started" || method === "item/completed") {
+          const onItem = (started: boolean) => (p: Json) => {
             const step = codexStep(p.item, o.cwd)
-            if (p.item?.type === "fileChange" && method === "item/started") pendingFiles.set(String(p.item.id), step?.files ?? [])
-            if (step) emit({ type: "step", step: method === "item/started" ? { ...step, status: "running" } : step })
-            return
-          }
-          if (method === "item/agentMessage/delta" && typeof p.delta === "string") {
-            const sep = lastItem && lastItem !== p.itemId ? "\n\n" : "" // separate messages around tool calls
-            lastItem = p.itemId
-            emit({ type: "text", delta: sep + p.delta })
-          } else if (method === "thread/tokenUsage/updated" && p.tokenUsage?.last) {
-            const last = p.tokenUsage.last
-            usage = { inputTokens: last.inputTokens ?? 0, outputTokens: last.outputTokens ?? 0, cachedTokens: last.cachedInputTokens ?? 0 }
-            emit({ type: "usage", usage }) // so far in this turn (a reply's token limit)
-          } else if (method === "turn/completed") {
-            const t = p.turn ?? {}
-            if (t.status === "completed") emit({ type: "done", usage })
-            else emit({ type: "error", message: t.error?.message ?? (t.status === "interrupted" ? "Codex interrupted the turn." : "Codex failed this turn."), failure: t.status === "interrupted" ? undefined : codexFailure(t.error, limits) })
-            finish()
-          }
-        }
-        // Current limits of the account, so a refused turn knows when it comes back (best effort).
-        yield* Effect.promise(() => rpc.request("account/rateLimits/read", {}, 5_000).then((r) => readLimits(r?.rateLimits), () => undefined))
-        const model = modelOf(input.model)
-        const effort = effortOf(input.effort)
-        const started = yield* Effect.tryPromise({
-          try: () =>
-            rpc.request("turn/start", {
-              threadId,
-              input: [{ type: "text", text: input.prompt, text_elements: [] }, ...(input.images ?? []).map((f) => ({ type: "localImage", path: f.path }))],
-              ...(model && { model }),
-              ...(effort && { effort })
-            }),
-          catch: (e) => (e instanceof Error ? e.message : String(e))
-        }).pipe(
-          Effect.catch((message) =>
-            Effect.sync(() => {
-              emit({ type: "error", message, failure: classifyMessage(message) })
-              return undefined
-            })
-          )
-        )
-        if (!started) {
-          listener = undefined
-          return yield* Queue.end(out)
-        }
-        turnId = started.turn?.id
-        if (turnId) active = { threadId, turnId }
-        yield* Effect.promise(() => finished)
-        active = undefined
-        listener = undefined
-        yield* Queue.end(out)
-      }).pipe(
-        // Stopping mid-turn: ask Codex to interrupt and wait for its turn/completed, so it can't leak.
-        Effect.onInterrupt(() =>
-          Effect.promise(async () => {
-            listener = (method, p) => {
-              if (method === "zorel/exited" || (method === "turn/completed" && p.threadId === threadId)) finish()
+            if (p.item?.type === "fileChange") {
+              if (started) pendingFiles.set(String(p.item.id), step?.files ?? [])
+              else pendingFiles.delete(String(p.item.id))
             }
-            if (turnId) await rpc.request("turn/interrupt", { threadId, turnId }, INTERRUPT_GRACE_MS).catch(() => undefined)
-            await Promise.race([finished, Bun.sleep(INTERRUPT_GRACE_MS)])
-            listener = undefined
-          })
-        )
+            return step ? emit({ type: "step", step: started ? { ...step, status: "running" } : step }) : Effect.void
+          }
+          // This thread's notifications; what isn't here is ignored.
+          const ON: Record<string, (p: Json) => Effect.Effect<unknown>> = {
+            "item/started": onItem(true),
+            "item/completed": onItem(false),
+            "item/agentMessage/delta": (p) => {
+              if (typeof p.delta !== "string") return Effect.void
+              const sep = lastItem && lastItem !== p.itemId ? "\n\n" : "" // separate messages around tool calls
+              lastItem = p.itemId
+              return emit({ type: "text", delta: sep + p.delta })
+            },
+            "thread/tokenUsage/updated": (p) => {
+              // `last` is the model response that just ended, not the turn (Codex protocol TokenUsageInfo): the turn's usage
+              // is their sum (before 2026-11-26 the turn kept only its last response's tokens).
+              const last = p.tokenUsage?.last
+              if (!last) return Effect.void
+              const call = { inputTokens: last.inputTokens ?? 0, outputTokens: last.outputTokens ?? 0, cachedTokens: last.cachedInputTokens ?? 0 }
+              usage = { inputTokens: usage.inputTokens + call.inputTokens, outputTokens: usage.outputTokens + call.outputTokens, cachedTokens: (usage.cachedTokens ?? 0) + call.cachedTokens }
+              // The call (spec 035), then the tokens so far in this turn (a reply's token limit).
+              return Queue.offerAll(out, [{ type: "call", usage: call }, { type: "usage", usage }])
+            },
+            "turn/completed": (p) => {
+              const t = p.turn ?? {}
+              const last: EngineEvent =
+                t.status === "completed"
+                  ? { type: "done", usage }
+                  : { type: "error", message: t.error?.message ?? (t.status === "interrupted" ? "Codex interrupted the turn." : "Codex failed this turn."), failure: t.status === "interrupted" ? undefined : codexFailure(t.error, limits) }
+              return Effect.andThen(emit(last), Deferred.succeed(finished, undefined))
+            }
+          }
+
+          return Effect.gen(function* () {
+            const opened = yield* Effect.result(Fiber.join(thread))
+            if (opened._tag === "Failure") return yield* emit({ type: "error", message: opened.failure.message, failure: classifyMessage(opened.failure.message) ?? { reason: "unavailable" } })
+            threadId = opened.success
+            listener = (method, p) => {
+              if (method === "account/rateLimits/updated") return readLimits(p.rateLimits) // account-wide, no threadId
+              return (p.threadId === threadId ? ON[method]?.(p) : undefined) ?? Effect.void
+            }
+            // Current limits of the account, so a refused turn knows when it comes back (best effort).
+            const now = yield* besides(rpc.request("account/rateLimits/read", {}, 5_000))
+            yield* readLimits(now?.rateLimits)
+            const model = modelOf(input.model)
+            const effort = effortOf(input.effort)
+            starting = yield* Effect.forkIn(
+              rpc.request("turn/start", {
+                threadId,
+                input: [{ type: "text", text: input.prompt, text_elements: [] }, ...(input.images ?? []).map((f) => ({ type: "localImage", path: f.path }))],
+                ...(model && { model }),
+                ...(effort && { effort })
+              }),
+              scope
+            )
+            const started = yield* Effect.result(Fiber.join(starting))
+            if (started._tag === "Failure") return yield* emit({ type: "error", message: started.failure.message, failure: classifyMessage(started.failure.message) })
+            const turnId = started.success?.turn?.id
+            if (turnId) active = { threadId, turnId }
+            yield* Effect.raceFirst(
+              Deferred.await(finished),
+              Effect.flatMap(rpc.ended, (message) => emit({ type: "error", message, failure: { reason: "unavailable" } }))
+            )
+          }).pipe(
+            // Stopping mid-turn: ask Codex to interrupt and wait for its turn/completed, so it can't leak into the next
+            // one. A Codex that doesn't stop in time is closed: nothing an agent does goes on unseen.
+            Effect.onInterrupt(() =>
+              Effect.gen(function* () {
+                listener = (method, p) => (method === "turn/completed" && p.threadId === threadId ? Deferred.succeed(finished, undefined) : Effect.void)
+                yield* Queue.shutdown(out) // nobody reads it now, and an event waiting for room would hold the reading
+                if (!starting) return
+                const started = yield* besides(Fiber.join(starting))
+                if (!started) return
+                yield* besides(rpc.request("turn/interrupt", { threadId, turnId: started.turn?.id }))
+                yield* Effect.raceFirst(Deferred.await(finished), rpc.ended)
+              }).pipe(Effect.timeoutOrElse({ duration: INTERRUPT_GRACE_MS, orElse: () => Effect.andThen(Effect.logWarning("codex: a stopped turn went on; closing its session"), close) }))
+            ),
+            Effect.ensuring(Effect.sync(() => {
+              active = undefined
+              listener = undefined
+            })),
+            Effect.andThen(Queue.end(out))
+          )
+        },
+        { bufferSize: EVENT_BUFFER }
       )
-    })
 
-  // Real steering: adds the text to the running turn (turn/steer checks it is still that turn).
-  const steer = async (text: string) => {
-    const now = active
-    if (!now) return false
-    return rpc
-      .request("turn/steer", { threadId: now.threadId, input: [{ type: "text", text, text_elements: [] }], expectedTurnId: now.turnId })
-      .then(() => true, () => false)
-  }
+    // Real steering: adds the text to the running turn (turn/steer checks it is still that turn).
+    const steer = (text: string) =>
+      Effect.suspend(() =>
+        active
+          ? Effect.map(Effect.result(rpc.request("turn/steer", { threadId: active.threadId, input: [{ type: "text", text, text_elements: [] }], expectedTurnId: active.turnId })), (r) => r._tag === "Success")
+          : Effect.succeed(false)
+      )
 
-  return {
-    turn,
-    steer,
-    alive: () => !rpc.exited && !startFailed,
-    pid: () => rpc.pid,
-    close: Effect.sync(() => rpc.kill())
-  }
-}
+    return { turn, steer, alive: () => !rpc.exited() && !startFailed, pid: () => rpc.pid, close } satisfies EngineSession
+  },
+  Effect.catch((e) => Effect.succeed(e.message))
+)
 
-// Reads the account's limit windows on demand: a short-lived app-server on the account's CODEX_HOME.
-// A short-lived app-server for one read (limits, models); killed afterwards.
-async function withAppServer<A>(home: string, command: ReadonlyArray<string> | undefined, read: (rpc: Rpc) => Promise<A>): Promise<A> {
-  const bin = command?.[0] ?? Bun.which("codex")
-  if (!bin) throw new Error("codex isn't installed or isn't on the PATH.")
-  mkdirSync(home, { recursive: true })
-  const rpc = Rpc.start(bin, command?.slice(1) ?? ["app-server"], home, childEnv(home))
-  try {
-    await rpc.request("initialize", { clientInfo: { name: "zorel", title: "Zorel", version: "0.1.0" }, capabilities: null }, 15_000)
-    rpc.notify("initialized")
-    return await read(rpc)
-  } finally {
-    rpc.kill()
-  }
-}
+const READ_TIMEOUT_MS = 15_000
 
-export const readCodexLimits = (home: string, command?: ReadonlyArray<string>): Promise<AccountWindow[]> =>
-  withAppServer(home, command, async (rpc) => windowsOf((await rpc.request("account/rateLimits/read", {}, 15_000))?.rateLimits))
+// A short-lived app-server on the account's CODEX_HOME for one read (limits, models); ended afterwards.
+const withAppServer = <A>(home: string, command: ReadonlyArray<string> | undefined, read: (rpc: Rpc) => Effect.Effect<A, RpcError>) =>
+  Effect.gen(function* () {
+    const bin = command?.[0] ?? which("codex")
+    if (!bin) return yield* new CliFailed({ message: "codex isn't installed or isn't on the PATH." })
+    yield* prepared(() => mkdirSync(home, { recursive: true }))
+    const rpc = yield* openRpc([bin, ...(command?.slice(1) ?? ["app-server"])], { cwd: home, env: childEnv(home), name: APP_SERVER, timeoutMs: READ_TIMEOUT_MS })
+    yield* rpc.request("initialize", HELLO)
+    yield* rpc.notify("initialized")
+    return yield* read(rpc)
+  }).pipe(Effect.scoped)
+
+// The account's limit windows, on demand.
+export const readCodexLimits = (home: string, command?: ReadonlyArray<string>) =>
+  withAppServer(home, command, (rpc) => Effect.map(rpc.request("account/rateLimits/read", {}), (r) => windowsOf(r?.rateLimits)))
 
 // The models this Codex login offers, with their display names.
-export const readCodexModels = (home: string, command?: ReadonlyArray<string>): Promise<CliModel[]> =>
-  withAppServer(home, command, async (rpc) => {
-    const r = await rpc.request("model/list", {}, 15_000)
-    return ((r?.data ?? []) as Json[])
-      .filter((m) => typeof m.model === "string" && !m.hidden)
-      .map((m) => ({ id: m.model, name: typeof m.displayName === "string" ? m.displayName : m.model, note: typeof m.description === "string" ? m.description : "" }))
-  })
+export const readCodexModels = (home: string, command?: ReadonlyArray<string>) =>
+  withAppServer(home, command, (rpc) =>
+    Effect.map(rpc.request("model/list", {}), (r) =>
+      ((r?.data ?? []) as Json[])
+        .filter((m) => typeof m.model === "string" && !m.hidden)
+        .map((m): CliModel => ({ id: m.model, name: typeof m.displayName === "string" ? m.displayName : m.model, note: typeof m.description === "string" ? m.description : "" }))
+    )
+  )

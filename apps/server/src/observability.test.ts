@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect, Logger } from "effect"
-import { mask, registerSecret } from "./observability.ts"
+import { mask, registerSecret } from "./observability"
 
 test("registered secrets never show up in the log, not even inside MCP JSON", async () => {
   registerSecret("sk-or-1234567890")
@@ -9,6 +9,9 @@ test("registered secrets never show up in the log, not even inside MCP JSON", as
   expect(mask("key sk-or-1234567890 used")).toBe("key *** used")
   expect(mask("header Bearer abcdef123456")).toBe("header ***")
   expect(mask("turn 123 ok")).toBe("turn 123 ok")
+  registerSecret("overlap-1")
+  registerSecret("overlap-1-and-more")
+  expect(mask("key overlap-1-and-more used")).toBe("key *** used") // one that starts another leaves nothing of it showing
 
   const lines: string[] = []
   const capture = Logger.formatLogFmt.pipe(Logger.map(mask), Logger.map((l) => lines.push(l)))

@@ -1,0 +1,12 @@
+{
+  "name": "@zorel/comment-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@zorel/contracts": "workspace:*",
+    "yjs": "13.6.33"
+  }
+}

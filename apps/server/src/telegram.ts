@@ -2,15 +2,20 @@
 // from a computer with no public address. Only paired Telegram accounts get through: pairing is a one-time code shown
 // in Settings and sent to the bot as "/pair CODE" (10 minutes). Each Telegram chat is a Zorel chat; a message goes in
 // through the runtime like one typed in the app and the reply comes back. The token lives in the keychain.
-import type { ChatEvent } from "@zorel/contracts/events"
-import { Effect, Layer, Schedule, Stream } from "effect"
-import { Store } from "./db.ts"
-import { Runtime } from "./runtime.ts"
-import { Secrets } from "./secrets.ts"
+import type { Approval, ChatEvent } from "@zorel/contracts/events"
+import { Actor, LOCAL_ACTOR, NO_ACTOR } from "./access"
+import { Data, type Duration, Effect, Layer, Schedule, Stream } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { type Repository, Store } from "./db"
+import { isTeammate } from "@zorel/contracts"
+import { Runtime } from "./runtime"
+import { Secrets } from "./secrets"
+import { json, noteActivity } from "./time-profile"
 
 export const TELEGRAM_KEY = "TELEGRAM_BOT_TOKEN"
 const USERS = "telegramUsers" // JSON: paired Telegram user ids
 const CHATS = "telegramChats" // JSON: Telegram chat id → Zorel chat id
+export const TELEGRAM_AGENT = "telegramAgent" // the agent that answers Telegram (Settings › Channels); unset: the one used last
 const OFFSET = "telegramOffset" // the next update to read
 const PAIR_MS = 10 * 60_000
 const POLL_S = 25 // Telegram holds the request open this long when there's nothing new
@@ -26,30 +31,70 @@ export function newPairingCode(): { code: string; until: number } {
 }
 export const pairingCode = () => (pairing && pairing.until > Date.now() ? pairing : undefined)
 
-async function call<T>(token: string, method: string, body: Record<string, unknown>, timeoutMs = 15_000): Promise<T> {
-  const res = await fetch(`${api()}/bot${token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
-  const json = (await res.json()) as { ok: boolean; result?: T; description?: string }
-  if (!json.ok) throw new Error(`Telegram ${method}: ${json.description ?? res.status}`) // never the URL: it holds the token
-  return json.result as T
-}
+/** What Telegram didn't do, in its own words when it has any. Never the address: it holds the bot's token. */
+export class TelegramFailed extends Data.TaggedError("TelegramFailed")<{ readonly message: string }> {}
+
+export const call = <T>(token: string, method: string, body: Record<string, unknown>, limit: Duration.Input = "15 seconds"): Effect.Effect<T, TelegramFailed> =>
+  HttpClientRequest.post(`${api()}/bot${token}/${method}`).pipe(
+    HttpClientRequest.bodyJsonUnsafe(body),
+    HttpClient.execute,
+    Effect.flatMap((res) => Effect.map(res.json, (answer) => ({ ...(answer as { ok: boolean; result?: T; description?: string }), status: res.status }))),
+    Effect.timeout(limit),
+    Effect.mapError((e) => `no answer (${e._tag === "HttpClientError" ? e.reason._tag : e._tag})`),
+    Effect.flatMap((a) => (a.ok ? Effect.succeed(a.result as T) : Effect.fail(a.description ?? String(a.status)))),
+    Effect.mapError((why) => new TelegramFailed({ message: `Telegram ${method}: ${why}` })),
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true), // a span would carry the address
+    Effect.provide(FetchHttpClient.layer)
+  )
+
+// For what may fail without stopping the rest: whether Telegram took it.
+const tell = (token: string, method: string, body: Record<string, unknown>): Effect.Effect<boolean> =>
+  call(token, method, body).pipe(Effect.as(true), Effect.catch((e) => Effect.as(Effect.logWarning(e.message), false)))
+
+// A text in as many messages as it takes; whether any went through.
+const PART = new RegExp(`[\\s\\S]{1,${MAX_TEXT}}`, "g")
+const say = (token: string, chat: number, text: string): Effect.Effect<boolean> =>
+  Effect.map(Effect.forEach(text.match(PART) ?? [""], (part) => tell(token, "sendMessage", { chat_id: chat, text: part })), (sent) => sent.some(Boolean))
 
 interface Update {
   update_id: number
   message?: { text?: string; chat: { id: number }; from?: { id: number; first_name?: string } }
-}
-
-const json = <T>(text: string | undefined, fallback: T): T => {
-  try {
-    return text ? (JSON.parse(text) as T) : fallback
-  } catch {
-    return fallback
-  }
+  // A tap on a card's button (spec 013: an "Ask me" or a routine's write, answered from Telegram).
+  callback_query?: { id: string; from: { id: number }; data?: string; message?: { chat: { id: number }; message_id: number } }
 }
 
 export const telegramUsers = Effect.gen(function* () {
   const store = yield* Store
   return json<number[]>(yield* store.preference(USERS), [])
 })
+// Sends a text to every paired person (spec 012: a routine's result, the morning brief). Not paired, or no token:
+// nothing is sent and `sent` is false, so the caller falls back to the app's notification.
+export const sayToPaired = (text: string) =>
+  Effect.gen(function* () {
+    const token = (yield* Secrets).get(TELEGRAM_KEY)
+    const users = yield* telegramUsers
+    if (!token || !users.length) return { sent: false }
+    const sent = yield* Effect.forEach(users, (chat) => say(token, chat, text))
+    return { sent: sent.some(Boolean) }
+  })
+// A routine's card on Telegram (spec 013, FR-019): what it asks, with two buttons. The answer comes back as a
+// callback ("ap:<approval id>:y|n"), taken only from a paired account, and decides it like the app does.
+const CARD = "ap:"
+export const askOnTelegram = (a: Approval) =>
+  Effect.gen(function* () {
+    const token = (yield* Secrets).get(TELEGRAM_KEY)
+    const users = yield* telegramUsers
+    if (!token || !users.length) return
+    const question = a.kind === "question"
+    const text = [a.summary, a.args?.slice(0, 1500)].filter(Boolean).join("\n\n")
+    const keyboard = { inline_keyboard: [[{ text: question ? "Yes" : "Allow", callback_data: `${CARD}${a.id}:y` }, { text: question ? "No" : "Deny", callback_data: `${CARD}${a.id}:n` }]] }
+    yield* Effect.forEach(users, (chat) => tell(token, "sendMessage", { chat_id: chat, text: text.slice(0, MAX_TEXT), reply_markup: keyboard }), { discard: true })
+  })
+export const parseCard = (data: string | undefined): { id: string; approve: boolean } | undefined => {
+  const m = data ? /^ap:([0-9a-f-]{36}):([yn])$/.exec(data) : null
+  return m ? { id: m[1]!, approve: m[2] === "y" } : undefined
+}
+
 export const unpairTelegram = Effect.gen(function* () {
   const store = yield* Store
   yield* store.setPreference(USERS, "[]")
@@ -61,7 +106,8 @@ type Outcome = { readonly notify?: string; readonly reply?: string } | undefined
 type On<K extends ChatEvent["_tag"]> = (e: Extract<ChatEvent, { _tag: K }>, turnId: string | undefined) => Outcome
 const ON_EVENT: { readonly [K in ChatEvent["_tag"]]?: On<K> } = {
   approval: (e) => ({ notify: `Waiting for your approval in Zorel: ${e.approval.summary}` }),
-  "turn-completed": (e, turnId) => (e.turn.id === turnId ? { reply: e.message.text } : undefined),
+  // A quiet routine turn saves no reply (null): nothing to report, as the app words it.
+  "turn-completed": (e, turnId) => (e.turn.id === turnId ? { reply: e.message?.text ?? "Nothing to report." } : undefined),
   "turn-failed": (e, turnId) => (e.turn.id === turnId ? { reply: `The reply failed: ${e.turn.error ?? "unknown error"}` } : undefined),
   interrupted: (e, turnId) => (e.turn.id === turnId ? { reply: e.message?.text ?? "Stopped." } : undefined)
 }
@@ -72,8 +118,7 @@ export const TelegramChannel = Layer.effectDiscard(
     const store = yield* Store
     const runtime = yield* Runtime
     const secrets = yield* Secrets
-    const say = (token: string, chat: number, text: string) =>
-      Effect.forEach(text.match(new RegExp(`[\\s\\S]{1,${MAX_TEXT}}`, "g")) ?? [""], (part) => Effect.promise(() => call(token, "sendMessage", { chat_id: chat, text: part }).catch(() => undefined)), { discard: true })
+    const scope = yield* Effect.scope
 
     // The bot's commands for a paired account: what each does, and the answer it sends.
     const COMMANDS: Record<string, (chat: number) => Effect.Effect<string>> = {
@@ -93,11 +138,13 @@ export const TelegramChannel = Layer.effectDiscard(
         const map = json<Record<string, string>>(yield* store.preference(CHATS), {})
         let chatId = map[chatTg]
         if (!chatId || !(yield* store.chat(chatId))) {
-          const model = (yield* store.chats())[0]?.model ?? "claude-cli/sonnet" // the model of the latest chat
-          chatId = (yield* store.createChat({ projectId: null, agentIds: [], model, title: "Telegram" })).id
+          // Answered by an agent, never anonymously (spec 015): the one chosen for Telegram, else the one used last.
+          const agent = yield* channelAgent(store, yield* store.preference(TELEGRAM_AGENT))
+          if (!agent) return yield* say(token, chatTg, "Create an agent in Zorel first: it answers here.")
+          chatId = (yield* store.createChat({ projectId: null, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, title: "Telegram" })).id
           yield* store.setPreference(CHATS, JSON.stringify({ ...map, [chatTg]: chatId }))
         }
-        yield* Effect.promise(() => call(token, "sendChatAction", { chat_id: chatTg, action: "typing" }).catch(() => undefined))
+        yield* tell(token, "sendChatAction", { chat_id: chatTg, action: "typing" })
         // Subscribed first, then sent (on the snapshot), so no event of this turn is missed.
         let turnId: string | undefined
         const reply = yield* runtime.subscribeChat(chatId).pipe(
@@ -118,8 +165,19 @@ export const TelegramChannel = Layer.effectDiscard(
         yield* say(token, chatTg, (reply._tag === "Some" ? reply.value : "No reply.").trim() || "(empty reply)")
       }).pipe(Effect.catchCause((c) => Effect.logWarning("telegram relay failed", String(c))))
 
+    // A tap on a card: decided by a paired account only; the buttons go away either way.
+    const answer = (token: string, q: NonNullable<Update["callback_query"]>) =>
+      Effect.gen(function* () {
+        const card = parseCard(q.data)
+        const paired = (yield* telegramUsers).includes(q.from.id)
+        const said = !card || !paired ? "This isn't yours to answer." : yield* runtime.decide(card.id, card.approve ? "approved" : "denied").pipe(Effect.as(card.approve ? "Done: yes." : "Done: no."), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed("Already answered or expired."), AdminsOnly: () => Effect.succeed("Only an admin can give full access, in Zorel.") }), Effect.provideService(Actor, process.env.ZOREL_SERVER === "1" ? NO_ACTOR : LOCAL_ACTOR))
+        yield* tell(token, "answerCallbackQuery", { callback_query_id: q.id, text: said })
+        if (q.message && card && paired) yield* tell(token, "editMessageReplyMarkup", { chat_id: q.message!.chat.id, message_id: q.message!.message_id, reply_markup: { inline_keyboard: [] } })
+      })
+
     const handle = (token: string, u: Update) =>
       Effect.gen(function* () {
+        if (u.callback_query) return yield* answer(token, u.callback_query)
         const m = u.message
         const text = m?.text?.trim()
         if (!m || !text || !m.from) return
@@ -136,14 +194,15 @@ export const TelegramChannel = Layer.effectDiscard(
         }
         const command = COMMANDS[text]
         if (command) return yield* say(token, m.chat.id, yield* command(m.chat.id))
-        yield* Effect.forkDetach(relay(token, u, m.chat.id, text)) // a long reply doesn't hold the next messages
+        yield* noteActivity(store) // the person is here (spec 012: their day starts)
+        yield* Effect.forkIn(relay(token, u, m.chat.id, text), scope) // a long reply doesn't hold the next messages
       })
 
     const poll = Effect.gen(function* () {
       const token = secrets.get(TELEGRAM_KEY)
       if (!token) return yield* Effect.sleep("3 seconds") // a keychain read in memory: cheap
       const offset = Number(yield* store.preference(OFFSET)) || 0
-      const updates = yield* Effect.tryPromise(() => call<Update[]>(token, "getUpdates", { offset, timeout: POLL_S, allowed_updates: ["message"] }, (POLL_S + 10) * 1000))
+      const updates = yield* call<Update[]>(token, "getUpdates", { offset, timeout: POLL_S, allowed_updates: ["message", "callback_query"] }, (POLL_S + 10) * 1000)
       for (const u of updates) {
         yield* store.setPreference(OFFSET, String(u.update_id + 1)) // first: a message that breaks is never read twice
         yield* handle(token, u)
@@ -153,3 +212,18 @@ export const TelegramChannel = Layer.effectDiscard(
     yield* Effect.forkScoped(Effect.repeat(poll, Schedule.forever))
   })
 )
+
+// Who answers a channel: the chosen teammate (picking it puts it in Telegram, spec 041), else the agent of the most recent chat that
+// has one, else the first teammate; none when the person has no agents.
+export const channelAgent = (store: Repository, chosen: string | null | undefined) =>
+  Effect.gen(function* () {
+    const agents = (yield* store.agents()).filter(isTeammate)
+    const pick = agents.find((a) => a.id === chosen)
+    if (pick) return pick
+    const recent = [...(yield* store.chats())].sort((a, b) => (b.lastAt ?? b.createdAt) - (a.lastAt ?? a.createdAt))
+    for (const c of recent) for (const id of c.agentIds) {
+      const a = agents.find((x) => x.id === id)
+      if (a) return a
+    }
+    return agents[0]
+  })

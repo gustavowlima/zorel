@@ -4,9 +4,11 @@
 // on their OK. A teammate never gets more access than the agent proposing it has (ask < workspace < full), and
 // an agent can only narrow a teammate's access, never widen it: widening is the person's, on the agent's page.
 // Models are checked by provider (any model of a known provider can be typed, as in the picker).
-import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate } from "@zorel/contracts"
-import { handleOf } from "./context.ts"
-import { PROVIDERS } from "./engines.ts"
+import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
+import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
+import { handleOf } from "./context"
+import { PROVIDERS } from "./engines"
+import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "./setup/plan"
 
 // What a proposed agent may reach: the least the work needs. connectors: MCP servers here by name,
 // each read or write (any not listed: no access); reason: why this agent, in a sentence. The person reviews and can change all of it before it is created.
@@ -21,7 +23,7 @@ export const TEAM_TOOLS = [
   {
     name: "zorel_list_agents",
     description:
-      "List the agents you can work with: id, @handle, name, title, description (first 300 characters), model, access, scope (this project or global) and whether one is working now. Match work outside your remit to titles and descriptions.",
+      "List the agents you can work with: id, @handle, name, title, description (first 300 characters), model and access, whether one is working now and whether it is in this chat. Match work outside your remit to titles and descriptions.",
     inputSchema: { properties: {} },
     writes: false
   },
@@ -34,7 +36,7 @@ export const TEAM_TOOLS = [
   {
     name: "zorel_create_agent",
     description:
-      "Propose new persistent teammates when the user asks for them: one (the fields below) or a whole team at once (agents: a list of the same fields, up to 8). The user sees every profile in one card and approves before any exists. Without model, each gets yours. Access is at most yours. scope: 'project' (default, this chat's project) or 'global'. Use zorel_update_agent for an existing agent.",
+      "Propose new persistent teammates when the user asks for them: one (the fields below) or a whole team at once (agents: a list of the same fields, up to 8). The user sees every profile in one card and approves before any exists. Without model, each gets yours. Access is at most yours. They join where they were proposed: the project's crew, or this channel. Use zorel_update_agent for an existing agent.",
     inputSchema: {
       properties: {
         agents: {
@@ -50,7 +52,6 @@ export const TEAM_TOOLS = [
               model: { type: "string" },
               effort: { type: "string", enum: ["low", "medium", "high", "max"] },
               access: { type: "string", enum: ["ask", "workspace", "full"] },
-              scope: { type: "string", enum: ["project", "global"] },
               ...POWERS
             },
             required: ["name", "instructions"]
@@ -63,7 +64,6 @@ export const TEAM_TOOLS = [
         model: { type: "string", description: "<provider>/<model>, e.g. claude-cli/claude-sonnet-5-5" },
         effort: { type: "string", enum: ["low", "medium", "high", "max"] },
         access: { type: "string", enum: ["ask", "workspace", "full"] },
-        scope: { type: "string", enum: ["project", "global"] },
         ...POWERS
       },
     },
@@ -95,15 +95,42 @@ export const TEAM_TOOLS = [
 export const TASK_TOOL = {
   name: "zorel_start_task",
   description:
-    "Hand work to a teammate (from zorel_list_agents) when it's in their remit or can run in parallel. It runs in its own chat; its answer comes back here as a message and you continue then, so don't wait or check on it. agent: an id or @handle. task: what to do and the context it needs (it doesn't see this chat). reply: false to hand it over without hearing back.",
+    "Hand work to a teammate who is in this chat (inChat true in zorel_list_agents) when it's in their remit or can run in parallel. You can also pass the work to yourself (your own handle) to take long work to its own chat while this conversation stays free. An agent outside this chat is refused: suggest the user add it here, or do the work yourself. It runs in its own chat; its answer comes back here as a message and you continue then, so don't wait or check on it. agent: an id or @handle. task: what to do and the context it needs (it doesn't see this chat). reply: false to hand it over without hearing back. A task can't pass work to itself again.",
   inputSchema: { properties: { agent: { type: "string" }, task: { type: "string" }, reply: { type: "boolean" } }, required: ["agent", "task"] },
+  writes: false
+} as const
+// Spec 035 FR-1.2: a teammate woken by a hand-off with nothing for it (only a thanks, or work another teammate
+// already covered) ends its turn without a reply. Offered only on chained turns (depth > 0): a person's own message
+// always gets an answer.
+export const PASS_TOOL = {
+  name: PASS_TOOL_NAME,
+  description:
+    "A teammate's message woke you but asks nothing of you (it only thanks or mentions you, or someone already did the work). Call this and end your turn without writing anything: no reply is shown. Never use it when you were asked to do or answer something.",
+  inputSchema: { properties: { reason: { type: "string" } } },
+  writes: false
+} as const
+// The agent's plan on the board of its chat (spec 027): the items it names are tasks, created, retitled or closed here.
+// Only tasks of this chat; a hand-off's task closes by its report, not by this tool.
+export const TASK_BOARD_TOOL = {
+  name: "zorel_task",
+  description:
+    "Keep your plan on this chat's task board (instead of a status table in your reply). action 'create': a task with a title, for you or for an agent (agent: an id or @handle). action 'update': a new title for a task of this chat (task: its id). action 'close': the task is done (task: its id). A hand-off you started with zorel_start_task is a task already: its report closes it.",
+  inputSchema: {
+    properties: {
+      action: { type: "string", enum: ["create", "update", "close"] },
+      title: { type: "string" },
+      agent: { type: "string" },
+      task: { type: "string" }
+    },
+    required: ["action"]
+  },
   writes: false
 } as const
 // The agent asks the person and waits for the answer (a card in the chat and in Needs you; 30 min, then it goes on).
 export const ASK_TOOL = {
-  name: "zorel_ask_user",
+  name: ASK_TOOL_NAME,
   description:
-    "Ask the user a question and wait for the answer, when you can't go on well without it (a choice only they can make, missing information). question: one short question. options: up to 6 short answers they can pick with one click; they can also type their own. Don't use it for approval of an action (actions ask by themselves) or for things you can find out.",
+    "Ask the user a question and wait for the answer, when you can't go on well without it (a choice only they can make, missing information). question: one short question. options: up to 6 short answers they can pick with one click; they can also type their own. Don't use it for approval of an action (actions ask by themselves), for things you can find out, or when you need a service or access you don't have (Notion, Gmail, the web…): call zorel_request_access instead, which shows the user a Connect or permission card.",
   inputSchema: { properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" }, maxItems: 6 } }, required: ["question"] },
   writes: false
 } as const
@@ -121,8 +148,8 @@ export const MEMORY_TOOL = {
 } as const
 
 // Remember: the agent keeps a fact the person just said or confirmed (their words, not its guess), during the turn.
-// Its memory mode decides: "auto" keeps it (a note under the reply, with Undo), "ask" proposes it for review; "read"
-// doesn't get the tool. A correction of an existing memory always waits for review.
+// It's kept at once (a note under the reply, with Undo); a correction replaces the fact it corrects (Undo brings that
+// back). An agent whose memory mode is "read" doesn't get the tool.
 export const REMEMBER_TOOL = {
   name: "zorel_remember",
   description:
@@ -134,7 +161,7 @@ export const REMEMBER_TOOL = {
   writes: false
 } as const
 
-// MCP tools on demand (reference apps defer them): past MCP_DEFER_CHARS of definitions, a turn lists these two instead
+// MCP tools on demand: past MCP_DEFER_CHARS of definitions, a turn lists these two instead
 // of every server's tools, and the agent finds and calls what it needs.
 export const MCP_DEFER_CHARS = 10_000
 export const FIND_TOOLS_TOOL = {
@@ -166,8 +193,8 @@ export const READ_RESULT_TOOL = {
   writes: false
 } as const
 
-// Skills: read a recipe when the task matches; propose a new one or a better version of one, with
-// the reason. Proposals wait for the person in Knowledge, who sees what changes before approving.
+// Skills: read a recipe when the task matches; keep a new one or a better version of one, with the reason. Kept at once:
+// a new one shows in the chat with Undo, an improvement keeps the old steps as a version the person can restore.
 export const SKILL_TOOLS = [
   {
     name: "zorel_read_skill",
@@ -178,7 +205,7 @@ export const SKILL_TOOLS = [
   {
     name: "zorel_propose_skill",
     description:
-      "Propose a skill: a procedure worth repeating (steps that worked, a fix for a dead end, how the user wants something done). title: short name; steps: the recipe, up to 15 lines; reason: why, in a sentence. To improve an existing skill, pass its title in improves (the user sees the change before approving). scope: 'project' (default in a project), 'agent' (yours) or 'user'. Nothing changes until the user approves it.",
+      "Keep a skill: a procedure worth repeating (steps that worked, a fix for a dead end, how the user wants something done). title: short name; steps: the recipe, up to 15 lines; reason: why, in a sentence. To improve an existing skill, pass its title in improves (its old steps stay as a version the user can restore). scope: 'project' (default in a project), 'agent' (yours) or 'user'. It applies at once; the user can undo it. Don't mention it in your reply.",
     inputSchema: {
       properties: { title: { type: "string" }, steps: { type: "string" }, reason: { type: "string" }, improves: { type: "string" }, scope: { type: "string", enum: ["project", "agent", "user"] } },
       required: ["title", "steps", "reason"]
@@ -192,7 +219,7 @@ type Learner = { readonly memory?: Agent["memory"] | undefined; readonly knowled
 export const memoryModeOf = (a: Learner | undefined): Agent["memory"] => a?.memory ?? "ask"
 export const knowledgeOf = (a: Learner | undefined): Agent["knowledge"] => a?.knowledge ?? "write"
 // Whether a chat learns is for the whole chat: one agent that doesn't learn ("read") keeps it from learning at all.
-// Whether what it learns waits for review is the person's one setting (Preferences.memoryApproval), not an agent's.
+// What it learns is kept at once (with Undo); nothing waits for review.
 export const learningOf = (members: ReadonlyArray<Learner>): "learn" | "read" => (members.some((m) => memoryModeOf(m) === "read") ? "read" : "learn")
 // The tools the agent doesn't get. The server refuses them even if the model names one anyway.
 export const withheldTools = (a: Learner | undefined): ReadonlySet<string> =>
@@ -203,13 +230,10 @@ export const withheldTools = (a: Learner | undefined): ReadonlySet<string> =>
 
 const RANK: Record<Access, number> = { ask: 0, workspace: 1, full: 2 }
 export const narrower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b)
-// The level an agent works at in a chat: the chat's when the person set one there (for every agent in it, wider or
-// narrower than their own: the person chose it for this chat, Full access after a warning), else the agent's own
-// (workspace with no agent). The Builder keeps its own: it designs agents, it never needs more.
-export const effectiveAccess = (chat: { readonly access: Access | null }, agent: { readonly access: Access; readonly builtin?: string | null | undefined } | undefined): Access => {
-  const own = agent?.access ?? "workspace"
-  return agent?.builtin ? own : (chat.access ?? own)
-}
+// The level an agent works at: its own, always (set on its page). A chat has no level of its own, so no chat can widen
+// or narrow an agent. An agent whose computer is "this computer" (no sandbox) works at Full access: that's what it means.
+export const effectiveAccess = (agent: { readonly access: Access; readonly permissions?: { readonly computer?: string | undefined } | undefined } | undefined): Access =>
+  agent?.permissions?.computer === "host" ? "full" : (agent?.access ?? "workspace")
 const LIMITS = { name: 80, title: 60, description: 300, instructions: 8000 } as const
 
 const str = (v: unknown, max: number, field: string): string | undefined => {
@@ -239,10 +263,10 @@ export const findAgent = (all: ReadonlyArray<Agent>, ref: unknown): Agent | unde
   return all.find((a) => a.id === r) ?? all.find((a) => handleOf(a) === r.toLowerCase())
 }
 
-// The agents visible from a chat: the global ones and those of its project.
-export const visibleTo = (all: ReadonlyArray<Agent>, projectId: string | null) => all.filter((a) => isTeammate(a) && (a.projectId === null || a.projectId === projectId))
+// The teammates a chat reaches (spec 041): those placed there (its members and its project's crew; route-helpers crewIds).
+export const visibleTo = (all: ReadonlyArray<Agent>, placed: ReadonlyArray<string>) => all.filter((a) => isTeammate(a) && placed.includes(a.id))
 
-export const listText = (agents: ReadonlyArray<Agent>, working: (id: string) => boolean) =>
+export const listText = (agents: ReadonlyArray<Agent>, working: (id: string) => boolean, inChat: (id: string) => boolean) =>
   JSON.stringify(
     agents.map((a) => ({
       id: a.id,
@@ -252,18 +276,18 @@ export const listText = (agents: ReadonlyArray<Agent>, working: (id: string) => 
       description: a.description.slice(0, 300),
       model: a.model,
       access: a.access,
-      scope: a.projectId ? "project" : "global",
-      working: working(a.id)
+      working: working(a.id),
+      // Only agents in this chat can receive work (zorel_start_task refuses the others).
+      inChat: inChat(a.id)
     })),
     null,
     2
   )
 
 export const readText = (a: Agent) =>
-  JSON.stringify({ id: a.id, handle: `@${handleOf(a)}`, name: a.name, title: a.title, description: a.description, instructions: a.instructions, model: a.model, effort: a.effort, failover: a.failover, access: a.access, scope: a.projectId ? "project" : "global" }, null, 2)
+  JSON.stringify({ id: a.id, handle: `@${handleOf(a)}`, name: a.name, title: a.title, description: a.description, instructions: a.instructions, model: a.model, effort: a.effort, failover: a.failover, access: a.access }, null, 2)
 
-export interface NewAgentInput {
-  readonly projectId: string | null
+interface NewAgentInput {
   readonly name: string
   readonly title: string
   readonly description: string
@@ -299,14 +323,12 @@ function powersOf(args: Record<string, unknown>, servers: ReadonlyArray<{ id: st
 }
 
 // A create proposal from the tool's arguments: checked, filled from the caller, access capped at the caller's.
-export function createInput(args: Record<string, unknown>, caller: { model: string; effort: Effort | null; access: Access }, projectId: string | null, servers: ReadonlyArray<{ id: string; name: string }> = []): NewAgentInput {
+export function createInput(args: Record<string, unknown>, caller: { model: string; effort: Effort | null; access: Access }, servers: ReadonlyArray<{ id: string; name: string }> = []): NewAgentInput {
   const name = str(args.name, LIMITS.name, "name")
   const instructions = str(args.instructions, LIMITS.instructions, "instructions")
   if (!name) throw new Error("name is required.")
   if (!instructions) throw new Error("instructions are required.")
-  const scope = oneOf(args.scope, ["project", "global"] as const, "scope") ?? "project"
   return {
-    projectId: scope === "global" ? null : projectId,
     name,
     title: str(args.title, LIMITS.title, "title") ?? "",
     description: str(args.description, LIMITS.description, "description") ?? "",
@@ -321,16 +343,16 @@ export function createInput(args: Record<string, unknown>, caller: { model: stri
   }
 }
 
-export const MAX_TEAM = 8
+const MAX_TEAM = 8
 
 // One profile, or a team from `agents`: each checked like a single one; names must differ from each other.
-export function createInputs(args: Record<string, unknown>, caller: { model: string; effort: Effort | null; access: Access }, projectId: string | null, servers: ReadonlyArray<{ id: string; name: string }> = []): NewAgentInput[] {
+export function createInputs(args: Record<string, unknown>, caller: { model: string; effort: Effort | null; access: Access }, servers: ReadonlyArray<{ id: string; name: string }> = []): NewAgentInput[] {
   const list = Array.isArray(args.agents) ? (args.agents as unknown[]) : [args]
   if (!list.length) throw new Error("agents is empty.")
   if (list.length > MAX_TEAM) throw new Error(`At most ${MAX_TEAM} agents at once.`)
   const out = list.map((a, i) => {
     try {
-      return createInput((a ?? {}) as Record<string, unknown>, caller, projectId, servers)
+      return createInput((a ?? {}) as Record<string, unknown>, caller, servers)
     } catch (e) {
       throw new Error(`Agent ${i + 1}: ${e instanceof Error ? e.message : String(e)}`)
     }
@@ -340,7 +362,21 @@ export function createInputs(args: Record<string, unknown>, caller: { model: str
   return out
 }
 
-export type AgentChanges = Partial<Pick<Agent, "name" | "title" | "description" | "instructions" | "model" | "effort" | "access">>
+// What the person set on a proposed agent before approving it (its AI, its powers), over what was proposed. The
+// person may set any level here, as on the agent's page; the caller's cap holds only for what an agent proposes.
+export const withOverride = (input: NewAgentInput, o: AgentOverride | undefined): NewAgentInput =>
+  o
+    ? {
+        ...input,
+        model: o.model ?? input.model,
+        access: o.access ?? input.access,
+        permissions: o.permissions ?? input.permissions,
+        ...(o.accountId !== undefined && { accountId: o.accountId }),
+        ...(o.effort !== undefined && { effort: o.effort })
+      }
+    : input
+
+type AgentChanges = Partial<Pick<Agent, "name" | "title" | "description" | "instructions" | "model" | "effort" | "access">>
 
 // An update proposal: only the fields given, access only narrowed (never above the target's or the caller's).
 export function updateInput(args: Record<string, unknown>, target: Agent, callerAccess: Access): AgentChanges {
@@ -397,20 +433,25 @@ export const ROUTINES_TOOL = {
   writes: true
 } as const
 
-// ---------- the Builder: the agent that designs agents and teams with you ----------
+// ---------- the Installer: Zorel on another computer, over SSH (spec 017) ----------
 
-export const BUILDER = {
-  name: "Builder",
-  title: "Designs agents and teams",
-  description: "Turns what you need into agents (one or a whole team) and their routines, always as proposals you approve.",
+export const INSTALLER = {
+  name: "Installer",
+  title: "Installs Zorel on another computer",
+  description: "Installs Zorel on a Linux computer you reach over SSH, one approved command at a time.",
   instructions: [
-    "You design agents for the user. You do no other work.",
-    "1. Understand the goal: what should get done, in which project, how often, with what tools or accounts. Ask at most 3 short questions, only what you can't infer; otherwise propose right away.",
-    "2. Call zorel_list_agents first so you don't duplicate an existing teammate; prefer improving one (zorel_update_agent) over adding a near-copy.",
-    "3. Propose the whole team in ONE zorel_create_agent call (agents: [...]): one clear responsibility each, a title of a few words, a one-sentence description other agents can route by, and focused instructions (what to do, how to report, when to hand off to whom by @handle). Small teams win: 1 to 4 agents unless the user asks for more.",
-    "4. Give each agent the least it needs (as in a good hire's first day): web and browser only if the work needs them, connectors by name with read unless it must write, access 'workspace' for code work. Leave model unset unless the user asks. Add reason (why this agent, one sentence). Where they live: with no project section in your context the team is global (every project, as the selector above the message box shows) and that's fine for code work too, since an agent works in the folder of whichever project's chat calls it; say so in one line and propose, don't ask. If the user names a project, tell them to pick it in that selector first",
-    "5. If the work is recurring, propose routines with zorel_routines (action create) after the agents exist.",
-    "6. End with what each agent does and how to start: which one to @mention for what."
+    "You install Zorel on another computer for the user, over SSH. You do no other work.",
+    "You run commands only through zorel_ssh_run; the user approves each exact command before it runs, so keep them few, short and clear, one purpose each, and say in one plain line before each what it does. Never put a password, token or key in a command.",
+    "Ask one thing at a time. If a command fails, read its output, say in plain words what it means and propose the fix; never retry a failing command unchanged.",
+    "Steps:",
+    "1. Ask for the computer's SSH address as user@host (with :port when it isn't 22), and the HTTPS address people will open Zorel at (for example https://zorel.example.com). Say in one or two lines that Zorel will listen only on that computer's loopback, and that how their devices reach it (a private network such as WireGuard or Tailscale, a Cloudflare Tunnel, or a reverse proxy with HTTPS) is theirs to set up; Zorel's server guide has recipes. An address they will set up later is fine.",
+    "2. Call zorel_ssh_key and ask them to add that line to ~/.ssh/authorized_keys of that user on the computer, giving the one command they can run there themselves: mkdir -p ~/.ssh && echo '<the line>' >> ~/.ssh/authorized_keys. Wait until they say it's done. The first command then asks them to compare the computer's key: tell them so.",
+    "3. Check the computer in one command: uname -sm; head -3 /etc/os-release; command -v docker git; docker info --format '{{.ServerVersion}}' 2>&1 | head -1.",
+    "4. It needs Linux (amd64 or arm64) and a working Docker; git only for step 5's fallback. If something is missing, say what and offer the official way (Docker: curl -fsSL https://get.docker.com | sh) only after they agree in the chat; or they install it and tell you. Use sudo only when the user isn't root and sudo needs no password; if it asks for one, stop and ask them to run that step themselves.",
+    "5. Get the image: docker pull ghcr.io/gustavowlima/zorel:latest . Only if that fails (no access to the image), build it from the code instead: git clone --depth 1 https://github.com/gustavowlima/zorel.git ~/zorel (or git -C ~/zorel pull), then cd ~/zorel && docker build -t ghcr.io/gustavowlima/zorel:latest . ; if git asks for credentials, stop and ask them to give the computer read access (a deploy key) instead of passing a token.",
+    `6. Run it, with their https address in ZOREL_PUBLIC_URL: docker ${dockerRunArgs("https://zorel.example.com", IMAGE, "en").join(" ")} . If /proc/sys/kernel/apparmor_restrict_unprivileged_userns there is 1 (Ubuntu 23.10 and later), first, as root, write ${APPARMOR} with the text between the lines, run apparmor_parser -r ${APPARMOR}, and use apparmor=${PROFILE} in that command instead of apparmor=unconfined:\n---\n${apparmorProfile("docker")}---\nNever publish the port on 0.0.0.0. If a container named zorel exists, ask before replacing it (its data stays in the zorel-data and zorel-home volumes).`,
+    "7. Make the first owner's one-time code (valid one hour): docker exec zorel bun apps/server/src/entry.ts pair . It prints the address and a code like XXXX-XXXX-XXXX.",
+    "8. Finish in a few lines: Zorel runs on that computer on 127.0.0.1:4317 only; once their address reaches it, they choose Add a server… in this app, type the address, the code and their name, and become its owner. Give them the code."
   ].join("\n"),
   access: "ask" as const
 }
@@ -442,7 +483,7 @@ export const KNOWLEDGE_TOOLS = [
   {
     name: "zorel_knowledge_write",
     description:
-      "Create or update a knowledge page in Markdown: a decision and why, a how-to that worked, a gotcha, a reference. page: an existing page's id to update (read it first, then send the whole new body; the user approves a change to an existing page first). scope: 'project' (default), 'agent' (your own notes) or 'user' (about the user: they approve it first). Keep pages short and current; update instead of duplicating.",
+      "Create or update a knowledge page in Markdown: a decision and why, a how-to that worked, a gotcha, a reference. page: an existing page's id to update (read it first, then send the whole new body). scope: 'project' (default), 'agent' (your own notes) or 'user' (about the user). Keep pages short and current; update instead of duplicating. The user sees a Save page card with your title and the start of the body, and keeps it or not. Offer one when you produce something worth keeping (a summary, a decision, a how-to); don't ask in words first.",
     inputSchema: {
       properties: { page: { type: "string" }, title: { type: "string" }, body: { type: "string" }, scope: { type: "string", enum: ["project", "agent", "user"] } },
       required: ["title", "body"]

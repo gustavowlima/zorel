@@ -1,0 +1,922 @@
+[
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.desktop.open-attachment.incomplete-executable-denylist",
+    "title": "open_attachment opens a teammate's file with the system handler after a short extension denylist",
+    "description": "open_attachment downloads an attachment (from the engine) into the temp folder and calls the opener plugin's open_path. runs_code blocks 22 extensions, but the system handler still launches other active types: macOS .terminal, .tool, .scpt, .workflow, .webloc, .url; Windows .hta, .chm, .scf, .vbe, .wsh, .url and macro Office files; HTML/SVG (a local file origin in the browser), .iso/.img. The file is written by Zorel, so it has no quarantine/Mark-of-the-Web marker. In a shared channel the attachment is supplied by another person or by an agent from untrusted content.",
+    "root_cause": "A denylist of dangerous extensions instead of an allowlist of passive types.",
+    "intended_behavior": "Attachments open only if they are types the system displays rather than runs (the doc comment says exactly that).",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/desktop/src-tauri/src/engine_bridge.rs",
+        "line": 136,
+        "scope": "open_attachment",
+        "description": "id and name come from the page; the bytes from /api/attachments/{id}."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/desktop/src-tauri/src/engine_bridge.rs",
+        "line": 125,
+        "scope": "runs_code",
+        "description": "RISKY holds 22 extensions."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/desktop/src-tauri/src/engine_bridge.rs",
+        "line": 156,
+        "scope": "open_path",
+        "description": "Opens the written file with the system's default application."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/desktop/src-tauri/src/engine_bridge.rs",
+        "line": 126,
+        "description": "RISKY list omits terminal, tool, scpt, workflow, webloc, url, hta, chm, scf, vbe, wsh, html, svg, iso and others."
+      },
+      {
+        "file": "apps/desktop/src-tauri/src/engine_bridge.rs",
+        "line": 148,
+        "description": "The file is written to temp_dir/zorel-attachments/<id>/<name> by Zorel (no quarantine attribute)."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "user_interaction",
+        "description": "The victim clicks 'open' on the attachment."
+      },
+      {
+        "kind": "authorization_role",
+        "description": "The attacker can put an attachment into a chat the victim reads (a teammate in a shared channel, or via an agent)."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "A teammate in a shared channel.",
+      "payloads": [
+        "attachment named lure.terminal (macOS) or lure.hta (Windows)"
+      ],
+      "instructions": [
+        "Upload the file to a shared chat; the victim opens it from Zorel."
+      ],
+      "observed_result": "Established by reading the denylist; not executed (would launch an application)."
+    },
+    "remediation": {
+      "strategy": "Invert the check: open only an allowlist of passive types (images, pdf, text, office documents without macros per policy) and otherwise reveal the file in the file manager; also strip the executable bit and apply quarantine where the platform supports it.",
+      "code_changes": []
+    },
+    "severity": {
+      "likelihood": {
+        "score": "low",
+        "reason": "Needs a user click and a hostile teammate or injected agent."
+      },
+      "impact": {
+        "score": "medium",
+        "reason": "Handler-dependent code execution on the victim's desktop."
+      },
+      "overall_severity": "low"
+    },
+    "confidence": {
+      "score": "medium",
+      "reason": "Denylist gap is verified; execution depends on the OS handler and its prompts."
+    }
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.desktop.tauri.csp-disabled",
+    "title": "Tauri webview runs with csp: null while exposing powerful IPC commands to the page",
+    "description": "tauri.conf.json sets app.security.csp to null, so the webview has no Content-Security-Policy. The page can invoke custom commands such as engine_request, engine_download, open_attachment, read_skill_file, team_pairing and places_pair, which carry the engine's session secret and local capabilities. Any script injection in the React app (a future XSS) would therefore be unmitigated and escalate straight to the engine and the local machine. The web build served by a team server does set a strict CSP; the desktop shell does not.",
+    "root_cause": "The desktop shell omits the CSP that the same web app gets when served by the server (web.ts securityHeaders).",
+    "intended_behavior": "Scripts only from the app's own bundle, connections only to the bridge, so an injected script cannot run or exfiltrate.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/desktop/src-tauri/tauri.conf.json",
+        "line": 25,
+        "scope": "app.security.csp",
+        "description": "csp is null."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/desktop/src-tauri/src/main.rs",
+        "line": 40,
+        "scope": "invoke_handler",
+        "description": "Engine bridge and OS commands are callable from any script in the page."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/desktop/src-tauri/tauri.conf.json",
+        "line": 25,
+        "description": "\"csp\": null"
+      },
+      {
+        "file": "apps/server/src/web.ts",
+        "line": 55,
+        "description": "The server-served build of the same app sets default-src 'self'; script-src 'self'."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "environmental_dependency",
+        "description": "Needs a separate script-injection bug in the page; none confirmed (the chat markdown path is allow-listed and no raw HTML sinks were found)."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "An attacker who can get script into the webview.",
+      "payloads": [
+        "(hardening gap, no standalone payload)"
+      ],
+      "instructions": [
+        "Inject script by any means; invoke engine_request or open_attachment from it."
+      ],
+      "observed_result": "Defense-in-depth gap: the absence of CSP is verified in config; no exploit chain is claimed."
+    },
+    "remediation": {
+      "strategy": "Set a CSP in tauri.conf.json (default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none') and test the app under it.",
+      "code_changes": [
+        {
+          "file_name": "apps/desktop/src-tauri/tauri.conf.json",
+          "fixed_code": "\"csp\": \"default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'\""
+        }
+      ]
+    },
+    "severity": {
+      "likelihood": {
+        "score": "low",
+        "reason": "Requires an independent injection bug."
+      },
+      "impact": {
+        "score": "medium",
+        "reason": "Would convert any script injection into engine/IPC access."
+      },
+      "overall_severity": "low"
+    },
+    "confidence": {
+      "score": "high",
+      "reason": "Configuration read directly."
+    }
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.server.artifacts.public-link-limiter-shared-address-and-no-failed-password-limit",
+    "title": "Public artifact links: per-address limiter keys on the socket peer (the reverse proxy) and failed password guesses are not counted per link",
+    "description": "GET /api/public/artifacts/:token is open (no session) and limits itself with perAddress(remoteAddress) and perLink(linkId). remoteAddress is the TCP peer, not devices.ts peerOf (which honours trusted proxies), so behind the documented reverse proxy every visitor shares one key: any internet client can send 240 cheap requests a minute and make every public link answer 429. The per-link limiter runs only after links.open succeeded, so wrong passwords never count against a link, and the only brake on guessing a link password (minimum 6 characters) is the per-address bucket, again shared or trivially rotated.",
+    "root_cause": "The public route uses its own limiter and the raw peer address instead of the trusted-proxy aware peerOf, and the per-link limiter is placed after the password check.",
+    "intended_behavior": "Rate limits per real client address and per link, including failed password attempts, as the file's header comment promises ('Rate limited per link and per address').",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/artifacts/link-routes.ts",
+        "line": 40,
+        "scope": "GET /api/public/artifacts/:token",
+        "description": "Unauthenticated route; address = req.remoteAddress."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/server/src/artifacts/link-routes.ts",
+        "line": 46,
+        "scope": "limits.perAddress(address)",
+        "description": "One fixed-window bucket per peer address."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/artifacts/link-routes.ts",
+        "line": 49,
+        "scope": "limits.perLink(...)",
+        "description": "Reached only after links.open succeeded; a wrong password returns 401 before it."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/artifacts/link-routes.ts",
+        "line": 47,
+        "description": "A refused open (password or gone) returns before perLink is consulted."
+      },
+      {
+        "file": "apps/server/src/devices.ts",
+        "line": 111,
+        "description": "peerOf is the trusted-proxy aware address helper used by the sign-in routes; the link route does not use it."
+      },
+      {
+        "file": "apps/server/src/artifacts/links.ts",
+        "line": 33,
+        "description": "MIN_PASSWORD = 6; verification is Bun.password.verify (argon2), a CPU-heavy check per guess."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "system_configuration",
+        "description": "Public links enabled by an admin and the server behind a reverse proxy (the documented deployment)."
+      },
+      {
+        "kind": "authentication_level",
+        "description": "None."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "An anonymous internet client.",
+      "payloads": [
+        "GET /api/public/artifacts/x (240 times in a minute)",
+        "GET /api/public/artifacts/<real token> with x-zorel-link-password guesses"
+      ],
+      "instructions": [
+        "Behind the proxy, send more than 240 requests a minute to the public route.",
+        "Every other visitor now receives 429 for the rest of the window.",
+        "For a known token, loop password guesses; no per-link counter stops them."
+      ],
+      "observed_result": "Established by reading the route and limiter code; not executed against a proxy."
+    },
+    "remediation": {
+      "strategy": "Key the address limiter on peerOf(mode, req); count every refused attempt (including 401 password and 404) against the link id before verifying a password; add a short per-link lockout after N failures and raise the minimum link password length.",
+      "code_changes": []
+    },
+    "severity": {
+      "likelihood": {
+        "score": "medium",
+        "reason": "Needs the proxy deployment and links enabled; the request is anonymous and cheap."
+      },
+      "impact": {
+        "score": "medium",
+        "reason": "Denial of the public-link feature for everyone, and an under-throttled password check on a shareable secret; no bypass of the token itself (256-bit, hashed)."
+      },
+      "overall_severity": "medium"
+    },
+    "confidence": {
+      "score": "medium",
+      "reason": "Both gaps are visible in source; proxy behaviour of remoteAddress was not exercised."
+    }
+  },
+  {
+    "verdict": "rejected",
+    "fingerprint": "zorel.server.artifacts.public-link-token-handling",
+    "title": "Public link tokens are guessable, stored in clear, or survive revocation",
+    "description": "Capability tokens for public artifact links could be weak or stored raw.",
+    "claimed_root_cause": "Weak token generation or storage.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/artifacts/links.ts",
+        "line": 82,
+        "scope": "create",
+        "description": "Token generation."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/artifacts/links.ts",
+        "line": 107,
+        "scope": "open",
+        "description": "Lookup by hash; revoked/expired/off all refuse."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/artifacts/links.ts",
+        "line": 82,
+        "description": "32 random bytes (256 bits), base64url."
+      },
+      {
+        "file": "apps/server/src/artifacts/links.ts",
+        "line": 110,
+        "description": "Only sha256(token) is stored; every request re-reads the row, so revocation is immediate; refusals are one bare 404."
+      }
+    ],
+    "reason": "Token entropy, hashing, expiry, revocation and uniform refusal are correct. Only the rate-limit weaknesses are reported (separate finding)."
+  },
+  {
+    "verdict": "rejected",
+    "fingerprint": "zorel.server.artifacts.raw-routes-idor",
+    "title": "Raw artifact routes (bytes, thumb, preview, used-in, sheet, as-sheet, links, live) skip the access-matrix test and may leak other people's artifacts",
+    "description": "The access-matrix test only covers HttpApi routes, so the raw routes are not table-tested for authorization.",
+    "claimed_root_cause": "Raw routes outside HttpApi might not apply the per-artifact access check.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/access-matrix.test.ts",
+        "line": 50,
+        "scope": "HttpApi.reflect",
+        "description": "Only the declared HttpApi is enumerated."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/artifacts/artifact-service.ts",
+        "line": 56,
+        "scope": "reach/view",
+        "description": "Every reader method goes through levelFor."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/artifacts/raw-routes.ts",
+        "line": 69,
+        "description": "bytes route opens through reader.open(who, ...), which calls view()."
+      },
+      {
+        "file": "apps/server/src/artifacts/refs/routes.ts",
+        "line": 37,
+        "description": "preview/resolve/used-in use personOf then the resolver's reader.get."
+      },
+      {
+        "file": "apps/server/src/live/routes.ts",
+        "line": 21,
+        "description": "canJoin checks level before the upgrade."
+      }
+    ],
+    "reason": "Each raw route resolves the principal and calls ArtifactReader/Writer, which answers not-allowed as not-found; no route reads rows or blobs directly. The test gap is real (see report) but no unauthorized read exists in these handlers. The bypass of the guard in front of them is reported separately."
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.server.browser.no-destination-filter",
+    "title": "Server-side Chromium can be navigated to any http(s) address, including loopback, private and cloud-metadata hosts",
+    "description": "On a team server the agent browser (and the human-driven browser panel over /api/browser) runs Chromium on the server. Navigation accepts any http(s) URL: WEB = /^https?:\\/\\//i is the only check, and browser_navigate uses webUrl(...) then page.goto with no host/IP restriction. A member who owns a chat (or a prompt-injected agent that has the browser permission) can therefore make the server fetch http://127.0.0.1:4317, internal admin consoles or http://169.254.169.254/ and read the result from the JPEG frames or page text tools.",
+    "root_cause": "No SSRF policy (scheme is checked, destination host and resolved IP are not) on a server-side browser reachable by lower-trust principals.",
+    "intended_behavior": "The browser reaches the public web for research; internal addresses of the server's network are not reachable by members or by content-driven agents.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/browser.ts",
+        "line": 665,
+        "scope": "panel navigate frame",
+        "description": "WEB.test(url) then page.goto(url) for a frame sent by the panel WebSocket (/api/browser)."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/server/src/browser-tools.ts",
+        "line": 208,
+        "scope": "browser_navigate",
+        "description": "webUrl(str(args.url)) then page.goto, driven by an agent tool call."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/browser.ts",
+        "line": 576,
+        "scope": "WEB",
+        "description": "Only the scheme is tested."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/browser.ts",
+        "line": 576,
+        "description": "const WEB = /^https?:\\/\\//i is the only URL policy."
+      },
+      {
+        "file": "apps/server/src/browser.ts",
+        "line": 725,
+        "description": "Panel driver: a member drives their own chat's browser (mayControl: ownsIt); no host filter between that and goto."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "system_configuration",
+        "description": "Server mode where the host can reach internal services or a cloud metadata endpoint."
+      },
+      {
+        "kind": "authentication_level",
+        "description": "Member who owns a chat, or an agent with the browser permission acting on injected content."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "A team member (or a prompt-injected agent).",
+      "payloads": [
+        "navigate http://169.254.169.254/latest/meta-data/",
+        "navigate http://127.0.0.1:4317/api/server"
+      ],
+      "instructions": [
+        "Open the browser panel for an own chat, send a navigate frame with an internal URL, read the frames."
+      ],
+      "observed_result": "Established by reading: no destination check precedes page.goto. Not executed."
+    },
+    "remediation": {
+      "strategy": "Resolve and block loopback, link-local, private, and metadata ranges (and re-check after redirects) in a Playwright route handler for the context, or run the server browser in a network namespace with egress limited to the public internet; make the panel and agent tool share one policy.",
+      "code_changes": []
+    },
+    "severity": {
+      "likelihood": {
+        "score": "medium",
+        "reason": "Needs a member account or a successful prompt injection of a browser-enabled agent."
+      },
+      "impact": {
+        "score": "medium",
+        "reason": "Reads internal HTTP services reachable from the server host; depends on what is there (metadata credentials would be high)."
+      },
+      "overall_severity": "medium"
+    },
+    "confidence": {
+      "score": "medium",
+      "reason": "Missing control is clear in source; the effect depends on deployment network layout."
+    }
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.server.guard.open-path-raw-pathname-bypass",
+    "title": "Server-mode guard treats /API/*, //api/* and /%61pi/* as non-API paths, so unauthenticated requests run as the local owner",
+    "description": "In team-server mode every request passes Guard (server-routes.ts). The guard decides 'open, no session needed' with openPath(path), where path is new URL(req.url,'http://x').pathname and openPath means 'does not start with the exact, case-sensitive string /api/'. The router that then serves the request (effect FindMyWay with default config) is case-insensitive, collapses duplicate slashes and percent-decodes the path. A request such as GET /API/chats, GET //api/chats or GET /%61pi/chats is therefore 'open' for the guard but is routed to the real /api/chats handler. For an open path the guard runs the app WITHOUT providing Actor, and Actor's default value is LOCAL_ACTOR, an owner. The result is an unauthenticated, owner-level API on any server-mode deployment, including the terminal socket, process list, audit log and a full workspace export.",
+    "root_cause": "Authentication and authorization decisions are made on a different string than the one the router dispatches on: the guard matches the raw, case-sensitive URL pathname, the router matches a normalized (decoded, lowercased, de-duplicated) path. 'Open' is also the fall-through, and Actor defaults to an owner instead of failing closed.",
+    "intended_behavior": "Only /api/server, device claim/session, OAuth/Google callbacks, /api/hooks/*, /api/public/* and non-/api static pages are reachable without a session; everything else needs a signed-in team member, and a member gets the role's permissions.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/server-routes.ts",
+        "line": 70,
+        "scope": "Guard middleware",
+        "description": "path = new URL(req.url, 'http://x').pathname, taken from the raw request target (no normalization, case kept)."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/server/src/server-routes.ts",
+        "line": 21,
+        "scope": "openPath",
+        "description": "Returns true for any path that does not start with the exact string /api/ (and is not /rpc), so /API/..., //api/... and /%61pi/... are 'open'."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/server/src/server-routes.ts",
+        "line": 75,
+        "scope": "Guard middleware",
+        "description": "if (openPath(path)) return yield* app: the session check, adminCheck, mayReach and device checks are all skipped."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/access.ts",
+        "line": 23,
+        "scope": "Actor reference",
+        "description": "Actor has defaultValue LOCAL_ACTOR (role owner); the handler that runs for an open path sees that owner."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/server-routes.ts",
+        "line": 21,
+        "description": "openPath uses a case-sensitive startsWith('/api/') on the un-normalized pathname."
+      },
+      {
+        "file": "apps/server/src/access.ts",
+        "line": 23,
+        "description": "Actor defaults to the local owner when no layer provides it."
+      },
+      {
+        "file": "node_modules/.bun/effect@4.1.2/node_modules/effect/src/http/FindMyWay/internal/router.ts",
+        "line": 61,
+        "description": "Router defaults: ignoreTrailingSlash, ignoreDuplicateSlashes and case-insensitive matching (caseSensitive:false); safeDecodeURI at line 351 decodes %XX in the path."
+      },
+      {
+        "file": "agents/hunter-guard/artifacts/server-mode-guard-probe.output.txt",
+        "line": 1,
+        "description": "Sandboxed run of the real server-mode app (temporary data dir, loopback only): /api/chats gives 401 signed_out while /API/chats, //api/chats and /%61pi/chats give 200; /API/processes, /API/audit and /API/workspace/export give 200 with data; /API/terminals?chat=nope reaches the handler (404 chat_not_found) instead of 401."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "authentication_level",
+        "description": "None: no session, cookie, bearer or device signature is needed."
+      },
+      {
+        "kind": "system_configuration",
+        "description": "Server mode (ZOREL_SERVER=1), e.g. the Docker image listening on 0.0.0.0. The desktop/local mode uses LocalOnly, which requires the per-launch secret, and was not affected in the probe."
+      },
+      {
+        "kind": "network_routing",
+        "description": "The attacker reaches the HTTP port. Mutating methods need an Origin equal to the public URL or any Authorization header value (both are attacker-settable outside a browser)."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "Anyone who can reach the team server's port, with no account.",
+      "payloads": [
+        "GET /API/chats",
+        "GET /API/workspace/export",
+        "GET /API/terminals?chat=<id from /API/chats> (WebSocket upgrade)",
+        "GET //api/chats",
+        "GET /%61pi/chats"
+      ],
+      "instructions": [
+        "Start the server in server mode against a temporary data folder (loopback only).",
+        "Send GET /api/chats: expect 401 signed_out.",
+        "Send the same request with an upper-case /API/ prefix (raw socket, so no client normalizes it).",
+        "Observe that the request is served as the local owner; repeat for /API/processes, /API/audit and /API/workspace/export."
+      ],
+      "observed_result": "401 for /api/*; 200 with data for /API/chats, //api/chats, /%61pi/chats, /API/processes, /API/audit and a gzip body for /API/workspace/export; the terminal route is reached (chat_not_found) without a session."
+    },
+    "remediation": {
+      "strategy": "Make the guard fail closed on the same canonical path the router uses. Normalize once (percent-decode, collapse slashes, lowercase) and use that string for openPath, adminCheck, namedIn/mayReach, ruleOf/phoneCheck; or whitelist open routes by exact match after normalization and reject any path with encoded dots/slashes, a double slash or upper-case letters before routing. Also make Actor default to a 'none' principal so a route that is reached without the guard cannot act as the owner. Add a table test that sends case, //, %-encoded and trailing-slash variants of every raw route through the real guard.",
+      "code_changes": [
+        {
+          "file_name": "apps/server/src/server-routes.ts",
+          "fixed_code": "const canonical = (p: string) => decodeURI(p).replace(/\\/{2,}/g, '/').toLowerCase()\n// use canonical(new URL(req.url, 'http://x').pathname) for openPath/adminCheck/mayReach, and deny when decoding throws"
+        }
+      ]
+    },
+    "severity": {
+      "likelihood": {
+        "score": "high",
+        "reason": "One unauthenticated GET with an upper-case prefix; reproduced against the real app."
+      },
+      "impact": {
+        "score": "critical",
+        "reason": "Unauthenticated owner-level access to chats, agents, keys metadata, audit log, workspace export, process list and the terminal socket (host shell) on a server-mode deployment."
+      },
+      "overall_severity": "critical"
+    },
+    "confidence": {
+      "score": "high",
+      "reason": "Reproduced end to end in a sandboxed run of the real server-mode app; the reading of the code path matches."
+    }
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.server.guard.role-and-visibility-checks-on-raw-pathname",
+    "title": "Admin-only and chat/project visibility checks run on the raw pathname, so a signed-in member can reach admin routes and other people's chats with //, %-encoding or upper case",
+    "description": "For authenticated requests the guard calls adminCheck(method, path, person) and mayReach(person, path, ...) with the raw URL pathname. adminCheck compares against literal prefixes like /api/workspace/export or /api/audit; namedIn extracts chat/project/attachment ids with regexes over the raw path. The router then normalizes the path (decodes %XX, collapses //, ignores case). A member can send /api//workspace/export, /api/%77orkspace/export, /api/Workspace/export, /api/keys with a case change and so on, and adminCheck does not match, so the request is served as a member to an admin-only handler. For ids, /api/chats/%41bc is looked up as the string '%41bc' (unknown ids pass the guard by design), while the handler receives the decoded id 'Abc' and reads another person's private chat.",
+    "root_cause": "Same split-brain as the open-path finding: authorization is computed on the undecoded pathname while dispatch uses the decoded path; unknown ids deliberately pass the guard so the lookup mismatch fails open.",
+    "intended_behavior": "Members cannot read the workspace export, audit log, keys, processes, folders or desktop routes, and cannot reach chats/projects/attachments they do not see.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/server-routes.ts",
+        "line": 88,
+        "scope": "Guard middleware",
+        "description": "adminCheck(req.method, path, person) with the raw pathname."
+      },
+      {
+        "kind": "propagation",
+        "file": "packages/contracts/src/capabilities.ts",
+        "line": 231,
+        "scope": "under()",
+        "description": "Prefix match with path === p || startsWith(p + '/'), no normalization."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/server/src/visibility.ts",
+        "line": 69,
+        "scope": "namedIn",
+        "description": "Chat id taken from the raw path with /^\\/api\\/chats\\/([^/]+)/; mayReach lets unknown ids pass."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/server-routes.ts",
+        "line": 91,
+        "scope": "mayReach",
+        "description": "A mismatched (encoded) id is 'unknown' and passes; the handler resolves the decoded id."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "packages/contracts/src/capabilities.ts",
+        "line": 229,
+        "description": "ADMIN_READ/ADMIN_WRITE are literal lower-case prefixes."
+      },
+      {
+        "file": "apps/server/src/visibility.ts",
+        "line": 83,
+        "description": "mayReach: unknown ids pass (the handler answers not found itself)."
+      },
+      {
+        "file": "agents/hunter-guard/artifacts/router-vs-guard-path-model.output.txt",
+        "line": 4,
+        "description": "Model run with the same router: /api/%77orkspace/export and /api//workspace/export dispatch to the export route while the guard's under() prefix test is false; /api/chats/%41bc yields param id=Abc while the guard sees %41bc."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "authentication_level",
+        "description": "A valid member session (any role)."
+      },
+      {
+        "kind": "data_state",
+        "description": "For the chat/project/attachment variant the attacker must know the target id (UUID); the admin-route variant needs no id."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "A signed-in team member with the 'member' role.",
+      "payloads": [
+        "GET /api//workspace/export",
+        "GET /api/%77orkspace/export",
+        "GET /api/chats/<other person's id with its first character percent-encoded>"
+      ],
+      "instructions": [
+        "Sign in as a member and request /api/workspace/export: expect 403 admins_only.",
+        "Request /api//workspace/export or /api/%77orkspace/export with the same session.",
+        "The guard's adminCheck does not match the altered string; the router serves the export handler."
+      ],
+      "observed_result": "In the router/guard model the altered paths dispatch to the admin handler while adminCheck returns undefined. A full authenticated run as a member was not executed; the unauthenticated variant of the same root cause was reproduced end to end."
+    },
+    "remediation": {
+      "strategy": "Same fix as the open-path finding: one canonical path used by every decision, rejecting paths that differ after normalization. Resolve ids from the router's decoded params (or the canonical path) in mayReach, and make unknown ids fail closed for non-owners on routes that name a chat/project.",
+      "code_changes": []
+    },
+    "severity": {
+      "likelihood": {
+        "score": "medium",
+        "reason": "Needs a member account, which a team server hands out to teammates; the request is trivial."
+      },
+      "impact": {
+        "score": "high",
+        "reason": "A member reads the whole workspace export (all chats, including other members' private ones), the audit log and keys listing, and can write to admin-only routes."
+      },
+      "overall_severity": "high"
+    },
+    "confidence": {
+      "score": "medium",
+      "reason": "Router decoding and the guard string handling are verified by code and a harness; the authenticated member request was not replayed against a running server."
+    }
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.server.live.unbounded-room-updates",
+    "title": "Live rooms apply and persist Yjs updates and awareness ids with no size, rate or cardinality limit",
+    "description": "An edit-level socket's frames go straight to Y.applyUpdate and each update is appended as a database row; there is no cap on frame size, update rate, rows per room or doc size (the 200 MB cap applies only to saved versions, which are cut every few seconds). takeAwareness lets a socket claim an unlimited number of new awareness client ids. A collaborator with edit access can grow memory and the SQLite file without bound and force large version cuts.",
+    "root_cause": "Limits exist for uploads and cursors only (MAX_ARTIFACT_BYTES, CURSOR_MAX_CHARS); the room path has none.",
+    "intended_behavior": "Collaborative editing within sane document sizes, with per-socket and per-room budgets.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/live/routes.ts",
+        "line": 31,
+        "scope": "liveSocket",
+        "description": "Every chunk goes to joined.receive."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/server/src/live/rooms.ts",
+        "line": 439,
+        "scope": "Rooms.receive",
+        "description": "Y.applyUpdate(room.doc, msg.update, member) without a size or rate check."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/live/repo.ts",
+        "line": 21,
+        "scope": "liveAppend",
+        "description": "Every update becomes a stored row."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/live/rooms.ts",
+        "line": 449,
+        "description": "takeAwareness accepts any number of unclaimed client ids."
+      },
+      {
+        "file": "apps/server/src/artifacts/deps.ts",
+        "line": 22,
+        "description": "MAX_ARTIFACT_BYTES applies to uploads and versions, not to live updates."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "authorization_role",
+        "description": "Edit access on one document, sheet, board or table (owner, share row, workspace edit)."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "A collaborator with edit access.",
+      "payloads": [
+        "Repeated Yjs update frames inserting large text; many awareness client ids"
+      ],
+      "instructions": [
+        "Join a room with edit access and stream large or numerous updates."
+      ],
+      "observed_result": "Established by reading the receive path. Not run against a live server (availability testing is out of scope)."
+    },
+    "remediation": {
+      "strategy": "Cap frame bytes (close with 4400), updates per second per socket, doc encoded size (refuse updates past a limit) and awareness ids per socket; compact aggressively.",
+      "code_changes": []
+    },
+    "severity": {
+      "likelihood": {
+        "score": "low",
+        "reason": "Needs an edit-level collaborator acting hostilely."
+      },
+      "impact": {
+        "score": "low",
+        "reason": "Resource growth for one team server; authenticated and attributable."
+      },
+      "overall_severity": "low"
+    },
+    "confidence": {
+      "score": "medium",
+      "reason": "Missing limits verified in source; magnitude depends on the Bun/Effect socket frame cap, not tested."
+    }
+  },
+  {
+    "verdict": "rejected",
+    "fingerprint": "zorel.server.refs.preview-svg-injection",
+    "title": "SVG preview endpoint serves attacker-controlled document/board text as image/svg+xml",
+    "description": "Document and board content feeds the SVG served by GET /api/artifacts/:id/preview; a script or markup injection would run when the SVG is opened.",
+    "claimed_root_cause": "Unescaped text or attributes in docToSvg/toSvg.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/artifacts/refs/routes.ts",
+        "line": 40,
+        "scope": "preview route",
+        "description": "image/svg+xml response."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/artifacts/refs/render.ts",
+        "line": 24,
+        "scope": "render",
+        "description": "SVG built from artifact content."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "packages/board-core/src/svg.ts",
+        "line": 12,
+        "description": "Text goes through esc(); colours come from a fixed palette."
+      },
+      {
+        "file": "packages/doc-core/src/doc-svg.ts",
+        "line": 18,
+        "description": "esc() on every text node."
+      },
+      {
+        "file": "apps/server/src/artifacts/refs/routes.ts",
+        "line": 22,
+        "description": "Response carries CSP sandbox; default-src 'none', nosniff and no-referrer."
+      }
+    ],
+    "reason": "Text is escaped, attributes are numeric/palette-derived, and the response is sandboxed with a CSP that blocks script; no injection reaches an executable context."
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "zorel.server.terminals.member-host-shell",
+    "title": "Any team member can open an unsandboxed login shell on the server host through /api/terminals",
+    "description": "GET /api/terminals upgrades to a WebSocket and spawns the server user's login shell (Bun.spawn of $SHELL -l) in the chat's folder, with the server's whole process.env. The guard only checks that the member can see the chat (namedIn handles ?chat=). adminCheck's ADMIN_READ/ADMIN_WRITE lists do not include /api/terminals, and the handler never reads the Actor's role. The contracts comment states that the server machine itself (processes, folders, desktop) is for admins and members only see the team's work. A member in their own chat gets a shell as the server OS user, from which the data folder (SQLite DB, file vault with the auth secret and server key) and any env secrets are readable.",
+    "root_cause": "The terminal route was classified as a chat route ('work'/'decide' capability for phones) but never as an admin-only host capability, and it bypasses the agent access levels (Workspace/Ask first) that otherwise bound command execution.",
+    "intended_behavior": "Members work through agents whose access levels are enforced; direct host shell access is an admin capability (the server machine is admins').",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/server/src/terminals.ts",
+        "line": 167,
+        "scope": "TerminalSocket",
+        "description": "GET /api/terminals?chat=..., only requires the chat to exist (and the guard's chat visibility check)."
+      },
+      {
+        "kind": "propagation",
+        "file": "packages/contracts/src/capabilities.ts",
+        "line": 229,
+        "scope": "ADMIN_READ list",
+        "description": "No /api/terminals entry; the role is never consulted for this route."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/server/src/terminals.ts",
+        "line": 130,
+        "scope": "open()",
+        "description": "Bun.spawn(shellCommand(), { cwd, env: { ...process.env, ... } }) runs a login shell with the server's environment, unsandboxed."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/server/src/terminals.ts",
+        "line": 132,
+        "description": "env: { ...process.env, ...extraEnv }: the server's environment is inherited."
+      },
+      {
+        "file": "packages/contracts/src/capabilities.ts",
+        "line": 229,
+        "description": "Admin lists omit /api/terminals; line 121 only classifies it for phones."
+      },
+      {
+        "file": "apps/server/src/main.ts",
+        "line": 183,
+        "description": "Server mode keeps its auth secret and server key in the file vault under the data folder, which the spawned shell can read."
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "authentication_level",
+        "description": "Signed in as a member (the lowest team role) who can see a chat."
+      },
+      {
+        "kind": "system_configuration",
+        "description": "Server mode with more than one person (a team server). For a single owner the shell is the owner's own."
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "A team member with no admin rights.",
+      "payloads": [
+        "GET /api/terminals?chat=<own chat id>&cols=80&rows=24 (WebSocket), then frame {t:'i',d:'cat $ZOREL_HOME/...'}"
+      ],
+      "instructions": [
+        "Sign in as a member and create or open a chat.",
+        "Open the terminal WebSocket for that chat and send input frames.",
+        "The shell runs as the server user in the server environment."
+      ],
+      "observed_result": "Code path confirmed by reading: no role check between the guard and Bun.spawn. A shell was deliberately not opened during the audit."
+    },
+    "remediation": {
+      "strategy": "Treat /api/terminals (and its DELETE/list siblings) as admin-only on team servers, or run member shells inside the agent sandbox/container with a scrubbed environment. At minimum add '/api/terminals' to ADMIN_READ and ADMIN_WRITE, check Actor.role in TerminalSocket, and do not inherit process.env.",
+      "code_changes": [
+        {
+          "file_name": "packages/contracts/src/capabilities.ts",
+          "fixed_code": "const ADMIN_READ = [...existing, \"/api/terminals\"]"
+        }
+      ]
+    },
+    "severity": {
+      "likelihood": {
+        "score": "medium",
+        "reason": "Requires a member account on a team server; the request is a normal feature call."
+      },
+      "impact": {
+        "score": "high",
+        "reason": "Member to host-level code execution and to the vault (auth secret, server key), i.e. takeover of every account on the server."
+      },
+      "overall_severity": "high"
+    },
+    "confidence": {
+      "score": "medium",
+      "reason": "The absence of any role gate is clear in source; product intent (members may be meant to have shells) is not documented, hence medium."
+    }
+  },
+  {
+    "verdict": "rejected",
+    "fingerprint": "zorel.web.chat-markdown-link-injection",
+    "title": "Chat markdown renders javascript: or HTML from agent output",
+    "description": "Agent/user markdown in chat could inject script through links or raw HTML.",
+    "claimed_root_cause": "Unfiltered href or raw HTML passthrough in react-markdown.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/web/src/screens/chat/markdown.tsx",
+        "line": 70,
+        "scope": "Link component",
+        "description": "href from markdown."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/web/src/screens/chat/markdown.tsx",
+        "line": 82,
+        "scope": "anchor",
+        "description": "Rendered only when allowed."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/web/src/screens/chat/markdown.tsx",
+        "line": 81,
+        "description": "Only hrefs matching SAFE_LINK (web and mail) render as anchors; others stay text."
+      },
+      {
+        "file": "apps/web/package.json",
+        "line": 38,
+        "description": "react-markdown without rehype-raw: raw HTML is not parsed; the only dangerouslySetInnerHTML (packages/ui empty-state) uses static scene markup."
+      }
+    ],
+    "reason": "Links are allow-listed, no raw HTML plugin is installed, and React escapes text; no injection path found."
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "zorel.web.doc-editor.open-link-whitespace-scheme",
+    "title": "Doc editor 'Open link' may navigate to a javascript: URL hidden by leading whitespace or control characters",
+    "description": "safeHref allows any href that does not match /^[a-z][a-z0-9+.-]*:/i as a relative target. A value like ' javascript:...', '\\tjavascript:...' or 'java\\nscript:...' does not match that scheme pattern, so safeHref returns true, but a browser's URL parser strips leading C0/space and embedded tab/newline and reads a javascript: URL. The 'openLink' action passes the mark's raw href (editor.getAttributes('link').href, which a collaborator can set through a Yjs update without going through Tiptap's isAllowedUri) to window.open. Tiptap's renderHTML validates links for display, but this click path reads the attribute directly.",
+    "claimed_root_cause": "A scheme allowlist implemented as a negated regex on the un-normalized string.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "apps/web/src/artifacts/editors/doc/doc-editor.tsx",
+        "line": 205,
+        "scope": "act('openLink')",
+        "description": "href read from the link mark attributes."
+      },
+      {
+        "kind": "propagation",
+        "file": "apps/web/src/artifacts/editors/doc/panels.tsx",
+        "line": 25,
+        "scope": "safeHref",
+        "description": "Relative-URL fallback accepts strings that start with whitespace/control characters."
+      },
+      {
+        "kind": "sink",
+        "file": "apps/web/src/artifacts/editors/doc/doc-editor.tsx",
+        "line": 208,
+        "scope": "window.open",
+        "description": "Opens the href in a new window with noopener."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "apps/web/src/artifacts/editors/doc/panels.tsx",
+        "line": 25,
+        "description": "safeHref regex pair."
+      },
+      {
+        "file": "apps/web/src/artifacts/editors/doc/doc-editor.tsx",
+        "line": 208,
+        "description": "window.open(href, '_blank', 'noopener,noreferrer') after safeHref."
+      }
+    ],
+    "blockers": [
+      "Whether window.open('\\tjavascript:...', '_blank', 'noopener') executes script in the app origin differs by browser/webview (Chromium, WKWebView, WebView2) and is not testable without a browser.",
+      "Whether the server or doc-core normalizes or rejects such an href when a remote Yjs update is applied was not traced."
+    ],
+    "validation_plan": {
+      "local": "In a sandboxed headless Chromium and the Tauri webview fixtures, set a link mark href of '\\tjavascript:window.__x=1' through a Yjs update, trigger 'Open link', and check whether __x runs in the opener or the new window's origin.",
+      "deployment": "If it runs, replace safeHref with a parse-based check: new URL(href.trim(), base).protocol in {http:, https:, mailto:} after stripping [\\u0000-\\u0020]."
+    }
+  }
+]

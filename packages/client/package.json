@@ -1,0 +1,16 @@
+{
+  "name": "@zorel/client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@zorel/comment-core": "workspace:*",
+    "@zorel/contracts": "workspace:*",
+    "effect": "4.2.1",
+    "lib0": "^0.2.120",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  }
+}

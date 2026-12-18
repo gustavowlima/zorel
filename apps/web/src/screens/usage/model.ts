@@ -1,0 +1,173 @@
+// What Usage draws, worked out from the engine's lists (kept apart from the components so the page's rules are tested
+// without a screen): the metric, the day chart's lines, the agents' rows with their month pace, the account history.
+import type { Agent, BudgetPeriod, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
+import { formatCompact, formatCost, formatPercent, t } from "@zorel/i18n"
+import { hueColor, niceTop, type ChartSeries } from "@zorel/ui"
+import { PERIOD_WORD } from "../agents/budget-period"
+import { dayMonthUtc } from "./format"
+import { DAY, dayOf, groupBy, LINES, modelName, owner, paceOver, periodPace, periodSpan, type PeriodPace, providerLabel, ranked, scoped, share, splitModel, tokensOf, windowLabel, type LimitWindow, type UsageRow } from "./rules"
+
+export type Metric = "cost" | "tokens"
+
+/** One of the most expensive replies (GET /api/usage/top). */
+export interface TopTurn {
+  turnId: string
+  chatId: string
+  chatTitle: string
+  agentId: string | null
+  model: string
+  accountId: string | null
+  inputTokens: number
+  outputTokens: number
+  cost: number
+  billing: "api" | "subscription" | "local"
+  at: number
+}
+
+/** What names things on the page. */
+export interface Lookup {
+  agents: readonly Agent[]
+  models: readonly ModelInfo[]
+  projects: readonly Project[]
+}
+
+/** The metric of a reply: its known cost (an unknown price counts as nothing in a sum), or its tokens. */
+export const metricValue = (metric: Metric, row: UsageRow): number => (metric === "cost" ? (row.cost ?? 0) : tokensOf(row))
+
+export const showMetric = (metric: Metric, value: number): string => (metric === "cost" ? formatCost(value) : formatCompact(value))
+
+/** A value, or "—" when it is cost and nothing in it has a known price (an unknown price is never $0). */
+export const showOrUnpriced = (metric: Metric, value: number, known: number | null): string => (metric === "cost" && known === null ? "—" : showMetric(metric, value))
+
+/** The seven chart series colours, in order. */
+export const seriesColor = (n: number): string => `var(--color-series-${(n % 7) + 1})`
+
+export const agentOf = (agents: readonly Agent[], id: string | null): Agent | undefined => (id === null ? undefined : agents.find((a) => a.id === id))
+
+/** An agent's place in the agents' order, which gives it a hue when it chose none. */
+export const agentPosition = (agents: readonly Agent[], id: string | null): number => Math.max(0, agents.findIndex((a) => a.id === id))
+
+/** An agent's hue as a CSS colour (the dim tone for no agent or a removed one). */
+export function agentColor(agents: readonly Agent[], id: string | null): string {
+  const agent = agentOf(agents, id)
+  return agent ? hueColor(agent.color, agentPosition(agents, agent.id)) : "var(--color-text-dim)"
+}
+
+/** What an agent reads as in a list: its name, "No agent" or "Removed". */
+export const agentLabel = (agents: readonly Agent[], id: string | null): string => owner(id, agentOf(agents, id)?.name, t("usage.noAgent"), t("usage.removed"))
+
+/** A reply's line in the day chart, with its name: its model, or its agent ("No agent", "Removed"). */
+function stackKey(row: UsageRow, byModel: boolean, lookup: Lookup): [string, string] {
+  if (byModel) return [row.model, modelName(row.model, lookup.models)]
+  return [row.agentId ?? "", agentLabel(lookup.agents, row.agentId)]
+}
+
+/** The day chart's lines: (key, name, colour) of the biggest few by the metric. By agent, each in its hue; by model, the series colours in rank order. */
+export function stacks(rows: readonly UsageRow[], byModel: boolean, metric: Metric, lookup: Lookup): Array<{ key: string; name: string; color: string }> {
+  const groups = ranked(groupBy(rows, (r) => stackKey(r, byModel, lookup), (r) => metricValue(metric, r)))
+  return groups.slice(0, LINES).map((g, n) => ({ key: g.key, name: g.label, color: byModel ? seriesColor(n) : agentColor(lookup.agents, g.key === "" ? null : g.key) }))
+}
+
+interface DaysChart {
+  labels: string[]
+  series: ChartSeries[]
+  top: number
+  /** The column of today. */
+  mark: number
+}
+
+/** The days of the range as lines: one per model (or agent) of the biggest few and one for the rest, a column per day from the range's first to today (named "Today"). */
+export function daysChart(rows: readonly UsageRow[], since: number, now: number, byModel: boolean, metric: Metric, lookup: Lookup): DaysChart {
+  const first = dayOf(since)
+  const days = Math.max(1, (dayOf(now) - first) / DAY + 1)
+  const lines = stacks(rows, byModel, metric, lookup)
+  const series: ChartSeries[] = lines.map((l) => ({ name: l.name, color: l.color, values: new Array<number>(days).fill(0) }))
+  const others = new Array<number>(days).fill(0)
+  for (const row of rows) {
+    const i = Math.round((row.day - first) / DAY)
+    if (i < 0 || i >= days) continue
+    const at = lines.findIndex((l) => l.key === stackKey(row, byModel, lookup)[0])
+    if (at >= 0) series[at]!.values[i]! += metricValue(metric, row)
+    else others[i]! += metricValue(metric, row)
+  }
+  if (others.some((v) => v > 0)) series.push({ name: t("usage.others"), color: "var(--color-border-strong)", values: others })
+  const peak = Math.max(0, ...series.flatMap((s) => s.values))
+  const labels = Array.from({ length: days }, (_, i) => (i + 1 === days ? t("usage.today") : dayMonthUtc(first + i * DAY + DAY / 2)))
+  return { labels, series, top: niceTop(peak), mark: days - 1 }
+}
+
+/** One row of "By agent": who, and where its budget period is going against its token budget. */
+export interface AgentRow {
+  key: string
+  label: string
+  agent: Agent | undefined
+  /** The agent's id when the row filters the page to it (a removed or absent agent has none). */
+  pick: string | null
+  /** What a row without a limit says it is (harness, model, replies), else the pace's words. */
+  sub: string
+  /** The figure on the right and the small line under it. */
+  figure: string
+  small: string
+  warn: boolean
+  limit: number | null
+  /** The meter: against the limit with the pace, or this agent's share of the range. */
+  meter: { kind: "limit"; used: number; pace: number } | { kind: "share"; share: number }
+}
+
+/** The agents of the range, biggest first, each with its budget period's pace against its token budget (an agent without one shows its share of the range). */
+export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], metric: Metric, now: number, lookup: Lookup): AgentRow[] {
+  const groups = ranked(groupBy(rows, (r) => stackKey(r, false, lookup), (r) => metricValue(metric, r)))
+  const rangeTokens = rows.reduce((sum, r) => sum + tokensOf(r), 0)
+  return groups.map((g) => {
+    const agent = agentOf(lookup.agents, g.key === "" ? null : g.key)
+    const replies = rows.filter((r) => (r.agentId ?? "") === g.key).reduce((sum, r) => sum + r.turns, 0)
+    const replyCount = t("usage.turnCount", { count: replies })
+    const limit = agent?.tokenBudget && agent.tokenBudget > 0 ? agent.tokenBudget : null
+    const base = { key: g.key === "" ? "none" : g.key, label: g.label, agent, pick: agent?.id ?? null, limit }
+    const period: BudgetPeriod = agent?.budgetPeriod ?? "month"
+    if (limit !== null) {
+      const span = periodSpan(period, now)
+      const spent = scoped(all, span.start, g.key).reduce((sum, r) => sum + tokensOf(r), 0)
+      const pace = periodPace(spent, limit, now, span)
+      return { ...base, sub: paceNote(pace, span.start, period), figure: formatCompact(spent), small: t("usage.ofLimit", { limit: formatCompact(limit), period: t(PERIOD_WORD[period]), share: formatPercent(pace.used) }), warn: paceOver(pace), meter: { kind: "limit" as const, used: pace.used, pace: pace.projected } }
+    }
+    const portion = share(g.tokens, rangeTokens)
+    const detail = agent ? `${providerLabel(splitModel(agent.model)[0])} · ${modelName(agent.model, lookup.models)} · ${replyCount}` : replyCount
+    return { ...base, sub: detail, figure: `${formatCompact(g.tokens)} ${t("usage.tokens").toLowerCase()}`, small: t("usage.noLimitShare", { share: formatPercent(portion) }), warn: false, meter: { kind: "share" as const, share: portion } }
+  })
+}
+
+/** What the pace says: over the limit, the day it is hit, or where the period closes. */
+function paceNote(pace: PeriodPace, spanStart: number, period: BudgetPeriod): string {
+  if (pace.used >= 1) return t("usage.overLimit", { period: t(PERIOD_WORD[period]) })
+  if (pace.hitsOn !== null) return t("usage.paceHits", { date: dayMonthUtc(dayOf(spanStart) + (pace.hitsOn - 0.5) * DAY) })
+  return t("usage.paceCloses", { share: formatPercent(pace.projected) })
+}
+
+/** The hero's context line: every reply through one provider, or each provider's share, and the subscription note. */
+export function contextLine(rows: readonly UsageRow[], metric: Metric, total: number): string {
+  const providers = new Map<string, number>()
+  for (const r of rows) {
+    const provider = splitModel(r.model)[0]
+    providers.set(provider, (providers.get(provider) ?? 0) + metricValue(metric, r))
+  }
+  const sorted = [...providers].sort((a, b) => b[1] - a[1])
+  let line = sorted.length === 1 ? t("usage.allFrom", { provider: providerLabel(sorted[0]![0]) }) : sorted.map(([p, v]) => `${providerLabel(p)} ${formatPercent(share(v, total))}`).join(" · ")
+  if (metric === "cost" && rows.some((r) => r.billing === "subscription")) line = `${line}. ${t("usage.subscriptionNote")}`
+  return line
+}
+
+/** An account's last day: one straight line per window, from the engine's readings (every 5 minutes) to now. Only readings that saw this account's windows (older ones predate them: no false zeros); null with no reading. */
+export function limitHistory(account: ProviderAccount, windows: readonly LimitWindow[], history: readonly UsageSample[], now: number, clock: (at: number) => string): { labels: string[]; series: ChartSeries[] } | null {
+  const samples = history.filter((s) => now - s.at <= DAY && s.limits?.some((l) => l.account === account.id))
+  if (samples.length === 0 || windows.length === 0) return null
+  const times = [...samples.map((s) => s.at), now]
+  // Every other series first, so neighbouring windows read apart.
+  const ORDER = [0, 3, 2, 4, 1]
+  const series = windows.map((w, n) => ({
+    name: windowLabel(w.id),
+    color: seriesColor(ORDER[n % ORDER.length]!),
+    values: [...samples.map((s) => s.limits?.find((l) => l.account === account.id && l.window === w.id)?.used ?? 0), w.usedPercent]
+  }))
+  return { labels: times.map(clock), series }
+}

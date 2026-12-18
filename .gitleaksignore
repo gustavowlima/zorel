@@ -3,3 +3,12 @@
 652ee7ae82d66e2dd8aed0c8061ff2efdb5b4459:apps/server/bench/memory-consolidation.bench.ts:generic-api-key:38
 be0d0e372b924219c3001d91629faa247525e868:apps/server/src/observability.test.ts:generic-api-key:15
 852ab8927317133944bd3f053c8f9c028efec593:apps/server/src/observability.test.ts:generic-api-key:15
+# Fake keys in apps/server/src/approval-words.test.ts (the masking test's input), already in history.
+f3859ac09224b6891f45d23339b97d1f5e6451e4:apps/server/src/approval-words.test.ts:curl-auth-header:117
+e04800ed3fa144f28c9ff9ef7d73e69933915e96:apps/server/src/approval-words.test.ts:generic-api-key:111
+ef40f550f64dc84e5ee4b18b235f5dc2e5d12d6b:apps/server/src/approval-words.test.ts:generic-api-key:111
+e85606cbcb96e98f646970368c231d035b871a73:apps/server/src/approval-words.test.ts:curl-auth-header:76
+# The same fake keys in two more commits of the history (the memory benchmark, the observability test).
+8e82893ffe5c5bc73332fd7e5e440ad88b395c18:apps/server/bench/memory-consolidation.bench.ts:generic-api-key:38
+7cf3d60f3b32c67d720d1937e964697459df7120:apps/server/src/observability.test.ts:generic-api-key:15
+5169195525f562db9423841a5b83fa8cac60b070:apps/server/src/observability.test.ts:generic-api-key:15

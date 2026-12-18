@@ -1,0 +1,8 @@
+/* What utilities cannot say: the @keyframes the chat's animate-[...] classes name, and the transcript list's hidden scrollbar and fade (a pseudo-element and a mask the list library's element needs). */
+.chat-scroll::-webkit-scrollbar { display: none; }
+/* The thread fades out above the composer instead of being cut at its edge; the list keeps the same space under its last row so the end stays clear. */
+.chat-scroll { flex: 1; overflow-y: auto; overflow-anchor: none; outline: none; scrollbar-width: none; mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+@keyframes chat-enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes chat-breathe { 50% { transform: scale(0.94); } }
+@keyframes chat-pulse { 50% { opacity: 0.35; transform: scale(0.8); } }

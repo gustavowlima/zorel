@@ -1,0 +1,15 @@
+# The relay on Cloudflare Workers. One Durable Object (class Room) per server id; the Worker routes by id.
+# relay.zorel.dev is served as a custom domain of this Worker (Cloudflare creates its DNS record in the zorel.dev zone).
+name = "zorel-relay"
+main = "src/worker.ts"
+compatibility_date = "2026-08-06"
+compatibility_flags = ["nodejs_compat"]
+routes = [{ pattern = "relay.zorel.dev", custom_domain = true }]
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

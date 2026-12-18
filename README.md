@@ -1,6 +1,6 @@
 # Zorel
 
-Zorel is an open source workspace for AI coding agents. You organize work into **projects**, give each project a **team of agents**, and talk to them in **chats** and **multi-agent channels**. Zorel owns the context and the knowledge, so you can switch model, provider or account on any message without losing anything. It runs as a desktop app (macOS, Windows, Linux) or as a local web app.
+Zorel is an open source workspace for AI coding agents. You organize work into **projects**, give each project a **team of agents**, and talk to them in **chats** and **multi-agent channels**. Zorel owns the context and the knowledge, so you can switch model, provider or account on any message without losing anything. It runs as a desktop app (Tauri 2 with a React interface; macOS, Windows, Linux) and, when you run a server, in a browser.
 
 ## Why Zorel
 
@@ -72,55 +72,61 @@ Zorel never reads or stores a CLI's OAuth login. CLIs run without saved sessions
 
 ## Install
 
-The desktop app (macOS and Linux):
+Download the desktop app from the [latest GitHub release](https://github.com/gustavowlima/zorel/releases/latest): a `.dmg` for macOS (Apple Silicon), an NSIS `.exe` installer for Windows, and a `.deb` or `.AppImage` for Linux. Releases are **unsigned** (owner decision, 2026-11-30: no Apple Developer ID and no Windows certificate for now), and **auto-update is off**: with no update feed the app reports that none is configured, so a new version is a new download. You can also run Zorel from source (below). To run Zorel on a server and use it in a browser, see [docs/server.md](docs/server.md).
 
-```bash
-curl -fsSL https://github.com/gustavowlima/zorel/releases/latest/download/install.sh | sh
-```
+Opening an unsigned build:
 
-On Windows, use the installer from the latest release. Running the script again updates the app; the app's update button does the same.
+- **macOS:** the build carries an ad-hoc signature, so it runs on Apple Silicon, but Gatekeeper warns about a downloaded app. Either right-click the app and choose Open (then Open again), or run `xattr -dr com.apple.quarantine /Applications/Zorel.app` once.
+- **Windows:** SmartScreen shows "Windows protected your PC". Choose More info, then Run anyway.
+- **Linux:** nothing to do.
 
 ## Run from source
 
-Requires [Bun](https://bun.sh) 1.4+.
+Requires [Bun](https://bun.sh) 1.4+ and a Rust toolchain (rustup installs the one `rust-toolchain.toml` names on the first `cargo` call). On Linux, Tauri needs the system packages `.github/workflows/desktop.yml` installs (WebKitGTK and friends).
 
 ```bash
 bun install
-bun run dev            # server on :4317 and web on :5173; open the login link the server prints
-bun run start          # builds the web app and serves everything from one process; open the login link it prints
-bun run desktop        # desktop app (Electron) in dev mode
-bun run desktop:build  # packages the desktop app into apps/desktop/artifacts
+bun run dev            # the Tauri desktop app from source: the shell starts the server itself, with your data folder
+bun run desktop:build  # `tauri build`: an unsigned installer (not wired for release yet)
+bun run desktop:check  # the whole gate: cargo fmt, clippy and test, the type-check and tests of apps/web, the web build
+bun run test:app       # Vitest in apps/web (the React UI)
+bun run check:app      # type-check web, client and ui
+bun run test           # server, mobile, relay, contracts, i18n, client, ui and scripts
+bun run typecheck      # the server
 bun run lint           # Biome
-bun run test
-bun run typecheck
-bun run check:ui       # design system rules
-bun run check:i18n     # translation catalog
+bun run dev:web        # the browser build in development (it needs an engine in server mode, see docs/server.md)
+bun run build:web      # the browser build into apps/web/dist (serve it with ZOREL_WEB_DIR=apps/web/dist)
 ```
 
-Data lives in `~/.zorel` (change it with `ZOREL_HOME`). The server only listens on `127.0.0.1`.
+The interface is the desktop app, which starts the server. A server run in server mode with `ZOREL_WEB_DIR` also serves the same interface to browsers (spec 037). Run on its own (`bun apps/server/src/main.ts`) without it, the server answers the API only, for the phone, scripts and tests. Data lives in `~/.zorel` (change it with `ZOREL_HOME`). In desktop mode the server only listens on `127.0.0.1`.
 
 ## Structure
 
 ```
-packages/contracts   API and entities (Effect Schema): the single source of types for server and web
+packages/contracts   API and entities (Effect Schema): the single source of types for the server and the clients
 packages/i18n        typed UI message catalog (English is the source)
+packages/client      @zorel/client: the engine's typed calls for a UI (Effect lives here only; screens get Promises)
+packages/ui          @zorel/ui: design tokens (tokens.css) and React Aria components
 apps/server          Bun + Effect HttpApi/RPC + Drizzle over SQLite
   runtime.ts         per-chat turn queue, recovery, guards
   context.ts         layered turn assembly
   engines/           Claude Agent SDK, Codex App Server, ACP
   tools.ts           MCP hub, policy and per-turn gateway
   secrets.ts         keys and variables in the system keychain
-  main.ts            routes and the web build
-apps/web             Vite + React 19 + Tailwind v4, design system in src/ui
-apps/desktop         Electron window; the server runs as a separate compiled Bun process
+  main.ts            routes (the API, and a team server's web pages)
+apps/web             @zorel/web: the application, all the React UI (screens, shell, state, components, platform), with DESIGN.md and PRODUCT.md; its build in apps/web/dist is what the desktop window loads and what the server serves to browsers (ZOREL_WEB_DIR=apps/web/dist)
+apps/desktop         the Tauri 2 shell, Rust only (src-tauri): window, tray, and the bridge to the server; it starts the server as a child process and loads apps/web/dist
+apps/mobile          the Expo phone app
+apps/relay           the relay for reaching a phone
 apps/site            zorel.dev landing page
+crates/zorel-wire    the shell's client for the server (HTTP, RPC, sockets, device sessions, keychain)
 ```
 
 Architecture, decisions and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every push and pull request. A `v*` tag builds the desktop app for each system and publishes a GitHub release, which installed apps update from. macOS signing and notarization turn on when `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` are set; without them the macOS build is signed ad hoc and installs with `install.sh`.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the server's memory benchmark on every push and pull request; `.github/workflows/desktop.yml` runs the Tauri shell's Rust checks (fmt, clippy, tests) on macOS, Windows and Linux, and the React app's checks, tests and web build once on Linux (`bun run desktop:check` runs all of it locally). A `v*` tag builds the server image, the Linux server bundles and the desktop bundles (ci.yml `desktop-release`) and attaches them to a GitHub release. The desktop release is unsigned (no code-signing certificates for now) and without auto-update. An updater feed (a free minisign key from `tauri signer generate`) is optional and later. The previous Velopack release job was removed.
 
 ## Contributing
 

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { discover, frontmatter, pickedEntries, readSkill, serializePicks, usedBy } from "./file-skills.ts"
+import { discover, frontmatter, pickedEntries, readSkill, serializePicks, usedBy } from "./file-skills"
 
 test("frontmatter: quoted, plain and folded values", () => {
   expect(frontmatter("---\nname: a\ndescription: 'Does x: y'\n---\nbody")).toEqual({ name: "a", description: "Does x: y" })

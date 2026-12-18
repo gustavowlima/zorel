@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { parseLsof } from "./procs.ts"
-import { parseFrame, Ring, runLine, scriptsOf, serversUnder, shellCommand } from "./terminals.ts"
+import { Context, Effect, Layer } from "effect"
+import { held } from "./held"
+import { parseLsof, Procs } from "./procs"
+import { parseFrame, Ring, runLine, scriptsOf, serversUnder, shellCommand, Terminals } from "./terminals"
 
 test("parseFrame takes input and sane sizes, nothing else", () => {
   expect(parseFrame(`{"t":"i","d":"ls\\r"}`)).toEqual({ t: "i", d: "ls\r" })
@@ -70,10 +72,10 @@ test.skipIf(process.platform === "win32")("servers: what a chat's process starte
   const stranger = Bun.spawn(["bun", "-e", serve], { cwd: root, stdout: "ignore", stderr: "ignore" })
   try {
     const owned = new Map([[shell.pid, root]])
-    let found: Awaited<ReturnType<typeof serversUnder>> = []
+    let found: Effect.Success<ReturnType<typeof serversUnder>> = []
     for (let i = 0; i < 50 && !found.length; i++) {
       await Bun.sleep(100)
-      found = await serversUnder(owned)
+      found = await Effect.runPromise(Effect.provide(serversUnder(owned), Procs.layer))
     }
     expect(found.map((s) => s.root)).toEqual([root]) // the shell's server
     expect(found.some((s) => s.pid === stranger.pid)).toBe(false) // same folder, not started by the chat
@@ -84,3 +86,22 @@ test.skipIf(process.platform === "win32")("servers: what a chat's process starte
     await Promise.all([shell.exited, stranger.exited])
   }
 }, 20_000)
+
+test.skipIf(process.platform === "win32")("a chat's shells: what they print is kept, closing one ends it, they stop at the limit, and all end with the server", async () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "zorel-term-")))
+  const { value: terminals, stop } = await held(Effect.map(Layer.build(Terminals.layer), (made) => Context.get(made, Terminals)))
+  const shell = () => terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" } })
+  const first = shell()!
+  for (let i = 0; i < 200 && !new TextDecoder().decode(first.output.read()).includes("zorel-ok"); i++) await Bun.sleep(50)
+  expect(new TextDecoder().decode(first.output.read())).toContain("zorel-ok")
+  const second = shell()!
+  expect(terminals.of("c1").map((s) => [s.n, s.label, s.ended])).toEqual([[1, "hi", false], [2, "hi", false]])
+  terminals.close(first.id)
+  await first.proc.exited
+  expect(terminals.live().map((s) => s.id)).toEqual([second.id])
+  for (let i = 0; i < 11; i++) expect(shell()).toBeDefined()
+  expect(shell()).toBeUndefined()
+  await stop()
+  await second.proc.exited // else the test times out: the shell was left running
+  expect(terminals.live()).toEqual([])
+}, 30_000)
