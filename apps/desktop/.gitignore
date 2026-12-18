@@ -1,3 +1,5 @@
 dist
-build
-artifacts
+src-tauri/target
+src-tauri/gen
+dist-web
+src-tauri/engine

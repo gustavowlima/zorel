@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { resolveSettings } from "@anthropic-ai/claude-agent-sdk"
-import { childEnv, commandOf, describeTool, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, settingsLayers, steerGate } from "./claude-sdk.ts"
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { join } from "node:path"
+import { childEnv, commandOf, describeTool, editLine, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, sandboxFiles, settingsLayers, steerGate } from "./claude-sdk"
 
 const commands = [{ name: "review", description: "", argumentHint: null }, { name: "plugin:fix", description: "", argumentHint: null }]
 
@@ -212,6 +215,26 @@ describe("sandbox layers", () => {
     expect(l.sandbox?.autoAllowBashIfSandboxed).toBe(false)
   })
 
+  test("the folders go in the flag layer (they widen, which the policy tier would drop), never in the policy tier", () => {
+    const reach = { dataDir: "/Users/someone/data", workDir: "/Users/someone/data/agent-work/a1", filesDir: "/Users/someone/data/attachments/c" }
+    const files = sandboxFiles("/Users/someone/dev/app", reach)
+    const l = settingsLayers(true, [], files) as Record<string, any>
+    expect(l.sandbox.filesystem).toEqual(files)
+    expect(l.sandbox.network.allowLocalBinding).toBe(true) // the other choices stay
+    expect(JSON.stringify(l.managedSettings)).not.toContain("filesystem")
+    expect(files.allowWrite).toEqual(expect.arrayContaining(["/Users/someone/dev/app", "/Users/someone/data/agent-work/a1"]))
+    expect(sandboxFiles("/Users/someone/dev/app", reach, "ask").allowWrite).not.toContain("/Users/someone/dev/app")
+    expect(files.denyRead).toEqual(expect.arrayContaining([realpathSync.native(homedir()), "/Users/someone/data", join(realpathSync.native(homedir()), ".ssh")]))
+    expect(files.denyWrite).toEqual(files.denyRead)
+    expect(files.allowRead).toEqual(expect.arrayContaining(["/Users/someone/dev/app", "/Users/someone/data/agent-work/a1", "/Users/someone/data/attachments/c"]))
+    // A project at the home: the home isn't closed (it is the project), its credentials and Zorel's data still are;
+    // the SDK applies the narrower rule, so they stay closed inside the wider allow.
+    const ancestor = sandboxFiles(homedir(), { dataDir: join(homedir(), ".zorel-x"), workDir: join(homedir(), ".zorel-x/agent-work/a1"), filesDir: join(homedir(), ".zorel-x/attachments/c") })
+    expect(ancestor.denyRead).not.toContain(realpathSync.native(homedir()))
+    expect(ancestor.denyRead).toEqual(expect.arrayContaining([join(realpathSync.native(homedir()), ".ssh"), join(realpathSync.native(homedir()), ".zorel-x")]))
+    expect(settingsLayers(true).sandbox).toEqual(SANDBOX_FLAG) // no folders given: as before
+  })
+
   test("without a sandbox (full access, Windows) there is no sandbox block at all, and the lock stays", () => {
     const l = settingsLayers(false) as Record<string, any>
     expect(l.sandbox).toBeUndefined()
@@ -241,7 +264,7 @@ describe("childEnv", () => {
     expect(childEnv(undefined, "win32", {}, zsh).CLAUDE_CODE_SHELL).toBeUndefined()
   })
   test("the app's own server settings do not reach the agent (its tests would use the installed app's migrations)", () => {
-    const e = childEnv(undefined, "linux", { ZOREL_MIGRATIONS: "/app/drizzle", ZOREL_DB: "/real.db", ZOREL_HOME: "/real", ZOREL_PARENT_PID: "1", ZOREL_WEB_DIR: "/w", PATH: "/bin" }, zsh)
+    const e = childEnv(undefined, "linux", { ZOREL_MIGRATIONS: "/app/drizzle", ZOREL_DB: "/real.db", ZOREL_HOME: "/real", ZOREL_PARENT_PID: "1", PATH: "/bin" }, zsh)
     expect(Object.keys(e).filter((k) => k.startsWith("ZOREL_"))).toEqual([])
     expect(e.PATH).toBe("/bin")
   })
@@ -249,7 +272,20 @@ describe("childEnv", () => {
     const e = childEnv("/acct", "linux", { A: "1" }, zsh)
     expect(e).toMatchObject({ A: "1", CLAUDE_CONFIG_DIR: "/acct" })
     expect(Number(e.MCP_TOOL_TIMEOUT)).toBeGreaterThan(30 * 60_000)
+    expect(Number(e.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT)).toBeGreaterThan(30 * 60_000) // an unanswered card is not "idle"
   })
+})
+
+test("an edit's line is where its old text starts in the file as it is before the edit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-edit-line-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "one\ntwo\nconst x = 1\nthree\n")
+  expect(editLine(file, "const x = 1")).toEqual({ line: 3 })
+  expect(editLine(file, "one")).toEqual({ line: 1 })
+  expect(editLine(file, "absent text")).toEqual({}) // the text changed: no line, the file alone
+  expect(editLine(join(dir, "new.ts"), "x")).toEqual({}) // a file that doesn't exist yet
+  expect(editLine(file, "")).toEqual({})
+  expect(editLine(undefined, "one")).toEqual({})
 })
 
 describe("describeTool", () => {

@@ -4,12 +4,12 @@ import { lintSource } from "@secretlint/core"
 import { creator as recommended } from "@secretlint/secretlint-rule-preset-recommend"
 import { Logger } from "effect"
 
-const sensitive = new Set<string>()
+let sensitive: ReadonlyArray<string> = []
 const MIN = 6 // values that are too short (e.g. "1") would mask common text
 
 export function registerSecret(value: string | undefined) {
   if (!value || value.length < MIN) return
-  sensitive.add(value)
+  if (!sensitive.includes(value)) sensitive = [...sensitive, value].sort((a, b) => b.length - a.length) // the longest first: one that starts another would leave the rest of it showing
   // MCP variables and headers arrive as JSON: register each value too.
   try {
     const parsed = JSON.parse(value)
@@ -41,5 +41,5 @@ export async function redact(text: string): Promise<string> {
 export const hasCredential = async (text: string) => (await redact(text)) !== text
 
 // Single-line logfmt, masked.
-export const maskedLogger = Logger.formatLogFmt.pipe(Logger.map(mask), Logger.withConsoleLog)
+const maskedLogger = Logger.formatLogFmt.pipe(Logger.map(mask), Logger.withConsoleLog)
 export const LoggerLive = Logger.layer([maskedLogger])

@@ -2,81 +2,115 @@
 name: Zorel
 description: An AI agent workspace for code, dark, compact and quiet.
 colors:
-  frame: "#0b0c0e"
-  canvas: "#17181b"
-  sidebar: "#0f1113"
-  surface: "#1c1e21"
-  raised: "#202225"
-  float: "rgba(32, 34, 37, 0.86)"
-  control: "rgba(255, 255, 255, 0.07)"
-  control-hover: "rgba(255, 255, 255, 0.09)"
-  control-active: "rgba(255, 255, 255, 0.12)"
-  code: "#111315"
-  border-subtle: "rgba(255, 255, 255, 0.06)"
-  border-strong: "rgba(255, 255, 255, 0.1)"
+  frame: "#0e0e0f"
+  canvas: "#19191a"
+  sidebar: "#000000"
+  surface: "#202021"
+  raised: "#252526"
+  float: "#161617"
+  field: "rgb(0 0 0 / 14%)"
+  border-field: "rgb(255 255 255 / 8%)"
+  dialog: "#1e1e1f"
+  border-floating: "rgb(255 255 255 / 11%)"
+  border-field-focus: "rgb(255 255 255 / 23%)"
+  border-focus: "#a0a0a2"
+  control: "rgba(255, 255, 255, 0.10)"
+  control-hover: "rgba(255, 255, 255, 0.15)"
+  control-active: "rgba(255, 255, 255, 0.20)"
+  code: "#0e1014"
+  provider-anthropic: "#d97757"
+  border-subtle: "rgb(255 255 255 / 4%)"
+  border-strong: "rgb(255 255 255 / 5.5%)"
   text: "#ffffff"
-  text-secondary: "#dbdcdf"
-  text-muted: "#96989c"
-  text-dim: "#8a8c90"
-  signal-blue: "#0071e3"
-  signal-blue-hover: "#1f8fff"
-  signal-blue-text: "#42a0ff"
-  signal-blue-soft: "rgba(0, 124, 247, 0.16)"
-  signal-blue-faint: "rgba(0, 124, 247, 0.08)"
-  signal-blue-line: "rgba(0, 124, 247, 0.35)"
-  success: "#31cf76"
-  success-faint: "rgba(49, 207, 118, 0.07)"
-  success-line: "rgba(49, 207, 118, 0.3)"
-  warning: "#ff9412"
-  danger: "#fd2f3b"
-  danger-soft: "rgba(253, 47, 59, 0.16)"
+  text-secondary: "#dadadb"
+  text-muted: "#9b9b9d"
+  text-dim: "#949496"
+  signal-blue: "#0a84ff"
+  signal-blue-hover: "#0070e0"
+  signal-blue-text: "#7aa9ff"
+  signal-blue-soft: "rgba(42, 106, 240, 0.16)"
+  signal-blue-faint: "rgba(42, 106, 240, 0.08)"
+  signal-blue-line: "rgba(42, 106, 240, 0.35)"
+  success: "#30d158"
+  success-faint: "rgba(98, 207, 155, 0.07)"
+  success-line: "rgba(98, 207, 155, 0.3)"
+  warning: "#ff9f0a"
+  danger: "#ff453a"
+  danger-soft: "rgba(255, 69, 58, 0.22)"
+  success-soft: "rgba(48, 209, 88, 0.22)"
   on-accent: "#ffffff"
-  overlay: "rgba(0, 0, 0, 0.5)"
+  overlay: "rgb(0 0 0 / 12%)"
   diff-add: "rgba(49, 207, 118, 0.1)"
   diff-del: "rgba(255, 107, 115, 0.1)"
-  agent-violet: "#918ddf"
-  agent-teal: "#00afa9"
-  agent-rose: "#d47795"
-  agent-ochre: "#aa9935"
-  agent-orchid: "#bd7dc1"
-  agent-clay: "#d67d5e"
-  on-agent: "#101419"
+  agent-lavender: "#9d6bf5"
+  agent-aqua: "#14b8a6"
+  agent-rose: "#f0479a"
+  agent-lime: "#aab82c"
+  agent-orchid: "#dd96cd"
+  agent-coral: "#eb9a75"
+  on-agent: "#0b0c10"
+  eye: "#0b0c10"
 typography:
+  display:
+    fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "36px"
+    lineHeight: "40px"
+    fontWeight: 600
   title:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "17px"
+    lineHeight: "24px"
+    fontWeight: 600
+    letterSpacing: "-0.018em"
+  lead:
+    fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
     fontSize: "15px"
+    lineHeight: "23px"
     fontWeight: 600
   body:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "13px"
+    fontSize: "14px"
+    lineHeight: "21px"
     fontWeight: 400
   body-medium:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "13px"
+    fontSize: "14px"
+    lineHeight: "21px"
     fontWeight: 500
   small:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "12px"
+    fontSize: "13px"
+    lineHeight: "18px"
     fontWeight: 400
   label:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "11px"
+    fontSize: "12px"
+    lineHeight: "16px"
     fontWeight: 500
-    letterSpacing: "0.025em"
+    letterSpacing: "0.01em"
   code:
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
     fontSize: "12px"
 rounded:
-  inline: "4px"
-  control: "8px"
-  card: "12px"
-  sheet: "16px"
-  pill: "9999px"
+  tag: "6px"
+  inset: "6px"
+  item: "9px"
+  menu: "12px"
+  toolbar: "14px"
+  tile: "16px"
+  block: "18px"
+  card: "20px"
+  sheet: "22px"
+  dialog: "16px"
+  panel: "24px"
+  row: "24px"
+  control: "9px"
+  pill: "999px"
 spacing:
-  control-xs: "24px"
-  control-sm: "28px"
-  control: "32px"
-  control-lg: "36px"
+  control-xs: "26px"
+  control-sm: "30px"
+  control: "36px"
+  control-lg: "44px"
   1: "4px"
   2: "8px"
   3: "12px"
@@ -90,7 +124,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-default-hover:
     backgroundColor: "{colors.signal-blue-hover}"
   button-secondary:
@@ -99,7 +133,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-secondary-hover:
     backgroundColor: "{colors.control-hover}"
   button-secondary-active:
@@ -109,7 +143,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-ghost-hover:
     backgroundColor: "{colors.control-hover}"
     textColor: "{colors.text}"
@@ -119,7 +153,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-destructive-hover:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-accent}"
@@ -127,13 +161,13 @@ components:
     backgroundColor: "{colors.control}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.item}"
     height: "{spacing.control}"
     padding: "0 12px"
   sidebar-item:
     textColor: "{colors.text-muted}"
     typography: "{typography.body}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.row}"
     height: "{spacing.control}"
     padding: "0 10px"
   sidebar-item-active:
@@ -160,7 +194,90 @@ components:
     padding: "16px"
 ---
 
+> **Where this file lives (2026-11-30, spec 036).** It moved from `apps/desktop` (the GPUI client, deleted) to `packages/app` and, the same day, with the whole UI, to `apps/web`, beside the React UI it describes. It was written for a web app, then a native one, and is now the reference for the React app in `apps/web`. Mapping from the old words: `src/theme/tokens.rs` and `styles.css` (`--z-*`) become `packages/ui/src/tokens.css` (`--color-*`, `--text-*`, `--radius-*`, `--control-h*`); the `ui/*.rs` modules and `src/ui` primitives become `@zorel/ui` (`packages/ui/src/components`, styled by `components.css`, behaviour from React Aria Components); `type_step` and the px-scale ratchets are retired (below). History is kept: dated notes that name GPUI mechanics stay in place, marked **(retired)** when the rule only existed because of GPUI.
+>
+> **Rules that still hold, unchanged:** one signal blue and one primary action per view; tone steps for depth, never a shadow on cards; the six type steps; agents are faces and an agent colour lives only on its face; states carry an icon and a word; waiting is amber; concentric radii; the Dialog Rule; motion under 300 ms and none under reduced motion; hover only with a fine pointer; every control has an accessible label and keyboard use (no focus ring, by decision, see Focus below). **Gap:** nothing yet enforces the token and scale rules mechanically in `apps/web` (the old `check:ui` and `check:native-ui` ratchets are gone and their replacement is not written); the only guards today are `ui.test.tsx`, `tokens.test.ts`, and the import tests (`no-tauri-import.test.ts`, `screens/no-contracts-import.test.ts`).
+
 # Design System: Zorel
+
+## Canvas parity (spec 029, 2026-11-24) — read first
+
+Normative; it overrides every section below where they disagree. The source of truth is the Doop canvas QCZDK_vZug
+(https://design.beyondthebytes.com.br/c/QCZDK_vZug); the code mirrors it in `packages/ui/src/tokens.css` (the source of the tokens since 2026-11-30; it replaced `src/theme/tokens.rs`). Status and backlog:
+`specs/029-canvas-parity/README.md`. The colour values in this file's front matter are the canvas's; the longer prose
+under them, written for the older palette, is the record where it names other numbers.
+
+- **Surfaces**: black ground behind everything (`frame`, also the sidebar); the content **panel** is `canvas` #0c0c0e
+  with a hairline and radius 24, starting 52px down; **cards**, popovers, dialogs and toasts are `surface` #111112.
+  Depth is a step of tone and a 9% white hairline, never a shadow on cards or rows; only what floats (menus,
+  toasts, dialogs on a 55% veil) has a shadow.
+- **Text**: white; secondary 82%, muted 60%, dim #8a8b97. **Signal blue** #0a84ff, one primary action per view.
+  States always carry an icon and a word: success #30d158, waiting #ff9f0a, danger #ff453a.
+- **Shapes**: controls, chips, segments and tabs are pills (999); rows and nav items 24 (a pill at 36px); cards 20;
+  dialogs and the panel 24; menus 14. Concentric: the inner shape is smaller than the outer.
+- **Type**: Inter 400/500/600/700; label 11.5, small 12.5, body 14, lead 15, title 17, headline 30 (the first run's
+  step headline, bold), display 36 (Home and the first-run hero, bold). Selecting never changes a weight.
+- **Page tabs** are the ScreenTabs capsule in the top bar: a faint track with a hairline, 30px options, the chosen one on
+  the selection wash with a hairline. A screen's search is a 280×34 capsule in the top bar with its ⌘F hint.
+- **Settings choices** use the compact field variant of `Select`. Agents are faces; Zorel's is the
+  first (lavender) one, never a logo tile.
+- **Home** (2026-12-16): one centre, continuing the first run. The face of who answers (72px, its room kept while loading),
+  the question, the message box, then its pickers (who, project, model) **outside the box, right under it**, quiet (no border
+  or fill at rest) so they don't read as ideas, then the ideas. Below, only what exists: needs you, working now, the brief,
+  and one "pick up where you left off" list (tasks, chats and artifacts, latest first, five at most). Nothing is said twice:
+  no greeting line, team row, counts or empty boxes. Colour belongs to the agents, the send button and what waits; every list
+  shares its columns (28px mark, text at 54px) and the ideas are muted, so the box stays the loudest thing.
+- **First run** (2026-12-16, replaces the six steps): one question per screen (name, AIs, what to hand off, meet the
+  agent) in a centred 440px column on the frame. Above it, in the same place on every step, the **stage**: one drawing
+  that every answer builds (the mark's seven cells, then one cell per AI lit with its logo when connected, then a single
+  cell where the agent's face is drawn). Nothing on it is swapped or decorative, the mark never moves on a key typed, and
+  it is the one place allowed past 300ms (1100ms, transform and opacity; the question leaves in 240ms and the next comes in over 560ms, the owner found faster ones rushed). Header: Back, the step cells, Skip. One primary
+  action, centred under the answer; Enter goes on. What is not needed to start is asked where it matters (suggestions on
+  Tasks › Today, notices on the inbox).
+
+## Design refresh (spec 018, 2026-11-12) — read first
+
+Normative for everything below; where an older section disagrees, this one wins (specs/018-design-refresh/spec.md).
+
+- **Shared styles** live in `packages/ui/src/tokens.css` and `packages/ui/src/components`. Screens use the shared components and semantic tokens. Keep native controls consistent with their component equivalents.
+- **Forms** use 36px controls, 12px horizontal padding on fields (16px on buttons) and 9px corners. Allow multiline fields to grow. Use 30px controls in compact rows and toolbars, 26px for extra-small actions and 44px for large actions. Keep page actions aligned in the 52px top bar.
+- **Hierarchy** uses 17px semibold dialog headings, 15px semibold group titles, 14px regular values, 13px labels and hints, and 12px metadata. Leave 6px between a label and its field, 12–16px between fields and 24px between sections. Use spacing to group related controls and keep one primary action per context.
+- **Corners** follow the scale above. Use `rounded-block` for settings groups, `rounded-tile` for task cards and `rounded-card` for larger cards. Dropdowns, context menus, submenus and popovers use `rounded-menu` (12px). Use `rounded-inset` (6px) for options, `rounded-toolbar` (14px) for floating toolbars and `rounded-dialog` (16px) for dialogs. Buttons and tab groups use 9px corners. The selection inside a tab group has a 3px inset and 6px corners. Filter chips and switches use pills. Preserve circles for avatars, state dots and round icon controls.
+- **Composer**: one raised card, the text on top and, inside it below, attach · the message's controls (model, access,
+  context) · Stop · the round Send.
+- **Decision (2026-12-05): hexagon identity.** Replaces the Visor robot face, the old mark and the card+face scenes below (those bullets are history).
+  - **Avatar** (`AgentFace`, `packages/ui/src/components/agent-face.tsx`, drawing in `packages/contracts/src/agent-rings.ts`, shared with the mobile app): three concentric pointy-top hexagon rings with round caps, some edges open, inside a flush hexagon of the agent's hue (20% tint over the canvas). The agent's NAME decides the openings and the ring tones (a=1…z=26, first word → open edges, other words → ring tones, all tints and shades of the agent's hue and never white, digits shift them; not mirrored: mirroring made Zorel's own avatar read as a smiley), so every call site passes `name`. Below 28px two thicker rings. Two states only: idle (still) and `working` (the lines retract and draw again, outer ring first; still under reduced motion).
+  - **Logo**: a Z of seven pointy-top honeycomb cells (top row light blue, bottom row brand blue, the middle cell white) on a dark rounded tile; app icons in `apps/desktop/src-tauri/icons`, `apps/mobile/assets`, `apps/web/public/brand/favicon.svg`.
+  - **Scenes** (`EmptyState scene=…`, `packages/ui/src/components/empty-scenes.tsx`): twelve drawn objects, no faces and no drawn text: chat, agents, memory, agenda, tasks, inbox, projects, usage, offline, browser, terminal, settings. The app's own flat neutrals (the `--color-illus-*` scale in tokens.css plus its other tokens; no colour literal in the scene code) with the accent for the one live detail, a flat offset shadow and hairline borders on cards, no gradients, on a glow of white hexagon cells (1.8–5.8% opacity, dense behind the art, scattered outwards, 12% twinkle). The markup has no ids or filters and is built once per scene. Motion is opacity only. The old kinds below (allClear, resting, …) are gone.
+- **Illustrations** (`Scene` in ui/face.tsx): restrained, never cartoonish. A raised card holding the moment's
+  icon (neutral, stroke 1.6), a second card peeking behind, and one agent face in the action blue docked on the
+  corner whose eyes tell the mood (open, happy, asleep, aside, up); a 3px float, still under reduced motion. Only
+  neutrals + the accent: no agent hues, no pastel fills, no extra characters or props. Kinds: allClear, resting,
+  calmDay, clock, team, notebook, pages, connect, search, offline, lost, meter, chat (a lookup table of icon + eyes).
+  `EmptyState scene=…` (large on a whole screen, small in an inset card) and `QuietCard`; a parent on a non-canvas
+  background sets `--z-scene-cut` so the face's cut-out matches. The orbit (`EmptyOrbit`) stays for brand moments.
+- **Personal accent**: Settings › Appearance › Action colour (per browser, `zorel.accent`), refused with the reason when
+  white can't be read on it (`theme.ts`). Blue stays the default and the only action colour.
+- **Links** are the text tone (secondary, brighter on hover), never blue; check:ui rule `blue-link`.
+- **Type**: Inter with optical sizing; label 11.5 · small 12.5 · body 14 · lead 15 · title 17 · display 26
+  (`--z-text-label/-small/-body/-lead/-title/-display` in styles.css: the web's text-xs…text-display, the native
+  client's tokens::TEXT_LABEL…TEXT_DISPLAY; one scale for both, decided 2026-11-14); tabular figures only on numbers
+  that line up (`num`).
+- **Agents are faces** (`ui/face.tsx`, behind `AgentAvatar`): a circle in the hue with two white pill eyes; working =
+  a flat ring with a travelling dot; waiting = a breathing amber dot; done/failed = green/red dot; alive faces glance and
+  blink; reduced motion stills it all. People are rounded squares (`PersonAvatar`). Loading uses the same ring
+  (`Spinner`). Waiting is amber everywhere (never blue).
+- **Screens**: Home first in the sidebar (start · needs you · working now · today, in one column on the composer's width (672px), every edge aligned; a section's side note such as Today's "since …" sits right of its title, never as a second line); search is a field under the head
+  (no New chat button: + on Chats/Projects, ⌘N); Builder proposals are cards in its chat (Create / Edit first /
+  Discard); Routines' week has no side panel (counts in one line, faces on runs, fill by outcome); the first agent
+  made from the first run gets a "ready" step.
+- **Phone app** (design reference for its spec): tab bar (Home, Chats, For you with count, Agents, More), 30px large
+  titles on top-level screens, pushed screens (chat, Builder) without the tab bar, approvals in a bottom sheet with
+  full-width 50px buttons, Routines as an agenda (Today / Tomorrow / When something happens), and sign-in by QR pairing
+  exactly as the server does it (Settings › Phones › Pair a phone, 5 minutes; "confirm on the computer" by name; Face ID
+  to approve).
+- **Decision (2026-11-19):** the Doop prototype (canvas QCZDK_vZug) is the source of truth for the look, overriding "native wins". Tokens changed: frame, canvas, surface, code, control, control-hover, border, text, text-secondary, text-muted, text-dim, signal-blue-text, warning, danger-soft, highlight and `eye` (now dark, `#0b0c10`), with `control-active`, `success-soft`, `provider-anthropic` and `focus` added; the dialog corner is 16px (`RADIUS_DIALOG`), the destructive button is a transparent danger text with a danger-soft wash on hover, and `AgentFace::glow` adds the hue halo.
+- **Design system source (2026-11-19, moved 2026-11-30):** `packages/ui/src/tokens.css` (was `apps/desktop/src/theme/tokens.rs`); the Doop guide (canvas QCZDK_vZug) mirrors it. The sync record is `design-sync.json` at the repo root.
 
 ## Overview
 
@@ -176,7 +293,7 @@ Motion is short and physical: a 0.97 squeeze on press, transitions under 300ms, 
 - Dark by default, depth through layers of tone.
 - A single blue accent, rare and functional.
 - Compact control scale: 24 / 28 / 32 / 36px.
-- Nearly invisible borders (5% and 9% white).
+- Nearly invisible borders (6% and 11% white).
 - Primitives as the only visual API; screens do not style controls.
 
 ## Colors
@@ -184,7 +301,7 @@ Motion is short and physical: a 0.97 squeeze on press, transitions under 300ms, 
 Layered near-black neutral grays, one signal blue and three state colors. All values live in `src/styles.css` (`--z-*`); the light theme redefines the same names in `[data-theme="light"]`.
 
 ### Primary
-- **Signal Blue** (signal-blue): primary button, focus, selection and links. It is the only brand color. Variants: lighter hover (signal-blue-hover), text readable on a dark background (signal-blue-text) and a translucent background for badges and focus rings (signal-blue-soft).
+- **Signal Blue** (signal-blue): primary button, selection and links. It is the only brand color. Variants: lighter hover (signal-blue-hover), text readable on a dark background (signal-blue-text) and a translucent background for badges (signal-blue-soft).
 
 ### Neutral
 - **Frame** (frame): the window background, behind everything. The sidebar sits directly on it.
@@ -195,7 +312,7 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
   - Row actions (new chat, settings) appear on hover or focus in place of the count, never over the name or the arrow, and do not receive clicks while hidden.
 - **Surface** (surface) and **Raised** (raised): cards, code blocks and panels on top of the workbench.
 - **Control** (control, control-hover, control-active): background of secondary buttons, fields and selected items, in three steps. A translucent layer (white at 7/9/12%; black in the light theme), not a grey of its own, so a control reads on the frame, the canvas and a surface card alike.
-- **Subtle border** (border-subtle) and **Strong border** (border-strong): minimal separation; the strong one only on field focus, tables and quotes.
+- **Subtle border** (border-subtle) and **Strong border** (border-strong): minimal separation; use the strong one for tables and quotes. Fields use border-field-focus on focus.
 - **Text** in four steps: text (titles and content), text-secondary, text-muted (labels, inactive items), text-dim (hints, placeholders, sections). All pass 4.5:1 on the workbench; text-dim is the lowest gray that still passes.
 - **Code** (code): code blocks, terminal and diff, one step below the workbench.
 
@@ -206,14 +323,21 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 - **Diff** (diff-add, diff-del): background of added and removed lines.
 
 ### Agent identity
-- **Six colors** (agent-violet, agent-teal, agent-rose, agent-ochre, agent-orchid, agent-clay): each agent gets one, in the order it joins the project. They appear only in the avatar and never on a button, link or state. The avatar is a little object with eyes (Open Bot Avatar, MIT) inside a solid tile of the agent's color (22% of it mixed into the raised tone, so overlapping faces don't show through): the shape comes from the agent's id, so teammates differ by shape as well as color. Lists and the chat use still SVGs; the Builder's review shows them live (breathing, blinking), still under reduced motion. All six share one lightness and chroma (OKLCH 68% 0.12) and keep their hues clear of danger, warning, success and the blue, so an avatar never reads as a state or an action.
+- **Twelve named colours, or one's own** (2026-11-17, owner: "more colour options, for agents too"). The named hues, in order (`zorel_model::hue::KEYS`, tokens `agent_1…12`): lavender #b6a3f0, aqua #47c7c7, rose #ec93a8, lime #9fbe70, orchid #dd96cd, coral #eb9a75 (the original six, unchanged), then sky #60bdeb, iris #8fb0f8, gold #c4b25b, sage #99bb9f, sand #c6ac8f, slate #a7b2c1. All at OKLCH lightness 0.76; the first eight at chroma 0.11, sage, sand and slate muted (0.05, 0.05, 0.025), because the hues between them belong to success green, the waiting amber, danger red and the action blue. A person may choose an agent's colour (agent page › Profile › Colour, saved as `Agent.color`: a key or `#rrggbb`) and a workspace's; an agent nobody coloured keeps the hue of its place among the agents, cycling over the first six (as before). A colour of one's own is fitted (`hue::fit`): its hue kept, lightness clamped to 0.66–0.80, chroma capped at 0.16 and lowered into sRGB, then darkened until white eyes read at 2.0:1; the popover shows the fitted code. Every colour choice is the one picker, `ColorPick` in `@zorel/ui` (was `ui/color_pick.rs`).
+- **Before 2026-11-17: six colors** (agent-violet, agent-teal, agent-rose, agent-ochre, agent-orchid, agent-clay): each agent gets one, in the order it joins the project. They appear in the avatar and, since 2026-11-10, as the **identity tint** (below); never on a plain button, a link or a state. The avatar is a little object with eyes (Open Bot Avatar, MIT) inside a solid **round** tile of the agent's color (a circle, like the mark's dots and the orbits: what is alive is round; people keep rounded corners; the object fills 72% so it stays inside the circle) (22% of it mixed into the raised tone, so overlapping faces don't show through): the shape comes from the agent's id, so teammates differ by shape as well as color. Lists and the chat use still SVGs; the Builder's review shows them live (breathing, blinking), still under reduced motion. All six share one lightness and chroma (OKLCH 68% 0.12) and keep their hues clear of danger, warning, success and the blue, so an avatar never reads as a state or an action.
 
 ### Named Rules
-**The One Voice Rule.** Signal blue is the only accent. If it appears on something that is not an action, focus, selection or link, it is wrong.
+**The One Voice Rule.** Signal blue is the only accent. If it appears on something that is not an action, selection or link, it is wrong.
 
 **The Token Rule.** No literal color outside `styles.css`. A literal color breaks the light theme.
 
 **The Avatar Rule.** Agent color lives only in the avatar. If it paints a button, a link or a state, it is wrong: that is the job of the blue and the state colors.
+
+**The Prototype's Four Color Rules (2026-11-14, design spec phases 1–2).** The base is near-neutral with only a breath of cool; color is a signal, never decoration:
+1. **Blue is rare:** the main action and the current selection, one blue per area. On Home that is the selected place in the sidebar, the send button once there is text, and the working badge's dot.
+2. **Amber only for Pendências:** what waits on the person (its badge dot, the sidebar count, a waiting face). Not for other warnings or emphasis.
+3. **An agent's color only on its face.** The identity tint above (mention chips, the week's block edges, chosen rows) is under review screen by screen against this rule; new screens don't add tints.
+4. **Depth from tone, not borders:** frame → canvas → surface → raised → float (Elevation & Depth); a border only confirms a step.
 
 ## Typography
 
@@ -223,29 +347,36 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 **Character:** a single neutral family, readable at small sizes, with hierarchy through weight and tone, not size.
 
 ### Hierarchy
-- **Title** (600, 15px): page title and headings inside markdown replies. It is the largest size in the system.
-- **Body** (400, 13px): default text for the whole interface and the chat.
-- **Body Medium** (500, 13px): buttons and emphasis in lists.
-- **Small** (400, 12px): field labels, metadata, small buttons.
-- **Label** (500, 11px, uppercase, 0.025em): sidebar section labels and badges.
-- **Code** (12px, mono): inline code and blocks.
+Use the named steps from `packages/ui/src/tokens.css`. Use regular weight for reading, medium for labels and actions, and semibold for headings. Use tabular figures for changing numbers.
 
-### Named Rules
-**The Four Sizes Rule.** Only 11, 12, 13 and 15px. New hierarchy comes from weight (400/500/600) or text tone, never from a fifth size.
+| Role | Size / line height | Examples |
+|---|---|---|
+| Display | 36 / 40 | Large introductory headings |
+| Headline | 30 / 35 | Screen introductions |
+| Title | 17 / 24 | Prominent titles |
+| Lead | 15 / 23 | Dialog headings |
+| Body | 14 / 21 | Top bar and group headings, field values, list rows |
+| Small | 13 / 18 | Field labels, hints, menu options |
+| Label | 12 / 16 | Badges, shortcuts and counts |
 
 ## Layout
 
 The whole window in three layers: the frame; **one sidebar** (268px, folded to 56px) directly on it; and a single content card (workbench) that takes the full height and reaches the right edge of the window, with 16px corners and a subtle border only on the left side (facing the sidebar). The card always has the same header: 15px semibold title, a description in text-muted beside it and the actions on the right, with a subtle border below.
 
 - **One sidebar (2026-11-05, after Zeron's; replaces the icon rail + 248px list):** on top the logo, "Zorel" and the fold (⌘B / Ctrl+B; remembered on this computer; below 900px it starts folded). Then the app's places as 36px `NavItem` rows, 2px apart, fixed (they never scroll): **New chat**, **Search** (opens the ⌘K palette, the shortcut in `dim`) and **Needs you** (the accent count: approvals and proposed memories, the one count; Skills has none of its own), then, 16px lower and `muted`, **Agents, Routines, Memory, Skills** (Pages is a view of Memory, 2026-11-06); the current one has the open chat's `control-hover` wash, no border (one active look in the whole sidebar). **One grid (2026-11-05):** every row runs x 8–258, its glyph centred at x 29 (places' icons, projects' tiles, the loose chats' chat glyph, the tree's trunk) and its words from x 49; section titles start at x 18; what sits on the right (⌘K, counts, times, the sections' +, the fold, the foot's last icon) shares one column; rows are 2px apart and groups 16px apart. Under them the Chats and Projects sections scroll (details in Navigation). At the foot, in a row: the usage ring, pause all agents (⏸; when paused, ▷ in warning and a strip at the top of the content "All agents are paused…" with Resume) and the Settings gear, 32px icons with tooltips above. **Folded** it narrows to a 56px column of the same places as 40px icons (name in a tooltip on the right, the current one on `accent-faint` sliding between them, the Needs you count on the corner), a short hairline between the two groups, and the foot stacked under them; the chats wait for it to open. In the desktop app it starts below the title bar. **Update (desktop):** a card above the foot, border only: download icon and "Zorel {version}"; while downloading, the progress bar (`Meter` with `role="progressbar"`) and "Downloading… N%"; when ready, "Ready to install" and **Restart** in blue. Folded, the foot holds the download icon (dim while downloading; blue with a dot when ready).
-- **Chat (2026-11-04):** the timeline and the message field share a centered **reading column** (`max-w-chat`, 46rem, ~75 characters per line), with 32px of breathing room outside it, and align on the same edge. Message text uses `text-chat` (14/22), one step above the interface's 13px. The bubbles of your messages sit on the right with their own width. In a chat with only one agent (or none) the reply has no avatar or name (the header already says who it is); with several, the author appears once per sequence (same agent within 5 min). The side panel (Changes, Git, Files, Browser, Terminal) opens on the right and the chat gives up the space.
-- **Chat components:** `ChatMarkdown` (features/chat-markdown.tsx) renders the text: code in `CodeBlock` (header with the language and Copy, scrolls sideways) and tables in `TableFrame` (`rounded-card` frame, header in `surface`, hairlines between rows), both in `@/ui`. While the agent works, the reply is laid out the same way as it happens (text, a group, text…), each group open (unless turned off in Settings) with a `muted` spinner in its head while one of its steps runs, its steps arriving one by one; at the end a status line with what it does now and Stop (the running one's glyph a `muted` spinner, one waiting for you the `accent-text` clock and "waiting for you"); its head is the label of the current step, passing with a shimmer (`ShimmerText`, token `--animate-shimmer`, still with reduced motion); before anything comes back, it says "Waiting for <provider>" without shimmer; the time only appears after 5 s. A teammate named with `@handle` (in a reply or in your own message) is a **mention chip**: a pill in the control tone with the agent's 16px avatar and name, in `secondary` 500; it is a link to that agent's page (hover `control-hover`, accent focus ring), for exactly what the server routes on (`MENTION_RE` in contracts: an `@` not glued to a letter, digit, `_`, `.` or `-`, so "(@tester)" calls and an e-mail does not, then a teammate's handle; outside code), so a chip always means someone was called. The queue's items carry "Send now" (ghost, with a tooltip that says the effect: joins the reply in progress, or stops it). A decision already taken stays in the reply as a **receipt**: a 28px ghost row (icon, "Allowed"/"Denied"/"Expired", what it was in one truncated line, chevron) that opens a `code` panel with the whole command in mono, its folder, every argument and Copy. **Steps (2026-11-05, after Zeron's; replaces the pill and its bordered list):** a turn's work is a tree (`StepHead`, `StepList`, `StepRow`, `StepNote` in `ui/step-tree.tsx`). **The reply reads as it happened (2026-11-06):** its words are cut where steps began (`Step.at`), and each run of steps with no words between them is its own group, in order: "Let me look." · [Searched the code and read 1 file] · "The reset drops every table…" · [Ran 2 commands · 7s] · "Done." (`interleave` in `features/steps.ts`). A long thought sits at the top of the first group; with one group its line says how long the whole turn took, with several each says how long its steps took. Replies saved before steps knew where they began keep one group above the words. Finished, it is one quiet line, folded: a chevron and what it did as a sentence ("Searched the code, read 2 files, edited 2 files, and ran 2 commands"; `features/steps.ts`: each kind in work order, an edited file counted once), then only the failures that still stand in `danger` (a command that failed and later passed isn't news) and refusals in `warning`, then how long. Open, the trunk (1px `strong`, x 8) hangs from the chevron and an 8px elbow reaches each step's 14px glyph (what kind: search, file, pencil, terminal, wrench, people) in `dim` (`danger` when it failed, `warning` refused); the title is the step's own plain words (Claude's description of a command: "Run the memory tests"), `secondary` 13px; after it, quiet, "failed" or how long; the command, path or URL in 12px mono only on hover or focus. The trunk ends at the last step; a long thought is a note in the tree ("Thought for 4s"); Replied isn't shown (it's the reply). A step with something to show opens under its row: the whole command in a `code` block and its output line by line in mono, three lines until "Show all". Only when the turn did work: a plain answer has no tree and its time sits in the message details with the model, tokens and cost. An agent waiting on teammates (an `@mention` hand-off still collecting answers, or a task it gave) shows above the message box as a status row in the same frame as "continues by itself at…": a `Clock`, "Leo waits for Iris" (names joined as a list) and, for a task, "Open the task" (ghost) to its chat; an idle chat shows the same words in the sidebar (2026-11-05). Approvals and questions stay **above the message field** (`PendingTray`) until you decide, never scrolling away with the conversation. Each one is a `TrayCard`: the same frame as the message field (`canvas`, `strong` border, `rounded-card`), so the two read as a single piece; the accent is only on the small line of who is waiting, with an icon ("Lead asks you" with `MessageCircleQuestion`, "Lead waits for your OK" with `ShieldAlert`); the text in `fg`; options, field and "Send" in the `control` family (blue is kept for the main action: Allow, and the message field's send).
+- **Chat (2026-11-04):** the timeline and the message field share a centered **reading column** (`max-w-chat`, 46rem, ~75 characters per line), with 32px of breathing room outside it, and align on the same edge. Message text uses `text-chat` (14/22: Body's size with a roomier line for long reading). The bubbles of your messages sit on the right with their own width. In a chat with only one agent (or none) the reply has no avatar or name (the header already says who it is); with several, the author appears once per sequence (same agent within 5 min). The side panel (Changes, Git, Files, Browser, Terminal) opens on the right and the chat gives up the space.
+- **Chat components:** `ChatMarkdown` (features/chat-markdown.tsx) renders the text: code in `CodeBlock` (header with the language and Copy, scrolls sideways) and tables in `TableFrame` (`rounded-card` frame, header in `surface`, hairlines between rows), both in `@/ui`. While the agent works, the reply is laid out the same way as it happens (text, a group, text…), each group open (unless turned off in Settings) with a `muted` spinner in its head while one of its steps runs, its steps arriving one by one; at the end a status line with what it does now and Stop (the running one's glyph a `muted` spinner, one waiting for you the `accent-text` clock and "waiting for you"); its head is the label of the current step, passing with a shimmer (`ShimmerText`, token `--animate-shimmer`, still with reduced motion); before anything comes back, it says "Waiting for <provider>" without shimmer; the time only appears after 5 s. A teammate named with `@handle` (in a reply or in your own message) is a **mention chip**: a pill in the control tone with the agent's 16px avatar and name, in `secondary` 500; it is a link to that agent's page (hover `control-hover`), for exactly what the server routes on (`MENTION_RE` in contracts: an `@` not glued to a letter, digit, `_`, `.` or `-`, so "(@tester)" calls and an e-mail does not, then a teammate's handle; outside code), so a chip always means someone was called. The queue's items carry "Send now" (ghost, with a tooltip that says the effect: joins the reply in progress, or stops it). A decision already taken stays in the reply as a **receipt**: a 28px ghost row (icon, "Allowed"/"Denied"/"Expired", what it was in one truncated line, chevron) that opens a `code` panel with the whole command in mono, its folder, every argument and Copy. **Steps (2026-11-05, after Zeron's; replaces the pill and its bordered list):** a turn's work is a tree (`StepHead`, `StepList`, `StepRow`, `StepNote` in `ui/step-tree.tsx`). **The reply reads as it happened (2026-11-06):** its words are cut where steps began (`Step.at`), and each run of steps with no words between them is its own group, in order: "Let me look." · [Searched the code and read 1 file] · "The reset drops every table…" · [Ran 2 commands · 7s] · "Done." (`interleave` in `features/steps.ts`). A long thought sits at the top of the first group; with one group its line says how long the whole turn took, with several each says how long its steps took. Replies saved before steps knew where they began keep one group above the words. Finished, it is one quiet line, folded: a chevron and what it did as a sentence ("Searched the code, read 2 files, edited 2 files, and ran 2 commands"; `features/steps.ts`: each kind in work order, an edited file counted once), then only the failures that still stand in `danger` (a command that failed and later passed isn't news) and refusals in `warning`, then how long. Open, the trunk (1px `strong`, x 8) hangs from the chevron and an 8px elbow reaches each step's 14px glyph (what kind: search, file, pencil, terminal, wrench, people) in `dim` (`danger` when it failed, `warning` refused); the title is the step's own plain words (Claude's description of a command: "Run the memory tests"), `secondary` 13px; after it, quiet, "failed" or how long; the command, path or URL in 12px mono only on hover or focus. The trunk ends at the last step; a long thought is a note in the tree ("Thought for 4s"); Replied isn't shown (it's the reply). A step with something to show opens under its row: the whole command in a `code` block and its output line by line in mono, three lines until "Show all". Only when the turn did work: a plain answer has no tree and its time sits in the message details with the model, tokens and cost. An agent waiting on teammates (an `@mention` hand-off still collecting answers, or a task it gave) shows above the message box as a status row in the same frame as "continues by itself at…": a `Clock`, "Leo waits for Iris" (names joined as a list) and, for a task, "Open the task" (ghost) to its chat; an idle chat shows the same words in the sidebar (2026-11-05). Approvals and questions stay **above the message field** (`PendingTray`) until you decide, never scrolling away with the conversation. Each one is a `TrayCard`: the same frame as the message field (`canvas`, `strong` border, `rounded-card`), so the two read as a single piece; the accent is only on the small line of who is waiting, with an icon ("Lead asks you" with `MessageCircleQuestion`, "Lead waits for your OK" with `ShieldAlert`); the text in `fg`; options, field and "Send" in the `control` family (blue is kept for the main action: Allow, and the message field's send).
 - **One page rhythm (polish 2026-11-06; replaces the per-screen columns):** every header is `HEADER` (`ui/layout.tsx`: 56px, the title 28px from the card's edge, the actions 16px from the window's; the chat's and the Builder's too). A page's body is a `Column`: centered, 28px around it, **reading** width (`max-w-3xl`: Agents, Routines, Needs you, Memory's facts, a project, an agent) or **wide** (`max-w-5xl`: Settings, Usage, Skills › On this computer); screens never write their own `mx-auto max-w-* px-* py-*`: an element that must be a form, an article or a Tabs takes the same box from `column()` (the agent's profile, a project's tabs, the page and skill readers and editors, the Builder's steps and review). The home screen is the one exception: its message box sits centered in the window, as in a chat. Sections sit **40px** apart, a page's tabs **32px** above what they show, a section's title **12px** above its card; a section's action centers on its title and adds no height. A scrolling body keeps its scrollbar's room (`.gutter-stable`), so the column never shifts between a short page and a long one. Split views (Pages, Zorel's skills) keep their list pane on the card's edge, its titles at x 28 like the header's.
-- **Pages** (settings, knowledge, accounts) sit in that column, with each section a **group** (2026-11-05, replaces "rows on the canvas, never in cards"): its title in 12px muted outside and above, an optional hint in `dim` below it, then one `Rows` card (surface, subtle border, 12px corners, 16px inside) with hairlines between its rows. A setting is a `SettingRow`: title, a line of explanation, the control on the right (it wraps under the text on a narrow column). Groups are never nested and carry no shadow: the tone step is the depth. A page is still a list of settings, not a dashboard: no hero cards, no icon-plus-heading tiles. Each area has at most one blue primary action ("Add key" with no key, "Sign in" when disconnected). A detail page opens with a small back link ("‹ Providers") above the icon and title (h1) header; it does not repeat the title in a breadcrumb. While the first read is loading, nothing says "not connected": the summary shows "Checking…"; a failure becomes an error line with try again. Actions that delete something (key, account) ask for confirmation. The Settings tabs, in this order: General (preferences for this computer; Appearance with the theme in a segmented control, Notifications, Agents — "Agents working at once", a select from No limit to 12, default 4 —, Startup, About), Providers, Connectors, Skills, Storage, Audit log; the sidebar gear opens General. Long lists (Audit log) filter on the server (type, words, day range in a `DateRangeField`: React Aria's DateRangePicker in the shadcn aria style, two typeable fields and a range calendar in the popover; never the browser's native calendar) and paginate 50 at a time with "1–50 of N" and Newer/Older; entries grouped by day (Today, Yesterday, date).
+- **Screen backgrounds** use fixed 22px dot spacing at 6% white on the shared workspace canvas. Keep message bubbles, the composer and side panels solid. Hide the dots in high contrast modes. Toolbar pickers use a transparent resting state and neutral hover and keyboard focus.
+- **Settings standard** applies to every web settings page. Use the active navigation label on lists and the item name on detail screens as the single page heading (`text-metric`, semibold). Keep navigation icons in the sidebar. Group preferences by task and distinguish device, account and server scope whenever the saved value depends on it.
+  - Use `SetStack` with 28px between groups. Use `SettingsGroup` with a 15px semibold heading, one surface and hairline dividers. Use `SettingRow` with a 14px regular name, an optional 13px muted hint and 12px vertical padding. Center controls vertically on the right and let them wrap below the text at narrow widths.
+  - Use a switch for a boolean, a compact select for alternatives, a labeled field for input and a button for an action. Keep the full selected value readable. Give switches an accessible name matching the row and show that label once.
+  - Group headers contain the title and optional actions only. Put essential context beside the relevant control or in its dialog. Explain only consequences, scope or the next step. Reveal advanced fields after selection. Identify the active value while a change awaits confirmation. Preserve warnings and recovery instructions. Omit empty optional actions, such as cleanup when no space can be freed.
+- **Pages** (settings, knowledge, accounts) sit in that column, with each section a **group** (2026-11-05, replaces "rows on the canvas, never in cards"): its heading above one `SettingsGroup` surface (subtle border, `rounded-block`, 16px horizontal padding) with hairlines between its rows. A setting is a `SettingRow`: title, a line of explanation, the control on the right (it wraps under the text on a narrow column). Groups are never nested and carry no shadow: the tone step is the depth. A page is still a list of settings, not a dashboard: no hero cards, no icon-plus-heading tiles. Each area has at most one blue primary action ("Add key" with no key, "Sign in" when disconnected). A detail page opens with a small back link ("‹ Providers") above the icon and title (h1) header; it does not repeat the title in a breadcrumb. While the first read is loading, nothing says "not connected": the summary shows "Checking…"; a failure becomes an error line with try again. Actions that delete something (key, account) ask for confirmation. The Settings tabs, in this order: General (preferences for this computer; Appearance with the theme in a segmented control, Notifications, Agents — "Agents working at once", a select from No limit to 12, default 4 —, Startup, About), Providers, Connectors, Skills, Storage, Audit log; the sidebar gear opens General. Long lists (Audit log) filter on the server (type, words, day range in a `DateRangeField`: React Aria's DateRangePicker in the shadcn aria style, two typeable fields and a range calendar in the popover; never the browser's native calendar) and paginate 50 at a time with "1–50 of N" and Newer/Older; entries grouped by day (Today, Yesterday, date).
 
 The internal rhythm uses the 4px scale, almost always 4, 8, 12 and 16px; between messages, 24px.
 
-Control height follows the fixed scale: 24px (icons and inline actions), 28px (list items, small buttons, single-line tooltip, segmented, tabs), 32px (default for buttons and fields) and 36px (prominent primary action). One exception, asked for by the user: the sidebar's rows are 36px (places, projects) and its chats 40px a line (58px with a second line), so a long list breathes. Text lines have whole-number heights (11 and 12px → 16px, 13px → 20px, 15px → 22px, tokens `--text-*--line-height`), so that no control or block lands on a half pixel.
+Control height follows the fixed scale: 24px (icons and inline actions), 28px (list items, small buttons, single-line tooltip, segmented, tabs), 32px (default for buttons and fields) and 36px (prominent primary action). One exception, asked for by the user: the sidebar's rows are 36px (places, projects) and its chats 40px a line (58px with a second line), so a long list breathes. Text lines have whole-number heights (11.5 → 16, 12.5 → 18, 14 → 21, 15 → 23, 17 → 24, 26 → 32; tokens `--z-leading-*`, the Designer's decision of 2026-11-15), so that no control or block lands on a half pixel.
 
 **The Scale Rule.** No control height outside 24 / 28 / 32 / 36px.
 
@@ -258,48 +389,43 @@ Control height follows the fixed scale: 24px (icons and inline actions), 28px (l
 
 ## Elevation & Depth
 
-No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench → surface → raised, each step a little lighter in the dark theme. 6% borders separate when tone alone is not enough; popovers and dialogs use the strong border.
+No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench → surface → raised → float, each step a little lighter in the dark theme (raised `#212228` for the composer and what sits on a card, float `#28292f` for menus and popovers; 2026-11-14, they used to share the surface tone). The composer's top edge takes a 1px `--z-highlight` (white at 5%), the prototype's light on a raised piece. 6% borders separate when tone alone is not enough; popovers and dialogs use the strong border.
 
 **The Dialog Rule.** Creating something with more than one field (a project, a custom MCP server) happens in a centred dialog, never in a popover hanging from its button or a form pushed into the page.
 
-**The Flat Rule.** Surfaces are flat. If something needs to stand out, it goes up one step in tone; it does not get a shadow. One exception: floating layers (menus, popovers, selects, the composer's / @ $ # list, the command palette), which are `float`: the raised tone at 86% with blur and `shadow-float`, so they hover over the chat instead of covering it. Dialogs and tooltips stay solid.
+**The Flat Rule.** Surfaces are flat. If something needs to stand out, it goes up one step in tone; it does not get a shadow. One exception: floating layers (menus, popovers, selects, the composer's / @ $ # list, the command palette), which are `float`: the raised tone at 86% with blur and `shadow-float`, so they hover over the chat instead of covering it. Dialogs and tooltips stay solid; a dialog also takes `shadow-float` (2026-11-10), since it now sits on the canvas tone and needs to lift off the page.
 
 **The Graphite Rule.** Neutrals are not dead grey: each carries a trace of the brand blue (OKLCH hue 260, chroma 0.005): rail/frame 15.5%, sidebar 17.5%, canvas 21%, surface 23.5%, raised 25% lightness, the graphite the landing shows. Selection speaks blue: the focused item in a menu or list gets `accent-soft` with its icon in `accent-text`, and the current place in the rail its icon in `accent-text` on `accent-faint`.
 
 ## Shapes
 
-Softly rounded corners, growing with the size of the object: 4px on inline code, 8px on controls, 12px on cards and code blocks, 16px on sheets and dialogs, pill on badges. 1px borders, always with the border tokens.
+Use the shared corner scale at the top of this guide. Borders use the border tokens.
 
 ## Components
 
 ### Buttons
 Compact and direct, with a physical squeeze on press.
-- **Shape:** control corners (8px), heights 28 / 32 / 36px (sm / md / lg).
+- **Shape:** 10px corners and heights of 26 / 30 / 36 / 44px (xs / sm / md / lg).
 - **Default:** signal blue with white text. One primary action per area.
 - **Secondary (default):** control background, with steps on hover and on press.
 - **Ghost:** muted text only; gets a control background and full text on hover.
 - **Destructive:** translucent red background with red text; turns solid red on hover.
-- **States:** visible focus with a 2px blue ring; disabled at 50% opacity and not clickable; `scale(0.97)` on press over 120ms; hover only with a pointer (React Aria does not fire hover on touch).
+- **States:** no focus ring (see Focus rings); disabled at 50% opacity and not clickable; `scale(0.97)` on press over 120ms; hover only with a pointer (React Aria does not fire hover on touch).
 
 ### Chips / Badges
-- **Style:** 20px pill, 11px label at weight 500.
+- **Style:** 22px status pill, 12px label at weight 500.
 - **Tones:** neutral (control + muted), accent (translucent blue), success (translucent green, only for state: "Connected"), warning (control + orange), danger (translucent red).
 
 ### Cards / Containers
-- **Corner Style:** 12px.
+- **Corner Style:** 20px for cards, 18px for groups and 16px for tiles.
 - **Background:** surface.
 - **Shadow Strategy:** none (see Elevation & Depth).
 - **Border:** 1px subtle.
 - **Internal Padding:** 16px.
 
 ### Inputs / Fields
-- **Style:** control background, subtle border, 8px corners, 32px height, placeholder in text-dim.
-- **Focus:** strong border and a 2px translucent blue ring.
-- **Disabled:** 50% opacity.
-- **Field:** 12px muted label above, 11px dim hint below.
-- **Input sizes:** `Input` takes `size` — `md` (32px, forms, the default) or `sm` (28px with 13px text: toolbars, filters, side panels). Screens never set a height class on a field.
-- **SearchInput:** the search field everywhere (settings skills, knowledge, audit, the model picker, the file explorer): the magnifier inside on the left, 14px at `sm` and 16px at `md`, never drawn by a screen.
-- **Rows / SettingRow / ListRow:** every list on a page is a `Rows` group; a setting row is `SettingRow` (an optional icon tile on the left; a hint in a state color passes its own span; `check:ui` rule `hand-setting-row` keeps hand-made ones out of screens), a row that opens something is `ListRow` (or a row with `RowHit` under its content, whose hover wash reaches 6px from the card's edge); screens don't write `divide-y` or full-bleed ghost buttons inside a group. An icon tile inside a group uses the translucent control tone, never `surface` on `surface`.
+- Use `Field`, `SearchField` and `Select` with 9px corners. Use the same translucent field fill and field border on pages and inside dialogs. Change the border on hover and focus. Keep the 36px default in forms and the 30px compact size in toolbars. Multiline inputs start at 96px.
+- Keep labels visible above fields. Group related settings with `SettingsGroup` and `SettingRow`. Rows start at 60px and grow when hints or actions wrap.
 - **IconTile:** the square that holds an icon beside a row or a heading (connectors, git, inbox, processes, empty states): sm 28px, md 32px, lg 40px, on the translucent control tone.
 - **Notice:** an alert card on a page (a usage limit reached, failover terms): the icon in the state color, the text in the page's own, an optional action under it. The app-wide offline strip is its own thing.
 - **Builder (Build with AI):** a screen of its own, not a chat. The conversation sits on the right (416px); the middle first explains the flow in four steps, then, once a proposal arrives, holds the review (the team's faces, "Review the team", "N agents · scope · nothing is created until you approve", a card per agent with role, description, primary model, access, reach and instructions on demand, the decision in a bar that stays in view). The Describe → Powers stepper shows only for a single agent; Powers is the same editor as the agent's Tools and access tab. What was created there is a group of rows that open each agent. It starts on Claude Code's Sonnet when available, else the first available subscription model, else any; when none is available or the start fails, an empty state says so with "Open Providers" and "Try again". Each visit starts fresh; "Build it myself" opens the empty form.
@@ -324,20 +450,22 @@ Compact and direct, with a physical squeeze on press.
 ### Select
 - **Trigger:** same body as the field (32px, or 28px at size sm) with a muted chevron. `ghost` variant (28px, no border, muted text, optional icon on the left, 14px chevron) for choices next to a message box, the same as the model picker trigger — it is the one on the home screen (project and agent above the box).
 - **List:** the same list surface as the Menu: `float` (with blur and `shadow-float`) and a strong border, 12px corners, 4px padding; 28px items with 6px corners (concentric: 12 − 4 − 1 ≈ 6), focus with accent-soft (icon in accent-text), selected with a blue check.
-- **Floating lists, one language (polish 2026-11-05):** Menu, Select, ContextMenu, the command palette and OptionList share the `float` surface (blur + `shadow-float`, strong border, 12px corners, 4px padding, 0.98 zoom entry) and the same focus: `accent-soft` with the icon in `accent-text`; the chosen option keeps its blue check. Rows inside a 12px list are 6px (`rounded-md`); hover on a floating list is `control-hover`, never the frame wash `bg-hover`.
+- **Dialogs** keep the underlying page recognizable through a 12% black overlay. Use an opaque floating surface, 16px corners, bright field labels and muted help text. Use 16px between fields and align actions at the end, with the primary action last.
+- **Dropdowns and submenus** use the same compact floating surface. Keep text choices aligned on the left without an empty icon column. Put one check at the far right of the selected item. Reserve leading icons for actions and identity marks. Use the 6% white fill for hover and focus. The check alone marks selection. Use neutral gray focus borders on inputs and selects. Let long labels wrap inside the viewport.
 - **Open trigger:** while its menu, list or popover is open, the trigger stays lit (`popup-open` variant: a menu or select trigger by `aria-haspopup` + `aria-expanded`; a Popover's trigger, which React Aria does not mark as a popup, by the `[data-popup-open]` wrapper Popover puts around it; disclosure toggles never light): ghost → control-hover with full text, secondary → control-active, a field select → strong border; the select chevron turns 180°.
 - **Popover body shrinks:** the Popover is a flex column that fits the room the window leaves; scroll areas inside take `min-h-0` and footers `shrink-0`, so a tall picker (models, team) scrolls instead of being cut.
 - **Long lists search:** past 8 options a list gets a `SearchInput` (Select, the chat's team picker), and an empty search says "No agent matches".
 - **Floating surfaces:** Select, Menu, Popover and Tooltip open 6px from the trigger (the context menu, at the pointer, 2px); Select, Menu and Popover enter with a fade + 0.98 zoom, the Tooltip with a fade only.
 - **StepSlider:** a few named levels on one track (the model picker's reasoning): a 28px pill on the control tone, a dot per stop, a 20×36px thumb in the text color with 4px around it on every side (concentric with the pill), that follows the pointer freely while dragged (the level under it picked live), settles into the nearest stop on release and glides 200ms between stops on a press or a key (one level per key), squeezing to 0.95 while held; nothing moves under reduced motion; the level's name shown beside its label and announced by screen readers; arrows, Home/End, dragging and a press on the track move it. In the model picker it is the footer ("Reasoning · High"), only for engines with a level; the footer no longer carries tabs or the "switching keeps the context" line, and Settings › Providers is the gear at the foot of the account rail. The picker's body has one height (400px, shrinking to the window) for every provider, so the rail always fits and the popover never jumps in size; the model list takes the room left. A provider that is not set up (signed out, no key, server off) shows only "Not signed in" / "Not set up" and a Sign in / Set up button that opens its page in Settings: no setup instructions, no model list, no custom-id field until it works.
+- **Cursor (2026-12-17):** a desktop app: options, rows and buttons keep the arrow (`cursor-default`), never the hand (`cursor-pointer`); only dragging uses `cursor-grab`. Applied to the whole app, Settings included; links are `a` elements with the hand by default, so `styles.css` sets `a { cursor: default }` and only `a[target=_blank]` keeps the hand.
 - **Segmented and tabs:** the segmented control is 28px in total (1px border, 2px inset, 22px pills with 6px corners inside the rail's 8px); tabs are 28px on a single line and scroll sideways when they do not fit, never wrap.
 - **Header actions:** every button and field in a screen header is 28px (`size="sm"`); on desktop the header sits 16px from the right edge of the window.
 - **IconButton:** same scale as Button — xs 24 (inline, sidebar rows), sm 28 (default: toolbars, headers), md 32 (next to a field, the composer's send/stop).
 - **Pill shape:** `shape="pill"` on Button/IconButton for chips and round actions (pinned shortcuts, connector presets, send, usage rings, chat members); screens do not pass `rounded-full` through className.
-- **Focus rings:** action controls (buttons, tabs, segmented) use the accent ring; text fields, accent-soft, because the caret already shows focus. Rings show only during keyboard navigation, as in a native app: Tab turns them on (`data-keyboard` on the root), the next pointer press turns them off; focus coming back to a trigger after a menu or select closes never draws one. Images and links never drag a ghost.
+- **Focus rings: none, on purpose (owner decision, 2026-12-06).** The app draws no focus ring anywhere: one global `:focus-visible { outline: none; }` in `apps/web/src/styles.css` keeps the browser's own ring away, the `--color-focus` token is gone and no component styles a ring (`outline`, `box-shadow` or stroke) on focus. Do not add one back, or the token, unless the owner asks. What still shows where focus is, none of it a ring: a text field's border turns to `accent-line` and its caret blinks; the focused item of a menu or list gets `accent-soft`; a Select trigger's border takes `accent-line`; the splitter line and a rail tick light up; a hidden ⋯ appears on the row. Trade-off: a keyboard user gets no visible focus indicator on buttons, tabs, links and the like. Images and links never drag a ghost.
 
 ### Dialog / Tooltip
-- **Dialog:** 16px-radius sheet in raised with a strong border over a dark overlay; 15px semibold title; actions on the right. A destructive action is always confirmed by a dialog (never `window.confirm`), with initial focus on the confirm button.
+- **Dialog:** 16px-radius sheet in the canvas tone (2026-11-10: raised read grey and washed out, and made the surface cards inside look sunken) with a strong border and `shadow-float`, over a 60% overlay; 15px semibold title; actions on the right. A destructive action is always confirmed by a dialog (never `window.confirm`), with initial focus on the confirm button.
 - **Tooltip:** raised with a strong border, 12px secondary text, appears after 500ms on hover and on keyboard focus; the trigger is a `Button`/`IconButton` (React Aria).
 - **Popover** (`Popover`): 16px sheet in raised with a strong border for interactive content (model picker, who answers). Esc and clicking outside close it; focus returns to the trigger. `FieldButton` is the field-looking trigger inside forms.
 
@@ -354,9 +482,16 @@ Compact and direct, with a physical squeeze on press.
 ### Image viewer
 - An image in the chat opens inside Zorel (`ImageViewer`), never in a new tab: a modal over the dimmed app, the image as large as it fits (object-contain, strong border, 12px corners) and, above, a bar with the name, "Open original" and close. Esc, clicking outside or the button close it; focus returns to the thumbnail.
 
+### Identity tint (2026-11-10)
+Something about one agent, when chosen or live, wears that agent's color: the line at 38%, a 9% wash and the text pulled 45% toward the hue (`tinted` with `tint-1…6`, `agentTint(agent, agents)` in `labels.ts`, next to `agentTone`; `tint-edge` draws it as a 3px left edge). Where: a chosen agent in a `CheckList` (project crew, team members), the `@mention` chip, the agent page's tab pill, the left edge of a routine's block in the week (the border keeps the outcome). Live numbers take the chart series instead (Processes: CPU series-1, memory series-7, as a 15% tile). Also: who speaks in a chat (the name, `tint-text`), an agent's chip in the message box (`@`/`#`, via `ComposerOption.tint`), the new chat's chip when one agent starts it. Connectors wear their brand color on their tile (`BrandMark` in `@/ui`: `brand-tile` on its tile, the bare mark inline in a list; a brand darker than 0.25 luminance — GitHub, Notion, Vercel, Sentry — stays neutral), in Settings and in the connector picker. A flow step's kind has its color: trigger blue, tool series-3, agent series-7, check series-5, condition series-2, Ask me warning, end quiet. Never on chrome (sidebar, tabs elsewhere, buttons): if everything has a color, nothing stands out. The blue stays for actions, success/warning/danger for states; the agent hues are kept clear of both (the muted sage, sand and slate sit where the states would).
+
 ### Motion
 - **Motion** (motion.dev, `motion/react`, in `ui/motion.tsx`) for what CSS does not do cleanly: width and height to/from `auto` without unmounting, and a shape sliding between places. A single spring in the app (`spring`: no bounce, ~220ms visual). `MotionConfig reducedMotion="user"` at the root: with reduced motion in the system, everything changes state without animating.
 - Sidebar: collapses and opens by animating the width (`SlideWidth`), with the content mounted (scroll and state are kept). Chats and Projects sections: open and close by height (`Fold`). Rail: the current place's background slides from the previous one to the new one (`Marker`, `layoutId`).
+- Tabs and Segmented: the selected pill slides from the option it left (`Marker`, one `useId` group per list), the text color crossfading under it. MultiSegmented (several on) does not slide.
+- Disclosure cards (New routine's steps): open and close by height (`Fold`), so the cards below move instead of jumping.
+- Overlays: dialogs and the command palette enter with a fade and a 0.97 scale and leave faster (100ms, 0.98); menus, popovers, selects and tooltips fade in and out. A check mark fades in (120ms).
+- Pages: going to another view crossfades for 160ms (`document.startViewTransition` in `useRoute`; tabs and ids inside a page swap at once; skipped with reduced motion or without engine support).
 - The rest stays in CSS (`transition-colors` 120–150ms on hovers; arrows rotate in 150ms).
 
 ### Side panel
@@ -428,6 +563,14 @@ Compact and direct, with a physical squeeze on press.
 - **Settings: a single row** (`ListRow`): 56px between straight hairlines, content aligned with the section title (no indent), arrow on the right; the hover is a soft highlight inside the hairlines (inset, never a card on top of them). An action of the row's own (`trailing`) is an outlined button, readable on the highlight. In **Providers** each row states its state: connected with a green dot and the account (never repeating the provider's name), and the next step in the row itself ("Sign in", "Add key"); a stopped local server only says "Not running" (it is resolved outside Zorel). The active item of the Settings navigation has a `control` background (on the card, the sidebar's `canvas` would disappear). Empty lists use `EmptyState` with the primary action in blue. General separates **Appearance** and **Notifications**. The new MCP server form sits between hairlines, without a card. In the audit history, under the day, only the time; "by you" / "by Builder"; the arrow goes along with the new value.
 - **Agents** (as a page): a single primary **New agent** button with a menu — Build with AI, Blank agent, Import from file — and, in each project, a "+" with the same menu already scoped to the project. 56px rows: avatar, name (and "working"), role, model; the ⋯ (appears on hover or focus) opens, exports or deletes. The Builder does not appear in the list or in the pickers (it belongs to Zorel).
 - **Powers as simple choices** ("give tools, not keys"): one row per power with an icon in a tile, what it means in one sentence and a segmented control on the right — Files and commands (Read / Read and write / Everything, the hint in warning on Everything), The web (No access / Read), Its own browser (No access / Use it), each connector (No access / Read / Read and write). The same editor in the Tools and access tab and in the Powers step of Build with AI.
+- **Tables** (2026-12-16): every list in columns is one card (`rounded-card`, `border`, `surface`) with a 40px muted header, hairlines between `--row-h` rows and no radius per row: `Table` in `screens/agents/table.tsx`. Columns leave as the list narrows.
+- **The Artefatos list** (2026-12-16) is not a table: one card per date, rows of 64px with the icon on a 40px tile of its kind's color, the title over its facts ("Pasta · 1 item"; nothing is said when there is no channel), the owner and the age at the right edge.
+- **Meters and charts** (2026-12-16): a limit's bar is green, orange from 60%, red from 80%, the same marks as the sidebar's rings; a plain share takes the first series' color. The seven series are softened, all 4.4:1 or more on the lightest layer. An agent's bubble is `bg-surface`, a card like the others.
+- **Selected** (2026-12-16): one look everywhere: `bg-select`, full-strength text, no border and no blue (sidebar, Settings' menu, tabs, menus, pages, sheets, cards, versions). Blue stays for the action, the focus and a switch or filter that is on.
+- **Layers and status colors** (2026-12-16; replaces the values in Elevation & Depth): frame `#0a0a0b` → canvas `#151517` → surface `#1c1c1e` → raised `#1f1f21` → float `#222225`. Inside a dialog or popover a card is `#2a2a2d` (set once on `.zr-modal, .zr-popover`), never darker than what it sits on. No pure black and no pure white text (95%). Borders are 6%, strong 11%: the tone separates, the line confirms. Success, warning and danger are softened (`#4ebe7e`, `#e5a04b`, `#ec6862`), all over 4.5:1 on every layer; only the accent is at full strength, so the one action on a screen is the brightest thing on it.
+- **Sidebar rows** (2026-12-16; replaces the sizes and states of "One sidebar" below or above): `shell/row-styles.ts`. Every row is 32px, 2px apart, groups 16px apart, no line between them. Two edges only: glyphs (icon, chevron, face) in a 20px column, words 10px after it; a chat inside a project moves one column in. Hover is `bg-hover` (5%), the open page `bg-select` (10%), both without a border; section titles have no wash. At the end of a row its age or count gives its place to the actions on hover or focus (`RowEnd`; on touch the actions always show).
+- **Notices** (`Banner`, 2026-12-16): neutral surface; the state's color is on the icon only. On a page it is a `card` (icon on a 40px tile, an optional title over the text, a secondary button, the close); across the top of a panel it is a thin line with a link action.
+- **Usage in the sidebar** (2026-12-16): above the sidebar's bottom divider, one 32px hexagon per signed-in account (`shell/usage-row.tsx`, `limit-rings.tsx`): the AI's logo inside, the week as the outer ring and the 5 hours as the inner one; whose account it is comes on hover. One line with arrows when they do not fit, a column when folded. Hovering (or focusing) shows the numbers, a press opens Usage. Each ring is what is LEFT, like a battery: whole and green, orange from 60% used, red from 80% (the Usage screen's marks), and the words say "restante"; the forecast is only on the Usage screen. An unused limit of a single model stays out.
 - **Sortable lists** (`SortableList`, `@/ui`): the order is changed by dragging each row's handle (`GripVertical`, dim, `fg` on hover), or with the keyboard (focus on the handle, Enter, arrows, Enter); the dragged row is at 50% and a 2px accent line shows where it lands. The row's controls keep working. Used in the fallbacks (the position number sits next to the handle).
 - **Settings › Storage › Move to another computer**: two rows in the cleanup pattern (title, hint, secondary button with icon): Export (`Download`) and Import… (`Upload`, opens the picker and confirms in a `ConfirmDialog` that says what will be replaced). With an import ready, the hint is in accent ("comes in when Zorel restarts") and the button becomes "Cancel import". Invalid file: the hint in `danger`.
 - **Settings › Processes** (trimmed on request: "it should be clean and informative"): a "Running now" section. At the top, a summary line, with no giant number or chart: CPU (`Cpu` icon) and memory (`MemoryStick` icon), each in a `bg-control` square with the value in semibold and the scale below ("100% is one of its 8 cores", "of 8.6 GB on this computer"), and "• Live" on the right. Then a single list: column header once (Process, CPU and Memory with icons), groups with a `text-xs` muted label and no paragraph (Agents working, Servers, Terminals, Agent sessions, Connections, Zorel), rows with icon, name and owner on a muted line, CPU and memory in fixed tabular columns (`w-16`, `w-20`), and the action as a quiet icon with a tooltip (`CircleStop` to stop, `X` to close), red on hover. The whole row opens what it is (`RowHit`). A remote connection and a turn show "–". The Zorel group (server, app, others) closes the sum with the total. No chevron, no cards, no bars.
@@ -435,7 +578,7 @@ Compact and direct, with a physical squeeze on press.
 - **Question from an agent** (`zorel_ask_user`): a `TrayCard` above the message field, with the question in `text-chat` medium, the options as secondary pills (one click answers), an "Or type your own" field with Send (secondary) and Skip. In "Needs you", the same block (`QuestionAnswer`) under the question. The receipt says "Answered" or "Skipped".
 - **Tasks between agents** (`zorel_start_task`): the task is an ordinary chat in the sidebar ("Mathcheck: …", the teammate's avatar, live status); the result enters the originating chat as a message from the teammate with the link "Open the task". The sidebar rereads the list when a status arrives for a chat it does not know.
 - **Settings › General › Notifications and Startup:** with notifications on, the row gets "Send a test" (ghost) and, on desktop, "Open system settings" (secondary) with the hint in `dim` that the system also decides; "Play a sound" has "Listen" (ghost) and a switch, and the sound is a short chord generated on the fly (Web Audio, no file). In Startup, on desktop, "Keep this computer awake" right below "Open Zorel when you log in".
-- **Settings › General › About** (last section): "Zorel {version}" (the version comes from `apps/desktop/package.json`, injected by Vite as `__ZOREL_VERSION__`) with the hint "The version of the app on this computer."; on desktop, "Check for updates" (secondary) checks right away and the hint becomes "Checking…", "Up to date", "A new version is on its way" (the sidebar card appears) or "Couldn't check…".
+- **Settings › General › About** (last section): "Zorel {version}" (the version comes from the entry's `package.json`, `apps/desktop` or `apps/web`, injected by Vite as `__APP_VERSION__`) with the hint "The version of the app on this computer."; on desktop, "Check for updates" (secondary) checks right away and the hint becomes "Checking…", "Up to date", "A new version is on its way" (the sidebar card appears) or "Couldn't check…".
 - **Essential memory** (Knowledge, active fact): the secondary button "Always in context" (with a pin; hint: it goes to every agent in every chat, before the most recent ones) toggles to "Not always in context"; when marked, the metadata line ends with "Always in context" in accent.
 - **Fact update** (Knowledge and Needs you): a learned correction appears as "An update of a memory, from what you said", with the diff against the current memory and "Apply the change"; in Needs you, the text carries "· updates a memory" and only has "Review the change".
 - **Skill improvement** (Knowledge): the notice at the top says "A better version of …" and the reason; in place of the text, the line-by-line diff (`LineDiff`: removed lines first in red with "−", then the new ones in green with "+", the rest muted, in mono on `code`); the primary button becomes "Apply the change". In Needs you, the improvement only has "Review the change" (it is never approved blindly). Below an active memory, "Earlier versions": who and when, opening one shows the diff against the current one, "Restore".
@@ -459,7 +602,7 @@ Compact and direct, with a physical squeeze on press.
 - The rail only shows what is actually a path: each subscription account (with the initial when there is more than one for the same provider), API providers with a key, and local servers (Ollama, LM Studio) only while they are running. An API provider with a subscription's logo (Anthropic ↔ Claude, OpenAI ↔ Codex) only appears with a key, so it does not look like a second account.
 
 ### Agent message
-- **Avatar:** 28px square, 8–9px corners, identity color, white initial. Name in 13px semibold and, on the same line, the activity pill.
+- **Avatar:** 28px circle in the agent's identity color (`AgentAvatar`). Name in 13px semibold and, on the same line, the activity pill.
 - **Sequence:** consecutive replies from the same agent (within 5 min, with no notice between them) show the avatar and name only on the first; the others align the text in the same column.
 - **Message actions:** below each message (yours on the right, the agent's on the left), over the space between messages and without taking up height: copy, details (a tooltip with model, tokens, account and cost) and the time. They appear on hover or focus, always on touch. Only the ending that matters (failed, canceled) stays always visible. 28px rhythm between messages.
 - **Streaming reply:** no typing dots (the pill already spins); the text reveals frame by frame toward what arrived (about 6 frames to catch up; all at once with reduced motion), and only its last block re-renders.
@@ -482,15 +625,19 @@ Compact and direct, with a physical squeeze on press.
 ### Chat (signature component)
 Markdown replies with a 0.6em rhythm between blocks, headings at 15px, links in signal-blue-text underlined, inline code on a control background and code blocks on surface with a subtle border and 12px corners.
 
+### Zorel's mark (2026-11-10)
+- Two arcs from opposite corners, each ending in a dot, and a blue core (`ui/logo.tsx`, viewBox 100); no ring. In the app: arcs and dots in the text color, the core `fill-accent`; strokes heavier than the original (7 for 3, dots 8, core 13) so it reads at 20px. App icon (the shell's `apps/desktop/src-tauri/icons/icon.png`; the brand sources are in `apps/web/public/brand`) and favicon (`index.html`): white on the graphite tile (#131416, the canvas) with the brand blue core (#007cf7); the icon keeps the original proportions, the favicon the heavy ones.
+
 ### Avatar and provider logos
+- **Face sizes (2026-11-14):** four, `FACE_S` 20 (sidebar, dense lists), `FACE_M` 26 (rows, replies, chips), `FACE_L` 34 (Home's and Pendências' cards and rows), `FACE_XL` 44 (an agent's page, the first run). The GPUI client used them (`ui/face.rs`, retired); the React `AgentFace` in `@zorel/ui` is the one face now.
 - `AgentAvatar` at 16, 20, 28 and 32px; pass `tone` = the agent's position in the project, so two agents never share a color (up to six). Without `tone`, a hash of the id keeps the color stable.
 - `ProviderIcon`: official logos from Lobe Icons. Claude has the brand color; the others are monochrome (`currentColor`) and follow the text. Never on a white background.
 
 ### How the design system is maintained
 - **No gallery:** the real screens are the reference; a new primitive is checked on the screen that uses it, in both themes.
-- **`bun run check:ui`** (in CI): in the screens, outside `src/ui`, no literal color, arbitrary `[..]` value, raw HTML control, direct import of `lucide-react` or `react-aria-components`, or unicode glyph as an icon. It is a ratchet: the old debt is in `ui-baseline.json` and can only go down.
+- **`bun run check:ui`** (retired with the web app, 2026-11-17; the rules below remain, the checker does not exist): in the screens, outside `src/ui`, no literal color, arbitrary `[..]` value, raw HTML control, direct import of `lucide-react` or `react-aria-components`, or unicode glyph as an icon. It was a ratchet: the old debt was in `ui-baseline.json` and could only go down. *(Retired 2026-11-30 with the GPUI client and its `check:native-ui`; no replacement exists yet, see the Gap at the top. The rules themselves still apply.)*
 - **The impeccable detector** runs after every UI edit (local hook) and does a full pass at the end of the session.
-- **`bun run check:i18n`** (in CI): no text in JSX or in user-facing props outside the `packages/i18n` catalog (`t()`). The interface is in English (D13); user content does not go through the catalog.
+- **`bun run check:i18n`** (the root script and its CI step were removed at the GPUI cleanup, 2026-11-30; no replacement yet): the rule is no text in JSX or in user-facing props outside the `packages/i18n` catalog (`t()`). The interface is in English (D13); user content does not go through the catalog.
 
 ## Do's and Don'ts
 
@@ -498,7 +645,7 @@ Markdown replies with a 0.6em rhythm between blocks, headings at 15px, links in 
 - **Do** use only the primitives from `src/ui` in the screens; they are the only visual API.
 - **Do** use only tokens (`bg-surface`, `text-muted`, `border-subtle`, `h-control`…), never literal values.
 - **Do** keep control heights at 24 / 28 / 32 / 36px.
-- **Do** give every control visible focus, a disabled state, an accessible label and full keyboard use.
+- **Do** give every control a disabled state, an accessible label and full keyboard use.
 - **Do** respect "reduce motion" and keep transitions under 300ms.
 - **Do** separate layers by tone before resorting to a border.
 
@@ -544,7 +691,7 @@ No static prototype: the app screen is the reference (a hand-written HTML mock d
 
 **A11y:** all controls keyboard reachable, `aria-pressed` on toggles, status announced politely, badges never the only carrier of meaning (text present), warning uses icon + text, not color alone. Contrast uses existing AA tokens.
 
-**Acceptance:** server enforces everything; UI reflects `agent.memory`, `agent.knowledge`, `skill.agents`; all strings via i18n keys (English copy in the prototype); `check:ui` and `check:i18n` pass.
+**Acceptance:** server enforces everything; UI reflects `agent.memory`, `agent.knowledge`, `skill.agents`; all strings via i18n keys (English copy in the prototype); (`check:ui` and `check:i18n` are no longer scripts).
 
 **Decisions to confirm:** instant save on this tab (rest of the page uses Save); explicit agent list when removing one agent from an all-agents skill.
 
@@ -577,3 +724,5 @@ The old Knowledge place became **Memory** (`Brain`) and **Skills** (`Layers`; it
 - **Memory › Map (2026-11-05):** a List / Map segmented control in Memory's header. The map fills the screen under the owner tabs: points coloured by kind from the agents' identity palette (project in accent text, agent violet, concept teal, subject ochre; never a state colour), sized by links, names under them; links as hairlines, lit and named on hover; a dotted ground drawn on the canvas; type chips at the top left, zoom (Minus, Maximize2, Plus) at the bottom right, "N points · N links" at the bottom left. A point opens a 384px panel: kind (in its colour), name, "What it knows" (the facts in a Rows card, each with where it came from), "Open in the list", and "Linked to · N" (each a row with its dot and relation).
 - **Settings › General › Memory and routing (2026-11-05):** "Memory model" and "Routing model" (`BackgroundModel`: automatic, with "Choose a model"; once chosen, the model picker and "Use automatic") and "New memories" (the same review / Undo select as Memory's header).
 - **Memory › Map bridges (2026-11-05):** a bridge to another project's point is a dashed accent line; that point is hollow (stroke, no fill) with its project under its name. The point panel lists it in "Linked to" with the project on the right, offers "Disconnect {name}" and "Connect to another project" (Menu, points sharing a word first, then by weight).
+- **Channels and tasks (2026-11-25, Doop page "Canais e tarefas (027)"):** "conversa" becomes "canal" in the UI. A new channel asks "Quem participa?" ("Só eu" / "Adicionar membros") only on a team server; on one computer it is private and the question is gone. A person is drawn with initials (`who-p`), never with an agent face, so people and agents never read alike. Another person's approval shows read-only with "só {nome} decide"; a busy agent's queued request says whose request it waits behind. Tasks get "Sua vez" (accent dot) and the tabs Hoje / Todas / Agendados; connector suggestions sit under "Com base na sua atividade" with Ocultar / Iniciar and "só você vê". Connectors show "Suas contas": each person connects their own account. Lists and a Quadro (kanban) on the desktop; members are picked by checking a list of the team (PersonPickRow), never Tirar/Adicionar buttons; a connected account shows its e-mail instead of "Conectado como você". Mobile: Tarefas is a place in the floating menu (list only), "Recentes" becomes Canais, and a push that says only "Precisa de você" or "Sua vez".
+- **Turn trace (2026-11-26, spec 035, Doop frames "Premium · Chat · Rastreamento", "… · Estados", "Mobile · Rastreamento", "… · Detalhe"):** a `TraceChip` under each agent reply replaces the "N etapas · 12 s" fold head; when the reply was part of a round it counts the whole round ("3 agentes · 12 etapas · 1 min 4 s"). States: live (blue dot, time ticking), failed (red dot, "1 erro"), estimated ("~27 s": the engine can't split its model calls), stopped by you (grey, never red). A pass shows no bubble, only "{Nome} não tinha nada a acrescentar". The desktop trace is an overlay: totals (`TraceStat` ×6), one time axis, a group per agent turn (`TraceAgentHead`: face, name, why it is there — you called, asked by, picked by the router, "Líder (o roteador não decidiu)", wrap-up) with `TraceRow`s (model call = speech-bubble icon, never an AI glyph; tool; wait = striped amber; failed = red; switch; pass), the slowest bar tagged "Mais lento", and a 300px detail panel. Mobile is a sheet with the same groups as a list (`MTraceRow`, a thin bar under each row on the shared axis; totals scroll sideways) and a pushed detail page. No replay control. `ContinueCard` marks where agents stopped handing work on: the reason, who waits in the second line, a "Continuar" button that sends "@a @b continuem" at once; done / someone else continued / sending / failed / nobody waiting states.

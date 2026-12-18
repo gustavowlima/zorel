@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import { formatAge, formatBytes, formatCompact, formatDuration, formatPercent, t } from "./index.ts"
+import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, setLocale, t } from "./index"
 
 test("t: plain, placeholders and numbers formatted", () => {
-  expect(t("nav.needsYou")).toBe("Needs you")
+  expect(t("nav.needsYou")).toBe("Pending")
   expect(t("status.running", { agent: "Coder" })).toBe("Coder is working")
   expect(t("chat.tokens", { input: "1.2K", output: "340" })).toBe("1.2K in · 340 out")
 })
@@ -10,14 +10,26 @@ test("t: plain, placeholders and numbers formatted", () => {
 test("t: plural picks by count", () => {
   expect(t("nav.showMore", { count: 1 })).toBe("Show 1 more")
   expect(t("nav.showMore", { count: 6 })).toBe("Show 6 more")
-  expect(t("activity.usedTools", { count: 1200 })).toBe("Used 1,200 tools")
+  expect(t("activity.steps", { count: 1200 })).toBe("1,200 steps")
+})
+
+test("t: zero takes the plural, in pt-BR too", () => {
+  setLocale("pt-BR")
+  expect(t("providers.usedBy", { count: 0 })).toBe("Usado por 0 agentes")
+  expect(t("providers.usedBy", { count: 1 })).toBe("Usado por 1 agente")
+  setLocale("en")
 })
 
 test("formatters", () => {
   expect(formatDuration(14_000)).toBe("14s")
+  expect(formatStepDuration(1_500)).toBe("1.5s")
+  expect(formatStepDuration(400)).toBe("0.4s")
+  expect(formatStepDuration(9_960)).toBe("10s")
   expect(formatDuration(130_000)).toBe("2m 10s")
   expect(formatDuration(6_000_000)).toBe("1h 40m")
   expect(formatCompact(42_300)).toBe("42.3K")
+  expect(formatCost(1.236)).toBe("$1.24")
+  expect(formatCost(0.0042)).toBe("$0.0042")
   expect(formatPercent(0.72)).toBe("72%")
   const now = Date.now()
   expect(formatAge(now - 20_000, now)).toBe("now")
@@ -28,4 +40,30 @@ test("formatters", () => {
   expect(t("storage.categories.other")).toBe("Other") // a branch with an "other" key is not a plural
   expect(formatAge(0, now)).toBe("") // missing timestamps from old data have no age
   expect(formatAge(1, now)).toBe("")
+})
+
+test("pt-BR has exactly en's keys, plurals where en has them, and the same {placeholders}", async () => {
+  const { en } = await import("./en")
+  const { ptBR } = await import("./pt-BR")
+  type Node = string | { readonly [k: string]: Node }
+  const leaves = (n: Node, path = ""): Array<[string, string]> => (typeof n === "string" ? [[path, n]] : Object.entries(n).flatMap(([k, v]) => leaves(v, path ? `${path}.${k}` : k)))
+  const a = new Map(leaves(en as Node))
+  const b = new Map(leaves(ptBR as Node))
+  expect([...b.keys()].filter((k) => !a.has(k))).toEqual([])
+  expect([...a.keys()].filter((k) => !b.has(k))).toEqual([])
+  const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  const off = [...a].filter(([k, v]) => JSON.stringify(holes(v)) !== JSON.stringify(holes(b.get(k)!))).map(([k]) => k)
+  expect(off).toEqual([])
+})
+
+// The phone's Hermes may lack Intl.PluralRules: the catalog still picks one/other.
+test("t: plurals without Intl.PluralRules", () => {
+  const rules = Intl.PluralRules
+  ;(Intl as { PluralRules?: unknown }).PluralRules = undefined
+  try {
+    expect(t("select.total", { count: 1 })).toBe("1 option")
+    expect(t("select.total", { count: 3 })).toBe("3 options")
+  } finally {
+    ;(Intl as { PluralRules?: unknown }).PluralRules = rules
+  }
 })

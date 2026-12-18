@@ -22,7 +22,7 @@
 2026-11-05 | IconTile, Notice; hairline lists through Rows; check:ui hand-list, hand-notice | ideas from the old design-system-pass worktree, rewritten on current main
 2026-11-05 | agent avatars from open-bot-avatar in a tinted tile; Builder review takes the middle | user asked for friendlier avatars and a clearer proposal panel
 2026-11-05 | project agent picker as avatar tiles, Builder chat fixed right, model per card | user: too compact, Assistant label, customize before create
-2026-11-05 | FacePicker on home, project overview Team→Chats→About, sidebar folds under 900px | user asked for a more intuitive, fluid UI after a reference app
+2026-11-05 | FacePicker on home, project overview Team→Chats→About, sidebar folds under 900px | user asked for a more intuitive, fluid UI
 2026-11-05 | FacePicker removed; Select gets option icons + search past 8 options | user: a row of faces does not scale to hundreds of agents
 2026-11-05 | floating lists unified (focus blue, float surface, 6px rows), open triggers lit, popover body shrinks, team picker search | user asked for layout+polish of menus, inputs, selects, dropdowns
 2026-11-05 | Popover triggers light while open (data-popup-open wrapper); context menu checked on screen | leftover items from the menus/selects polish
@@ -32,3 +32,54 @@
 2026-11-05 | model picker reasoning tabs → StepSlider footer; footer text removed, Providers gear on the rail | user found the picker cluttered
 2026-11-05 | picker: fixed body height, unavailable providers just point to their settings page | user: squeezed rail, no "Add key" instructions in the picker
 2026-11-05 | agent pages: rows instead of cards, grouped profile with kept drafts, filtered Knowledge route, routines dialog, Builder recovery; DESIGN.md one spec per surface | impeccable critique of agent pages, user: apply all
+2026-11-10 | fields use bg-field (faint veil + border-strong), not bg-control | grey slab on dialogs
+2026-11-10 | Team Desk redesign (spec 014: Onest/JetBrains Mono, soft-night palette, 14px scale, continuity spine, settings search) prototyped, partly applied, then fully reverted | user decided to keep the existing design
+2026-11-10 | EmptyState gains inset (dashed row card) for empties inside a Section; MCP modes legend sm:grid-cols-4 | plain EmptyState in sections left the project Tools tab sparse
+2026-11-10 | subtle motion across the app: sliding tab/segment pill, Fold cards, overlay exits, check fade, page crossfade | /impeccable animate
+2026-11-10 | title bar drag note: .app-drag (Electron), not Electrobun | stale name
+2026-11-10 | agent colors allowed beyond the avatar as the identity tint (chosen/live things about one agent) | user: the app felt lifeless
+2026-11-10 | darker neutral scale, settling content swaps, per-tab tint, orbit backdrop, page editor toolbar + page headings | user requests
+2026-11-10 | SETTLE moved from ui/tabs.tsx to ui/motion.tsx | motion primitives in one place
+2026-11-10 | logo: blue core removed, one color | user request
+2026-11-11 | logo core back, white like the rest (removing it was a misread) | user: the dot should be white
+2026-11-11 | app-full: full-screen layers start under the desktop title bar | user: tabs hidden behind the macOS window buttons
+2026-11-11 | soft button variant, onboarding patterns (opaque cards over the set, transform-only motion, core cut in the mark) | user feedback
+2026-11-12 | spec 018 implemented: three token layers, new neutrals/blue #2a6af0/states/agent hues, 6-step type, 32/26 controls, radius 10/16, faces with white pill eyes + flat working ring, amber waiting, quiet links, personal action colour, Home first, search field, no New chat button, Builder card, week without side panel, first-run ready step | user asked for the design refresh spec and its implementation
+2026-11-12 | consistency pass against the prototype: concentric floating lists (16/6/10), segmented items 7, row hovers 6px inset, titles on the type scale (page/dialog 17, first-run/sign-in 26), cards 16 (sheet only for dialogs/popovers), no shadows on week blocks, blue removed from labels/unread/merged/ahead/pending, faces carry state in the chat header and Needs you, action buttons never pills, sidebar places 32px, composer with controls inside under the text | user: "revise todas as telas… tudo consistente"
+2026-11-12 | scenes rebuilt as card + icon + one accent face | user: first scenes too childish, off-tone colours
+2026-11-12 | Home sections in one column at the composer width | user: two-column layout looked disorganised
+2026-11-13 | palette near-neutral + cool-white fills, --z-select, --z-bg-glass, size tokens (font 14, control 36, field 40, nav 36/56, row 60, card 18) | prototype redesign applied at the token source
+2026-11-13 | native audit: one chosen style (layout::chosen), content card padding, tag radius token, card radii/paddings from tokens, ghost buttons text-secondary, AI icons replaced (Orbit/Plus/KeyRound/Layers/Pencil) | user asked to validate selectors, buttons, colours and cards for consistency
+2026-11-13 | menus on the overlay tone, one action→icon table (Menu::act), aligned labels; sidebar search became an icon beside the fold | user: context menu not in harmony with the rows; search only as an icon
+2026-11-13 | dark tones cut to three (frame, canvas, surface): raised and float now the surface tone, floats lifted by line + shadow; n5/n6 removed | user: too many off-pattern tones (the lighter menu)
+2026-11-13 | page tabs (quiet segmented) use the selection tone too | user: tabs didn't follow the sidebar's colour
+2026-11-13 | quoted @handle → mention chip (native + web); native inline code drawn as a pill | user: mentions and code not styled right
+2026-11-13 | syntax tokens + editor highlight theme exported; file icons bundled with a guard test; Files tabs/rows got roles | user: icons missing, editor style bad (light default theme)
+2026-11-13 | ponytail audit cuts applied (see design-system.md) | user ran /ponytail-audit and approved
+2026-11-17 | authority moved to apps/desktop (DESIGN.md, PRODUCT.md); check:ui and the web primitives removed; tokens edited by hand in theme/tokens.rs | cutover (apps/web deleted)
+2026-11-22 | access request card for full access and allowed sites specified (spec 025) | sandbox blocks must ask for the exact access on the existing card
+2026-11-30 | authority moved to packages/app (DESIGN.md, PRODUCT.md) and packages/ui/src/tokens.css; native ratchets gone, no replacement yet | spec 036 phase 4b cleanup
+2026-11-30 | DESIGN.md and PRODUCT.md moved from packages/app to apps/web (packages/app removed) | UI folded into apps/web
+2026-12-05 | AgentFace is now the hexagon-ring avatar (name-derived, idle/working), scenes are the twelve drawn illustrations, icons are the honeycomb Z | user approved the prototypes (avatar, logo, scenes) on 2026-12-05
+2026-12-05 | avatar mirror turned off; fallback avatar name is app.name | symmetric drawings made Zorel's avatar look like a smiley; built-in assistant drew differently on Home vs chat
+2026-12-05 | avatar ring tone 3 is a light tint of the hue instead of white | pure white clashed with the agent colours; tones now vary only within the hue
+2026-12-05 | memory map count split into mapPoints/mapLinks plurals (packages/i18n); memory page layout rhythm, centred empty Pages pane | '1 ligações' was wrong; Pages empty state sat in a 320px strip at the top
+2026-12-06 | menu and select items drop the global :focus-visible ring (the fill marks focus) | the ring was clipped by the list overflow and showed only as top and bottom lines
+2026-12-06 | agent face edges are always drawn and transition between open and closed | a name change redrew the avatar abruptly
+2026-12-06 | a dialog's lone Close button is solid (secondary), not ghost: trace, computer-app picker, connector marketplace | ghost stays for Cancel beside a primary action; user asked
+2026-12-06 | screen illustrations: navy-tinted greys, gradients, glossy disc and heavy shadow replaced by the app's neutrals, flat fills, faint shadow, hexagon agent mark; quieter hex glow | the scenes did not match the rest of the app (flat neutral surfaces, hairline borders)
+2026-12-06 | global scrollbars: one rule in apps/web/src/styles.css (thin standard props on every element + 6px ::-webkit-scrollbar, faint thumb tokens --color-scrollbar/-hover in tokens.css); old :root scrollbar lines removed | the model picker's list showed a fat native grey bar; a :root scrollbar-color does not reach nested scroll containers and WebKit ignores scrollbar-width
+2026-12-06 | scrollbars: `::-webkit-scrollbar*` is the one path (Chromium + WebKit); scrollbar-width/color only in `@supports not selector(::-webkit-scrollbar)`; memory no longer cites a `.scroll-quiet` class (it never existed) | Chromium ignores the webkit pseudo when the standard properties are set, so the old rule drew two bars of different widths
+2026-12-06 | EmptyState scenes: colours from tokens (`--color-illus-*` in tokens.css + the app's own, `--zs-*` removed), no ids/filters (flat shadow, split wifi arcs), markup cached per scene, test added | strict review: literals in components.css, blurred filter repainted every frame, cut-out colour wrong on cards, no test
+2026-12-06 | focus rings removed app-wide: global `:focus-visible { outline: none; }`, ~60 component ring rules and the `--color-focus` token deleted, DESIGN.md Focus section rewritten | owner decision after seeing a ring on the chat-jump button; keyboard focus is no longer visible (accepted)
+2026-12-06 | Dialog: className + header render prop | New agent modal needs a fixed-size two-step layout
+2026-12-06 | control md 40->36 (field-h = control-h), sm 36->30; menu rows 32px with check, dialog title 15px, Dialog size sm/md/lg | owner asked to standardise selects, menus and dialogs (Share dialog looked oversized)
+2026-12-07 | option tag recipe + `--tbl-c-*` palette tokens in the table editor | data tables need coloured select tags
+2026-12-07 | artifacts load with a centred CenterSpinner, no content skeleton | owner rule: artifact content shows a circular progress while loading
+2026-12-07 | pointer to the new icon set (icons.md); lucide stays until migration | icon study chosen, set drawn in packages/icons
+2026-12-07 | EmptyState scenes redrawn clean (<=2 surfaces + one accent), hexagon glow and scene animations removed | owner rejected the busy illustrations and the hexagon background
+2026-12-07 | per-kind identity colour tokens (--kind-*), artifact card stage/paper redesign, FilterChip/Menu kindId | owner: one colour per kind system-wide; card previews faithful and calm
+2026-12-07 | Top-bar breadcrumb is the shared composable Crumbs (shell/crumbs.tsx: Crumbs.Link, Crumbs.Current); agent and project pages use it and their actions moved into the bar; artifact header lost the kind icon | one header pattern on every screen, user feedback
+2026-12-07 | className is composed with cx (packages/ui/src/cx.ts), never template literals; 103 sites converted | user rule, one class-joining format
+2026-12-07 | folder cards draw FolderArt on a steel-blue kind tint (--kind-folder) | folders were indistinguishable from empty cards
+2026-12-07 | added MenuSearch, MenuFooter, MenuCheckboxItem, MenuRow trailing, MenuList group role, Popover body enum, menuScrollStyles | sheet filter popover bypassed the menu kit

@@ -1,4 +1,4 @@
-/* Hallmark · route: studied-DNA (reference products) · axes: dark / grotesk-sans / cool */
+/* Hallmark · route: studied-DNA · axes: dark / grotesk-sans / cool */
 :root {
   --color-paper: oklch(14.5% 0.004 260);
   --color-card: oklch(19% 0.005 260);
@@ -38,11 +38,10 @@
   --color-wait: oklch(78% 0.12 80);
   --color-wait-bg: oklch(78% 0.12 80 / 0.12);
   /* agent identity: one lightness and chroma, four hues clear of the status colors (no red, no green) */
-  --color-agent-1: #918ddf; /* the app's agent palette (apps/web/src/styles.css) */
-  --color-agent-2: #00afa9;
-  --color-agent-3: #d47795;
-  --color-agent-4: #aa9935;
-  --color-on-agent: #141414;
+  --color-agent-1: rgba(157, 107, 245, 1);
+  --color-agent-2: rgba(20, 184, 166, 1);
+  --color-agent-3: rgba(240, 71, 154, 1);
+  --color-agent-4: rgba(170, 184, 44, 1);
   /* the cards' layers: card → stage (darker) → row (lighter) */
   --color-stage: oklch(16.5% 0.005 260);
   --color-row: oklch(21% 0.005 260);

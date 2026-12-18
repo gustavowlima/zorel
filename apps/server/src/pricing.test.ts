@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { billingOf, costOf, priceFor } from "./pricing.ts"
+import { billingOf, costOf, priceFor } from "./pricing"
 
 const catalog = {
   anthropic: {

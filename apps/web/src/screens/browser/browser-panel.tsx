@@ -1,0 +1,329 @@
+// The chat's browser (apps/desktop/src/screens/browser.rs; the web's BrowserPanel): a real browser on the engine
+// (Playwright), seen here as the active tab's frames (JPEG) and driven from here. With several browsers in the chat (one
+// per agent, and yours) they first show as cards with a picture each (every 4 s); opening one shows it live with its own
+// tabs. The toolbar: back, forward, reload, the address (Enter goes). The page takes clicks, the wheel, keys and pastes;
+// doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
+// now (for 3 s after its last action), a password being typed (the page hides).
+import { t, type MessageKey } from "@zorel/i18n"
+import { AgentFace, Button, EmptyState, IconButton, Pill, cx } from "@zorel/ui"
+import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, Plus, RotateRight, Close } from "@zorel/icons"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { TabChip, TabLabel } from "../chat/panels/ui"
+import { BrowserConnection } from "./browser-connection"
+import { agentOf, doingKey, isYours, keyFrame } from "./keys"
+
+const IDLE_MS = 3000
+const PREVIEW_MS = 4000
+const YOU = "you"
+
+const BLANK = "about:blank"
+/** What a tab is called: a page not opened yet has no title, only the browser's own address for it. */
+const tabName = (tab: Tab | undefined) => [tab?.title, tab?.url].find((name) => name && name !== BLANK) ?? t("browser.newTab")
+
+const PANEL = "flex min-h-0 flex-1 flex-col bg-canvas"
+/** Over the whole window (an agent's browser asked for in full screen). */
+const FULL = "fixed inset-0 z-60"
+const MUTED = "m-0 text-small text-fg-muted"
+const PICTURE = "aspect-[16/10] w-full rounded-tag bg-code"
+/** The row of tabs and the toolbar share the panel's own side padding. */
+const BAR = "flex flex-none items-center gap-1 px-3.5"
+
+interface Tab {
+  id: string
+  title: string
+  url: string
+  active: boolean
+  owner: string
+  canGoBack: boolean
+  canGoForward: boolean
+  loading: boolean
+}
+interface Act {
+  agentId: string | null
+  tool: string
+  target?: string
+  x?: number
+  y?: number
+  done: boolean
+}
+
+interface BrowserPanelProps {
+  chatId: string
+  /** An agent's name by id (null: the assistant). */
+  agentName: (id: string | null) => string
+  agentColor?: (id: string | null) => { name: string; color?: string | null; position: number }
+  /** Open a page in a new tab without taking the browser from the agents (a server, a Run); `seq` makes each ask new. */
+  open?: { url: string; seq: number } | null
+  /** An agent's browser asked for from a reply's card ("Take over", full screen). */
+  focus?: { owner: string; full: boolean; seq: number } | null
+  /** The full screen was left (the chat closes a panel it opened only for the card). */
+  onFullExit?: () => void
+}
+
+export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFullExit }: BrowserPanelProps) {
+  const connection = useRef<BrowserConnection | null>(null)
+  const [tabs, setTabs] = useState<Tab[]>([])
+  const [held, setHeld] = useState(false)
+  const [yours, setYours] = useState(true)
+  const [masked, setMasked] = useState(false)
+  const [mayControl, setMayControl] = useState(true)
+  const [frame, setFrame] = useState<string | null>(null)
+  const [previews, setPreviews] = useState<Record<string, string>>({})
+  const [act, setAct] = useState<Act | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [cards, setCards] = useState(true)
+  const [address, setAddress] = useState("")
+  const [full, setFull] = useState(false)
+  const [want, setWant] = useState<string | null>(null)
+  const typing = useRef(false)
+  const page = useRef<HTMLDivElement>(null)
+  const latest = useRef({ tabs, mayControl, cards })
+  latest.current = { tabs, mayControl, cards }
+
+  const send = (frame: { t: string } & Record<string, unknown>) => {
+    setError(null)
+    // A watch-only person only looks: they may switch a view and ask for previews.
+    if (!latest.current.mayControl && frame.t !== "view" && frame.t !== "previews") return
+    connection.current?.send(frame)
+  }
+
+  useEffect(() => {
+    let idle: ReturnType<typeof setTimeout> | undefined
+    let shown: string | null = null
+    const conn = new BrowserConnection(chatId, {
+      onFrame: (jpeg) => {
+        const next = URL.createObjectURL(new Blob([jpeg as BlobPart], { type: "image/jpeg" }))
+        setFrame(next)
+        if (shown) URL.revokeObjectURL(shown)
+        shown = next
+      },
+      onClosed: () => setError(t("browser.empty")),
+      onMessage: (m) => {
+        if (m.t === "state") {
+          const list = (m.tabs as Tab[]) ?? []
+          setTabs(list)
+          if (!list.length) setFrame(null) // the last tab's picture goes with it
+          setHeld(m.userControl === true)
+          setYours(m.yours !== false)
+          setMasked(m.masked === true)
+          setMayControl(m.mayControl !== false)
+          const url = list.find((tab) => tab.active)?.url ?? ""
+          if (!typing.current) setAddress(url === BLANK ? "" : url)
+        } else if (m.t === "previews") {
+          setPreviews((old) => ({ ...old, ...Object.fromEntries(Object.entries((m.previews as Record<string, string>) ?? {}).map(([owner, b64]) => [owner, `data:image/jpeg;base64,${b64}`])) }))
+        } else if (m.t === "error") setError(typeof m.message === "string" ? m.message : null)
+        else if (m.t === "act") {
+          const next: Act = { agentId: (m.agentId as string | null) ?? null, tool: String(m.tool ?? ""), target: m.target as string | undefined, x: m.x as number | undefined, y: m.y as number | undefined, done: m.done === true }
+          setAct(next)
+          clearTimeout(idle)
+          // The act line fades a moment after its last action.
+          if (next.done) idle = setTimeout(() => setAct((current) => (current === next ? null : current)), IDLE_MS)
+        }
+      }
+    })
+    connection.current = conn
+    // The cards' pictures, every few seconds while they show.
+    const previewTimer = setInterval(() => {
+      const { tabs: all, cards: showing } = latest.current
+      if (showing && new Set(all.map((tab) => tab.owner)).size > 1) conn.send({ t: "previews" })
+    }, PREVIEW_MS)
+    return () => {
+      clearInterval(previewTimer)
+      clearTimeout(idle)
+      conn.close()
+      connection.current = null
+      if (shown) URL.revokeObjectURL(shown)
+    }
+  }, [chatId])
+
+  const owners = useMemo(() => [...new Set(tabs.map((tab) => tab.owner))], [tabs])
+  const showingCards = cards && owners.length > 1
+  const shownOwner = tabs.find((tab) => tab.active)?.owner ?? owners[0] ?? YOU
+  const own = tabs.filter((tab) => tab.owner === shownOwner)
+  const activeTab = tabs.find((tab) => tab.active)
+  const ownerLabel = (owner: string) => (isYours(owner) ? t("browser.yours") : agentName(agentOf(owner) === "assistant" ? null : agentOf(owner)))
+
+  const openOwner = (owner: string) => {
+    const mine = tabs.filter((tab) => tab.owner === owner)
+    const tab = mine.find((each) => each.active) ?? mine.at(-1)
+    if (tab && !tab.active) send({ t: "view", id: tab.id })
+    setCards(false)
+  }
+  const lastOpen = useRef(0)
+  useEffect(() => {
+    if (!open || open.seq === lastOpen.current) return
+    lastOpen.current = open.seq
+    send({ t: "open", url: open.url })
+    setCards(false)
+  }, [open])
+  const lastFocus = useRef(0)
+  useEffect(() => {
+    if (!focus || focus.seq === lastFocus.current) return
+    lastFocus.current = focus.seq
+    setFull(focus.full)
+    if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner)
+    else setWant(focus.owner)
+  }, [focus])
+  useEffect(() => {
+    if (want && tabs.some((tab) => tab.owner === want)) {
+      openOwner(want)
+      setWant(null)
+    }
+  }, [tabs, want])
+  const leaveFull = () => {
+    if (!full) return
+    setFull(false)
+    onFullExit?.()
+  }
+  const at = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
+    const box = page.current?.getBoundingClientRect()
+    if (!box) return { x: 0, y: 0 }
+    const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
+    return { x: clamp((event.clientX - box.left) / Math.max(box.width, 1)), y: clamp((event.clientY - box.top) / Math.max(box.height, 1)) }
+  }
+  const newTab = () => send(isYours(shownOwner) ? { t: "newtab" } : { t: "newtab", owner: shownOwner })
+
+  // ---------- cards ----------
+  if (showingCards) {
+    return (
+      <div className={cx(PANEL, full && FULL)}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-3 overflow-y-auto p-3.5 pt-0">
+          <p className={cx(MUTED, "col-span-full")}>{t("browser.cardsHint")}</p>
+          {owners.map((owner) => {
+            const mine = tabs.filter((tab) => tab.owner === owner)
+            const title = tabName(mine.find((tab) => tab.active) ?? mine.at(-1))
+            const who = isYours(owner) ? null : agentOf(owner) === "assistant" ? null : agentOf(owner)
+            const look = agentColor?.(who)
+            return (
+              <button key={owner} type="button" className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3 text-left text-fg [font:inherit] hover:bg-hover" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
+                <span className="flex items-center gap-2">
+                  {!isYours(owner) && <AgentFace name={look?.name} color={look?.color} position={look?.position ?? 0} size={20} />}
+                  <strong className="min-w-0 flex-1 truncate font-semibold">{ownerLabel(owner)}</strong>
+                  <span className={MUTED}>{t("browser.tabCount", { count: mine.length })}</span>
+                </span>
+                {previews[owner] ? <img src={previews[owner]} alt={t("browser.card.picture")} className={cx(PICTURE, "object-cover")} /> : <span className={cx(PICTURE, "flex items-center justify-center text-fg-dim")}><Globe size={20} aria-hidden /></span>}
+                <span className={cx(MUTED, "truncate")}>{title}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  // ---------- one browser, live ----------
+  // A blank tab is drawn as the empty state too: its picture is only a white box.
+  const noPage = own.length === 0 || activeTab?.url === BLANK
+  const doing = act ? t(doingKey(act.tool) as MessageKey, { name: agentName(act.agentId) }) + (act.target ? ` “${act.target}”` : "") : null
+  const status =
+    held && yours ? (
+      <>
+        <span className="min-w-0 flex-1">{t("browser.youHold")}</span>
+        <Button size="sm" onPress={() => send({ t: "release" })}>
+          {t("browser.handBack")}
+        </Button>
+      </>
+    ) : held ? (
+      <span>{t("browser.otherHolds")}</span>
+    ) : act ? (
+      <span className="flex min-w-0 items-center gap-2">
+        {act.done ? <AgentFace name={agentColor?.(act.agentId)?.name} color={agentColor?.(act.agentId)?.color} position={agentColor?.(act.agentId)?.position ?? 0} size={16} /> : <span className="zr-spinner" role="status" aria-label={t("common.loading")} />}
+        <span className="min-w-0 truncate">{doing}</span>
+      </span>
+    ) : !mayControl ? (
+      <span>{t("browser.watchOnly")}</span>
+    ) : own.length > 0 ? (
+      <span>{t("browser.agentsMayUse")}</span>
+    ) : null
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape bubbling up from the controls inside to leave full screen; it is not a control itself.
+    <div className={cx(PANEL, full && FULL)} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest("[role=application]") && leaveFull()}>
+      {/* No page yet: the address is the one way in, so there is no row of tabs to show. */}
+      {(own.length > 0 || owners.length > 1) && (
+        <div className={cx(BAR, "overflow-x-auto pb-2")} role="tablist" aria-label={t("browser.title")}>
+          {owners.length > 1 && (
+            <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
+              {t("browser.allBrowsers")}
+            </Button>
+          )}
+          {own.map((tab) => (
+            <TabChip key={tab.id} selected={tab.active}>
+              <TabLabel type="button" role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
+                <span className="min-w-0 truncate">{tabName(tab)}</span>
+              </TabLabel>
+              <IconButton className="size-(--control-h-xs)" icon={Close} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
+            </TabChip>
+          ))}
+          <IconButton icon={Plus} size="sm" label={t("browser.newTab")} onPress={newTab} />
+        </div>
+      )}
+      <div className={cx(BAR, "border-b border-border pb-3")}>
+        <IconButton icon={ArrowLeft} size="sm" label={t("browser.back")} isDisabled={!activeTab?.canGoBack} onPress={() => send({ t: "back" })} />
+        <IconButton icon={ArrowRight} size="sm" label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
+        <IconButton icon={RotateRight} size="sm" label={t("browser.reload")} isDisabled={noPage} onPress={() => send({ t: "reload" })} />
+        <input
+          className="zr-input mx-1 min-w-0 flex-1 text-ellipsis"
+          data-size="sm"
+          inputMode="url"
+          enterKeyHint="go"
+          aria-label={t("browser.address")}
+          placeholder={t("browser.addressHint")}
+          value={address}
+          onFocus={() => (typing.current = true)}
+          onBlur={() => (typing.current = false)}
+          onChange={(e) => setAddress(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && address.trim() !== "" && send({ t: "nav", url: address.trim() })}
+        />
+        <IconButton icon={full ? Collapse : Maximize} size="sm" label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
+      </div>
+      <div className="flex min-h-0 flex-1 justify-center overflow-auto p-3.5">
+        {noPage ? (
+          <EmptyState scene="browser" compact className="m-auto" title={t("browser.empty")} hint={t("browser.emptyHint")} />
+        ) : (
+          <div
+            ref={page}
+            className="relative aspect-[16/10] w-full cursor-default self-start overflow-hidden rounded-block bg-code outline-none"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
+            tabIndex={0}
+            role="application"
+            aria-label={t("browser.page", { title: activeTab?.title ?? "" })}
+            onMouseDown={(e) => {
+              e.currentTarget.focus()
+              send({ t: "click", ...at(e), button: e.button === 2 ? "right" : "left", clicks: e.detail === 2 ? 2 : 1 })
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onWheel={(e) => send({ t: "wheel", ...at(e), dx: e.deltaX, dy: e.deltaY })}
+            onPaste={(e) => {
+              e.preventDefault()
+              send({ t: "text", text: e.clipboardData.getData("text").slice(0, 10_000) })
+            }}
+            onKeyDown={(e) => {
+              if (e.key.toLowerCase() === "v" && (e.metaKey || e.ctrlKey)) return // the paste event carries the text
+              const frame = keyFrame(e)
+              if (!frame) return
+              e.preventDefault()
+              e.stopPropagation()
+              send(frame)
+            }}
+          >
+            {frame && <img src={frame} alt="" draggable={false} className="absolute inset-0 size-full object-contain" />}
+            {masked && <div className="absolute inset-0 flex items-center justify-center bg-canvas text-fg-muted">{t("browser.masked")}</div>}
+            {act && !held && act.x !== undefined && act.y !== undefined && (
+              <div className="pointer-events-none absolute flex items-start gap-0.5" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
+                <Cursor size={20} aria-hidden />
+                <Pill>{agentName(act.agentId)}</Pill>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {status && <div className="flex flex-none items-center gap-3 border-t border-border px-3.5 py-2.5 text-small text-fg-secondary" role="status">{status}</div>}
+      {error && (
+        <p role="alert" className="m-0 px-3.5 py-3 text-small text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

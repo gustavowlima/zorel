@@ -1,0 +1,1 @@
+ALTER TABLE `turns` ADD `artifact_context` text;

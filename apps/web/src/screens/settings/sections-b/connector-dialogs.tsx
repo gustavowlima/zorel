@@ -1,0 +1,151 @@
+// Settings › Connectors: a connector's tile and test result, a custom server's row, and the dialogs that connect one
+// (GitHub's key, "Add a custom connector").
+import { t } from "@zorel/i18n"
+import { Button, Dialog, Field, Segmented, Switch, cx } from "@zorel/ui"
+import { Paste, ExternalLink } from "@zorel/icons"
+import { useState } from "react"
+import { address, hiddenInReadMode, isRemote, MODES, parsePasted, type CatalogEntry, type Kind, type Mode, type NewConnector, type Tested } from "./rules/connectors"
+import { LogoTile } from "../../../components/logo-tile"
+import { MONO } from "../parts"
+import { shell } from "./shell"
+import { Actions, Badge, FieldBlock, Muted, RowHint, RowText, RowTitle } from "./ui"
+import type { McpServer } from "./types"
+
+/** A connector's tile: its logo when Zorel ships one, else its initial. */
+/** The colour of a tool class's badge: a tool that writes is amber, one that touches sensitive data red. */
+const TOOL_CLASS_TONE: Record<string, string> = { write: "text-warning", sensitive: "text-danger" }
+
+export const Mark = ({ name, id }: { name: string; id?: string }) => <LogoTile kind="connectors" name={name} ids={[id]} className="inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg-secondary" />
+
+/** What a test said: that it is checking, why it failed, or the tools the server offers. A tool that would write, on a read-only server, is dimmed and says so. */
+export function TestedView({ result, readOnly }: { result: Tested; readOnly: boolean }) {
+  if (result.kind === "checking") return <p className="py-3 text-fg-muted" role="status">{t("common.checking")}</p>
+  if (result.kind === "failed") return <p className="py-3 text-danger" role="alert">{t("mcp.failed", { error: result.error })}</p>
+  return (
+    <div className="flex flex-col gap-1 py-2">
+      {result.tools.map((tool) => {
+        const hidden = hiddenInReadMode(readOnly, tool.cls)
+        return (
+          <div key={tool.name} className="flex items-center gap-2">
+            <Badge className={TOOL_CLASS_TONE[tool.cls]}>{t(`mcp.cls.${tool.cls}` as const)}</Badge>
+            <span className={cx("flex-none text-small", MONO, hidden && "text-fg-dim")}>{tool.name}</span>
+            <span className="min-w-0 flex-1 truncate text-small text-fg-muted">{tool.description}</span>
+            {hidden && <Muted>{t("mcp.hiddenInReadMode")}</Muted>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function CustomRow({ server: s, tested, onPatch, onTest, onSignIn, onRemove }: { server: McpServer; tested: Tested | undefined; onPatch: (c: { enabled?: boolean; mode?: Mode }) => void; onTest: () => void; onSignIn: () => void; onRemove: () => void }) {
+  return (
+    <FieldBlock className="gap-2 py-3" data-testid={`mcp-${s.id}`}>
+      <Actions>
+        <Mark name={s.name} />
+        <RowText>
+          <RowTitle>{s.name}</RowTitle>
+          <RowHint className={MONO}>{address(s)}</RowHint>
+        </RowText>
+        <Switch isSelected={s.enabled} onChange={(enabled) => onPatch({ enabled })} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>
+      </Actions>
+      <Actions>
+        <Segmented label={t("mcp.mode")} options={MODES.map((m) => ({ id: m, label: t(`mcp.modes.${m}` as const) }))} value={s.mode} onChange={(m) => onPatch({ mode: m as Mode })} />
+        <span className="flex-1" />
+        {s.auth === "oauth" && <Button variant="ghost" size="sm" onPress={onSignIn} data-testid={`mcp-sign-${s.id}`}>{t("providers.signInAction")}</Button>}
+        <Button variant="ghost" size="sm" onPress={onTest} data-testid={`mcp-test-${s.id}`}>{t("mcp.test")}</Button>
+        <Button variant="ghost" size="sm" onPress={onRemove} data-testid={`mcp-rm-${s.id}`}>{t("common.remove")}</Button>
+      </Actions>
+      <Muted>{t(`mcp.modeHints.${s.mode}` as const)}</Muted>
+      {tested && <TestedView result={tested} readOnly={s.mode === "read"} />}
+    </FieldBlock>
+  )
+}
+
+/** GitHub's key: the key in a masked field, where to make one, Connect. */
+export function TokenDialog({ entry, onClose, onConnect }: { entry: CatalogEntry; onClose: () => void; onConnect: (token: string) => void }) {
+  const [token, setToken] = useState("")
+  return (
+    <Dialog title={t("connectors.connectTitle", { name: entry.name })} isOpen onClose={onClose} size="sm">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (token.trim() !== "") onConnect(token.trim())
+        }}
+      >
+        <Muted className="block">{t("connectors.tokenWhy", { name: entry.name })}</Muted>
+        <Field autoFocus type="password" label={t("connectors.token", { name: entry.name })} placeholder={t("connectors.tokenPaste")} value={token} onChange={setToken} />
+        {entry.tokenUrl && (
+          <Button variant="ghost" size="sm" onPress={() => void shell.openUrl(entry.tokenUrl!)} data-testid={`token-make-${entry.id}`}>
+            <ExternalLink size={16} aria-hidden />
+            {t("connectors.createToken")}
+          </Button>
+        )}
+        <Actions className="justify-end">
+          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="primary" size="sm" isDisabled={token.trim() === ""} data-testid={`token-go-${entry.id}`}>{t("connectors.connect")}</Button>
+        </Actions>
+      </form>
+    </Dialog>
+  )
+}
+
+/** "Add a custom connector": any MCP server, local (a command) or remote (a URL), its name, the environment it needs (secrets go to the system keychain). */
+export function CustomDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (c: NewConnector) => void }) {
+  const [form, setForm] = useState<NewConnector>({ kind: "local", name: "", target: "", env: "" })
+  const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | undefined>()
+  const kind = form.kind
+  const set = (change: Partial<NewConnector>) => setForm((f) => ({ ...f, ...change }))
+  const paste = async () => {
+    let text = ""
+    try {
+      text = await navigator.clipboard.readText()
+    } catch {
+      // No clipboard access: the same refusal as a copy that is not JSON.
+    }
+    const found = parsePasted(text)
+    if (found) {
+      setForm(found)
+      setPasteNote({ ok: true, text: t("mcp.pasteFilled") })
+    } else setPasteNote({ ok: false, text: t("mcp.pasteBad") })
+  }
+  const secrets: { label: string } | undefined = kind === "local" ? { label: t("mcp.env") } : kind === "key" ? { label: t("mcp.headers") } : undefined
+  const ready = form.name.trim() !== "" && form.target.trim() !== ""
+  const authKind: Record<string, Kind> = { none: "open", key: "key", oauth: "oauth" }
+  return (
+    <Dialog title={t("settings.addCustom")} isOpen onClose={onClose} size="lg">
+      <FieldBlock className="gap-3">
+        <Actions className="justify-between">
+          <Segmented
+            label={t("mcp.type")}
+            options={[{ id: "local", label: t("mcp.local") }, { id: "remote", label: t("mcp.remote") }]}
+            value={isRemote(kind) ? "remote" : "local"}
+            onChange={(id) => set({ kind: id === "local" ? "local" : kind === "local" ? "open" : kind })}
+          />
+          <Button variant="ghost" size="sm" onPress={() => void paste()} data-testid="mcp-paste-json"><Paste size={16} aria-hidden />{t("mcp.pasteJson")}</Button>
+        </Actions>
+        {pasteNote && <span className={pasteNote.ok ? "text-small text-fg-muted" : "text-danger"} role={pasteNote.ok ? "status" : "alert"}>{pasteNote.text}</span>}
+        <Field autoFocus label={t("mcp.name")} placeholder={t("mcp.namePlaceholder")} value={form.name} onChange={(name) => set({ name })} />
+        <Field label={isRemote(kind) ? t("mcp.url") : t("mcp.command")} placeholder={isRemote(kind) ? t("mcp.urlExample") : t("mcp.commandHint")} value={form.target} onChange={(target) => set({ target })} />
+        {isRemote(kind) && (
+          <FieldBlock>
+            <span className="zr-field-label">{t("mcp.auth")}</span>
+            <Segmented
+              label={t("mcp.auth")}
+              options={[{ id: "none", label: t("mcp.authNone") }, { id: "key", label: t("mcp.authKey") }, { id: "oauth", label: t("mcp.authOauth") }]}
+              value={kind === "key" ? "key" : kind === "oauth" ? "oauth" : "none"}
+              onChange={(id) => set({ kind: authKind[id]! })}
+            />
+          </FieldBlock>
+        )}
+        {kind === "oauth" && <Muted>{t("mcp.oauthHint")}</Muted>}
+        {secrets && <Field multiline label={secrets.label} placeholder={t("mcp.envHint")} value={form.env} onChange={(env) => set({ env })} />}
+        <Actions className="justify-end">
+          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" size="sm" isDisabled={!ready} onPress={() => onAdd({ ...form, name: form.name.trim(), target: form.target.trim() })} data-testid="mcp-create">{t("mcp.add")}</Button>
+        </Actions>
+      </FieldBlock>
+    </Dialog>
+  )
+}

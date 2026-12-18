@@ -1,0 +1,169 @@
+// Getting around (spec 030 D14; Doop "Canais e tarefas (027)"): no tab bar. A place's top has its large title on the left
+// and, on the right, the Zorel mark (an amber count when something waits on you) that opens the Zorel menu page
+// (app/menu.tsx). An open screen's top has a back icon named "Back to {place}"; the iOS edge swipe and Android's Back do
+// the same (the native stack). The menu page and a channel's options page share CollapsingPage: a large mark and name
+// that fold into a compact pinned bar as the list scrolls up.
+import { t } from "@zorel/i18n"
+import { router } from "expo-router"
+import { forwardRef, type ReactNode, useRef } from "react"
+import { Alert, Animated, Pressable, StyleSheet, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { Chevron } from "./icons"
+import { useLink } from "./link"
+import { Logo } from "./logo"
+import { useReducedMotion } from "./motion"
+import { useWaitingCount } from "./tasks-live"
+import { color, logoSize, margin, radius, size, space } from "./theme"
+import { styles as ui } from "./ui-styles"
+import { T, type ViewRef } from "./ui-text"
+
+// A place's top: the large title on the left, the screen's actions and the Zorel mark on the right.
+export function PlaceTop({ title, actions, menuRef }: { title: string; actions?: ReactNode; menuRef?: React.Ref<ViewRef> }) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
+      <T kind="display" strong="bold" accessibilityRole="header" numberOfLines={1} style={ui.grow}>
+        {title}
+      </T>
+      {actions}
+      <MarkButton ref={menuRef} />
+    </View>
+  )
+}
+
+// The amber count of what waits on the person (the mark's and the Notificações row's).
+export function Count({ n }: { n: number }) {
+  return (
+    <View style={styles.count}>
+      <T kind="label" strong="bold" style={styles.countText}>
+        {n}
+      </T>
+    </View>
+  )
+}
+
+// The Zorel mark: opens the Zorel menu page; carries the one count.
+export const MarkButton = forwardRef<ViewRef, object>(function MarkButton(_, ref) {
+  const waiting = useWaitingCount()
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel={waiting ? t("mobile.menu.button", { count: waiting }) : t("mobile.menu.buttonNone")}
+      onPress={() => router.push("/menu")}
+      hitSlop={(size.touch - size.pill) / 2}
+      style={({ pressed }) => [waiting > 0 ? styles.menuButton : styles.menuMark, { opacity: pressed ? 0.8 : 1 }]}
+    >
+      <Logo size={logoSize.menu} />
+      {waiting > 0 && <Count n={waiting} />}
+    </Pressable>
+  )
+})
+
+const FOLD_FROM = 56
+const FOLD_TO = 96
+
+// A page with a large mark and name that fold into a pinned bar (back, small mark, name) when the list scrolls up.
+// Scroll-driven, so it follows the finger; under reduced motion the bar only fades.
+export function CollapsingPage({ back, mark, title, sub, children }: { back: string; mark: (size: number) => ReactNode; title: string; sub?: ReactNode; children: ReactNode }) {
+  const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
+  const y = useRef(new Animated.Value(0)).current
+  const folded = y.interpolate({ inputRange: [FOLD_FROM, FOLD_TO], outputRange: [0, 1], extrapolate: "clamp" })
+  const large = y.interpolate({ inputRange: [0, FOLD_TO], outputRange: [1, 0], extrapolate: "clamp" })
+  const lift = reduced ? [] : [{ translateY: folded.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }]
+  return (
+    <View style={styles.page}>
+      <View style={[styles.bar, { paddingTop: insets.top }]}>
+        <BackButton place={back} />
+        <Animated.View importantForAccessibility="no-hide-descendants" style={[styles.barTitle, { opacity: folded, transform: lift }]}>
+          {mark(22)}
+          <T kind="title" strong="semibold" numberOfLines={1} style={ui.grow}>
+            {title}
+          </T>
+        </Animated.View>
+        <Animated.View style={[styles.barRule, { opacity: folded }]} />
+      </View>
+      <Animated.ScrollView
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.pageBody}
+      >
+        <Animated.View style={[styles.hero, { opacity: large, transform: reduced ? [] : [{ scale: large.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
+          {mark(56)}
+          <T kind="display" strong="bold" accessibilityRole="header" numberOfLines={1}>
+            {title}
+          </T>
+          {sub}
+        </Animated.View>
+        {children}
+      </Animated.ScrollView>
+    </View>
+  )
+}
+
+// Disconnecting this phone, asked first (Ajustes holds the button; the menu no longer does).
+export function useDisconnect(): () => void {
+  const { team, forget } = useLink()
+  return () =>
+    Alert.alert(t("mobile.menu.disconnectTitle"), t("mobile.menu.disconnectBody", { team: team.name }), [
+      { text: t("mobile.cancel"), style: "cancel" },
+      { text: t("mobile.menu.disconnectConfirm"), style: "destructive", onPress: () => void forget().then(() => router.replace("/pair")) }
+    ])
+}
+
+const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"))
+
+// An open screen's back: the chevron alone in a 44 target; the screen reader says where it goes.
+export function BackButton({ place, onPress }: { place: string; onPress?: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t("mobile.chat.back", { place })}
+      onPress={onPress ?? goBack}
+      style={({ pressed }) => [styles.back, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Chevron direction="left" size={20} />
+    </Pressable>
+  )
+}
+
+// An open screen's top (MBackHeader): back, the title over a muted line, and the actions slot on the right.
+export function BackTop({ place, title, sub, actions, onBack }: { place: string; title?: string | undefined; sub?: string | undefined; actions?: ReactNode; onBack?: () => void }) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={[styles.backTop, { paddingTop: insets.top }]}>
+      <BackButton place={place} {...(onBack ? { onPress: onBack } : {})} />
+      <View style={ui.grow}>
+        {title ? (
+          <T kind="title" strong="semibold" accessibilityRole="header" numberOfLines={1}>
+            {title}
+          </T>
+        ) : null}
+        {sub ? (
+          <T kind="small" tone="muted" numberOfLines={1}>
+            {sub}
+          </T>
+        ) : null}
+      </View>
+      {actions}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingLeft: margin.title, paddingRight: margin.list, paddingBottom: space.s + 2 },
+  // Alone, the mark sits in a circle, centred on both axes; with a count it is a pill, with the count after the mark.
+  menuMark: { alignItems: "center", justifyContent: "center", width: size.pill, height: size.pill, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  menuButton: { flexDirection: "row", alignItems: "center", gap: 6, height: size.pill, paddingLeft: space.m, paddingRight: space.s, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  count: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: radius.round, backgroundColor: color.warning, alignItems: "center", justifyContent: "center" },
+  countText: { color: color.onAgent, lineHeight: 18 },
+  back: { width: size.touch, height: size.touch, alignItems: "center", justifyContent: "center" },
+  backTop: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: size.backTop, paddingLeft: 6, paddingRight: space.m },
+  page: { flex: 1, backgroundColor: color.canvas },
+  bar: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: size.backTop, paddingLeft: 6, paddingRight: space.m, backgroundColor: color.canvas, zIndex: 1 },
+  barTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.s },
+  barRule: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.border },
+  pageBody: { paddingHorizontal: margin.list, paddingBottom: space.xxl * 2, gap: space.m },
+  hero: { alignItems: "flex-start", gap: space.s, paddingHorizontal: space.xs, paddingTop: space.s, paddingBottom: space.m }
+})

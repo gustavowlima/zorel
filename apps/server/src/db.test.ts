@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { canonical, sameName, Store, twins } from "./db.ts"
-import { LEGACY_MIGRATIONS } from "./migrate.ts"
-import { recall } from "./chat.ts"
-import { setEmbedder, settled } from "./vectors.ts"
-import { mappedOf } from "./context.ts"
+import { canonical, sameName, Store, twins } from "./db"
+import { backupsOf, LEGACY_MIGRATIONS } from "./migrate"
+import { recall } from "./chat"
+import { setEmbedder, settled } from "./vectors"
+import { mappedOf } from "./context"
 
 const run = <A>(path: string, f: (r: typeof Store.Service) => Effect.Effect<A>) =>
   Effect.runPromise(Effect.scoped(Effect.gen(function* () { return yield* f(yield* Store) }).pipe(Effect.provide(Store.layer(path)))))
@@ -26,12 +26,42 @@ test("memories: dedupe by normalized text, FTS search by scope, excludes those a
       expect((yield* r.searchMemories(scopes, "how do I deploy?", [], 5)).map((m) => m.id)).toEqual([a.id])
       expect(yield* r.searchMemories(scopes, "how do I deploy?", [a.id], 5)).toEqual([])
       expect((yield* r.searchMemories(scopes, "answers", [], 5)).map((m) => m.id)).toEqual([b.id])
-      expect(yield* r.pendingCount([])).toBe(0) // empty list doesn't break the IN
+      expect(yield* r.activeMemories([])).toEqual([]) // empty list doesn't break the IN
 
       yield* r.updateMemory(a.id, { text: "Deploys go to Netlify" })
       expect((yield* r.searchMemories(scopes, "netlify", [], 5)).map((m) => m.id)).toEqual([a.id])
       yield* r.removeProject(p.id)
       expect(yield* r.memory(a.id)).toBeUndefined()
+    })
+  ))
+
+test("learning keeps at once: a correction replaces and Undo restores; old proposals are adopted; unlearned chats are found", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const old = (yield* r.keep({ scope: "user", kind: "fact", text: "Lives in Sao Paulo", origin: "auto", chatId: null }))!
+      expect(old.state).toBe("active")
+      const moved = (yield* r.keep({ scope: "user", kind: "fact", text: "Lives in Berlin", origin: "auto", chatId: null, replaces: old.id }))!
+      expect([(yield* r.memory(old.id))!.state, moved.state]).toEqual(["forgotten", "active"])
+      yield* r.updateMemory(moved.id, { state: "forgotten" })
+      yield* r.restoreReplaced(moved.id) // the chat's Undo
+      expect((yield* r.memory(old.id))!.state).toBe("active")
+      // A skill's improvement is written onto it; the old steps become a version.
+      const skill = (yield* r.keep({ scope: "user", kind: "skill", title: "Release", text: "1. test", origin: "auto", chatId: null }))!
+      const better = (yield* r.keep({ scope: "user", kind: "skill", title: "Release", text: "1. test\n2. tag", origin: "auto", chatId: null, replaces: skill.id }))!
+      expect([better.id, better.text]).toEqual([skill.id, "1. test\n2. tag"])
+      expect((yield* r.memoryVersions(skill.id)).map((v) => v.text)).toEqual(["1. test"])
+      // Proposals left from when learning waited: kept at start.
+      yield* r.addMemory({ scope: "user", text: "Likes tea", state: "pending", origin: "auto", chatId: null })
+      expect(yield* r.adoptPending()).toBe(1)
+      expect((yield* r.memories()).filter((m) => m.state === "pending")).toEqual([])
+      expect((yield* r.memories()).find((m) => m.text === "Likes tea")?.state).toBe("active")
+      // A chat with something the person said that no learning read yet.
+      const chat = yield* r.createChat({ projectId: null, agentIds: [], model: "claude-cli/sonnet" })
+      expect(yield* r.chatsToLearn()).toEqual([])
+      const said = yield* r.addMessage({ chatId: chat.id, role: "user", agentId: null, text: "I use tabs", model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
+      expect(yield* r.chatsToLearn()).toEqual([chat.id])
+      yield* r.setLearned(chat.id, said.at)
+      expect(yield* r.chatsToLearn()).toEqual([])
     })
   ))
 
@@ -53,10 +83,12 @@ test("memories: the same fact in other small words confirms the existing one; an
       expect(yield* add("The API runs on port 8081")).toBeDefined()
       expect(yield* add("The user uses Neovim as their editor", "user", { owner: "bob" })).toBeDefined()
       expect(yield* add("API runs on port 8080", "project:q")).toBeDefined()
-      // A forgotten fact is not "the same" as a new one.
+      // Forgotten, then said again in other words: the same fact, so automatic learning doesn't bring it back.
+      // A different fact is still learned.
       const old = (yield* add("Likes emojis", "user"))!
       yield* r.updateMemory(old.id, { state: "forgotten" })
-      expect(yield* add("Likes the emojis", "user")).toBeDefined()
+      expect(yield* add("Likes the emojis", "user")).toBeUndefined()
+      expect(yield* add("Likes emoji stickers", "user")).toBeDefined()
       expect(canonical("The user uses Neovim as their editor")).toBe(canonical("Uses Neovim as the editor"))
     })
   ))
@@ -69,7 +101,7 @@ test("memories: another owner's notes about themselves never reach this one; key
       yield* r.addMemory({ scope: "user", text: "Bob is waiting", state: "pending", origin: "auto", chatId: null, owner: "bob" })
       expect((yield* r.activeMemories(["user"])).map((m) => m.text)).toEqual(["Lives in Berlin"])
       expect(yield* r.searchMemories(["user"], "canary", [], 5)).toEqual([])
-      expect(yield* r.pendingCount(["user"])).toBe(0)
+      expect((yield* r.memories("local")).map((m) => m.text)).toEqual(["Lives in Berlin"])
       expect((yield* r.activeMemories(["user"], "fact", "bob")).map((m) => m.text)).toEqual(["Bob's canary note"])
       // A question in other words: the keywords hold "address", the text doesn't.
       expect((yield* r.searchMemories(["user"], "what's my address?", [], 5)).map((m) => m.id)).toEqual([mine.id])
@@ -84,15 +116,15 @@ test("chats: members in order, and cascade when the project is deleted", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
       const p = yield* r.createProject({ name: "P", brief: "" })
-      const a = yield* r.createAgent({ projectId: p.id, name: "Dev", instructions: "", model: "x/y" })
-      const b = yield* r.createAgent({ projectId: p.id, name: "Rev", instructions: "", model: "x/y" })
+      const a = yield* r.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+      const b = yield* r.createAgent({ name: "Rev", instructions: "", model: "x/y" })
       const c = yield* r.createChat({ projectId: p.id, agentIds: [b.id, a.id, b.id], model: "x/y" })
       expect(c.agentIds).toEqual([b.id, a.id])
       yield* r.addMessage({ chatId: c.id, role: "user", agentId: null, text: "hi", model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
       expect((yield* r.messages(c.id)).map((m) => m.text)).toEqual(["hi"])
       yield* r.removeProject(p.id)
       expect(yield* r.chat(c.id)).toBeUndefined()
-      expect(yield* r.agents()).toEqual([])
+      expect((yield* r.agents()).length).toBe(2) // agents belong to the workspace (spec 041): they stay
     })
   ))
 
@@ -141,6 +173,8 @@ test("backup: one a day even with no pending migration, and only the 7 newest st
     require("node:fs").writeFileSync(f, "")
     require("node:fs").utimesSync(f, old, old)
   }
+  writeFileSync(join(dir, "backups", "zorel-2099-01-01T00-00-00-000Z.db.part"), "cut short") // Zorel was killed while copying
+  expect(backupsOf(dir)).toHaveLength(8) // never taken for the newest backup
   await run(path, (r) => r.projects())
   const files = readdirSync(join(dir, "backups")).sort()
   expect(files).toHaveLength(7)
@@ -170,7 +204,7 @@ test("a memory about the person only reaches its owner; a project's, the project
 test("agent versions: one per real change, with who made it; deleting the agent drops them", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const a = yield* r.createAgent({ projectId: null, name: "Dev", instructions: "v1", model: "x/y" })
+      const a = yield* r.createAgent({ name: "Dev", instructions: "v1", model: "x/y" })
       yield* r.updateAgent(a.id, { instructions: "v2" }, "Lead")
       yield* r.updateAgent(a.id, { instructions: "v2" }) // no change: no version
       yield* r.updateAgent(a.id, { access: "ask" })
@@ -561,7 +595,7 @@ test("recall by meaning: a fact sharing no word with the question comes back, ne
         expect(yield* ask("which antibiotic can't I take?")).toEqual([]) // no model: words and map only
         setEmbedder(async (ts) => ts.map(vec))
         yield* ask("which antibiotic can't I take?") // queues the facts' vectors
-        yield* Effect.promise(settled)
+        yield* settled
         expect(yield* ask("which antibiotic can't I take?")).toEqual([pen.id])
         expect(yield* ask("what car do I own?")).toEqual([]) // project q's fact never comes
       })
@@ -570,3 +604,251 @@ test("recall by meaning: a fact sharing no word with the question comes back, ne
     setEmbedder(undefined)
   }
 })
+
+test("routine runs (spec 012): old finished runs go, the newest 50 of each routine and unfinished ones stay", () =>
+  run(":memory:", (store) =>
+    Effect.gen(function* () {
+      const agent = yield* store.createAgent({ name: "Keeper", instructions: "", model: "a/m" })
+      const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "a/m" })
+      const r = yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: "R", prompt: "p", cron: null, token: null, nextRunAt: null, watch: null })
+      expect(r).toMatchObject({ onDayStart: false, lookFirst: false, delivery: { channels: ["notify"] }, tell: "something", urgent: false })
+      for (let i = 0; i < 60; i++) yield* store.addRun({ routineId: r.id, trigger: "schedule", state: "done" })
+      const queued = yield* store.addRun({ routineId: r.id, trigger: "webhook", state: "queued", payload: { n: 1 } })
+      yield* store.pruneRoutineRuns(Date.now() + 3_600_000) // everything counts as old (the store's clock runs ahead within a ms)
+      const left = yield* store.routineRunsOf(r.id, undefined, 100)
+      expect(left).toHaveLength(51)
+      expect(left.some((x) => x.id === queued.id)).toBe(true)
+      expect(yield* store.countQueued(r.id)).toBe(1)
+    })
+  ))
+
+test("approvals: a proposal to create agents is kept as data and read back with the card", () =>
+  run(join(mkdtempSync(join(tmpdir(), "zorel-approval-")), "z.db"), (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+      const agent = { name: "Rex", title: "Reviewer", description: "", instructions: "Review.", model: "x/y", access: "workspace", permissions: { web: true, browser: false, grants: {}, always: [] }, scope: "global", reason: "" } as const
+      const proposal = { kind: "create", agents: [agent] } as const
+      const a = yield* r.addApproval({ chatId: c.id, turnId: turn.id, stepId: null, agentId: null, kind: "tool", tool: "zorel_create_agent", summary: "s", args: "name: Rex", cwd: null, alwaysKey: null, proposal, expiresAt: Date.now() + 60_000 })
+      const [open] = yield* r.openApprovals(c.id)
+      expect(open?.id).toBe(a.id)
+      expect(open?.proposal).toEqual(proposal)
+    })
+  ))
+
+test("approvals: plain words and the preview are kept with the card; an unanswered one stays listed for the window asked", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+      const card = { chatId: c.id, turnId: turn.id, stepId: null, agentId: null, kind: "command", tool: "Bash", summary: "Run ls", args: "ls", cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000 } as const
+      const words = { title: { key: "approval.titles.command" }, consequence: { key: "approval.consequences.command" }, actionLabel: { key: "approval.actions.run" } }
+      const a = yield* r.addApproval({ ...card, words, preview: "ls" })
+      expect(a).toMatchObject({ ...words, preview: "ls" })
+      expect(a.outcome).toBeUndefined()
+      const older = yield* r.addApproval(card) // a card from before the words: none of them
+      expect([older.title, older.preview]).toEqual([undefined, undefined])
+      const answered = yield* r.addApproval(card)
+
+      const before = Date.now() - 1
+      yield* r.resolveApproval(a.id, "expired", null, "expiry")
+      yield* r.resolveApproval(answered.id, "denied", null, "user")
+      const expired = yield* r.expiredApprovals(before)
+      expect(expired.map((x) => x.id)).toEqual([a.id]) // denied is not expired
+      expect(expired[0]).toMatchObject({ outcome: "expired", title: words.title, preview: "ls" })
+      expect(expired[0]!.decidedAt).toBeGreaterThan(before)
+      expect(yield* r.expiredApprovals(Date.now() + 60_000)).toEqual([]) // outside the window (the store's clock only moves forward)
+      expect((yield* r.openApprovals(c.id)).map((x) => x.id)).toEqual([older.id])
+    })
+  ))
+
+test("chats: the preview says who wrote it, an agent's reply or the person (null)", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const ana = yield* r.createAgent({ name: "Ana", instructions: "", model: "x/y" })
+      const c = yield* r.createChat({ projectId: null, agentIds: [ana.id], model: "x/y" })
+      expect((yield* r.chat(c.id))!.previewAgentId).toBeNull() // nothing written yet
+      const say = (role: "user" | "assistant", text: string) =>
+        r.addMessage({ chatId: c.id, role, agentId: role === "assistant" ? ana.id : null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
+      yield* say("user", "Publish the post")
+      expect((yield* r.chat(c.id))!.previewAgentId).toBeNull()
+      yield* Effect.sleep("2 millis") // the last message is the one with the latest time
+      yield* say("assistant", "Done, it's live.")
+      const listed = (yield* r.chats()).find((x) => x.id === c.id)!
+      expect([listed.preview, listed.previewAgentId]).toEqual(["Done, it's live.", ana.id])
+    })
+  ))
+
+test("steps: an edit's line is kept and read back; a step with no line has none", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+      const base = { turnId: turn.id, kind: "edit" as const, title: "Edit a.ts", detail: "a.ts", tool: null, files: ["a.ts"], status: "running" as const }
+      yield* r.addStep({ ...base, line: 42 })
+      yield* r.addStep({ ...base, title: "Edit b.ts", files: ["b.ts"] })
+      const found = yield* r.stepsOf([turn.id]) // by title: two steps can share a start time
+      expect(found.find((x) => x.title === "Edit a.ts")).toMatchObject({ line: 42 })
+      expect("line" in found.find((x) => x.title === "Edit b.ts")!).toBe(false) // absent, not null: the contract's optional field
+    })
+  ))
+
+test("steps: tool and args are stored when the step starts, secrets masked, and never reach the wire shape", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+      const s = yield* r.addStep({ turnId: turn.id, kind: "tool", title: "Call", detail: "", tool: "srv_call", files: [], status: "running", args: JSON.stringify({ q: "x", note: "the password is hunter2hunter2" }) })
+      const row = (yield* r.stepRowsOf(turn.id)).find((x) => x.id === s.id)
+      expect([row?.status, row?.tool]).toEqual(["running", "srv_call"])
+      expect(row?.args).toContain('"q":"x"')
+      expect(row?.args).not.toContain("hunter2")
+      expect("args" in (yield* r.stepsOf([turn.id]))[0]!).toBe(false)
+      const bare = yield* r.addStep({ turnId: turn.id, kind: "read", title: "Read", tool: "read", files: [], status: "running" })
+      expect((yield* r.stepRowsOf(turn.id)).find((x) => x.id === bare.id)?.args).toBe("") // a step with no params
+    })
+  ))
+
+test("deleting an agent takes its id out of the agent lists of projects", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const gone = yield* r.createAgent({ name: "Gone", instructions: "x", model: "x/y" })
+      const kept = yield* r.createAgent({ name: "Kept", instructions: "y", model: "x/y" })
+      const p = yield* r.createProject({ name: "app", brief: "", path: null })
+      yield* r.updateProject(p.id, { agentIds: [gone.id, kept.id] })
+      yield* r.removeAgent(gone.id)
+      expect((yield* r.project(p.id))!.agentIds).toEqual([kept.id])
+    })
+  ))
+
+// Spec 027: a task is stored open or closed with the last report's outcome; "done" closes it, the person can close,
+// drop or reopen it, and the lists filter by project and by chat.
+test("tasks: open, reported, closed and reopened; lists filter by chat and project, closed ones page", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const lead = yield* r.createAgent({ name: "Lead", instructions: "x", model: "x/y" })
+      const dev = yield* r.createAgent({ name: "Dev", instructions: "y", model: "x/y" })
+      const p = yield* r.createProject({ name: "app", brief: "", path: null })
+      const other = yield* r.createProject({ name: "other", brief: "", path: null })
+      const origin = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
+      const elsewhere = yield* r.createChat({ projectId: other.id, agentIds: [lead.id], model: "x/y" })
+      const hand = yield* r.createChat({ projectId: p.id, agentIds: [dev.id], model: "x/y", taskOf: origin.id, parentId: origin.id })
+      const t = yield* r.createTask({ chatId: origin.id, taskChatId: hand.id, agentId: dev.id, byAgentId: lead.id, title: "Do it" })
+      const planned = yield* r.createTask({ chatId: elsewhere.id, taskChatId: null, agentId: dev.id, byAgentId: null, title: "Elsewhere" })
+
+      const open = yield* r.tasks({ open: true, limit: 50 })
+      expect(open.map((x) => x.id).sort()).toEqual([t.id, planned.id].sort())
+      expect(open.find((x) => x.id === t.id)).toMatchObject({ projectId: p.id, chatTitle: origin.title, closed: null, outcome: null })
+
+      // Every report keeps it open; "done" is Sua vez until the person closes it (spec 030, D8).
+      yield* r.reportTask(hand.id, "partial")
+      expect((yield* r.task(t.id))).toMatchObject({ closed: null, outcome: "partial" })
+      yield* r.reportTask(hand.id, "done")
+      expect((yield* r.task(t.id))).toMatchObject({ closed: null, outcome: "done", closedAt: null })
+      yield* r.setTaskClosed(t.id, "done")
+      const done = (yield* r.task(t.id))!
+      expect(done).toMatchObject({ closed: "done", outcome: "done" })
+      expect(done.closedAt).not.toBeNull()
+      expect((yield* r.tasks({ open: true, limit: 50 })).map((x) => x.id)).toEqual([planned.id])
+      expect((yield* r.tasks({ open: false, limit: 50 })).map((x) => x.id)).toEqual([t.id])
+
+      // Reopen keeps the last outcome; a drop closes the task and keeps its outcome too.
+      yield* r.setTaskClosed(t.id, null)
+      expect(yield* r.task(t.id)).toMatchObject({ closed: null, closedAt: null, outcome: "done" })
+      yield* r.setTaskClosed(planned.id, "dropped")
+      expect(yield* r.task(planned.id)).toMatchObject({ closed: "dropped" })
+
+      // Filters: by chat, by project; closed ones page by the time they closed.
+      expect((yield* r.tasks({ open: true, chatId: origin.id, limit: 50 })).map((x) => x.id)).toEqual([t.id])
+      expect((yield* r.tasks({ open: true, projectId: other.id, limit: 50 })).map((x) => x.id)).toEqual([])
+      expect((yield* r.tasks({ open: false, limit: 50, before: Number.MAX_SAFE_INTEGER })).map((x) => x.id).sort()).toEqual([planned.id].sort())
+      expect(yield* r.tasks({ open: false, limit: 50, before: 0 })).toEqual([])
+    })
+  ))
+
+// Spec 027, team servers: the chats a person doesn't see are left out in the query, before the limit, so a page is
+// still full of what they see (not short, or empty, because the newest rows were someone else's).
+test("tasks: hidden chats are left out before the limit", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const lead = yield* r.createAgent({ name: "Lead", instructions: "x", model: "x/y" })
+      const p = yield* r.createProject({ name: "app", brief: "", path: null })
+      const mine = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
+      const theirs = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
+      const older = yield* r.createTask({ chatId: mine.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "mine, older" })
+      yield* r.createTask({ chatId: theirs.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "theirs, first" })
+      yield* r.createTask({ chatId: theirs.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "theirs, newest" })
+      expect((yield* r.tasks({ open: true, limit: 1, hidden: [theirs.id] })).map((x) => x.id)).toEqual([older.id])
+      expect((yield* r.tasks({ open: true, limit: 1, hidden: [] })).length).toBe(1)
+    })
+  ))
+
+// Spec 030 (D11): a suggestion is its owner's; the same item twice is kept once, and started or hidden ones leave the list.
+test("suggestions: once per item, per owner; started and hidden leave the list", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const s = { connector: "Gmail", source: "gmail", kind: "mail", sourceKey: "m1", title: "Answer Ana", detail: "" }
+      expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(true)
+      expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(false)
+      expect(yield* r.addSuggestion({ ownerId: "bia", ...s })).toBe(true)
+      const [mine] = yield* r.suggestionsOf("ana")
+      expect(mine!.title).toBe("Answer Ana")
+      yield* r.setSuggestion(mine!.id, { state: "hidden" })
+      expect(yield* r.suggestionsOf("ana")).toEqual([])
+      expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(false) // hidden stays hidden
+      expect((yield* r.suggestionsOf("bia")).length).toBe(1)
+    })
+  ))
+
+test("reads in SQL: a chat's last messages in order, one message by id, the open tasks a chat gave", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const say = (text: string) => Effect.andThen(Effect.sleep("2 millis"), r.addMessage({ chatId: c.id, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 }))
+      const [, , third] = [yield* say("one"), yield* say("two"), yield* say("three")]
+      expect((yield* r.recentMessages(c.id, 2)).map((m) => m.text)).toEqual(["two", "three"])
+      expect((yield* r.message(third.id))?.text).toBe("three")
+      expect(yield* r.message("nope")).toBeUndefined()
+      const t1 = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y", taskOf: c.id, taskBy: "a" })
+      const other = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      yield* r.createChat({ projectId: null, agentIds: [], model: "x/y", taskOf: other.id })
+      expect((yield* r.openTasks({ chatId: c.id })).map((t) => t.id)).toEqual([t1.id])
+      expect((yield* r.openTasks({ id: t1.id })).map((t) => t.taskOf)).toEqual([c.id])
+      expect((yield* r.openTasks()).length).toBe(2)
+    })
+  ))
+
+test("a forgotten fact is not learned again from what was said, in its own scope; other scopes learn it as usual", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      yield* r.addMemory({ scope: "user", text: "Likes green tea", state: "forgotten", origin: "manual", chatId: null })
+      // Automatic learning (consolidation, an agent's note), in other words or as pending: refused.
+      expect(yield* r.addMemory({ scope: "user", text: "likes green teas", state: "active", origin: "auto", chatId: null })).toBeUndefined()
+      expect(yield* r.addMemory({ scope: "user", text: "Likes green tea", state: "pending", origin: "auto", chatId: null })).toBeUndefined()
+      // Another scope has no such record: learned as usual.
+      expect(yield* r.addMemory({ scope: "project:other", text: "Likes green tea", state: "active", origin: "auto", chatId: null })).toBeDefined()
+    })
+  ))
+
+test("taught again by the person, a forgotten fact comes back as it was: one row, active", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const old = (yield* r.addMemory({ scope: "user", text: "Likes green tea", state: "forgotten", origin: "auto", chatId: null, reason: "too much" }))!
+      const back = (yield* r.addMemory({ scope: "user", text: "likes green teas", state: "active", origin: "manual", chatId: null }))!
+      expect(back.id).toBe(old.id)
+      expect(back.state).toBe("active")
+      expect(back.reason).toBeNull()
+      const rows = (yield* r.memories()).filter((m) => m.scope === "user" && m.text.toLowerCase().includes("green tea"))
+      expect(rows.map((m) => m.state)).toEqual(["active"])
+    })
+  ))
+
+test("a correction to a fact the person forgot changes nothing: the active fact it would replace stays active", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const sp = (yield* r.addMemory({ scope: "user", text: "Lives in Sao Paulo", state: "active", origin: "auto", chatId: null }))!
+      yield* r.addMemory({ scope: "user", text: "Lives in Berlin", state: "forgotten", origin: "manual", chatId: null })
+      expect(yield* r.keep({ scope: "user", kind: "fact", text: "Lives in Berlin", origin: "auto", chatId: null, replaces: sp.id })).toBeUndefined()
+      expect((yield* r.memories()).find((m) => m.id === sp.id)?.state).toBe("active")
+    })
+  ))

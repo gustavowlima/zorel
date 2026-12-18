@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/zorel-wire", "apps/desktop/src-tauri"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+
+# Faster dev and test builds: line tables only for our code (stack traces keep file:line; breakpoints work), no debug
+# info for dependencies. The link step is most of an incremental build, and debug info is most of what it links.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

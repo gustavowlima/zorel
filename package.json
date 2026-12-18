@@ -3,21 +3,26 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "bun run --filter '*' dev",
-    "test": "bun test apps/server apps/web packages",
-    "build": "bun run --cwd apps/web build",
-    "start": "bun run build && bun apps/server/src/main.ts",
-    "desktop": "bun run --cwd apps/desktop start",
-    "desktop:build": "bun run --cwd apps/desktop build",
-    "typecheck": "tsc -p apps/server && tsc -p apps/web",
+    "dev": "cd apps/desktop && bun run dev",
+    "test": "bun test --path-ignore-patterns \"**/*.perf.test.ts\" apps/server apps/mobile apps/relay packages/contracts packages/i18n packages/client packages/ui packages/doc-core packages/sheet-core packages/board-core packages/table-core packages/comment-core packages/icons scripts",
+    "typecheck": "bun check -p apps/server/tsconfig.json && bun check -p apps/mobile/tsconfig.json && bun check -p apps/relay/tsconfig.json && bun check -p packages/contracts/tsconfig.json",
     "lint": "biome lint",
-    "check:ui": "bun scripts/check-ui.ts",
-    "check:i18n": "bun scripts/check-i18n.ts"
+    "schema": "bun packages/contracts/scripts/export-schema.ts",
+    "dev:web": "cd apps/web && bun run dev",
+    "build:web": "cd apps/web && bun run build",
+    "test:perf": "bun test ./packages/board-core/src/route.perf.test.ts ./packages/board-core/src/guides.perf.test.ts ./packages/board-core/src/spatial-index.perf.test.ts ./packages/sheet-core/src/engine.perf.test.ts ./packages/table-core/src/budget.perf.test.ts && cd apps/web && bunx vitest run --config vitest.perf.config.ts",
+    "test:app": "cd apps/web && bunx vitest run",
+    "gate": "bun scripts/gate.ts",
+    "check:app": "bun check -p apps/web/tsconfig.json && bun check -p packages/client/tsconfig.json && bun check -p packages/ui/tsconfig.json && bun check -p packages/doc-core/tsconfig.json && bun check -p packages/sheet-core/tsconfig.json && bun check -p packages/board-core/tsconfig.json && bun check -p packages/table-core/tsconfig.json && bun check -p packages/comment-core/tsconfig.json && bun check -p packages/icons/tsconfig.json",
+    "desktop:build": "bun apps/desktop/scripts/stage-engine.ts && cd apps/desktop && bun run build",
+    "desktop:check": "cargo fmt --check && cargo clippy --locked --all-targets -- --deny warnings && cargo test --locked && bun run check:app && bun run test:app && bun run build:web"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.12",
     "@biomejs/biome": "^2.6.4",
     "@types/bun": "^1.4.4",
     "typescript": "^7.0.2"

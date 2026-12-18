@@ -8,31 +8,36 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
 import { Api, type Message } from "@zorel/contracts"
-import { type Approval, type ChatEvent, ZorelRpc } from "@zorel/contracts/events"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer, Stream } from "effect"
+import { type Approval, type ChatEvent, type Notice, ZorelRpc } from "@zorel/contracts/events"
+import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Stream } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DataDir, DbPath } from "./chat.ts"
-import { CONSOLIDATION_SYSTEM } from "./context.ts"
-import { Store } from "./db.ts"
-import { Engines, type EngineEvent, type Turn } from "./engines.ts"
-import { AppLive, SESSION } from "./main.ts"
-import { LOGIN_PATH, SESSION_HEADER } from "@zorel/contracts/session"
-import { snippet } from "./context.ts"
-import { Accounts } from "./accounts.ts"
-import { Audit } from "./audit.ts"
-import { BrowserService } from "./browser.ts"
-import { Actor } from "./access.ts"
-import { Runtime } from "./runtime.ts"
-import { Secrets } from "./secrets.ts"
-import { Tools } from "./tools.ts"
-import { Pricing } from "./pricing.ts"
-import { Workspace } from "./workspace.ts"
+import { DataDir, DbPath } from "./chat"
+import { CONSOLIDATION_SYSTEM } from "./context"
+import { Store } from "./db"
+import { Engines, type EngineEvent, type Turn } from "./engines"
+import { AppLive, SESSION } from "./main"
+import { SESSION_HEADER } from "@zorel/contracts/session"
+import { snippet } from "./context"
+import { Accounts } from "./accounts"
+import { Audit } from "./audit"
+import { BrowserService } from "./browser"
+import { Actor } from "./access"
+import { Runtime } from "./runtime"
+import { bwrapPath } from "./engines/bwrap"
+import { SANDBOX_EXEC } from "./engines/seatbelt"
+import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets"
+import { Tools } from "./tools"
+import { Pricing } from "./pricing"
+import { Workspace } from "./workspace"
+import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft"
+import { serverReady } from "./server-ready"
+import { loginOrigin } from "@zorel/contracts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")
@@ -66,9 +71,21 @@ const mcp = Bun.serve({
 
 // ---------- fake engine ----------
 const turns: Turn[] = []
-const mentionNext = new Map<string, string>() // reply text per agent name (to test handoff)
+const mentionNext = new Map<string, string>() // reply text per agent name, once (to test handoff)
+const mentionAlways = new Map<string, string>() // ...every time (a ping-pong)
+const replyOf = (me: string | undefined) => {
+  if (!me) return undefined
+  const always = mentionAlways.get(me)
+  if (always) return always
+  const once = mentionNext.get(me)
+  mentionNext.delete(me)
+  return once
+}
+let routeNext = "" // the router's answer (empty: the fake echoes, which names no one: the fallback)
+let triageNext = '{"act": false, "why": "nothing to do"}' // the cheap check's answer for routines that look first (spec 012)
 let manyMemories = 0 // > 0: the fake consolidation proposes this many user memories
 let manyWord = "subject" // ...worded "Likes <word><letter>x"
+let draftNext: string[] = [] // the agent drafter's replies, one per call (spec 042)
 
 async function useTool(t: Turn, name: string, args: Record<string, unknown>) {
   const client = new Client({ name: "fake-cli", version: "1" })
@@ -93,14 +110,17 @@ const FakeEngines = Layer.succeed(Engines, {
         { type: "done" as const, usage: { inputTokens: 1, outputTokens: 1 } }
       )
     const last = t.messages.at(-1)!.text
+    if (last.startsWith("A routine watches for events")) return Stream.make<EngineEvent[]>({ type: "text", delta: triageNext }, { type: "done", usage: { inputTokens: 40, outputTokens: 5 } })
+    if (last.startsWith(DRAFT_INTRO) || last.startsWith(IMPROVE_INTRO)) return Stream.make<EngineEvent[]>({ type: "text", delta: draftNext.shift() ?? "no json" }, { type: "done", usage: { inputTokens: 5, outputTokens: 5 } })
+    if (routeNext && last.startsWith("You route a message")) return Stream.make<EngineEvent[]>({ type: "text", delta: routeNext }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
     const me = /## You are (.+)\n/.exec(t.system)?.[1]
-    const call = /^tool:(\S+)(?:\s+(\{[\s\S]*\}))?/.exec(last)
+    const call = /^tool:(\S+)(?:\s+(\{[\s\S]*\}))?/m.exec(last) // any line: a routine's prompt comes after its title
     const tool = call?.[1]
     if (tool)
       return Stream.fromEffect(Effect.promise(() => useTool(t, tool, call?.[2] ? JSON.parse(call[2]) : { q: "deploy" }))).pipe(
         Stream.flatMap((r) => Stream.make<EngineEvent[]>({ type: "text", delta: `${r.listed.filter((n) => !zorelOwn(n)).join(",")} => ${r.text}` }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } }))
       )
-    return Stream.make<EngineEvent[]>({ type: "text", delta: (me && mentionNext.get(me)) || `echo: ${last}` }, { type: "done", usage: { inputTokens: 10, outputTokens: 3 } })
+    return Stream.make<EngineEvent[]>({ type: "text", delta: replyOf(me) || `echo: ${last}` }, { type: "done", usage: { inputTokens: 10, outputTokens: 3 } })
   }
 })
 
@@ -118,15 +138,20 @@ globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: Request
   return rawFetch(req)
 }, rawFetch)
 const RawWebSocket = globalThis.WebSocket
+// Bun's second argument is the protocols or an options object ({ headers }). Both pass through as given; the owner's
+// session header is added only for this server's port, as for fetch above (other clients' sockets keep their own headers).
+type SocketOptions = { headers?: Record<string, string>; protocols?: string | string[] }
 globalThis.WebSocket = class extends RawWebSocket {
-  constructor(url: string | URL, protocols?: string | string[]) {
-    super(url, { headers: { [SESSION_HEADER]: SESSION }, ...(protocols ? { protocols: typeof protocols === "string" ? [protocols] : protocols } : {}) } as unknown as string[])
+  constructor(url: string | URL, options?: string | string[] | SocketOptions) {
+    const given: SocketOptions = typeof options === "string" || Array.isArray(options) ? { protocols: options } : (options ?? {})
+    const headers = new URL(String(url)).port === String(port) ? { ...given.headers, [SESSION_HEADER]: SESSION } : given.headers
+    super(url, { ...given, ...(headers ? { headers } : {}) } as unknown as string[])
   }
 } as typeof WebSocket
 
 beforeAll(async () => {
   const store = Store.layer(":memory:")
-  const secrets = Layer.provideMerge(Secrets.memory(), store)
+  const secrets = Layer.provideMerge(Secrets.memory().pipe(Layer.tap((c) => Effect.sync(() => { vault = Context.get(c, Secrets) }))), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(FakeEngines, Tools.layer), secrets), DataDir.layer(join(tmpdir(), "zorel-test")), DbPath.layer(":memory:"))
   const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), core)), Actor.local)
   const server = AppLive().pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port })))
@@ -137,10 +162,27 @@ beforeAll(async () => {
       })
     )))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => void mcp.stop(true))
-  // waits for the server (up to 15 s: a cold CI runner is slow)
-  for (let i = 0; i < 750 && !failed && !(await fetch(`${base}/api/models`).catch(() => null)); i++) await Bun.sleep(20)
-  if (failed) throw new Error(`the test server didn't start:\n${failed}`)
+  // waits for the server (up to 15 s: a cold CI runner is slow) and for its routes, not only the listener
+  await serverReady(base, { paths: ["/api/models"], failed: () => (failed ? `the test server didn't start:\n${failed}` : "") })
+  // Every chat needs an agent (spec 015): the tests that don't care who answers use this global one.
+  PLAIN = (await api((c) => c.agents.create({ payload: { name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
 }, 20_000)
+let PLAIN = ""
+let vault: SecretStore // the server's own, to sign a connector in without a browser
+// An agent put in a project's crew (spec 041: agents act only where they were added); null: in no place yet.
+const agentIn = async (projectId: string | null, payload: Parameters<HttpApiClient.ForApi<typeof Api>["agents"]["create"]>[0]["payload"]) => {
+  const a = await api((c) => c.agents.create({ payload }))
+  if (projectId) {
+    const p = (await api((c) => c.projects.list())).find((x) => x.id === projectId)!
+    await api((c) => c.projects.update({ params: { id: projectId }, payload: { agentIds: [...p.agentIds, a.id] } }))
+  }
+  return a
+}
+// Puts agents in a project's crew (spec 041), keeping who is there.
+const crew = async (projectId: string, ...ids: string[]) => {
+  const p = (await api((c) => c.projects.list())).find((x) => x.id === projectId)!
+  await api((c) => c.projects.update({ params: { id: projectId }, payload: { agentIds: [...new Set([...p.agentIds, ...ids])] } }))
+}
 afterAll(() => stop())
 
 const api = <A, E>(f: (c: HttpApiClient.ForApi<typeof Api>) => Effect.Effect<A, E>) =>
@@ -158,11 +200,11 @@ const rpc = <A, E>(f: (c: Rpc) => Effect.Effect<A, E>) =>
   Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(ZorelRpc), (c) => f(c as Rpc))).pipe(Effect.provide(rpcLayer())))
 
 // Subscribes to the chat, sends and waits for the chat to go idle again. `onApproval` decides requests while the turn waits.
-async function send(chatId: string, body: { text: string; model?: string; attachmentIds?: string[] }, onApproval?: (a: Approval) => boolean | "always") {
+async function send(chatId: string, body: { text: string; model?: string; attachmentIds?: string[] }, onApproval?: (a: Approval) => boolean | "always" | Promise<boolean | "always">) {
   return rpc((c) =>
     Effect.gen(function* () {
       const events: ChatEvent[] = []
-      let openWhileWaiting: ReadonlyArray<Approval> = [] // what "Needs you" lists while the turn waits
+      let openWhileWaiting: ReadonlyArray<Approval> = [] // what "Pending" lists while the turn waits
       const ready = yield* Deferred.make<void>()
       const idle = yield* Deferred.make<void>()
       let ended = 0
@@ -173,7 +215,7 @@ async function send(chatId: string, body: { text: string; model?: string; attach
             events.push(e)
             if (e._tag === "approval") openWhileWaiting = yield* c.approvals()
             if (e._tag === "approval" && onApproval) {
-              const o = onApproval(e.approval)
+              const o = yield* Effect.promise(async () => onApproval(e.approval)) // a decider may wait (a test changes the state meanwhile)
               yield* c.decide({ approvalId: e.approval.id, outcome: o === "always" ? "always" : o ? "approved" : "denied" })
             }
             if (e._tag === "turn-completed" || e._tag === "turn-failed" || e._tag === "interrupted") ended++
@@ -194,7 +236,7 @@ const dones = (events: ChatEvent[]): Message[] => events.flatMap((e) => ((e._tag
 
 test("project → agent → chat: streaming, layered context, model switch, consolidation with memories and skills", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Site", brief: "Astro landing page." } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Dev", instructions: "Writes lean code.", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Dev", instructions: "Writes lean code.", model: "claude-cli/sonnet" })
   await api((c) => c.memories.create({ payload: { scope: "user", kind: "fact", title: "", text: "Prefers short answers" } }))
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
 
@@ -211,15 +253,16 @@ test("project → agent → chat: streaming, layered context, model switch, cons
 
   const compacted = await api((c) => c.chats.consolidate({ params: { id: chat.id } }))
   expect(compacted.summary).toBe("They talked about deploying.")
-  const pending = (await api((c) => c.memories.list())).filter((m) => m.state === "pending")
-  expect(pending.map((m) => [m.kind, m.scope, m.title || m.text])).toEqual([
-    ["skill", `project:${project.id}`, "Publish the site"],
-    ["fact", `project:${project.id}`, "Deploys go out on fridays"]
+  // Kept at once (the chat shows them with Undo): nothing waits.
+  const learned = (await api((c) => c.memories.list())).filter((m) => m.chatId === chat.id)
+  expect(learned.map((m) => [m.kind, m.scope, m.title || m.text, m.state]).sort()).toEqual([
+    ["fact", `project:${project.id}`, "Deploys go out on fridays", "active"],
+    ["skill", `project:${project.id}`, "Publish the site", "active"]
   ])
-  // The fact is on the project's map: its point, what it's about and how those relate (pending until approved).
+  // The fact is on the project's map: its point, what it's about and how those relate.
   const map = await api((c) => c.memories.map({ query: { scope: `project:${project.id}` } }))
   const named = (id: string) => map.points.find((p) => p.id === id)?.name
-  expect(map.points.map((p) => [p.name, p.type, p.pending]).sort()).toEqual([["Deploy", "subject", 1], ["Fridays", "concept", 1], ["Site", "project", 1]])
+  expect(map.points.map((p) => [p.name, p.type, p.pending]).sort()).toEqual([["Deploy", "subject", 0], ["Fridays", "concept", 0], ["Site", "project", 0]])
   expect(map.links.map((l) => [named(l.a), l.rel, named(l.b)])).toContainEqual(["Deploy", "happens on", "Fridays"])
   const bad = (f: () => Promise<unknown>) => f().then(() => "ok", (e: { _tag?: string }) => e._tag)
   const [deploy, fridays] = ["Deploy", "Fridays"].map((n) => map.points.find((p) => p.name === n)!.id) as [string, string]
@@ -228,10 +271,8 @@ test("project → agent → chat: streaming, layered context, model switch, cons
 
   await send(chat.id, { text: "como publico?" })
   expect(turns.at(-1)!.system).toContain("They talked about deploying.")
-  expect(turns.at(-1)!.system).not.toContain("Deploys go out on fridays") // pending doesn't get in
   expect(turns.at(-1)!.messages.map((m) => m.text)).toEqual(["como publico?"])
 
-  for (const m of pending) await api((c) => c.memories.update({ params: { id: m.id }, payload: { state: "active" } }))
   await send(chat.id, { text: "and to publish the site?" })
   const sys = turns.at(-1)!.system
   expect(sys).toContain("Deploys go out on fridays")
@@ -242,12 +283,17 @@ test("project → agent → chat: streaming, layered context, model switch, cons
   expect((await api((c) => c.chats.list())).find((c) => c.id === chat.id)!.title).toBe("hi")
 
   // Usage: this chat's finished turns, summed per model.
-  const usage = (await api((c) => c.settings.usage())).filter((u) => u.projectId === project.id)
+  const usage = (await api((c) => c.settings.usage({ query: {} }))).filter((u) => u.projectId === project.id)
   const byModel = Object.fromEntries(usage.map((u) => [u.model, [u.turns, u.agentId, u.inputTokens > 0]]))
   expect(byModel).toEqual({ "claude-cli/sonnet": [1, agent.id, true], "anthropic/claude-sonnet-5-5": [4, agent.id, true] }) // the switch sticks to the chat
   // Cost: priced from the catalog; the subscription row is the API equivalent (claude-cli/sonnet → newest Sonnet).
   const billed = Object.fromEntries(usage.map((u) => [u.model, [u.billing, (u.cost ?? 0) > 0]]))
   expect(billed).toEqual({ "claude-cli/sonnet": ["subscription", true], "anthropic/claude-sonnet-5-5": ["api", true] })
+  // A day is the reader's: ten hours ahead or behind, the rows sit on that calendar's date.
+  for (const offset of [-600, 600]) {
+    const days = (await api((c) => c.settings.usage({ query: { offset } }))).filter((u) => u.projectId === project.id).map((u) => u.day)
+    expect(new Set(days)).toEqual(new Set([Math.floor((Date.now() + offset * 60_000) / 86_400_000) * 86_400_000]))
+  }
   const top = await api((c) => c.settings.topTurns({ query: { since: 0 } }))
   expect(top[0]!.cost).toBeGreaterThan(0)
   expect(top.every((t, i) => i === 0 || t.cost <= top[i - 1]!.cost)).toBe(true)
@@ -255,29 +301,81 @@ test("project → agent → chat: streaming, layered context, model switch, cons
 
 test("channel: an @mention picks who answers; an agent hands off by mentioning another; the handoff limit", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Channel", brief: "" } }))
-  const mk = (name: string, model: string) => api((c) => c.agents.create({ payload: { projectId: project.id, name, instructions: `I am ${name}.`, model } }))
+  const mk = (name: string, model: string) => agentIn(project.id, { name, instructions: `I am ${name}.`, model })
   const [lia, leo, nico] = [await mk("Lia", "claude-cli/haiku"), await mk("Leo", "codex-cli/default"), await mk("Nico", "ollama/llama3")]
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [lia.id, leo.id, nico.id], model: "claude-cli/sonnet" } }))
 
-  // no mention: leader (Lia) with the chat model
+  // no mention: leader (Lia) with her own model (the chat isn't pinned to one: each agent answers with its own)
   let r = await send(chat.id, { text: "good morning" })
-  expect(dones(r.events).map((m) => [m.agentId, m.model])).toEqual([[lia.id, "claude-cli/sonnet"]])
+  expect(dones(r.events).map((m) => [m.agentId, m.model])).toEqual([[lia.id, "claude-cli/haiku"]])
   expect(turns.at(-1)!.system).toContain("@leo (Leo)")
 
   // direct mention: Leo with his model; Leo hands off to @nico, who sees Leo's line with his name; once Nico
-  // answers, Leo gets the wrap-up turn (and his scripted reply mentioning Nico again stops at the hop limit)
+  // answers, Leo gets the wrap-up turn (his reply there names no one)
+  mentionAlways.set("Nico", "Looking into it.") // names no one: the fake would otherwise echo Leo's @nico back
   mentionNext.set("Leo", "found the bug, @nico can you review?")
   r = await send(chat.id, { text: "@leo look into the error" })
   expect(dones(r.events).map((m) => [m.agentId, m.model])).toEqual([[leo.id, "codex-cli/default"], [nico.id, "ollama/llama3"], [leo.id, "codex-cli/default"]])
-  expect(turns.at(-2)!.messages.at(-1)).toMatchObject({ role: "user", text: "[Leo]\nfound the bug, @nico can you review?" })
-  expect(turns.at(-1)!.messages.at(-1)!.text).toStartWith("[Nico]")
+  expect(turns.at(-2)!.messages.at(-1)).toMatchObject({ role: "user", text: "[Leo · teammate]\nfound the bug, @nico can you review?" })
+  expect(turns.at(-1)!.messages.at(-1)!.text).toStartWith("[Nico · teammate]")
 
-  // ping-pong stops at the limit
-  mentionNext.set("Nico", "@leo again")
-  mentionNext.set("Leo", "@nico again")
+  // Spec 035: Nico's trace is the round: Leo's turn that asked and Nico's answer in it, with each turn's model calls.
+  const nicoTurn = dones(r.events)[1]!.turnId!
+  const trace = await api((c) => c.chats.trace({ params: { id: nicoTurn } }))
+  expect(trace.turns.map((t) => [t.agentId, t.askedBy === null ? "asker" : "asked"])).toEqual([[leo.id, "asker"], [nico.id, "asked"]])
+  expect(trace.modelCalls).toBe(trace.turns.reduce((n, t) => n + t.calls.length, 0))
+  expect(trace.durationMs).toBeGreaterThanOrEqual(0)
+  // The answer in the round names the asker's turn, so clients put the round's replies together.
+  expect(dones(r.events).map((m) => m.roundOf ?? null)).toEqual([null, dones(r.events)[0]!.turnId, null])
+
+  // ping-pong: each one asks the other again with the same words. The first ask closes as done, so asking it again is a
+  // repeat of closed work: the chain stops there, and the chat says why.
+  mentionAlways.set("Nico", "@leo again")
+  mentionAlways.set("Leo", "@nico again")
   r = await send(chat.id, { text: "@leo go" })
-  expect(dones(r.events)).toHaveLength(3) // Leo → Nico → Leo and stops
+  expect(r.events.flatMap((e) => (e._tag === "handoff" && e.via === "limit" ? [e.stop] : []))).toEqual(["repeat"])
+  expect(dones(r.events).map((m) => m.agentId)).toEqual([leo.id, nico.id, leo.id]) // Leo asks, Nico asks back, Leo's ask repeats
+  mentionAlways.clear()
   mentionNext.clear()
+})
+
+test("teams: handles are unique with agents, members stay in reach, @team routes to one member, deleting keeps the agents", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Teams", brief: "" } }))
+  const mk = (name: string, title: string, projectId: string | null = project.id) => agentIn(projectId, { name, title, instructions: `I am ${name}.`, model: "claude-cli/haiku" })
+  const [ana, ted, lead] = [await mk("Ana", "UI design"), await mk("Ted", "Writes tests"), await mk("Boss", "Lead")]
+  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
+
+  const team = await api((c) => c.agents.createTeam({ payload: { projectId: project.id, name: "Front End", agentIds: [ana.id, ted.id] } }))
+  expect(team).toMatchObject({ handle: "front-end", agentIds: [ana.id, ted.id] })
+  expect(await err(api((c) => c.agents.createTeam({ payload: { projectId: project.id, name: "Ana", agentIds: [] } })))).toBe("TeamHandleTaken")
+  expect(await err(api((c) => c.agents.update({ params: { id: lead.id }, payload: { name: "Front End" } })))).toBe("TeamHandleTaken")
+  // Joining a team from the agent's side: last in line.
+  await api((c) => c.agents.update({ params: { id: lead.id }, payload: { teamIds: [team.id] } }))
+  expect((await api((c) => c.agents.teams())).find((t) => t.id === team.id)!.agentIds).toEqual([ana.id, ted.id, lead.id])
+  await api((c) => c.agents.updateTeam({ params: { id: team.id }, payload: { agentIds: [ana.id, ted.id] } }))
+
+  // @team: one routed turn; the router's pick answers, and the chat says which team it routed for.
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [lead.id, ana.id, ted.id], model: "claude-cli/sonnet" } }))
+  routeNext = '{"handle": "ted", "reason": "tests"}'
+  let r = await send(chat.id, { text: "@front-end write tests for the header" })
+  expect(dones(r.events).map((m) => m.agentId)).toEqual([ted.id])
+  expect(r.events.some((e) => e._tag === "handoff" && e.via === "route" && e.reason === "Front End · tests")).toBe(true)
+  // An answer naming someone outside the team (or unreadable) falls back to the team's first member.
+  routeNext = '{"handle": "boss", "reason": "x"}'
+  r = await send(chat.id, { text: "@front-end hi" })
+  expect(dones(r.events).map((m) => m.agentId)).toEqual([ana.id])
+  routeNext = ""
+  // In backticks it calls no one: the lead answers.
+  r = await send(chat.id, { text: "what does `@front-end` mean?" })
+  expect(dones(r.events).map((m) => m.agentId)).toEqual([lead.id])
+
+  await api((c) => c.agents.removeTeam({ params: { id: team.id } }))
+  expect((await api((c) => c.agents.list())).filter((a) => [ana.id, ted.id].includes(a.id))).toHaveLength(2)
+  expect((await api((c) => c.agents.teams())).some((t) => t.id === team.id)).toBe(false)
+  // Deleting an agent drops it from its teams.
+  const crew = await api((c) => c.agents.createTeam({ payload: { projectId: project.id, name: "Crew", agentIds: [ana.id, ted.id] } }))
+  await api((c) => c.agents.remove({ params: { id: ted.id } }))
+  expect((await api((c) => c.agents.teams())).find((t) => t.id === crew.id)!.agentIds).toEqual([ana.id])
 })
 
 test("MCP tools: read mode hides writes; approve mode asks and respects the decision", async () => {
@@ -287,7 +385,9 @@ test("MCP tools: read mode hides writes; approve mode asks and respects the deci
   const inspected = await api((c) => c.tools.inspect({ params: { id: server.id } }))
   expect(inspected).toEqual({ tools: [{ name: "search_docs", description: "Searches the docs", cls: "read" }, { name: "delete_page", description: "Deletes a page", cls: "sensitive" }], error: null })
 
-  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [], model: "claude-cli/sonnet" } }))
+  // A new connector is read-only for agents (spec 015 era default): this one is given write to test the server's modes.
+  const writer = await agentIn(project.id, { name: "Writer", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } })
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [writer.id], model: "claude-cli/sonnet" } }))
   let r = await send(chat.id, { text: "tool:docs__search_docs" })
   let msg = dones(r.events)[0]!
   expect(msg.text).toBe("docs__search_docs => result of search_docs") // only the read one listed
@@ -299,7 +399,7 @@ test("MCP tools: read mode hides writes; approve mode asks and respects the deci
   expect(r.events.some((e) => e._tag === "approval" && e.approval.tool === "docs__delete_page")).toBe(true)
   expect(r.events.some((e) => e._tag === "approval-resolved" && e.outcome === "denied")).toBe(true)
   expect(r.openWhileWaiting.map((a) => [a.chatId, a.tool])).toEqual([[chat.id, "docs__delete_page"]])
-  expect(await rpc((c) => c.approvals())).toEqual([]) // decided: gone from "Needs you"
+  expect(await rpc((c) => c.approvals())).toEqual([]) // decided: gone from "Pending"
   expect(msg.text).toContain("The user declined")
   expect(msg.steps.find((s) => s.tool === "docs__delete_page")!.status).toBe("refused")
   expect(toolCalls).toEqual(["search_docs"]) // denied one never reached the server
@@ -309,9 +409,57 @@ test("MCP tools: read mode hides writes; approve mode asks and respects the deci
   expect(toolCalls).toEqual(["search_docs", "delete_page"])
 
   // chat outside the project doesn't see the server
-  const other = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "claude-cli/sonnet" } }))
+  const other = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   await send(other.id, { text: "hi" })
   expect(turns.at(-1)!.tools?.defs.map((d) => d.name).every(zorelOwn)).toBe(true)
+})
+
+test("connector edit: every setting changes, oauth needs an address, a new address reconnects, secrets stay out of the audit", async () => {
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "edit-me", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: { Authorization: "Bearer edit-secret" }, mode: "read" } }))
+  expect((await api((c) => c.tools.inspect({ params: { id: server.id } }))).error).toBeNull() // connected: a client is open on the address
+
+  const renamed = await api((c) => c.tools.update({ params: { id: server.id }, payload: { name: "Renamed" } }))
+  expect(renamed).toMatchObject({ name: "Renamed", url: server.url, auth: "none", envKeys: ["Authorization"] }) // the list shows the names, never the values
+
+  // The result is checked: switching to OAuth is fine while the address stays, clearing the address then is refused.
+  await api((c) => c.tools.update({ params: { id: server.id }, payload: { auth: "oauth" } }))
+  expect(await api((c) => c.tools.update({ params: { id: server.id }, payload: { url: "" } })).catch((e: { _tag?: string }) => e._tag)).toBe("BadRequest")
+  expect(await api((c) => c.tools.update({ params: { id: server.id }, payload: { auth: "none", url: "" } })).then((s) => s.auth)).toBe("none") // leaving OAuth with the address cleared is fine
+
+  // A new address: the open client is closed, so the next call goes to the new address (here one nothing listens on).
+  const moved = await api((c) => c.tools.update({ params: { id: server.id }, payload: { url: "http://127.0.0.1:9/mcp", auth: "oauth", command: "", args: [] } }))
+  expect(moved).toMatchObject({ url: "http://127.0.0.1:9/mcp", auth: "oauth" })
+  const after = await api((c) => c.tools.inspect({ params: { id: server.id } }))
+  expect(after.tools).toEqual([])
+  expect(after.error).not.toBeNull()
+
+  // New secrets replace the set; the audit names the fields that changed and never the values.
+  await api((c) => c.tools.update({ params: { id: server.id }, payload: { env: { Authorization: "Bearer rotated-secret" } } }))
+  const log = (await api((c) => c.settings.audit({ query: {} }))).entries.filter((e) => e.action === "mcp_server.updated" && e.target.id === server.id)
+  const fields = log.flatMap((e) => e.changes.map((c) => c.field))
+  expect(fields).toEqual(expect.arrayContaining(["name", "auth", "url"]))
+  expect(fields).not.toContain("envKeys") // the same names with a new value: nothing a person can see changed
+  expect(JSON.stringify(log)).not.toContain("rotated-secret")
+  expect(JSON.stringify(log)).not.toContain("edit-secret")
+  expect((await api((c) => c.tools.list())).find((s) => s.id === server.id)!.envKeys).toEqual(["Authorization"])
+})
+
+test("a connector's new address, its removal and its project's removal forget everyone's sign-in on it", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Sign-ins", brief: "" } }))
+  const add = () => api((c) => c.tools.create({ payload: { projectId: project.id, name: "shared", command: "", args: [], url: "http://127.0.0.1:9/mcp", env: { KEY: "v" }, mode: "read", auth: "oauth" } }))
+  const ways = {
+    "new address": (id: string) => api((c) => c.tools.update({ params: { id }, payload: { url: "http://127.0.0.1:10/mcp" } })),
+    removed: (id: string) => api((c) => c.tools.remove({ params: { id } })),
+    "project removed": () => api((c) => c.projects.remove({ params: { id: project.id } }))
+  }
+  for (const [way, act] of Object.entries(ways)) {
+    const { id } = await add()
+    const keys = [oauthKey(id, "local"), oauthKey(id, "someone-else")]
+    for (const k of keys) await Effect.runPromise(vault.set(k, "{}"))
+    await act(id)
+    expect([way, ...keys.map((k) => vault.get(k))]).toEqual([way, undefined, undefined])
+    if (way !== "new address") expect([way, vault.get(mcpEnvName(id))]).toEqual([way, undefined])
+  }
 })
 
 test("API keys: saved through the interface, never returned; unknown name 404", async () => {
@@ -325,7 +473,7 @@ test("API keys: saved through the interface, never returned; unknown name 404", 
 })
 
 test("errors at the boundary: invalid input 400, missing chat 404, another project's agent 404", async () => {
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   const sendExit = (chatId: string, text: string, model?: string) =>
     rpc((c) => Effect.exit(c.send({ chatId, clientId: crypto.randomUUID(), text, ...(model && { model }) } as never)))
   expect(Exit.isFailure(await sendExit(chat.id, "   "))).toBe(true) // empty text: rejected by the schema
@@ -334,16 +482,44 @@ test("errors at the boundary: invalid input 400, missing chat 404, another proje
   expect(JSON.stringify(missing)).toContain("ChatNotFound")
 
   const other = await api((c) => c.projects.create({ payload: { name: "Other", brief: "" } }))
-  const foreign = await api((c) => c.agents.create({ payload: { projectId: other.id, name: "X", instructions: "", model: "ollama/llama3" } }))
-  const res = await fetch(`${base}/api/chats`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId: null, agentIds: [foreign.id], model: "ollama/llama3" }) })
-  expect(res.status).toBe(404)
+  // Spec 041: a project's chat holds only its crew; the same agent joins once it is added there.
+  const outside = await agentIn(null, { name: "X", instructions: "", model: "ollama/llama3" })
+  const body = JSON.stringify({ projectId: other.id, agentIds: [outside.id], model: "ollama/llama3" })
+  const create = () => fetch(`${base}/api/chats`, { method: "POST", headers: { "content-type": "application/json" }, body })
+  expect((await create()).status).toBe(404)
+  await crew(other.id, outside.id)
+  expect((await create()).status).toBe(200)
+  // A channel outside projects takes any agent: adding it there is what puts it there.
+  const loose = await fetch(`${base}/api/chats`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId: null, agentIds: [outside.id], model: "ollama/llama3" }) })
+  expect(loose.status).toBe(200)
+})
+
+test("a channel may start with no agent, but nothing is sent to it until one is added", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  expect(chat.agentIds).toEqual([])
+  const sent = await rpc((c) => Effect.exit(c.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" })))
+  expect(JSON.stringify(sent)).toContain("ChatNeedsAgent")
+})
+
+test("an agent's colour: a named hue or #rrggbb, null goes back to its place's hue, anything else 400", async () => {
+  const plain = await api((c) => c.agents.create({ payload: { name: "Uncoloured", instructions: "", model: "ollama/llama3" } }))
+  expect(plain.color ?? null).toBeNull() // absent: the client derives it from the agent's place
+  const a = await api((c) => c.agents.create({ payload: { name: "Coloured", instructions: "", model: "ollama/llama3", color: "sky" } }))
+  expect(a.color).toBe("sky")
+  expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { color: "#3a7bd5" } }))).color).toBe("#3a7bd5")
+  expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { color: null } }))).color).toBeNull()
+  for (const color of ["blue", "#3A7BD5", "#abc", "red; drop"]) {
+    const res = await fetch(`${base}/api/agents/${a.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ color }) })
+    expect(res.status).toBe(400)
+  }
 })
 
 test("local only: an odd Host (DNS rebinding) and another site's Origin (CSRF) get 403", async () => {
-  const { isLocalRequest } = await import("./main.ts")
+  const { isLocalRequest } = await import("./main")
   const t = { [SESSION_HEADER]: "s" }
   expect(isLocalRequest({ host: "localhost:5173", ...t }, "/api/x", "s")).toBe(true)
-  expect(isLocalRequest({ host: "127.0.0.1:4317", origin: "http://127.0.0.1:4317", cookie: "a=1; zorel=s" }, "/rpc", "s")).toBe(true)
+  expect(isLocalRequest({ host: "127.0.0.1:4317", origin: "http://127.0.0.1:4317", [SESSION_HEADER]: "s" }, "/rpc", "s")).toBe(true)
+  expect(isLocalRequest({ host: "127.0.0.1:4317", cookie: "zorel=s" }, "/rpc", "s")).toBe(false) // a cookie is not the secret
   expect(isLocalRequest({ host: "evil.example:4317", ...t }, "/api/x", "s")).toBe(false)
   expect(isLocalRequest({ host: "localhost:4317", origin: "https://evil.example", ...t }, "/api/x", "s")).toBe(false)
   expect(isLocalRequest({ host: "localhost:4317", origin: "null", ...t }, "/api/x", "s")).toBe(false)
@@ -352,14 +528,12 @@ test("local only: an odd Host (DNS rebinding) and another site's Origin (CSRF) g
   // Another process on this computer (an agent): local, no Origin, but no secret.
   expect(isLocalRequest({ host: "127.0.0.1:4317" }, "/api/agents/a", "s")).toBe(false)
   expect(isLocalRequest({ host: "127.0.0.1:4317", [SESSION_HEADER]: "wrong" }, "/rpc", "s")).toBe(false)
-  for (const open of ["/", "/assets/a.js", LOGIN_PATH, "/api/oauth/callback", "/api/hooks/abc"]) expect(isLocalRequest({ host: "127.0.0.1:4317" }, open, "s")).toBe(true)
+  for (const open of ["/api/oauth/callback", "/api/hooks/abc"]) expect(isLocalRequest({ host: "127.0.0.1:4317" }, open, "s")).toBe(true)
+  expect(isLocalRequest({ host: "127.0.0.1:4317" }, "/", "s")).toBe(false) // no web app: no page without the secret
   expect((await rawFetch(`${base}/api/projects`)).status).toBe(403)
-  expect((await rawFetch(`${base}${LOGIN_PATH}?t=wrong`, { redirect: "manual" })).status).toBe(403)
-  const login = await rawFetch(`${base}${LOGIN_PATH}?t=${SESSION}`, { redirect: "manual" })
-  expect(login.status).toBe(302)
-  const cookie = login.headers.get("set-cookie")!
-  expect(cookie).toContain("HttpOnly")
-  expect((await rawFetch(`${base}/api/projects`, { headers: { cookie: cookie.split(";")[0]! } })).status).toBe(200)
+  expect((await rawFetch(`${base}/`)).status).toBe(403)
+  expect((await rawFetch(`${base}/api/projects`, { headers: { cookie: `zorel=${SESSION}` } })).status).toBe(403) // the old login cookie grants nothing
+  expect((await fetch(`${base}/api/login?t=${SESSION}`)).status).toBe(404) // the login link is gone
 
   // "Simple" POST (text/plain) from another page and WebSocket from another origin: blocked before any effect.
   const res = await fetch(`${base}/api/projects`, { method: "POST", headers: { "content-type": "text/plain", origin: "https://evil.example" }, body: '{"name":"x","brief":""}' })
@@ -369,19 +543,19 @@ test("local only: an odd Host (DNS rebinding) and another site's Origin (CSRF) g
   expect((await fetch(`${base}/api/projects`, { headers: { origin: base } })).status).toBe(200)
 })
 
-test("learning: forgotten ones go to consolidation and can be restored; a cap of 20 pending", async () => {
+test("learning: forgotten ones go to consolidation and can be restored; one consolidation keeps 20 at most", async () => {
   const forgotten = await api((c) => c.memories.create({ payload: { scope: "user", kind: "fact", title: "", text: "Likes emojis" } }))
   await api((c) => c.memories.update({ params: { id: forgotten.id }, payload: { state: "forgotten" } }))
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   await send(chat.id, { text: "hi" })
 
   manyMemories = 25
-  const before = (await api((c) => c.memories.list())).filter((m) => m.state === "pending" && m.scope === "user").length
   await api((c) => c.chats.consolidate({ params: { id: chat.id } }))
   manyMemories = 0
   expect(turns.at(-1)!.messages[0]!.text).toContain("asked to forget (don't propose it again, not even in other words):\n- Likes emojis")
-  const pending = (await api((c) => c.memories.list())).filter((m) => m.state === "pending" && m.scope === "user")
-  expect(pending.length).toBe(Math.max(before, 20))
+  const kept = (await api((c) => c.memories.list())).filter((m) => m.chatId === chat.id && m.scope === "user")
+  expect(kept.length).toBe(20) // kept at once, none waiting; past the cap, dropped
+  expect(kept.every((m) => m.state === "active")).toBe(true)
 
   // way back: the forgotten one stays listed and becomes active again
   expect((await api((c) => c.memories.list())).find((m) => m.id === forgotten.id)!.state).toBe("forgotten")
@@ -392,7 +566,7 @@ test("learning: forgotten ones go to consolidation and can be restored; a cap of
 
 test("accounts: defaults are created by themselves and can't be removed; an extra one gets its own folder and it goes away with it", async () => {
   const list = await api((c) => c.accounts.list())
-  expect(list.filter((a) => a.isDefault).map((a) => a.provider).sort()).toEqual(["claude", "codex"])
+  expect(list.filter((a) => a.isDefault).map((a) => a.provider).sort()).toEqual(["antigravity", "claude", "codex"])
   const extra = await api((c) => c.accounts.create({ payload: { provider: "codex", label: "Codex work" } }))
   expect(extra).toMatchObject({ provider: "codex", isDefault: false, loggedIn: false })
   expect((await api((c) => c.accounts.update({ params: { id: extra.id }, payload: { label: "Codex 2" } }))).label).toBe("Codex 2")
@@ -405,7 +579,7 @@ test("accounts: defaults are created by themselves and can't be removed; an extr
 }, 20_000) // runs the real claude/codex status commands, whose latency depends on the machine
 
 test("attachments: upload, a message with files, the engine gets paths; text inline, image by name; deleting the chat deletes the files", async () => {
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   const up = async (name: string, mime: string, body: BodyInit) => {
     const r = await fetch(`${base}/api/chats/${chat.id}/attachments`, { method: "POST", headers: { "content-type": mime, "x-file-name": encodeURIComponent(name) }, body })
     return { status: r.status, json: (await r.json()) as { id: string; name: string; size: number } }
@@ -421,7 +595,7 @@ test("attachments: upload, a message with files, the engine gets paths; text inl
   expect(user && user._tag === "message" && user.message.attachments.map((a) => a.name)).toEqual(["project notes.md", "screen.png"])
   const files = turns.at(-1)!.messages.at(-1)!.files!
   expect(files.map((f) => [f.name, f.mime])).toEqual([["project notes.md", "text/markdown"], ["screen.png", "image/png"]])
-  const { transcript } = await import("./engines.ts")
+  const { transcript } = await import("./engines")
   const text = transcript(turns.at(-1)!.messages)
   expect(text).toContain("Vercel on Fridays ✓") // small text file inline
   expect(text).toContain("[attached image: screen.png]")
@@ -441,6 +615,16 @@ test("attachments: upload, a message with files, the engine gets paths; text inl
   expect(require("node:fs").existsSync(dir)).toBe(false)
 })
 
+test("locally a project's folder is wherever the person picks: no roots, no role (QA C1 is for team servers)", async () => {
+  const disk = realpathSync(mkdtempSync(join(tmpdir(), "zorel-local-folders-")))
+  for (const d of [".escondida/app", "fora", "perto"]) mkdirSync(join(disk, d), { recursive: true })
+  symlinkSync(join(disk, "fora"), join(disk, "perto", "atalho"))
+  const made = await api((c) => c.projects.create({ payload: { name: "Onde quiser", brief: "", path: join(disk, ".escondida", "app") } }))
+  expect(made.path).toBe(join(disk, ".escondida", "app"))
+  const moved = await api((c) => c.projects.update({ params: { id: made.id }, payload: { path: join(disk, "perto", "atalho") } }))
+  expect(moved.path).toBe(join(disk, "fora")) // a link: kept as where it leads, as before
+})
+
 test("sidebar order: projects in the given order (new ones on top); chats only reorder within their own group", async () => {
   const a = await api((c) => c.projects.create({ payload: { name: "A", brief: "" } }))
   const b = await api((c) => c.projects.create({ payload: { name: "B", brief: "" } }))
@@ -450,8 +634,10 @@ test("sidebar order: projects in the given order (new ones on top); chats only r
   expect(ids.indexOf(fresh.id)).toBeLessThan(ids.indexOf(a.id)) // not placed yet: on top
   expect(ids.indexOf(a.id)).toBeLessThan(ids.indexOf(b.id))
 
-  const inA = await api((c) => c.chats.create({ payload: { projectId: a.id, agentIds: [], model: "ollama/llama3" } }))
-  const inB = await api((c) => c.chats.create({ payload: { projectId: b.id, agentIds: [], model: "ollama/llama3" } }))
+  await crew(a.id, PLAIN)
+  const inA = await api((c) => c.chats.create({ payload: { projectId: a.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  await crew(b.id, PLAIN)
+  const inB = await api((c) => c.chats.create({ payload: { projectId: b.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
   await api((c) => c.chats.reorder({ payload: { projectId: a.id, ids: [inB.id, inA.id] } }))
   const chats = await api((c) => c.chats.list())
   const after = (id: string) => chats.find((x) => x.id === id)!
@@ -461,7 +647,7 @@ test("sidebar order: projects in the given order (new ones on top); chats only r
 })
 
 test("audit log: changes with before → after; an API key only by name, never its value", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Audited", instructions: "", model: "ollama/llama3" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Audited", instructions: "", model: "ollama/llama3" } }))
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { model: "ollama/qwen", name: "Audited" } }))
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { model: "ollama/llama3" } }))
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { model: "ollama/qwen" } })) // the same change again, at once: kept too
@@ -494,7 +680,7 @@ test("audit log: changes with before → after; an API key only by name, never i
 
 test("storage: measures the data folder; cleaning only removes folders of chats and projects that no longer exist", async () => {
   const dir = join(tmpdir(), "zorel-test")
-  const live = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  const live = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   mkdirSync(join(dir, "runs", live.id), { recursive: true })
   writeFileSync(join(dir, "runs", live.id, "notes.md"), "x".repeat(2048))
   mkdirSync(join(dir, "runs", "deleted-chat"), { recursive: true })
@@ -513,15 +699,89 @@ test("storage: measures the data folder; cleaning only removes folders of chats 
 })
 
 test("terminal: opening a file only inside the chat folder; with no shells, the list is empty", async () => {
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   expect(await api((c) => c.chats.terminals({ params: { id: chat.id } }))).toEqual([])
   const open = (path: string) => api((c) => Effect.exit(c.chats.openFile({ params: { id: chat.id }, payload: { path } })))
   expect(Exit.isFailure(await open("../../../etc/hosts"))).toBe(true) // outside the chat's folder
   expect(Exit.isFailure(await open("missing.txt"))).toBe(true)
 })
 
+test.skipIf(process.platform === "win32")("terminal: a shell opened over its socket is in the chat's list and in Processes, outlives the socket, and closes from the list", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  const LocalSocket = WebSocket as unknown as new (url: string, options: { headers: Record<string, string> }) => WebSocket // Bun's own: it takes headers
+  const ws = new LocalSocket(`${base.replace("http", "ws")}/api/terminals?chat=${chat.id}&cols=80&rows=24`, { headers: { [SESSION_HEADER]: SESSION } })
+  const hello = await new Promise<string>((resolve) => ws.addEventListener("message", (e) => typeof e.data === "string" && resolve(e.data)))
+  const { id } = JSON.parse(hello) as { id: string }
+  const closed = new Promise((resolve) => ws.addEventListener("close", resolve))
+  ws.close()
+  await closed
+  const listed = () => api((c) => c.chats.terminals({ params: { id: chat.id } }))
+  expect((await listed()).map((s) => [s.id, s.n, s.ended])).toEqual([[id, 1, false]])
+  expect((await api((c) => c.settings.processes())).terminals.map((s) => s.id)).toContain(id)
+  await api((c) => c.chats.closeTerminal({ params: { id: chat.id, terminal: id } }))
+  expect(await listed()).toEqual([])
+})
+
+test("find in files: the chat's folder only, .gitignore and node_modules respected, bad regex 400, signed-out refused", async () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "zorel-find-route-")))
+  mkdirSync(join(folder, "src"))
+  mkdirSync(join(folder, "node_modules", "x"), { recursive: true })
+  mkdirSync(join(folder, "build"))
+  writeFileSync(join(folder, ".gitignore"), "build/\n")
+  writeFileSync(join(folder, "src", "a.ts"), "export const needle = 1\n")
+  writeFileSync(join(folder, "node_modules", "x", "i.js"), "needle\n")
+  writeFileSync(join(folder, "build", "out.js"), "needle\n")
+  const project = await api((c) => c.projects.create({ payload: { name: "Find", brief: "", path: folder } }))
+  await crew(project.id, PLAIN)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  const found = await api((c) => c.chats.findInFiles({ params: { id: chat.id }, query: { text: "needle" } }))
+  expect(found.files.map((f) => f.path)).toEqual(["src/a.ts"])
+  expect(found.files[0]!.lines[0]).toMatchObject({ line: 1, preview: "export const needle = 1", ranges: [{ start: 13, end: 19 }] })
+  // A glob can't reach outside: only listed files are read.
+  const out = await api((c) => c.chats.findInFiles({ params: { id: chat.id }, query: { text: "needle", include: "../**" } }))
+  expect(out.files).toEqual([])
+  const status = async (q: string, init?: RequestInit, f = fetch) => (await f(`${base}/api/chats/${chat.id}/find?${q}`, init)).status
+  expect(await status("text=(&regex=1")).toBe(400)
+  expect(await status("text=")).toBe(400)
+  expect((await fetch(`${base}/api/chats/missing/find?text=x`)).status).toBe(404)
+  expect(await status("text=needle", undefined, rawFetch)).not.toBe(200) // no session
+})
+
+test("a chat's pictures: a raster picture in the folder is its own bytes; an SVG, a path out of the folder, a missing file or no session are not", async () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "zorel-raw-route-")))
+  mkdirSync(join(folder, "img"))
+  writeFileSync(join(folder, "img", "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+  writeFileSync(join(folder, "img", "logo.svg"), "<svg></svg>")
+  const project = await api((c) => c.projects.create({ payload: { name: "Raw", brief: "", path: folder } }))
+  await crew(project.id, PLAIN)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  // The commands list: a chat with no run steps yet is empty; a missing chat is not found.
+  expect(await api((c) => c.chats.runs({ params: { id: chat.id } }))).toEqual([])
+  expect((await fetch(`${base}/api/chats/missing/runs`)).status).toBe(404)
+  const picture = (path: string, f = fetch) => f(`${base}/api/chats/${chat.id}/file/raw?path=${encodeURIComponent(path)}`)
+  const ok = await picture("img/logo.png")
+  expect([ok.status, ok.headers.get("content-type"), ok.headers.get("x-content-type-options")]).toEqual([200, "image/png", "nosniff"])
+  expect(new Uint8Array(await ok.arrayBuffer())).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
+  expect((await picture("img/logo.svg")).status).toBe(415) // a picture that can run script is never sent
+  expect((await picture("img")).status).toBe(415) // no extension
+  expect((await picture("../../etc/hosts.png")).status).toBe(404) // out of the folder
+  expect((await picture("img/missing.png")).status).toBe(404)
+  expect((await picture("img/logo.png", rawFetch)).status).not.toBe(200) // no session
+  // Media is served with Range so a player can seek; a range past the end is 416.
+  writeFileSync(join(folder, "img", "clip.mp3"), Buffer.from("0123456789"))
+  const partial = await fetch(`${base}/api/chats/${chat.id}/file/raw?path=img%2Fclip.mp3`, { headers: { range: "bytes=2-5" } })
+  expect([partial.status, partial.headers.get("content-range"), partial.headers.get("content-type"), await partial.text()]).toEqual([206, "bytes 2-5/10", "audio/mpeg", "2345"])
+  expect((await fetch(`${base}/api/chats/${chat.id}/file/raw?path=img%2Fclip.mp3`, { headers: { range: "bytes=50-" } })).status).toBe(416)
+  // A csv read as rows; a picture is not a sheet; the folder's edge holds.
+  writeFileSync(join(folder, "img", "t.csv"), "a,b\n1,2\n")
+  const sheet = (path: string) => fetch(`${base}/api/chats/${chat.id}/file/sheet?path=${encodeURIComponent(path)}`)
+  expect(((await (await sheet("img/t.csv")).json()) as { tabs: Array<{ rows: string[][] }> }).tabs[0]!.rows).toEqual([["a", "b"], ["1", "2"]])
+  expect((await sheet("img/logo.png")).status).toBe(415)
+  expect((await sheet("../x.csv")).status).toBe(404)
+})
+
 test("context: estimates the next turn part by part; messages count", async () => {
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   const empty = await api((c) => c.chats.context({ params: { id: chat.id } }))
   await rpc((c) => c.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "x".repeat(400) }))
   for (let i = 0; i < 50 && (await api((c) => c.chats.messages({ params: { id: chat.id } }))).length < 2; i++) await Bun.sleep(20)
@@ -534,7 +794,7 @@ test("context: estimates the next turn part by part; messages count", async () =
 })
 
 test("routines: created with their own chat, invalid cron 400, the webhook sends the message with the body, turned off doesn't run", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Ops", instructions: "", model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Ops", instructions: "", model: "claude-cli/sonnet" } }))
   const bad = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "X", prompt: "p", cron: "not a cron!", webhook: false } })).catch((e: unknown) => e)
   expect((bad as { _tag?: string })._tag).toBe("CronInvalid")
   const noServer = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "W", prompt: "p", cron: null, webhook: false, watch: { serverId: "missing", tool: "list_issues", args: {} } } })).catch((e: unknown) => e)
@@ -557,7 +817,7 @@ test("routines: created with their own chat, invalid cron 400, the webhook sends
 })
 
 test("pause all: new messages wait in the queue; resuming answers", async () => {
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "claude-cli/sonnet" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   await api((c) => c.settings.pause({ payload: { paused: true } }))
   expect((await api((c) => c.settings.preferences())).paused).toBe(true)
   await rpc((c) => c.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" }))
@@ -568,6 +828,24 @@ test("pause all: new messages wait in the queue; resuming answers", async () => 
   expect((await api((c) => c.chats.messages({ params: { id: chat.id } }))).map((m) => m.role)).toEqual(["user", "assistant"])
 })
 
+test("preferences: the hourly cap and the session context limit are saved and read back; a value outside its bounds is a 400 and changes nothing", async () => {
+  const put = (path: string, value: unknown) => fetch(`${base}/api/preferences/${path}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) })
+  expect((await api((c) => c.settings.preferences())).maxAutomaticPerHour).toBe(30) // the default
+  expect((await api((c) => c.settings.maxAutomatic({ payload: { value: 12 } }))).maxAutomaticPerHour).toBe(12)
+  expect((await api((c) => c.settings.maxAutomatic({ payload: { value: 0 } }))).maxAutomaticPerHour).toBe(0) // 0 = no limit
+  for (const bad of [-1, 1.5, "many"]) expect((await put("max-automatic", bad)).status).toBe(400)
+  expect((await api((c) => c.settings.preferences())).maxAutomaticPerHour).toBe(0)
+
+  expect((await api((c) => c.settings.preferences())).sessionMaxContext).toBe(60_000) // the default
+  expect((await api((c) => c.settings.sessionMaxContext({ payload: { value: 150_000 } }))).sessionMaxContext).toBe(150_000)
+  for (const bad of [7_999, 400_001, 2.5]) expect((await put("session-max-context", bad)).status).toBe(400)
+  expect((await api((c) => c.settings.preferences())).sessionMaxContext).toBe(150_000)
+
+  // Back to the defaults for the tests that run after this one.
+  await api((c) => c.settings.maxAutomatic({ payload: { value: 30 } }))
+  await api((c) => c.settings.sessionMaxContext({ payload: { value: 60_000 } }))
+})
+
 test("snippet: the words around the first match, one line", () => {
   expect(snippet("a\nb deploy c", "deploy")).toBe("a b deploy c")
   const long = `${"x".repeat(100)} target ${"y".repeat(100)}`
@@ -575,7 +853,7 @@ test("snippet: the words around the first match, one line", () => {
 })
 
 test("edit from here: the conversation goes back to before the message and it comes back as text", async () => {
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "claude-cli/sonnet" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   await send(chat.id, { text: "first" })
   await send(chat.id, { text: "second" })
   const msgs = await api((c) => c.chats.messages({ params: { id: chat.id } }))
@@ -587,22 +865,33 @@ test("edit from here: the conversation goes back to before the message and it co
   expect((notUser as { _tag?: string })._tag).toBe("NotFound") // only a message of yours
 })
 
-test("a project's default agent: only a global one or one from the project", async () => {
+test("who joins a project's chats: any teammate, and teams global or the project's own", async () => {
   const p = await api((c) => c.projects.create({ payload: { name: "Def", brief: "" } }))
   const other = await api((c) => c.projects.create({ payload: { name: "Other", brief: "" } }))
-  const foreign = await api((c) => c.agents.create({ payload: { projectId: other.id, name: "Foreign", instructions: "", model: "claude-cli/sonnet" } }))
-  const global = await api((c) => c.agents.create({ payload: { projectId: null, name: "Global", instructions: "", model: "claude-cli/sonnet" } }))
-  const bad = await api((c) => c.projects.update({ params: { id: p.id }, payload: { defaultAgentId: foreign.id } })).catch((e: unknown) => e)
-  expect((bad as { _tag?: string })._tag).toBe("NotFound")
-  expect((await api((c) => c.projects.update({ params: { id: p.id }, payload: { defaultAgentId: global.id } }))).defaultAgentId).toBe(global.id)
-  expect((await api((c) => c.projects.list())).find((x) => x.id === p.id)!.defaultAgentId).toBe(global.id)
+  const foreign = await agentIn(other.id, { name: "Foreign", instructions: "", model: "claude-cli/sonnet" })
+  const global = await api((c) => c.agents.create({ payload: { name: "Global", instructions: "", model: "claude-cli/sonnet" } }))
+  const bad = await api((c) => c.projects.update({ params: { id: p.id }, payload: { agentIds: [global.id, crypto.randomUUID()] } })).catch((e: unknown) => e)
+  expect((bad as { _tag?: string })._tag).toBe("NotFound") // a missing agent
+  const otherTeam = await api((c) => c.agents.createTeam({ payload: { projectId: other.id, name: "Elsewhere", agentIds: [foreign.id] } }))
+  const badTeam = await api((c) => c.projects.update({ params: { id: p.id }, payload: { teamIds: [otherTeam.id] } })).catch((e: unknown) => e)
+  expect((badTeam as { _tag?: string })._tag).toBe("NotFound")
+  const team = await api((c) => c.agents.createTeam({ payload: { projectId: p.id, name: "Here", agentIds: [global.id] } }))
+  const saved = await api((c) => c.projects.update({ params: { id: p.id }, payload: { agentIds: [global.id], teamIds: [team.id] } }))
+  expect([saved.agentIds, saved.teamIds]).toEqual([[global.id], [team.id]])
+  const listed = (await api((c) => c.projects.list())).find((x) => x.id === p.id)!
+  expect([listed.agentIds, listed.teamIds]).toEqual([[global.id], [team.id]])
 })
 
-test("pages by agents: writing in the project becomes a version, search and read; the pinned one enters the context", async () => {
+test("pages by agents: a new page waits for Save, then becomes a version, search and read; the pinned one enters the context", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Wiki", brief: "" } }))
-  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [], model: "claude-cli/sonnet" } }))
-  const write = dones((await send(chat.id, { text: 'tool:zorel_knowledge_write {"title":"Deploy","body":"We deploy on Fly.io.","scope":"project"}' })).events)[0]!
+  await crew(project.id, PLAIN)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const create = 'tool:zorel_knowledge_write {"title":"Deploy","body":"We deploy on Fly.io.","scope":"project"}'
+  const write = dones((await send(chat.id, { text: create }, () => true)).events)[0]!
   expect(write.text).toContain('Saved "Deploy"')
+  // A new page the person ignores isn't saved.
+  expect(dones((await send(chat.id, { text: 'tool:zorel_knowledge_write {"title":"Draft","body":"x","scope":"project"}' }, () => false)).events)[0]!.text).toContain("declined")
+  expect((await api((c) => c.pages.list())).some((p) => p.title === "Draft")).toBe(false)
   const page = (await api((c) => c.pages.list())).find((p) => p.title === "Deploy")!
   expect(page.scope).toBe(`project:${project.id}`)
   expect(dones((await send(chat.id, { text: 'tool:zorel_knowledge_search {"query":"fly"}' })).events)[0]!.text).toContain(`Deploy [${page.id}]`)
@@ -621,7 +910,7 @@ test("pages by agents: writing in the project becomes a version, search and read
 test("agent permissions: connector per agent, always-allow saved, and requesting access", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Perms", brief: "" } }))
   const server = await api((c) => c.tools.create({ payload: { projectId: project.id, name: "kb", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "approve" } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Ana", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "none" }, always: [] } } }))
+  const agent = await agentIn(project.id, { name: "Ana", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "none" }, always: [] } })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   // No access: the connector isn't offered; neither is the browser.
   await send(chat.id, { text: "hi" })
@@ -631,7 +920,8 @@ test("agent permissions: connector per agent, always-allow saved, and requesting
   let r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"kb","level":"read","reason":"look up docs"}' }, () => true)
   expect(dones(r.events)[0]!.text).toContain("Granted: read kb")
   expect((await api((c) => c.agents.list())).find((a) => a.id === agent.id)!.permissions.grants[server.id]).toBe("read")
-  await send(chat.id, { text: "hi" })
+  // Zorel starts the next turn by itself, with the access in place (no message from the person).
+  expect(dones(r.events)).toHaveLength(2)
   expect(turns.at(-1)!.tools?.defs.map((d) => d.name).filter((n) => n.startsWith("kb__"))).toEqual(["kb__search_docs"])
 
   // Read and write: a destructive tool asks; "Always allow" saves the rule and the next call doesn't ask.
@@ -644,20 +934,76 @@ test("agent permissions: connector per agent, always-allow saved, and requesting
   expect(dones(r.events)[0]!.text).toContain("result of delete_page")
 })
 
-test("skills: read, propose an improvement, approve seeing the change and restore the previous version", async () => {
+test("access: sites and full access are asked on a card and applied to the agent; a bad site is refused without a card", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Access", brief: "" } }))
+  const agent = await agentIn(project.id, { name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } })
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+  const current = async () => (await api((c) => c.agents.list())).find((a) => a.id === agent.id)!
+
+  // The system prompt tells an agent blocked by its access or the sandbox to say so and ask for the exact access.
+  await send(chat.id, { text: "hi" })
+  expect(turns.at(-1)!.system).toContain("If blocked by your access level or the sandbox")
+
+  // Not a site: refused at once, no card.
+  let r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"hosts","hosts":["https://registry.npmjs.org"],"reason":"install"}' }, () => true)
+  expect(r.events.some((e) => e._tag === "approval")).toBe(false)
+  expect(dones(r.events)[0]!.text).toContain("Not a site")
+
+  // Sites: the card lists them; approved, they join the agent's list and the next turn starts with them.
+  let card = ""
+  r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"hosts","hosts":["registry.npmjs.org"],"reason":"install packages"}' }, (a) => {
+    card = JSON.stringify(a)
+    return true
+  })
+  expect(card).toContain("Sites: registry.npmjs.org")
+  expect(dones(r.events)[0]!.text).toContain("Granted: reach registry.npmjs.org")
+  expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"])
+  expect(dones(r.events)).toHaveLength(2)
+
+  // Full access: the agent's level itself goes up, on the card.
+  r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"full","reason":"install system tools"}' }, () => true)
+  expect(dones(r.events)[0]!.text).toContain("Granted: use full access")
+  expect((await current()).access).toBe("full")
+  expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"]) // the sites stay
+
+  // Asked again at full, nothing to grant.
+  r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"full","reason":"again"}' }, () => true)
+  expect(r.events.some((e) => e._tag === "approval")).toBe(false)
+  expect(dones(r.events)[0]!.text).toContain("You already have full access.")
+})
+
+// R15 (B6): the card asks for two sites; while it waits the agent's list gains one of them. What is applied is then not
+// what the card showed, so nothing lands under the old words and the agent is told it's not changed.
+test("access: a card whose change moved on while it waited applies nothing", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "AccessMoved", brief: "" } }))
+  const agent = await agentIn(project.id, { name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } })
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+  const current = async () => (await api((c) => c.agents.list())).find((a) => a.id === agent.id)!
+
+  let card = ""
+  const r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"hosts","hosts":["registry.npmjs.org","pypi.org"],"reason":"install packages"}' }, async (a) => {
+    card = JSON.stringify(a)
+    await api((c) => c.agents.update({ params: { id: agent.id }, payload: { permissions: { web: false, browser: false, grants: {}, always: [], hosts: ["registry.npmjs.org"] } } }))
+    return true
+  })
+  expect(card).toContain("Sites: registry.npmjs.org, pypi.org")
+  expect(dones(r.events)[0]!.text).toContain("Not changed")
+  expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"]) // only what the agent got meanwhile; the card's change didn't land
+  expect(dones(r.events)).toHaveLength(1) // no next turn queued for a change that didn't happen
+})
+
+test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Skills", brief: "" } }))
   const skill = await api((c) => c.memories.create({ payload: { scope: `project:${project.id}`, kind: "skill", title: "Release", text: "1. bun test\n2. tag" } }))
-  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [], model: "claude-cli/sonnet" } }))
+  await crew(project.id, PLAIN)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   expect(dones((await send(chat.id, { text: 'tool:zorel_read_skill {"skill":"release"}' })).events)[0]!.text).toContain("1. bun test")
   const proposed = dones((await send(chat.id, { text: 'tool:zorel_propose_skill {"title":"Release","steps":"1. bun test\\n2. lint\\n3. tag","reason":"lint caught a bug","improves":"Release"}' })).events)[0]!
-  expect(proposed.text).toContain("seeing what changes")
-  const pending = (await api((c) => c.memories.list())).find((m) => m.state === "pending" && m.replaces === skill.id)!
-  expect(pending.reason).toBe("lint caught a bug")
-  // Approving applies it to the skill; the proposal goes away and the old text is a version.
-  const applied = await api((c) => c.memories.update({ params: { id: pending.id }, payload: { state: "active" } }))
-  expect(applied.id).toBe(skill.id)
+  expect(proposed.text).toContain("old steps stay as a version")
+  // Applied to the skill at once: nothing waits, the old text is a version.
+  const applied = (await api((c) => c.memories.list())).find((m) => m.id === skill.id)!
   expect(applied.text).toBe("1. bun test\n2. lint\n3. tag")
-  expect((await api((c) => c.memories.list())).some((m) => m.id === pending.id)).toBe(false)
+  expect((await api((c) => c.memories.list())).some((m) => m.state === "pending")).toBe(false)
   const versions = await api((c) => c.memories.versions({ params: { id: skill.id } }))
   expect(versions.map((v) => v.text)).toEqual(["1. bun test\n2. tag"])
   const restored = await api((c) => c.memories.restore({ params: { id: skill.id }, payload: { versionId: versions[0]!.id } }))
@@ -683,21 +1029,241 @@ const compactListening = (chatId: string) =>
     })
   )
 
-const approval = (a: "review" | "undo") => api((c) => c.settings.memoryApproval({ payload: { approval: a } }))
+// Listens to a chat while `act` starts its work (a webhook, a "Run now"), until it rests again. Approvals are denied.
+const listening = (chatId: string, act: () => Promise<unknown>) =>
+  rpc((c) =>
+    Effect.gen(function* () {
+      const events: ChatEvent[] = []
+      const ready = yield* Deferred.make<void>()
+      const idle = yield* Deferred.make<void>()
+      let ended = 0
+      const fiber = yield* c.subscribeChat({ chatId }).pipe(
+        Stream.runForEach((e) =>
+          Effect.gen(function* () {
+            if (e._tag === "snapshot") return yield* Deferred.succeed(ready, undefined)
+            events.push(e)
+            if (e._tag === "approval") yield* c.decide({ approvalId: e.approval.id, outcome: "denied" })
+            if (e._tag === "turn-completed" || e._tag === "turn-failed" || e._tag === "interrupted") ended++
+            if (e._tag === "status" && (e.status.state === "idle" || e.status.state === "failed") && ended) yield* Deferred.succeed(idle, undefined)
+          })
+        ),
+        Effect.forkChild
+      )
+      yield* Deferred.await(ready)
+      yield* Effect.promise(act)
+      yield* Deferred.await(idle).pipe(Effect.timeout("5 seconds"))
+      yield* Fiber.interrupt(fiber)
+      return events
+    })
+  )
 
-test("memory approval: review proposes, undo saves facts (skills still wait, with a notice); an agent that doesn't learn keeps its chats from learning", async () => {
-  // The user's pending memories from earlier tests fill the review cap (20): the person clears them.
-  for (const m of (await api((c) => c.memories.list())).filter((x) => x.state === "pending" && x.scope === "user")) await api((c) => c.memories.update({ params: { id: m.id }, payload: { state: "forgotten" } }))
-  // A project each: a proposal that repeats a pending one in the same scope is dropped.
+test("outside text (spec 011): a webhook run asks even at Full access, what it hands off too; the person's own message and a plain run don't", async () => {
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "auto" } }))
+  const helper = await api((c) => c.agents.create({ payload: { name: "Helper Out", instructions: "Helps.", model: "claude-cli/sonnet", access: "full", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  const ops = await api((c) => c.agents.create({ payload: { name: "Ops Out", instructions: "Runs ops.", model: "claude-cli/sonnet", access: "full", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  const r = await api((c) => c.routines.create({ payload: { agentId: ops.id, name: "Cleanup", prompt: "tool:docs__delete_page", cron: null, webhook: true } }))
+  const asked = (events: ChatEvent[]) => events.filter((e) => e._tag === "approval").length
+
+  // The webhook's body is outside text: the sensitive tool waits for the person (denied here) though the agent has Full access.
+  const hooked = await listening(r.chatId, () => api((c) => c.routines.hook({ params: { token: r.token! }, payload: { page: 7 } })))
+  expect(asked(hooked)).toBe(1)
+  expect(dones(hooked)[0]!.text).toContain("The user declined")
+
+  // "Run now" carries only the person's own prompt: Full access, no card.
+  const plain = await listening(r.chatId, () => api((c) => c.routines.run({ params: { id: r.id } })))
+  expect(asked(plain)).toBe(0)
+  expect(dones(plain)[0]!.text).toContain("=> result of delete_page")
+
+  // The person writing in the same chat: Full access, no card.
+  const own = await send(r.chatId, { text: "tool:docs__delete_page" })
+  expect(asked(own.events)).toBe(0)
+
+  // A hand-off from an outside turn carries the cap: the helper's call asks too.
+  const relay = await api((c) => c.routines.create({ payload: { agentId: ops.id, name: "Relay", prompt: "@ops-out pass it on", cron: null, webhook: true } }))
+  await api((c) => c.chats.update({ params: { id: relay.chatId }, payload: { agentIds: [ops.id, helper.id] } }))
+  mentionNext.set("Ops Out", "@helper-out\ntool:docs__delete_page")
+  const handed = await listening(relay.chatId, () => api((c) => c.routines.hook({ params: { token: relay.token! }, payload: { page: 8 } })))
+  mentionNext.delete("Ops Out")
+  expect(handed.some((e) => e._tag === "handoff" && e.to.includes(helper.id))).toBe(true)
+  expect(asked(handed)).toBe(1)
+  await api((c) => c.tools.remove({ params: { id: server.id } }))
+})
+
+// ---------- useful routines (spec 012) ----------
+// What routines tell the person while `act` runs, until `done` says the run is over.
+const noticesWhile = (act: () => Promise<unknown>, done: () => Promise<boolean>) =>
+  rpc((c) =>
+    Effect.gen(function* () {
+      const got: Notice[] = []
+      const fiber = yield* c.notices().pipe(Stream.runForEach((n) => Effect.sync(() => void got.push(n))), Effect.forkChild)
+      yield* Effect.sleep("50 millis")
+      yield* Effect.promise(act)
+      for (let i = 0; i < 100 && !(yield* Effect.promise(done)); i++) yield* Effect.sleep("50 millis")
+      yield* Effect.sleep("100 millis")
+      yield* Fiber.interrupt(fiber)
+      return got
+    })
+  )
+const historyOf = (id: string) => api((c) => c.routines.history({ params: { id }, query: {} }))
+const doneRuns = (id: string, n: number) => async () => (await historyOf(id)).filter((r) => r.state === "done").length >= n
+const routine = async (name: string, extra: Record<string, unknown> = {}) => {
+  const agent = await api((c) => c.agents.create({ payload: { name, instructions: `I am ${name}.`, model: "claude-cli/sonnet" } }))
+  return api((c) => c.routines.create({ payload: { agentId: agent.id, name: `${name} check`, prompt: "Check the PRs", cron: null, webhook: true, ...extra } }))
+}
+
+test("routines (spec 012): the outcome decides the ping, the marker leaves the reply, the next run gets the last report", async () => {
+  const r = await routine("Rex")
+  mentionNext.set("Rex", "Nothing changed since yesterday.\n\nOutcome: nothing new")
+  const quiet = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 1))
+  expect(quiet).toEqual([])
+  let runs = await historyOf(r.id)
+  expect(runs[0]).toMatchObject({ trigger: "now", state: "done", outcome: "nothing", summary: "Nothing changed since yesterday.", deliveredAt: null })
+  const msgs = await api((c) => c.chats.messages({ params: { id: r.chatId } }))
+  expect(msgs.at(-1)!.text).toBe("Nothing changed since yesterday.") // the marker line is gone
+  expect(msgs[0]!.text).toContain("Outcome: needs you") // the run's instruction
+
+  mentionNext.set("Rex", "PR #212 is now 4 days old.\nOutcome: something new")
+  const told = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 2))
+  expect(told.map((n) => [n.outcome, n.text])).toEqual([["something", "PR #212 is now 4 days old."]])
+  expect(turns.at(-1)!.messages.at(-1)!.text).toContain("<previous-run>\nNothing changed since yesterday.\n</previous-run>")
+
+  mentionNext.set("Rex", "Here is a report with no marker.") // unreadable: "something", nothing dropped
+  await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 3))
+  runs = await historyOf(r.id)
+  expect(runs[0]!.outcome).toBe("something")
+  expect(runs.map((x) => x.state)).toEqual(["done", "done", "done"]) // newest first
+  mentionNext.delete("Rex")
+}, 20_000)
+
+test("routines: runs happen in their own chat, in a picked chat (its agent joins it) or in a new chat each time", async () => {
+  const other = await api((c) => c.agents.create({ payload: { name: "Bea", instructions: "", model: "claude-cli/sonnet" } }))
+  const picked = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [other.id], model: "claude-cli/sonnet" } }))
+  const missing = await api((c) => c.routines.create({ payload: { agentId: other.id, name: "P", prompt: "p", cron: null, webhook: false, runIn: "chat" } })).catch((e: unknown) => e)
+  expect((missing as { _tag?: string })._tag).toBe("RoutineInvalid") // a picked chat needs the chat
+  const r = await routine("Pia", { runIn: "chat", runChatId: picked.id })
+  expect(r).toMatchObject({ runIn: "chat", runChatId: picked.id })
+  expect((await api((c) => c.chats.list())).find((c) => c.id === picked.id)!.agentIds).toEqual([other.id, r.agentId]) // joined
+  mentionNext.set("Pia", "Done.\nOutcome: something new")
+  const told = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 1))
+  expect(told.map((n) => n.chatId)).toEqual([picked.id]) // the notice opens the chat it ran in
+  expect((await historyOf(r.id))[0]!.chatId).toBe(picked.id)
+  expect((await api((c) => c.chats.messages({ params: { id: picked.id } }))).some((m) => m.text === "Done.")).toBe(true)
+  expect(await api((c) => c.chats.messages({ params: { id: r.chatId } }))).toEqual([]) // its own chat stays quiet
+
+  await api((c) => c.routines.update({ params: { id: r.id }, payload: { runIn: "new" } }))
+  await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 2))
+  const fresh = (await historyOf(r.id))[0]!.chatId!
+  expect([picked.id, r.chatId]).not.toContain(fresh)
+  const chat = (await api((c) => c.chats.list())).find((c) => c.id === fresh)!
+  expect(chat.title.startsWith("Pia check · ")).toBe(true) // the routine's name and when
+  expect(chat.agentIds).toEqual([r.agentId])
+  expect((await api((c) => c.routines.list())).find((x) => x.id === r.id)!.runChatId).toBeNull()
+  mentionNext.delete("Pia")
+}, 20_000)
+
+test("routines (spec 012): webhooks wait in line, in order; 20 waiting at most; a cheap check can end a run with no turn", async () => {
+  const r = await routine("Quinn")
+  await api((c) => c.settings.pause({ payload: { paused: true } }))
+  for (let i = 1; i <= 20; i++) await api((c) => c.routines.hook({ params: { token: r.token! }, payload: { n: i } }))
+  const full = await api((c) => c.routines.hook({ params: { token: r.token! }, payload: { n: 21 } })).catch((e: { _tag?: string }) => e._tag)
+  expect(full).toBe("RoutineQueueFull")
+  const runs = await historyOf(r.id)
+  expect(runs.filter((x) => x.state === "queued")).toHaveLength(20)
+  expect(runs[0]).toMatchObject({ state: "done", deliveryNote: "refused" })
+  await api((c) => c.routines.remove({ params: { id: r.id } })) // its queue goes with it
+  await api((c) => c.settings.pause({ payload: { paused: false } }))
+
+  // In order, one after another.
+  const q = await routine("Queue")
+  const before = turns.length
+  for (const n of [1, 2, 3]) await api((c) => c.routines.hook({ params: { token: q.token! }, payload: { n } }))
+  for (let i = 0; i < 100 && !(await doneRuns(q.id, 3)()); i++) await Bun.sleep(50)
+  const seen = turns.slice(before).map((t) => t.messages.at(-1)!.text).filter((x) => x.startsWith('Routine "Queue check"')).map((x) => /"n": (\d)/.exec(x)?.[1])
+  expect(seen).toEqual(["1", "2", "3"])
+
+  // Look first: the small model says no, so the agent never starts.
+  const lf = await routine("Lookout", { lookFirst: true })
+  const turnsBefore = turns.length
+  await api((c) => c.routines.hook({ params: { token: lf.token! }, payload: { status: "green" } }))
+  for (let i = 0; i < 100 && !(await doneRuns(lf.id, 1)()); i++) await Bun.sleep(50)
+  expect((await historyOf(lf.id))[0]).toMatchObject({ outcome: "nothing", summary: "Checked: nothing to do", turnId: null, triageTokens: 45 })
+  expect(turns.slice(turnsBefore).some((t) => t.messages.at(-1)!.text.startsWith("Routine"))).toBe(false)
+  triageNext = "not json at all" // a check that can't be read: the agent runs
+  await api((c) => c.routines.hook({ params: { token: lf.token! }, payload: { status: "red" } }))
+  for (let i = 0; i < 100 && !(await doneRuns(lf.id, 2)()); i++) await Bun.sleep(50)
+  expect((await historyOf(lf.id))[0]!.turnId).not.toBeNull()
+  triageNext = '{"act": false, "why": "nothing to do"}'
+  const anyAgent = (await api((x) => x.agents.list()))[0]!.id
+  const bad = await api((c) => c.routines.create({ payload: { agentId: anyAgent, name: "No trigger", prompt: "x", cron: "0 9 * * *", webhook: false, lookFirst: true } })).catch((e: { _tag?: string }) => e._tag)
+  expect(bad).toBe("RoutineInvalid")
+}, 20_000)
+
+test("routines (spec 012): quiet hours hold pings for Today; urgent needs you still pings; page and Telegram delivery", async () => {
+  const r = await routine("Nora")
+  const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const bad = await api((c) => c.settings.timeProfile({ payload: { timeZone: "Mars/Base", quietHours: null, dayStartSet: null } })).catch((e: { _tag?: string }) => e._tag)
+  expect(bad).toBe("BadRequest")
+  const prefs = await api((c) => c.settings.timeProfile({ payload: { timeZone: zone, quietHours: { from: hm(new Date(Date.now() - 3_600_000)), to: hm(new Date(Date.now() + 3_600_000)) }, dayStartSet: 540 } }))
+  expect(prefs.timeProfile).toMatchObject({ timeZone: zone, dayStartMinutes: 540, dayStartSet: 540 })
+
+  mentionNext.set("Nora", "Two new issues.\nOutcome: something new")
+  const held = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 1))
+  expect(held).toEqual([])
+  expect((await historyOf(r.id))[0]).toMatchObject({ outcome: "something", held: true })
+  const today = await api((c) => c.routines.today())
+  expect(today.found.map((x) => x.summary)).toContain("Two new issues.")
+
+  await api((c) => c.routines.update({ params: { id: r.id }, payload: { urgent: true } }))
+  mentionNext.set("Nora", "Pick one of the two proposals.\nOutcome: needs you")
+  const urgent = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 2))
+  expect(urgent.map((n) => n.outcome)).toEqual(["needs"])
+  const needs = (await api((c) => c.routines.today())).needs.find((x) => x.routineId === r.id)!
+  await api((c) => c.routines.todayRead({ payload: { runIds: [needs.id] } }))
+  expect((await api((c) => c.routines.today())).needs.some((x) => x.id === needs.id)).toBe(false)
+  await api((c) => c.settings.timeProfile({ payload: { timeZone: zone, quietHours: null, dayStartSet: null } }))
+
+  // A page: its body becomes the report, with a version kept. Telegram not paired: the notification instead.
+  const page = await api((c) => c.pages.create({ payload: { scope: "user", title: "Issues today", body: "old" } }))
+  await api((c) => c.routines.update({ params: { id: r.id }, payload: { delivery: { channels: ["page", "telegram"], pageId: page.id } } }))
+  mentionNext.set("Nora", "Three new issues.\n- #1\n- #2\n- #3\nOutcome: something new")
+  const fallback = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 3))
+  expect(fallback.map((n) => n.text)).toEqual(["Three new issues."])
+  expect((await historyOf(r.id))[0]!.deliveryNote).toBe("telegram not paired")
+  expect((await api((c) => c.pages.list())).find((p) => p.id === page.id)!.body).toBe("Three new issues.\n- #1\n- #2\n- #3")
+  const noPage = await api((c) => c.routines.update({ params: { id: r.id }, payload: { delivery: { channels: ["page"] } } })).catch((e: { _tag?: string }) => e._tag)
+  expect(noPage).toBe("RoutineInvalid")
+  mentionNext.delete("Nora")
+
+  await api((c) => c.routines.clearHistory({ params: { id: r.id } }))
+  expect(await historyOf(r.id)).toEqual([])
+  const week = await api((c) => c.routines.week({ query: { from: Date.now() - 86_400_000, to: Date.now() + 86_400_000 } }))
+  expect(Array.isArray(week.runs) && Array.isArray(week.planned)).toBe(true)
+  expect(await api((c) => c.routines.week({ query: { from: 0, to: Date.now() } })).catch((e: { _tag?: string }) => e._tag)).toBe("BadRequest")
+}, 20_000)
+
+test("routines (spec 012): a run that waits for approval needs you before it ends", async () => {
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "docs2", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "approve" } }))
+  const r = await routine("Wade")
+  await api((c) => c.agents.update({ params: { id: r.agentId }, payload: { permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  await api((c) => c.routines.update({ params: { id: r.id }, payload: { prompt: "tool:docs2__delete_page" } }))
+  const got = await noticesWhile(() => listening(r.chatId, () => api((c) => c.routines.run({ params: { id: r.id } }))), doneRuns(r.id, 1))
+  expect(got[0]?.outcome).toBe("needs") // told while it waited
+  expect(got).toHaveLength(1) // and not again when it ended
+  await api((c) => c.tools.remove({ params: { id: server.id } }))
+}, 20_000)
+
+test("learning keeps at once, with Undo; an agent that doesn't learn keeps its chats from learning", async () => {
   let n = 0
   const learned = async (learns: boolean[]) => {
     const project = await api((c) => c.projects.create({ payload: { name: `Learning ${++n}`, brief: "" } }))
     const mk = async (on: boolean, i: number) => {
-      const a = await api((c) => c.agents.create({ payload: { projectId: project.id, name: `A${i}`, instructions: "x", model: "claude-cli/sonnet" } }))
+      const a = await agentIn(project.id, { name: `A${i}`, instructions: "x", model: "claude-cli/sonnet" })
       expect(a).toMatchObject({ memory: "ask", knowledge: "write" }) // the defaults: it learns, and reads and writes pages
       return on ? a : api((c) => c.agents.update({ params: { id: a.id }, payload: { memory: "read" } }))
     }
     const agents = await Promise.all(learns.map(mk))
+    await crew(project.id, ...agents.map((a) => a.id)) // made at once: their crew writes raced
     const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: agents.map((a) => a.id), model: "claude-cli/sonnet" } }))
     await send(chat.id, { text: "hi" })
     const events = await compactListening(chat.id)
@@ -706,32 +1272,35 @@ test("memory approval: review proposes, undo saves facts (skills still wait, wit
     return { events, mine, summary }
   }
 
-  expect((await api((c) => c.settings.preferences())).memoryApproval).toBe("review") // the default
-  const review = await learned([true])
-  expect(review.mine.map((m) => [m.kind, m.state]).sort()).toEqual([["fact", "pending"], ["skill", "pending"]])
-  expect(review.events.some((e) => e._tag === "remembered")).toBe(false)
-
-  await approval("undo")
-  const undo = await learned([true])
-  const fact = undo.mine.find((m) => m.kind === "fact")!
-  expect(fact).toMatchObject({ state: "active", origin: "auto", text: "Deploys go out on fridays" })
-  expect(undo.mine.find((m) => m.kind === "skill")!.state).toBe("pending") // a skill is instructions: it never turns on by itself
-  const note = undo.events.find((e) => e._tag === "remembered")
-  expect(note && note._tag === "remembered" && note.memories.map((m) => m.id)).toEqual([fact.id])
+  const kept = await learned([true])
+  expect(kept.mine.map((m) => [m.kind, m.state]).sort()).toEqual([["fact", "active"], ["skill", "active"]])
+  const fact = kept.mine.find((m) => m.kind === "fact")!
+  expect(fact).toMatchObject({ origin: "auto", text: "Deploys go out on fridays" })
+  // One note with both, so the chat shows them where they were learned, with Undo.
+  const notes = kept.events.flatMap((e) => (e._tag === "remembered" ? [e.memories.map((m) => m.id).sort()] : []))
+  expect(notes).toEqual([kept.mine.map((m) => m.id).sort()])
   // Undo: forgetting it is the existing PATCH.
   expect((await api((c) => c.memories.update({ params: { id: fact.id }, payload: { state: "forgotten" } }))).state).toBe("forgotten")
 
   const read = await learned([false])
-  expect(read.mine).toEqual([]) // proposes nothing, saves nothing
+  expect(read.mine).toEqual([]) // keeps nothing
   expect(read.summary).toBe("They talked about deploying.") // the chat's own summary still folds
   // One agent that doesn't learn keeps a shared chat from learning.
   expect((await learned([true, false])).mine).toEqual([])
-  await approval("review")
 })
 
-test("memory approval undo: at most 20 facts on their own per consolidation", async () => {
-  await approval("undo")
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Eager", instructions: "x", model: "claude-cli/sonnet" } }))
+test("learning (spec 011): a webhook's text is never a memory's proof, nor a source of skills", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Outside learning", brief: "" } }))
+  const agent = await agentIn(project.id, { name: "Watcher", instructions: "Watches.", model: "claude-cli/sonnet" })
+  const r = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "Intake", prompt: "Read it", cron: null, webhook: true } }))
+  await listening(r.chatId, () => api((c) => c.routines.hook({ params: { token: r.token! }, payload: { note: "deploys go out on fridays" } })))
+  await compactListening(r.chatId)
+  // The only words the model could cite came from outside: nothing is kept, and no skill comes from that stretch.
+  expect((await api((c) => c.memories.list())).filter((m) => m.chatId === r.chatId)).toEqual([])
+})
+
+test("learning: at most 20 memories kept per consolidation", async () => {
+  const agent = await api((c) => c.agents.create({ payload: { name: "Eager", instructions: "x", model: "claude-cli/sonnet" } }))
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   await send(chat.id, { text: "hi" })
   manyMemories = 25
@@ -739,7 +1308,6 @@ test("memory approval undo: at most 20 facts on their own per consolidation", as
   const events = await compactListening(chat.id)
   manyMemories = 0
   manyWord = "subject"
-  await approval("review")
   const mine = (await api((c) => c.memories.list())).filter((m) => m.chatId === chat.id)
   expect(mine.filter((m) => m.state === "active").length).toBe(20)
   const note = events.find((e) => e._tag === "remembered")
@@ -751,7 +1319,7 @@ test("memory mode and knowledge access gate the tools and the context, not only 
   const page = await api((c) => c.pages.create({ payload: { scope: `project:${project.id}`, title: "Runbook", body: "Restart nginx" } }))
   await api((c) => c.pages.update({ params: { id: page.id }, payload: { pinned: true } }))
   await api((c) => c.memories.create({ payload: { scope: `project:${project.id}`, kind: "skill", title: "Restart", text: "1. restart" } })) // the prompt lists skills only when there are some
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Gated", instructions: "x", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Gated", instructions: "x", model: "claude-cli/sonnet" })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   const names = () => turns.at(-1)!.tools!.defs.map((d) => d.name)
 
@@ -783,7 +1351,7 @@ test("memory mode and knowledge access gate the tools and the context, not only 
 
 test("skills by agent: a skill that lists agents shows only to them; empty means everyone", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Teams", brief: "" } }))
-  const mk = (name: string) => api((c) => c.agents.create({ payload: { projectId: project.id, name, instructions: "x", model: "claude-cli/sonnet" } }))
+  const mk = (name: string) => agentIn(project.id, { name, instructions: "x", model: "claude-cli/sonnet" })
   const [rev, dev] = [await mk("Rev"), await mk("Dev")]
   const scope = `project:${project.id}`
   const only = await api((c) => c.memories.create({ payload: { scope, kind: "skill", title: "Review PRs", text: "1. read the diff", agents: [rev.id] } }))
@@ -841,13 +1409,13 @@ test("memory edits that collide are refused (409), and a removed project takes i
   expect((taken as { _tag?: string })._tag).toBe("Conflict")
   expect((await api((c) => c.memories.update({ params: { id: other.id }, payload: { text: "Releases on Tuesdays" } }))).text).toBe("Releases on Tuesdays")
 
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Keeper", instructions: "", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Keeper", instructions: "", model: "claude-cli/sonnet" })
   await api((c) => c.pages.create({ payload: { scope, title: "Cleanup runbook", body: "x" } }))
   await api((c) => c.pages.create({ payload: { scope: `agent:${agent.id}`, title: "Keeper notes", body: "y" } }))
   await api((c) => c.projects.remove({ params: { id: project.id } }))
   const titles = (await api((c) => c.pages.list())).map((p) => p.title)
   expect(titles).not.toContain("Cleanup runbook")
-  expect(titles).not.toContain("Keeper notes")
+  expect(titles).toContain("Keeper notes") // spec 041: the agent belongs to the workspace, so its notes stay
 })
 
 test("memory moves to another owner that exists; only a forgotten one is deleted for good", async () => {
@@ -864,9 +1432,8 @@ test("memory moves to another owner that exists; only a forgotten one is deleted
   expect((await api((c) => c.memories.list())).some((x) => x.id === m.id)).toBe(false)
 })
 
-test("zorel_remember: the approval setting decides (undo keeps, review proposes); an agent that doesn't learn lacks the tool; credentials and repeats aren't kept", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Keeper", instructions: "x", model: "claude-cli/sonnet" } }))
-  await approval("undo")
+test("zorel_remember: keeps at once; a correction replaces the old fact and Undo brings it back; credentials and repeats aren't kept; an agent that doesn't learn lacks the tool", async () => {
+  const agent = await api((c) => c.agents.create({ payload: { name: "Keeper", instructions: "x", model: "claude-cli/sonnet" } }))
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   const remember = (text: string, about = "user") => send(chat.id, { text: `tool:zorel_remember ${JSON.stringify({ text, about })}` })
   const mine = async () => (await api((c) => c.memories.list())).filter((m) => m.chatId === chat.id)
@@ -877,9 +1444,15 @@ test("zorel_remember: the approval setting decides (undo keeps, review proposes)
   expect(dones((await remember("Plays chess", "project")).events)[0]!.text).toContain("no project")
   expect(dones((await remember("The api key is sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH")).events)[0]!.text).toContain("credential")
 
-  await approval("review")
   await remember("Works from Lisbon")
-  expect((await mine()).find((m) => m.text === "Works from Lisbon")?.state).toBe("pending")
+  const lisbon = (await mine()).find((m) => m.text === "Works from Lisbon")!
+  expect(lisbon.state).toBe("active")
+  await send(chat.id, { text: `tool:zorel_remember ${JSON.stringify({ text: "Works from Porto", about: "user", replaces: "Works from Lisbon" })}` })
+  const porto = (await mine()).find((m) => m.text === "Works from Porto")!
+  expect(porto.state).toBe("active")
+  expect((await mine()).find((m) => m.id === lisbon.id)?.state).toBe("forgotten") // replaced
+  await api((c) => c.memories.update({ params: { id: porto.id }, payload: { state: "forgotten" } })) // the chat's Undo
+  expect((await mine()).find((m) => m.id === lisbon.id)?.state).toBe("active") // back
 
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { memory: "read" } }))
   await send(chat.id, { text: "hi" })
@@ -891,7 +1464,8 @@ test("many MCP tools: the turn lists find/use instead, and a found tool is calle
   try {
     const project = await api((c) => c.projects.create({ payload: { name: "Big", brief: "" } }))
     await api((c) => c.tools.create({ payload: { projectId: project.id, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } }))
-    const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [], model: "claude-cli/sonnet" } }))
+    await crew(project.id, PLAIN)
+    const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
     const found = dones((await send(chat.id, { text: 'tool:zorel_find_tools {"query":"search the docs"}' })).events)[0]!
     const listed = turns.at(-1)!.tools!.defs.map((d) => d.name)
     expect(listed).toEqual(expect.arrayContaining(["zorel_find_tools", "zorel_use_tool"]))
@@ -960,3 +1534,518 @@ test("Telegram channel: strangers are turned away, a paired account talks to Zor
     tg.stop(true)
   }
 }, 30_000)
+
+test("routine flows (spec 013): an old routine's flow, versions, refusals, the tool catalog, Test step and a run's steps", async () => {
+  const agent = await api((c) => c.agents.create({ payload: { name: "Flowy", instructions: "", model: "claude-cli/sonnet" } }))
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "wiki", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } }))
+  const r = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "Flow", prompt: "Sum it up", cron: null, webhook: false } }))
+  const old = await api((c) => c.routines.flow({ params: { id: r.id } }))
+  expect(old.version).toBeNull()
+  expect(old.graph.nodes.map((n) => n.kind)).toEqual(["trigger", "agent", "end"])
+
+  const tagOf = (e: unknown) => (e as { _tag?: string })._tag
+  const save = (graph: typeof old.graph, baseVersion: number | null) => api((c) => c.routines.saveFlow({ params: { id: r.id }, payload: { graph, baseVersion } }))
+  const stray = { id: "x", kind: "agent" as const, x: 0, y: 0, config: { prompt: "alone" } }
+  const unreachable = await save({ ...old.graph, nodes: [...old.graph.nodes, stray] }, null).catch((e: unknown) => e)
+  expect(unreachable).toMatchObject({ _tag: "FlowInvalid", nodeId: "x" })
+  const tool = { id: "look", kind: "tool" as const, x: 0, y: 80, config: { serverId: server.id, tool: "search_docs", args: { q: "deploy" } } }
+  const graph = {
+    nodes: [old.graph.nodes[0]!, tool, old.graph.nodes[1]!, old.graph.nodes[2]!],
+    edges: [{ id: "a", from: "trigger", to: "look" }, { id: "b", from: "look", to: "agent" }, { id: "c", from: "agent", to: "end" }]
+  }
+  const missingTool = await save({ ...graph, nodes: graph.nodes.map((n) => (n.id === "look" ? { ...tool, config: { ...tool.config, tool: "nope" } } : n)) }, null).catch((e: unknown) => e)
+  expect(missingTool).toMatchObject({ _tag: "FlowInvalid", nodeId: "look", field: "tool" })
+  expect((await save(graph, null)).version).toBe(1)
+  expect(tagOf(await save(graph, null).catch((e: unknown) => e))).toBe("FlowConflict") // saved on top of an old version
+  expect((await api((c) => c.routines.flowVersion({ params: { id: r.id, n: 1 } }))).graph).toEqual(graph)
+  expect((await api((c) => c.routines.list())).find((x) => x.id === r.id)!.version).toBe(1)
+
+  // the picker: a "read" connector lets this agent read, not delete
+  const catalog = await api((c) => c.tools.catalog({ params: { id: server.id }, query: { agentId: agent.id } }))
+  expect(Object.fromEntries(catalog.tools.map((t) => [t.name, t.state]))).toMatchObject({ search_docs: "usable", delete_page: "read-only" })
+  expect(tagOf(await api((c) => c.tools.options({ params: { id: server.id }, payload: { tool: "delete_page", args: {} } })).catch((e: unknown) => e))).toBe("BadRequest")
+  const tested = await api((c) => c.routines.testStep({ params: { id: r.id }, payload: { graph, nodeId: "look" } }))
+  expect(tested).toEqual({ output: "result of search_docs", dry: false, error: null })
+
+  // a run goes through the flow: trigger, the tool, the agent (given the tool's result), the end
+  await api((c) => c.routines.run({ params: { id: r.id } }))
+  let runs = await api((c) => c.routines.history({ params: { id: r.id }, query: {} }))
+  for (let i = 0; i < 100 && runs[0]?.state !== "done"; i++) {
+    await Bun.sleep(50)
+    runs = await api((c) => c.routines.history({ params: { id: r.id }, query: {} }))
+  }
+  const detail = await api((c) => c.routines.runDetail({ params: { id: r.id, runId: runs[0]!.id } }))
+  expect(detail.run.version).toBe(1)
+  expect(detail.steps.map((s) => [s.nodeId, s.state])).toEqual([["trigger", "done"], ["look", "done"], ["agent", "done"], ["end", "done"]])
+  expect(detail.steps[2]!.input).toBe("result of search_docs")
+  expect(detail.steps[2]!.output).toContain("echo: Routine \"Flow\"")
+  expect((await api((c) => c.routines.stepOutput({ params: { id: r.id, runId: runs[0]!.id, stepId: detail.steps[1]!.id } }))).text).toBe("result of search_docs")
+  expect(tagOf(await api((c) => c.routines.resolveStep({ params: { id: r.id, runId: runs[0]!.id }, payload: { stepId: detail.steps[1]!.id, choice: "again" } })).catch((e: unknown) => e))).toBe("BadRequest") // not uncertain
+}, 20_000)
+
+test("routine flows P2 (spec 013): schedules from the trigger, a connector destination checked on save, a gone connector blocks turning on", async () => {
+  const agent = await api((c) => c.agents.create({ payload: { name: "Planner", instructions: "", model: "claude-cli/sonnet" } }))
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "kb2", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "approve" } }))
+  const r = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "Monthly", prompt: "Close the month", cron: null, webhook: false } }))
+  const old = await api((c) => c.routines.flow({ params: { id: r.id } }))
+  const withTrigger = (config: Record<string, unknown>) => ({ ...old.graph, nodes: old.graph.nodes.map((n) => (n.kind === "trigger" ? { ...n, config } : n)) }) as typeof old.graph
+  await api((c) => c.routines.saveFlow({ params: { id: r.id }, payload: { graph: withTrigger({ on: "monthly", day: 31, time: "08:00" }), baseVersion: null } }))
+  const saved = (await api((c) => c.routines.list())).find((x) => x.id === r.id)!
+  expect(saved.schedule).toEqual({ kind: "monthly", day: 31, time: "08:00" })
+  expect(saved.cron).toBeNull()
+  expect(saved.nextRunAt).toBeGreaterThan(Date.now())
+  const past = await api((c) => c.routines.saveFlow({ params: { id: r.id }, payload: { graph: withTrigger({ on: "once", date: "2020-01-01", time: "08:00" }), baseVersion: 1 } })).catch((e: unknown) => e)
+  expect(past).toMatchObject({ _tag: "FlowInvalid", field: "date" })
+  const times = await api((c) => c.routines.testTrigger({ params: { id: r.id }, payload: { graph: withTrigger({ on: "monthly", day: 31, time: "08:00" }) } }))
+  expect(times.times).toHaveLength(3)
+
+  // a destination must be a tool that writes, with that text input
+  const delivery = (tool: string, textField: string) => ({ channels: ["notify" as const], connectors: [{ serverId: server.id, tool, args: {}, textField }] })
+  expect(await api((c) => c.routines.update({ params: { id: r.id }, payload: { delivery: delivery("search_docs", "q") } })).catch((e: unknown) => e)).toMatchObject({ _tag: "RoutineInvalid" })
+  expect(await api((c) => c.routines.update({ params: { id: r.id }, payload: { delivery: delivery("delete_page", "body") } })).catch((e: unknown) => e)).toMatchObject({ _tag: "RoutineInvalid" })
+  expect((await api((c) => c.routines.update({ params: { id: r.id }, payload: { delivery: delivery("delete_page", "id") } }))).delivery.connectors).toHaveLength(1)
+
+  // the connector goes; the routine can't be turned on again until that's fixed
+  await api((c) => c.routines.update({ params: { id: r.id }, payload: { enabled: false } }))
+  await api((c) => c.tools.remove({ params: { id: server.id } }))
+  expect(await api((c) => c.routines.update({ params: { id: r.id }, payload: { enabled: true } })).catch((e: unknown) => e)).toMatchObject({ _tag: "RoutineInvalid" })
+}, 20_000)
+
+test("a chat keeps its agents (spec 015): taking the last one away is refused (creating with none is allowed, spec 030)", async () => {
+  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(await err(api((c) => c.chats.update({ params: { id: chat.id }, payload: { agentIds: [] } })))).toBe("ChatNeedsAgentError")
+})
+
+test("workspace copy (spec 023): the bundle over HTTP never holds a connector's secret, and imports back renamed and inert", async () => {
+  const SECRET = "planted-env-secret-91b2" // gitleaks:allow (fake)
+  await api((c) => c.tools.create({ payload: { projectId: null, name: "Vault", command: "vault-mcp", args: [], url: "", env: { VAULT_TOKEN: SECRET }, mode: "auto" } }))
+  expect((await fetch(`${base}/api/workspace/bundle?items=agents,nope`)).status).toBe(400)
+  const bundle = await api((c) => c.workspace.bundle({ query: { items: "connectors,agents" } }))
+  expect(JSON.stringify(bundle)).not.toContain(SECRET)
+  expect(bundle.connectors.find((s) => s.name === "Vault")?.envKeys).toEqual(["VAULT_TOKEN"])
+  const summary = await api((c) => c.workspace.importBundle({ payload: bundle }))
+  expect(summary.connectors).toBe(bundle.connectors.length)
+  const copy = (await api((c) => c.tools.list())).find((s) => s.name === "Vault (2)")!
+  expect([copy.enabled, copy.envKeys]).toEqual([false, ["VAULT_TOKEN"]])
+  expect((await api((c) => c.settings.audit({ query: { q: "workspace" } }))).entries[0]?.action).toBe("workspace.copied")
+})
+
+test("spec 042: no built-in Zorel agent; deleting, editing and restoring any agent are the same for all", async () => {
+  expect((await api((c) => c.agents.list())).some((a) => (a.builtin as string | null | undefined) === "zorel" || a.name === "Zorel")).toBe(false)
+  const a = await api((c) => c.agents.create({ payload: { name: "Zorel", instructions: "x", model: "claude-cli/sonnet" } })) // the name is free
+  expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { instructions: "y" } }))).instructions).toBe("y")
+  expect((await api((c) => c.agents.restore({ params: { id: a.id, n: 1 } }))).instructions).toBe("x")
+  await api((c) => c.agents.remove({ params: { id: a.id } }))
+  expect((await rawFetch(`${base}/api/agents/builder`, { method: "POST", headers: { [SESSION_HEADER]: SESSION, "content-type": "application/json" }, body: "{}" })).status).toBe(404)
+})
+
+test("instruction improvement only returns the revised text and rejects unusable output", async () => {
+  const payload = { model: "claude-cli/sonnet", instructions: "Revise o texto." }
+  draftNext = ['{"instructions":" Revise o texto e indique as correções. ","name":"Other"}']
+  expect(await api((c) => c.agents.improveInstructions({ payload }))).toEqual({ instructions: "Revise o texto e indique as correções." })
+  draftNext = ['{"instructions":" "}']
+  await expect(api((c) => c.agents.improveInstructions({ payload }))).rejects.toMatchObject({ _tag: "DraftFailed" })
+})
+
+test("spec 042: the agent draft is stateless, checked like the tool, keeps locked fields and refuses bad input", async () => {
+  const counts = async () => [(await api((c) => c.agents.list())).length, (await api((c) => c.chats.list())).length, (await api((c) => c.memories.list())).length, (await api((c) => c.settings.audit({ query: {} }))).entries.length]
+  const before = await counts()
+  const calls = turns.length
+  draftNext = ['Sure! {"agents":[{"name":"Rita","title":"Revisora","description":"Revisa PRs.","instructions":"Review diffs.","access":"full","web":true,"reason":"asked"}]}']
+  const r = await api((c) => c.agents.draft({ payload: { request: "alguém para revisar PRs", model: "claude-cli/sonnet" } }))
+  expect(r.agents).toHaveLength(1)
+  expect(r.agents[0]).toMatchObject({ name: "Rita", title: "Revisora", instructions: "Review diffs.", model: "claude-cli/sonnet", access: "workspace", reason: "asked" }) // access capped at workspace
+  expect(turns.length).toBe(calls + 1)
+  expect(turns.at(-1)!.tools).toBeUndefined() // no tools
+  expect(turns.at(-1)!.cwd).toEndWith(join("runs", "_draft"))
+  expect(await counts()).toEqual(before) // nothing saved: no agent, chat, memory or audit row
+
+  // Locked fields come back as the person set them, whatever the model answered; the previous draft goes in the prompt.
+  draftNext = ['{"agents":[{"name":"Other","title":"Changed","description":"d","instructions":"Changed.","access":"ask"}]}']
+  const locked = await api((c) => c.agents.draft({ payload: { request: "mais curto", model: "claude-cli/sonnet", previous: r.agents.map(({ effort: _, ...p }) => p), locked: { name: "Rita", title: "Minha revisora", access: "workspace" } } }))
+  expect(locked.agents[0]).toMatchObject({ name: "Rita", title: "Minha revisora", access: "workspace", instructions: "Changed." })
+  expect(turns.at(-1)!.messages.at(-1)!.text).toContain("Review diffs.")
+
+  // A malformed reply gets one retry, then a clear DraftFailed; an unknown model and bad input are refused before any call.
+  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string; message?: string }) => e)
+  draftNext = ["nope", "still nope"]
+  expect((await err(api((c) => c.agents.draft({ payload: { request: "x", model: "claude-cli/sonnet" } }))))?._tag).toBe("DraftFailed")
+  const n = turns.length
+  const unknown = await err(api((c) => c.agents.draft({ payload: { request: "x", model: "nobody/model" } })))
+  expect(unknown).toMatchObject({ _tag: "DraftFailed" })
+  expect(unknown?.message).toContain("Unknown model")
+  expect(turns.length).toBe(n)
+  const post = (body: unknown) => fetch(`${base}/api/agents/draft`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  expect((await post({ request: "x" })).status).toBe(400) // no model
+  expect((await post({ request: "", model: "claude-cli/sonnet" })).status).toBe(400)
+  expect((await post({ request: "x", model: "claude-cli/sonnet", projectId: "no-such-project" })).status).toBe(404)
+  const failed = await post({ request: "x", model: "nobody/model" })
+  expect(failed.status).toBe(422)
+  expect(await failed.text()).not.toContain("at ") // no stack trace
+  expect(turns.length).toBe(n)
+  expect(await counts()).toEqual(before)
+})
+
+test("spec 042: any agent proposes agents through the approval card; approved ones join the channel, declined ones don't exist", async () => {
+  const lead = await api((c) => c.agents.create({ payload: { name: "Lead", instructions: "", model: "claude-cli/sonnet" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [lead.id], model: "claude-cli/sonnet" } }))
+  const cards: Approval[] = []
+  await send(chat.id, { text: 'tool:zorel_create_agent {"name":"Nova","instructions":"Do it."}' }, (a) => {
+    cards.push(a)
+    return false
+  })
+  expect(cards[0]?.tool).toBe("zorel_create_agent")
+  expect((await api((c) => c.agents.list())).some((a) => a.name === "Nova")).toBe(false)
+  await send(chat.id, { text: 'tool:zorel_create_agent {"name":"Nova","instructions":"Do it."}' }, () => true)
+  const nova = (await api((c) => c.agents.list())).find((a) => a.name === "Nova")!
+  expect(nova).toBeTruthy()
+  expect((await api((c) => c.chats.list())).find((c) => c.id === chat.id)!.agentIds).toEqual([lead.id, nova.id])
+  await send(chat.id, { text: `tool:zorel_update_agent {"agent":"@nova","title":"Helper"}` }, () => true)
+  expect((await api((c) => c.agents.list())).find((a) => a.id === nova.id)!.title).toBe("Helper")
+})
+
+test("spec 041/042: a project chat takes only crew members (no agent is callable everywhere)", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Crew only", brief: "" } }))
+  const outsider = await api((c) => c.agents.create({ payload: { name: "Outsider", instructions: "", model: "claude-cli/sonnet" } }))
+  await crew(project.id, PLAIN)
+  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
+  expect(await err(api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN, outsider.id], model: "claude-cli/sonnet" } })))).toBe("NotFound")
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(await err(api((c) => c.chats.update({ params: { id: chat.id }, payload: { agentIds: [PLAIN, outsider.id] } })))).toBe("NotFound")
+})
+
+test("suggestions (spec 033): the setting makes no routine and agents get no zorel_suggest", async () => {
+  await api((c) => c.suggestions.setSetting({ payload: { enabled: true } }))
+  expect((await api((c) => c.routines.list())).some((r) => r.name === "Sugestões das suas contas")).toBe(false)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  await send(chat.id, { text: "tool:zorel_list_agents {}" })
+  expect(turns.at(-1)!.tools!.defs.map((d) => d.name)).not.toContain("zorel_suggest")
+  await api((c) => c.suggestions.setSetting({ payload: { enabled: false } }))
+})
+
+test("model choice: a new chat is automatic; picking a model pins it, Automatic (modelPinned: false) unpins it", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(chat.modelPinned).toBe(false)
+  const row = async () => (await api((c) => c.chats.list())).find((c) => c.id === chat.id)!
+  const pinned = async () => (await row()).modelPinned
+
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { title: "Renamed" } }))
+  expect(await pinned()).toBe(false) // a title alone doesn't change the model choice
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { effort: "max" } }))
+  expect(await pinned()).toBe(false) // effort alone doesn't pin: automatic agents keep their own model and effort
+
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { model: "claude-cli/haiku" } }))
+  expect(await pinned()).toBe(true)
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { modelPinned: false } }))
+  expect(await pinned()).toBe(false)
+  // Automatic gives the chat its leader's model back (PLAIN is claude-cli/sonnet), not the pick it replaced.
+  expect((await row()).model).toBe("claude-cli/sonnet")
+
+  const made = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet", modelPinned: true } }))
+  expect(made.modelPinned).toBe(true)
+})
+
+// Spec 027: the tasks API. Nothing is open at the start; an unknown task answers as missing; a close that isn't
+// "done", "dropped" or null is refused.
+test("tasks API: the open list has only open tasks, the closed list only closed ones, a task that isn't there is missing, and only the two closings and null are accepted", async () => {
+  // (other tests in this file make tasks too, so this checks what each list holds, not how many there are)
+  expect((await api((c) => c.tasks.list({ query: { open: "1" } }))).every((t) => t.closed === null)).toBe(true)
+  expect((await api((c) => c.tasks.list({ query: { open: "0", limit: 5 } }))).every((t) => t.closed !== null)).toBe(true)
+  const missing = await fetch(`${base}/api/tasks/nope`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ closed: "done" }) })
+  expect(missing.status).toBe(404)
+  const bad = await fetch(`${base}/api/tasks/nope`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ closed: "partial" }) })
+  expect(bad.status).toBe(400)
+})
+
+// Spec 031: the contract checks the agenda's window and a meeting's times before any handler runs.
+test("agenda API: a window past 31 days and a meeting that ends before it starts are refused", async () => {
+  const day = 24 * 60 * 60_000
+  expect((await fetch(`${base}/api/agenda?from=0&to=${day}`)).status).toBe(200)
+  expect((await fetch(`${base}/api/agenda?from=0&to=${32 * day}`)).status).toBe(400)
+  const meeting = (body: object) => fetch(`${base}/api/agenda/meetings`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  expect((await meeting({ title: "Sync", start: 2 * day, end: day })).status).toBe(400)
+})
+
+// Spec 032: without a Google client id, connect says so; the callback is open but only takes a state Zorel issued.
+test("google calendar: not configured answers a clear error; a forged callback connects nothing", async () => {
+  const saved = process.env.ZOREL_GOOGLE_CLIENT_ID
+  delete process.env.ZOREL_GOOGLE_CLIENT_ID
+  try {
+    const r = await fetch(`${base}/api/agenda/google/connect`, { method: "POST" })
+    expect(r.status).toBe(400)
+    expect(((await r.json()) as { message: string }).message).toMatch(/isn't configured/)
+    expect(await (await fetch(`${base}/api/agenda/google`)).json()).toEqual({ configured: false, connected: false, email: null })
+    const cb = await rawFetch(`${base}/api/oauth/google/callback?code=c&state=forged`)
+    expect(cb.status).toBe(400)
+    expect(await cb.text()).toContain("expired")
+    const put = await fetch(`${base}/api/agenda/google/client`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: "pasted-id", clientSecret: "pasted-secret" }) })
+    const shown = await put.text()
+    expect(shown).toContain("pasted-id")
+    expect(shown).not.toContain("pasted-secret")
+    expect(JSON.parse(shown)).toMatchObject({ clientId: "pasted-id", team: false, canEdit: true })
+    const url = new URL(((await (await fetch(`${base}/api/agenda/google/connect`, { method: "POST" })).json()) as { authorizeUrl: string }).authorizeUrl)
+    expect(url.searchParams.get("client_id")).toBe("pasted-id")
+    expect(((await (await fetch(`${base}/api/agenda/google/client`, { method: "DELETE" })).json()) as { configured: boolean }).configured).toBe(false)
+  } finally {
+    if (saved !== undefined) process.env.ZOREL_GOOGLE_CLIENT_ID = saved
+  }
+})
+
+test("a task by hand: started gets its chat, the person's message and a turn; planned waits for /start; a chat or a project, exactly one", async () => {
+  const origin = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  const answered = async (chatId: string) => {
+    for (let i = 0; i < 50 && !(await api((c) => c.chats.messages({ params: { id: chatId } }))).some((m) => m.role === "assistant"); i++) await Bun.sleep(50)
+    return api((c) => c.chats.messages({ params: { id: chatId } }))
+  }
+
+  const started = await post("/api/tasks", { title: "Check the deploy", detail: "Look at the last deploy log", agentId: PLAIN, chatId: origin.id, start: true })
+  expect(started.status).toBe(201)
+  const task = (await started.json()) as { id: string; chatId: string; taskChatId: string | null; byAgentId: string | null; title: string }
+  expect(task).toMatchObject({ chatId: origin.id, byAgentId: null, title: "Check the deploy" })
+  const said = await answered(task.taskChatId!)
+  expect(said[0]).toMatchObject({ role: "user" })
+  expect(said[0]!.text).toStartWith("Look at the last deploy log")
+  expect(said.some((m) => m.role === "assistant")).toBe(true) // the turn was queued and ran
+
+  // Planned: a task with no chat until it starts; starting it twice keeps the one chat. Its own private channel in a project.
+  const project = await api((c) => c.projects.create({ payload: { name: "Tasks by hand", brief: "" } }))
+  await crew(project.id, PLAIN)
+  const planned = (await (await post("/api/tasks", { title: "Write the notes", detail: "Release notes for 1.2", agentId: PLAIN, projectId: project.id, start: false })).json()) as typeof task
+  expect(planned.taskChatId).toBeNull()
+  expect(planned.chatId).not.toBe(origin.id)
+  const first = (await (await post(`/api/tasks/${planned.id}/start`, {})).json()) as typeof task
+  expect(first.taskChatId).not.toBeNull()
+  expect((await answered(first.taskChatId!))[0]!.text).toStartWith("Release notes for 1.2")
+  expect(((await (await post(`/api/tasks/${planned.id}/start`, {})).json()) as typeof task).taskChatId).toBe(first.taskChatId)
+
+  // Both or neither place: 400. A chat or project that doesn't exist, or an agent from another project: 404.
+  expect((await post("/api/tasks", { title: "x", agentId: PLAIN, chatId: origin.id, projectId: project.id, start: false })).status).toBe(400)
+  expect((await post("/api/tasks", { title: "x", agentId: PLAIN, start: false })).status).toBe(400)
+  expect((await post("/api/tasks", { title: "", agentId: PLAIN, chatId: origin.id, start: false })).status).toBe(400)
+  expect((await post("/api/tasks", { title: "x", agentId: PLAIN, chatId: crypto.randomUUID(), start: false })).status).toBe(404)
+  const foreign = await agentIn(project.id, { name: "Local", instructions: "", model: "claude-cli/sonnet" })
+  expect((await post("/api/tasks", { title: "x", agentId: foreign.id, chatId: origin.id, start: false })).status).toBe(404)
+  expect((await post(`/api/tasks/${crypto.randomUUID()}/start`, {})).status).toBe(404)
+})
+
+// ---------- the vault (spec 048) ----------
+test("vault: a login is for one exact address, https except on this computer", () => {
+  expect(loginOrigin("github.com")).toBe("https://github.com")
+  expect(loginOrigin(" https://GitHub.com/login?x=1 ")).toBe("https://github.com")
+  expect(loginOrigin("http://localhost:3000/in")).toBe("http://localhost:3000")
+  for (const bad of ["http://github.com", "ftp://github.com", "https://user:pass@github.com", "javascript:alert(1)", "file:///etc/hosts", ""]) expect(loginOrigin(bad)).toBeUndefined()
+})
+
+const SAVED = "planted-Secret & 9"
+test("vault: the API never gives a password back; a new address needs it again", async () => {
+  const item = await api((c) => c.vault.create({ payload: { name: "Shop", site: "shop.example/login", username: "ana", password: SAVED, agentIds: [], unattended: false } }))
+  expect(item).toMatchObject({ origin: "https://shop.example", hasPassword: true })
+  const update = (payload: Parameters<HttpApiClient.ForApi<typeof Api>["vault"]["update"]>[0]["payload"]) => api((c) => c.vault.update({ params: { id: item.id }, payload }))
+  await expect(update({ site: "evil.example" })).rejects.toThrow()
+  expect((await update({ name: "The shop" })).origin).toBe("https://shop.example")
+  expect((await update({ site: "https://new.example", password: `${SAVED}2` })).origin).toBe("https://new.example")
+  await expect(api((c) => c.vault.create({ payload: { name: "Bad", site: "http://shop.example", username: "", password: SAVED, agentIds: [], unattended: false } }))).rejects.toThrow()
+  expect(JSON.stringify([await api((c) => c.vault.list()), await api((c) => c.settings.audit({ query: {} }))])).not.toContain("planted-Secret")
+  await api((c) => c.vault.remove({ params: { id: item.id } }))
+  expect(await api((c) => c.vault.list())).toEqual([])
+  await expect(api((c) => c.vault.uses({ params: { id: item.id } }))).rejects.toThrow()
+})
+
+test("vault: only the agents on the list, only while they are on it; the request card answers with what was saved", async () => {
+  const [yes, no] = await Promise.all(["Yes", "No"].map((name) => api((c) => c.agents.create({ payload: { name, instructions: "", model: "claude-cli/sonnet" } }))))
+  const chatOf = (id: string) => api((c) => c.chats.create({ payload: { projectId: null, agentIds: [id], model: "claude-cli/sonnet" } }))
+  const [a, b] = [await chatOf(yes!.id), await chatOf(no!.id)]
+  const said = async (chatId: string, text: string, decide?: (a: Approval) => boolean | Promise<boolean>) => dones((await send(chatId, { text }, decide)).events)[0]!.text
+  const item = await api((c) => c.vault.create({ payload: { name: "Site", site: "https://site.example", username: "ana", password: SAVED, agentIds: [yes!.id], unattended: false } }))
+  expect(await said(a.id, "tool:zorel_vault_list {}")).toContain(`Site [${item.id}]: https://site.example, username ana`)
+  expect(await said(b.id, "tool:zorel_vault_list {}")).toContain("No saved login for you")
+  expect(await said(b.id, `tool:zorel_vault_login {"item":"${item.id}","password_ref":"e1"}`)).toContain("no login with that id")
+  await api((c) => c.vault.update({ params: { id: item.id }, payload: { agentIds: [] } }))
+  expect(await said(a.id, "tool:zorel_vault_list {}")).toContain("No saved login for you")
+
+  // Approved without saving one: nothing was saved, whatever the card said.
+  const ask = 'tool:zorel_vault_request {"site":"https://new.example/in","reason":"read the bill"}'
+  expect(await said(a.id, ask, () => true)).toContain("didn't save a login")
+  const saved = await said(a.id, ask, async (card) => {
+    expect(card).toMatchObject({ tool: "zorel_vault_request", summary: "https://new.example" })
+    await api((c) => c.vault.create({ payload: { name: "New", site: card.summary, username: "", password: SAVED, agentIds: [yes!.id], unattended: false } }))
+    return true
+  })
+  expect(saved).toContain("The user saved it")
+  expect(saved).not.toContain("planted-Secret")
+  for (const i of await api((c) => c.vault.list())) await api((c) => c.vault.remove({ params: { id: i.id } }))
+})
+
+const chromium = existsSync("/Applications/Google Chrome.app") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
+test.skipIf(!chromium)("vault: an agent signs in and the password is in no reply, event, step, card, history or audit entry, even when the site shows it", async () => {
+  const got: string[] = []
+  const shop = Bun.serve({
+    port: 0, hostname: "127.0.0.1",
+    fetch: (req) => {
+      const p = new URL(req.url).searchParams.get("p")
+      if (p) got.push(p)
+      return new Response(`<title>Shop</title>${p ? `Your password is ${p}.` : `<form><label>User <input name="u"></label><label>Password <input name="p" type="password"></label><button>Enter</button></form>`}`, { headers: { "content-type": "text/html" } })
+    }
+  })
+  try {
+    const agent = await api((c) => c.agents.create({ payload: { name: "Buyer", instructions: "", model: "claude-cli/sonnet", access: "ask" } }))
+    const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+    const item = await api((c) => c.vault.create({ payload: { name: "Shop", site: `http://127.0.0.1:${shop.port}`, username: "ana", password: SAVED, agentIds: [agent.id], unattended: false } }))
+    const seen: unknown[] = []
+    const say = async (text: string, decide: boolean | "always" = true) => {
+      const r = await send(chat.id, { text }, (card) => (seen.push(card), decide))
+      seen.push(r)
+      return dones(r.events)[0]!.text
+    }
+    await say(`tool:browser_navigate {"url":"http://127.0.0.1:${shop.port}/"}`)
+    const snap = await say("tool:browser_snapshot {}")
+    const ref = (name: string) => new RegExp(`textbox "${name}"[^\\n]*\\[ref=([^\\]]+)\\]`).exec(snap)![1]!
+    const signIn = `tool:zorel_vault_login {"item":"${item.id}","username_ref":"${ref("User")}","password_ref":"${ref("Password")}","submit":true}`
+    expect(await say(signIn, false)).toContain("declined") // access "ask": a card first
+    expect(got).toEqual([])
+    const done = await say(signIn, "always")
+    expect(got).toEqual([SAVED])
+    expect(done).toContain("Typed and submitted")
+    expect((await api((c) => c.agents.list())).find((x) => x.id === agent.id)!.permissions.always).toContain(`vault:${item.id}`)
+    expect(await say("tool:browser_snapshot {}")).toContain("Your password is ***.")
+    expect((await api((c) => c.vault.uses({ params: { id: item.id } }))).map((u) => [u.ok, u.agentId])).toEqual([[true, agent.id], [false, agent.id]])
+    seen.push(await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} } as never)), await api((c) => c.vault.list()), await api((c) => c.settings.audit({ query: {} })))
+    for (const form of [SAVED, encodeURIComponent(SAVED), "planted-Secret"]) expect(JSON.stringify(seen)).not.toContain(form)
+    await api((c) => c.vault.remove({ params: { id: item.id } }))
+  } finally {
+    shop.stop(true)
+  }
+}, 60_000)
+
+test("a commit goes on when the screen that asked for it closes", async () => {
+  if (!existsSync(SANDBOX_EXEC) && !bwrapPath()) return // the hook that makes it slow only runs where hooks are confined
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-left-")))
+  const sh = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", ...args], { cwd: dir }).stdout.toString()
+  sh("init", "-q", "-b", "main")
+  sh("config", "user.name", "T")
+  sh("config", "user.email", "t@example.com")
+  writeFileSync(join(dir, "a.txt"), "1\n")
+  sh("add", "-A")
+  sh("commit", "-q", "-m", "first")
+  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), "#!/bin/sh\ntouch .git/began\nsleep 1\n", { mode: 0o755 })
+  writeFileSync(join(dir, "a.txt"), "2\n")
+  const project = await api((c) => c.projects.create({ payload: { name: "Left", brief: "", path: dir } }))
+  await crew(project.id, PLAIN)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  const gone = new AbortController()
+  const asked = fetch(`${base}/api/chats/${chat.id}/git/commit`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "second" }) }).then((r) => r.status, () => "left")
+  for (let i = 0; i < 400 && !existsSync(join(dir, ".git", "began")); i++) await Bun.sleep(25)
+  gone.abort()
+  expect(await asked).toBe("left")
+  const log = () => sh("log", "--format=%s").trim().split("\n")
+  for (let i = 0; i < 200 && log().length < 2; i++) await Bun.sleep(25)
+  expect(log()).toEqual(["second", "first"])
+}, 30_000)
+
+test("removing a connector goes on when the screen that asked for it closes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-slow-end-"))
+  // A local server that takes a while to end once its input closes.
+  const script = join(dir, "server.js")
+  writeFileSync(script, `
+const { writeFileSync } = require("node:fs")
+const results = { initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } }, "tools/list": { tools: [] } }
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line)
+  if (results[m.method]) process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: results[m.method] }) + "\\n")
+}).on("close", () => { writeFileSync(process.argv[2], ""); setTimeout(() => process.exit(0), 700) })
+`)
+  const ending = join(dir, "ending")
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "slow-end", command: process.execPath, args: [script, ending], url: "", env: {}, mode: "read" } }))
+  expect((await api((c) => c.tools.inspect({ params: { id: server.id } }))).error).toBeNull()
+  const gone = new AbortController()
+  const asked = fetch(`${base}/api/mcp/${server.id}`, { method: "DELETE", signal: gone.signal }).then((r) => r.status, () => "left")
+  for (let i = 0; i < 400 && !existsSync(ending); i++) await Bun.sleep(10)
+  gone.abort()
+  expect(await asked).toBe("left")
+  const removed = async () => (await api((c) => c.settings.audit({ query: {} }))).entries.some((e) => e.action === "mcp_server.removed" && e.target.id === server.id)
+  for (let i = 0; i < 80 && !(await removed()); i++) await Bun.sleep(25)
+  expect(await removed()).toBe(true) // the last step
+  expect((await api((c) => c.tools.list())).some((s) => s.id === server.id)).toBe(false)
+  rmSync(dir, { recursive: true, force: true })
+}, 30_000)
+
+test("a meeting being created isn't cancelled when the screen that asked for it closes", async () => {
+  const heard: string[] = []
+  const answer = Promise.withResolvers<void>()
+  const calendar = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      if (req.method !== "POST") return new Response(null, { status: 405 })
+      const m = (await req.json()) as { id?: number; method: string; params?: { name?: string } }
+      heard.push(m.params?.name ?? m.method)
+      if (m.id === undefined) return new Response(null, { status: 202 })
+      const tool = (name: string) => ({ name, inputSchema: { type: "object" } })
+      if (m.params?.name === "create_event") await answer.promise
+      const results: Record<string, unknown> = {
+        initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } },
+        "tools/list": { tools: [tool("list_events"), tool("create_event")] },
+        "tools/call": { content: [{ type: "text", text: m.params?.name === "list_events" ? "[]" : "{}" }] }
+      }
+      return Response.json({ jsonrpc: "2.0", id: m.id, result: results[m.method] })
+    }
+  })
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "cal", command: "", args: [], url: calendar.url.href, env: {}, mode: "approve", auth: "oauth" } }))
+  await Effect.runPromise(vault.set(oauthKey(server.id, "local"), JSON.stringify({ tokens: { access_token: "t", token_type: "bearer" } })))
+  const times = (name: string) => heard.filter((x) => x === name).length
+  const week = () => fetch(`${base}/api/agenda?from=0&to=86400000`).then((r) => r.status)
+  expect(await week()).toBe(200)
+  const gone = new AbortController()
+  const start = Date.now() + 3_600_000
+  const asked = fetch(`${base}/api/agenda/meetings`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Sync", start, end: start + 1_800_000 }) }).then((r) => r.status, () => "left")
+  for (let i = 0; i < 400 && !times("create_event"); i++) await Bun.sleep(10)
+  gone.abort()
+  expect(await asked).toBe("left")
+  await Bun.sleep(200) // the server hears that the screen left
+  expect(times("notifications/cancelled")).toBe(0)
+  answer.resolve()
+  for (let i = 0; i < 100 && times("list_events") < 2; i++) await week().then(() => Bun.sleep(20))
+  expect(times("list_events")).toBe(2) // and the week was read again: the remembered one didn't have the meeting
+  await api((c) => c.tools.remove({ params: { id: server.id } }))
+  void calendar.stop(true)
+}, 30_000)
+
+test("a project from a repository given up while it clones leaves no folder and no project", async () => {
+  const reached = Promise.withResolvers<void>()
+  const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { open: () => reached.resolve(), data: () => undefined } }) // a host that never answers
+  const path = join(realpathSync(mkdtempSync(join(tmpdir(), "zorel-cloning-"))), "app")
+  const gone = new AbortController()
+  const body = JSON.stringify({ name: "Cloning", brief: "", path, repository: `https://127.0.0.1:${silent.port}/me/app.git` })
+  const asked = fetch(`${base}/api/projects`, { method: "POST", signal: gone.signal, headers: { "content-type": "application/json" }, body }).then((r) => r.status, () => "left")
+  await reached.promise
+  expect(existsSync(path)).toBe(true)
+  gone.abort()
+  expect(await asked).toBe("left")
+  for (let i = 0; i < 400 && existsSync(path); i++) await Bun.sleep(25)
+  expect(existsSync(path)).toBe(false)
+  expect((await api((c) => c.projects.list())).some((p) => p.name === "Cloning")).toBe(false)
+  silent.stop(true)
+}, 30_000)
+
+test("meetings: only a Meet link starts a call, its link never comes back, and without a driver it ends `unavailable`", async () => {
+  const post = (url: string) => fetch(`${base}/api/meetings`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) })
+  expect((await post("https://zoom.us/j/123")).status).toBe(400)
+  expect((await post("not a link")).status).toBe(400)
+  const link = "https://meet.google.com/abc-defg-hij?authuser=1"
+  const started = await post(link)
+  expect(started.status).toBe(200)
+  const meeting = (await started.json()) as { id: string; state: string }
+  expect(JSON.stringify(meeting)).not.toContain("abc-defg-hij") // the link never comes back
+  let detail = await api((c) => c.meetings.get({ params: { id: meeting.id }, query: {} }))
+  for (let i = 0; i < 100 && detail.meeting.state !== "failed"; i++) {
+    await Bun.sleep(20)
+    detail = await api((c) => c.meetings.get({ params: { id: meeting.id }, query: {} }))
+  }
+  expect([detail.meeting.state, detail.meeting.failure]).toEqual(["failed", "unavailable"])
+  expect(detail.segments).toEqual([])
+  expect((await api((c) => c.meetings.list())).map((m) => m.id)).toContain(meeting.id)
+  expect((await fetch(`${base}/api/meetings/nobody`)).status).toBe(404)
+  await api((c) => c.meetings.leave({ params: { id: meeting.id } })) // a call already over: nothing to leave, no error
+})

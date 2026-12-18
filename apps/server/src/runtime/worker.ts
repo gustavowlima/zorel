@@ -1,0 +1,333 @@
+// The per-chat worker (spec 016) and what it runs by: routing a turn to its agent (router.ts), where a turn may edit
+// (worktrees), the global and per-chat limits, pause, quiet-time learning, and boot recovery.
+import type { Agent } from "@zorel/contracts"
+import { ErrorCode } from "@zorel/contracts/events"
+import { Deferred, Effect, Fiber } from "effect"
+import { join } from "node:path"
+import { activeMembers } from "../agent-teams"
+import { answerSetting } from "../chat-model"
+import { ask, consolidate, members, projectFor } from "../chat"
+import { handleOf } from "../context"
+import type { TurnRow } from "../db"
+import { reachOf } from "../permissions"
+import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "../router"
+import type { RuntimeCore } from "./core"
+import { ev, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, WAITING_SLOT } from "./policy"
+
+const PAUSED_KEY = "paused"
+
+export const makeWorker = (rt: RuntimeCore) =>
+  Effect.gen(function* () {
+    const { store, dataDir, services, workers, running, runsOf, atWork, inBackground, nameOf, turnAccess } = rt
+    // ---------- routing (router.ts) ----------
+    // A turn marked to route: one cheap call picks who answers; the turn goes to that agent (the lead on any failure).
+    // The queued agent keeps the turn (route cleared, so it isn't routed again).
+    const keepAgent = (row: TurnRow, why = "routing failed") => store.retargetTurn(row.id, { agentId: row.agentId!, model: row.model, accountId: row.accountId, routeNote: `fallback: ${why}` })
+    const routeTurn = (row: TurnRow) =>
+      Effect.gen(function* () {
+        const chat = yield* store.chat(row.chatId)
+        if (!chat) return yield* keepAgent(row, "chat gone")
+        const members_ = yield* members(store, chat)
+        // An @team call routes among that team's members in the chat; a team deleted meanwhile keeps the queued agent.
+        const called = row.routeTeamId ? (yield* store.teams()).find((t) => t.id === row.routeTeamId) : undefined
+        if (row.routeTeamId && !called) return yield* keepAgent(row, "team gone")
+        const team = called ? activeMembers(called, members_) : members_
+        const recent = yield* store.recentMessages(chat.id, ROUTER_MESSAGES + 1)
+        const servers = yield* store.mcpServersFor(chat.projectId)
+        const text = recent.at(-1)?.role === "user" ? recent.at(-1)!.text : ""
+        yield* rt.setStatus(chat.id, "running", row.agentId, "")
+        const answer = yield* ask(routerModel(chat.model), routerPrompt(team, recent.slice(0, -1), text, (a) => reachOf(a, servers))).pipe(
+          Effect.provide(services),
+          Effect.timeoutOption("20 seconds"),
+          Effect.map((o) => (o._tag === "Some" ? o.value.text : "")),
+          Effect.catchCause(() => Effect.succeed(""))
+        )
+        const picked = parseRoute(answer, team)
+        const agent = picked?.agent ?? team[0]
+        if (!agent) return yield* keepAgent(row, "no one to pick")
+        const setting = answerSetting(chat, agent)
+        const reason = called ? [called.name, picked?.reason].filter(Boolean).join(" · ") : picked?.reason
+        // An unreadable answer falls back to the lead: the note says so, so the trace tells a pick from a fallback.
+        const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: setting.model, accountId: setting.accountId, routeNote: picked ? reason || "picked" : "fallback: unreadable answer" })
+        yield* rt.publish(chat.id, ev("handoff", { turnId: row.id, from: null, to: [agent.id], via: "route", ...(reason && { reason }) }))
+        return next
+      })
+
+    // ---------- per-chat worker ----------
+    // One per chat with queued turns (spec 016). It starts every queued turn it can, a person's messages before
+    // hand-offs, oldest first: at most one per agent (a later turn of a busy agent waits, so each agent's turns keep their
+    // order), within the chat's limit (maxPerChat) and the global one (maxRunning, turns at work). Then it waits for a turn
+    // to end or for something new (a kick) and looks again. A turn that ends saves its reply and queues its hand-offs
+    // (chain) on its own, while the others go on. With one agent per chat this is the old one-turn-at-a-time loop.
+    const worker = (chatId: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const self = workers.get(chatId)!
+        const runs = runsOf(chatId)
+        let last: { text: string; agent: Agent | undefined } | undefined
+        const routing = new Set<string>() // routed turns whose agent is being picked (router.ts), off the queue's path
+        let failed: string | null | undefined // the last turn to end failed: its agent (the chat rests "failed", not idle)
+        // A turn's own fiber (Stop interrupts it) under a supervisor that, whatever happened, chains its hand-offs and
+        // wakes the worker.
+        const start = (row: TurnRow) =>
+          Effect.gen(function* () {
+            const fiber = yield* Effect.forkDetach(rt.runTurn(row))
+            runs.set(row.id, { agentId: row.agentId, fiber })
+            yield* Effect.forkDetach(
+              Effect.gen(function* () {
+                const done = yield* Fiber.join(fiber).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+                writers.delete(row.id)
+                last = done
+                failed = (yield* store.turnRow(row.id))?.state === "failed" ? (row.agentId ?? null) : undefined
+                // Still in runs while the copy is checked and removed: the agent's next turn waits for that, so it never
+                // starts in a copy that is being deleted.
+                yield* reclaimCopy(chatId, row.agentId, row.id, runs).pipe(quietly("copy check", chatId), Effect.ensuring(Effect.sync(() => runs.delete(row.id))))
+                yield* rt.clearStatus(chatId, row.agentId)
+                yield* rt.chain(row, done) // also when it failed: a hand-off waiting on it must not wait forever
+              }).pipe(Effect.ensuring(Effect.suspend(() => Effect.andThen(wake(self), freeSlots))))
+            )
+          })
+        while (true) {
+          self.kicked = false
+          const signal = self.signal
+          const busy = new Set([...runs.values()].map((r) => r.agentId ?? "-"))
+          const queued = yield* store.queuedTurns(chatId)
+          let blocked = false // a queued turn waits only for the global limit
+          for (const turn of queued) {
+            if (limits.maxPerChat > 0 && runs.size >= limits.maxPerChat) break
+            if (full()) {
+              blocked = true
+              break
+            }
+            // Routed turns learn their agent first (one cheap call, up to 20 s), so the one-per-agent rule sees the real
+            // one. The call runs on its own: the chat's other queued turns start meanwhile, and its end wakes the worker.
+            if (turn.route) {
+              if (!routing.has(turn.id)) {
+                routing.add(turn.id)
+                yield* Effect.forkDetach(routeTurn(turn).pipe(Effect.catchCause(() => keepAgent(turn)), quietly("routing", chatId), Effect.ensuring(Effect.suspend(() => {
+                  routing.delete(turn.id)
+                  return wake(self)
+                }))))
+              }
+              continue
+            }
+            const row = turn
+            const key = row.agentId ?? "-"
+            if (busy.has(key)) continue
+            busy.add(key)
+            if (!(yield* placed(row, runs))) continue // waits for a writer in its folder (placed says so)
+            yield* start(row)
+          }
+          if (!runs.size && !routing.size) {
+            if (self.kicked) continue
+            if (blocked) {
+              // Nothing of this chat at work and no place free: it waits in line, as a whole chat did before.
+              if (!waitingSlot.includes(chatId)) waitingSlot.push(chatId)
+              yield* rt.setStatus(chatId, "running", null, WAITING_SLOT)
+              workers.delete(chatId)
+              return
+            }
+            break
+          }
+          if (!self.kicked) yield* Deferred.await(signal)
+          self.signal = yield* Deferred.make<void>()
+        }
+        yield* rt.reportTask(chatId, last)
+        workers.delete(chatId)
+        // A failed last turn leaves the chat "failed" (the sidebar says so) until its next turn starts.
+        yield* rt.setStatus(chatId, failed === undefined ? "idle" : "failed", failed ?? null, "")
+        yield* inBackground(consolidate(chatId, "window", (saved) => rt.remembered(chatId, saved)).pipe(Effect.provide(services), quietly("consolidation", chatId)))
+        yield* learnWhenQuiet(chatId)
+      }).pipe(Effect.ensuring(Effect.suspend(() => {
+        if (!running.get(chatId)?.size) running.delete(chatId)
+        return freeSlots
+      })))
+    // Where a turn may work (spec 016). An agent that may edit on its own (Workspace or Full) in a folder another of this
+    // chat's turns is editing right now moves to a git worktree of its own (folder + branch), kept for its next turns in
+    // this chat until the person merges or discards it; where there's no git, it waits for that turn (false). Asking
+    // agents (each edit approved) and readers work alongside. `writers`: running turn → the folder it edits.
+    const writers = new Map<string, string>()
+    const placed = (row: TurnRow, runs: ReadonlyMap<string, { agentId: string | null }>) =>
+      Effect.gen(function* () {
+        const chat = yield* store.chat(row.chatId)
+        const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
+        if (!chat || !project?.path) return true
+        const agent = (yield* members(store, chat)).find((a) => a.id === row.agentId)
+        const access = turnAccess(agent, row)
+        if (access !== "workspace" && access !== "full") return true
+        const folder = projectFor(chat, project, row.agentId)!.path!
+        const holder = [...runs.keys()].find((id) => writers.get(id) === folder)
+        if (!holder) {
+          writers.set(row.id, folder)
+          return true
+        }
+        const other = nameOf((yield* members(store, chat)).find((a) => a.id === runs.get(holder)?.agentId))
+        const own = agent && (yield* rt.git.isRepo(folder))
+          ? yield* Effect.suspend(() => {
+              const handle = handleOf(agent)
+              const wt = { path: join(dataDir, "worktrees", project.id, `${chat.id}-${handle}`), branch: `zorel/${chat.id.slice(0, 8)}-${handle}` }
+              return Effect.as(rt.git.addWorktree(folder, wt.path, wt.branch), wt)
+            }).pipe(Effect.tapError((e) => Effect.logWarning("agent worktree not created; the turn waits", { chatId: chat.id, agentId: agent.id, error: String(e) })), Effect.option)
+          : undefined
+        if (own?._tag === "Some" && agent) {
+          yield* store.setAgentWorktree(chat.id, agent.id, own.value)
+          writers.set(row.id, own.value.path)
+          yield* rt.publish(chat.id, ev("worktree", { agentId: agent.id, worktree: own.value }))
+          return true
+        }
+        yield* rt.setStatus(chat.id, "running", row.agentId, `${nameOf(agent)} waits for ${other} to finish editing`)
+        return false
+      })
+    // A turn ended in its own copy (spec 016) with nothing in it: the copy and its branch go, so the agent's next turn
+    // works in the project folder again and the card for the copy clears. A copy holding a file or a commit stays until
+    // the person merges or discards it. Not while another of this agent's turns in the chat still runs (the ending turn,
+    // still in runs, is not counted).
+    const reclaimCopy = (chatId: string, agentId: string | null, turnId: string, runs: ReadonlyMap<string, { agentId: string | null }>) =>
+      Effect.gen(function* () {
+        if (!agentId || [...runs].some(([id, r]) => id !== turnId && r.agentId === agentId)) return
+        const chat = yield* store.chat(chatId)
+        const wt = chat?.agentWorktrees[agentId]
+        const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
+        if (!chat || !wt || !project?.path) return
+        const repo = project.path
+        const holds = yield* rt.git.copyHoldsWork(repo, wt.path, wt.branch)
+        if (holds) return
+        const removed = yield* rt.git.discardWorktree(repo, wt.path, wt.branch).pipe(
+          Effect.as(true),
+          Effect.tapError((e) => Effect.logWarning("empty agent worktree not removed", { chatId, agentId, error: String(e) })),
+          Effect.orElseSucceed(() => false)
+        )
+        if (!removed) return // still on the record: the card stays and the next turn keeps working there
+        yield* store.setAgentWorktree(chat.id, agentId, null)
+        yield* rt.publish(chatId, ev("worktree-removed", { agentId }))
+      })
+    const wake = (w: { kicked: boolean; signal: Deferred.Deferred<void> }) =>
+      Effect.suspend(() => {
+        w.kicked = true
+        return Deferred.succeed(w.signal, undefined).pipe(Effect.asVoid)
+      })
+
+    // A chat that stays quiet for QUIET_AFTER learns from its latest messages (consolidate "quiet"), so a short chat
+    // learns without waiting for its window to fill. Any new turn calls it off; the next idle schedules it again.
+    // In memory: a start schedules them again for chats with unlearned messages (chatsToLearn).
+    const quietTimers = new Map<string, Fiber.Fiber<void>>()
+    const calmOff = (chatId: string) =>
+      Effect.suspend(() => {
+        const f = quietTimers.get(chatId)
+        quietTimers.delete(chatId)
+        return f ? Fiber.interrupt(f).pipe(Effect.asVoid) : Effect.void
+      })
+    const learnWhenQuiet = (chatId: string) =>
+      Effect.gen(function* () {
+        yield* calmOff(chatId)
+        // A finished one stays in the map until the chat's next turn: interrupting it then is a no-op.
+        quietTimers.set(chatId, yield* inBackground(Effect.sleep(QUIET_AFTER).pipe(Effect.andThen(consolidate(chatId, "quiet", (saved) => rt.remembered(chatId, saved)).pipe(Effect.provide(services), quietly("quiet consolidation", chatId))))))
+      })
+
+    const limits = { paused: (yield* store.preference(PAUSED_KEY)) === "1", maxRunning: 0, maxPerChat: 0 }
+    // How many agents may be at work at once, across chats (Settings › General; 0 = no limit). A turn over the limit
+    // stays queued; a chat with nothing at work waits in line, oldest first, until a turn ends (each agent is a CLI
+    // process and spends from the subscription). maxPerChat caps one chat's agents at once (0 = no limit).
+    limits.maxRunning = parseMaxRunning(yield* store.preference(MAX_RUNNING_KEY))
+    limits.maxPerChat = parseMaxPerChat(yield* store.preference(MAX_PER_CHAT_KEY))
+    const waitingSlot: string[] = []
+    const full = () => limits.maxRunning > 0 && atWork() >= limits.maxRunning
+    const ensureWorker = (chatId: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        if (limits.paused) return // the turn stays queued until resume
+        const w = workers.get(chatId)
+        if (w) return yield* wake(w)
+        if (full()) {
+          if (waitingSlot.includes(chatId)) return
+          waitingSlot.push(chatId)
+          return yield* rt.setStatus(chatId, "running", null, WAITING_SLOT)
+        }
+        const inLine = waitingSlot.indexOf(chatId)
+        if (inLine >= 0) waitingSlot.splice(inLine, 1)
+        workers.set(chatId, { kicked: false, signal: yield* Deferred.make<void>() })
+        yield* calmOff(chatId)
+        yield* Effect.forkDetach(worker(chatId))
+      })
+    // A place freed (a turn ended, or a limit went up): chats waiting in line start, oldest first, and every worker
+    // looks again (one may have a turn waiting for a place).
+    const freeSlots: Effect.Effect<void> = Effect.gen(function* () {
+      if (limits.paused) return
+      for (const w of workers.values()) yield* wake(w)
+      while (waitingSlot.length && !full()) yield* ensureWorker(waitingSlot[0]!)
+    })
+
+    // Boot recovery: a `running` turn with no process goes back to the queue when that is provably safe (spec 047: under
+    // RESUME_MAX resumes, no edit, run, tool or hand-off cut mid-flight); otherwise it becomes `interrupted` with the
+    // partial text. Never repeats an uncertain side effect. A resumed turn starts through the worker like any queued one
+    // (pause and limits apply). Run once every part is in place (it chains and starts workers).
+    const recover = Effect.gen(function* () {
+      for (const row of yield* store.turnsIn("running")) {
+        const saved = yield* store.stepRowsOf(row.id)
+        if (resumable(row.resumes, saved)) {
+          yield* store.requeueTurn(row.id)
+          // Read-only steps cut mid-flight are redone by the resumed turn: drop the rows so none stays `running`.
+          yield* store.dropOpenSteps(row.id)
+          yield* Effect.logInfo("resuming turn after restart", { turnId: row.id, resumes: row.resumes + 1 })
+          continue
+        }
+        const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.serverRestarted, steps: [], inputTokens: 0, outputTokens: 0 })
+        yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.serverRestarted, messageId: message.id })
+        // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
+        if (row.roundOf) yield* rt.chain(row, undefined)
+      }
+      for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
+      for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
+      // Learning no longer waits for review: proposals left from before are kept now. And what the person said that no
+      // learning read before the app closed gets its quiet learning (the timers lived in memory).
+      const adopted = yield* store.adoptPending()
+      if (adopted) yield* Effect.logInfo("kept the memories that were waiting for review", { adopted })
+      for (const chatId of yield* store.chatsToLearn()) yield* learnWhenQuiet(chatId)
+    })
+
+    // Stop: one reply, or the chat's hand-offs and every reply at work.
+    const interrupt = (chatId: string, turnId?: string) =>
+      Effect.gen(function* () {
+        // One reply: that turn stops (or, still queued, never starts); the others go on.
+        if (turnId) {
+          const run = running.get(chatId)?.get(turnId)
+          if (run) return yield* Fiber.interrupt(run.fiber)
+          const queued = (yield* store.activeTurns(chatId)).find((t) => t.id === turnId && t.state === "queued")
+          if (queued) yield* rt.publish(chatId, ev("interrupted", { turn: yield* store.finishTurn(queued.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null }), message: null }))
+          return
+        }
+        // Stopped while waiting for a free slot: it leaves the line (nothing of it ran).
+        const inLine = waitingSlot.indexOf(chatId)
+        if (inLine >= 0) {
+          waitingSlot.splice(inLine, 1)
+          yield* rt.setStatus(chatId, "idle", null, "")
+        }
+        // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued.
+        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0)) {
+          const turn = yield* store.finishTurn(t.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null })
+          yield* rt.publish(chatId, ev("interrupted", { turn, message: null }))
+        }
+        for (const run of [...(running.get(chatId)?.values() ?? [])]) yield* Fiber.interrupt(run.fiber)
+      })
+    const setMaxRunning = (max: number) =>
+      Effect.gen(function* () {
+        limits.maxRunning = Math.max(0, Math.floor(max))
+        yield* store.setPreference(MAX_RUNNING_KEY, String(limits.maxRunning))
+        yield* freeSlots // a higher limit lets the ones in line start now
+      })
+    const setMaxPerChat = (max: number) =>
+      Effect.gen(function* () {
+        limits.maxPerChat = Math.max(0, Math.floor(max))
+        yield* store.setPreference(MAX_PER_CHAT_KEY, String(limits.maxPerChat))
+        yield* freeSlots // a higher cap lets a chat's waiting agents start now
+      })
+    // Pause everything: running turns stop, new ones wait queued, routines don't fire.
+    const setPaused = (next: boolean) =>
+      Effect.gen(function* () {
+        limits.paused = next
+        yield* store.setPreference(PAUSED_KEY, next ? "1" : "0")
+        if (next) {
+          for (const runs of [...running.values()]) for (const run of [...runs.values()]) yield* Fiber.interrupt(run.fiber)
+        } else for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
+      })
+    return { ensureWorker, recover, interrupt, setMaxRunning, setMaxPerChat, setPaused, paused: () => limits.paused }
+  })
+export type Worker = Effect.Success<ReturnType<typeof makeWorker>>

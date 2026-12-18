@@ -1,0 +1,105 @@
+// Wires the rooms to the server: the store keeps the rows, ArtifactReader decides the level, ArtifactWriter saves the
+// versions through the kind adapter. `LiveRooms` is the one instance of the rooms; the socket route (routes.ts) and the
+// agent tools (W9: `rooms.agent(...)`) both take it from here.
+import type { EditableKind } from "@zorel/contracts/artifacts"
+import { Context, Effect, Layer, Option, Stream } from "effect"
+import * as Y from "yjs"
+import { Store } from "../db"
+import { changes } from "../changes"
+import { bytesOf } from "../artifacts/blob-store/blob-store"
+import { backfillExcerpts } from "../artifacts/excerpt-backfill"
+import { excerptOf } from "../artifacts/excerpt"
+import { KIND_ADAPTERS } from "../artifacts/kinds/index"
+import { CommentService } from "../artifacts/comments/service"
+import { RefResolver } from "../artifacts/refs/service"
+import { ArtifactReader, ArtifactWriter } from "../artifacts/service"
+import { Runtime } from "../runtime"
+import { principalOf } from "./agent-tools"
+import { agentTools } from "./agent-tools"
+import { LiveIo, makeRooms, type Rooms, type RoomsDeps } from "./rooms"
+
+export class LiveRooms extends Context.Service<LiveRooms, Rooms>()("LiveRooms") {}
+
+const EDITABLE: ReadonlySet<string> = new Set<EditableKind>(["document", "sheet", "board", "table"])
+/** A saved version after this much quiet (plan Q6; it was 30 s, now short so embeds of the document follow it closely). */
+export const IDLE_MS = 3_000
+const COMPACT_EVERY = 200
+
+/** What the store, the writer or an adapter failed with becomes the room's one failure; the cause goes to the log only. */
+const io = <A, E>(work: Effect.Effect<A, E>) => Effect.mapError(work, (cause) => new LiveIo({ cause }))
+
+export const LiveRoomsLive = Layer.effect(
+  LiveRooms,
+  Effect.gen(function* () {
+    const store = yield* Store
+    const reader = yield* ArtifactReader
+    const writer = yield* ArtifactWriter
+    const deps: RoomsDeps = {
+      kindOf: (id) =>
+        store.artifact(id).pipe(
+          Effect.map((row) => (row && row.source === "own" && !row.trashedAt && EDITABLE.has(row.kind) ? (row.kind as EditableKind) : undefined))
+        ),
+      level: (who, id) => reader.level(who, id),
+      fromSnapshot: (kind, doc, bytes, by) => io(KIND_ADAPTERS[kind].fromSnapshot(doc, bytes, { type: by.type, id: by.id })),
+      empty: (kind) => KIND_ADAPTERS[kind].empty(),
+      load: (id) => store.liveLoad(id),
+      current: (id) =>
+        io(
+          Effect.gen(function* () {
+            const row = yield* store.artifact(id)
+            if (!row || row.currentVersion === 0) return undefined
+            const opened = yield* reader.openShared(id)
+            return { bytes: yield* Effect.flatMap(opened.body(), bytesOf), by: row.ownerType === "agent" ? { type: "agent" as const, id: row.ownerId, chatId: null } : { type: "person" as const, id: row.ownerId, role: "member" as const } }
+          })
+        ),
+      append: (id, update) => store.liveAppend(id, update, Date.now()),
+      compact: (id, state, upTo) => store.liveCompact(id, state, upTo, Date.now()),
+      cut: (id, kind, doc, by, runId) =>
+        Effect.gen(function* () {
+          const snap = yield* io(Effect.try(() => KIND_ADAPTERS[kind].toSnapshot(doc)))
+          // A new artifact has no version yet: version 1 is "Criado", the empty start, so the first edits are version 2.
+          const row = yield* store.artifact(id)
+          if (row && row.currentVersion === 0) {
+            const start = yield* io(
+              Effect.try(() => {
+                const fresh = new Y.Doc()
+                Y.applyUpdate(fresh, KIND_ADAPTERS[kind].empty())
+                return KIND_ADAPTERS[kind].toSnapshot(fresh)
+              })
+            )
+            const owner = { type: row.ownerType === "agent" ? ("agent" as const) : ("person" as const), id: row.ownerId }
+            yield* io(writer.writeVersion(by, id, { bytes: start.bytes, contentType: start.contentType, author: owner }))
+          }
+          const author = { type: by.type === "agent" ? ("agent" as const) : ("person" as const), id: by.id, ...(runId !== undefined && { runId }) }
+          const excerpt = yield* excerptOf(kind, snap, doc)
+          const version = yield* io(writer.writeVersion(by, id, { bytes: snap.bytes, contentType: snap.contentType, author, excerpt }))
+          return version.n
+        }),
+      identity: (who) => (who.type === "agent" ? store.agent(who.id).pipe(Effect.map((a) => ({ name: a?.name }))) : Effect.succeed({ name: undefined })),
+      idleMs: IDLE_MS,
+      compactEvery: COMPACT_EVERY
+    }
+    const rooms = yield* makeRooms(deps)
+    // Anyone's change of an artifact (a share, a trash) re-asks every open socket its level.
+    yield* Stream.fromPubSub(changes).pipe(
+      Stream.filter((c) => c.list === "artifacts"),
+      Stream.runForEach(() => rooms.recheck.pipe(Effect.catch((e) => Effect.logWarning("live: could not re-check the open sockets", e)))),
+      Effect.forkScoped
+    )
+    // Old previews become the current format once, in the background: a failure is logged per artifact and never stops the start.
+    yield* backfillExcerpts({ store, versionBytes: (id) => reader.openShared(id).pipe(Effect.flatMap((o) => o.body()), Effect.flatMap(bytesOf)) }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("excerpt backfill failed", cause)),
+      Effect.forkScoped
+    )
+    // The agent tools (docs, sheets, boards) use these same rooms: one instance for the sockets and the turns.
+    // Without a runtime (the rooms alone, in a test) there are no turns to serve.
+    const runtime = yield* Effect.serviceOption(Runtime)
+    // Embeds resolve with the same RefResolver as the web (when the app provides it), as whoever acts: a denied ref is refused.
+    const resolver = yield* Effect.serviceOption(RefResolver)
+    const refs = Option.isSome(resolver) ? { resolve: (ctx: Parameters<typeof principalOf>[0], list: Parameters<typeof resolver.value.resolve>[1]) => resolver.value.resolve(principalOf(ctx), list) } : undefined
+    const comments = yield* Effect.serviceOption(CommentService) // the agents comment as themselves, through the same service as the web
+    const unwire = Option.isSome(runtime) ? runtime.value.attachArtifactPorts(agentTools(rooms, { reader, writer, ...(refs && { refs }), ...(Option.isSome(comments) && { comments: comments.value }) })) : () => {}
+    yield* Effect.addFinalizer(() => Effect.sync(unwire).pipe(Effect.andThen(rooms.flush)))
+    return rooms
+  })
+)

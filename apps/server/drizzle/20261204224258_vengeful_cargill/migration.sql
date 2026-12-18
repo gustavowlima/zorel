@@ -1,0 +1,1 @@
+ALTER TABLE `messages` ADD `memory_ids` text DEFAULT '[]' NOT NULL;

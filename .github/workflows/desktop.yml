@@ -1,0 +1,72 @@
+name: desktop
+
+# The React app (apps/web, also the Tauri UI), its Tauri shell (apps/desktop), packages/client, packages/ui and packages/icons. Runs only when one of them or a generated source changes; ci.yml ignores them.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - apps/desktop/**
+      - apps/web/**
+      - packages/client/**
+      - packages/ui/**
+      - packages/contracts/**
+      - packages/i18n/**
+      - packages/icons/**
+      - packages/board-core/**
+      - packages/comment-core/**
+      - packages/doc-core/**
+      - packages/sheet-core/**
+      - packages/table-core/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .rustfmt.toml
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Tauri's Linux build (WebKitGTK, the tray's appindicator, the system dialogs): the set Tauri's own docs list for Ubuntu 24.04.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      # The toolchain comes from rust-toolchain.toml (rustup reads it on first cargo call).
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: desktop-${{ runner.os }}-
+      # The Rust part of desktop:check, per system (the JS checks don't depend on it: the web job below).
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- --deny warnings
+      - run: cargo test --locked
+
+  # The JS part of desktop:check (types, tests, the web build): the same on every system, so once.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run check:app
+      - run: bun run test:app
+      - run: bun run build:web

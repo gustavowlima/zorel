@@ -1,0 +1,19 @@
+/* Short, semantic colour names for utilities (bg-canvas, bg-surface, text-fg, text-fg-muted). The tokens keep their long names; these only alias them,
+   so a theme change in tokens.css moves both. `inline` makes the utility read the token itself (no copy of the value). */
+@theme inline {
+  --color-frame: var(--color-bg-frame);
+  --color-glass: var(--color-bg-glass);
+  --color-canvas: var(--color-bg-canvas);
+  --color-surface: var(--color-bg-surface);
+  --color-raised: var(--color-bg-raised);
+  --color-control: var(--color-bg-control);
+  --color-logo-tile: var(--color-bg-logo-tile);
+  --color-hover: var(--color-bg-hover);
+  --color-field: var(--color-bg-field);
+  --color-code: var(--color-bg-code);
+  --color-fg: var(--color-text);
+  --color-fg-secondary: var(--color-text-secondary);
+  --color-fg-muted: var(--color-text-muted);
+  --color-fg-dim: var(--color-text-dim);
+  --color-float: var(--color-bg-float);
+}

@@ -1,0 +1,2 @@
+/* One tag/text palette for every artifact editor (sheet colours, table option tags): tokens only. */
+:root { --palette-c-gray: var(--color-text-dim); --palette-c-red: var(--color-danger); --palette-c-orange: var(--color-series-2); --palette-c-yellow: var(--color-warning); --palette-c-green: var(--color-success); --palette-c-teal: var(--color-series-3); --palette-c-blue: var(--color-series-1); --palette-c-purple: var(--color-series-7); --palette-c-pink: var(--color-series-5); }

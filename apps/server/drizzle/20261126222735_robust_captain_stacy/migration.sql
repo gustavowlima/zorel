@@ -1,0 +1,1 @@
+ALTER TABLE `messages` ADD `round_of` text;

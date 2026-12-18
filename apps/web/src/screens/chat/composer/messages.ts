@@ -1,0 +1,7 @@
+// Texts the composer needs that the shared catalog does not have yet.
+import { defineMessages } from "../../../state/messages"
+
+export const m = defineMessages({
+  en: { stopFailed: "Couldn't stop the reply.", modelFailed: "Couldn't change the model.", pending: "Waiting for your decision" },
+  "pt-BR": { stopFailed: "Não foi possível parar a resposta.", modelFailed: "Não foi possível trocar o modelo.", pending: "Aguardando sua decisão" }
+})
