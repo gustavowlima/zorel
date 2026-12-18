@@ -7,11 +7,12 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0b0d14",
+    "backgroundColor": "#19191a",
     "ios": {
       "bundleIdentifier": "dev.zorel.mobile",
       "supportsTablet": true,
-      "appleTeamId": "N54RWWYDF2"
+      "appleTeamId": "N54RWWYDF2",
+      "userInterfaceStyle": "automatic"
     },
     "android": {
       "package": "dev.zorel.mobile",
@@ -48,6 +49,22 @@
         {
           "cameraPermission": "Zorel uses the camera only to read the QR shown on your computer, in Settings › Phone.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-light.png",
+          "imageWidth": 120,
+          "backgroundColor": "#f5f5f6",
+          "dark": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#19191a"
+          },
+          "android": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#19191a"
+          }
         }
       ]
     ],

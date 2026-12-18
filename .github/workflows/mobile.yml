@@ -2,12 +2,17 @@ name: mobile
 
 # The phone app's production builds (apps/mobile), made by Expo's build service through EAS, so the signing keys stay with
 # EAS. A tag mobile-v<the app's version> is a release: the Android APK goes to the R2 bucket with its SHA-256 and the
-# manifest the download page reads (scripts/mobile-release.ts). The iOS build is made the same way; it reaches TestFlight
-# once apps/mobile/eas.json names the App Store Connect app (the submit profile).
+# manifest the download page reads (scripts/mobile-release.ts). iOS release tags submit to TestFlight with
+# the App Store Connect app ID in the ZOREL_IOS_ASC_APP_ID repository variable.
 on:
   push:
     tags: ["mobile-v*"]
   workflow_dispatch:
+    inputs:
+      submit_ios:
+        description: Submit the iOS build to TestFlight
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,12 +88,40 @@ jobs:
   ios:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      SUBMIT_TESTFLIGHT: ${{ startsWith(github.ref, 'refs/tags/') || inputs.submit_ios }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # The build runs on EAS's machines, so no macOS runner is needed here. The first iOS build needs the Apple credentials
-      # set up once (eas credentials, run by the owner); without them the build stops and says so.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: The tag names the app's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: bun scripts/mobile-release.ts check-tag "$TAG" apps/mobile/app.json
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Set the TestFlight app ID
+        if: env.SUBMIT_TESTFLIGHT == 'true'
+        working-directory: apps/mobile
+        env:
+          ASC_APP_ID: ${{ vars.ZOREL_IOS_ASC_APP_ID }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$ASC_APP_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Set the ZOREL_IOS_ASC_APP_ID repository variable to the numeric Apple ID from App Store Connect."
+            exit 1
+          fi
+          jq --arg id "$ASC_APP_ID" '.submit.production.ios.ascAppId = $id' eas.json > "$RUNNER_TEMP/eas.ios.json"
+          mv "$RUNNER_TEMP/eas.ios.json" eas.json
+      # EAS uses the Apple signing credentials and the App Store Connect API key configured for the Expo project.
       - name: Build the iOS app with EAS
         working-directory: apps/mobile
-        run: npx --yes eas-cli@27.10.0 build --platform ios --profile production --non-interactive --wait
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          submit_args=()
+          if [[ "$SUBMIT_TESTFLIGHT" == "true" ]]; then
+            submit_args+=(--auto-submit-with-profile production)
+          fi
+          npx --yes eas-cli@27.10.0 build --platform ios --profile production --non-interactive --wait "${submit_args[@]}"

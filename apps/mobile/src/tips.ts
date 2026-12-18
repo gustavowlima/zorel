@@ -2,7 +2,7 @@
 // order they show; each names the screen element it points at, the corner radius that element really has (the
 // highlight follows it) and, optionally, example prompts that fill the composer when tapped.
 import type { MessageKey } from "@zorel/i18n"
-import { radius } from "./theme"
+import { radius } from "./radius"
 
 export type TipTarget = "menu" | "composer"
 export type ExampleId = "summarize" | "message" | "research"

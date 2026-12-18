@@ -22,6 +22,7 @@ import { Bubble, LiveReply, Reply } from "../../chat-message"
 import { openChat, placeName } from "../../chats"
 import { type Attaching, Composer } from "../../composer"
 import { MemoryCard, RequestCard, type TrayNav, WaitCard } from "../../decide"
+import { ModelPicker } from "../../model-picker"
 import { type MoreAction, MoreSheet, SkillsSheet } from "../../more"
 import { KeptCard, NoteLineView } from "../../notes"
 import { usePending, useWhoDecides } from "../../pending"
@@ -53,6 +54,7 @@ export default function Conversation() {
   const { id, first, from, fill } = useLocalSearchParams<{ id: string; first?: string; from?: string; fill?: string }>()
   const { device, live, agents, team, state: link, report, chatsChanged } = useLink()
   const pending = usePending()
+  const [savingModel, setSavingModel] = useState(false)
   const [chat, setChat] = useState<Chat | undefined>(undefined)
   const [history, setHistory] = useState<ReadonlyArray<Message>>([])
   const [fold, setFold] = useState<ChatState>(emptyChat)
@@ -288,7 +290,8 @@ export default function Conversation() {
             onWho={() => setPicking(true)}
             onSend={compose}
             working={working ? { name: busyName, onStop: stop } : undefined}
-            disabled={!chat}
+            disabled={!chat || savingModel}
+            modelPicker={chat && <ModelPicker key={chat.id} chat={chat} onChange={setChat} onSaving={setSavingModel} />}
             append={append}
             onMore={openMore}
             files={files}
