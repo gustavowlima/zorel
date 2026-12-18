@@ -6,7 +6,9 @@ export const ID_BYTES = 16
 
 // relay → server: REQUEST (a phone's request), OPEN / UP / CLOSE (a phone socket: opened, a message, closed).
 // server → relay: RESPONSE (the answer to a REQUEST), DOWN (a message for a phone socket), CLOSE (end it).
-export const Kind = { REQUEST: 0, RESPONSE: 1, OPEN: 2, UP: 3, DOWN: 4, CLOSE: 5 } as const
+// relay → server: NOTICE (specs/051-zorel-cloud, section 4): a minimal "something changed", its payload `{kind, ref}` as JSON.
+// A server that doesn't know the kind drops the frame (decodeFrame is undefined for it).
+export const Kind = { REQUEST: 0, RESPONSE: 1, OPEN: 2, UP: 3, DOWN: 4, CLOSE: 5, NOTICE: 6 } as const
 export type Kind = (typeof Kind)[keyof typeof Kind]
 const KINDS = new Set<number>(Object.values(Kind))
 
