@@ -150,7 +150,7 @@ globalThis.WebSocket = class extends RawWebSocket {
 } as typeof WebSocket
 
 beforeAll(async () => {
-  const store = Store.layer(":memory:")
+  const store = Store.layer(":memory:").pipe(Layer.tap((c) => Effect.sync(() => { db = Context.get(c, Store) })))
   const secrets = Layer.provideMerge(Secrets.memory().pipe(Layer.tap((c) => Effect.sync(() => { vault = Context.get(c, Secrets) }))), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(FakeEngines, Tools.layer), secrets), DataDir.layer(join(tmpdir(), "zorel-test")), DbPath.layer(":memory:"))
   const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), core)), Actor.local)
@@ -168,6 +168,7 @@ beforeAll(async () => {
   PLAIN = (await api((c) => c.agents.create({ payload: { name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
 }, 20_000)
 let PLAIN = ""
+let db: Context.Service.Shape<typeof Store> // the server's own store, for what no route sets
 let vault: SecretStore // the server's own, to sign a connector in without a browser
 // An agent put in a project's crew (spec 041: agents act only where they were added); null: in no place yet.
 const agentIn = async (projectId: string | null, payload: Parameters<HttpApiClient.ForApi<typeof Api>["agents"]["create"]>[0]["payload"]) => {
@@ -1771,6 +1772,8 @@ test("agenda API: a window past 31 days and a meeting that ends before it starts
 test("google calendar: not configured answers a clear error; a forged callback connects nothing", async () => {
   const saved = process.env.ZOREL_GOOGLE_CLIENT_ID
   delete process.env.ZOREL_GOOGLE_CLIENT_ID
+  // Opted out of Zorel Cloud (the default is to go through it): no client at all, and no call to the real cloud from a test.
+  await Effect.runPromise(db.setPreference("cloud:enabled", "0"))
   try {
     const r = await fetch(`${base}/api/agenda/google/connect`, { method: "POST" })
     expect(r.status).toBe(400)
@@ -1788,6 +1791,7 @@ test("google calendar: not configured answers a clear error; a forged callback c
     expect(url.searchParams.get("client_id")).toBe("pasted-id")
     expect(((await (await fetch(`${base}/api/agenda/google/client`, { method: "DELETE" })).json()) as { configured: boolean }).configured).toBe(false)
   } finally {
+    await Effect.runPromise(db.setPreference("cloud:enabled", ""))
     if (saved !== undefined) process.env.ZOREL_GOOGLE_CLIENT_ID = saved
   }
 })

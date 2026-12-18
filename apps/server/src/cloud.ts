@@ -1,7 +1,7 @@
 // The server's side of Zorel Cloud (specs/051-zorel-cloud): a typed client of its signed API (the contract is
 // packages/contracts/src/cloud.ts). Every call is signed with this server's identity key, the one the relay already knows.
-// Off by default: `cloud:enabled` (the preferences) is "1" only when the person chose it, and a Google client of their own
-// always wins over the cloud. Nothing here keeps a token: the Google tokens stay in the secrets, as with any other client.
+// On by default: `cloud:enabled` (the preferences) is only an opt-out ("0"), and a Google client of their own, or the
+// desktop's built-in one, always wins over the cloud. Nothing here keeps a token: the Google tokens stay in the secrets, as with any other client.
 import { type GoogleBegin, GoogleBeginResult, type GoogleRefreshRequest, type GoogleTokenRequest, GoogleTokens, signCloudRequest } from "@zorel/contracts/cloud"
 import { Context, Data, Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -29,9 +29,9 @@ export const makeCloudBroker = (o: {
   Effect.gen(function* () {
     const base = o.baseUrl ?? CLOUD_URL
     // `enabled()` is read in many synchronous places; the preference is read again before each operation (`sync`) and on a change.
-    let on = (yield* o.preference) === "1"
+    let on = (yield* o.preference) !== "0"
     const sync = Effect.map(o.preference, (v) => {
-      on = v === "1"
+      on = v !== "0"
     })
 
     const call = <A, I>(path: string, body: unknown, shape: Schema.Codec<A, I>) =>
@@ -55,7 +55,7 @@ export const makeCloudBroker = (o: {
       sync,
       setEnabled: (value: boolean) =>
         Effect.andThen(
-          o.save(value ? "1" : ""),
+          o.save(value ? "" : "0"),
           Effect.sync(() => {
             on = value
           })

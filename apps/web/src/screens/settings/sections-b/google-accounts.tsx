@@ -36,6 +36,7 @@ export function YourAccounts({ onError }: { onError: (text: string) => void }): 
           </>
         }
       />
+      {sign.notice && <p className="m-0 text-small text-fg-muted" role="note">{sign.notice}</p>}
       {sign.state.kind === "failed" && <ErrorLine>{sign.state.message}</ErrorLine>}
       {client && <GoogleClientDialog info={client} onClose={() => setClient(null)} onSaved={() => (setClient(null), reload())} />}
       {sign.dialog}

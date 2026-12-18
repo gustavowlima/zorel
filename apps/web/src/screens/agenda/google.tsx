@@ -1,6 +1,7 @@
 // Spec 032: Zorel's own Google Calendar sign-in, for the Agenda's "Connect your calendar" and Settings' "Your accounts". The app comes with
-// Zorel's Google OAuth client; a server uses its admin's. With none, Connect first opens the setup dialog (Client ID, masked secret,
-// the redirect URI to register with Copy, the guide), then signs in; the browser opens Google and the engine is asked
+// Zorel's Google OAuth client; a server uses its admin's. With none, Connect signs in through Zorel Cloud (a line on the screen says so);
+// the setup dialog (Client ID, masked secret, the redirect URI to register with Copy, the guide) is for a person who opted out of it,
+// and stays in Settings for anyone who wants their own client. The browser opens Google; the browser opens Google and the engine is asked
 // every 2 s (up to 5 min) until the account is connected.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field } from "@zorel/ui"
@@ -21,6 +22,7 @@ type GoogleState = { kind: "idle" } | { kind: "waiting" } | { kind: "failed"; me
 export function useGoogleConnect(onConnected: () => void) {
   const [state, setState] = useState<GoogleState>({ kind: "idle" })
   const [setup, setSetup] = useState<GoogleClientInfo | null>(null)
+  const [cloud, setCloud] = useState(false) // the sign-in goes through Zorel Cloud: the person is told so before and while Google is open
   const alive = useRef(true)
   const done = useRef(onConnected)
   done.current = onConnected
@@ -42,21 +44,25 @@ export function useGoogleConnect(onConnected: () => void) {
         const account = await engine.agenda.google().catch(() => null)
         if (account?.connected) {
           setState({ kind: "idle" })
+          setCloud(false)
           return done.current()
         }
       }
-      if (alive.current) setState({ kind: "idle" })
+      if (alive.current) setState({ kind: "idle" }), setCloud(false)
     } catch (error) {
       console.error("google connect:", error)
+      if (alive.current) setCloud(false)
       if (alive.current) setState({ kind: "failed", message: refusalMessage(error) ?? m("connectFailed") })
     }
   }, [])
 
   const start = useCallback(async () => {
     setState({ kind: "idle" })
+    setCloud(false)
     try {
       const info = await engine.agenda.googleClient()
       if (!info.configured) return setSetup(info)
+      setCloud(info.cloud)
     } catch (error) {
       console.error("google client:", error) // the engine may still know a client: try the sign-in
     }
@@ -64,7 +70,7 @@ export function useGoogleConnect(onConnected: () => void) {
   }, [signIn])
 
   const dialog = setup && <GoogleClientDialog info={setup} onClose={() => setSetup(null)} onSaved={() => (setSetup(null), void signIn())} />
-  return { state, start, dialog }
+  return { state, start, dialog, notice: cloud ? t("google.viaCloud") : null }
 }
 
 interface GoogleClientDialogProps {
@@ -76,10 +82,10 @@ interface GoogleClientDialogProps {
 
 /** The Google client: Client ID, Client secret (masked), the redirect URI with Copy, the guide; Save and Remove when one is stored. */
 export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialogProps) {
-  const [clientId, setClientId] = useState(info.clientId !== null && !info.fromEnv ? info.clientId : "")
+  const [clientId, setClientId] = useState(info.clientId !== null && !info.fromEnv && !info.cloud ? info.clientId : "")
   const [secret, setSecret] = useState("")
   const [error, setError] = useState<string | null>(null)
-  const stored = info.configured && !info.fromEnv
+  const stored = info.configured && !info.fromEnv && !info.cloud
 
   // A team server's member can't set the team's client: they are told to ask an admin.
   if (!info.canEdit) {
@@ -118,7 +124,7 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
 
   return (
     <Dialog title={t("google.setupTitle")} isOpen onClose={onClose}>
-      <p className="zr-dialog-body">{t(info.fromEnv ? "google.setupLedeOwn" : info.team ? "google.setupLedeTeam" : "google.setupLede")}</p>
+      <p className="zr-dialog-body">{t(info.cloud ? "google.setupLedeCloud" : info.fromEnv ? "google.setupLedeOwn" : info.team ? "google.setupLedeTeam" : "google.setupLede")}</p>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
