@@ -2,6 +2,7 @@
 // (or project) kept, one card each, a FactRow per memory: the text, who kept it, where and when, the pin when it is
 // always in context, and Desfazer on one learned today. Pressing an older one asks to forget it; what was forgotten
 // sits last and can be kept again. A pending memory waits in Pendências.
+import { Pin } from "@zorel/icons/native"
 import type { Memory, Project } from "@zorel/contracts"
 import { formatAge, t } from "@zorel/i18n"
 import { useFocusEffect } from "expo-router"
@@ -10,10 +11,11 @@ import { Alert, Pressable, StyleSheet, TextInput, View } from "react-native"
 import { PlaceGate, useChats } from "./chats"
 import { Face, toneOf } from "./face"
 import { useLink } from "./link"
-import { groupsOf, memoryRows, type Seen } from "./memory-list"
+import { groupsOf, memoryRows, seenBy, type Seen } from "./memory-list"
+import { MemoryGraph, MemoryPages } from "./memory-views"
 import { PlaceTop } from "./nav"
 import { PlaceScreen, PlaceScroll } from "./place-scroll"
-import { listMemories, listProjects, setMemoryState, statusOf } from "./server"
+import { listMemories, listProjects, statusOf, updateMemory } from "./server"
 import { color, face, radius, size, space, type } from "./theme"
 import { Button } from "./ui-buttons"
 import { Segments } from "./ui-controls"
@@ -24,7 +26,7 @@ import { T } from "./ui-text"
 
 type Data = { readonly memories: ReadonlyArray<Memory>; readonly projects: ReadonlyArray<Project> }
 type Settled = "done" | "refused"
-type Tab = "fact" | "skill"
+type Tab = "fact" | "map" | "pages" | "skill"
 const DAY = 86_400_000
 
 export default function MemoryScreen() {
@@ -54,10 +56,11 @@ function useMemories() {
     )
   }, [device, report])
   const settle = useCallback(
-    async (id: string, state: "active" | "forgotten"): Promise<Settled> => {
+    async (id: string, patch: Partial<Pick<Memory, "state" | "essential">>): Promise<Settled> => {
       if (!device) throw new Error("zorel: no device")
       try {
-        await setMemoryState(device, id, state)
+        const updated = await updateMemory(device, id, patch)
+        setData((d) => d && { ...d, memories: d.memories.map((m) => (m.id === id ? updated : m)) })
       } catch (e) {
         const status = statusOf(e)
         // A phone's session not allowed to change memories: decided on the computer instead (as in Pendências).
@@ -65,7 +68,6 @@ function useMemories() {
         report(e)
         throw e
       }
-      setData((d) => d && { ...d, memories: d.memories.map((m) => (m.id === id ? { ...m, state } : m)) })
       return "done"
     },
     [device, report]
@@ -83,14 +85,21 @@ function MemoryList() {
   const [busy, setBusy] = useState<string | undefined>(undefined)
   const [refused, setRefused] = useState(false)
   const [offline, setOffline] = useState(false)
-  const act = (m: Memory) => {
+  const [undo, setUndo] = useState<Memory>()
+  const owner = useCallback((scope: string) => {
+    const seen = seenBy(scope, agents, data?.projects ?? [])
+    return seen.kind === "all" ? (scope === "user" ? t("mobile.memory.aboutYou") : scope) : seen.name
+  }, [agents, data?.projects])
+  const act = (m: Memory, patch: Partial<Pick<Memory, "state" | "essential">> = { state: m.state === "active" ? "forgotten" : "active" }) => {
+    if (busy) return
     setBusy(m.id)
     setRefused(false)
     setOffline(false)
-    settle(m.id, m.state === "active" ? "forgotten" : "active").then(
+    settle(m.id, patch).then(
       (r) => {
         setBusy(undefined)
         if (r === "refused") setRefused(true)
+        else if (patch.state) setUndo(patch.state === "forgotten" ? m : undefined)
       },
       () => {
         setBusy(undefined)
@@ -106,7 +115,8 @@ function MemoryList() {
   const q = query.trim().toLocaleLowerCase()
   const matches = (m: Memory) => m.kind === tab && (!q || `${m.title} ${m.text}`.toLocaleLowerCase().includes(q))
   const rows = data ? memoryRows(data.memories.filter(matches)) : undefined
-  const groups = rows && data ? groupsOf(rows.kept, agents, data.projects) : []
+  const groups = rows && data ? groupsOf(rows.kept.filter((m) => !m.essential), agents, data.projects) : []
+  const pinned = rows?.kept.filter((m) => m.essential) ?? []
   const chatTitle = (id: string | null) => (id ? chats?.find((c) => c.id === id)?.title : undefined)
   // Who wrote or kept it · where · when. In an agent's own section the agent goes without saying.
   const origin = (m: Memory, seen: Seen) => {
@@ -130,6 +140,7 @@ function MemoryList() {
     <PlaceScreen>
       <PlaceTop title={t("mobile.memory.title")} />
       {refused ? <Notice tone="warning" text={t("mobile.memory.refused")} /> : null}
+      {undo && <Notice tone="info" text={t("memory.forgot")} action={{ label: t("memory.undo"), onPress: () => act(undo, { state: "active" }) }} />}
       {offline ? <Notice tone="danger" text={t("mobile.memory.offline")} /> : null}
       {data === undefined && !failed ? (
         <SkeletonRows count={4} label={t("mobile.memory.loading")} />
@@ -142,6 +153,8 @@ function MemoryList() {
           <Segments
             items={[
               { id: "fact", label: t("mobile.memory.facts") },
+              { id: "map", label: t("memory.map") },
+              { id: "pages", label: t("memory.pages") },
               { id: "skill", label: t("mobile.memory.skills") }
             ]}
             value={tab}
@@ -158,7 +171,14 @@ function MemoryList() {
             autoCorrect={false}
             style={styles.search}
           />
-          {groups.length === 0 && rows?.forgotten.length === 0 ? (
+          {tab === "map" ? <MemoryGraph query={q} owner={owner} memories={data.memories} /> : tab === "pages" ? <MemoryPages query={q} owner={owner} /> : <>
+          {pinned.length > 0 && <>
+            <Section title={t("memory.alwaysTitle")} count={pinned.length} />
+            <Card divided>
+              {pinned.map((m) => <FactRow key={m.id} memory={m} origin={owner(m.scope)} onPress={() => askForget(m)} action={<Button compact variant="ghost" label={t("memory.unpin")} busy={busy === m.id} onPress={() => act(m, { essential: false })} />} />)}
+            </Card>
+          </>}
+          {pinned.length === 0 && groups.length === 0 && rows?.forgotten.length === 0 ? (
             q ? (
               <T kind="body" tone="muted" style={ui.center}>
                 {t("mobile.memory.noMatch")}
@@ -186,7 +206,9 @@ function MemoryList() {
                         memory={m}
                         origin={origin(m, g.seen)}
                         onPress={fresh ? undefined : () => askForget(m)}
-                        action={fresh ? <Button label={t("mobile.memory.undo")} onPress={() => act(m)} variant="ghost" compact busy={busy === m.id} /> : undefined}
+                        action={fresh
+                          ? <Button label={t("mobile.memory.undo")} onPress={() => act(m)} variant="ghost" compact busy={busy === m.id} />
+                          : <Button label={t("pages.pin")} onPress={() => act(m, { essential: true })} variant="ghost" compact busy={busy === m.id} />}
                       />
                     )
                   })}
@@ -210,6 +232,7 @@ function MemoryList() {
               </Card>
             </View>
           ) : null}
+          </>}
         </PlaceScroll>
       )}
     </PlaceScreen>
@@ -223,43 +246,23 @@ function FactRow({ memory: m, origin, action, onPress, muted = false }: { memory
   const label = [text, origin, m.essential ? t("mobile.memory.pinned") : undefined].filter(Boolean).join(", ")
   const body = (
     <>
-      <View style={ui.grow}>
-        <T kind="body" tone={muted ? "muted" : "text"} selectable={!onPress}>
-          {text}
-        </T>
-        <T kind="small" tone="muted">
-          {origin}
-        </T>
-      </View>
-      {action}
-      {m.essential ? <Pin /> : null}
+      <T kind="body" tone={muted ? "muted" : "text"} selectable={!onPress}>
+        {text}
+      </T>
+      <T kind="small" tone="muted">
+        {origin}
+      </T>
     </>
   )
-  if (!onPress)
-    return (
-      <View accessible={!action} accessibilityLabel={action ? undefined : label} style={styles.fact}>
-        {body}
-      </View>
-    )
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={t("mobile.memory.forgetTitle")}
-      onPress={onPress}
-      style={({ pressed }) => [styles.fact, pressed && { backgroundColor: color.fillFaint }]}
-    >
-      {body}
-    </Pressable>
-  )
-}
-
-// The pin of an always-in-context memory: a filled head on a short stem, in the accent text blue.
-function Pin() {
-  return (
-    <View style={styles.pin}>
-      <View style={styles.pinHead} />
-      <View style={styles.pinStem} />
+    <View style={styles.fact}>
+      {onPress ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t("mobile.memory.forgetTitle")} onPress={onPress} style={ui.grow}>
+          {body}
+        </Pressable>
+      ) : <View style={ui.grow} accessible accessibilityLabel={label}>{body}</View>}
+      {action}
+      {m.essential && <Pin size={16} color={color.accentText} />}
     </View>
   )
 }
@@ -268,8 +271,5 @@ const styles = StyleSheet.create({
   group: { gap: space.m },
   head: { flexDirection: "row", alignItems: "center", gap: space.s, paddingLeft: space.xs },
   search: { ...type.body, minHeight: size.cardButton, paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border, color: color.text },
-  fact: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.row, paddingVertical: space.s + 2, paddingLeft: space.l, paddingRight: space.m },
-  pin: { width: size.touch / 2, alignItems: "center" },
-  pinHead: { width: space.s + 2, height: space.m, borderTopLeftRadius: space.xs, borderTopRightRadius: space.xs, backgroundColor: color.accentText },
-  pinStem: { width: 2, height: space.s - 2, backgroundColor: color.accentText }
+  fact: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.row, paddingVertical: space.s + 2, paddingLeft: space.l, paddingRight: space.m }
 })

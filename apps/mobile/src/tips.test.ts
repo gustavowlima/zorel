@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { radius } from "./theme"
+import { radius } from "./radius"
 import { EXAMPLES, firstUnseen, placeCard, spotlight, TIPS } from "./tips"
 
 describe("tips registry", () => {

@@ -6,7 +6,7 @@
 // and under it the tools (+) on the left and the send on the right, blue only once there is something to send.
 import type { Agent } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
-import { forwardRef, useEffect, useState } from "react"
+import { forwardRef, useEffect, useState, type ReactNode } from "react"
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Face, toneOf } from "./face"
@@ -22,6 +22,7 @@ const MENTION_ROWS = 5
 export type Attaching = { readonly key: string; readonly name: string; readonly mime?: string | undefined; readonly uri?: string | undefined; readonly state: "uploading" | "ready" | "failed"; readonly error?: string | undefined }
 
 type Props = {
+  modelPicker?: ReactNode
   placeholder: string
   who: Agent | undefined // who answers now
   agents: ReadonlyArray<Agent>
@@ -41,7 +42,7 @@ type Props = {
 }
 
 export const Composer = forwardRef<ViewRef, Props>(function Composer(
-  { placeholder, who, agents, onWho, onSend, working, disabled = false, fill, append, onMore, files = [], onRemoveFile, members },
+  { modelPicker, placeholder, who, agents, onWho, onSend, working, disabled = false, fill, append, onMore, files = [], onRemoveFile, members },
   ref
 ) {
   const insets = useSafeAreaInsets()
@@ -161,6 +162,7 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
             </View>
           )}
           <View style={ui.grow} />
+          {modelPicker}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={stop ? t("mobile.chat.stop", { name: working.name }) : t("mobile.chat.send")}

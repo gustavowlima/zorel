@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // The phone's buttons (the canvas's DeskButton and the round icon button). Every one has a role and a name for the
 // screen reader; nothing is smaller than 44.
 import type { ReactNode } from "react"
@@ -10,7 +11,7 @@ import { styles } from "./ui-styles"
 // DeskButton: primary is the one solid blue action of a screen; secondary the tonal fill; ghost text only (text-2);
 // link a blue text action; danger the destructive one in red text. Always a pill; main 50 high, compact (a card's) 40.
 type Variant = "primary" | "secondary" | "ghost" | "link" | "danger"
-const BUTTON: Record<Variant, { fill?: string; ink: Tone }> = {
+const BUTTON: Record<Variant, { fill?: ColorValue; ink: Tone }> = {
   primary: { fill: color.accent, ink: "onAccent" },
   secondary: { fill: color.control, ink: "text" },
   ghost: { ink: "secondary" },

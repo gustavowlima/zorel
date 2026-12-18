@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native"
 // Work › What changed (design spec M4–M6 §1.2.1, board 14): the files each reply changed, newest reply first — a state
 // badge (N new · M changed · E deleted, a letter on its soft tint), each reply's files in a card, the name, its folder cut at the start, and +added −removed
 // with the sign always written. A file opens its unified diff (side by side doesn't fit 390), and the bottom bar goes to
@@ -29,12 +30,12 @@ type Open = { readonly group: ChangeGroup; readonly path: string }
 // Where a card's dividers start: after the 28 badge tile and the row's gap.
 const INSET = margin.card + TILE + space.m
 // A file's state badge: the letter in the state's ink on its soft tint.
-const STATE_TONE: Readonly<Record<ChangeGroup["files"][number]["status"], { tint: string; ink: Tone }>> = {
+const STATE_TONE: Readonly<Record<ChangeGroup["files"][number]["status"], { tint: ColorValue; ink: Tone }>> = {
   added: { tint: color.successSoft, ink: "success" },
   modified: { tint: color.warningSoft, ink: "warning" },
   deleted: { tint: color.dangerSoft, ink: "danger" }
 }
-const LINE_TONE: Readonly<Record<DiffLine["kind"], { wash?: string; sign: string; ink: Tone; say: (text: string) => string }>> = {
+const LINE_TONE: Readonly<Record<DiffLine["kind"], { wash?: ColorValue; sign: string; ink: Tone; say: (text: string) => string }>> = {
   add: { wash: color.addSoft, sign: "+", ink: "success", say: (text) => t("mobile.work.added", { text }) },
   del: { wash: color.delSoft, sign: "−", ink: "danger", say: (text) => t("mobile.work.removed", { text }) },
   same: { sign: " ", ink: "dim", say: (text) => text }

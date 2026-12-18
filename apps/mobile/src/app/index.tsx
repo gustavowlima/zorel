@@ -9,6 +9,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "re
 import { Coachmark, ExampleChips, useTips } from "../coachmark"
 import { ChatRow, NewChatBox, PlaceGate, useChats, WorkingRow } from "../chats"
 import { MemoryCard, QuestionCard, RequestCard } from "../decide"
+import { FirstRun, useFirstRun } from "../first-run"
 import { useLink } from "../link"
 import { PlaceTop } from "../nav"
 import { ProjectLine } from "../projects"
@@ -22,7 +23,7 @@ import { Card, Pill, Section } from "../ui-lists"
 import { styles as ui } from "../ui-styles"
 import { T, type ViewRef } from "../ui-text"
 import { EXAMPLES } from "../tips"
-import { homeFeed, orderRecent, partOfDay, projectRows, workingNow } from "../view"
+import { homeFeed, newChatChoices, orderRecent, partOfDay, projectRows, workingNow } from "../view"
 
 const RECENT_ROWS = 5
 const PROJECT_ROWS = 3
@@ -46,7 +47,8 @@ function HomeView() {
   const [fill, setFill] = useState<{ readonly text: string } | undefined>(undefined)
   const menuRef = useRef<ViewRef>(null)
   const composerRef = useRef<ViewRef>(null)
-  const tips = useTips(chats !== undefined)
+  const firstRun = useFirstRun(device?.deviceId)
+  const tips = useTips(chats !== undefined && firstRun.done)
   const targets = { menu: menuRef, composer: composerRef } as const
 
   useFocusEffect(
@@ -158,7 +160,8 @@ function HomeView() {
         </ScrollView>
         <NewChatBox ref={composerRef} from="home" fill={fill} />
       </KeyboardAvoidingView>
-      {tips.tip && tips.at !== undefined && (
+      {device && live && chats !== undefined && <FirstRun key={device.deviceId} open={firstRun.open} onClose={firstRun.finish} onDraft={(text) => setFill({ text })} hasAgent={newChatChoices(chats, agents).length > 0} />}
+      {firstRun.done && tips.tip && tips.at !== undefined && (
         <Coachmark
           tip={tips.tip}
           at={tips.at}

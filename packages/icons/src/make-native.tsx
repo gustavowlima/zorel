@@ -1,11 +1,13 @@
-import type { ReactElement, ReactNode } from "react"
+import type { ComponentProps, ReactElement, ReactNode } from "react"
 import Svg from "react-native-svg"
+
+type IconColor = NonNullable<ComponentProps<typeof Svg>["stroke"]>
 
 export type ZNativeIconProps = {
   /** display size in dp; the one 24 drawing is scaled to it, default 20 */
   size?: number
   /** stroke colour, default black */
-  color?: string
+  color?: IconColor | undefined
   /** accepted and ignored: the set has no filled state (ICONS.md) */
   filled?: boolean
   /** ignored: the weight is part of each drawing */
@@ -16,7 +18,7 @@ export type ZNativeIconProps = {
 
 export type ZNativeIcon = (props: ZNativeIconProps) => ReactElement
 
-export type NativeDrawing = (color: string) => Readonly<{ stroke: number; body: ReactNode }>
+export type NativeDrawing = (color: IconColor) => Readonly<{ stroke: number; body: ReactNode }>
 
 export const makeNativeIcon = (name: string, drawing: NativeDrawing): ZNativeIcon => {
   // biome-ignore lint/correctness/noComponentHookFactories: one component per generated icon, created once at import

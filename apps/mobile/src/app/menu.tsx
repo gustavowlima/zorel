@@ -1,3 +1,4 @@
+import type { ZNativeIconProps } from "@zorel/icons/native"
 // The Zorel menu page (spec 030 D14; Doop "Mobile · Menu do Zorel (página)"): back, the large Zorel mark, "Zorel" and the
 // connection line, then "Agora" (Notificações with the one count, Tarefas, Canais, Novo canal) and "Lugares" (Início,
 // Agentes, Rotinas, Navegador, Memória, Ajustes). Each row says its live state in one short line. The header folds into
@@ -19,7 +20,7 @@ import { color, space } from "../theme"
 import { Card, Row, Section } from "../ui-lists"
 import { T } from "../ui-text"
 
-type Glyph = ComponentType<{ size?: number; color?: string }>
+type Glyph = ComponentType<ZNativeIconProps>
 type Item = { readonly id: string; readonly href: Href; readonly label: string; readonly line: string; readonly Glyph: Glyph; readonly count?: number }
 
 export default function Menu() {
