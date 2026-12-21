@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import type { WebProfile } from "@zorel/contracts/routes"
+import type { WebProfile } from "@zorel/client"
 import { afterEach, expect, test } from "vitest"
 import { ProfileUsage } from "./profile-usage"
 

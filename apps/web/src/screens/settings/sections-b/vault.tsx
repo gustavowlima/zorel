@@ -1,6 +1,6 @@
 // Settings › Vault (spec 048): the person's saved logins. The list, then a login's page: its site and username, which
 // agents may sign in with it (each switch saves at once, so taking one off is immediate), its last uses, Delete.
-import type { VaultBlock } from "@zorel/contracts"
+import type { VaultBlock } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { Button, buttonStyles, EmptyState, Note, SettingRow, SettingsGroup, Switch , SettingsSkeleton } from "@zorel/ui"
 import { ChevronRight, Lock, Plus } from "@zorel/icons"

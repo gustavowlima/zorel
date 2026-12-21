@@ -1,4 +1,4 @@
-import type { WebProfile } from "@zorel/contracts/routes"
+import type { WebProfile } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, formatNumber, t } from "@zorel/i18n"
 import { StatStrip } from "@zorel/ui"
 import { ProfileActivity } from "./profile-activity"

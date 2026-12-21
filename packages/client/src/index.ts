@@ -28,7 +28,8 @@ import { workspacesApi } from "./api/workspaces"
 export type * from "./types"
 export { agentDraftFailure } from "./api/agents"
 export { meetingNotesRevisionFailure } from "./api/meetings"
-export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type Segment } from "@zorel/contracts"
+export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type MeetingSpeechModelId, type Segment, type VaultBlock } from "@zorel/contracts"
+export { PROFILE_PHOTO_SIZE, type WebProfile } from "@zorel/contracts/routes"
 export type { ListChanged, ThreadsChanged }
 /** The tool name of a question the agent asks the person: screens compare a step's tool with it (they never import the contracts). */
 export { ASK_TOOL_NAME }
