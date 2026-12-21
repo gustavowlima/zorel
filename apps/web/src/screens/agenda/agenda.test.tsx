@@ -10,14 +10,14 @@ import type { AgendaItem } from "./types"
 
 const e = vi.hoisted(() => {
   const fn = () => vi.fn()
-  return { changes: fn(), list: fn(), create: fn(), update: fn(), remove: fn(), google: fn(), connect: fn(), client: fn(), setClient: fn(), clearClient: fn(), routines: fn(), agents: fn(), prefs: fn(), open: fn(), reserveLogin: fn(), meetingSettings: fn(), meetingList: fn(), meetingStart: fn(), meetingRetry: fn(), meetingDetail: fn(), meetingLeave: fn(), saveNotes: fn(), reviseNotes: fn(), generateNotes: fn(), models: fn(), startNow: fn(), conference: fn(), addConference: fn() }
+  return { changes: fn(), list: fn(), create: fn(), update: fn(), remove: fn(), google: fn(), connect: fn(), client: fn(), setClient: fn(), clearClient: fn(), routines: fn(), agents: fn(), prefs: fn(), open: fn(), reserveLogin: fn(), meetingSettings: fn(), meetingList: fn(), meetingStart: fn(), meetingRetry: fn(), meetingDetail: fn(), meetingLeave: fn(), saveNotes: fn(), reviseNotes: fn(), generateNotes: fn(), setItemsStatus: fn(), removeRecord: fn(), models: fn(), startNow: fn(), conference: fn(), addConference: fn() }
 })
 
 vi.mock("../../engine", () => ({
   engine: {
     changes: e.changes,
     agents: { list: e.agents, models: e.models },
-    meetings: { settings: e.meetingSettings, list: e.meetingList, start: e.meetingStart, retry: e.meetingRetry, detail: e.meetingDetail, saveNotes: e.saveNotes, reviseNotes: e.reviseNotes, generateNotes: e.generateNotes, leave: e.meetingLeave },
+    meetings: { settings: e.meetingSettings, list: e.meetingList, start: e.meetingStart, retry: e.meetingRetry, detail: e.meetingDetail, saveNotes: e.saveNotes, reviseNotes: e.reviseNotes, generateNotes: e.generateNotes, setItemsStatus: e.setItemsStatus, removeRecord: e.removeRecord, leave: e.meetingLeave },
     tasks: { routines: e.routines, preferences: e.prefs },
     agenda: { list: e.list, startMeetingNow: e.startNow, meetingConference: e.conference, addMeetingConference: e.addConference, createMeeting: e.create, updateMeeting: e.update, deleteMeeting: e.remove, google: e.google, googleConnect: e.connect, googleClient: e.client, googleClientSet: e.setClient, setGoogleClient: e.setClient, clearGoogleClient: e.clearClient }
   }
@@ -805,7 +805,7 @@ test("Start now waits for the Meet link after creating a single calendar event",
   const item = meeting({ id: "instant", title: "Quick meeting" })
   e.startNow.mockResolvedValue({ item, status: "pending" })
   e.conference.mockResolvedValue({ item: { ...item, link: "https://meet.google.com/abc-defg-hij" }, status: "ready" })
-  show("/agenda?requests")
+  show("/agenda?requests=")
   fireEvent.click(await screen.findByRole("button", { name: "New meeting" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Start now" }))
   const open = await screen.findByRole("button", { name: "Open Google Meet" })
@@ -861,4 +861,35 @@ test("a run that failed says so and lets the person try again", async () => {
   show("/agenda?requests=call")
   expect((await screen.findByText("Couldn't write the notes. Try again.")).getAttribute("role")).toBe("alert")
   expect(screen.getByRole("button", { name: "Write notes" })).toBeTruthy()
+})
+
+test("the Actions drawer lists the points of a meeting and dismisses one", async () => {
+  const call = { id: "call", state: "ended", title: "Daily", failure: null, createdAt: noon() }
+  const items = [
+    { id: "i1", meetingId: "call", kind: "action", text: "Send the deck", owner: "Bia", due: null, segments: [0], status: "open" },
+    { id: "i2", meetingId: "call", kind: "decision", text: "Ship on Friday", owner: null, due: null, segments: [1], status: "open" }
+  ]
+  e.meetingList.mockResolvedValue([call])
+  e.meetingDetail.mockResolvedValue({ meeting: call, notesMarkdown: "Notes.", items, segments: [] })
+  e.setItemsStatus.mockResolvedValue({ meeting: call, notesMarkdown: "Notes.", items: [{ ...items[0], status: "dismissed" }, items[1]], segments: [] })
+  show("/agenda?requests=call")
+  await screen.findByText("Notes.")
+  fireEvent.click(screen.getByRole("button", { name: /^Actions/ }))
+  expect(await screen.findByText("Send the deck")).toBeTruthy()
+  expect(screen.getByText("Ship on Friday")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }))
+  await waitFor(() => expect(e.setItemsStatus).toHaveBeenCalledWith("call", ["i1"], "dismissed"))
+  expect(await screen.findByRole("button", { name: "Restore" })).toBeTruthy()
+})
+
+test("a finished meeting is deleted from the history only after the dialog confirms", async () => {
+  const call = { id: "call", state: "ended", title: "Daily", failure: null, createdAt: noon() }
+  e.meetingList.mockResolvedValueOnce([call]).mockResolvedValue([])
+  e.removeRecord.mockResolvedValue(undefined)
+  show("/agenda?requests=")
+  fireEvent.click(await screen.findByRole("button", { name: /^More actions for/ }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete meeting" }))
+  expect(e.removeRecord).not.toHaveBeenCalled()
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }))
+  await waitFor(() => expect(e.removeRecord).toHaveBeenCalledWith("call"))
 })

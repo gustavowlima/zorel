@@ -22,6 +22,7 @@ import { DEFAULT_SPEECH_MODEL, isDownloading, isSpeechModel, type SpeechModelId,
 import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
 import { MeetingRunner } from "./runner"
 import { beginNotes, notesStatus, writeNotes } from "./generate"
+import { triageSuggestion } from "./triage"
 
 export const MEETINGS_KEY = "meetings-key" // seals the links and keys the hash that finds a live call by its link
 
@@ -79,7 +80,7 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
         const status = notesStatus(row.id)
         return {
           meeting: viewOf(row), segments, notesMarkdown: row.notesMarkdown, ...(status && { notesStatus: status }),
-          items: (yield* store.meetingItemsOf(row.id)).map((i) => ({ id: i.id, meetingId: i.meetingId, kind: i.kind, text: i.text, owner: i.owner, due: i.due, segments: i.segments }))
+          items: (yield* store.meetingItemsOf(row.id)).map((i) => ({ id: i.id, meetingId: i.meetingId, kind: i.kind, text: i.text, owner: i.owner, due: i.due, segments: i.segments, status: i.status }))
         }
       })
     const admin = Effect.flatMap(Actor, (me) => me.role === "member" ? Effect.fail(new HttpApiError.Forbidden()) : Effect.void)
@@ -169,6 +170,37 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           return yield* detailOf((yield* mine(params.id)), 0)
         })
       )
+      // The points made again from the transcript; the notes stay as the person left them.
+      .handle("extractItems", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const meeting = yield* mine(params.id)
+          if (!beginNotes(meeting.id)) return yield* new HttpApiError.Conflict()
+          yield* writeNotes(meeting.id, payload.model, true)
+          return yield* detailOf((yield* mine(params.id)), 0)
+        })
+      )
+      // Accept: the chosen points are marked and offered as one suggestion for the destination; "Iniciar" hands it to an agent.
+      .handle("acceptItems", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const meeting = yield* mine(params.id)
+          const items = (yield* store.meetingItemsOf(meeting.id)).filter((i) => payload.ids.includes(i.id))
+          if (items.length === 0) return yield* new HttpApiError.BadRequest()
+          const date = new Date(meeting.startedAt ?? meeting.createdAt).toISOString().slice(0, 10)
+          const offer = triageSuggestion({ id: meeting.id, title: meeting.title }, items, date, payload.destination, true)!
+          const id = crypto.randomUUID()
+          yield* store.addSuggestion({ id, ownerId: meeting.personId, connector: "Reuniões", ...offer })
+          yield* store.setMeetingItemsStatus(meeting.id, items.map((i) => i.id), "accepted")
+          return { suggestionId: id }
+        })
+      )
+      .handle("setItemsStatus", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const meeting = yield* mine(params.id)
+          yield* store.setMeetingItemsStatus(meeting.id, payload.ids, payload.status)
+          return yield* detailOf(meeting, 0)
+        })
+      )
+      .handle("pendingItems", () => Effect.flatMap(Actor, (me) => Effect.map(store.meetingsWithOpenItems(me.id), (rows) => rows.map((r) => ({ meetingId: r.meetingId, title: r.title, open: Number(r.open) })))))
       .handle("start", ({ payload }) => start(payload).pipe(Semaphore.withPermit(starting)))
       .handle("retry", ({ params }) =>
         Effect.gen(function* () {
@@ -180,6 +212,14 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           const url = unseal(k, Buffer.from(previous.urlSealed, "base64"))
           return yield* start({ url, title: previous.title, ...(previous.agentId && { agentId: previous.agentId }) })
         }).pipe(Semaphore.withPermit(starting))
+      )
+      // Deleting a finished meeting: its transcript, notes and points go with it (they cascade). A call still going is left first.
+      .handle("removeRecord", ({ params }) =>
+        Effect.gen(function* () {
+          const row = yield* mine(params.id)
+          if (row.state !== "ended" && row.state !== "failed" && row.state !== "interrupted") return yield* new HttpApiError.Conflict()
+          yield* store.deleteMeeting(row.id)
+        })
       )
       .handle("leave", ({ params }) =>
         Effect.gen(function* () {

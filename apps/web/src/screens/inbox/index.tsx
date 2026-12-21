@@ -16,6 +16,8 @@ import { paths } from "../../shell/navigation"
 import { isYours, workChat } from "../../shell/rules"
 import { useShell } from "../../shell/store"
 import type { Task, UncertainStep } from "../../shell/types"
+import type { MeetingPending } from "@zorel/client"
+import { mm } from "../agenda/meeting-bot-messages"
 import { ApprovalCard } from "./approval-card"
 import { history, type Past } from "./history"
 import { NotifyInvite } from "./notify-invite"
@@ -31,7 +33,7 @@ const PAST_PX = 56
 
 type Waiting = { at: number; key: string } & ({ kind: "card"; id: string } | { kind: "check"; step: UncertainStep })
 
-type Card = Waiting | { kind: "yours"; task: Task }
+type Card = Waiting | { kind: "yours"; task: Task } | { kind: "meeting"; meeting: MeetingPending }
 
 export default function Inbox() {
   const shell = useShell()
@@ -40,6 +42,7 @@ export default function Inbox() {
   const [readBefore, setReadBefore] = useState(0)
   const [problem, setProblem] = useState<string>()
   const closed = useResource(() => engine.approvals.closedTasks(), ["tasks"], "inbox.closedTasks")
+  const meetingItems = useResource(() => engine.meetings.pendingItems(), ["tasks", "agenda"], "inbox.meetingItems")
   const expired = useResource(() => engine.approvals.expired(), [], "inbox.expired")
   const uncertain = useResource(() => engine.approvals.uncertainSteps(), ["routines"], "inbox.uncertain")
   const routines = useResource(() => engine.workspaces.routines(), ["routines"], "workspaces.routines")
@@ -76,10 +79,11 @@ export default function Inbox() {
   )
     .map((p) => ({ past: p, unread: p.at > readBefore }))
     .filter((p) => filter === "all" || (filter === "unread" && p.unread))
-  const cards: Card[] = [...waiting, ...yours.map((task): Card => ({ kind: "yours", task }))]
+  const meetings = meetingItems.state.kind === "ready" ? meetingItems.state.data : []
+  const cards: Card[] = [...waiting, ...yours.map((task): Card => ({ kind: "yours", task })), ...meetings.map((meeting): Card => ({ kind: "meeting", meeting }))]
   const firstCard = waiting.find((w) => w.kind === "card")?.key
 
-  const empty = waiting.length + yours.length === 0 && past.length === 0
+  const empty = waiting.length + yours.length + meetings.length === 0 && past.length === 0
   return (
     <Page className="min-h-full gap-3" aria-label={t("notifications.title")}>
       <TopBar title={t("notifications.title")}>
@@ -101,17 +105,19 @@ export default function Inbox() {
       {shell.loaded && empty && (
         <EmptyState className="my-auto" scene="inbox" title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
       )}
-      {waiting.length + yours.length > 0 && (
+      {waiting.length + yours.length + meetings.length > 0 && (
         <>
-          <GroupHead title={t("notifications.waiting")} count={waiting.length + yours.length} note={t("notifications.waitingNote")} />
+          <GroupHead title={t("notifications.waiting")} count={waiting.length + yours.length + meetings.length} note={t("notifications.waitingNote")} />
           <VirtualRows
             items={cards}
             className={ROW_LIST}
             rowClassName={ROW_RULE}
-            getKey={(c) => (c.kind === "yours" ? `yours-${c.task.id}` : c.key)}
+            getKey={(c) => (c.kind === "yours" ? `yours-${c.task.id}` : c.kind === "meeting" ? `meeting-${c.meeting.meetingId}` : c.key)}
             estimate={CARD_PX}
             render={(c) =>
-              c.kind === "yours" ? (
+              c.kind === "meeting" ? (
+                <MeetingCard meeting={c.meeting} onOpen={() => navigate(`/agenda?requests=${encodeURIComponent(c.meeting.meetingId)}&tab=actions`)} />
+              ) : c.kind === "yours" ? (
                 <YoursCard task={c.task} onReview={() => openChat(workChat(c.task))} onDone={() => engine.approvals.closeTask(c.task.id).then(() => {}, (e: Error) => setProblem(e.message))} />
               ) : c.kind === "card" ? (
                 <ApprovalCard approval={shell.needsYou.find((a) => a.id === c.id)!} onDecide={decide} onOpenChat={openChat} focus={c.key === firstCard} list />
@@ -160,6 +166,23 @@ function CheckCard({ step, routine, onOpen }: { step: UncertainStep; routine?: s
       </ApCard.Head>
       <ApCard.Actions>
         <Button variant="secondary" size="xs" onPress={onOpen}>{t("flows.uncertain.open")}</Button>
+      </ApCard.Actions>
+    </ApCard>
+  )
+}
+
+/** A finished meeting whose actions and questions still wait for the person to accept or dismiss them. */
+function MeetingCard({ meeting, onOpen }: { meeting: MeetingPending; onOpen: () => void }) {
+  return (
+    <ApCard look="row">
+      <ApCard.Head>
+        <ApCard.Who>
+          <ApCard.Title>{meeting.title || mm("meetingDetails")}</ApCard.Title>
+          <ApCard.Meta>{mm("pendingPoints", { count: meeting.open })}</ApCard.Meta>
+        </ApCard.Who>
+      </ApCard.Head>
+      <ApCard.Actions>
+        <Button variant="secondary" size="xs" onPress={onOpen}>{mm("review")}</Button>
       </ApCard.Actions>
     </ApCard>
   )

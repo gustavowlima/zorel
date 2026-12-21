@@ -1,5 +1,5 @@
 import { MEETING_STATES, type MeetingEnding, type MeetingFailure, type MeetingState } from "@zorel/contracts"
-import { and, asc, desc, eq, gte, inArray, isNull, notInArray } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { meetingItems, meetingRules, meetings, meetingSegments } from "../schema"
 import { now } from "./shared"
@@ -62,6 +62,16 @@ export const meetingsRepo = ({ db, first }: Core) => ({
     ),
   meetingItemsOf: (meetingId: string) =>
     Effect.orDie(db.select().from(meetingItems).where(eq(meetingItems.meetingId, meetingId)).pipe(Effect.map((rows) => rows.map((r) => ({ ...r, segments: JSON.parse(r.segments) as number[] }))))),
+  setMeetingItemsStatus: (meetingId: string, ids: ReadonlyArray<string>, status: "open" | "accepted" | "dismissed") =>
+    Effect.orDie(db.update(meetingItems).set({ status }).where(and(eq(meetingItems.meetingId, meetingId), inArray(meetingItems.id, [...ids]))).pipe(Effect.asVoid)),
+  // The person's meetings that still have an open action or question: what Notifications lists.
+  meetingsWithOpenItems: (personId: string) =>
+    Effect.orDie(
+      db.select({ meetingId: meetings.id, title: meetings.title, open: sql<number>`count(*)` })
+        .from(meetingItems).innerJoin(meetings, eq(meetings.id, meetingItems.meetingId))
+        .where(and(eq(meetings.personId, personId), eq(meetingItems.status, "open"), inArray(meetingItems.kind, ["action", "question"])))
+        .groupBy(meetings.id).orderBy(desc(meetings.createdAt)).limit(20)
+    ),
   // ---------- Agenda rules (M9) ----------
   setMeetingRule: (personId: string, eventId: string, rule: "manual" | "ask_before" | "auto_with_others") =>
     Effect.orDie(db.insert(meetingRules).values({ personId, eventId, rule }).onConflictDoUpdate({ target: [meetingRules.personId, meetingRules.eventId], set: { rule } }).pipe(Effect.asVoid)),

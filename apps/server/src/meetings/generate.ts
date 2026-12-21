@@ -25,7 +25,8 @@ export const beginNotes = (id: string) => {
 }
 
 // Call only after `beginNotes` answered true. `explicit`: the model the person picked for this run.
-export const writeNotes = (meetingId: string, explicit?: string) =>
+// `itemsOnly`: the points are made again and the notes (and the suggestion) are left alone.
+export const writeNotes = (meetingId: string, explicit?: string, itemsOnly = false) =>
   Effect.gen(function* () {
     const store = yield* Store
     const secrets = yield* Secrets
@@ -38,6 +39,7 @@ export const writeNotes = (meetingId: string, explicit?: string) =>
     const date = new Date(row.startedAt ?? row.createdAt).toISOString().slice(0, 10)
     const result = yield* generateMeeting((prompt) => modelAnswer(model, prompt), segments, date)
     yield* store.setMeetingItems(meetingId, result.items)
+    if (itemsOnly) return result
     yield* store.saveMeetingNotes(meetingId, null, result.markdown) // only while the notes are empty: what the person wrote stays
     // The points the person may have to act on, offered as one suggestion. On unless they turned suggestions off: the notes were their own request, so this reads nothing more.
     if ((yield* store.preference(settingKey(row.personId))) !== "0") {

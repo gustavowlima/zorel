@@ -61,8 +61,8 @@ export function NotesEditor({ markdown, label, editable, segments, onReady, onCh
     if (lines.length) setCited({ at: link, lines })
   }
   return (
-    <div className="doc-editor notes-editor relative" onMouseOver={show} onFocus={show} onClick={(event) => event.target instanceof Element && event.target.closest(REFERENCE) && event.preventDefault()}>
-      <EditorContent editor={editor} />
+    <div className="doc-editor notes-editor relative h-full" onMouseOver={show} onFocus={show} onClick={(event) => event.target instanceof Element && event.target.closest(REFERENCE) && event.preventDefault()}>
+      <EditorContent editor={editor} className="h-full" />
       {cited && (
         <FloatingPanel anchor={cited.at} placement="bottom-start" gap={4} onDismiss={() => setCited(null)} className="grid max-w-md gap-2 text-small" aria-label={mm("reference")}>
           {cited.lines.map((line) => (
