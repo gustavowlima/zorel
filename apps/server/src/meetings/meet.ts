@@ -264,7 +264,10 @@ export const readChat = (page: Page) => attempt(async () => {
   return await page.evaluate(() => {
     const box = [...document.querySelectorAll<HTMLElement>("textarea, input, [contenteditable='true']")]
       .find((el) => /send a message|enviar (?:uma )?mensagem/i.test(el.getAttribute("aria-label") ?? (el as HTMLInputElement).placeholder ?? ""))
-    const panel = box?.closest<HTMLElement>("[role='complementary'], [role='region'], [role='dialog']") ?? box?.parentElement?.parentElement?.parentElement
+    // The panel is the nearest ancestor that holds the chat's title: the box alone has only its send button around it.
+    const title = /in-call messages|mensagens na chamada|chat with everyone|conversar com todos/i
+    let panel: HTMLElement | null = box?.parentElement ?? null
+    for (let up = 0; panel && up < 12 && !title.test(panel.innerText); up++) panel = panel.parentElement
     return panel?.innerText ?? undefined
   })
 })
