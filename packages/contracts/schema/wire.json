@@ -2338,6 +2338,66 @@
       ],
       "additionalProperties": true
     },
+    "ApprovalReview": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "approved",
+                "changes_requested",
+                "blocked"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "by",
+        "verdict",
+        "round",
+        "at"
+      ],
+      "additionalProperties": true
+    },
     "Approval": {
       "type": "object",
       "properties": {
@@ -2535,6 +2595,16 @@
             }
           ]
         },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalReview"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "outcome": {
           "anyOf": [
             {
@@ -2718,6 +2788,9 @@
                   "items": {
                     "$ref": "#/$defs/Message"
                   }
+                },
+                "hasOlder": {
+                  "type": "boolean"
                 },
                 "turns": {
                   "type": "array",
@@ -4702,7 +4775,8 @@
             {
               "type": "string",
               "enum": [
-                "installer"
+                "installer",
+                "meetings"
               ]
             },
             {
@@ -6367,6 +6441,43 @@
             }
           ]
         },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "work",
+            "review"
+          ]
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "approved",
+                "changes_requested",
+                "blocked"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
         "projectId": {
           "anyOf": [
             {
@@ -6790,6 +6901,9 @@
         "calendarName": {
           "type": "string"
         },
+        "calendarKey": {
+          "type": "string"
+        },
         "readOnly": {
           "type": "boolean"
         }
@@ -6832,6 +6946,25 @@
                 },
                 "secondaryFailed": {
                   "type": "boolean"
+                },
+                "calendars": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "name"
+                    ],
+                    "additionalProperties": true
+                  }
                 },
                 "tasks": {
                   "type": "string",
@@ -12703,6 +12836,16 @@
             }
           ]
         },
+        "ownerId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "type": "string"
         },
@@ -12761,6 +12904,7 @@
       "required": [
         "id",
         "projectId",
+        "ownerId",
         "name",
         "command",
         "args",
@@ -12837,6 +12981,16 @@
                 "none",
                 "oauth"
               ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "personal": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "type": "null"
@@ -12962,6 +13116,21 @@
           ]
         }
       },
+      "additionalProperties": true
+    },
+    "ToolsConnectPayload": {
+      "type": "object",
+      "properties": {
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "env"
+      ],
       "additionalProperties": true
     },
     "ToolsSignInSuccess": {
@@ -13529,6 +13698,8 @@
           "type": "string",
           "enum": [
             "parakeet-v3",
+            "whisper-turbo",
+            "whisper-small",
             "whisper-base",
             "openrouter"
           ]
@@ -13603,6 +13774,8 @@
           "type": "string",
           "enum": [
             "parakeet-v3",
+            "whisper-turbo",
+            "whisper-small",
             "whisper-base",
             "openrouter"
           ]
@@ -13659,6 +13832,8 @@
           "type": "string",
           "enum": [
             "parakeet-v3",
+            "whisper-turbo",
+            "whisper-small",
             "whisper-base",
             "openrouter"
           ]
@@ -14033,6 +14208,32 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           }
+        },
+        "proposal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "accepted",
+            "dismissed"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "model",
+            "voice",
+            "chat"
+          ]
         }
       },
       "required": [
@@ -14042,7 +14243,10 @@
         "text",
         "owner",
         "due",
-        "segments"
+        "segments",
+        "proposal",
+        "status",
+        "source"
       ],
       "additionalProperties": true
     },
@@ -14180,6 +14384,107 @@
         }
       },
       "additionalProperties": true
+    },
+    "MeetingsExtractItemsSuccess": {
+      "$ref": "#/$defs/MeetingDetail"
+    },
+    "MeetingsExtractItemsPayload": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "MeetingsAcceptItemsSuccess": {
+      "type": "object",
+      "properties": {
+        "suggestionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "suggestionId"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsAcceptItemsPayload": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsSetItemsStatusSuccess": {
+      "$ref": "#/$defs/MeetingDetail"
+    },
+    "MeetingsSetItemsStatusPayload": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 50
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "dismissed"
+          ]
+        }
+      },
+      "required": [
+        "ids",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingPending": {
+      "type": "object",
+      "properties": {
+        "meetingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "open": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "meetingId",
+        "title",
+        "open"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsPendingItemsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MeetingPending"
+      }
     },
     "MeetingsRetrySuccess": {
       "$ref": "#/$defs/Meeting049"
