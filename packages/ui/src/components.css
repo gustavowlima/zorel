@@ -326,3 +326,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-skeleton::after, .hm-skeleton span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); transform: translateX(-100%); animation: zr-sweep 1.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .mem-skeleton::after, .hm-skeleton span::after { animation: none; } }
 html[data-motion="off"] .mem-skeleton::after, html[data-motion="off"] .hm-skeleton span::after { display: none; }
+/* The password meter fills step by step; still when motion is reduced or off (the off rule above zeroes transitions). */
+.zr-strength-step { transition: background-color 200ms ease; }
+@media (prefers-reduced-motion: reduce) { .zr-strength-step { transition: none; } }

@@ -71,11 +71,12 @@ test("a sign-up opened without its link says so and offers no form", () => {
   expect(screen.queryByRole("button", { name: "Create my account" })).toBeNull()
 })
 
-test("the password counts toward its minimum and can be shown", () => {
+test("a new password shows its strength and can be shown", () => {
   vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
   render(<AuthScreen kind="join" />)
   type("Password", "short")
-  expect(screen.getByText("5 of 12 characters")).toBeTruthy()
+  expect(screen.getByRole("meter").getAttribute("aria-valuetext")).toBe("Very weak")
+  expect(screen.getByText("Use 12 or more characters")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Show" }))
   expect((screen.getByLabelText("Password") as HTMLInputElement).type).toBe("text")
 })
