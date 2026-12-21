@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
+import { People } from "../access"
 import { DataDir } from "../chat"
 import { Secrets } from "../secrets"
 import { agendaChanged } from "../changes"
@@ -14,6 +15,7 @@ import { beginNotes, writeNotes } from "./generate"
 import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL } from "./keys"
 import { meetingAddress, openMeet } from "./meet"
 import { DEFAULT_SPEECH_MODEL, isSpeechModel, type LocalSpeechModelId, prepareMeetingModel } from "./model"
+import { chatCommand, chatLines, isOwnerName, MAX_ASKED, spokenCommand } from "./commands"
 import { localTranscriber, openRouterTranscriber, type Transcribe } from "./transcriber"
 
 export interface Call {
@@ -32,7 +34,10 @@ const energy = (samples: Float32Array) => {
 }
 const audible = (samples: Float32Array) => energy(samples) > 0.0001
 
-export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFailed>, append: Write, open = openMeet): Body => (control) =>
+/** What a person asked of Zorel in the call, aloud or in the Meet chat: it becomes an open action of the meeting. */
+export interface Asked { readonly meetingId: string; readonly source: "voice" | "chat"; readonly text: string; readonly speaker: string | null; readonly segments: ReadonlyArray<number> }
+
+export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFailed>, append: Write, open = openMeet, asked: (request: Asked) => Effect.Effect<void> = () => Effect.void, ownerName?: string): Body => (control) =>
   Effect.gen(function* () {
     const url = meetingAddress(call.url)
     if (!url) return yield* new CallFailed({ reason: "unavailable" })
@@ -45,8 +50,32 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
     const put = (startMs: number, endMs: number, text: string, gap: boolean, speaker: string | null = null) =>
       Effect.suspend(() => append(call.meetingId, { seq: seq++, startMs, endMs, text, gap, speaker }))
     const chunker = makeChunker()
+    // "Zorel, ..." aloud: the words after the name are the request; the name alone asks for the next line of the same speaker.
+    // Only the person who sent the bot may ask Zorel for things: a stranger saying the name or typing "@zorel" is ignored, never stored,
+    // and never answered. Without the owner's name, the one other person in the call is taken to be them.
+    let others = 0
+    let accepted = 0
+    const mayAsk = (speaker: string | null) => ownerName
+      ? speaker ? isOwnerName(ownerName, speaker) : others === 1
+      : others === 1
+    const ask = (request: Asked) => Effect.suspend(() => {
+      if (accepted >= MAX_ASKED || !mayAsk(request.speaker)) return Effect.succeed(false)
+      accepted++
+      return asked(request).pipe(Effect.as(true))
+    })
+    let waiting: { speaker: string | null } | undefined
+    const heard = (text: string, speaker: string | null, at: number) => Effect.gen(function* () {
+      const request = spokenCommand(text)
+      if (request === null) {
+        if (waiting && (waiting.speaker === speaker || speaker === null)) yield* ask({ meetingId: call.meetingId, source: "voice", text: text.trim().slice(0, 300), speaker: waiting.speaker, segments: [at] })
+        waiting = undefined
+        return
+      }
+      waiting = request === "" ? { speaker } : undefined
+      if (request !== "") yield* ask({ meetingId: call.meetingId, source: "voice", text: request, speaker, segments: [at] })
+    })
     const save = ({ samples, startMs, endMs, speaker }: Chunk) => transcribe(samples).pipe(
-      Effect.matchEffect({ onFailure: () => put(startMs, endMs, "", true, speaker), onSuccess: (text) => text ? put(startMs, endMs, text, false, speaker) : Effect.void }),
+      Effect.matchEffect({ onFailure: () => put(startMs, endMs, "", true, speaker), onSuccess: (text) => text ? Effect.suspend(() => { const at = seq; return put(startMs, endMs, text, false, speaker).pipe(Effect.andThen(heard(text, speaker, at))) }) : Effect.void }),
       Effect.onInterrupt(() => put(startMs, endMs, "", true, speaker))
     )
     const flush = Effect.suspend(() => Effect.forEach(chunker.flush(), save, { discard: true }))
@@ -71,8 +100,35 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
     const debugDir = process.env.ZOREL_MEETING_DEBUG_PCM
     const debugFile = debugDir ? join(debugDir, `${call.meetingId}.pcm`) : undefined
     if (debugDir) mkdirSync(debugDir, { recursive: true })
+    // The Meet chat, read every 2 s: a message that mentions Zorel is a request, answered in the chat. Each message is handled once.
+    let chatAt = 0
+    const handled = new Map<string, number>()
+    const OWN = /^(you|você|zorel notes)$/i
+    const readChat = (now: number) => Effect.gen(function* () {
+      if (!meet.chat || now - chatAt < 2_000) return
+      chatAt = now
+      const panel = yield* meet.chat.pipe(Effect.catch(() => Effect.succeed(undefined)))
+      if (!panel) return
+      if (debugDir) appendFileSync(join(debugDir, `${call.meetingId}.chat.txt`), `--- ${new Date(now).toISOString()}\n${panel}\n`)
+      const seen = new Map<string, number>()
+      for (const line of chatLines(panel)) {
+        const key = `${line.sender}|${line.text}`
+        const nth = seen.get(key) ?? 0
+        seen.set(key, nth + 1)
+        if (nth < (handled.get(key) ?? 0)) continue
+        handled.set(key, nth + 1)
+        const request = OWN.test(line.sender) ? null : chatCommand(line.text)
+        if (request === null) continue
+        const taken = yield* ask({ meetingId: call.meetingId, source: "chat", text: request, speaker: cleanName(line.sender) || null, segments: [] })
+        // The answer repeats nothing of the message, and only the owner gets one.
+        if (taken && meet.say) yield* meet.say("✓ Zorel").pipe(Effect.ignore)
+      }
+    })
     const initialCount = yield* meet.others
-    if (initialCount !== undefined) yield* control.people(initialCount)
+    if (initialCount !== undefined) {
+      others = initialCount
+      yield* control.people(initialCount)
+    }
     while (true) {
       yield* Effect.sleep("400 millis")
       const present = yield* meet.present
@@ -90,7 +146,10 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
         continue
       }
       const next = yield* meet.others
-      if (next !== undefined) yield* control.people(next)
+      if (next !== undefined) {
+        others = next
+        yield* control.people(next)
+      }
       if (lostAt !== undefined) {
         lostAt = undefined
         lastFrames = now
@@ -98,6 +157,7 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
         yield* control.setState("in_call")
       }
 
+      yield* readChat(now)
       const batch = yield* meet.drain
       if (!batch) return yield* new CallFailed({ reason: "media_unreachable" })
       if (batch.frames.length) lastFrames = now
@@ -156,7 +216,11 @@ export class MeetingRunner extends Context.Service<MeetingRunner, { readonly bod
       transcribers.set(id, created)
       return yield* created
     })
+    // A request made in the call: an open action of the meeting, with the person who asked as its owner.
+    const people = yield* People
+    const asked = (request: Asked) => store.addMeetingItem(request.meetingId, { kind: "action", text: request.text, owner: request.speaker, segments: request.segments, source: request.source })
     return { body: (call: Call): Body => (control) => Effect.gen(function* () {
+      const owner = people.name?.(call.personId)
       if ((yield* store.preference(MEETING_BOT_ENABLED)) !== "1") return yield* new CallFailed({ reason: "unavailable" })
       // When the call ends, however it ends: a model writes the notes and the points, in the background, so leaving is not held up.
       yield* Effect.addFinalizer(() => Effect.gen(function* () {
@@ -169,7 +233,7 @@ export class MeetingRunner extends Context.Service<MeetingRunner, { readonly bod
         ), background)
       }))
       const saved = call.useSavedAccount ? secrets.get(MEETING_ACCOUNT_KEY) : undefined
-      if (!saved) return yield* liveBody(call, prepare, store.addSegment)(control)
+      if (!saved) return yield* liveBody(call, prepare, store.addSegment, openMeet, asked, owner)(control)
 
       const cookies = savedMeetingCookies(saved)
       const expire = replaceMeetingSession(secrets, MEETING_ACCOUNT_NEEDS_SIGN_IN, saved).pipe(
@@ -194,7 +258,7 @@ export class MeetingRunner extends Context.Service<MeetingRunner, { readonly bod
           Effect.tapError(({ reason }) => reason === "signin_required" ? expire : Effect.void)
         )
       }))
-      yield* liveBody(call, prepare, store.addSegment, open)(control)
+      yield* liveBody(call, prepare, store.addSegment, open, asked, owner)(control)
     }) }
   }))
 }

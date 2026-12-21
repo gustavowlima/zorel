@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect, Semaphore } from "effect"
+import { Effect, type Scope, Semaphore } from "effect"
 import type { Browser, BrowserContext, Page } from "playwright-core"
 import { installChromium, VIEWPORT } from "../browser"
 import { openScheme } from "../browser-guard"
@@ -19,6 +19,7 @@ export const LABELS = {
   microphone: /^(Turn off microphone|Mute microphone|Desativar (?:o )?microfone|Silenciar (?:o )?microfone)/i,
   camera: /^(Turn off camera|Desativar (?:a )?câmera)/i,
   chat: /^(Chat with everyone|In-call messages|Show chat|Chat|Conversar com todos|Mensagens na chamada|Mostrar chat|Bate-papo)$/i,
+  chatBox: /^(Send a message|Enviar uma mensagem|Enviar mensagem)/i,
   present: /^(Present now|Share screen|Apresentar agora|Compartilhar tela)/i,
   participants: /^(People|Show everyone|Participants|Pessoas|Mostrar todos|Participantes)/i,
   name: /^(Your name|Name|Seu nome|Nome)$/i,
@@ -248,6 +249,32 @@ export const othersInMeet = (page: Page) => attempt(async () => {
   return total ? Math.max(0, Number(total) - 1) : undefined
 })
 
+// The Meet chat: opened when it is not, read as the panel's text (the runner parses it), and written to through its own box.
+const chatBox = (page: Page) => visible(page, "textbox", LABELS.chatBox)
+const showChat = async (page: Page) => {
+  if (await chatBox(page).isVisible()) return
+  const open = button(page, LABELS.chat)
+  if (await open.isVisible()) {
+    await open.click({ timeout: 2_000 })
+    await chatBox(page).waitFor({ state: "visible", timeout: 3_000 })
+  }
+}
+export const readChat = (page: Page) => attempt(async () => {
+  await showChat(page)
+  return await page.evaluate(() => {
+    const box = [...document.querySelectorAll<HTMLElement>("textarea, input, [contenteditable='true']")]
+      .find((el) => /send a message|enviar (?:uma )?mensagem/i.test(el.getAttribute("aria-label") ?? (el as HTMLInputElement).placeholder ?? ""))
+    const panel = box?.closest<HTMLElement>("[role='complementary'], [role='region'], [role='dialog']") ?? box?.parentElement?.parentElement?.parentElement
+    return panel?.innerText ?? undefined
+  })
+})
+export const sayInChat = (page: Page, text: string) => attempt(async () => {
+  await showChat(page)
+  const box = chatBox(page)
+  await box.fill(text, { timeout: 3_000 })
+  await box.press("Enter")
+})
+
 export const tap = (page: Page, enable: boolean) => attempt(
   () => page.evaluate(async (active) => {
     if (!window.__zorelMeetingTap) throw Error("Meeting audio tap unavailable")
@@ -260,7 +287,17 @@ export const drain = (page: Page) => attempt(() => page.evaluate(() => {
 }), "media_unreachable")
 
 type SaveSession = (cookies: NonNullable<ReturnType<typeof signedInMeetingCookies>>) => Effect.Effect<void>
-export const openMeet = (url: string, cookies?: Cookies, saveSession?: SaveSession) => Effect.map(meetPage(url, cookies), (page) => ({
+/** What a call exposes to the runner. The chat is optional: a fake in a test may have none. */
+export interface MeetHandle {
+  readonly join: (control: Control) => Effect.Effect<void, CallFailed, Scope.Scope>
+  readonly present: ReturnType<typeof stillInMeet>
+  readonly others: ReturnType<typeof othersInMeet>
+  readonly audio: (enabled: boolean) => ReturnType<typeof tap>
+  readonly drain: ReturnType<typeof drain>
+  readonly chat?: ReturnType<typeof readChat> | undefined
+  readonly say?: ((text: string) => ReturnType<typeof sayInChat>) | undefined
+}
+export const openMeet = (url: string, cookies?: Cookies, saveSession?: SaveSession) => Effect.map(meetPage(url, cookies), (page): MeetHandle => ({
   join: (control: Control) => Effect.gen(function* () {
     yield* joinMeet(page, control, !!cookies?.length).pipe(
       Effect.catch((failure) => {
@@ -291,5 +328,7 @@ export const openMeet = (url: string, cookies?: Cookies, saveSession?: SaveSessi
   present: stillInMeet(page),
   others: othersInMeet(page),
   audio: (enabled: boolean) => tap(page, enabled),
-  drain: drain(page)
+  drain: drain(page),
+  chat: readChat(page),
+  say: (text: string) => sayInChat(page, text)
 }))

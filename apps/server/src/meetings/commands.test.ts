@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test"
+import { chatCommand, isOwnerName, spokenCommand } from "./commands"
+
+test("a spoken line asks Zorel when the name is said; what follows is the request", () => {
+  expect(spokenCommand("Zorel, manda o relatório pro Lucas até sexta.")).toBe("manda o relatório pro Lucas até sexta.")
+  expect(spokenCommand("Ok, Zórel: cria uma tarefa para revisar o contrato")).toBe("cria uma tarefa para revisar o contrato")
+  expect(spokenCommand("zorrel agenda uma reunião com a Bia")).toBe("agenda uma reunião com a Bia")
+  expect(spokenCommand("vamos publicar amanhã")).toBeNull()
+})
+
+test("the name alone asks for the next line", () => {
+  expect(spokenCommand("Ei, Zorel.")).toBe("")
+})
+
+test("the chat's mention asks Zorel; other messages do not", () => {
+  expect(chatCommand("@zorel anota que o Lucas manda o relatório")).toBe("anota que o Lucas manda o relatório")
+  expect(chatCommand("lembra de revisar o contrato @Zorel")).toBe("lembra de revisar o contrato")
+  expect(chatCommand("@zorel")).toBeNull()
+  expect(chatCommand("bom dia a todos")).toBeNull()
+})
+
+import { chatLines } from "./commands"
+
+test("the chat panel's text is read as messages: sender and time on one line or on two", () => {
+  const panel = ["In-call messages", "Messages can only be seen by people in the call", "Ana 10:43", "bom dia", "Bia", "10:44", "@zorel anota isso", "e aquilo", "Ana 10:45 AM", "ok"].join("\n")
+  expect(chatLines(panel)).toEqual([
+    { sender: "Ana", text: "bom dia" },
+    { sender: "Bia", text: "@zorel anota isso\ne aquilo" },
+    { sender: "Ana", text: "ok" }
+  ])
+})
+
+test("the owner is told apart by a shared name, not by a typed mention", () => {
+  expect(isOwnerName("Gustavo Lima", "Gustavo")).toBe(true)
+  expect(isOwnerName("Gustavo Lima", "gustavo L.")).toBe(true)
+  expect(isOwnerName("Gustavo Lima", "Rui Costa")).toBe(false)
+  expect(isOwnerName("Gustavo Lima", "Zorel")).toBe(false)
+})

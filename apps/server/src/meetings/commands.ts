@@ -1,0 +1,68 @@
+// What a person asks of Zorel inside the call: aloud ("Zorel, send the report to Lucas") or in the Meet chat ("@zorel send the
+// report to Lucas"). Both become an open action of the meeting, for the person to accept; nothing runs by itself.
+const MAX = 300
+
+const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "")
+// The speech model spells the name as it hears it.
+const WAKE = /\b(?:zorel|zorrel|zoreu|zorele|sorel)\b[\s,.:;!?-]*/i
+
+const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^[\s,.:;!?-]+/, "").trim().slice(0, MAX).trim()
+
+/**
+ * The words said after "Zorel" in a spoken line. `null`: the name was not said. `""`: it was said with nothing after it, so the
+ * request is the next line (the caller waits for it).
+ */
+export function spokenCommand(line: string): string | null {
+  const flat = plain(line)
+  const at = WAKE.exec(flat)
+  if (!at) return null
+  // `plain` removes only marks, so the offsets of the original line are the same except for composed letters: cut the original by the same length.
+  return tidy(line.slice(at.index + at[0].length))
+}
+
+/** A chat message that asks Zorel (mentions it with or without "@"): the request without the mention; null for any other message. */
+export function chatCommand(message: string): string | null {
+  const at = /(^|\s)@?zorel\b[\s,.:;!?-]*/i.exec(plain(message))
+  if (!at) return null
+  const request = tidy(`${message.slice(0, at.index)} ${message.slice(at.index + at[0].length)}`)
+  return request === "" ? null : request
+}
+
+export interface ChatLine { readonly sender: string; readonly text: string }
+const HEADER = /^(.{1,80}?)\s+(\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?)$/
+const CLOCK = /^\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?$/
+
+/**
+ * The messages in the text of Meet's chat panel: a sender and a time (on one line or on two), then the message's lines. What comes
+ * before the first sender (the panel's own notes) is not a message.
+ */
+export function chatLines(panel: string): ChatLine[] {
+  const rows = panel.split("\n").map((row) => row.trim()).filter(Boolean)
+  const found: { sender: string; text: string[] }[] = []
+  for (const [i, row] of rows.entries()) {
+    const joined = HEADER.exec(row)
+    if (joined) { found.push({ sender: joined[1]!, text: [] }); continue }
+    if (CLOCK.test(row) && i > 0 && found.at(-1)?.text.at(-1) === rows[i - 1]) {
+      // a sender line that was taken as the previous message's text
+      const sender = found.at(-1)!.text.pop()!
+      found.push({ sender, text: [] })
+      continue
+    }
+    if (CLOCK.test(row) && i > 0 && found.length === 0) { found.push({ sender: rows[i - 1]!, text: [] }); continue }
+    found.at(-1)?.text.push(row)
+  }
+  return found.map((m) => ({ sender: m.sender, text: m.text.join("\n") })).filter((m) => m.text !== "")
+}
+
+/**
+ * Whether a name seen in the call is the owner's: they share a name of at least 3 letters (accents and case ignored), so "Gustavo"
+ * in Meet is "Gustavo Lima" in Zorel. A stranger who only types "@zorel" is not the owner.
+ */
+export function isOwnerName(owner: string, seen: string): boolean {
+  const words = (name: string) => plain(name).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3)
+  const mine = new Set(words(owner))
+  return words(seen).some((w) => mine.has(w))
+}
+
+/** The most requests one meeting takes from the call: a flood of them is dropped, not stored. */
+export const MAX_ASKED = 20

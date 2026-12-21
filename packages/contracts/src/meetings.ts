@@ -90,7 +90,8 @@ export const MeetingItem = Schema.Struct({
   owner: Schema.NullOr(Schema.String), // a participant name, or null for "unassigned"
   due: Schema.NullOr(Millis),
   segments: Schema.Array(Schema.Number.check(Schema.isInt())), // the `[#seq]` it came from
-  status: Schema.Literals(["open", "accepted", "dismissed"]) // what the person did with it
+  status: Schema.Literals(["open", "accepted", "dismissed"]), // what the person did with it
+  source: Schema.Literals(["model", "voice", "chat"]) // the model, or the person asking Zorel aloud or in the Meet chat
 }).annotate({ identifier: "MeetingItem" })
 export type MeetingItem = typeof MeetingItem.Type
 
