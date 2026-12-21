@@ -68,3 +68,12 @@ test("linkReferences turns citations into one link per statement", async () => {
   expect(linkReferences("We agreed [#1] [#4].\n- Ship it [#7]")).toBe("We agreed [↗](zorel:segment/1,4).\n- Ship it [↗](zorel:segment/7)")
   expect(linkReferences("No citations")).toBe("No citations")
 })
+
+test("the model is told the names the call shows, to fix what speech recognition misheard, and to keep what it is unsure of", async () => {
+  const prompts: string[] = []
+  const ask = (prompt: string) => { prompts.push(prompt); return Effect.succeed(JSON.stringify({ notes: "Resumo [#1]", items: [] })) }
+  await Effect.runPromise(generateMeeting(ask, [{ seq: 0, gap: false, speaker: "Gustavo Lima", text: "vamos falar do Open Boot" }], "2026-12-21", "Alinhamento Acme"))
+  expect(prompts[0]).toContain('"knownNames":["Alinhamento Acme","Gustavo Lima"]')
+  expect(prompts[0]).toContain("automatic speech recognition")
+  expect(prompts[0]).toContain("If you are not sure, keep what was written")
+})

@@ -2263,7 +2263,7 @@ test("meeting speech and summary models are chosen and deleted in settings", asy
   const put = (body: object) => fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   const first = await (await fetch(url)).json()
   expect(first.speechModel).toBe("parakeet-v3")
-  expect(first.speechModels.map((m: { id: string }) => m.id)).toEqual(["parakeet-v3", "whisper-base", "openrouter"])
+  expect(first.speechModels.map((m: { id: string }) => m.id)).toEqual(["parakeet-v3", "whisper-turbo", "whisper-small", "whisper-base", "openrouter"])
   expect(first.summaryModel).toBeNull()
   try {
     expect(await (await put({ speechModel: "whisper-base", summaryModel: "openai/gpt-x" })).json()).toMatchObject({ speechModel: "whisper-base", summaryModel: "openai/gpt-x" })

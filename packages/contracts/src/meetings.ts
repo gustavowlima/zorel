@@ -181,7 +181,7 @@ export const MeetingDetail = Schema.Struct({
 export type MeetingDetail = typeof MeetingDetail.Type
 
 // The speech models the bot can transcribe with: two that run on this server, and OpenRouter (the audio is sent to it). The first is the default.
-export const MEETING_SPEECH_MODELS = ["parakeet-v3", "whisper-base", "openrouter"] as const
+export const MEETING_SPEECH_MODELS = ["parakeet-v3", "whisper-turbo", "whisper-small", "whisper-base", "openrouter"] as const
 export const MeetingSpeechModelId = Schema.Literals(MEETING_SPEECH_MODELS)
 export type MeetingSpeechModelId = typeof MeetingSpeechModelId.Type
 export const MeetingSpeechModel = Schema.Struct({

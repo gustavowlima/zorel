@@ -34,6 +34,30 @@ export const SPEECH_MODELS: Record<LocalSpeechModelId, Spec> = {
       ["tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"]
     ]
   },
+  // OpenAI Whisper large-v3-turbo (multilingual), int8 ONNX by the sherpa-onnx project (MIT). The most accurate Whisper that is still practical on a CPU; slower than Parakeet.
+  "whisper-turbo": {
+    directory: "sherpa-onnx-whisper-turbo-int8",
+    origin: "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff",
+    kind: "whisper",
+    sizeMb: 1_040,
+    files: [
+      ["turbo-encoder.int8.onnx", 674_716_297, "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b"],
+      ["turbo-decoder.int8.onnx", 361_080_764, "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547"],
+      ["turbo-tokens.txt", 816_730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"]
+    ]
+  },
+  // OpenAI Whisper small (multilingual), int8 ONNX by the sherpa-onnx project (MIT). A middle step between Base and Turbo.
+  "whisper-small": {
+    directory: "sherpa-onnx-whisper-small-int8",
+    origin: "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309",
+    kind: "whisper",
+    sizeMb: 375,
+    files: [
+      ["small-encoder.int8.onnx", 112_442_483, "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9"],
+      ["small-decoder.int8.onnx", 262_226_114, "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee"],
+      ["small-tokens.txt", 816_730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"]
+    ]
+  },
   // OpenAI Whisper base (multilingual), int8 ONNX by the sherpa-onnx project (MIT). Smaller and faster, less accurate.
   "whisper-base": {
     directory: "sherpa-onnx-whisper-base-int8",
