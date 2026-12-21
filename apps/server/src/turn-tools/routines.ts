@@ -34,7 +34,8 @@ const routinesCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, 
     return textResult(`Removed the routine ${r.name}.`)
   }
   if (args.action === "remind") {
-    const holder = agent && !agent.builtin ? agent : all.find((a) => !a.builtin)
+    // A reminder runs no model: any teammate of the person can hold it, and with none (a home that only has Zorel) Zorel does.
+    const holder = agent && !agent.builtin ? agent : all.find((a) => !a.builtin) ?? (yield* store.agents()).find((a) => !a.builtin && !a.archivedAt) ?? agent
     if (!holder) return textResult("There is no agent to hold the reminder here.", true)
     const text = typeof args.text === "string" ? args.text.trim().slice(0, 500) : ""
     const date = typeof args.date === "string" ? args.date.trim() : ""
