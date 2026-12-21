@@ -36,3 +36,9 @@ test("the owner is told apart by a shared name, not by a typed mention", () => {
   expect(isOwnerName("Gustavo Lima", "Rui Costa")).toBe(false)
   expect(isOwnerName("Gustavo Lima", "Zorel")).toBe(false)
 })
+
+test("the real panel: notes, your own message with only a time, and the box's own text after it", () => {
+  const panel = ["Mensagens na chamada", "close", "Permitir que os participantes enviem mensagens", "O chat contínuo está desativado", "As mensagens não ficam salvas para os participantes da reunião quando ela termina.", "14:43", "@zorel, como está minha agenda hoje", "Enviar uma mensagem", "send", "Send message"].join("\n")
+  expect(chatLines(panel)).toEqual([{ sender: "", text: "@zorel, como está minha agenda hoje" }])
+  expect(chatCommand("@zorel, como está minha agenda hoje")).toBe("como está minha agenda hoje")
+})

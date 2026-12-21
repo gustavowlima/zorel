@@ -30,6 +30,10 @@ export function chatCommand(message: string): string | null {
 
 export interface ChatLine { readonly sender: string; readonly text: string }
 const HEADER = /^(.{1,80}?)\s+(\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?)$/
+// The panel's own controls (the box and its send button) end its text: not part of any message.
+const CONTROL = /^(send|send message|send a message|enviar mensagem|enviar uma mensagem)$/i
+// A sender is a short name: a long line before a time is a note or a message, and then the sender is not shown (your own messages).
+const nameLike = (row: string) => row.length <= 40 && !/[.!?:]$/.test(row)
 const CLOCK = /^\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?$/
 
 /**
@@ -37,7 +41,7 @@ const CLOCK = /^\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?$/
  * before the first sender (the panel's own notes) is not a message.
  */
 export function chatLines(panel: string): ChatLine[] {
-  const rows = panel.split("\n").map((row) => row.trim()).filter(Boolean)
+  const rows = panel.split("\n").map((row) => row.trim()).filter((row) => row && !CONTROL.test(row))
   const found: { sender: string; text: string[] }[] = []
   for (const [i, row] of rows.entries()) {
     const joined = HEADER.exec(row)
@@ -48,7 +52,8 @@ export function chatLines(panel: string): ChatLine[] {
       found.push({ sender, text: [] })
       continue
     }
-    if (CLOCK.test(row) && i > 0 && found.length === 0) { found.push({ sender: rows[i - 1]!, text: [] }); continue }
+    if (CLOCK.test(row) && found.length === 0) { found.push({ sender: i > 0 && nameLike(rows[i - 1]!) ? rows[i - 1]! : "", text: [] }); continue }
+    if (CLOCK.test(row)) { found.push({ sender: "", text: [] }); continue } // a later message with no sender shown
     found.at(-1)?.text.push(row)
   }
   return found.map((m) => ({ sender: m.sender, text: m.text.join("\n") })).filter((m) => m.text !== "")
