@@ -40,7 +40,7 @@ export function checkedItems(value: unknown, seqs: ReadonlySet<number>): Extract
   const found = new Map<string, ExtractedItem>()
   for (const raw of value) {
     if (typeof raw !== "object" || raw === null) continue
-    const { kind, text, owner, due, segments } = raw as Record<string, unknown>
+    const { kind, text, owner, due, segments, proposal } = raw as Record<string, unknown>
     if (!KINDS.includes(kind as never) || typeof text !== "string") continue
     const said = text.replace(/\s+/g, " ").trim().slice(0, ITEM_TEXT_MAX)
     const lines = [...new Set((Array.isArray(segments) ? segments : []).map((n) => Number(n) - 1).filter((seq) => Number.isInteger(seq) && seqs.has(seq)))]
@@ -48,7 +48,7 @@ export function checkedItems(value: unknown, seqs: ReadonlySet<number>): Extract
     const name = typeof owner === "string" ? cleanName(owner) : ""
     const day = typeof due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(due) ? Date.parse(`${due}T12:00:00Z`) : Number.NaN
     const key = `${kind}:${said.toLowerCase()}`
-    if (!found.has(key)) found.set(key, { kind: kind as ExtractedItem["kind"], text: said, owner: name || null, due: Number.isNaN(day) ? null : day, segments: lines })
+    if (!found.has(key)) found.set(key, { kind: kind as ExtractedItem["kind"], text: said, owner: name || null, due: Number.isNaN(day) ? null : day, segments: lines, proposal: kind === "action" && typeof proposal === "string" && proposal.trim() ? proposal.replace(/\s+/g, " ").trim().slice(0, 200) : null })
     if (found.size >= MAX_ITEMS) break
   }
   return [...found.values()]
@@ -66,7 +66,7 @@ const COMMON = [
 ]
 const NOTES_RULE = "Write as a participant would: decisions, facts and follow-ups, by topic. Write about the meeting's content only, never about the recording or transcript (quality, gaps, speakers). If little of substance was said, say so in one sentence."
 const POINT_RULES = [
-  'Points are objects {"kind": "decision"|"action"|"question"|"risk", "text": one sentence, "owner": the person who took it on, as named in the transcript, or null, "due": "YYYY-MM-DD" if a date was stated or follows from the meeting date, else null, "segments": [the n of the supporting lines]}.',
+  'Points are objects {"kind": "decision"|"action"|"question"|"risk", "text": one sentence, "owner": the person who took it on, as named in the transcript, or null, "due": "YYYY-MM-DD" if a date was stated or follows from the meeting date, else null, "segments": [the n of the supporting lines], "proposal": for an action only, what you would create for it, as a short phrase starting with a verb and naming when: "Criar lembrete para 22/12 às 09:00: falar com o Carlos", "Criar tarefa para analisar os bugs na semana de 28/12"; null if nothing fits}.',
   'Write each point as the thing itself: an action starts with a verb ("Send the Q1 budget to Ana"), a question is one still open at the end ("Who owns the launch?"), a decision says what was decided. If you can only report who said what ("X wanted to ask Y"), leave it out. An empty list is a good answer. Requests made to Zorel during the call are not points.'
 ]
 

@@ -77,3 +77,12 @@ test("the model is told the names the call shows, to fix what speech recognition
   expect(prompts[0]).toContain("automatic speech recognition")
   expect(prompts[0]).toContain("If you are not sure, keep what was written")
 })
+
+test("an action keeps the model's proposal (a short line, cut to size); other kinds have none", () => {
+  const items = checkedItems([
+    { kind: "action", text: "Falar com o Carlos", owner: "Rafael", due: "2026-12-22", segments: [1], proposal: "Criar lembrete para 22/12 às 09:00: falar com o Carlos" },
+    { kind: "question", text: "Quem fica de plantão?", owner: null, due: null, segments: [1], proposal: "ignored" },
+    { kind: "action", text: "Sem proposta", owner: null, due: null, segments: [1], proposal: "   " }
+  ], new Set([0]))
+  expect(items.map((i) => i.proposal)).toEqual(["Criar lembrete para 22/12 às 09:00: falar com o Carlos", null, null])
+})

@@ -51,7 +51,7 @@ export const meetingsRepo = ({ db, first }: Core) => ({
   segmentsOf: (meetingId: string, fromSeq = 0) =>
     Effect.orDie(db.select().from(meetingSegments).where(and(eq(meetingSegments.meetingId, meetingId), gte(meetingSegments.seq, fromSeq))).orderBy(asc(meetingSegments.seq))),
   // ---------- items ----------
-  setMeetingItems: (meetingId: string, items: ReadonlyArray<{ kind: "decision" | "action" | "question" | "risk"; text: string; owner: string | null; due: number | null; segments: ReadonlyArray<number> }>) =>
+  setMeetingItems: (meetingId: string, items: ReadonlyArray<{ kind: "decision" | "action" | "question" | "risk"; text: string; owner: string | null; due: number | null; segments: ReadonlyArray<number>; proposal?: string | null }>) =>
     Effect.orDie(
       db.transaction((tx) =>
         Effect.gen(function* () {
