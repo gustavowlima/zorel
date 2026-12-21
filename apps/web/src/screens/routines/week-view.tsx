@@ -97,7 +97,7 @@ export function blocksOf(week: Week, routines: readonly Routine[], from: number)
   const all = [...runs, ...planned]
   for (const d of DAYS) {
     const mine = all.filter((b) => b.day === d)
-    lanes(mine.map((b) => [topOf(b.minutes), topOf(b.minutes) + BLOCK_PX] as const)).forEach((placement, i) => Object.assign(mine[i]!, placement))
+    lanes(mine.map((b) => [topOf(b.minutes), topOf(b.minutes) + BLOCK_PX] as const)).forEach((placement, i) => { Object.assign(mine[i]!, placement) })
   }
   return all
 }

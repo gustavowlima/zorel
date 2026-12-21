@@ -109,8 +109,7 @@ export const openNativeMeetingSignIn = () => Effect.gen(function* () {
     let pending = Buffer.alloc(0)
     for await (const chunk of captureProcess.stdout) {
       pending = Buffer.concat([pending, chunk])
-      let end: number
-      while ((end = pending.indexOf(Buffer.from([0xff, 0xd9]), 2)) !== -1) {
+      for (let end = pending.indexOf(Buffer.from([0xff, 0xd9]), 2); end !== -1; end = pending.indexOf(Buffer.from([0xff, 0xd9]), 2)) {
         latest = pending.subarray(0, end + 2)
         pending = pending.subarray(end + 2)
       }
