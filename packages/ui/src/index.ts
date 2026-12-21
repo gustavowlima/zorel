@@ -62,3 +62,4 @@ export { FolderCard, FolderRow, type FolderItemProps } from "./components/folder
 export { FilterChip } from "./components/filter-chip"
 export { cx, type ClassValue } from "./cx"
 export { menuScrollStyles } from "./components/looks"
+export { passwordStrength, type Strength, type StrengthHint, type StrengthLevel } from "./password-strength"
