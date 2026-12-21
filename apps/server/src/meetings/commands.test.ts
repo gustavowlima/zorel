@@ -42,3 +42,10 @@ test("the real panel: notes, your own message with only a time, and the box's ow
   expect(chatLines(panel)).toEqual([{ sender: "", text: "@zorel, como está minha agenda hoje" }])
   expect(chatCommand("@zorel, como está minha agenda hoje")).toBe("como está minha agenda hoje")
 })
+
+test("the English panel as Meet really writes it, and a name written together in the e-mail", () => {
+  const panel = ["In-call messages", "close", "Close", "chat", "Continuous chat is turned off", "Messages will not be saved for meeting participants when the call ends. You can pin a message to make it visible for people who join later.", "Gustavo Lima", "7:00 PM", "@zorel como está minha agenda amanha?", "send", "Send message"].join("\n")
+  expect(chatLines(panel)).toEqual([{ sender: "Gustavo Lima", text: "@zorel como está minha agenda amanha?" }])
+  expect(isOwnerName("gustavowlima", "Gustavo Lima")).toBe(true)
+  expect(isOwnerName("gustavowlima", "Rui Costa")).toBe(false)
+})
