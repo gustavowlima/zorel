@@ -44,5 +44,7 @@ export function preloadRoutes(): () => void {
     })
   }
   next(routes)
-  return () => void (stopped = true)
+  return () => {
+    stopped = true
+  }
 }
