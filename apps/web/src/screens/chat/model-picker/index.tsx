@@ -327,6 +327,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
           </AriaButton>
         }
       >
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the wrapper only handles arrow keys bubbling out of the rows and fields it holds. */}
         <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col" onKeyDown={walk}>
           {automatic ? (
             <div className="relative flex min-h-0 flex-[0_1_auto] flex-col overflow-hidden">

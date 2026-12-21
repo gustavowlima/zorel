@@ -266,11 +266,12 @@ test("manual creation can collect multiple independent agents without creating a
   expect(calls.some(([type]) => type === "createTeam")).toBe(false)
 })
 
+function Launcher() {
+  const openAgent = useOpenNewAgent()
+  return <><button type="button" onClick={() => openAgent()}>Launch</button><NewAgentHost /></>
+}
+
 test("reopening the same agent dialog starts with a fresh template list", async () => {
-  function Launcher() {
-    const openAgent = useOpenNewAgent()
-    return <><button type="button" onClick={() => openAgent()}>Launch</button><NewAgentHost /></>
-  }
   render(<MemoryRouter><Launcher /></MemoryRouter>)
   const launch = screen.getByText("Launch")
   fireEvent.click(launch)

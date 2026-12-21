@@ -67,11 +67,13 @@ export function InstructionField({ value, onChange, model, open, onOpen }: {
       <textarea id={id} ref={original} className="zr-input zr-textarea resize-y!" rows={open ? 4 : 7} maxLength={8000} readOnly={open}
         placeholder={t("newAgent.instructionsHint")} value={value} onChange={(e) => onChange(e.target.value)} />
       {open && (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset brings form styling and sizing; this only names the improve panel.
         <div role="group" aria-label={t("newAgent.improve")} className="flex min-w-0 flex-col gap-3 rounded-item border border-accent-line p-3"
           onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); e.preventDefault(); close() } }}>
           {proposal !== null ? (
             <label className="zr-field">
               <span className="zr-field-label">{t("newAgent.proposal")}</span>
+              {/* biome-ignore lint/a11y/noAutofocus: the proposal appears because the person asked for it, and is what they edit next. */}
               <textarea autoFocus className="zr-input zr-textarea resize-y!" rows={6} maxLength={8000} value={proposal} onChange={(e) => setProposal(e.target.value)} />
             </label>
           ) : busy ? <span role="status" className="text-small">{t("newAgent.improving")}</span> : (
