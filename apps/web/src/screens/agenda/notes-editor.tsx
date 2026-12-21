@@ -61,6 +61,7 @@ export function NotesEditor({ markdown, label, editable, segments, onReady, onCh
     if (lines.length) setCited({ at: link, lines })
   }
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: event delegation for the citation links inside; each is a real link, and the click only keeps it from navigating
     <div className="doc-editor notes-editor relative h-full" onMouseOver={show} onFocus={show} onClick={(event) => event.target instanceof Element && event.target.closest(REFERENCE) && event.preventDefault()}>
       <EditorContent editor={editor} className="h-full" />
       {cited && (
