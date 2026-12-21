@@ -6,7 +6,8 @@ import { Link } from "react-aria-components"
 import { Button, buttonStyles, Card, cx, Field, Hive } from "@zorel/ui"
 import { BrandMark } from "../../shell/brand-mark"
 import { firstRun, send } from "./api"
-import { ERROR_TEXT, FIELD_OF, type FieldSpec, FORMS, type Kind, MIN_PASSWORD } from "./forms"
+import { ERROR_TEXT, FIELD_OF, FORMS, type Kind, MIN_PASSWORD } from "./forms"
+import { PasswordStrength } from "./password-strength"
 
 interface Problem {
   field?: string
@@ -59,12 +60,6 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     refuse({ field: FIELD_OF[result.error], text: t(ERROR_TEXT[result.error], { min: MIN_PASSWORD, max: 128 }) })
   }
 
-  const hintOf = (f: FieldSpec) => {
-    if (!f.hint) return undefined
-    const n = values[f.name]?.length ?? 0
-    return f.type === "password" && n > 0 ? (n < MIN_PASSWORD ? t("auth.ui.short", { n, min: MIN_PASSWORD }) : t("auth.ui.ok")) : t(f.hint, { min: MIN_PASSWORD })
-  }
-
   return (
     <div className="zr-screen-canvas relative min-h-screen bg-frame text-fg">
       <Hive className="absolute inset-0 opacity-50" />
@@ -82,8 +77,8 @@ export function AuthScreen({ kind }: { kind: Kind }) {
               {form.fields.map((f) => {
                 const secret = f.type === "password"
                 return (
+                  <div key={f.name} className="flex flex-col gap-2">
                   <Field
-                    key={f.name}
                     id={`auth-${f.name}`}
                     name={f.name}
                     label={t(f.label)}
@@ -92,7 +87,6 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                     maxLength={f.max}
                     value={values[f.name] ?? ""}
                     onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
-                    description={problem?.field === f.name ? undefined : hintOf(f)}
                     error={problem?.field === f.name ? problem.text : undefined}
                     shake={problem?.field === f.name ? refused : undefined}
                     inputClassName={secret ? "pr-20" : undefined}
@@ -102,6 +96,8 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                       </Button>
                     )}
                   />
+                  {secret && f.hint && <PasswordStrength password={values[f.name] ?? ""} related={[values.person, values.email]} />}
+                  </div>
                 )
               })}
             </div>
