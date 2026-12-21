@@ -55,11 +55,14 @@ export const meetingsRepo = ({ db, first }: Core) => ({
     Effect.orDie(
       db.transaction((tx) =>
         Effect.gen(function* () {
-          yield* tx.delete(meetingItems).where(eq(meetingItems.meetingId, meetingId))
+          yield* tx.delete(meetingItems).where(and(eq(meetingItems.meetingId, meetingId), eq(meetingItems.source, "model"))) // what was asked aloud or in the chat stays
           if (items.length > 0) yield* tx.insert(meetingItems).values(items.map((i) => ({ id: crypto.randomUUID(), meetingId, ...i, segments: JSON.stringify(i.segments) })))
         })
       )
     ),
+  // A point asked for in the call itself ("Zorel, ..." aloud or "@zorel" in the Meet chat).
+  addMeetingItem: (meetingId: string, item: { kind: "decision" | "action" | "question" | "risk"; text: string; owner: string | null; segments: ReadonlyArray<number>; source: "voice" | "chat" }) =>
+    Effect.orDie(db.insert(meetingItems).values({ id: crypto.randomUUID(), meetingId, due: null, ...item, segments: JSON.stringify(item.segments) }).pipe(Effect.asVoid)),
   meetingItemsOf: (meetingId: string) =>
     Effect.orDie(db.select().from(meetingItems).where(eq(meetingItems.meetingId, meetingId)).pipe(Effect.map((rows) => rows.map((r) => ({ ...r, segments: JSON.parse(r.segments) as number[] }))))),
   setMeetingItemsStatus: (meetingId: string, ids: ReadonlyArray<string>, status: "open" | "accepted" | "dismissed") =>

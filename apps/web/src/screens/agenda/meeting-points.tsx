@@ -86,8 +86,9 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
                   <div key={item.id} className="flex items-start gap-3 rounded-item py-2 hover:bg-hover">
                     <div className="grid min-w-0 flex-1 gap-1">
                       <span className={item.status === "dismissed" ? "text-fg-muted line-through" : "text-fg"}>{item.text}</span>
-                      {(item.owner || item.due !== null) && (
+                      {(item.owner || item.due !== null || item.source !== "model") && (
                         <span className="flex flex-wrap gap-1.5">
+                          {item.source !== "model" && <Pill tone="accent">{mm(`source.${item.source}`)}</Pill>}
                           {item.owner && <Pill tone="neutral">{item.owner}</Pill>}
                           {item.due !== null && <Pill tone="neutral">{day(item.due)}</Pill>}
                         </span>

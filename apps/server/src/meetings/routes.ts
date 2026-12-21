@@ -80,7 +80,7 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
         const status = notesStatus(row.id)
         return {
           meeting: viewOf(row), segments, notesMarkdown: row.notesMarkdown, ...(status && { notesStatus: status }),
-          items: (yield* store.meetingItemsOf(row.id)).map((i) => ({ id: i.id, meetingId: i.meetingId, kind: i.kind, text: i.text, owner: i.owner, due: i.due, segments: i.segments, status: i.status }))
+          items: (yield* store.meetingItemsOf(row.id)).map((i) => ({ id: i.id, meetingId: i.meetingId, kind: i.kind, text: i.text, owner: i.owner, due: i.due, segments: i.segments, status: i.status, source: i.source }))
         }
       })
     const admin = Effect.flatMap(Actor, (me) => me.role === "member" ? Effect.fail(new HttpApiError.Forbidden()) : Effect.void)

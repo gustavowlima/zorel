@@ -797,7 +797,9 @@ export const meetingItems = sqliteTable(
     due: integer(),
     segments: text().notNull().default("[]"), // JSON array of seq numbers
     // What the person did with it: still open, accepted (handed to an agent to become a task, a reminder, a document...), or dismissed.
-    status: text({ enum: ["open", "accepted", "dismissed"] }).notNull().default("open")
+    status: text({ enum: ["open", "accepted", "dismissed"] }).notNull().default("open"),
+    // Who raised it: the model reading the transcript, or the person asking Zorel aloud in the call or in the Meet chat.
+    source: text({ enum: ["model", "voice", "chat"] }).notNull().default("model")
   },
   (t) => [index("meeting_items_by_meeting").on(t.meetingId)]
 )

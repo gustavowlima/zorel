@@ -6,7 +6,7 @@ import { Effect } from "effect"
 import { firstJson } from "../agent-draft"
 
 type Line = Pick<Segment, "seq" | "gap" | "speaker" | "text">
-export type ExtractedItem = Omit<MeetingItem, "id" | "meetingId" | "status">
+export type ExtractedItem = Omit<MeetingItem, "id" | "meetingId" | "status" | "source">
 export type Ask<R = never> = (prompt: string) => Effect.Effect<string, MeetingNotesRevisionFailed, R>
 
 const WINDOW_CHARS = 20_000
