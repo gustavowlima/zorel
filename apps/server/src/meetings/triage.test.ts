@@ -35,3 +35,9 @@ test("accepted with the choice left to the agent: it decides and asks only for t
   expect(offer.brief).toContain("do not ask them to choose a destination or who owns it")
   expect(offer.brief).not.toContain("Go through them with the person")
 })
+
+test("the agent gets what was said around each point, quoted, not only the summary", () => {
+  const offer = triageSuggestion({ id: "m", title: "" }, [{ kind: "action", text: "Alinhar com o cliente", owner: null, due: null, segments: [1] }], "2026-12-21", "any", true, new Map([[0, "O cliente é a Acme."], [1, "Vamos alinhar amanhã às 15h."], [2, "Chama o Rui também."], [9, "outra coisa"]]))!
+  expect(offer.brief).toContain("O cliente é a Acme. Vamos alinhar amanhã às 15h. Chama o Rui também.")
+  expect(offer.brief).not.toContain("outra coisa")
+})

@@ -2211,6 +2211,11 @@ test("meeting points: accept offers one suggestion for the destination, dismiss 
   const accepted = await api((c) => c.meetings.acceptItems({ params: { id: mine.id }, payload: { ids: [ids[0]!], destination: "task" } }))
   expect((await Effect.runPromise(db.suggestionsOf("local"))).some((s) => s.id === accepted.suggestionId)).toBe(true)
   expect(await open()).toBe(1)
+  // Started from the picked agent, the points go to Zorel's own hidden specialist, which lends no more than the model.
+  const started = await api((c) => c.suggestions.start({ params: { id: accepted.suggestionId }, payload: { agentId: PLAIN } }))
+  const specialist = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings")
+  expect(specialist?.name).toBe("Zorel")
+  expect((await Effect.runPromise(db.task(started.taskId)))?.agentId).toBe(specialist!.id)
   expect((await fetch(`${base}/api/meetings/${mine.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["nothing-here"], destination: "task" }) })).status).toBe(400)
   expect((await fetch(`${base}/api/meetings/${others.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, destination: "task" }) })).status).toBe(404)
 

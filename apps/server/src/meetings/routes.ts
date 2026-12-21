@@ -186,7 +186,7 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           const items = (yield* store.meetingItemsOf(meeting.id)).filter((i) => payload.ids.includes(i.id))
           if (items.length === 0) return yield* new HttpApiError.BadRequest()
           const date = new Date(meeting.startedAt ?? meeting.createdAt).toISOString().slice(0, 10)
-          const offer = triageSuggestion({ id: meeting.id, title: meeting.title }, items, date, payload.destination, true)!
+          const offer = triageSuggestion({ id: meeting.id, title: meeting.title }, items, date, payload.destination, true, new Map((yield* store.segmentsOf(meeting.id)).filter((l) => !l.gap && l.text.trim()).map((l) => [l.seq, l.text.trim()])))!
           const id = crypto.randomUUID()
           yield* store.addSuggestion({ id, ownerId: meeting.personId, connector: "Reuniões", ...offer })
           yield* store.setMeetingItemsStatus(meeting.id, items.map((i) => i.id), "accepted")

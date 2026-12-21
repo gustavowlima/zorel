@@ -15,6 +15,7 @@ import { type Detector, HOUR, type Meeting } from "./detectors/types"
 import { GoogleCalendar } from "./google"
 import { notFound, projectOk, validAgents } from "./route-helpers"
 import { Runtime } from "./runtime"
+import { ZOREL } from "./team"
 import { profileOf } from "./time-profile"
 
 // The person's choice (onboarding, Ajustes › Sugestões; absent until they answer). On: the runner looks for them.
@@ -81,6 +82,14 @@ export const SuggestionRunner = Layer.effectDiscard(
 )
 
 // Suggestions are their owner's alone; anyone else gets "not found".
+// Zorel's hidden agent: made the first time it is needed, and kept up to date with its current instructions.
+const zorelAgent = (store: Repository, model: string) =>
+  Effect.gen(function* () {
+    const found = (yield* store.agents()).find((a) => a.builtin === "meetings")
+    if (found) return found.instructions === ZOREL.instructions ? found : (yield* store.updateAgent(found.id, { instructions: ZOREL.instructions, description: ZOREL.description }, "Zorel"))!
+    return yield* store.createAgent({ name: ZOREL.name, title: ZOREL.title, description: ZOREL.description, instructions: ZOREL.instructions, model, access: ZOREL.access, builtin: "meetings" })
+  })
+
 export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
@@ -112,8 +121,10 @@ export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
           const s = yield* store.suggestion(params.id)
           const projectId = payload.projectId ?? null
           if (!s || s.ownerId !== me || s.state !== "open" || !(yield* projectOk(store, projectId)) || !(yield* validAgents(store, [payload.agentId], projectId))) return yield* notFound()
-          const agent = yield* store.agent(payload.agentId)
-          if (!agent) return yield* notFound()
+          const picked = yield* store.agent(payload.agentId)
+          if (!picked) return yield* notFound()
+          // What comes out of a meeting is handled by Zorel's own agent, not whichever agent was used last (the picked one lends its model).
+          const agent = s.kind === "meeting_items" ? yield* zorelAgent(store, picked.model) : picked
           const chat = yield* store.createChat({ projectId, agentIds: [agent.id], model: agent.model, ownerId: me, title: s.title })
           const task = yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: agent.id, byAgentId: null, title: s.title })
           yield* store.setSuggestion(s.id, { state: "started", taskId: task.id })
