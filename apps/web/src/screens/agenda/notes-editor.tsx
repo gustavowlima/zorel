@@ -17,6 +17,10 @@ import { mm } from "./meeting-bot-messages"
 const REFERENCE = "a[href^='zorel:segment/']"
 const mark = (at: number) => [Math.floor(at / 60_000), Math.floor(at / 1000) % 60].map((n) => String(n).padStart(2, "0")).join(":")
 
+/** Notes written before citations were links carry `[#3] [#6]` as text: the same one link per statement the server writes now. */
+export const linkReferences = (markdown: string) =>
+  markdown.replace(/(?:[ \t]*\[#\d+\])+/g, (group) => ` [↗](zorel:segment/${[...group.matchAll(/\d+/g)].map((n) => n[0]).join(",")})`)
+
 /** The segments a `zorel:segment/3,5` link cites (1-based, as the notes write them). */
 export const referenced = (href: string, segments: readonly Segment[]) => {
   const numbers = new Set(href.replace("zorel:segment/", "").split(",").map(Number))
