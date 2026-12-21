@@ -2193,6 +2193,38 @@ test("meetings: only a Meet link starts a call, its link never comes back, and i
   expect((await fetch(`${base}/api/meetings/nobody/retry`, { method: "POST" })).status).toBe(404)
 })
 
+test("meeting points: accept offers one suggestion for the destination, dismiss and restore move the count in Notifications, and only an ended meeting of yours is deleted", async () => {
+  const add = (personId: string, state: "ended" | "in_call", key: string) => Effect.runPromise(db.addMeeting({ personId, title: "Planning", urlSealed: "x", keyHash: key }).pipe(Effect.tap((m) => db.setMeetingState(m.id, state, {}))))
+  const mine = await add("local", "ended", "pk1")
+  const others = await add("someone-else", "ended", "pk2")
+  const live = await add("local", "in_call", "pk3")
+  await Effect.runPromise(db.setMeetingItems(mine.id, [
+    { kind: "action", text: "Send the budget", owner: null, due: null, segments: [] },
+    { kind: "question", text: "Who owns the launch?", owner: null, due: null, segments: [] }
+  ]))
+  await Effect.runPromise(db.setMeetingItems(others.id, [{ kind: "action", text: "Not yours", owner: null, due: null, segments: [] }]))
+  const ids = (await Effect.runPromise(db.meetingItemsOf(mine.id))).map((i) => i.id)
+  const open = async () => (await api((c) => c.meetings.pendingItems())).find((m) => m.meetingId === mine.id)?.open
+  expect(await open()).toBe(2)
+  expect((await api((c) => c.meetings.pendingItems())).some((m) => m.meetingId === others.id)).toBe(false)
+
+  const accepted = await api((c) => c.meetings.acceptItems({ params: { id: mine.id }, payload: { ids: [ids[0]!], destination: "task" } }))
+  expect((await Effect.runPromise(db.suggestionsOf("local"))).some((s) => s.id === accepted.suggestionId)).toBe(true)
+  expect(await open()).toBe(1)
+  expect((await fetch(`${base}/api/meetings/${mine.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["nothing-here"], destination: "task" }) })).status).toBe(400)
+  expect((await fetch(`${base}/api/meetings/${others.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, destination: "task" }) })).status).toBe(404)
+
+  await api((c) => c.meetings.setItemsStatus({ params: { id: mine.id }, payload: { ids: [ids[1]!], status: "dismissed" } }))
+  expect(await open()).toBeUndefined()
+  await api((c) => c.meetings.setItemsStatus({ params: { id: mine.id }, payload: { ids: [ids[1]!], status: "open" } }))
+  expect(await open()).toBe(1)
+
+  expect((await fetch(`${base}/api/meetings/${live.id}/record`, { method: "DELETE" })).status).toBe(409) // a call still going is left first
+  expect((await fetch(`${base}/api/meetings/${others.id}/record`, { method: "DELETE" })).status).toBe(404)
+  expect((await fetch(`${base}/api/meetings/${mine.id}/record`, { method: "DELETE" })).status).toBe(204)
+  expect((await fetch(`${base}/api/meetings/${mine.id}`)).status).toBe(404)
+})
+
 test("meeting bot settings persist without environment variables", async () => {
   const url = `${base}/api/settings/meetings`
   const read = async () => (await fetch(url)).json()
