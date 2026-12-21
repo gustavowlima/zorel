@@ -1,4 +1,4 @@
-import { MeetingNotesRevisionFailed, Meeting, MeetingDetail, MeetingNotes, type MeetingNotesUpdate, type MeetingNotesRevision, MeetingSettings, OpenRouterAudioModel, type MeetingSpeechModelId, MeetingBrowserCheck, MeetingPending, type MeetingItemDestination, type NewMeetingCall } from "@zorel/contracts"
+import { MeetingNotesRevisionFailed, Meeting, MeetingDetail, MeetingNotes, type MeetingNotesUpdate, type MeetingNotesRevision, MeetingSettings, OpenRouterAudioModel, type MeetingSpeechModelId, MeetingBrowserCheck, MeetingPending, type NewMeetingCall } from "@zorel/contracts"
 import { Schema } from "effect"
 import { EngineError, type Client } from "../client"
 
@@ -31,7 +31,7 @@ export const meetingsApi = (client: Client) => ({
   reviseNotes: (id: string, input: MeetingNotesRevision) => client.post(`${path(id)}/notes/revise`, input, MeetingNotes),
   generateNotes: (id: string, model?: string) => client.post(`${path(id)}/notes/generate`, model ? { model } : {}, MeetingDetail),
   extractItems: (id: string, model?: string) => client.post(`${path(id)}/items/extract`, model ? { model } : {}, MeetingDetail),
-  acceptItems: (id: string, ids: string[], destination: MeetingItemDestination) => client.post(`${path(id)}/items/accept`, { ids, destination }, Schema.Struct({ suggestionId: Schema.String })),
+  acceptItems: (id: string, ids: string[]) => client.post(`${path(id)}/items/accept`, { ids }, Schema.Struct({ suggestionId: Schema.String })),
   setItemsStatus: (id: string, ids: string[], status: "open" | "dismissed") => client.put(`${path(id)}/items/status`, { ids, status }, MeetingDetail),
   pendingItems: () => client.get("/api/meeting-items/pending", Schema.Array(MeetingPending)),
   removeRecord: (id: string) => client.remove(`${path(id)}/record`),

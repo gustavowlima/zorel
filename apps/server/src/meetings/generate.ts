@@ -43,7 +43,7 @@ export const writeNotes = (meetingId: string, explicit?: string, itemsOnly = fal
     yield* store.saveMeetingNotes(meetingId, null, result.markdown) // only while the notes are empty: what the person wrote stays
     // The points the person may have to act on, offered as one suggestion. On unless they turned suggestions off: the notes were their own request, so this reads nothing more.
     if ((yield* store.preference(settingKey(row.personId))) !== "0") {
-      const offer = triageSuggestion({ id: meetingId, title: row.title }, result.items, date, undefined, false, new Map(segments.filter((l) => !l.gap && l.text.trim()).map((l) => [l.seq, l.text.trim()])))
+      const offer = triageSuggestion({ id: meetingId, title: row.title }, result.items, date, false, new Map(segments.filter((l) => !l.gap && l.text.trim()).map((l) => [l.seq, l.text.trim()])))
       if (offer) yield* store.addSuggestion({ ownerId: row.personId, connector: "Reuniões", ...offer })
     }
     return result

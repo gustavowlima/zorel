@@ -2220,7 +2220,7 @@ test("meetings: only a Meet link starts a call, its link never comes back, and i
   expect((await fetch(`${base}/api/meetings/nobody/retry`, { method: "POST" })).status).toBe(404)
 })
 
-test("meeting points: accept offers one suggestion for the destination, dismiss and restore move the count in Notifications, and only an ended meeting of yours is deleted", async () => {
+test("meeting points: accept offers one suggestion, dismiss and restore move the count in Notifications, and only an ended meeting of yours is deleted", async () => {
   const add = (personId: string, state: "ended" | "in_call", key: string) => Effect.runPromise(db.addMeeting({ personId, title: "Planning", urlSealed: "x", keyHash: key }).pipe(Effect.tap((m) => db.setMeetingState(m.id, state, {}))))
   const mine = await add("local", "ended", "pk1")
   const others = await add("someone-else", "ended", "pk2")
@@ -2235,7 +2235,7 @@ test("meeting points: accept offers one suggestion for the destination, dismiss 
   expect(await open()).toBe(2)
   expect((await api((c) => c.meetings.pendingItems())).some((m) => m.meetingId === others.id)).toBe(false)
 
-  const accepted = await api((c) => c.meetings.acceptItems({ params: { id: mine.id }, payload: { ids: [ids[0]!], destination: "task" } }))
+  const accepted = await api((c) => c.meetings.acceptItems({ params: { id: mine.id }, payload: { ids: [ids[0]!] } }))
   expect((await Effect.runPromise(db.suggestionsOf("local"))).some((s) => s.id === accepted.suggestionId)).toBe(true)
   expect(await open()).toBe(1)
   // Started from the picked agent, the points go to Zorel's own hidden specialist, which lends no more than the model.
@@ -2243,8 +2243,8 @@ test("meeting points: accept offers one suggestion for the destination, dismiss 
   const specialist = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings")
   expect(specialist?.name).toBe("Zorel")
   expect((await Effect.runPromise(db.task(started.taskId)))?.agentId).toBe(specialist!.id)
-  expect((await fetch(`${base}/api/meetings/${mine.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["nothing-here"], destination: "task" }) })).status).toBe(400)
-  expect((await fetch(`${base}/api/meetings/${others.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, destination: "task" }) })).status).toBe(404)
+  expect((await fetch(`${base}/api/meetings/${mine.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["nothing-here"] }) })).status).toBe(400)
+  expect((await fetch(`${base}/api/meetings/${others.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) })).status).toBe(404)
 
   await api((c) => c.meetings.setItemsStatus({ params: { id: mine.id }, payload: { ids: [ids[1]!], status: "dismissed" } }))
   expect(await open()).toBeUndefined()

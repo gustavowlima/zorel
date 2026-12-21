@@ -179,14 +179,14 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           return yield* detailOf((yield* mine(params.id)), 0)
         })
       )
-      // Accept: the chosen points are marked and offered as one suggestion for the destination; "Iniciar" hands it to an agent.
+      // Accept: the chosen points are marked and offered as one suggestion; "Iniciar" hands it to an agent.
       .handle("acceptItems", ({ params, payload }) =>
         Effect.gen(function* () {
           const meeting = yield* mine(params.id)
           const items = (yield* store.meetingItemsOf(meeting.id)).filter((i) => payload.ids.includes(i.id))
           if (items.length === 0) return yield* new HttpApiError.BadRequest()
           const date = new Date(meeting.startedAt ?? meeting.createdAt).toISOString().slice(0, 10)
-          const offer = triageSuggestion({ id: meeting.id, title: meeting.title }, items, date, payload.destination, true, new Map((yield* store.segmentsOf(meeting.id)).filter((l) => !l.gap && l.text.trim()).map((l) => [l.seq, l.text.trim()])))!
+          const offer = triageSuggestion({ id: meeting.id, title: meeting.title }, items, date, true, new Map((yield* store.segmentsOf(meeting.id)).filter((l) => !l.gap && l.text.trim()).map((l) => [l.seq, l.text.trim()])))!
           const id = crypto.randomUUID()
           yield* store.addSuggestion({ id, ownerId: meeting.personId, connector: "Reuniões", ...offer })
           yield* store.setMeetingItemsStatus(meeting.id, items.map((i) => i.id), "accepted")
