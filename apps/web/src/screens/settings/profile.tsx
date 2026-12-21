@@ -1,4 +1,4 @@
-import type { WebProfile } from "@zorel/contracts/routes"
+import type { WebProfile } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { SettingsGroup } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"

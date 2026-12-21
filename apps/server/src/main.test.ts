@@ -1915,7 +1915,7 @@ test("google calendar: not configured answers a clear error; a forged callback c
     expect(await (await fetch(`${base}/api/agenda/google`)).json()).toEqual({ configured: false, connected: false, email: null })
     const cb = await rawFetch(`${base}/api/oauth/google/callback?code=c&state=forged`)
     expect(cb.status).toBe(400)
-    expect(await cb.text()).toContain("expired")
+    expect(await cb.text()).toContain("Connection incomplete")
     const put = await fetch(`${base}/api/agenda/google/client`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: "pasted-id", clientSecret: "pasted-secret" }) })
     const shown = await put.text()
     expect(shown).toContain("pasted-id")

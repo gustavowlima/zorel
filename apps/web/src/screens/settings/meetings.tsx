@@ -1,6 +1,6 @@
 import { t } from "@zorel/i18n"
 import { meetingNotesModel } from "@zorel/client"
-import type { MeetingSpeechModelId } from "@zorel/contracts"
+import type { MeetingSpeechModelId } from "@zorel/client"
 import { Download, Trash } from "@zorel/icons"
 import { Button, Dialog, DialogActions, DialogForm, Field, ProgressMeter, Select, SettingRow, SettingsGroup, Skeleton, Switch } from "@zorel/ui"
 import { useCallback, useEffect, useState } from "react"

@@ -1,4 +1,4 @@
-import { PROFILE_PHOTO_SIZE, type WebProfile } from "@zorel/contracts/routes"
+import { PROFILE_PHOTO_SIZE, type WebProfile } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
 import { Pencil } from "@zorel/icons"
 import { Button, IconButton, PersonAvatar } from "@zorel/ui"
