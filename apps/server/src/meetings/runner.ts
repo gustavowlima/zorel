@@ -1,3 +1,4 @@
+import { appendFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { DataDir } from "../chat"
 import { Secrets } from "../secrets"
@@ -65,6 +66,11 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
     let levelFrames = 0
     let levelPeak = 0
     let levelChunks = 0
+    // Debugging only: with ZOREL_MEETING_DEBUG_PCM=<dir> the audio handed to the chunker is also written there as raw 16 kHz mono s16le
+    // (ffmpeg -f s16le -ar 16000 -ac 1 -i x.pcm x.wav), to hear what the transcriber hears. Off unless that variable is set.
+    const debugDir = process.env.ZOREL_MEETING_DEBUG_PCM
+    const debugFile = debugDir ? join(debugDir, `${call.meetingId}.pcm`) : undefined
+    if (debugDir) mkdirSync(debugDir, { recursive: true })
     const initialCount = yield* meet.others
     if (initialCount !== undefined) yield* control.people(initialCount)
     while (true) {
@@ -102,6 +108,7 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
       }
       for (const frame of batch.frames) {
         const samples = Float32Array.from(frame.samples)
+        if (debugFile) appendFileSync(debugFile, Buffer.from(Int16Array.from(samples, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer))
         levelFrames++
         levelPeak = Math.max(levelPeak, Math.sqrt(energy(samples)))
         if (audible(samples)) yield* control.heard
