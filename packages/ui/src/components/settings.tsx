@@ -4,20 +4,42 @@ import { Dialog, DialogActions, DialogBody } from "./dialog"
 import { cva } from "class-variance-authority"
 import { cx } from "../cx"
 
-/** A titled group of setting rows on one opaque card, a hairline between rows (DESIGN: SettingRow). */
+/** The head of a group: its title, an action at the end of the line, a hint under them. */
+export function SettingsHeader({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+  return (
+    <header className="zr-set-head">
+      <div className="zr-set-title flex min-h-(--leading-small) items-center justify-between gap-3 [&>button]:flex-none [&>button]:whitespace-nowrap">
+        <h2 className="m-0 text-lead leading-lead font-semibold text-fg">{title}</h2>
+        {action}
+      </div>
+      {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-muted">{hint}</p>}
+    </header>
+  )
+}
+
+const cardStyles = cva("zr-set-card rounded-block border border-border bg-surface px-4", {
+  variants: {
+    columns: {
+      1: "flex flex-col [&>*+*]:border-t [&>*+*]:border-border",
+      // Two columns of rows: a hairline between the lines (not between the two in one line); one column when narrow.
+      2: "grid grid-cols-2 gap-x-8 max-[760px]:grid-cols-1 [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-border max-[760px]:[&>*:nth-child(2)]:border-t max-[760px]:[&>*:nth-child(2)]:border-border"
+    }
+  },
+  defaultVariants: { columns: 1 }
+})
+
+/** The opaque card the rows of a group sit on. `columns` 2 lays the rows out in two columns. */
+export function SettingsCard({ children, className, columns }: { children: ReactNode; className?: string; columns?: 1 | 2 }) {
+  return <div className={cx(cardStyles({ columns: columns ?? 1 }), className)}>{children}</div>
+}
+
+/** A titled group of setting rows on one opaque card, a hairline between rows (DESIGN: SettingRow). It is a header and a card;
+ * compose those two directly for a group that needs another layout inside. */
 export function SettingsGroup({ title, hint, action, children, id, className }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; id?: string; className?: string }) {
   return (
     <section className={cx("zr-set-group flex flex-col gap-2", className)} data-anchor={id ?? title}>
-      {title && (
-        <header className="zr-set-head">
-          <div className="zr-set-title flex min-h-(--leading-small) items-center justify-between gap-3 [&>button]:flex-none [&>button]:whitespace-nowrap">
-            <h2 className="m-0 text-lead leading-lead font-semibold text-fg">{title}</h2>
-            {action}
-          </div>
-          {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-muted">{hint}</p>}
-        </header>
-      )}
-      <div className="zr-set-card flex flex-col rounded-block border border-border bg-surface px-4 [&>*+*]:border-t [&>*+*]:border-border">{children}</div>
+      {title && <SettingsHeader title={title} {...(hint !== undefined && { hint })} {...(action !== undefined && { action })} />}
+      <SettingsCard>{children}</SettingsCard>
     </section>
   )
 }

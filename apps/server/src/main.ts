@@ -13,8 +13,9 @@ import { Store } from "./db"
 import { PAGES_DIR } from "./page-files"
 import { PageSync } from "./page-sync"
 import { Engines } from "./engines"
+import { dbPathIn } from "./db-location"
 import { fileVault, Secrets } from "./secrets"
-import { hasOwner, makeAuth, migrateAuth } from "./auth"
+import { AUTH_SECRET, hasOwner, makeAuth, migrateAuth } from "./auth"
 import { type ServerMode, serverModeFrom } from "./server-mode"
 import { serverRoutes } from "./server-routes"
 import { SERVER_KEY, serverIdentity } from "./devices"
@@ -27,6 +28,7 @@ import { TelegramChannel } from "./telegram"
 import { Accounts } from "./accounts"
 import { Actor } from "./access"
 import { Audit } from "./audit"
+import { Connections, revokeOf } from "./connections"
 import { LoggerLive } from "./observability"
 import { Runtime } from "./runtime"
 import { RoutineScheduler } from "./routines"
@@ -42,6 +44,7 @@ import { AttachmentFile, RawFile, SheetFile } from "./file-routes"
 import { applyPendingImport } from "./transfer"
 import { TerminalSocket } from "./terminals"
 import { BrowserPicture, BrowserService, BrowserSocket } from "./browser"
+import { MeetingAccountBrowser } from "./meetings/account-browser"
 import { Projects } from "./http/projects"
 import { Agents } from "./http/agents"
 import { Chats } from "./http/chats"
@@ -57,6 +60,7 @@ import { SESSION, Changes, LocalOnly } from "./http/guard"
 import { PagesGroup } from "./http/pages"
 import { MeetingBotLive, MeetingsRoutes } from "./meetings/routes"
 import { MeetingRunner } from "./meetings/runner"
+import { MeetingBot } from "./meetings/bot"
 import { WorkspaceGroup } from "./http/workspace"
 import { TasksGroup } from "./http/tasks"
 import { RoutinesGroup } from "./http/routines"
@@ -65,7 +69,7 @@ export { keepsAnAgent } from "./http/agents"
 
 // `server`: server mode's guard and routes (server-routes.ts) in place of the local guard (LocalOnly). `phones`: this
 // computer's phone link, which only start() runs.
-export const AppLive = (server?: ReturnType<typeof serverRoutes>, phones: Layer.Layer<Phones, never, Store> = Phones.off) =>
+export const AppLive = (server?: ReturnType<typeof serverRoutes<Agenda | MeetingBot | Store | Secrets | Runtime | Tools>>, phones: Layer.Layer<Phones, never, Store> = Phones.off) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
@@ -85,10 +89,11 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>, phones: Layer.
     TerminalSocket,
     BrowserSocket,
     BrowserPicture,
+    MeetingAccountBrowser,
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhoneRoutes])
-  ).pipe(Layer.provide([phones, MeetingBotLive, MeetingRunner.unavailable, Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
+  ).pipe(Layer.provide([phones, MeetingBotLive, MeetingRunner.live, Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {
@@ -96,7 +101,7 @@ export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<
   const store = Layer.provideMerge(PageSync(pagesDir), Store.layer(dbPath, pagesDir))
   const withSecrets = Layer.provideMerge(secrets ?? Secrets.layer, store)
   const base = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(Engines.layer, Tools.layer), withSecrets), DataDir.layer(dataDir), DbPath.layer(dbPath))
-  const withAccounts = Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.layer, Audit.layer, BrowserService.layer), base)
+  const withAccounts = Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.layer, Audit.layer, Connections.layer, BrowserService.layer), base)
   return Layer.mergeAll(Layer.provideMerge(Runtime.layer, withAccounts), Actor.local)
 }
 
@@ -179,15 +184,28 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
   const identity = yield* serverIdentity(vault.get(SERVER_KEY), (jwk) => vault.set(SERVER_KEY, jwk))
   // Someone removed (FR-008, FR-019): their routines pause and they leave every project; their sessions and devices
   // are already gone (team-routes.ts).
-  const onRemoved = (personId: string) => Effect.sync(() => {
+  const onRemoved = (personId: string) => Effect.gen(function* () {
     a.db.query("UPDATE routines SET enabled = 0 WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = ?)").run(personId)
     a.db.query("DELETE FROM project_members WHERE person_id = ?").run(personId)
     a.db.query("UPDATE devices SET state = 'revoked' WHERE person_id = ?").run(personId)
+    const bot = yield* MeetingBot
+    const agenda = yield* Agenda
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const { hub } = yield* Tools
+    // What they had started stops now: a turn waiting for their OK (or running with their connections) ends, and the
+    // approval it waited on closes with it. Their connections to the team's connectors close too (the keys go in revokeOf).
+    const live = yield* store.liveTurnsOf(personId)
+    yield* Effect.forEach(live, (t) => runtime.interrupt(t.chatId, t.id), { discard: true })
+    yield* Effect.forEach(yield* store.unscopedMcpServers(), (s) => hub.close(s.id, personId), { discard: true })
+    yield* Effect.all([
+      revokeOf(personId),
+      Effect.forEach(bot.live().filter((call) => call.personId === personId), (call) => bot.stop(call.meetingId), { discard: true }),
+      agenda.disconnectGoogle(personId).pipe(Effect.orDie)
+    ], { concurrency: "unbounded", discard: true })
   })
   return { routes: serverRoutes(mode, a, identity, onRemoved), needsOwner: !hasOwner(a) }
 })
-
-const AUTH_SECRET = "auth-secret"
 
 // Before the rename to Zorel the data lived in ~/.zero/zero.db. Keep using it where it exists (not moved: the
 // database holds absolute paths of attachments and accounts).
@@ -196,8 +214,6 @@ function defaultDataDir() {
   const current = join(homedir(), ".zorel")
   return existsSync(legacy) && !existsSync(current) ? legacy : current
 }
-
-const dbPathIn = (dataDir: string) => (existsSync(join(dataDir, "zero.db")) && !existsSync(join(dataDir, "zorel.db")) ? join(dataDir, "zero.db") : join(dataDir, "zorel.db"))
 
 // Started by the desktop app: exit when it's gone (it crashed or was killed without stopping the server).
 function watchParent() {

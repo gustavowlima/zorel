@@ -109,7 +109,7 @@ export interface Shared {
   readonly teamCalls: (chat: Chat, team: ReadonlyArray<Agent>, text: string, from?: string) => Effect.Effect<Array<{ first: Agent; teamId: string }>>
   readonly chain: (row: TurnRow, done: TurnDone | undefined) => Effect.Effect<void>
   readonly taskChat: (origin: Chat, by: Agent | undefined, target: Agent, label: string, reply: boolean) => Effect.Effect<Chat>
-  readonly startTask: (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside?: boolean) => Effect.Effect<string>
+  readonly startTask: (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside?: boolean, review?: { readonly round: number; readonly hash: string }) => Effect.Effect<string>
   readonly reportTask: (chatId: string, done: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<void>
   // run-turn.ts
   readonly runTurn: (row: TurnRow) => Effect.Effect<TurnDone | undefined>

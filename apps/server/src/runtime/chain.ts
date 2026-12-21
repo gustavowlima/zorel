@@ -11,9 +11,19 @@ import { members } from "../chat"
 import { afterMention, mentioned, mentionedTeams } from "../context"
 import type { TurnRow } from "../db"
 import { notifyPerson } from "../push"
-import { reportOutcome, TASK_SHAPE, taskTitle } from "../tasks"
+import { Actions } from "../audit"
+import { MAX_REVIEW_ROUNDS, REVIEW_SHAPE, reportOutcome, reviewVerdict, TASK_SHAPE, taskTitle } from "../tasks"
 import type { RuntimeCore } from "./core"
 import { ev } from "./policy"
+
+// The line the server puts before a review's report: the verdict it read (not the reviewer's word for it), and what comes next.
+const verdictLine = (review: { round: number } | undefined, text: string) => {
+  if (!review) return ""
+  const v = reviewVerdict(text)
+  const next =
+    v === "approved" ? "" : review.round >= MAX_REVIEW_ROUNDS ? " No more rounds: tell the person what is still open (zorel_ask_user) instead of asking again." : " Fix what it found and ask again with zorel_request_review."
+  return `Review verdict (read by the server): ${v ?? "none: the reviewer gave no readable verdict, so this is not approved"}. Round ${review.round} of ${MAX_REVIEW_ROUNDS}.${next}\n\n`
+}
 
 export const makeChaining = (rt: RuntimeCore) => {
   const { store, tasked, nameOf } = rt
@@ -135,13 +145,13 @@ export const makeChaining = (rt: RuntimeCore) => {
         people: from?.visibility === "shared" ? from.people : undefined // spec 030: a shared channel's task, with its people
       })
     })
-  const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false) =>
+  const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false, review?: { readonly round: number; readonly hash: string }) =>
     Effect.gen(function* () {
-      const c = yield* taskChat(origin, by, target, task, reply)
+      const c = yield* taskChat(origin, by, target, review ? `Review: ${task}` : task, reply)
       // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
-      yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(task) })
+      yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(review ? `Review: ${task}` : task), ...(review && { kind: "review" as const, round: review.round, subjectHash: review.hash }) })
       yield* tasksChanged
-      const back = reply ? `Your final answer goes back to ${nameOf(by)}. ${TASK_SHAPE}` : "Nobody waits on the answer; just do the work."
+      const back = review ? `You are reviewing ${nameOf(by)}'s work (round ${review.round} of ${MAX_REVIEW_ROUNDS}). Your final answer goes back to ${nameOf(by)}. ${REVIEW_SHAPE}` : reply ? `Your final answer goes back to ${nameOf(by)}. ${TASK_SHAPE}` : "Nobody waits on the answer; just do the work."
       yield* rt.addUserMessage(c.id, `Task from ${nameOf(by)}, in "${origin.title}":\n\n${task}\n\n${back}`, undefined, outside)
       yield* rt.enqueueFor(c, task, null, outside)
       return c.id
@@ -152,7 +162,18 @@ export const makeChaining = (rt: RuntimeCore) => {
   const reportTask = (chatId: string, done: { text: string; agent: Agent | undefined } | undefined) =>
     Effect.gen(function* () {
       // The task's outcome (spec 027): "Status: done" closes it, partial and blocked keep it open.
-      const outcome = reportOutcome(done?.text ?? "")
+      // Spec 053: a review's verdict is read here, by the server, from the reviewer's last "Verdict:" line. Without a
+      // readable one it stays null and counts as not approved. approved and changes_requested finish the review (nobody
+      // has to close it); blocked or no verdict keeps it open for the person.
+      const reviewed = yield* store.setVerdict(chatId, done?.text ? reviewVerdict(done.text) : null)
+      if (reviewed) {
+        const v = done?.text ? reviewVerdict(done.text) : null
+        if (v === "approved" || v === "changes_requested") yield* store.setTaskClosed(reviewed.id, "done")
+        else yield* store.setTaskOutcome(reviewed.id, "blocked")
+        yield* rt.audit.record(Actions.reviewVerdict, { target: { id: reviewed.agentId, name: reviewed.agentId }, after: { verdict: v ?? "none", round: reviewed.round, chatId: reviewed.chatId, by: reviewed.byAgentId }, actor: { type: "agent" as const, id: reviewed.agentId } })
+        yield* tasksChanged
+      }
+      const outcome = reviewed ? null : reportOutcome(done?.text ?? "")
       if (outcome) {
         const asked = yield* store.reportTask(chatId, outcome)
         if (outcome === "done") yield* Effect.forEach(asked, (c) => notifyPerson(store, c, "your-turn"))
@@ -164,7 +185,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const [origin, self] = [yield* store.chat(task.taskOf), yield* store.chat(chatId)]
       if (!origin || !self) return
       const link = `[Open the task](#/chat/${chatId})`
-      const text = done?.text.trim() ? `${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
+      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
       const outside = (yield* store.outsideIds(chatId)).size > 0 // a task started from outside text reports back as such (spec 011)
       const message = yield* store.addMessage({ chatId: origin.id, role: "assistant", agentId: done?.agent?.id ?? self.agentIds[0] ?? null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, outside })
       yield* rt.publish(origin.id, ev("message", { message }))

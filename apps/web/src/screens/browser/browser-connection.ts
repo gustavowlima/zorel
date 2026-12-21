@@ -20,7 +20,7 @@ export class BrowserConnection {
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
-    private readonly chat: string,
+    private readonly chat: string | null,
     private readonly handlers: BrowserHandlers,
     private readonly sleep: (ms: number, then: () => void) => ReturnType<typeof setTimeout> = (ms, then) => setTimeout(then, ms)
   ) {
@@ -29,7 +29,8 @@ export class BrowserConnection {
 
   private connect() {
     this.open = false
-    this.handle = socketBridge().open(`/api/browser?chat=${encodeURIComponent(this.chat)}`, (event) => {
+    const path = this.chat === null ? "/api/settings/meetings/account-browser" : `/api/browser?chat=${encodeURIComponent(this.chat)}`
+    this.handle = socketBridge().open(path, (event) => {
       if (this.closed) return
       if (event.kind === "open") {
         this.open = true
@@ -45,7 +46,7 @@ export class BrowserConnection {
         this.handlers.onFrame(event.bytes)
       } else {
         this.tries++
-        if (this.tries > RETRIES) {
+        if (this.chat === null || this.tries > RETRIES) {
           this.closed = true
           this.handlers.onClosed()
         } else this.timer = this.sleep(500 * this.tries, () => !this.closed && this.connect())

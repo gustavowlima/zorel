@@ -1,25 +1,40 @@
 import { type AuthError, ERRORS, type Kind } from "./forms"
 
 const PATH: Record<Kind, string> = { login: "/login", join: "/join", reset: "/reset" }
-const known = (e: unknown): e is AuthError => ERRORS.includes(e as AuthError)
+const CHANGE_ERRORS = ["wrong_password", "no_password", "signed_out"] as const
+export type ChangeError = AuthError | (typeof CHANGE_ERRORS)[number]
+type Outcome<E = AuthError> = { ok: true } | { ok: false; error: E }
 
-export type Outcome = { ok: true } | { ok: false; error: AuthError }
-
-/** Sends a sign-in form to the engine. A session cookie comes back with a sign-in or sign-up; nothing else is kept here. */
-export async function send(kind: Kind, values: Record<string, string>, post: typeof fetch = fetch): Promise<Outcome> {
+async function postForm<E extends string>(
+  path: string, values: Record<string, string>, errors: readonly E[], post: typeof fetch, authenticated = false
+): Promise<Outcome<E | "server_error" | "network">> {
+  const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" }
+  if (authenticated) headers["x-zorel-csrf"] = "1"
   try {
-    const res = await post(PATH[kind], {
+    const res = await post(path, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
+      headers,
       credentials: "same-origin",
+      ...(authenticated && { redirect: "error" }),
       body: JSON.stringify(values)
     })
     if (res.ok) return { ok: true }
-    const body = (await res.json().catch(() => ({}))) as { error?: unknown }
-    return { ok: false, error: known(body.error) ? body.error : "server_error" }
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+    const code = authenticated && res.status === 401 ? "signed_out" : authenticated && res.status === 429 ? "locked" : body?.error
+    const error = errors.find((known) => known === code)
+    return { ok: false, error: error ?? "server_error" }
   } catch {
     return { ok: false, error: "network" }
   }
+}
+
+/** Sends a sign-in form to the engine. A session cookie comes back with a sign-in or sign-up; nothing else is kept here. */
+export function send(kind: Kind, values: Record<string, string>, post: typeof fetch = fetch): Promise<Outcome> {
+  return postForm(PATH[kind], values, ERRORS, post)
+}
+
+export function changePassword(current: string, next: string, post: typeof fetch = fetch): Promise<Outcome<ChangeError>> {
+  return postForm("/api/web/password", { current, next }, [...ERRORS, ...CHANGE_ERRORS], post, true)
 }
 
 /** Whether the server still waits for its first owner (then there is nobody to sign in as). Unknown counts as no. */

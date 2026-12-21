@@ -2,13 +2,10 @@
 // same); what is here is only what they leave out: a back button, a status mark, a confirm hook, a failure's words. The look of the
 // rest is utilities (tokens only).
 import { t } from "@zorel/i18n"
-import { IconButton, ConfirmDialog, cx } from "@zorel/ui"
-import { ChevronLeft } from "@zorel/icons"
+import { ConfirmDialog, cx } from "@zorel/ui"
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react"
 
-export function BackButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return <IconButton icon={ChevronLeft} label={label} onPress={onPress} />
-}
+export { BackButton } from "@zorel/ui"
 
 /** A status: its icon, then its word (never colour alone). */
 const STATUS_TONE = { ok: "text-success", warn: "text-warning", wait: "text-fg-muted" } as const

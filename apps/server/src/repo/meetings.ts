@@ -1,5 +1,5 @@
 import { MEETING_STATES, type MeetingEnding, type MeetingFailure, type MeetingState } from "@zorel/contracts"
-import { and, asc, desc, eq, gte, inArray, notInArray } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, notInArray } from "drizzle-orm"
 import { Effect } from "effect"
 import { meetingItems, meetingRules, meetings, meetingSegments } from "../schema"
 import { now } from "./shared"
@@ -30,6 +30,11 @@ export const meetingsRepo = ({ db, first }: Core) => ({
     Effect.orDie(db.select().from(meetings).where(and(eq(meetings.keyHash, keyHash), inArray(meetings.state, LIVE))).pipe(Effect.map(first))),
   setMeetingState: (id: string, state: MeetingState, extra: { failure?: MeetingFailure | null; ending?: MeetingEnding | null; startedAt?: number; endedAt?: number } = {}) =>
     Effect.orDie(db.update(meetings).set({ state, ...extra }).where(eq(meetings.id, id)).pipe(Effect.asVoid)),
+  saveMeetingNotes: (id: string, previous: string | null, markdown: string) =>
+    Effect.orDie(db.update(meetings).set({ notesMarkdown: markdown }).where(and(
+      eq(meetings.id, id),
+      previous === null ? isNull(meetings.notesMarkdown) : eq(meetings.notesMarkdown, previous)
+    )).returning({ markdown: meetings.notesMarkdown }).pipe(Effect.map((rows) => rows.length > 0))),
   // At boot: every meeting not in a final state becomes `interrupted`. The bot does not rejoin on its own.
   interruptLiveMeetings: () =>
     Effect.orDie(

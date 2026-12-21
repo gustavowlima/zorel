@@ -110,7 +110,7 @@ const connect = (browser: End, to: { host: string; port: number; rest: Uint8Arra
   )
 
 /** The proxy, for as long as its scope lives: the address to give Chromium. `resolve` and `dialer` are replaced in tests. */
-export const egressProxy = (resolve?: Resolve, dialer: Dial = dial) =>
+export const egressProxy = (resolve?: Resolve, dialer: Dial = dial, allowsHost?: (host: string) => boolean) =>
   Effect.gen(function* () {
     const run = yield* scopedFork
     const server = yield* Effect.acquireRelease(

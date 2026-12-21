@@ -162,12 +162,10 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   /* A section that fails as a whole reads as the card it would have been. */
   .zb-section > .zr-load-failed { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg-surface); }
   .zr-load-detail { margin: 0; font-size: var(--text-small); color: var(--color-text-dim); }
-  .zr-loading { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 24px; color: var(--color-text-muted); }
   /* skeleton */
   .zr-skel-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
   .zr-skel { display: block; width: var(--w, 100%); background: var(--color-bg-surface); border-radius: var(--radius-card); }
   .zr-skel-row { height: 56px; }
-  .zr-skel-page { padding: 32px var(--page-pad); }
   .zr-skel { position: relative; overflow: hidden; }
   .zr-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); transform: translateX(-100%); animation: zr-sweep 1.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .zr-skel::after { animation: none; } }
@@ -321,8 +319,11 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 @media (hover: hover) and (pointer: fine) { .mem-linked:hover { background: var(--color-bg-hover); } }
 @media (prefers-reduced-motion: reduce) { .mem-receipt { transition: none; } }
 
-/* The skeleton sweep the memory and home skeletons share (a plain .zr-skel gets it in the legacy block above). */
-.mem-skeleton, .hm-skeleton span { position: relative; overflow: hidden; }
-.mem-skeleton::after, .hm-skeleton span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); transform: translateX(-100%); animation: zr-sweep 1.5s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .mem-skeleton::after, .hm-skeleton span::after { animation: none; } }
-html[data-motion="off"] .mem-skeleton::after, html[data-motion="off"] .hm-skeleton span::after { display: none; }
+/* The memory skeleton sweep (a plain .zr-skel gets it in the legacy block above). */
+.mem-skeleton { position: relative; overflow: hidden; }
+.mem-skeleton::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); transform: translateX(-100%); animation: zr-sweep 1.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .mem-skeleton::after { animation: none; } }
+html[data-motion="off"] .mem-skeleton::after { display: none; }
+/* The password meter fills step by step; still when motion is reduced or off (the off rule above zeroes transitions). */
+.zr-strength-step { transition: background-color 200ms ease; }
+@media (prefers-reduced-motion: reduce) { .zr-strength-step { transition: none; } }

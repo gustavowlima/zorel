@@ -17,12 +17,14 @@ vi.mock("../chat/composer/upload", () => ({ uploadFile }))
 
 import { agent, approval, chat, project, shellData, status } from "../../shell/test-support"
 import { ShellContext, type ShellData } from "../../shell/store"
+import { clearResourceCache } from "../../state/resource"
 import Home from "./index"
 
 setLocale("en")
 afterEach(cleanup)
 const quiet = { from: 1, needs: [], found: [], quiet: 0 }
 beforeEach(() => {
+  clearResourceCache()
   for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts, engine.agenda]) for (const fn of Object.values(group)) fn.mockReset()
   uploadFile.mockReset()
   engine.composer.models.mockResolvedValue([{ id: "anthropic/claude", provider: "anthropic", kind: "api", available: true, hint: "" }])
@@ -150,7 +152,7 @@ test("what needs you and what works now are sections with their counts", async (
   expect(screen.getByRole("region", { name: "Suggestions" })).toBeTruthy()
 })
 
-test("until the lists arrive the sections are skeletons, never all clear", () => {
+test("until the lists arrive the sections show loading, never all clear", () => {
   show({ loaded: false })
   expect(screen.getByRole("region", { name: "Pending" }).querySelector("[aria-busy]")).toBeTruthy()
   expect(screen.queryByText("Nothing pending")).toBeNull()

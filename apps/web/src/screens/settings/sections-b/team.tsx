@@ -1,28 +1,26 @@
-// Settings › Team (a team server only, spec 014; ported from apps/desktop/src/screens/settings/team.rs): the people and their
-// roles and invites (their devices are the Devices section). Nobody has a password: a person is their devices, each with its own key.
-// People join by an invite code typed in the app with the server's address; someone who lost their computers gets a new code
-// from an admin; "Connect another computer" makes one for me, signed by this computer's key. Admins manage people; the
-// server checks every rule again.
-import { t } from "@zorel/i18n"
-import { Button, Field, IconButton, Select, SettingsGroup, Note, SettingRow } from "@zorel/ui"
+// Settings › Team: membership and invitations on a team server. Devices have their own section.
+import { formatDate, t } from "@zorel/i18n"
+import { Button, Field, IconButton, Note, PersonAvatar, Select, SettingRow, SettingsGroup } from "@zorel/ui"
 import { Trash } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
-import { isAdmin, mayManage, roleOf, rolesFor } from "./rules/team"
+import { isAdmin, mayManage, roleOf, rolesFor, type Role } from "./rules/team"
 import { CodeDialog, type Shown } from "./code-dialog"
 import { shell } from "./shell"
-import { Column, useConfirm } from "./ui"
+import { Badge, Column, useConfirm } from "./ui"
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/ // the server checks again
 const roleName = (role: string) => t(`people.roles.${role}` as never)
 
 export default function Team() {
-  const data = useResource(() => engine.settingsB.team())
+  const data = useResource(() => engine.settingsB.team(), [], "settings.team")
   const [failed, setFailed] = useState(false)
-  const [inviteRole, setInviteRole] = useState("member")
+  const [inviteRole, setInviteRole] = useState<Role>("member")
   const [inviteEmail, setInviteEmail] = useState("")
+  const [emailVisited, setEmailVisited] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [shown, setShown] = useState<Shown | undefined>()
   const [origin, setOrigin] = useState("")
   const [ask, confirm] = useConfirm()
@@ -46,8 +44,29 @@ export default function Team() {
     )
   const code = (hint: string) => (answer: { code: string; link?: string | null; web?: string | null }) => setShown({ origin, code: answer.code, link: answer.link, web: answer.web, hint })
 
+  const roleHint = {
+    member: t("people.inviteMemberAccess"),
+    admin: t("people.inviteAdminAccess"),
+    owner: t("people.inviteOwnerAccess")
+  }[inviteRole]
+
+  const createInvite = async () => {
+    const email = inviteEmail.trim()
+    if (inviting || !EMAIL.test(email)) return
+    setInviting(true)
+    try {
+      await write(() => engine.settingsB.invite(inviteRole, email), (made) => {
+        setInviteEmail("")
+        setEmailVisited(false)
+        code(t("people.inviteShow"))(made)
+      })
+    } finally {
+      setInviting(false)
+    }
+  }
+
   return (
-    <Column>
+    <Column className="max-w-3xl">
       <Loaded resource={data.state} reload={data.reload}>
         {(team) => {
           const me = team.me.id
@@ -60,10 +79,14 @@ export default function Team() {
                 {team.members.map((m) => {
                   const role = roleOf(m.role)
                   const title = m.userId === me ? t("people.you", { name: m.name }) : m.name
-                  if (!mayManage(myRole, me, m)) return <SettingRow key={m.userId} title={title} hint={roleName(role)} />
+                  const avatar = <PersonAvatar name={m.name} size={32} />
+                  if (!mayManage(myRole, me, m)) {
+                    return <SettingRow key={m.userId} lead={avatar} title={title} control={<Badge>{roleName(role)}</Badge>} />
+                  }
                   return (
                     <SettingRow
                       key={m.userId}
+                      lead={avatar}
                       title={title}
                       control={
                         <>
@@ -84,26 +107,42 @@ export default function Team() {
                 })}
               </SettingsGroup>
               {admin && (
-                <SettingsGroup title={t("people.invites")}>
-                  <div>
-                    <SettingRow title={t("people.invite")} hint={t("people.inviteHint")} />
-                    <div className="flex flex-wrap items-center gap-2 pb-4">
-                      <div className="min-w-56 flex-1">
-                        <Field label={t("people.inviteEmail")} hideLabel placeholder={t("people.inviteEmail")} size="sm" type="email" value={inviteEmail} onChange={setInviteEmail} />
+                <SettingsGroup title={t("people.invites")} hint={t("people.inviteCreateHint")}>
+                  <form className="flex flex-col gap-2 py-4" onSubmit={(event) => {
+                    event.preventDefault()
+                    void createInvite()
+                  }}>
+                    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                      <Field label={t("people.inviteEmail")} className="min-w-0 flex-[1_1_15rem]" size="sm" type="email"
+                        autoComplete="email" value={inviteEmail} onChange={setInviteEmail} isReadOnly={inviting}
+                        onBlur={() => setEmailVisited(true)}
+                        error={emailVisited && inviteEmail.trim() && !EMAIL.test(inviteEmail.trim()) ? t("people.inviteInvalidEmail") : undefined} />
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-small text-fg-muted" aria-hidden>{t("people.accessLevel")}</span>
+                        <Select label={t("people.accessLevel")} size="sm" options={roles} value={inviteRole}
+                          onChange={(value) => setInviteRole(value as Role)} />
                       </div>
-                      <Select label={t("people.role")} size="sm" options={roles} value={inviteRole} onChange={setInviteRole} />
-                      <Button variant="primary" size="sm" data-testid="invite-make" isDisabled={!EMAIL.test(inviteEmail.trim())} onPress={() => void write(() => engine.settingsB.invite(inviteRole, inviteEmail.trim()), (made) => (setInviteEmail(""), code(t("people.inviteShow"))(made)))}>
-                        {t("people.createInvite")}
+                      <Button type="submit" variant="primary" size="sm" className="mt-6" data-testid="invite-make" isDisabled={inviting || !EMAIL.test(inviteEmail.trim())}>
+                        {t(inviting ? "auth.ui.working" : "people.createInvite")}
                       </Button>
                     </div>
-                  </div>
-                  {team.invitations.map((i) => (
-                    <SettingRow
-                      key={i.id}
-                      title={i.email ? t("people.pendingFor", { email: i.email, role: roleName(i.role) }) : t("people.pending", { role: roleName(i.role) })}
-                      control={<Button variant="ghost" size="sm" data-testid={`invite-cancel-${i.id}`} onPress={() => void write(() => engine.settingsB.cancelInvite(i.id))}>{t("people.cancelInvite")}</Button>}
-                    />
-                  ))}
+                    <p className="m-0 text-small leading-small text-fg-muted">{roleHint}</p>
+                  </form>
+                </SettingsGroup>
+              )}
+              {admin && team.invitations.length > 0 && (
+                <SettingsGroup title={t("people.pendingInvitations")}>
+                  {team.invitations.map((i) => {
+                    const expires = t("people.inviteExpires", { date: formatDate(i.expiresAt) })
+                    return (
+                      <SettingRow
+                        key={i.id}
+                        title={i.email ?? t("people.pending", { role: roleName(i.role) })}
+                        hint={i.email ? `${roleName(i.role)} · ${expires}` : expires}
+                        control={<Button variant="ghost" size="sm" data-testid={`invite-cancel-${i.id}`} onPress={() => void write(() => engine.settingsB.cancelInvite(i.id))}>{t("people.cancelPendingInvite")}</Button>}
+                      />
+                    )
+                  })}
                 </SettingsGroup>
               )}
               {failed && <Note tone="danger">{t("people.error.failed")}</Note>}

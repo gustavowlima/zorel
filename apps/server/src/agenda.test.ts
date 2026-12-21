@@ -8,7 +8,7 @@ import { makeAgenda, calendarTools, type CalendarHub, listArgs, meetingArgs } fr
 import { plannedRuns } from "./routine-runs"
 import { ConnectorFailed } from "./tools"
 
-const server = (id: string, name: string): McpServer => ({ id, projectId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
+const server = (id: string, name: string): McpServer => ({ id, projectId: null, ownerId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
 const tool = (name: string, properties: Record<string, unknown> = {}) => ({ name, description: "", cls: "read" as const, inputSchema: { type: "object", properties } })
 const text = (v: unknown, isError = false): CallToolResult => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v) }], isError })
 
@@ -46,7 +46,7 @@ test("the contract: a window after its start of at most 31 days; a meeting ends 
   expect(Schema.is(MeetingPatch)({ start: FROM + H, end: FROM })).toBe(false)
 })
 
-const noGoogle = { status: () => ({ configured: false, connected: false, email: null }), list: () => Effect.die("no Google"), write: () => Effect.die("no Google") }
+const noGoogle = { status: () => ({ configured: false, connected: false, email: null }), listWindow: () => Effect.die("no Google"), write: () => Effect.die("no Google") }
 const agendaOf = (hub: CalendarHub, connectors = signed) => makeAgenda(hub, noGoogle, () => Effect.succeed(connectors))
 const run = <A, E>(name: string, f: () => Effect.Effect<A, E>) => test(name, () => Effect.runPromise(Effect.provide(f(), TestClock.layer())))
 

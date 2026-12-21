@@ -246,6 +246,22 @@ test("chat access: null by default, set on create or by patch, cleared with null
     })
   ))
 
+test("messagesWindow: the n messages before a time, oldest first, never before the summary", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const all = []
+      for (const text of ["a", "b", "c", "d", "e"]) {
+        all.push(yield* r.addMessage({ chatId: c.id, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 }))
+        yield* Effect.sleep("2 millis")
+      }
+      const texts = (rows: ReadonlyArray<{ text: string }>) => rows.map((m) => m.text)
+      expect(texts(yield* r.messagesWindow(c.id, 0, Number.MAX_SAFE_INTEGER, 2))).toEqual(["d", "e"])
+      expect(texts(yield* r.messagesWindow(c.id, 0, all[3]!.at, 2))).toEqual(["b", "c"])
+      expect(texts(yield* r.messagesWindow(c.id, all[1]!.at, all[3]!.at, 5))).toEqual(["c"])
+    })
+  ))
+
 test("searchMessages: case-insensitive words, newest first, % and _ are literal", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
@@ -636,6 +652,17 @@ test("approvals: a proposal to create agents is kept as data and read back with 
     })
   ))
 
+test("a person's live turns are the queued or running ones they started (a person leaving ends them)", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const mine = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0, personId: "bia" })
+      yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0, personId: "ana" })
+      expect((yield* r.liveTurnsOf("bia")).map((t) => t.id)).toEqual([mine.id])
+      expect(yield* r.liveTurnsOf("cris")).toEqual([])
+    })
+  ))
+
 test("approvals: plain words and the preview are kept with the card; an unanswered one stays listed for the window asked", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
@@ -850,5 +877,26 @@ test("a correction to a fact the person forgot changes nothing: the active fact 
       yield* r.addMemory({ scope: "user", text: "Lives in Berlin", state: "forgotten", origin: "manual", chatId: null })
       expect(yield* r.keep({ scope: "user", kind: "fact", text: "Lives in Berlin", origin: "auto", chatId: null, replaces: sp.id })).toBeUndefined()
       expect((yield* r.memories()).find((m) => m.id === sp.id)?.state).toBe("active")
+    })
+  ))
+
+test("approvals (spec 053): a card carries the asking agent's latest review as the server recorded it, and only that agent's", () =>
+  run(join(mkdtempSync(join(tmpdir(), "zorel-review-card-")), "z.db"), (r) =>
+    Effect.gen(function* () {
+      const dev = yield* r.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+      const critic = yield* r.createAgent({ name: "Critic", instructions: "", model: "x/y" })
+      const other = yield* r.createAgent({ name: "Other", instructions: "", model: "x/y" })
+      const c = yield* r.createChat({ projectId: null, agentIds: [dev.id, critic.id, other.id], model: "x/y" })
+      const rc = yield* r.createChat({ projectId: null, agentIds: [critic.id], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: dev.id, model: "x/y", clientId: null, depth: 0 })
+      const card = { chatId: c.id, turnId: turn.id, stepId: null, agentId: dev.id, kind: "tool", tool: "x", summary: "s", args: "{}", cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000 } as const
+      expect((yield* r.addApproval(card)).review).toBeUndefined() // no review yet
+      const t = yield* r.createTask({ chatId: c.id, taskChatId: rc.id, agentId: critic.id, byAgentId: dev.id, title: "Review: x", kind: "review", round: 2, subjectHash: "h" })
+      expect((yield* r.addApproval(card)).review).toMatchObject({ by: critic.id, verdict: null, round: 2 }) // asked, no verdict read: shown as none
+      yield* r.setVerdict(rc.id, "changes_requested")
+      expect((yield* r.addApproval(card)).review).toMatchObject({ by: critic.id, verdict: "changes_requested", round: 2 })
+      expect((yield* r.addApproval({ ...card, agentId: other.id })).review).toBeUndefined() // another agent's work is not covered by it
+      yield* r.setTaskClosed(t.id, "done")
+      expect(yield* r.setVerdict(rc.id, "approved")).toBeUndefined() // a finished review keeps what was recorded
     })
   ))

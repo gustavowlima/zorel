@@ -157,12 +157,12 @@ const sessionGone = (e: ConnectorFailed) => statusOf(e) === 404 // the service r
 
 // One connection: a server as configured now, for one person. An edited server is another connection.
 class Slot extends Data.Class<{ readonly id: string; readonly who: string; readonly url: string; readonly command: string; readonly args: ReadonlyArray<string>; readonly auth: McpServer["auth"] }> {}
-// One client per server and, for a sign-in connector, per person: a turn uses the accounts of whoever asked (spec 030).
-// A connector without sign-in has one client for everyone (the local person's slot).
-const slotOf = (s: McpServer, personId: string) => new Slot({ id: s.id, who: s.auth === "oauth" ? personId : LOCAL_ACTOR.id, url: s.url, command: s.command, args: s.args, auth: s.auth })
+// One client per server and, for one with a sign-in or a key, per person: a turn uses the account of whoever asked (spec 030).
+// A connector with neither has one client for everyone (the local person's slot).
+const slotOf = (s: McpServer, personId: string) => new Slot({ id: s.id, who: s.auth === "oauth" || s.envKeys.length > 0 ? personId : LOCAL_ACTOR.id, url: s.url, command: s.command, args: s.args, auth: s.auth })
 
 const transportOf = (secrets: SecretStore, s: Slot) => {
-  const env = mcpEnv(secrets, s.id)
+  const env = mcpEnv(secrets, s.id, s.who)
   return s.url
     ? new StreamableHTTPClientTransport(new URL(s.url), {
         requestInit: { headers: env }, // http: variables become headers (e.g. Authorization)

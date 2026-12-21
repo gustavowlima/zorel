@@ -39,7 +39,7 @@ export function useAround(): { state: Resource<Around>; reload: () => void } {
       dayStart: time.dayStartMinutes,
       quiet: time.quietHours ? { from: minutes(time.quietHours.from), to: minutes(time.quietHours.to) } : null
     }
-  }, ["routines", "agents"])
+  }, ["routines", "agents"], "routines.overview")
 }
 
 export const agentName = (agents: readonly Agent[], id: string) => agents.find((a) => a.id === id)?.name ?? "?"

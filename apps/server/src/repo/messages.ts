@@ -30,6 +30,9 @@ export const messagesRepo = ({ db, first, withFiles }: Core) => ({
   // The chat's last n messages, oldest first.
   recentMessages: (chatId: string, n: number) =>
     Effect.map(withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), shown)).orderBy(desc(messages.at)).limit(n)), (rows) => rows.reverse()),
+  // One page of a chat's history: the n messages in (after, before) closest to `before`, oldest first.
+  messagesWindow: (chatId: string, after: number, before: number, n: number) =>
+    Effect.map(withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, after), sql`${messages.at} < ${before}`, shown)).orderBy(desc(messages.at)).limit(n)), (rows) => rows.reverse()),
   message: (id: string) => Effect.map(withFiles(db.select().from(messages).where(eq(messages.id, id)).limit(1)), first),
   messagesAfter: (chatId: string, at: number) =>
     withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, at), shown)).orderBy(asc(messages.at))),

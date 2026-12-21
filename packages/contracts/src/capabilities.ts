@@ -43,6 +43,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PATCH", "/api/tasks/:id", "work"], // closing or reopening a task is the person's own choice; no turn stops (spec 027)
   ["POST", "/api/suggestions/:id/start", "work"], // one's own suggestion becomes a private channel and a task (spec 030)
   ["POST", "/api/suggestions/:id/hide", "work"],
+  ["PUT", "/api/web/profile/photo", "work"], // only the signed-in person's own photo
   ["PUT", "/api/suggestions/setting", "work"], // the person's own choice about their own accounts (asked in the phone's pairing, unsigned)
   // The person's own logins (spec 048): what an agent may sign in as is a decision, signed like an approval.
   ["POST", "/api/vault", "decide"],
@@ -52,8 +53,19 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
   ["POST", "/api/meetings", "decide"], // sends a bot into a call: other people are listened to and transcribed (spec 049)
   ["DELETE", "/api/meetings/:id", "work"], // leaving a call
+  ["POST", "/api/meetings/:id/retry", "decide"], // sends the bot into the call again, as starting one does
   ["POST", "/api/agenda/meetings", "decide"], // writes to the person's calendar and invites other people (spec 031)
   ["PATCH", "/api/agenda/meetings/:id", "decide"],
+  ["DELETE", "/api/agenda/meetings/:id", "decide"],
+  ["POST", "/api/agenda/meetings/:id/conference", "decide"],
+  ["POST", "/api/agenda/meetings/now", "global"],
+  ["PUT", "/api/settings/meetings", "global"],
+  ["POST", "/api/settings/meetings/browser", "global"],
+  ["POST", "/api/settings/meetings/models/:id", "global"],
+  ["DELETE", "/api/settings/meetings/models/:id", "global"],
+  ["PUT", "/api/meetings/:id/notes", "global"],
+  ["POST", "/api/meetings/:id/notes/revise", "global"],
+  ["POST", "/api/meetings/:id/notes/generate", "global"],
   ["POST", "/api/agenda/google/connect", "work"], // the person's own Google sign-in (spec 032)
   ["DELETE", "/api/agenda/google", "work"],
   ["PUT", "/api/agenda/google/client", "global"], // Zorel's Google OAuth client for everyone here (spec 032; admins only)
@@ -172,6 +184,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PATCH", "/api/mcp/:id", "global"],
   ["DELETE", "/api/mcp/:id", "global"],
   ["POST", "/api/mcp/:id/sign-in", "global"],
+  ["PUT", "/api/mcp/:id/credentials", "global"],
   ["PUT", "/api/keys/:name", "global"],
   ["PUT", "/api/pause", "global"],
   ["PATCH", "/api/skills/files", "global"],
@@ -288,20 +301,20 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
-const ADMIN_WRITE = ["/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
+const ADMIN_READ = ["/api/settings/meetings/account-browser", "/api/settings/meetings/openrouter-models", "/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
+const ADMIN_WRITE = ["/api/settings/meetings", "/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
 export const under = (path: string, prefixes: ReadonlyArray<string>) => {
   const lower = path.toLowerCase()
   return prefixes.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`))
 }
-// A member may still list a connector's options for a routine step they build (read-only).
-const memberMay = (method: string, path: string) => method === "POST" && /^\/api\/mcp\/[^/]+\/options$/.test(path)
+// Connectors are not here: a member may add and manage their own, so the handlers decide per connector (connections.ts):
+// the team's connectors are an admin's to change (`AdminsOnly`), a person's own are theirs alone.
 // A chat's preview types a command into a shell of the server, as its terminals do: the same people.
 const PREVIEW = /^\/api\/chats\/[^/]+\/preview$/i
 export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | undefined {
   const write = !SAFE_METHODS.has(method)
   const admins = write ? under(path, ADMIN_WRITE) || PREVIEW.test(path) : under(path, ADMIN_READ)
-  if (!admins || memberMay(method, path)) return undefined
+  if (!admins) return undefined
   return p.role === "member" ? "admins_only" : undefined
 }
 

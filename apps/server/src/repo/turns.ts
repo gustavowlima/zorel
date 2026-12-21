@@ -10,6 +10,9 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
   // What an id a request names belongs to (spec 014, visibility.ts): its chat, or its scope ("project:…", "agent:…",
   // "user") and owner, or the project of an agent. undefined: no such row (the handler answers "not found").
   refOf: (kind: RefKind, id: string): Effect.Effect<Ref | undefined> => Effect.orDie(REF_QUERIES[kind](id).pipe(Effect.map(first))),
+  // The turns a person started that are queued or running now (leaving the team ends them).
+  liveTurnsOf: (personId: string) =>
+    Effect.orDie(db.select({ id: turns.id, chatId: turns.chatId }).from(turns).where(and(eq(turns.personId, personId), inArray(turns.state, ["queued", "running"])))),
   turnRow: (id: string) => Effect.orDie(db.select().from(turns).where(eq(turns.id, id)).pipe(Effect.map(first))),
   turnByClientId: (clientId: string) => Effect.orDie(db.select().from(turns).where(eq(turns.clientId, clientId)).pipe(Effect.map(first))),
   // route: the agent is picked (router.ts) when the turn starts; agentId is the fallback (the lead).

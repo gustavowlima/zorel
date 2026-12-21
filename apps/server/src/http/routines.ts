@@ -18,6 +18,8 @@ import { briefFrom, noteActivity, profileOf } from "../time-profile"
 import { createRoutineFor, newToken, nextRun } from "../schedule"
 import type { Tools } from "../tools"
 import { notFound, seen, visibleRoutines } from "../route-helpers"
+import { Actor } from "../access"
+import { accountOwner } from "../visibility"
 import { found } from "./shared"
 
 export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
@@ -78,7 +80,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         Effect.gen(function* () {
           const agent = yield* store.agent(payload.agentId)
           if (!agent) return yield* notFound()
-          if (payload.watch && !(yield* store.mcpServer(payload.watch.serverId))) return yield* notFound()
+          if (payload.watch && !(yield* store.mcpServerOf(payload.watch.serverId, (yield* Actor).id))) return yield* notFound() // only a connector this person may use
           yield* settingsOk(agent.id, payload)
           const where = yield* runWhere(agent.id, payload.runIn, payload.runChatId)
           return yield* createRoutineFor(store, agent, { ...payload, ...where }, yield* zone).pipe(Effect.mapError((message) => new CronInvalid({ message })))
@@ -94,7 +96,8 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           if (enabled && !r.enabled) {
             const graph = r.version !== null ? yield* store.versionOf(r.id, r.version) : undefined
             const used = [...(graph?.nodes ?? []).flatMap((n) => (n.kind === "tool" ? [n.config.serverId] : n.kind === "trigger" && n.config.serverId ? [n.config.serverId] : [])), ...(r.delivery.connectors ?? []).map((d) => d.serverId)]
-            for (const id of new Set(used)) if (!(yield* store.mcpServer(id))) return yield* Effect.fail(new RoutineInvalid({ message: "A step or destination uses a connector that isn't here anymore. Fix it in the steps first." }))
+            const owner = yield* accountOwner(store, r.chatId)
+            for (const id of new Set(used)) if (!(yield* store.mcpServerOf(id, owner))) return yield* Effect.fail(new RoutineInvalid({ message: "A step or destination uses a connector that isn't here anymore. Fix it in the steps first." }))
           }
           const nextRunAt = !enabled ? null : r.schedule ? nextScheduled(r.schedule, yield* zone, Date.now()) : yield* schedule(cron)
           const token = payload.webhook === undefined ? r.token : payload.webhook ? (r.token ?? newToken()) : null

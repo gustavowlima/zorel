@@ -137,7 +137,7 @@ export function AgentForm(props: AgentFormProps) {
                 <Dim>{t(c.connected ? "newAgent.form.connected" : "newAgent.form.connectorHint")}</Dim>
               </span>
               {c.connected ? (
-                <Select size="sm" label={c.name} value={fields.grants?.[c.id] ?? "read"}
+                <Select size="sm" label={c.name} value={fields.grants?.[c.id] ?? "none"}
                   options={(c.readOnly ? ["none", "read"] as const : ["none", "read", "write"] as const).map((id) => ({ id, label: t(`agent.perm.level.${id}`) }))}
                   onChange={(value) => props.onGrant(c.id, value === "write" && !c.readOnly ? "write" : value === "read" ? "read" : "none")} />
               ) : <Button size="sm" variant="secondary" onPress={props.onConnect}>{t("newAgent.form.connect")}</Button>}

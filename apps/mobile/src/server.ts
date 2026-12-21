@@ -82,7 +82,7 @@ const request = <A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unknown>,
 
 export const listChats = (d: Device): Promise<ReadonlyArray<Chat>> => request(d, (api) => api.chats.list())
 export const listAgents = (d: Device): Promise<ReadonlyArray<Agent>> => request(d, (api) => api.agents.list())
-export const listMessages = (d: Device, chatId: string): Promise<ReadonlyArray<Message>> => request(d, (api) => api.chats.messages({ params: { id: chatId } }))
+export const listMessages = (d: Device, chatId: string): Promise<ReadonlyArray<Message>> => request(d, (api) => api.chats.messages({ params: { id: chatId }, query: {} }))
 // The day's brief (routines): what came in since the person last read it.
 export const getToday = (d: Device): Promise<Today> => request(d, (api) => api.routines.today())
 export const listRoutines = (d: Device): Promise<ReadonlyArray<Routine>> => request(d, (api) => api.routines.list())

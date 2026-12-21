@@ -2,6 +2,8 @@
 import { asMemory, picked } from "./file-skills"
 import { type Agent, type Chat, type Memory, namedSkills, type Project } from "@zorel/contracts"
 import { Context, Data, Effect, Layer, Stream } from "effect"
+import { randomUUID } from "node:crypto"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
@@ -16,7 +18,7 @@ import { nearest, vectorsReady } from "./vectors"
 // questions only reach unpinned facts by the map and words), half once it is.
 export const pinBudget = () => (vectorsReady() ? LEAN_MEMORY_BUDGET : MEMORY_BUDGET)
 import { knowledgeOf, learningOf, memoryModeOf } from "./team"
-import { cheapModel, Engines, type EngineEvent, type TurnTools } from "./engines"
+import { cheapModel, Engines, type EngineEvent, type EngineFailure, type TurnTools } from "./engines"
 import { reachOf } from "./engines/fs-scope"
 
 export class NotFound extends Data.TaggedError("NotFound")<{}> {}
@@ -216,15 +218,26 @@ export const ask = Effect.fn("ask")(function* (model: string, text: string, room
   return yield* collect(engines.run({ model, system: "", messages: [{ role: "user", text }], cwd: join(dataDir, "runs", room), reach: reachOf(dataDir, room, undefined) }))
 })
 
+// A text-only request that handles private data keeps no shared working directory.
+export const askIsolated = Effect.fnUntraced(function* (model: string, text: string) {
+  const dataDir = yield* DataDir
+  const room = `_ask-${randomUUID()}`
+  const reach = reachOf(dataDir, room, undefined)
+  const clean = (path: string) => Effect.ignore(Effect.tryPromise(() => rm(path, { force: true, recursive: true })))
+  return yield* ask(model, text, room).pipe(
+    Effect.ensuring(Effect.all([clean(join(dataDir, "runs", room)), clean(reach.workDir)], { discard: true }))
+  )
+})
+
 // ---------- consolidation (continuous learning) ----------
 
 // The reply's text, its error and what it used (spec 012: a routine's cheap check counts toward the agent's month).
 const COLLECT: Partial<Record<EngineEvent["type"], (acc: Collected, ev: never) => Collected>> = {
   text: (acc, ev: Extract<EngineEvent, { type: "text" }>) => ({ ...acc, text: acc.text + ev.delta }),
-  error: (acc, ev: Extract<EngineEvent, { type: "error" }>) => ({ ...acc, error: ev.message }),
+  error: (acc, ev: Extract<EngineEvent, { type: "error" }>) => ({ ...acc, error: ev.message, failure: ev.failure }),
   done: (acc, ev: Extract<EngineEvent, { type: "done" }>) => ({ ...acc, tokens: ev.usage.inputTokens + ev.usage.outputTokens })
 }
-type Collected = { text: string; error: string | undefined; tokens: number }
+type Collected = { text: string; error: string | undefined; failure?: EngineFailure | undefined; tokens: number }
 const collect = (events: Stream.Stream<EngineEvent>) =>
   Stream.runFold(events, (): Collected => ({ text: "", error: undefined, tokens: 0 }), (acc, ev) => COLLECT[ev.type]?.(acc, ev as never) ?? acc)
 

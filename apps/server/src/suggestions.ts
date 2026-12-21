@@ -18,7 +18,7 @@ import { Runtime } from "./runtime"
 import { profileOf } from "./time-profile"
 
 // The person's choice (onboarding, Ajustes › Sugestões; absent until they answer). On: the runner looks for them.
-const settingKey = (me: string) => `suggestions:${me}`
+export const settingKey = (me: string) => `suggestions:${me}`
 const settingOf = (store: Repository, me: string) => Effect.map(store.preference(settingKey(me)), (v) => ({ enabled: v === undefined ? null : v === "1" }))
 
 export const DETECTORS: ReadonlyArray<Detector> = [meetingSoon, meetingEnded]

@@ -8,13 +8,13 @@ const CONNECT_FOR = 30 * 60_000
 /** Looks every few seconds, for up to half an hour, for the service among this chat's enabled connectors; when it is there, queues the agent's next turn.
  * HACK: polling, in memory, because no change event exists for connectors (`ListChanged` has no such list), so a restart drops the wait.
  * Replace with an event when connector changes are published: add the list to `ListChanged` and subscribe to `changes` here. */
-export function watchConnect({ rt, chat, row, agent }: Pick<TurnToolCtx, "rt" | "chat" | "row" | "agent">, service: string): void {
+export function watchConnect({ rt, chat, row, agent, person }: Pick<TurnToolCtx, "rt" | "chat" | "row" | "agent" | "person">, service: string): void {
   const until = Date.now() + CONNECT_FOR
   const want = service.toLowerCase()
   const watch = Effect.gen(function* () {
     for (;;) {
       yield* Effect.sleep(CONNECT_EVERY)
-      const servers = yield* rt.store.mcpServersFor(chat.projectId)
+      const servers = yield* rt.store.mcpServersFor(chat.projectId, person)
       if (servers.some((x) => x.enabled && x.name.toLowerCase() === want)) {
         yield* rt.queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth })
         return

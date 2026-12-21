@@ -19,10 +19,10 @@ const whyNot = (fresh: AccessOutcome): string =>
 export const CONNECT_TOOL = "zorel_connect"
 
 const accessCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, args: Record<string, unknown>) {
-  const { rt, chat, row, agent, step, finish } = ctx
+  const { rt, chat, row, agent, person, step, finish } = ctx
   if (!agent) return yield* routeCall(ctx, name, args) // only an agent has access to ask for
   const { store, askApproval, queueTurn, nameOf } = rt
-  const servers = yield* store.mcpServersFor(chat.projectId)
+  const servers = yield* store.mcpServersFor(chat.projectId, person)
   const ask: AccessAsk = { what: String(args.what ?? ""), level: typeof args.level === "string" ? args.level : undefined, hosts: args.hosts }
   const change = accessChange(agent, ask, servers)
   if (change._tag === "refused") return textResult(change.why, true)
@@ -55,7 +55,7 @@ const accessCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, 
 })
 
 /** The person connects the service (in Settings) or says not now; either way this turn ends and they ask again once it's there. */
-const connectCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish }: TurnToolCtx, service: string, reason: string) {
+const connectCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, step, finish }: TurnToolCtx, service: string, reason: string) {
   const s = yield* step(`Connect ${service}`, CONNECT_TOOL)
   const outcome = yield* rt.askApproval(chat, row, agent, s, { kind: "tool", tool: CONNECT_TOOL, summary: service.slice(0, 100), args: reason.slice(0, 2000), cwd: null, params: { service, reason } })
   if (outcome !== "approved") {
@@ -63,7 +63,7 @@ const connectCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, f
     return textResult(`The user isn't connecting ${service} now. Don't ask about it again: in one short line, say what you can do without it.`, true)
   }
   yield* finish(s, "ok", service)
-  watchConnect({ rt, chat, row, agent }, service)
+  watchConnect({ rt, chat, row, agent, person }, service)
   return textResult(`The user is connecting ${service} in Settings. End this turn now with one short line; Zorel starts your next turn by itself once it's connected, and you continue the task there.`)
 })
 

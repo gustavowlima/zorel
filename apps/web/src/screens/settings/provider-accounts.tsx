@@ -5,6 +5,7 @@ import { Button, ConfirmDialog, Field, IconButton, Pill, ProgressMeter, Settings
 import { Check, Copy, ExternalLink, Plus, Close } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { LogoTile } from "../../components/logo-tile"
+import { errorBody } from "../../state/error-body"
 import { engine } from "../../engine"
 import { paceOf, toneOf, windowLabel } from "./labels"
 import { Hint, MONO, logFailure } from "./parts"
@@ -41,8 +42,11 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
       // A server-side login waits for the person: a device code to type on the page, or a code to paste back. A local one only opens the browser.
       if (start.output !== null || start.url === null) setWaiting((w) => ({ ...w, [account.id]: start }))
     } catch (e) {
-      console.error("providers: sign in", e)
-      setError(t("accounts.busy"))
+      const body = errorBody(e)
+      if (body?._tag === "AccountLoginFailed" && body.reason === "busy") setError(t("accounts.busy"))
+      else if (body?._tag === "AccountLoginFailed" && body.reason === "cli_unavailable") setError(t("accounts.loginCliUnavailable"))
+      else if (body?._tag === "NotFound" || (e instanceof Error && /^404\b/.test(e.message))) setError(t("accounts.loginNotFound"))
+      else setError(t("accounts.loginFailed"))
     }
     data.accounts.reload()
   }

@@ -292,6 +292,36 @@
             "t": {
               "type": "string",
               "enum": [
+                "save_meeting_account"
+              ]
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "type": "string",
+              "enum": [
+                "meeting_frame_rendered"
+              ]
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "type": "string",
+              "enum": [
                 "viewport"
               ]
             },
@@ -3373,7 +3403,8 @@
             "memories",
             "tasks",
             "artifacts",
-            "pause"
+            "pause",
+            "agenda"
           ]
         },
         "id": {
@@ -6664,7 +6695,8 @@
           "type": "string",
           "enum": [
             "meeting",
-            "routine"
+            "routine",
+            "googleTask"
           ]
         },
         "title": {
@@ -6703,6 +6735,18 @@
         "link": {
           "type": "string"
         },
+        "location": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "meetPending": {
+          "type": "boolean"
+        },
+        "recurring": {
+          "type": "boolean"
+        },
         "people": {
           "type": "array",
           "items": {
@@ -6726,6 +6770,28 @@
         },
         "routineId": {
           "type": "string"
+        },
+        "dateRange": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "string"
+            },
+            "end": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ],
+          "additionalProperties": true
+        },
+        "calendarName": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6760,6 +6826,26 @@
                 },
                 "error": {
                   "type": "string"
+                },
+                "primaryOnly": {
+                  "type": "boolean"
+                },
+                "secondaryFailed": {
+                  "type": "boolean"
+                },
+                "tasks": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "permission",
+                    "failed"
+                  ]
+                },
+                "tasksFailure": {
+                  "type": "string",
+                  "enum": [
+                    "api_disabled"
+                  ]
                 }
               },
               "required": [
@@ -6841,6 +6927,167 @@
         "link": {
           "type": "string",
           "maxLength": 2000
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly",
+                "yearly"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "frequency": {
+                  "type": "string",
+                  "enum": [
+                    "daily",
+                    "weekly",
+                    "monthly",
+                    "yearly"
+                  ]
+                },
+                "interval": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999
+                },
+                "weekdays": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "MO",
+                      "TU",
+                      "WE",
+                      "TH",
+                      "FR",
+                      "SA",
+                      "SU"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 7
+                },
+                "ordinal": {
+                  "type": "number",
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ]
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "count"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "count"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "date"
+                          ]
+                        },
+                        "date": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "date"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "time"
+                          ]
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 253402300799000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "at"
+                      ],
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "frequency",
+                "interval"
+              ],
+              "additionalProperties": true
+            }
+          ]
+        },
+        "dateRange": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "string"
+            },
+            "end": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ],
+          "additionalProperties": true
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "generateMeet": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6852,6 +7099,57 @@
     },
     "AgendaCreatePayload": {
       "$ref": "#/$defs/NewMeeting"
+    },
+    "MeetingConference": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/AgendaItem"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "ready",
+            "failed"
+          ]
+        }
+      },
+      "required": [
+        "item",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaStartNowSuccess": {
+      "$ref": "#/$defs/MeetingConference"
+    },
+    "StartMeetingNow": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "requestId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "requestId"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaStartNowPayload": {
+      "$ref": "#/$defs/StartMeetingNow"
+    },
+    "AgendaAddConferenceSuccess": {
+      "$ref": "#/$defs/MeetingConference"
+    },
+    "AgendaConferenceSuccess": {
+      "$ref": "#/$defs/MeetingConference"
     },
     "AgendaUpdateSuccess": {
       "$ref": "#/$defs/AgendaItem"
@@ -6905,6 +7203,14 @@
         "link": {
           "type": "string",
           "maxLength": 2000
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
         }
       },
       "additionalProperties": true
@@ -6930,6 +7236,9 @@
               "type": "null"
             }
           ]
+        },
+        "connectionId": {
+          "type": "string"
         }
       },
       "required": [
@@ -6942,17 +7251,23 @@
     "AgendaGoogleSuccess": {
       "$ref": "#/$defs/GoogleAccount"
     },
-    "AgendaGoogleConnectSuccess": {
+    "GoogleConnect": {
       "type": "object",
       "properties": {
         "authorizeUrl": {
           "type": "string"
+        },
+        "limited": {
+          "type": "boolean"
         }
       },
       "required": [
         "authorizeUrl"
       ],
       "additionalProperties": true
+    },
+    "AgendaGoogleConnectSuccess": {
+      "$ref": "#/$defs/GoogleConnect"
     },
     "AgendaGoogleDisconnectSuccess": {
       "$ref": "#/$defs/GoogleAccount"
@@ -6979,6 +7294,9 @@
         "fromEnv": {
           "type": "boolean"
         },
+        "cloud": {
+          "type": "boolean"
+        },
         "team": {
           "type": "boolean"
         },
@@ -6991,6 +7309,7 @@
         "clientId",
         "redirectUri",
         "fromEnv",
+        "cloud",
         "team",
         "canEdit"
       ],
@@ -13202,6 +13521,668 @@
         "agentId"
       ],
       "additionalProperties": true
+    },
+    "MeetingSpeechModel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "parakeet-v3",
+            "whisper-base",
+            "openrouter"
+          ]
+        },
+        "sizeMb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "installed": {
+          "type": "boolean"
+        },
+        "cloud": {
+          "type": "boolean"
+        },
+        "downloading": {
+          "type": "boolean"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "failed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "sizeMb",
+        "installed",
+        "downloading"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingSettings": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "canEdit": {
+          "type": "boolean"
+        },
+        "accountConfigured": {
+          "type": "boolean"
+        },
+        "accountNeedsSignIn": {
+          "type": "boolean"
+        },
+        "speechModel": {
+          "type": "string",
+          "enum": [
+            "parakeet-v3",
+            "whisper-base",
+            "openrouter"
+          ]
+        },
+        "speechModels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeetingSpeechModel"
+          }
+        },
+        "summaryModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "openRouterModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autoNotes": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled",
+        "canEdit"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsSettingsSuccess": {
+      "$ref": "#/$defs/MeetingSettings"
+    },
+    "MeetingsSetSettingsSuccess": {
+      "$ref": "#/$defs/MeetingSettings"
+    },
+    "MeetingsSetSettingsPayload": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "speechModel": {
+          "type": "string",
+          "enum": [
+            "parakeet-v3",
+            "whisper-base",
+            "openrouter"
+          ]
+        },
+        "summaryModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "openRouterModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autoNotes": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "OpenRouterAudioModel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "audioPrice": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recommended": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "audioPrice"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsOpenRouterAudioModelsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OpenRouterAudioModel"
+      }
+    },
+    "MeetingsDownloadSpeechModelSuccess": {
+      "$ref": "#/$defs/MeetingSettings"
+    },
+    "MeetingBrowserCheck": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "browser_unavailable",
+            "sandbox_unavailable"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsCheckBrowserSuccess": {
+      "$ref": "#/$defs/MeetingBrowserCheck"
+    },
+    "Meeting049": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "personId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "google-meet"
+              ]
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "joining",
+            "waiting_room",
+            "in_call",
+            "paused",
+            "leaving",
+            "ended",
+            "failed",
+            "interrupted"
+          ]
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "refused",
+                "captcha",
+                "signin_required",
+                "meet_account_unavailable",
+                "bot_blocked",
+                "notice_unconfirmed",
+                "chat_lost",
+                "media_unreachable",
+                "page_not_recognised",
+                "meet_unreachable",
+                "join_not_ready",
+                "worker_lost",
+                "time_limit",
+                "limit_reached",
+                "sandbox_unavailable",
+                "browser_unavailable",
+                "model_unavailable",
+                "unavailable",
+                "unknown"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ending": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "asked",
+                "alone",
+                "silence",
+                "time_limit",
+                "call_ended"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "personId",
+        "agentId",
+        "platform",
+        "title",
+        "state",
+        "failure",
+        "ending",
+        "startedAt",
+        "endedAt",
+        "createdAt"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Meeting049"
+      }
+    },
+    "MeetingsStartSuccess": {
+      "$ref": "#/$defs/Meeting049"
+    },
+    "NewMeetingCall": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsStartPayload": {
+      "$ref": "#/$defs/NewMeetingCall"
+    },
+    "MeetingSegment": {
+      "type": "object",
+      "properties": {
+        "meetingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "startMs": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "endMs": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "gap": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "meetingId",
+        "seq",
+        "startMs",
+        "endMs",
+        "speaker",
+        "text",
+        "gap"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "meetingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "decision",
+            "action",
+            "question",
+            "risk"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "due": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "required": [
+        "id",
+        "meetingId",
+        "kind",
+        "text",
+        "owner",
+        "due",
+        "segments"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingDetail": {
+      "type": "object",
+      "properties": {
+        "meeting": {
+          "$ref": "#/$defs/Meeting049"
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeetingSegment"
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeetingItem"
+          }
+        },
+        "notesMarkdown": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 24000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notesStatus": {
+          "type": "string",
+          "enum": [
+            "generating",
+            "failed"
+          ]
+        }
+      },
+      "required": [
+        "meeting",
+        "segments",
+        "items"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsGetSuccess": {
+      "$ref": "#/$defs/MeetingDetail"
+    },
+    "MeetingsSaveNotesSuccess": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string",
+          "maxLength": 24000
+        }
+      },
+      "required": [
+        "markdown"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsSaveNotesPayload": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string",
+          "maxLength": 24000
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 24000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "markdown",
+        "previous"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsReviseNotesSuccess": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string",
+          "maxLength": 24000
+        }
+      },
+      "required": [
+        "markdown"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsReviseNotesPayload": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string",
+          "maxLength": 24000
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "markdown",
+        "instruction",
+        "model"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsGenerateNotesSuccess": {
+      "$ref": "#/$defs/MeetingDetail"
+    },
+    "MeetingsGenerateNotesPayload": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "MeetingsRetrySuccess": {
+      "$ref": "#/$defs/Meeting049"
     },
     "AccountWindow": {
       "type": "object",

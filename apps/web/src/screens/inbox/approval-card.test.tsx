@@ -95,3 +95,17 @@ test("with Open the chat the card says where it came from and opens it", () => {
   fireEvent.click(screen.getByRole("button", { name: "Open the chat" }))
   expect(onOpenChat).toHaveBeenCalledWith("c1")
 })
+
+test("a card says what the reviewer decided, as the server recorded it, and says so when there was no verdict", () => {
+  const data2 = { agents: [agent("a1", "Ana"), agent("a2", "Rex")], chats: [chat("c1", "Plan")] }
+  const draw = (verdict: "approved" | "changes_requested" | "blocked" | null) =>
+    render(<Shell data={data2}><ApprovalCard approval={approval("ap1", { review: { by: "a2", verdict, round: 2, at: 1 } })} onDecide={vi.fn()} /></Shell>)
+  draw("approved")
+  expect(screen.getByText("Reviewed by Rex: approved")).toBeTruthy()
+  cleanup()
+  draw("changes_requested")
+  expect(screen.getByText("Reviewed by Rex: changes requested")).toBeTruthy()
+  cleanup()
+  draw(null)
+  expect(screen.getByText("Review by Rex: no verdict, not approved")).toBeTruthy()
+})

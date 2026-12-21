@@ -4,6 +4,7 @@
 import { ASK_TOOL_NAME, ListChanged, ThreadsChanged } from "@zorel/contracts/events"
 import { createClient, type Transport } from "./client"
 import { agendaApi } from "./api/agenda"
+import { meetingsApi } from "./api/meetings"
 import { agentsApi } from "./api/agents"
 import { approvalsApi } from "./api/approvals"
 import { chatsApi } from "./api/chats"
@@ -25,6 +26,9 @@ import { usageApi } from "./api/usage"
 import { workspacesApi } from "./api/workspaces"
 
 export type * from "./types"
+export { agentDraftFailure } from "./api/agents"
+export { meetingNotesRevisionFailure } from "./api/meetings"
+export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type Segment } from "@zorel/contracts"
 export type { ListChanged, ThreadsChanged }
 /** The tool name of a question the agent asks the person: screens compare a step's tool with it (they never import the contracts). */
 export { ASK_TOOL_NAME }
@@ -65,6 +69,7 @@ export function createEngine(transport: Transport) {
     chats: chatsApi(client),
     tasks: tasksApi(client),
     agenda: agendaApi(client),
+    meetings: meetingsApi(client),
     routines: routinesApi(client),
     memory: memoryApi(client),
     projects: projectsApi(client),

@@ -1,0 +1,104 @@
+import { existsSync } from "node:fs"
+import { createRequire } from "node:module"
+import { access } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { Effect } from "effect"
+import { SAMPLE_RATE } from "./audio"
+import { CallFailed } from "./bot"
+import { speechModelFiles, speechModelKind, type LocalSpeechModelId } from "./model"
+
+interface SpeechStream {
+  acceptWaveform(audio: { sampleRate: number; samples: Float32Array }): void
+}
+interface Recognizer {
+  createStream(): SpeechStream
+  decodeAsync(stream: SpeechStream): Promise<{ text: string }>
+}
+interface Sherpa {
+  OfflineRecognizer: { createAsync(config: object): Promise<Recognizer> }
+}
+
+export type Transcribe = (samples: Float32Array) => Effect.Effect<string, CallFailed>
+
+// Load once on demand. Packaged servers load the native module from the bundle beside the binary.
+export function localTranscriber(directory: string | undefined, id: LocalSpeechModelId) {
+  let loaded: Promise<Recognizer> | undefined
+  return Effect.tryPromise({
+    try: async () => {
+      if (!directory) throw Error("Meeting model directory missing")
+      if (!loaded) {
+        const filenames = speechModelFiles(id)
+        await Promise.all(filenames.map((filename) => access(join(directory, filename))))
+        const bundle = join(dirname(process.execPath), "speech")
+        const entry = join(bundle, "node_modules", "sherpa-onnx-node", "sherpa-onnx.js")
+        const library = "sherpa-onnx-node"
+        const { OfflineRecognizer } = (existsSync(entry)
+          ? createRequire(join(bundle, "package.json"))(entry)
+          : require(library)) as Sherpa
+        const file = (suffix: string) => join(directory, filenames.find((name) => name.endsWith(suffix))!)
+        const common = { tokens: file("tokens.txt"), numThreads: 2, provider: "cpu" }
+        loaded = OfflineRecognizer.createAsync({
+          featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
+          modelConfig: speechModelKind(id) === "whisper"
+            // Whisper detects the spoken language; its 30 s window is longer than the chunker's 20 s limit.
+            ? { ...common, whisper: { encoder: file("encoder.int8.onnx"), decoder: file("decoder.int8.onnx"), language: "", task: "transcribe", tailPaddings: -1 } }
+            : { ...common, transducer: { encoder: file("encoder.int8.onnx"), decoder: file("decoder.int8.onnx"), joiner: file("joiner.int8.onnx") }, modelType: "nemo_transducer" }
+        })
+      }
+      try {
+        return await loaded
+      } catch (error) {
+        loaded = undefined
+        throw error
+      }
+    },
+    catch: () => new CallFailed({ reason: "model_unavailable" })
+  }).pipe(Effect.map((recognizer): Transcribe => (samples) => Effect.tryPromise({
+    try: async () => {
+      const stream = recognizer.createStream()
+      stream.acceptWaveform({ samples, sampleRate: SAMPLE_RATE })
+      return (await recognizer.decodeAsync(stream)).text.trim()
+    },
+    catch: () => new CallFailed({ reason: "media_unreachable" })
+  })))
+}
+
+// ---------- OpenRouter: the audio of a chunk is sent to an audio-capable model, which returns its text ----------
+
+// 16 kHz mono 16-bit PCM in a WAV container, in memory only.
+export function wavOf(samples: Float32Array): Uint8Array {
+  const bytes = new Uint8Array(44 + samples.length * 2)
+  const view = new DataView(bytes.buffer)
+  const text = (at: number, value: string) => {
+    for (const [i, char] of [...value].entries()) view.setUint8(at + i, char.charCodeAt(0))
+  }
+  text(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); text(8, "WAVE"); text(12, "fmt ")
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+  view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true)
+  text(36, "data"); view.setUint32(40, samples.length * 2, true)
+  for (const [i, sample] of samples.entries()) view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true)
+  return bytes
+}
+
+// The model is always the person's choice: none is assumed.
+export const openRouterTranscriber = (key: string, model: string, fetcher: typeof fetch = fetch): Transcribe => (samples) => Effect.tryPromise({
+  try: async (signal) => {
+    const response = await fetcher("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        messages: [{ role: "user", content: [
+          { type: "text", text: "Transcribe this audio exactly as spoken, in its original language. Reply with the transcript only. If there is no speech, reply with nothing." },
+          { type: "input_audio", input_audio: { data: Buffer.from(wavOf(samples)).toString("base64"), format: "wav" } }
+        ] }]
+      })
+    })
+    if (!response.ok) throw Error("OpenRouter transcription failed")
+    const body = await response.json() as { choices?: { message?: { content?: string } }[] }
+    return (body.choices?.[0]?.message?.content ?? "").trim()
+  },
+  catch: () => new CallFailed({ reason: "media_unreachable" })
+})

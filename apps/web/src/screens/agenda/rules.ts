@@ -73,13 +73,11 @@ export function lanes(spans: readonly (readonly [number, number])[]): number[] {
 
 /** The meetings among the items, earliest first. */
 export const meetings = (items: readonly AgendaItem[]): AgendaItem[] =>
-  items.filter((i) => i.kind === "meeting").sort((a, b) => a.start - b.start)
+  items.filter((i) => i.kind === "meeting" && !i.dateRange).sort((a, b) => a.start - b.start)
 
-/** The meeting the strip opens on: the first that has not ended; when all have, the last. Null with no meetings. */
-export function current(list: readonly { end: number }[], now: number): number | null {
-  const at = list.findIndex((m) => m.end > now)
-  return at >= 0 ? at : list.length > 0 ? list.length - 1 : null
-}
+/** Running and upcoming meetings for the strip. The calendar grid uses the full list. */
+export const upcomingMeetings = (items: readonly AgendaItem[], now: number): AgendaItem[] =>
+  meetings(items).filter((item) => item.end > now)
 
 /** The arrows: `at` moved by `delta` meetings, kept inside the list. */
 export const step = (at: number, len: number, delta: number): number => Math.min(Math.max(at + delta, 0), Math.max(len - 1, 0))

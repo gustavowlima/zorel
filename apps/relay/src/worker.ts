@@ -8,8 +8,8 @@
 import { DurableObject } from "cloudflare:workers"
 import { Context, Deferred, Effect } from "effect"
 import { b64u, identityOf } from "./auth"
-import { CloudLimited } from "@zorel/contracts/cloud"
-import { CLOUD_LIMITS, type CloudAction, CloudConfig, cloudHandler, GoogleClient, googleClientOver, isCloudPath, Limiter } from "./cloud"
+import { CALENDAR_WEBHOOK, CloudLimited, CloudUnsigned, CloudUpstream } from "@zorel/contracts/cloud"
+import { CLOUD_LIMITS, type CloudAction, CloudConfig, calendarNotice, cloudHandler, GoogleClient, googleClientOver, isCloudPath, Limiter } from "./cloud"
 import { type Bytes, decodeFrame, encodeFrame, Kind, keyOf, newId } from "./protocol"
 
 export const LIMITS = {
@@ -22,7 +22,7 @@ const AUTH_MS = 10_000 // a server connection that hasn't signed in by then is c
 const SERVER_ID = /^[A-Za-z0-9_-]{43}$/ // a SHA-256 fingerprint, base64url, as devices.ts writes it
 
 // What the socket remembers across hibernation: a server's sign-in state, or a phone's channel.
-type Attachment = { readonly role: "server"; readonly expect: string; readonly nonce: string; readonly id?: string } | { readonly role: "phone"; readonly channel: string }
+type Attachment = { readonly role: "server"; readonly expect: string; readonly nonce: string; readonly noticeOnly?: boolean; readonly id?: string; readonly authUntil?: number } | { readonly role: "phone"; readonly channel: string }
 
 export interface Env {
   ROOM: DurableObjectNamespace<Room>
@@ -60,13 +60,16 @@ function parseAuth(raw: string): { jwk: JsonWebKey; sig: string } | undefined {
 }
 
 type Answer = { readonly status: number; readonly body?: Bytes }
+type SignedUse = { readonly at: number; readonly nonce: string; readonly expires: number }
+const keepEarlierAlarm = async (storage: DurableObjectStorage | DurableObjectTransaction, at: number) => {
+  const scheduled = await storage.getAlarm()
+  if (scheduled === null || scheduled > at) await storage.setAlarm(at)
+}
 const run = <A>(effect: Effect.Effect<A>): Promise<A> => Effect.runPromise(effect)
 
 export class Room extends DurableObject<Env> {
   // Requests waiting on the server's answer, by request id. Lives while the room is awake; a request in flight keeps it awake.
   private readonly pending = new Map<string, Deferred.Deferred<Answer>>()
-  // Signed /v1 requests this identity made, by action: when (ms), for the limit per identity (section 2). Memory only.
-  private readonly used = new Map<string, number[]>()
   private limits() {
     const env = this.env
     return {
@@ -79,7 +82,7 @@ export class Room extends DurableObject<Env> {
 
   override fetch(request: Request): Promise<Response> {
     const route = request.headers.get("x-route")
-    if (route === "register") return run(this.register(request.headers.get("x-server-id") ?? ""))
+    if (route === "register") return run(this.register(request.headers.get("x-server-id") ?? "", new URL(request.url).searchParams.get("notices") === "1"))
     if (route === "msg") return run(this.forward(request))
     if (route === "ws") return run(this.openPhone())
     if (route === "limit") return run(this.limit(request))
@@ -87,34 +90,43 @@ export class Room extends DurableObject<Env> {
     return Promise.resolve(text("not found", 404))
   }
 
-  // One more use of `action` by this identity: allowed while it has made fewer than `max` in the last `windowMs`; else 429.
+  // Keep the signed-request quota and consumed nonces together across Durable Object restarts.
   private limit(request: Request) {
-    const action = request.headers.get("x-action") ?? ""
-    const max = Number(request.headers.get("x-max"))
-    const windowMs = Number(request.headers.get("x-window-ms"))
-    return Effect.sync(() => {
+    const action = request.headers.get("x-action") as CloudAction | null
+    if (!action || !Object.hasOwn(CLOUD_LIMITS, action)) return Effect.succeed(text("unknown action", 400))
+    const { max, windowMs } = CLOUD_LIMITS[action]
+    const nonce = request.headers.get("x-nonce")
+    const expires = Number(request.headers.get("x-expires"))
+    return Effect.promise(() => this.ctx.storage.transaction(async (txn) => {
       const now = Date.now()
-      const seen = (this.used.get(action) ?? []).filter((t) => now - t < windowMs)
-      if (seen.length >= max) {
-        this.used.set(action, seen)
-        return new Response(null, { status: 429, headers: { "retry-after": String(Math.max(1, Math.ceil(((seen[0] ?? now) + windowMs - now) / 1000))) } })
+      const key = `signed:${action}`
+      const saved = await txn.get<ReadonlyArray<SignedUse>>(key)
+      const seen = (saved ?? []).filter(({ at }) => now - at < windowMs)
+      if (!nonce || !Number.isFinite(expires) || expires < now || seen.some((entry) => entry.nonce === nonce && entry.expires >= now)) {
+        return new Response(null, { status: 401 })
       }
-      this.used.set(action, [...seen, now])
+      if (seen.length >= max) {
+        const wait = Math.max(1, Math.ceil(((seen[0]?.at ?? now) + windowMs - now) / 1000))
+        return new Response(null, { status: 429, headers: { "retry-after": String(wait) } })
+      }
+      await txn.put(key, [...seen, { at: now, nonce, expires }])
+      await keepEarlierAlarm(txn, now + windowMs)
       return new Response(null, { status: 204 })
-    })
+    }))
   }
 
   // A server's outbound socket: it gets a nonce, and must sign it with its identity key before anything else.
-  private register(expect: string) {
-    return Effect.sync(() => {
+  private register(expect: string, noticeOnly: boolean) {
+    return Effect.promise(async () => {
       const pair = new WebSocketPair()
       const client = pair[0]
       const server = pair[1]
+      const authUntil = Date.now() + AUTH_MS
       const nonce = b64u(crypto.getRandomValues(new Uint8Array(32)))
-      this.ctx.acceptWebSocket(server, ["server"])
-      server.serializeAttachment({ role: "server", expect, nonce } satisfies Attachment)
+      this.ctx.acceptWebSocket(server, [noticeOnly ? "notices" : "server"])
+      server.serializeAttachment({ role: "server", expect, nonce, noticeOnly, authUntil } satisfies Attachment)
       server.send(JSON.stringify({ t: "hello", nonce }))
-      void this.ctx.storage.setAlarm(Date.now() + AUTH_MS)
+      await this.ctx.storage.transaction((txn) => keepEarlierAlarm(txn, authUntil))
       return new Response(null, { status: 101, webSocket: client })
     })
   }
@@ -168,7 +180,7 @@ export class Room extends DurableObject<Env> {
   // Not reachable from outside: no public path maps to this route, only the Worker's own code calls the room with it.
   private notice(request: Request) {
     return Effect.gen({ self: this }, function* () {
-      const server = this.signedServer()
+      const server = this.signedServers("notices")[0] ?? this.signedServer()
       if (!server) return new Response(null, { status: 204, headers: { "x-delivered": "0" } }) // not connected: dropped, nothing kept
       server.send(encodeFrame(newId(), Kind.NOTICE, new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))))
       return new Response(null, { status: 204, headers: { "x-delivered": "1" } })
@@ -184,16 +196,17 @@ export class Room extends DurableObject<Env> {
   private fromServer(ws: WebSocket, a: Extract<Attachment, { role: "server" }>, message: string | ArrayBuffer) {
     return Effect.gen({ self: this }, function* () {
       if (a.id === undefined) {
+        if (a.authUntil !== undefined && Date.now() >= a.authUntil) return ws.close(4408, "not signed in in time")
         // Not signed in yet: the first message must be the signed nonce, from the key whose fingerprint is this room's name.
         const auth = typeof message === "string" ? parseAuth(message) : undefined
         const id = auth ? yield* identityOf(a.nonce, auth.jwk, auth.sig) : undefined
         if (!id || id !== a.expect) return ws.close(4401, "not the server's key")
-        for (const other of this.ctx.getWebSockets("server")) if (other !== ws) other.close(4000, "replaced by a newer connection")
+        for (const other of this.ctx.getWebSockets(a.noticeOnly ? "notices" : "server")) if (other !== ws) other.close(4000, "replaced by a newer connection")
         ws.serializeAttachment({ role: "server", expect: a.expect, nonce: a.nonce, id } satisfies Attachment)
         console.log(`server ${id.slice(0, 8)} connected`)
         return ws.send(JSON.stringify({ t: "ok", id }))
       }
-      if (typeof message === "string") return
+      if (a.noticeOnly || typeof message === "string") return
       const frame = decodeFrame(new Uint8Array(message))
       if (!frame) return
       if (frame.kind === Kind.RESPONSE) this.settle(frame.key, { status: 200, body: frame.payload.slice() })
@@ -225,7 +238,7 @@ export class Room extends DurableObject<Env> {
         const a = attachOf(ws)
         if (a?.role === "phone") {
           this.signedServer()?.send(encodeFrame(bytesOfKey(a.channel), Kind.CLOSE))
-        } else if (a?.role === "server" && a.id !== undefined && !this.signedServers().some((s) => s !== ws)) {
+        } else if (a?.role === "server" && !a.noticeOnly && a.id !== undefined && !this.signedServers().some((s) => s !== ws)) {
           // The server's last connection went: its requests fail, and its phones are told why.
           for (const key of [...this.pending.keys()]) this.settle(key, { status: 503 })
           for (const phone of this.ctx.getWebSockets("phone")) phone.close(1012, "server went away")
@@ -240,19 +253,31 @@ export class Room extends DurableObject<Env> {
     )
   }
 
-  override alarm(): Promise<void> {
-    return run(
-      Effect.sync(() => {
-        for (const ws of this.ctx.getWebSockets("server")) {
-          const a = attachOf(ws)
-          if (a?.role === "server" && a.id === undefined) ws.close(4408, "not signed in in time")
-        }
-      })
-    )
+  override async alarm(): Promise<void> {
+    const now = Date.now()
+    const authDeadlines: number[] = []
+    for (const ws of [...this.ctx.getWebSockets("server"), ...this.ctx.getWebSockets("notices")]) {
+      const attachment = attachOf(ws)
+      if (attachment?.role !== "server" || attachment.id !== undefined) continue
+      if (attachment.authUntil === undefined || attachment.authUntil <= now) ws.close(4408, "not signed in in time")
+      else authDeadlines.push(attachment.authUntil)
+    }
+    await this.ctx.storage.transaction(async (txn) => {
+      const deadlines = [...authDeadlines]
+      for (const action of Object.keys(CLOUD_LIMITS) as CloudAction[]) {
+        const key = `signed:${action}`
+        const last = (await txn.get<ReadonlyArray<SignedUse>>(key))?.at(-1)
+        if (!last) continue
+        const expire = last.at + CLOUD_LIMITS[action].windowMs
+        if (expire <= now) await txn.delete(key)
+        else deadlines.push(expire)
+      }
+      if (deadlines.length) await keepEarlierAlarm(txn, Math.min(...deadlines))
+    })
   }
 
-  private signedServers(): WebSocket[] {
-    return this.ctx.getWebSockets("server").filter((ws) => {
+  private signedServers(tag = "server"): WebSocket[] {
+    return this.ctx.getWebSockets(tag).filter((ws) => {
       const a = attachOf(ws)
       return a?.role === "server" && a.id !== undefined
     })
@@ -298,10 +323,18 @@ const cloudOf = (env: Env) =>
       now: Date.now
     }).pipe(
       Context.add(Limiter, {
-        take: (id: string, action: CloudAction) =>
-          Effect.promise(() => env.ROOM.get(env.ROOM.idFromName(id)).fetch("http://room/limit", { headers: { "x-route": "limit", "x-action": action, "x-max": String(CLOUD_LIMITS[action].max), "x-window-ms": String(CLOUD_LIMITS[action].windowMs) } })).pipe(
-            Effect.flatMap((res) => (res.status === 429 ? Effect.fail(new CloudLimited({ message: "too many requests", retryAfter: Number(res.headers.get("retry-after") ?? 60) })) : Effect.void))
-          )
+        take: (id: string, action: CloudAction, nonce: string, expires: number) =>
+          Effect.tryPromise({
+            try: () => env.ROOM.get(env.ROOM.idFromName(id)).fetch("http://room/limit", {
+              headers: { "x-route": "limit", "x-action": action, "x-nonce": nonce, "x-expires": String(expires) }
+            }),
+            catch: () => new CloudUpstream({ message: "request verification unavailable" })
+          }).pipe(Effect.flatMap((res): Effect.Effect<void, CloudLimited | CloudUnsigned | CloudUpstream> => {
+            if (res.status === 204) return Effect.void
+            if (res.status === 401) return Effect.fail(new CloudUnsigned({ message: "the request is expired or was already accepted" }))
+            if (res.status === 429) return Effect.fail(new CloudLimited({ message: "too many requests", retryAfter: Number(res.headers.get("retry-after") ?? 60) }))
+            return Effect.fail(new CloudUpstream({ message: "request verification unavailable" }))
+          }))
       }),
       Context.add(GoogleClient, googleClientOver(fetch, env.GOOGLE_TOKEN_URL))
     )
@@ -309,7 +342,17 @@ const cloudOf = (env: Env) =>
 
 export default {
   fetch: (request: Request, env: Env): Promise<Response> => {
-    if (!isCloudPath(new URL(request.url).pathname)) return run(relayRoute(request, env))
+    const path = new URL(request.url).pathname
+    if (path === CALENDAR_WEBHOOK) {
+      const keys = [env.STATE_KEY, env.STATE_KEY_PREVIOUS].filter((key): key is string => !!key && key.length >= 32)
+      return calendarNotice(request, keys, (server, id) =>
+        env.ROOM.get(env.ROOM.idFromName(server)).fetch("http://room/notice", {
+          method: "POST",
+          headers: { "x-route": "notice" },
+          body: JSON.stringify({ kind: "calendar", ref: id })
+        }))
+    }
+    if (!isCloudPath(path)) return run(relayRoute(request, env))
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.STATE_KEY) return Promise.resolve(text("not configured", 503))
     return cloudOf(env)
       .handler(request)

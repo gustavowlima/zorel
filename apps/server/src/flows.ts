@@ -18,7 +18,7 @@ import { type RoutineRow, type RunRow, type StepRow, Store } from "./db"
 import { handleOf } from "./context"
 import { cheapModel, type Engines } from "./engines"
 import { redact } from "./observability"
-import { mcpRoute, permissionsOf } from "./permissions"
+import { grantFor, mcpRoute, permissionsOf } from "./permissions"
 import { forRun, nextScheduled, outcomeOf } from "./routine-runs"
 import { profileOf } from "./time-profile"
 import type { RoutineFibers } from "./routine-fibers"
@@ -176,7 +176,8 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
       const runtime = yield* Runtime
       const { hub } = yield* Tools
       const c = node.config
-      const server = yield* store.mcpServer(c.serverId)
+      const owner = yield* accountOwner(store, ctx.r.chatId)
+      const server = yield* store.mcpServerOf(c.serverId, owner) // the routine creator's: a connector of someone else reads as missing
       const agent = yield* store.agent(ctx.r.agentId)
       const chat = yield* store.chat(ctx.r.chatId)
       if (!server?.enabled) return { kind: "failed", error: "The connector is missing or turned off." } as const
@@ -448,7 +449,7 @@ export function toolState(server: { enabled: boolean; mode: "read" | "approve" |
   if (!server.enabled) return "off" as const
   if (refused) return "signed-out" as const
   if (mcpRoute(perms, server, tool, false).expose) return "usable" as const
-  return (perms.grants[server.id] ?? "read") === "read" ? ("read-only" as const) : ("no-access" as const) // a new connector: read-only
+  return grantFor(perms, server) === "read" ? ("read-only" as const) : ("no-access" as const) // a new connector: no access until granted
 }
 
 // Test now for a tool step: a read runs once, alone; a write never runs (the arguments it would send instead).
@@ -457,7 +458,7 @@ export const testToolStep = (r: RoutineRow, node: Extract<FlowNode, { kind: "too
   Effect.gen(function* () {
     const store = yield* Store
     const { hub } = yield* Tools
-    const server = yield* store.mcpServer(node.config.serverId)
+    const server = yield* store.mcpServerOf(node.config.serverId, yield* accountOwner(store, r.chatId))
     const agent = yield* store.agent(r.agentId)
     if (!server?.enabled || !agent) return { output: "", dry: false, error: "The connector is missing or turned off." }
     const connectors = hub.as(yield* accountOwner(store, r.chatId))
@@ -496,8 +497,9 @@ export const testTrigger = (r: Pick<RoutineRow, "watch" | "watchSeen" | "agentId
     if ((c.on !== "watch" && c.on !== "message") || !c.serverId || !c.tool) return { ...none, note: "Nothing to look at: this trigger isn't a watch or a clock." }
     const store = yield* Store
     const { hub } = yield* Tools
-    const connectors = hub.as((yield* Actor).id) // the accounts of whoever tests it
-    const server = yield* store.mcpServer(c.serverId)
+    const me = (yield* Actor).id // whoever tests it: their accounts, their connectors
+    const connectors = hub.as(me)
+    const server = yield* store.mcpServerOf(c.serverId, me)
     if (!server?.enabled) return { ...none, note: "The connector is missing or turned off." }
     const listed = yield* Effect.result(connectors.tools(server))
     if (listed._tag === "Failure") return { ...none, note: `Didn't connect to ${server.name}: ${messageOf(listed.failure)}` }
@@ -550,7 +552,7 @@ export const deliverToConnector = (routine: RoutineRow, run: RunRow, index: numb
     const args: Record<string, unknown> = { ...dest.args, [dest.textField]: run.report || run.summary }
     if (dest.inThread) {
       const owner = yield* accountOwner(store, r.chatId)
-      const server = yield* store.mcpServer(dest.serverId)
+      const server = yield* store.mcpServerOf(dest.serverId, owner)
       const listed = server
         ? yield* hub.tools(server, owner).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer; the result goes outside the thread", { server: server.name, error: e.message }), [])))
         : []
@@ -586,7 +588,7 @@ export const connectorTool = (serverId: string, toolName: string, me: string) =>
   Effect.gen(function* () {
     const store = yield* Store
     const { hub } = yield* Tools
-    const server = yield* store.mcpServer(serverId)
+    const server = yield* store.mcpServerOf(serverId, me)
     if (!server) return { server }
     const tools = yield* hub.tools(server, me).pipe(
       Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer while checking a save", { server: server.name, cause: e.message }), undefined))

@@ -21,7 +21,7 @@ import {
   PanelLeft,
   Plus,
   Search,
-  Sliders,
+  Gear,
   type ZIcon
 } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -60,7 +60,7 @@ function placeEntries(): Entry[] {
     place("nav.pages", DocumentIcon, { go: "/memory/pages" }, "nav.knowledge"),
     place("nav.skills", Layers, { go: `${paths.settings}/skills` }),
     place("nav.usage", Chart, { go: paths.usage }),
-    place("nav.settings", Sliders, { go: paths.settings }),
+    place("nav.settings", Gear, { go: paths.settings }),
     place("nav.newChat", Plus, { go: paths.home() }),
     place("palette.toggleSidebar", PanelLeft, { toggleSidebar: true })
   ]

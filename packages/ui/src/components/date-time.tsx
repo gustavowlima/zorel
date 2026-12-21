@@ -5,7 +5,7 @@ import type { ControlSize } from "./control-size"
 import { parseDate, Time } from "@internationalized/date"
 import { Calendar as CalendarDays, ChevronLeft, ChevronRight } from "@zorel/icons"
 import { cx } from "../cx"
-import { fieldLabelStyles, inputStyles, popoverStyles } from "./looks"
+import { fieldLabelStyles, inputStyles, popoverStyles, visuallyHidden } from "./looks"
 import { Button, Calendar, CalendarCell, CalendarGrid, DateInput, DatePicker as AriaDatePicker, DateSegment, Dialog, Group, Heading, Label, Popover, TimeField as AriaTimeField } from "react-aria-components"
 
 const day = (value: string | undefined) => {
@@ -20,10 +20,10 @@ const dateSegment = "zr-date-seg rounded-tag px-0.5 outline-none [caret-color:tr
 const dateInputBox = (size: ControlSize) => cx(inputStyles({ size }), "zr-date-group flex items-center justify-between gap-2", size === "sm" && "min-w-37")
 const navButton = "inline-flex size-(--control-h-sm) items-center justify-center rounded-full border-0 bg-transparent data-[hovered]:bg-control data-[hovered]:text-fg"
 
-export function DatePicker({ label, value, onChange, min, max, size = "md" }: { label: string; value: string; onChange: (day: string) => void; min?: string; max?: string; size?: ControlSize }) {
+export function DatePicker({ label, value, onChange, min, max, size = "md", hideLabel }: { label: string; value: string; onChange: (day: string) => void; min?: string; max?: string; size?: ControlSize; hideLabel?: boolean }) {
   return (
     <AriaDatePicker className="zr-field zr-date group/field flex flex-col gap-1.5" value={day(value)} minValue={day(min) ?? undefined} maxValue={day(max) ?? undefined} onChange={(next) => next && onChange(next.toString())}>
-      <Label className={fieldLabelStyles}>{label}</Label>
+      <Label className={hideLabel ? visuallyHidden : fieldLabelStyles}>{label}</Label>
       <Group className={dateInputBox(size)} data-size={size}>
         <DateInput className="zr-date-input flex items-center gap-px tabular-nums">{(segment) => <DateSegment segment={segment} className={dateSegment} />}</DateInput>
         <Button className={cx("zr-date-open", navButton, "text-fg-muted data-[pressed]:bg-control data-[pressed]:text-fg", size === "sm" && "size-(--control-h-xs)")}><CalendarDays size={16} aria-hidden /></Button>

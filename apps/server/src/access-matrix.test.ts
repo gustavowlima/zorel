@@ -20,12 +20,14 @@ const SHARED = [
   "GET /api/mcp/signed-in", "GET /api/mcp/:id/catalog", "GET /api/mcp/:id/tools", "POST /api/mcp/:id/options", "GET /api/preferences",
   "GET /api/skills/files", "GET /api/channels/telegram", "GET /api/computer", "GET /api/computer/:id/state", "POST /api/computer/:id/open",
   "POST /api/computer/:id/start", "POST /api/computer/:id/restart", "PUT /api/projects/order", "PUT /api/chats/order", "GET /api/tasks", "POST /api/tasks",
+  // Connectors: the handlers decide per connector (connections.ts): the team's is an admin's to change (AdminsOnly), a person's own is theirs alone (anyone else: not found).
+  "POST /api/mcp", "PATCH /api/mcp/:id", "DELETE /api/mcp/:id", "POST /api/mcp/:id/sign-in", "PUT /api/mcp/:id/credentials",
   // Spec 030: a suggestion is checked against its owner in the handler (anyone else: not found).
   "GET /api/vault", "GET /api/vault/status", "POST /api/vault", "PATCH /api/vault/:id", "DELETE /api/vault/:id", "GET /api/vault/:id/uses", "POST /api/vault/:id/sign-out", // each checks its owner
   "GET /api/suggestions", "POST /api/suggestions/:id/start", "POST /api/suggestions/:id/hide",
   "GET /api/suggestions/setting", "PUT /api/suggestions/setting",
   // Spec 031: the agenda reads and writes only the caller's own calendar sign-in; routines are filtered per person.
-  "GET /api/agenda", "POST /api/agenda/meetings", "PATCH /api/agenda/meetings/:id",
+  "GET /api/agenda", "POST /api/agenda/meetings", "PATCH /api/agenda/meetings/:id", "DELETE /api/agenda/meetings/:id", "POST /api/agenda/meetings/now", "POST /api/agenda/meetings/:id/conference", "GET /api/agenda/meetings/:id/conference",
   // Spec 032: the caller's own Google sign-in.
   "GET /api/agenda/google", "POST /api/agenda/google/connect", "DELETE /api/agenda/google",
   "GET /api/agenda/google/client", // the client id and the redirect URI only (never the secret); setting it is admins'
@@ -34,7 +36,7 @@ const SHARED = [
   "GET /api/artifacts/:id/versions", "GET /api/artifacts/:id/versions/:n", "POST /api/artifacts/:id/versions/:n/restore", "PUT /api/artifacts/:id/versions/:n/name",
   "POST /api/artifacts/:id/versions/:n/copy", "GET /api/artifacts/:id/share", "PUT /api/artifacts/:id/share", "GET /api/artifacts/:id/chats", "PUT /api/artifacts/:id/chats/:chatId",
   // Spec 049: a meeting is its person's alone, checked in the handler (anyone else: not found).
-  "GET /api/meetings", "POST /api/meetings", "GET /api/meetings/:id", "DELETE /api/meetings/:id",
+  "GET /api/settings/meetings", "GET /api/settings/meetings/openrouter-models", "POST /api/settings/meetings/models/:id", "DELETE /api/settings/meetings/models/:id", "GET /api/meetings", "POST /api/meetings", "GET /api/meetings/:id", "DELETE /api/meetings/:id", "PUT /api/meetings/:id/notes", "POST /api/meetings/:id/notes/revise", "POST /api/meetings/:id/notes/generate", "POST /api/meetings/:id/retry",
   // Folders: the service decides who sees and manages each one (folders.ts); an unseen folder answers not-found.
   "PUT /api/artifacts/:id/folder", "GET /api/artifact-folders", "POST /api/artifact-folders", "PUT /api/artifact-folders/:id/name", "PUT /api/artifact-folders/:id/parent",
   "GET /api/artifact-folders/:id/share", "PUT /api/artifact-folders/:id/share", "DELETE /api/artifact-folders/:id"
@@ -79,4 +81,11 @@ test("ids of other kinds name what they belong to; words in those paths don't", 
   expect(namedIn("/api/approvals/a1", new URLSearchParams())).toEqual({ ref: { kind: "approvals", id: "a1" } })
   expect(namedIn("/api/memories/map", new URLSearchParams())).toEqual({})
   expect(namedIn("/api/agents/draft", new URLSearchParams())).toEqual({})
+})
+
+test("only administrators can configure the meeting bot or provision its browser", () => {
+  expect(adminCheck("GET", "/api/settings/meetings", member)).toBeUndefined()
+  expect(adminCheck("PUT", "/api/settings/meetings", member)).toBe("admins_only")
+  expect(adminCheck("POST", "/api/settings/meetings/browser", member)).toBe("admins_only")
+  expect(adminCheck("PUT", "/api/settings/meetings", { role: "owner" })).toBeUndefined()
 })

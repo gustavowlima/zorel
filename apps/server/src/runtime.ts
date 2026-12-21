@@ -31,6 +31,9 @@ import { makeSessions } from "./runtime/sessions"
 import type { RuntimeService } from "./runtime/types"
 import { makeWorker } from "./runtime/worker"
 
+/** How many of a chat's latest messages the opening snapshot carries; earlier ones come a page at a time. */
+const SNAPSHOT_MESSAGES = 200
+
 export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, quietly, readLimits, SESSION_MAX_CONTEXT_KEY, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime/policy"
 export type { FinishedTurn, RunStepApproval, RuntimeService, SendInput } from "./runtime/types"
 
@@ -164,8 +167,10 @@ const makeRuntime = Effect.gen(function* () {
           const runningIds = turns.filter((t) => t.state === "running").map((t) => t.id)
           const partial = []
           for (const id of runningIds) partial.push({ turnId: id, text: (yield* store.turnRow(id))?.partialText ?? "" })
+          const window = yield* store.messagesWindow(chatId, chat.summaryUntil, Number.MAX_SAFE_INTEGER, SNAPSHOT_MESSAGES + 1)
           const snapshot = {
-            messages: yield* store.messagesAfter(chatId, chat.summaryUntil),
+            messages: window.slice(-SNAPSHOT_MESSAGES),
+            ...(window.length > SNAPSHOT_MESSAGES && { hasOlder: true }),
             turns,
             partial,
             steps: yield* store.stepsOf(runningIds),

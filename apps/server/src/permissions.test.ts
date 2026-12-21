@@ -11,19 +11,19 @@ test("grants decide which tools an agent sees", () => {
   expect(mcpRoute(p({ grants: { s1: "none" } }), server, { name: "get", cls: "read" }, false).expose).toBe(false)
   expect(mcpRoute(p({ grants: { s1: "read" } }), server, { name: "get", cls: "read" }, false).expose).toBe(true)
   expect(mcpRoute(p({ grants: { s1: "read" } }), server, { name: "create", cls: "write" }, false).expose).toBe(false)
-  // No grant (a new connector): read-only, whatever the server's mode.
-  expect(mcpRoute(p(), { id: "s2", mode: "auto" }, { name: "get", cls: "read" }, false).expose).toBe(true)
+  // No grant (a new connector): no access until granted, whatever the server's mode.
+  expect(mcpRoute(p(), { id: "s2", mode: "auto" }, { name: "get", cls: "read" }, false).expose).toBe(false)
   expect(mcpRoute(p(), { id: "s2", mode: "auto" }, { name: "create", cls: "write" }, false).expose).toBe(false)
 })
 
 test("destructive tools ask unless allowed for good or the server is trusted", () => {
   const del = { name: "delete_page", cls: "sensitive" as const }
-  expect(mcpRoute(p(), { id: "s1", mode: "auto" }, { name: "create", cls: "write" }, false).approve).toBe(false)
-  expect(mcpRoute(p(), { id: "s1", mode: "auto" }, del, false).approve).toBe(false)
-  expect(mcpRoute(p(), server, del, false).approve).toBe(true)
-  expect(mcpRoute(p({ always: ["s1:delete_page"] }), server, del, false).approve).toBe(false)
+  expect(mcpRoute(p({ grants: { s1: "write" } }), { id: "s1", mode: "auto" }, { name: "create", cls: "write" }, false).approve).toBe(false)
+  expect(mcpRoute(p({ grants: { s1: "write" } }), { id: "s1", mode: "auto" }, del, false).approve).toBe(false)
+  expect(mcpRoute(p({ grants: { s1: "write" } }), server, del, false).approve).toBe(true)
+  expect(mcpRoute(p({ grants: { s1: "write" }, always: ["s1:delete_page"] }), server, del, false).approve).toBe(false)
   // "Ask first" asks for a destructive tool even on a trusted server.
-  expect(mcpRoute(p(), { id: "s1", mode: "auto" }, del, true).approve).toBe(true)
+  expect(mcpRoute(p({ grants: { s1: "write" } }), { id: "s1", mode: "auto" }, del, true).approve).toBe(true)
   expect(mcpRoute(p(), { id: "s1", mode: "read" }, { name: "create", cls: "write" }, true).approve).toBe(false) // not exposed at all
 })
 

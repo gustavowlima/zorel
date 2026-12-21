@@ -7,10 +7,10 @@ import type { MessageKey } from "@zorel/i18n"
 export const permissionsOf = (agent: { permissions?: AgentPermissions } | undefined): AgentPermissions => agent?.permissions ?? DEFAULT_PERMISSIONS
 
 // A server the agent was given nothing for follows the server's own mode.
-// A connector the agent was given nothing for (a new one) is read-only: writing is a choice made per agent. A server
-// in read mode caps every agent at reading, whatever it was given.
+// A connector the agent was given nothing for (a new one) is no access until granted: reading and writing are choices
+// made per agent. A server in read mode caps every agent at reading, whatever it was given.
 export const grantFor = (p: AgentPermissions, server: Pick<McpServer, "id" | "mode">): Grant => {
-  const given = p.grants[server.id] ?? "read"
+  const given = p.grants[server.id] ?? "none"
   return server.mode === "read" && given === "write" ? "read" : given
 }
 

@@ -1,7 +1,5 @@
-// The top bar's slot: the frame renders one element beside Back, and a screen fills it with <TopBar>,
-// its title and its actions, through a portal. A screen with no <TopBar> leaves only the arrows. Outside the frame
-// (a screen alone in a test) <TopBar> renders in place, so its controls stay reachable.
-import { cx } from "@zorel/ui"
+// The frame provides a slot for each screen's top bar. In standalone views it renders in place.
+import { BackButton, cx } from "@zorel/ui"
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
@@ -19,12 +17,13 @@ export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
 }
 
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
-export function TopBar({ title, crumbs, children }: { title: string; crumbs?: ReactNode; children?: ReactNode }) {
+export function TopBar({ title, crumbs, back, children }: { title: string; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
   const slot = useContext(TopBarSlot)
   // -top-px, here, in the crumbs and on the sidebar's name: letters sit 1px low in their line, and these share a row with icons.
   const body = (
     <TopBarRow>
-      {crumbs ?? <h1 className="relative -top-px m-0 ml-2 truncate text-body font-semibold tracking-[-0.01em] text-fg">{title}</h1>}
+      {back && <BackButton label={back.label} onPress={back.onPress} />}
+      {crumbs ?? <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg", !back && "ml-2")}>{title}</h1>}
       <TopBarEnd>{children}</TopBarEnd>
     </TopBarRow>
   )

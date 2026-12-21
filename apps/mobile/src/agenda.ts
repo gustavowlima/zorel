@@ -19,7 +19,15 @@ export function weekOf(ms: number): Week {
   const day = (i: number) => addDays(monday, i)
   return [day(0), day(1), day(2), day(3), day(4), day(5), day(6)]
 }
-export const onDay = (items: ReadonlyArray<AgendaItem>, day: number) => items.filter((i) => i.start >= day && i.start < nextDay(day)).sort((a, b) => a.start - b.start)
+const dayKey = (day: number) => {
+  const date = new Date(day)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+export const onDay = (items: ReadonlyArray<AgendaItem>, day: number) => {
+  const key = dayKey(day)
+  const end = nextDay(day)
+  return items.filter((i) => i.dateRange ? i.dateRange.start <= key && key < i.dateRange.end : i.start >= day && i.start < end).sort((a, b) => a.start - b.start)
+}
 
 // The meetings a screen listed, by id, so a meeting's page shows the item it was opened from instead of reading the
 // day again. Lost when the app restarts: the page then says it is not found.
@@ -29,7 +37,7 @@ export const openedItem = (id: string | undefined): AgendaItem | undefined => (i
 
 // Today's list: the next meeting (in progress or the first still ahead), what comes after it, and what came before.
 export function splitDay(items: ReadonlyArray<AgendaItem>, now: number) {
-  const next = items.find((i) => i.kind === "meeting" && i.end > now)
+  const next = items.find((i) => i.kind === "meeting" && !i.dateRange && i.end > now)
   const rest = items.filter((i) => i !== next)
   return { next, later: rest.filter((i) => i.start > now), earlier: rest.filter((i) => i.start <= now) }
 }

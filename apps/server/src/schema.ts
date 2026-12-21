@@ -298,6 +298,7 @@ export const entityLinks = sqliteTable(
 export const mcpServers = sqliteTable("mcp_servers", {
   id: text().primaryKey(),
   projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
+  ownerId: text("owner_id"), // null: the team's connector (an admin's); a person id: theirs alone, served to nobody else (connections.ts)
   name: text().notNull(),
   command: text().notNull().default(""),
   args: text().notNull().default("[]"), // JSON of string[]
@@ -427,6 +428,7 @@ export const approvals = sqliteTable(
     // Plain words (approval-words.ts): what the server knows about the call, never the agent's text. Null: an older card.
     words: text({ mode: "json" }).$type<ApprovalWords>(),
     preview: text(), // exactly what will be done or sent, secrets masked
+    review: text({ mode: "json" }).$type<{ by: string; verdict: "approved" | "changes_requested" | "blocked" | null; round: number; at: number }>(), // spec 053: the asking agent's latest review in this chat when the card was drawn
     createdAt: integer("created_at").notNull(),
     expiresAt: integer("expires_at").notNull(),
     outcome: text({ enum: ["approved", "always", "denied", "expired"] }), // null: open
@@ -672,6 +674,10 @@ export const tasks = sqliteTable(
     detail: text(), // a task made by hand and not started yet: the text its first message will carry
     closed: text({ enum: ["done", "dropped"] }), // null: open
     outcome: text({ enum: ["done", "partial", "blocked"] }), // the last report's "Status:" line
+    kind: text({ enum: ["work", "review"] }).notNull().default("work"), // spec 053: a review's report ends in a verdict
+    verdict: text({ enum: ["approved", "changes_requested", "blocked"] }), // a review's last "Verdict:" line (null: none read: not approved)
+    round: integer().notNull().default(1), // a review's turn at it: 1, 2, 3 (MAX_REVIEW_ROUNDS)
+    subjectHash: text("subject_hash"), // SHA-256 of what the review was asked about
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     closedAt: integer("closed_at")
@@ -759,6 +765,7 @@ export const meetings = sqliteTable(
     ending: text(),
     startedAt: integer("started_at"),
     endedAt: integer("ended_at"),
+    notesMarkdown: text("notes_markdown"),
     createdAt: integer("created_at").notNull()
   },
   (t) => [index("meetings_by_person").on(t.personId, t.createdAt), index("meetings_by_key").on(t.keyHash, t.state)]

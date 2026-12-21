@@ -25,7 +25,7 @@ export function useTasksData() {
       engine.tasks.routines()
     ])
     return { open: [...open], closed: [...closed], agents: [...agents], chats: [...chats], projects: [...projects], routines: [...routines] }
-  }, ["tasks", "chats", "agents", "projects", "routines"])
+  }, ["tasks", "chats", "agents", "projects", "routines"], "tasks.overview")
 }
 
 /** The open suggestions (the engine's tasks change brings them again). A failed read shows none, and says why in the console. */
@@ -37,7 +37,7 @@ export function useSuggestions() {
       console.error("suggestions:", error)
       return []
     }
-  }, ["tasks"])
+  }, ["tasks"], "tasks.suggestions")
 }
 
 /** Each chat's last status and the open approvals: what a task's live state is derived from. */

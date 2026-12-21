@@ -4,14 +4,14 @@
 import { formatCompact, t } from "@zorel/i18n"
 import { setLanguagePref, languagePref, type LanguagePref } from "@zorel/i18n"
 import { SetStack } from "./parts"
-import { Note, Select, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Note, Select, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
 import { useState } from "react"
 import { BackupsGroup } from "./sections-b/index"
 import { AboutGroup } from "./about"
 import { MemoryGroup } from "./memory"
 import { StartupRows } from "./startup"
 import { YourDay, ZoneRow } from "./your-day"
-import { Failed, Loading } from "../../components/loaded"
+import { Failed } from "../../components/loaded"
 import { usePreferences } from "./prefs"
 import { engine } from "../../engine"
 
@@ -56,9 +56,9 @@ export function LanguageSelect({ label }: { label: string }) {
 export default function General() {
   const { state, error, load, put } = usePreferences()
 
-  if (state.kind === "loading") return <Loading />
+  if (state.kind === "loading") return <SettingsSkeleton groups={[2, 2, 1]} label={t("common.loading")} />
   if (state.kind === "failed") return <Failed detail={state.message} onRetry={load} />
-  const { prefs } = state
+  const prefs = state.data
 
   return (
     <SetStack>

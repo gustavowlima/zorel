@@ -53,7 +53,10 @@ const rmsOf = (samples: Float32Array) => {
 const join = (frames: ReadonlyArray<PcmFrame>): Float32Array => {
   const out = new Float32Array(frames.reduce((n, f) => n + f.samples.length, 0))
   let at = 0
-  for (const f of frames) (out.set(f.samples, at), (at += f.samples.length))
+  for (const frame of frames) {
+    out.set(frame.samples, at)
+    at += frame.samples.length
+  }
   return out
 }
 

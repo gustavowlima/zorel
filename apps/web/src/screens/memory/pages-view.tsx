@@ -20,7 +20,7 @@ const PAGE_ROW_PX = 56
 
 export function PagesView() {
   const { owners } = useMemoryData()
-  const { state, reload } = useResource(() => engine.memory.pages(), [])
+  const { state, reload } = useResource(() => engine.memory.pages(), [], "memory.pages")
   const [query, setQuery] = useState("")
   const [scope, setScope] = useState("")
   const navigate = useNavigate()

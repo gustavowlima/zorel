@@ -19,7 +19,9 @@ export const router = withViewTransitions(createHashRouter([
 ]))
 
 export function App() {
-  useEffect(() => preloadRoutes(), [])
+  useEffect(() => {
+    if (import.meta.env.PROD) return preloadRoutes()
+  }, [])
   // React Aria's calendars, dates and number formats follow the app's language.
   return (
     <I18nProvider locale={locale()}>

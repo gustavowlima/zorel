@@ -228,6 +228,7 @@ export function ApprovalCard({ approval: a, onDecide, onOpenChat, focus = true, 
     <Shell face={face ? ctx.face : undefined} title={head} meta={meta} list={list}>
       <Details a={a} name={ctx.name} />
       {folder && <ApCard.Meta>{folder}</ApCard.Meta>}
+      {a.review && <ApCard.Meta>{t(`approval.review.${a.review.verdict ?? "none"}`, { agent: agentName(ctx.agents, a.review.by) })}</ApCard.Meta>}
       <Decisions a={a} onDecide={onDecide} focus={focus} size={list ? "xs" : "sm"} lead={onOpenChat && <Button variant="ghost" size={list ? "xs" : "sm"} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>} />
     </Shell>
   )

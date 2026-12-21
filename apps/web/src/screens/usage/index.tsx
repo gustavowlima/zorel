@@ -29,16 +29,7 @@ export default function Usage() {
   const page = useRef<HTMLElement>(null)
   const narrow = useNarrow(page)
   const navigate = useNavigate()
-  const rangeRef = useRef(range)
-  rangeRef.current = range
-  const { state, reload } = useResource(() => loadUsage(rangeRef.current), ["agents", "projects", "chats"])
-
-  // The most expensive replies follow the range: read again when it changes.
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) first.current = false
-    else reload()
-  }, [range, reload])
+  const { state, reload } = useResource(() => loadUsage(range), ["agents", "projects", "chats"], `usage:${range}`)
 
   /** Reads subscriptions' limits again: one account (its sheet's button, fresh), or on open every signed-in subscription (the engine keeps a reading for four minutes). One at a time; the accounts are read again after. */
   const readLimits = useCallback(
@@ -59,7 +50,7 @@ export default function Usage() {
   )
 
   const opened = useRef(false)
-  const accounts = state.kind === "ready" ? state.data.accounts : undefined
+  const accounts = state.kind === "ready" && !state.reloading ? state.data.accounts : undefined
   useEffect(() => {
     if (opened.current || !accounts) return
     opened.current = true

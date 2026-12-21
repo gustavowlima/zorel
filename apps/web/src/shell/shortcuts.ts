@@ -7,7 +7,7 @@ import { HotkeysProvider, useFormatForDisplay, useHotkey, type UseHotkeyChordOpt
 
 export const SHORTCUTS = {
   palette: "Mod+K",
-  sidebar: "Mod+B",
+  sidebar: "Mod+.",
   home: "Mod+N",
   settings: "Mod+,",
   /** Focus the search of the screen (Settings, Memory). */

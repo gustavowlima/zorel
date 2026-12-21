@@ -8,14 +8,16 @@
 import { createHash } from "node:crypto"
 import { realpathSync, statSync } from "node:fs"
 import { extname, join, sep } from "node:path"
-import { Effect, Layer } from "effect"
-import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
+import { ByteSize, Effect, Layer } from "effect"
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, startSession, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth"
 import { MAX_PASSWORD, passwordProblem, throttle } from "./passwords"
-import { claimLimit, peerOf } from "./devices"
+import { claimLimit, peerOf, type ServerIdentity } from "./devices"
 import { ENDED, type LiveSessions } from "./live-sessions"
-import { clip, codeFailure, peekCode, useCode } from "./pairing"
+import { clip, codeFailure, issueCode, pairingOffer, peekCode, useCode } from "./pairing"
 import type { ServerMode } from "./server-mode"
+import { PROFILE_PHOTO_MAX_BYTES, type WebProfile } from "@zorel/contracts/routes"
+import { profilePhoto, profileUsage } from "./web-profile"
 
 export const CSRF_HEADER = "x-zorel-csrf" // the page sets it on every call that changes something; a form on another site can't
 
@@ -29,8 +31,8 @@ export const cacheOf = (urlPath: string) => (HASHED.test(urlPath) ? "public, max
 // Text files go out gzipped to a browser that takes it (the biggest screen's script is 1.4 MB, 430 KB gzipped: over a slow
 // link it is most of a page change). Each file is compressed once, kept by its path, size and time, and sent again as is.
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg\+xml)/
-const gzipped = new Map<string, Uint8Array>()
-export function gzipFor(target: string, type: string, bytes: Uint8Array, acceptEncoding: string | undefined): Uint8Array | undefined {
+const gzipped = new Map<string, Uint8Array<ArrayBuffer>>()
+export function gzipFor(target: string, type: string, bytes: Uint8Array<ArrayBuffer>, acceptEncoding: string | undefined): Uint8Array<ArrayBuffer> | undefined {
   if (!COMPRESSIBLE.test(type) || bytes.length < 1024 || !/\bgzip\b/.test(acceptEncoding ?? "")) return undefined
   const stat = statSync(target)
   const key = `${target}:${stat.size}:${stat.mtimeMs}`
@@ -97,7 +99,7 @@ const hashOf = (text: string) => createHash("sha256").update(text).digest("base6
 
 // ---- routes -------------------------------------------------------------------------------------------------------
 
-export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
+export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions, identity: ServerIdentity) {
   const root = mode.webDir!
   const cookie = a.cookie!
   const secure = mode.publicUrl.protocol === "https:"
@@ -271,6 +273,31 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
     )
   )
 
+  const Profile = HttpRouter.add("GET", "/api/web/profile", (req) =>
+    safe("profile", Effect.gen(function* () {
+      const p = yield* me(req)
+      if (!p?.session) return json({ error: "signed_out" }, 401)
+      const row = a.db.query("SELECT image FROM auth_users WHERE id = ?").get(p.id) as { image: string | null } | null
+      const profile: WebProfile = { name: p.name, role: p.role, photo: profilePhoto(row?.image) ?? null, usage: profileUsage(a.db, p.id) }
+      return json(profile)
+    }))
+  )
+  const Photo = HttpRouter.add("PUT", "/api/web/profile/photo", (req) =>
+    safe("profile photo", Effect.gen(function* () {
+      const p = yield* me(req)
+      if (!p?.session) return json({ error: "signed_out" }, 401)
+      const limit = ByteSize.bytes(Math.ceil(PROFILE_PHOTO_MAX_BYTES * 4 / 3) + 128)
+      const body = yield* req.json.pipe(
+        Effect.provideService(HttpServerRequest.MaxBodySize, limit),
+        Effect.orElseSucceed(() => null)
+      )
+      const photo = body && typeof body === "object" && "photo" in body ? profilePhoto(body.photo) : undefined
+      if (photo === undefined) return json({ error: "invalid_photo" }, 400)
+      a.db.query("UPDATE auth_users SET image = ?, updatedAt = ? WHERE id = ?").run(photo, Date.now(), p.id)
+      return json({ photo })
+    }))
+  )
+
   // Sign out: this browser's session, or every browser of the person (`all`). The sockets they opened close at once.
   const Logout = HttpRouter.add("POST", "/api/web/logout", (req) =>
     safe(
@@ -293,6 +320,35 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         }
         audit("web.signed_out", p.id, body.all === true ? "all browsers" : "this browser")
         return json({ ok: true }, 200, { "set-cookie": `${cookie}=; ${attrs}; Max-Age=0` })
+      })
+    )
+  )
+
+  // A code for another device (a phone, another computer) asked from a browser: this browser holds no device key to sign
+  // with (devices.ts Pair), so the person proves themselves with their password again, limited like the changes below.
+  // `verify`: only checks the password (the page asks before it shows the QR); the code itself is made with the name.
+  const Pair = HttpRouter.add("POST", "/api/web/pair", (req) =>
+    safe(
+      "pair",
+      Effect.gen(function* () {
+        const p = yield* me(req)
+        if (!p?.session) return json({ error: "signed_out" }, 401)
+        const body = (yield* Effect.orElseSucceed(req.json, () => ({}))) as Record<string, unknown>
+        const password = typeof body.password === "string" && body.password.length <= MAX_PASSWORD ? body.password : ""
+        const row = a.db.query("SELECT email FROM auth_users WHERE id = ?").get(p.id) as { email: string }
+        if (byPerson.locked(p.id)) return json({ error: "locked" }, 429)
+        if (hasPlaceholderEmail(a, p.id)) return json({ error: "no_password" }, 400)
+        if ((yield* checkPassword(a, row.email, password)) !== p.id) {
+          const l = byPerson.fail(p.id)
+          audit("web.pair_refused", p.id, "wrong password", "failure")
+          if (l.justLocked) audit("web.locked", p.id, "pairing a device", "denied")
+          return json({ error: "wrong_password" }, l.locked ? 429 : 403)
+        }
+        byPerson.release(p.id)
+        if (body.verify === true) return json({ ok: true })
+        const made = issueCode(a.db, { personId: p.id }, undefined, clip(body.name, 60))
+        audit("web.pair_code_made", p.id, "from a browser, with the password")
+        return json(pairingOffer(made, { url: mode.publicUrl.origin, fp: identity.fingerprint }))
       })
     )
   )
@@ -370,5 +426,5 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
     noOwner() ? Effect.succeed(HttpServerResponse.empty({ status: 303, headers: { location: "/join", "cache-control": "no-store" } })) : serveApp(req)
   )
 
-  return Layer.mergeAll(FirstRun, LoginPage, Login, Join, Reset, Whoami, Logout, change("password"), change("email"), App)
+  return Layer.mergeAll(FirstRun, LoginPage, Login, Join, Reset, Whoami, Profile, Photo, Logout, Pair, change("password"), change("email"), App)
 }

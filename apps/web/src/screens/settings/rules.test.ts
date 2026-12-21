@@ -62,6 +62,12 @@ test("the search finds sections, settings and providers, and hides Team off a te
   expect(find("", { sections, team: false })).toEqual([])
 })
 
+test("search offers the password change under Profile when the section is available", () => {
+  const sections = [{ id: "profile", name: "Profile" }]
+  expect(find("change password", { sections, team: true })[0]).toMatchObject({ section: "profile", anchor: "Sign-in password" })
+  expect(find("change password", { sections: [], team: true })).toEqual([])
+})
+
 // ---- accent (zorel-model prefs.rs tests)
 test("an accent is lower-case hex and white text must read on it", () => {
   expect(checkAccent("")).toEqual({ ok: true, hex: "" })

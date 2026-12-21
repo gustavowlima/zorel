@@ -160,13 +160,13 @@ export function ArtifactsHome() {
         {current && <IconButton icon={ArrowLeft} label={m("backToRoot")} onPress={() => openFolder(current.parentId)} />}
         {search.button}
         <Menu
-          trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
+          trigger={<IconButton className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
           items={SORTS.map((id) => ({ id, label: m(SORT_LABEL[id]), checked: sort === id }))}
           lead="check"
           onAction={(id) => setSort(id as Sort)}
         />
         <Menu
-          trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={chip !== null || owner !== "all" || owned || undefined} />}
+          trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={chip !== null || owner !== "all" || owned || undefined} />}
           items={[
             { id: "type:all", label: m("all"), checked: chip === null },
             ...CHIPS.map((each) => ({ id: `type:${each}`, label: CHIP_LABEL[each](), checked: chip === each })),
@@ -185,8 +185,8 @@ export function ArtifactsHome() {
           iconOnly
           options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
         />
-        <IconButton iconSize={20} className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
-        {current?.canManage && <IconButton iconSize={20} icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
+        <IconButton className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
+        {current?.canManage && <IconButton icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
         <Menu trigger={<Button variant="primary" size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
       </TopBar>
       <input ref={picker} type="file" multiple hidden aria-hidden tabIndex={-1} onChange={(event) => {
