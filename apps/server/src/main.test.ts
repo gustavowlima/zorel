@@ -1074,6 +1074,15 @@ test("zorel_start_task: Zorel's meetings agent hands work to a teammate that is 
   expect(dones((await send(plain.id, { text: `tool:zorel_start_task {"agent":"${two.id}","task":"x"}` })).events)[0]!.text).toMatch(/No agent|isn't in this chat/)
 })
 
+test("zorel_routines remind: from Zorel's meetings agent, whose chat holds no teammate, a teammate of the person holds the reminder", async () => {
+  const zorel = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings") ?? await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
+  const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  const day = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
+  const text = dones((await send(own.id, { text: `tool:zorel_routines {"action":"remind","text":"Follow up on the Acme API","date":"${day}","time":"09:00"}` }, () => true)).events)[0]!.text
+  expect(text).toContain("Reminder set for")
+  expect((await api((c) => c.routines.list())).some((r) => r.name === "Lembrete: Follow up on the Acme API")).toBe(true)
+})
+
 test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Skills", brief: "" } }))
   const skill = await api((c) => c.memories.create({ payload: { scope: `project:${project.id}`, kind: "skill", title: "Release", text: "1. bun test\n2. tag" } }))
