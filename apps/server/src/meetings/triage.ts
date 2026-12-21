@@ -36,15 +36,17 @@ const DECIDE = [
 ]
 
 // The items the person may have to act on; null when there are none (nothing to suggest). With a destination: those items, as the person chose them.
-export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, meetingDate: string, destination?: MeetingItemDestination, chosen = false) {
+export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, meetingDate: string, destination?: MeetingItemDestination, chosen = false, said: ReadonlyMap<number, string> = new Map()) {
   const open = (chosen ? [...items] : items.filter((i) => i.kind === "action" || i.kind === "question")).slice(0, MAX_ITEMS)
   if (open.length === 0) return null
   const actions = open.filter((i) => i.kind === "action").length
   const left = chosen && (destination ?? "any") === "any" // accepted with the choice left to the agent
   const named = meeting.title.trim()
   const title = named || "reunião sem título"
+  // What was said around each point (the cited line and its neighbours), so the agent has the people, times and reasons, not only the summary.
+  const around = (i: Item) => [...new Set(i.segments.flatMap((s) => [s - 1, s, s + 1]))].sort((a, b) => a - b).flatMap((s) => said.get(s) ?? []).join(" ").slice(0, 600)
   const quoted = open.map((i, n) => JSON.stringify({
-    n: n + 1, kind: i.kind, text: i.text, owner: i.owner, due: i.due === null ? null : day(i.due), transcriptLines: i.segments.map((s) => s + 1)
+    n: n + 1, kind: i.kind, text: i.text, owner: i.owner, due: i.due === null ? null : day(i.due), transcriptLines: i.segments.map((s) => s + 1), ...(i.segments.length > 0 && around(i) && { said: around(i) })
   })).join("\n")
   return {
     kind: "meeting_items" as const,

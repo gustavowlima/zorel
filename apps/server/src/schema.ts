@@ -52,7 +52,7 @@ export const agents = sqliteTable("agents", {
   failover: text({ mode: "json" }).$type<ReadonlyArray<FailoverTarget>>().notNull().default([]), // alternatives in order (§6.1)
   access: text({ enum: ["workspace", "ask", "full"] }).notNull().default("workspace"), // §9.2, chosen only by you
   permissions: text({ mode: "json" }).$type<AgentPermissions>().notNull().default({ web: true, browser: true, grants: {}, always: [] }),
-  builtin: text({ enum: ["installer"] }), // Zorel's own agents: the Installer (spec 017, hidden). "zorel" was dropped (spec 042)
+  builtin: text({ enum: ["installer", "meetings"] }), // Zorel's own hidden agents: the Installer (spec 017) and the one that handles what comes out of meetings (a Zorel specialist; not the general "zorel" agent spec 042 dropped)
   archivedAt: integer("archived_at"), // archived: answers no one, out of lists; history kept
   tokenBudget: integer("token_budget"), // tokens (input + output) per budgetPeriod; null or 0: none
   budgetPeriod: text("budget_period", { enum: ["day", "week", "month"] }).notNull().default("month"), // the calendar period the budget counts over

@@ -20,6 +20,7 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
   const id = detail.meeting.id
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [started, setStarted] = useState<string | null>(null) // the task the points went to: it runs in the background
   const extracting = detail.notesStatus === "generating" || busy
   const open = detail.items.filter((item) => item.status === "open" && ACTIONABLE.has(item.kind))
   const run = async (work: () => Promise<void>) => {
@@ -41,7 +42,7 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
     const { suggestionId } = await engine.meetings.acceptItems(id, ids, "any")
     const { chatId } = await engine.tasks.startSuggestion(suggestionId, agent)
     onDetail(await engine.meetings.detail(id))
-    navigate(`/chat/${encodeURIComponent(chatId)}`)
+    setStarted(chatId)
   })
   const status = (ids: string[], next: "open" | "dismissed") => run(async () => onDetail(await engine.meetings.setItemsStatus(id, ids, next)))
   const again = () => run(async () => onDetail(await engine.meetings.extractItems(id)))
@@ -60,6 +61,12 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
         </div>
       </div>
       {failed && <p className="m-0 text-small text-danger" role="alert">{mm("pointsFailed")}</p>}
+      {started && (
+        <div role="status" className="flex shrink-0 items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-small text-fg-muted">
+          {mm("startedTask")}
+          <Button size="sm" variant="secondary" onPress={() => navigate(`/chat/${encodeURIComponent(started)}`)}>{mm("openTask")}</Button>
+        </div>
+      )}
       <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 @min-[52rem]:-mx-6 @min-[52rem]:px-6">
         {detail.items.length === 0
           ? !extracting && (
