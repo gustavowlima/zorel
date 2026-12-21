@@ -39,8 +39,8 @@ export const writeNotes = (meetingId: string, explicit?: string) =>
     const result = yield* generateMeeting((prompt) => modelAnswer(model, prompt), segments, date)
     yield* store.setMeetingItems(meetingId, result.items)
     yield* store.saveMeetingNotes(meetingId, null, result.markdown) // only while the notes are empty: what the person wrote stays
-    // The points the person may have to act on, offered as one suggestion (only to someone who has suggestions on).
-    if ((yield* store.preference(settingKey(row.personId))) === "1") {
+    // The points the person may have to act on, offered as one suggestion. On unless they turned suggestions off: the notes were their own request, so this reads nothing more.
+    if ((yield* store.preference(settingKey(row.personId))) !== "0") {
       const offer = triageSuggestion({ id: meetingId, title: row.title }, result.items, date)
       if (offer) yield* store.addSuggestion({ ownerId: row.personId, connector: "Reuniões", ...offer })
     }
