@@ -66,6 +66,10 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PUT", "/api/meetings/:id/notes", "global"],
   ["POST", "/api/meetings/:id/notes/revise", "global"],
   ["POST", "/api/meetings/:id/notes/generate", "global"],
+  ["POST", "/api/meetings/:id/items/extract", "global"],
+  ["POST", "/api/meetings/:id/items/accept", "global"],
+  ["PUT", "/api/meetings/:id/items/status", "global"],
+  ["DELETE", "/api/meetings/:id/record", "global"], // deletes a finished meeting with its transcript, notes and points
   ["POST", "/api/agenda/google/connect", "work"], // the person's own Google sign-in (spec 032)
   ["DELETE", "/api/agenda/google", "work"],
   ["PUT", "/api/agenda/google/client", "global"], // Zorel's Google OAuth client for everyone here (spec 032; admins only)

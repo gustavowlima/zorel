@@ -29,7 +29,7 @@ export const signalsRepo = ({ db, first }: Core) => ({
   pruneSignals: (before: number) => Effect.orDie(db.delete(signals).where(lt(signals.at, before)).pipe(Effect.asVoid)),
   // ---------- suggestions (spec 030, 033) ----------
   // A suggestion for a person; the same item again (open, started or hidden) is ignored. Answers whether it was new.
-  addSuggestion: (input: { ownerId: string; connector: string; source: string; kind: string; sourceKey: string; signalId?: string | null; title: string; detail: string; brief?: string; expiresAt?: number | null }) =>
+  addSuggestion: (input: { id?: string; ownerId: string; connector: string; source: string; kind: string; sourceKey: string; signalId?: string | null; title: string; detail: string; brief?: string; expiresAt?: number | null }) =>
     Effect.orDie(
       db
         .insert(suggestions)

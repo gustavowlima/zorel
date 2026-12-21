@@ -2,7 +2,7 @@
 // an agent, which sorts each item with the person (a reminder, a task for an agent, a tool of a connected app such as a
 // to-do list, or nothing) and creates only what they approve. The tools, the approval cards and the memory are the ones every
 // chat already has; this file only writes the suggestion.
-import type { MeetingItem } from "@zorel/contracts"
+import type { MeetingItem, MeetingItemDestination } from "@zorel/contracts"
 
 type Item = Pick<MeetingItem, "kind" | "text" | "owner" | "due" | "segments">
 type Meeting = { id: string; title: string }
@@ -11,8 +11,24 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const MAX_ITEMS = 20
 
 // The items the person may have to act on; null when there are none (nothing to suggest).
-export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, meetingDate: string) {
-  const open = items.filter((i) => i.kind === "action" || i.kind === "question").slice(0, MAX_ITEMS)
+// What each destination asks of the agent; "any" is the open choice among them.
+const WHERE: Record<MeetingItemDestination, string[]> = {
+  any: [
+    "- a reminder for the person (zorel_routines action 'remind' with the date and time: it asks them then, runs no agent, and they approve it first),",
+    "- work for an agent (a task; offer to schedule it and ask \"it is scheduled for <day>, should I start?\"),",
+    "- an item in a connected app, if one fits (find its tool with zorel_find_tools); the person approves the call,",
+    "- or nothing: keep it in the meeting notes."
+  ],
+  task: ["The person chose: a task. Make each one work for an agent (offer to schedule it and ask \"it is scheduled for <day>, should I start?\")."],
+  reminder: ["The person chose: a reminder. Use zorel_routines action 'remind' with the date and time: it asks them then, runs no agent, and they approve it first."],
+  document: ["The person chose: write them into an existing document. Ask which one if it is not clear, find it with the artifact tools, and add each point there."],
+  newDocument: ["The person chose: a new document. Create one document that holds all of them, with owner and due date on each line."],
+  meeting: ["The person chose: a meeting. Propose a title, time and people for it, and create it on their calendar only after they approve."]
+}
+
+// The items the person may have to act on; null when there are none (nothing to suggest). With a destination: those items, as the person chose them.
+export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, meetingDate: string, destination?: MeetingItemDestination, chosen = false) {
+  const open = (chosen ? [...items] : items.filter((i) => i.kind === "action" || i.kind === "question")).slice(0, MAX_ITEMS)
   if (open.length === 0) return null
   const actions = open.filter((i) => i.kind === "action").length
   const title = meeting.title.trim() || "reunião sem título"
@@ -22,7 +38,7 @@ export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, m
   return {
     kind: "meeting_items" as const,
     source: "meeting-items",
-    sourceKey: meeting.id,
+    sourceKey: destination ? `${meeting.id}:${crypto.randomUUID()}` : meeting.id,
     title: `Resolver os itens de ${title}`,
     detail: `${actions} ${actions === 1 ? "ação" : "ações"} e ${open.length - actions} ${open.length - actions === 1 ? "pergunta" : "perguntas"} da reunião de ${meetingDate}`,
     expiresAt: Date.now() + 7 * 24 * 60 * 60_000,
@@ -31,10 +47,7 @@ export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, m
       quoted,
       "",
       "Go through them with the person, one at a time or in small groups, and decide what each becomes:",
-      "- a reminder for the person (zorel_routines action 'remind' with the date and time: it asks them then, runs no agent, and they approve it first),",
-      "- work for an agent (a task; offer to schedule it and ask \"it is scheduled for <day>, should I start?\"),",
-      "- an item in a connected app, if one fits (find its tool with zorel_find_tools); the person approves the call,",
-      "- or nothing: keep it in the meeting notes.",
+      ...WHERE[destination ?? "any"],
       "Before proposing a destination, search the memory (zorel_memory) for where this person puts such items, and follow what you find.",
       "Create nothing before the person agrees, and never write to anyone else's calendar, e-mail or chat. An item with no owner or due date is asked about, not guessed.",
       "When the person picks the same kind of destination again, offer to keep it as a rule (zorel_remember), in their own words."

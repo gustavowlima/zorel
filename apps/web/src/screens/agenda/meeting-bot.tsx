@@ -1,9 +1,10 @@
 import { SEGMENT_PAGE, type Meeting, type MeetingDetail, type Segment } from "@zorel/client"
 import { formatDuration, t } from "@zorel/i18n"
-import { ArrowDown, Check, ChevronRight, Copy, Search, Warning } from "@zorel/icons"
+import { ArrowDown, Check, Copy, More, Search, Warning } from "@zorel/icons"
 import "./meeting-bot.css"
-import { Button, Card, Dialog, IconButton, DialogActions, DialogForm, Field, Note, Pill, SearchField, Spinner, Splitter, cx } from "@zorel/ui"
+import { Button, Card, Dialog, DialogBody, Drawer, IconButton, DialogActions, DialogForm, Field, Menu, Note, Pill, Presence, SearchField, Spinner, Splitter, cx } from "@zorel/ui"
 import { read, write } from "../../platform/local-store"
+import { createPortal } from "react-dom"
 import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { Crumbs } from "../../shell/crumbs"
@@ -15,6 +16,7 @@ import { mm } from "./meeting-bot-messages"
 import { useMeetingBotStart } from "./meeting-bot-start"
 import { MeetingHeader } from "./meeting-dialogs"
 import { stepIndex } from "../../artifacts/shared/find/match"
+import { MeetingPoints } from "./meeting-points"
 import { AgendaFind } from "./agenda-find"
 import { MeetingNotes } from "./meeting-notes"
 
@@ -61,6 +63,9 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
 
   const meetings = submitted && !list?.some((meeting) => meeting.id === submitted.id) ? [submitted, ...(list ?? [])] : list ?? []
   const [search, setSearch] = useState("")
+  const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null)
+  const [deleting, setDeleting] = useState<Meeting | null>(null)
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const filter = normalize(search.trim())
   const results = filter ? meetings.filter((item) => normalize(heading(item)).includes(filter)) : meetings
   const current = results.filter(({ state }) => active(state))
@@ -72,13 +77,17 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
   const parentTitle = selected ? mm("requests") : t("agenda.title")
 
   return (
-    <div className={`@container flex h-full min-h-0 flex-col px-5.5 pt-4.5 pb-4 ${selected ? "overflow-hidden" : "overflow-auto"}`}>
+    // The actions panel sits beside the whole screen, as the chat's panels do: RequestDetail fills `panelSlot`.
+    <div className="flex h-full min-h-0">
+    <div className={`@container flex h-full min-h-0 min-w-0 flex-1 flex-col px-5.5 pt-4.5 pb-4 ${selected ? "overflow-hidden" : "overflow-auto"}`}>
       <TopBar title={title} back={back} crumbs={
         <Crumbs>
           <Crumbs.Link onPress={back.onPress}>{parentTitle}</Crumbs.Link>
           <Crumbs.Current>{title}</Crumbs.Current>
         </Crumbs>
       }>
+        {/* RequestDetail puts the Actions button here, before New meeting. */}
+        <span ref={setActionsSlot} className="contents" />
         {newMeeting}
       </TopBar>
       <div className={selected ? "flex min-h-0 w-full min-w-0 flex-1 flex-col gap-5 overflow-auto @min-[52rem]:[@media(min-height:580px)]:overflow-clip" : "grid w-full min-w-0 grid-cols-1 gap-5"}>
@@ -87,7 +96,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
           <Button size="sm" onPress={reload}>{t("common.retry")}</Button>
         </div>}
         {selected ? (
-          <RequestDetail key={selected} id={selected} meeting={selectedMeeting} onChanged={reload} onRetried={onRetried} onSignInRequired={onSignInRequired} />
+          <RequestDetail key={selected} id={selected} meeting={selectedMeeting} panelSlot={panelSlot} actionsSlot={actionsSlot} onChanged={reload} onRetried={onRetried} onSignInRequired={onSignInRequired} />
         ) : (
           <>
             {loading && <span className="sr-only" role="status">{t("common.loading")}</span>}
@@ -103,7 +112,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
             {(loading || history.length > 0 || !current.length) && (
               <MeetingGroup title={mm("history")} loading={loading && history.length === 0}>
                 {history.length > 0
-                  ? <MeetingRows meetings={history} onSelect={onSelect} />
+                  ? <MeetingRows meetings={history} onSelect={onSelect} onDelete={setDeleting} />
                   : <Note className="px-4 text-small">{mm(filter ? "noMeetingsFound" : list ? "emptyHistory" : "noData")}</Note>}
               </MeetingGroup>
             )}
@@ -111,6 +120,37 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
         )}
       </div>
     </div>
+    <div ref={setPanelSlot} className="contents" />
+    {deleting && <DeleteRecordDialog meeting={deleting} onClose={() => setDeleting(null)} onDone={() => (setDeleting(null), reload())} />}
+    </div>
+  )
+}
+
+/** Deleting a finished meeting takes its transcript, notes and actions with it: asked first. */
+function DeleteRecordDialog({ meeting, onClose, onDone }: { meeting: Meeting; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const remove = async () => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      await engine.meetings.removeRecord(meeting.id)
+      onDone()
+    } catch (error) {
+      console.error("delete meeting:", error)
+      setFailed(true)
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title={mm("deleteRecord")} isOpen size="sm" onClose={() => { if (!busy) onClose() }}>
+      <DialogBody>{mm("deleteRecordBody", { title: heading(meeting) })}</DialogBody>
+      {failed && <Note tone="danger" className="py-0">{mm("deleteRecordFailed")}</Note>}
+      <DialogActions>
+        <Button variant="ghost" onPress={onClose} isDisabled={busy}>{t("common.cancel")}</Button>
+        <Button variant="danger" onPress={() => void remove()} isDisabled={busy}>{t("common.delete")}</Button>
+      </DialogActions>
+    </Dialog>
   )
 }
 
@@ -126,7 +166,7 @@ function MeetingGroup({ title, loading, children }: { title: string; loading: bo
   )
 }
 
-function MeetingRows({ meetings, onSelect }: { meetings: readonly Meeting[]; onSelect: (id: string) => void }) {
+function MeetingRows({ meetings, onSelect, onDelete }: { meetings: readonly Meeting[]; onSelect: (id: string) => void; onDelete?: (meeting: Meeting) => void }) {
   return (
     <ul className="m-0 list-none divide-y divide-border p-0">
       {meetings.map((meeting) => {
@@ -137,28 +177,32 @@ function MeetingRows({ meetings, onSelect }: { meetings: readonly Meeting[]; onS
           <MeetingRow key={meeting.id} title={heading(meeting)} duration={duration}
             time={<time dateTime={new Date(meeting.createdAt).toISOString()}>{date(meeting.createdAt)} · {clock(meeting.createdAt)}</time>}
             status={<MeetingStatusLabel meeting={meeting} />}
-            onOpen={() => onSelect(meeting.id)} />
+            onOpen={() => onSelect(meeting.id)} onDelete={onDelete && (() => onDelete(meeting))} />
         )
       })}
     </ul>
   )
 }
 
-function MeetingRow({ title, time, duration, status, onOpen }: {
-  title: string; time: ReactNode; duration?: string | undefined; status: ReactNode; onOpen: () => void
+function MeetingRow({ title, time, duration, status, onOpen, onDelete }: {
+  title: string; time: ReactNode; duration?: string | undefined; status: ReactNode; onOpen: () => void; onDelete?: (() => void) | undefined
 }) {
   const id = useId()
   return (
-    <li>
+    <li className="group relative">
       <button type="button" aria-labelledby={`${id}-title`} aria-describedby={`${id}-time ${id}-status`}
-        className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[44rem]:grid-cols-[minmax(0,1fr)_13rem_6rem_minmax(9rem,25%)_auto]"
+        className={cx("grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 pl-4 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[44rem]:grid-cols-[minmax(0,1fr)_13rem_6rem_minmax(9rem,25%)]", onDelete ? "pr-14" : "pr-4")}
         onClick={onOpen}>
         <span id={`${id}-title`} className="truncate text-body font-medium" title={title}>{title}</span>
         <span id={`${id}-time`} className="text-small text-fg-muted tabular-nums">{time}</span>
         <span className="hidden text-small text-fg-muted tabular-nums @min-[44rem]:block">{duration ?? <span aria-hidden>—</span>}</span>
         <span id={`${id}-status`} className="text-small">{status}</span>
-        <ChevronRight className="col-start-2 row-span-3 row-start-1 text-fg-muted @min-[44rem]:col-start-auto @min-[44rem]:row-auto" size={16} aria-hidden />
       </button>
+      {onDelete && (
+        <span className="absolute top-1/2 right-3 -translate-y-1/2">
+          <Menu trigger={<IconButton icon={More} label={t("nav.moreFor", { name: title })} />} items={[{ type: "item", id: "delete", label: mm("deleteRecord"), danger: true }]} onAction={onDelete} />
+        </span>
+      )}
     </li>
   )
 }
@@ -316,8 +360,8 @@ function TranscriptTurns({ segments, current }: { segments: readonly Segment[]; 
   )
 }
 
-function RequestDetail({ id, meeting, onChanged, onRetried, onSignInRequired }: {
-  id: string; meeting: Meeting | undefined; onChanged: () => void
+function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetried, onSignInRequired }: {
+  id: string; meeting: Meeting | undefined; panelSlot: HTMLElement | null; actionsSlot: HTMLElement | null; onChanged: () => void
   onRetried: (meeting: Meeting) => void; onSignInRequired: () => void
 }) {
   const resend = useMeetingBotStart(onRetried, onSignInRequired)
@@ -399,6 +443,8 @@ function RequestDetail({ id, meeting, onChanged, onRetried, onSignInRequired }: 
     return terms.every((term) => searchable.includes(term))
   }) : segments
   const [searching, setSearching] = useState(false)
+  const openPoints = detail?.items.filter((item) => item.status === "open" && (item.kind === "action" || item.kind === "question")).length ?? 0
+  const [actionsOpen, setActionsOpen] = useState(() => new URLSearchParams(window.location.search).get("tab") === "actions")
   const [at, setAt] = useState(0)
   const current = terms.length ? visibleSegments[Math.min(at, visibleSegments.length - 1)]?.seq : undefined
   const [notesWidth, setNotesWidth] = useState(() => Number(read(NOTES_KEY)) || NOTES_DEFAULT)
@@ -476,6 +522,22 @@ function RequestDetail({ id, meeting, onChanged, onRetried, onSignInRequired }: 
             </section>
           )}
         </Card>
+      )}
+      {actionsSlot && detail && createPortal(
+        <Button aria-pressed={actionsOpen} onPress={() => setActionsOpen(!actionsOpen)}>
+          {mm("actionsTab")}{openPoints > 0 && <span className="mem-count ml-1.5 text-label text-fg-dim">{openPoints}</span>}
+        </Button>,
+        actionsSlot
+      )}
+      {panelSlot && createPortal(
+        <Presence show={actionsOpen && !!detail}>
+          {detail && (
+            <Drawer title={mm("actionsTab")} label={mm("actionsTab")} closeLabel={t("common.close")} resizeLabel={mm("resizeActions")} onClose={() => setActionsOpen(false)} width={400} min={320} max={640} className="bg-canvas">
+              <div className="flex h-full min-h-0 flex-col p-4"><MeetingPoints detail={detail} onDetail={(next) => setDetail((current) => current && { ...current, ...next, segments: current.segments })} /></div>
+            </Drawer>
+          )}
+        </Presence>,
+        panelSlot
       )}
     </section>
   )

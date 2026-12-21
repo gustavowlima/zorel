@@ -1,0 +1,1 @@
+ALTER TABLE `meeting_items` ADD `status` text DEFAULT 'open' NOT NULL;

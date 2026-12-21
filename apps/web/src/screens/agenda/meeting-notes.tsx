@@ -107,14 +107,14 @@ export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: Meeting
     <section className="flex min-h-0 min-w-0 flex-col gap-4 p-4 [overflow-wrap:anywhere] @min-[52rem]:p-6">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-lead font-semibold">{mm("notes")}</h3>
-        {writing && <span role="status" className="flex items-center gap-2 text-small text-fg-muted"><Spinner label={mm("generatingNotes")} />{mm("generatingNotes")}</span>}
-        {!writing && canGenerate && <Button size="sm" variant="primary" onPress={() => void generate()}>{mm("generateNotes")}</Button>}
         <div className="flex items-center gap-1">
-        <IconButton icon={Search} label={mm("searchNotes")} aria-pressed={searching} onPress={() => setSearching(!searching)} />
-        <IconButton icon={copied ? Check : Copy} label={mm(copied ? "notesCopied" : "copyNotes")} onPress={() => void copy()} />
-        <Button size="sm" variant="primary" onPress={() => setAiDraft(draft ?? { value: markdown, original: markdown, previous: saved })} isDisabled={busy || tooLong}>
-          {mm("reviseWithAi")}
-        </Button>
+          {writing && <span role="status" className="mr-1 flex items-center gap-2 text-small text-fg-muted"><Spinner label={mm("generatingNotes")} />{mm("generatingNotes")}</span>}
+          <IconButton icon={Search} label={mm("searchNotes")} aria-pressed={searching} onPress={() => setSearching(!searching)} />
+          <IconButton icon={copied ? Check : Copy} label={mm(copied ? "notesCopied" : "copyNotes")} onPress={() => void copy()} />
+          {/* One main action: write the notes when there are none, summarize (revise with AI) once there are. */}
+          {canGenerate
+            ? !writing && <Button size="sm" variant="primary" onPress={() => void generate()}>{mm("generateNotes")}</Button>
+            : <Button size="sm" variant="primary" onPress={() => setAiDraft(draft ?? { value: markdown, original: markdown, previous: saved })} isDisabled={busy || tooLong}>{mm("reviseWithAi")}</Button>}
         </div>
       </div>
       {searching && editor && <NotesFind editor={editor} onClose={() => setSearching(false)} />}

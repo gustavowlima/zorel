@@ -795,7 +795,9 @@ export const meetingItems = sqliteTable(
     text: text().notNull(),
     owner: text(),
     due: integer(),
-    segments: text().notNull().default("[]") // JSON array of seq numbers
+    segments: text().notNull().default("[]"), // JSON array of seq numbers
+    // What the person did with it: still open, accepted (handed to an agent to become a task, a reminder, a document...), or dismissed.
+    status: text({ enum: ["open", "accepted", "dismissed"] }).notNull().default("open")
   },
   (t) => [index("meeting_items_by_meeting").on(t.meetingId)]
 )

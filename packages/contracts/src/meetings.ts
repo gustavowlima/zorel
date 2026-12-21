@@ -89,9 +89,20 @@ export const MeetingItem = Schema.Struct({
   text: Schema.String,
   owner: Schema.NullOr(Schema.String), // a participant name, or null for "unassigned"
   due: Schema.NullOr(Millis),
-  segments: Schema.Array(Schema.Number.check(Schema.isInt())) // the `[#seq]` it came from
+  segments: Schema.Array(Schema.Number.check(Schema.isInt())), // the `[#seq]` it came from
+  status: Schema.Literals(["open", "accepted", "dismissed"]) // what the person did with it
 }).annotate({ identifier: "MeetingItem" })
 export type MeetingItem = typeof MeetingItem.Type
+
+/** Where an accepted point goes. The agent that gets it sorts the details with the person and creates only what they approve. */
+export const MEETING_ITEM_DESTINATIONS = ["task", "reminder", "document", "newDocument", "meeting", "any"] as const
+export const MeetingItemDestination = Schema.Literals(MEETING_ITEM_DESTINATIONS)
+export type MeetingItemDestination = typeof MeetingItemDestination.Type
+export const MeetingItemsAccept = Schema.Struct({ ids: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(50)), destination: MeetingItemDestination })
+export const MeetingItemsStatus = Schema.Struct({ ids: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(50)), status: Schema.Literals(["open", "dismissed"]) })
+/** A meeting with points still waiting for the person: what Notifications lists. */
+export const MeetingPending = Schema.Struct({ meetingId: Id, title: Schema.String, open: Schema.Number.check(Schema.isInt()) }).annotate({ identifier: "MeetingPending" })
+export type MeetingPending = typeof MeetingPending.Type
 
 // A participant name from the page: one line, no control characters, 80 characters at most (M8).
 export const NAME_MAX = 80
@@ -218,5 +229,10 @@ export const MeetingsGroup = HttpApiGroup.make("meetings")
   .add(HttpApiEndpoint.put("saveNotes", "/api/meetings/:id/notes", { params: Schema.Struct({ id: Id }), payload: MeetingNotesUpdate, success: MeetingNotes, error: [HttpApiError.NotFound, MeetingNotesConflict] }))
   .add(HttpApiEndpoint.post("reviseNotes", "/api/meetings/:id/notes/revise", { params: Schema.Struct({ id: Id }), payload: MeetingNotesRevision, success: MeetingNotes, error: [HttpApiError.NotFound, MeetingNotesRevisionFailed] }))
   .add(HttpApiEndpoint.post("generateNotes", "/api/meetings/:id/notes/generate", { params: Schema.Struct({ id: Id }), payload: Schema.Struct({ model: Schema.optionalKey(Schema.String) }), success: MeetingDetail, error: [HttpApiError.NotFound, HttpApiError.Conflict, MeetingNotesRevisionFailed] }))
+  .add(HttpApiEndpoint.post("extractItems", "/api/meetings/:id/items/extract", { params: Schema.Struct({ id: Id }), payload: Schema.Struct({ model: Schema.optionalKey(Schema.String) }), success: MeetingDetail, error: [HttpApiError.NotFound, HttpApiError.Conflict, MeetingNotesRevisionFailed] }))
+  .add(HttpApiEndpoint.post("acceptItems", "/api/meetings/:id/items/accept", { params: Schema.Struct({ id: Id }), payload: MeetingItemsAccept, success: Schema.Struct({ suggestionId: Id }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
+  .add(HttpApiEndpoint.put("setItemsStatus", "/api/meetings/:id/items/status", { params: Schema.Struct({ id: Id }), payload: MeetingItemsStatus, success: MeetingDetail, error: HttpApiError.NotFound }))
+  .add(HttpApiEndpoint.get("pendingItems", "/api/meeting-items/pending", { success: Schema.Array(MeetingPending) }))
   .add(HttpApiEndpoint.post("retry", "/api/meetings/:id/retry", { params: Schema.Struct({ id: Id }), success: Meeting, error: [HttpApiError.NotFound, HttpApiError.BadRequest, MeetingStartConflict] }))
+  .add(HttpApiEndpoint.delete("removeRecord", "/api/meetings/:id/record", { params: Schema.Struct({ id: Id }), error: [HttpApiError.NotFound, HttpApiError.Conflict] }))
   .add(HttpApiEndpoint.delete("leave", "/api/meetings/:id", { params: Schema.Struct({ id: Id }), error: HttpApiError.NotFound }))
