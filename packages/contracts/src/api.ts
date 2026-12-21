@@ -28,6 +28,9 @@ export const Task = Schema.Struct({
   title: Schema.String.check(Schema.isMaxLength(200)),
   closed: Schema.NullOr(TaskClosed), // null: open
   outcome: Schema.NullOr(TaskOutcome), // the last report's "Status:" line
+  kind: Schema.optionalKey(Schema.Literals(["work", "review"])), // spec 053
+  verdict: Schema.optionalKey(Schema.NullOr(Schema.Literals(["approved", "changes_requested", "blocked"]))), // a review's verdict
+  round: Schema.optionalKey(Schema.Number),
   projectId: Schema.NullOr(Id),
   chatTitle: Schema.String,
   createdAt: Millis,
@@ -40,6 +43,11 @@ export const TasksQuery = {
   project: Schema.optionalKey(Id),
   chat: Schema.optionalKey(Id),
   before: Schema.optionalKey(Schema.NumberFromString), // closed ones only: closed before this time (paging)
+  limit: Schema.optionalKey(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 200 })))
+}
+// A chat's history, all of it, or one page: the `limit` messages before `before` (a time), since the chat's summary.
+export const MessagesQuery = {
+  before: Schema.optionalKey(Schema.NumberFromString),
   limit: Schema.optionalKey(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 200 })))
 }
 export const TaskPatch = Schema.Struct({ closed: Schema.NullOr(TaskClosed) }) // null: reopen
@@ -81,18 +89,27 @@ export const SuggestionsSetting = Schema.Struct({ enabled: Schema.NullOr(Schema.
 export const AgendaPerson = Schema.Struct({ email: Schema.String, name: Schema.optionalKey(Schema.String), answer: Schema.optionalKey(Schema.String) })
 export const AgendaItem = Schema.Struct({
   id: Id,
-  kind: Schema.Literals(["meeting", "routine"]),
+  kind: Schema.Literals(["meeting", "routine", "googleTask"]),
   title: Schema.String,
   start: Millis,
   end: Millis,
   link: Schema.optionalKey(Schema.String),
+  location: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  meetPending: Schema.optionalKey(Schema.Boolean),
+  recurring: Schema.optionalKey(Schema.Boolean),
   people: Schema.optionalKey(Schema.Array(AgendaPerson)),
-  routineId: Schema.optionalKey(Id)
+  routineId: Schema.optionalKey(Id),
+  dateRange: Schema.optionalKey(Schema.Struct({ start: Schema.String, end: Schema.String })),
+  calendarName: Schema.optionalKey(Schema.String),
+  /** A secondary calendar's key (the agenda's calendar picker); absent on the account's own calendar. */
+  calendarKey: Schema.optionalKey(Schema.String),
+  readOnly: Schema.optionalKey(Schema.Boolean)
 }).annotate({ identifier: "AgendaItem" })
 export type AgendaItem = typeof AgendaItem.Type
 // account null: no calendar connector signed in. error: the connector failed (routines still listed).
 export const Agenda = Schema.Struct({
-  account: Schema.NullOr(Schema.Struct({ connector: Schema.String, email: Schema.NullOr(Schema.String), error: Schema.optionalKey(Schema.String) })),
+  account: Schema.NullOr(Schema.Struct({ connector: Schema.String, email: Schema.NullOr(Schema.String), error: Schema.optionalKey(Schema.String), primaryOnly: Schema.optionalKey(Schema.Boolean), secondaryFailed: Schema.optionalKey(Schema.Boolean), calendars: Schema.optionalKey(Schema.Array(Schema.Struct({ key: Schema.String, name: Schema.String }))), tasks: Schema.optionalKey(Schema.Literals(["ready", "permission", "failed"])), tasksFailure: Schema.optionalKey(Schema.Literal("api_disabled")) })),
   items: Schema.Array(AgendaItem)
 }).annotate({ identifier: "Agenda" })
 export type Agenda = typeof Agenda.Type
@@ -102,13 +119,60 @@ const meetingFields = {
   start: Millis,
   end: Millis,
   people: Schema.Array(Schema.String.check(Schema.isMaxLength(320))).check(Schema.isMaxLength(100)),
-  link: MeetingText
+  link: MeetingText,
+  location: MeetingText,
+  description: Schema.String.check(Schema.isMaxLength(8192))
 }
 const endsAfterStart = Schema.makeFilter((m: { readonly start?: number; readonly end?: number }) => m.start === undefined || m.end === undefined || m.end > m.start, { title: "end after start" })
-export const NewMeeting = Schema.Struct({ ...meetingFields, people: Schema.optionalKey(meetingFields.people), link: Schema.optionalKey(meetingFields.link) })
-  .check(endsAfterStart)
+const CalendarDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/), Schema.makeFilter((day) => {
+  const ms = Date.parse(day)
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day
+}))
+export const MeetingFrequency = Schema.Literals(["daily", "weekly", "monthly", "yearly"])
+const RecurrenceEnd = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("count"), count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })) }),
+  Schema.Struct({ kind: Schema.Literal("date"), date: CalendarDate }),
+  Schema.Struct({ kind: Schema.Literal("time"), at: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 253402300799000 })) })
+])
+const RecurrenceRule = Schema.Struct({
+  frequency: MeetingFrequency,
+  interval: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })),
+  weekdays: Schema.optionalKey(Schema.Array(Schema.Literals(["MO", "TU", "WE", "TH", "FR", "SA", "SU"])).check(Schema.isMinLength(1), Schema.isMaxLength(7))),
+  ordinal: Schema.optionalKey(Schema.Literals([1, 2, 3, 4, 5])),
+  end: Schema.optionalKey(RecurrenceEnd)
+}).check(Schema.makeFilter(({ frequency, weekdays, ordinal }) => {
+  if (ordinal !== undefined) return frequency === "monthly" && weekdays?.length === 1
+  return weekdays === undefined || frequency === "weekly"
+}))
+export const NewMeeting = Schema.Struct({
+  ...meetingFields,
+  repeat: Schema.optionalKey(Schema.Union([MeetingFrequency, RecurrenceRule])),
+  dateRange: Schema.optionalKey(Schema.Struct({ start: CalendarDate, end: CalendarDate }).check(Schema.makeFilter(({ start, end }) => start < end))),
+  timeZone: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100), Schema.makeFilter((name) => {
+    try { new Intl.DateTimeFormat("en", { timeZone: name }); return true } catch { return false }
+  }))),
+  generateMeet: Schema.optionalKey(Schema.Boolean),
+  people: Schema.optionalKey(meetingFields.people),
+  link: Schema.optionalKey(meetingFields.link),
+  location: Schema.optionalKey(meetingFields.location),
+  description: Schema.optionalKey(meetingFields.description)
+})
+  .check(endsAfterStart, Schema.makeFilter(({ repeat, dateRange, start }) => {
+    if (typeof repeat !== "object" || !repeat.end) return true
+    if (repeat.end.kind === "count") return true
+    if (repeat.end.kind === "date") return dateRange !== undefined && repeat.end.date >= dateRange.start
+    return dateRange === undefined && repeat.end.at >= start
+  }, { title: "recurrence ends on or after the first event" }))
   .annotate({ identifier: "NewMeeting" })
 export type NewMeeting = typeof NewMeeting.Type
+export const StartMeetingNow = Schema.Struct({
+  title: meetingFields.title,
+  requestId: Schema.String.check(Schema.isPattern(/^[a-f0-9]{32}$/))
+}).annotate({ identifier: "StartMeetingNow" })
+export const MeetingConference = Schema.Struct({
+  item: AgendaItem,
+  status: Schema.Literals(["pending", "ready", "failed"])
+}).annotate({ identifier: "MeetingConference" })
 // Any of NewMeeting's fields; when both times come, the end is still after the start.
 export const MeetingPatch = Schema.Struct(Struct.map(meetingFields, Schema.optionalKey)).check(endsAfterStart).annotate({ identifier: "MeetingPatch" })
 export type MeetingPatch = typeof MeetingPatch.Type
@@ -120,8 +184,13 @@ export const AgendaQuery = Schema.Struct({ from: Schema.NumberFromString, to: Sc
 export const GoogleClientInfo = Schema.Struct({ configured: Schema.Boolean, clientId: Schema.NullOr(Schema.String), redirectUri: Schema.String, fromEnv: Schema.Boolean, cloud: Schema.Boolean, team: Schema.Boolean, canEdit: Schema.Boolean }).annotate({ identifier: "GoogleClientInfo" })
 const ClientText = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))
 export const GoogleClientInput = Schema.Struct({ clientId: ClientText, clientSecret: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))) }).annotate({ identifier: "GoogleClientInput" })
-export const GoogleAccount = Schema.Struct({ configured: Schema.Boolean, connected: Schema.Boolean, email: Schema.NullOr(Schema.String) }).annotate({ identifier: "GoogleAccount" })
+export const GoogleConnect = Schema.Struct({ authorizeUrl: Schema.String, limited: Schema.optionalKey(Schema.Boolean) }).annotate({ identifier: "GoogleConnect" })
+export const GoogleAccount = Schema.Struct({ configured: Schema.Boolean, connected: Schema.Boolean, email: Schema.NullOr(Schema.String), connectionId: Schema.optionalKey(Schema.String) }).annotate({ identifier: "GoogleAccount" })
 // The calendar refused or failed the write; the message is what it said.
+export class AccountLoginFailed extends Schema.Error<AccountLoginFailed>("zorel/AccountLoginFailed")({
+  _tag: Schema.tag("AccountLoginFailed"),
+  reason: Schema.Literals(["busy", "cli_unavailable"])
+}, { httpApiStatus: 409 }) {}
 export class AgendaFailed extends Schema.Error<AgendaFailed>("zorel/AgendaFailed")({ _tag: Schema.tag("AgendaFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
 
 export const Api = HttpApi.make("zorel")
@@ -182,10 +251,14 @@ export const Api = HttpApi.make("zorel")
     HttpApiGroup.make("agenda")
       .add(HttpApiEndpoint.get("list", "/api/agenda", { query: AgendaQuery, success: Agenda, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.post("create", "/api/agenda/meetings", { payload: NewMeeting, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
+      .add(HttpApiEndpoint.post("startNow", "/api/agenda/meetings/now", { payload: StartMeetingNow, success: MeetingConference, error: AgendaFailed }))
+      .add(HttpApiEndpoint.post("addConference", "/api/agenda/meetings/:id/conference", { params: idParam, success: MeetingConference, error: AgendaFailed }))
+      .add(HttpApiEndpoint.get("conference", "/api/agenda/meetings/:id/conference", { params: idParam, success: MeetingConference, error: AgendaFailed }))
       .add(HttpApiEndpoint.patch("update", "/api/agenda/meetings/:id", { params: idParam, payload: MeetingPatch, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
+      .add(HttpApiEndpoint.delete("deleteMeeting", "/api/agenda/meetings/:id", { params: idParam, error: AgendaFailed }))
       // Spec 032: Zorel's own Google sign-in. connect → the URL to open (AgendaFailed when no client id is configured).
       .add(HttpApiEndpoint.get("google", "/api/agenda/google", { success: GoogleAccount }))
-      .add(HttpApiEndpoint.post("googleConnect", "/api/agenda/google/connect", { success: Schema.Struct({ authorizeUrl: Schema.String }), error: AgendaFailed }))
+      .add(HttpApiEndpoint.post("googleConnect", "/api/agenda/google/connect", { success: GoogleConnect, error: AgendaFailed }))
       .add(HttpApiEndpoint.delete("googleDisconnect", "/api/agenda/google", { success: GoogleAccount }))
       // The Google OAuth client, one per Zorel (a team server's: set by an owner/admin, every person then connects their own
       // account with it); the secret is never returned. team: a team server; canEdit: the caller may set it.
@@ -247,7 +320,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.put("reorder", "/api/chats/order", { payload: ChatOrder }))
       // Spec 030: a channel's people; only an owner of the channel (the creator, or anyone given the owner role).
       .add(HttpApiEndpoint.put("people", "/api/chats/:id/people", { params: idParam, payload: ChatPeoplePut, success: Chat, error: [HttpApiError.NotFound, HttpApiError.Forbidden] }))
-      .add(HttpApiEndpoint.get("messages", "/api/chats/:id/messages", { params: idParam, success: Schema.Array(Message) }))
+      .add(HttpApiEndpoint.get("messages", "/api/chats/:id/messages", { params: idParam, query: MessagesQuery, success: Schema.Array(Message) }))
       .add(HttpApiEndpoint.get("context", "/api/chats/:id/context", { params: idParam, success: ContextUsage, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("commands", "/api/chats/:id/commands", { params: idParam, success: Schema.Array(EngineCommand), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("terminals", "/api/chats/:id/terminals", { params: idParam, success: Schema.Array(TerminalSession), error: HttpApiError.NotFound }))
@@ -308,9 +381,11 @@ export const Api = HttpApi.make("zorel")
   .add(
     HttpApiGroup.make("tools")
       .add(HttpApiEndpoint.get("list", "/api/mcp", { success: Schema.Array(McpServer) }))
-      .add(HttpApiEndpoint.post("create", "/api/mcp", { payload: NewMcpServer, success: McpServer, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
-      .add(HttpApiEndpoint.patch("update", "/api/mcp/:id", { params: idParam, payload: McpServerPatch, success: McpServer, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
-      .add(HttpApiEndpoint.delete("remove", "/api/mcp/:id", { params: idParam }))
+      .add(HttpApiEndpoint.post("create", "/api/mcp", { payload: NewMcpServer, success: McpServer, error: [HttpApiError.NotFound, HttpApiError.BadRequest, AdminsOnly] }))
+      .add(HttpApiEndpoint.patch("update", "/api/mcp/:id", { params: idParam, payload: McpServerPatch, success: McpServer, error: [HttpApiError.NotFound, HttpApiError.BadRequest, AdminsOnly] }))
+      .add(HttpApiEndpoint.delete("remove", "/api/mcp/:id", { params: idParam, error: [HttpApiError.NotFound, AdminsOnly] }))
+      // A key connector: this person's own variables (the headers or environment it needs). Empty: disconnect.
+      .add(HttpApiEndpoint.put("connect", "/api/mcp/:id/credentials", { params: idParam, payload: Schema.Struct({ env: Schema.Record(Schema.String, Schema.String) }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       // Sign in (oauth connectors): the URL to open in the browser, or null when already signed in.
       .add(HttpApiEndpoint.post("signIn", "/api/mcp/:id/sign-in", { params: idParam, success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       // signedIn: oauth servers holding a token; refused: servers whose credentials were rejected (sign in again).
@@ -332,7 +407,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.patch("update", "/api/accounts/:id", { params: idParam, payload: AccountPatch, success: ProviderAccount, error: HttpApiError.NotFound }))
       // Default accounts can't be removed; removing logs out and deletes the account's folder.
       .add(HttpApiEndpoint.delete("remove", "/api/accounts/:id", { params: idParam, error: [HttpApiError.NotFound, HttpApiError.Conflict] }))
-      .add(HttpApiEndpoint.post("login", "/api/accounts/:id/login", { params: idParam, success: LoginStarted, error: [HttpApiError.NotFound, HttpApiError.Conflict] }))
+      .add(HttpApiEndpoint.post("login", "/api/accounts/:id/login", { params: idParam, success: LoginStarted, error: [HttpApiError.NotFound, AccountLoginFailed] }))
       // On a server: the code the provider's page showed, typed into the waiting CLI.
       .add(HttpApiEndpoint.post("loginCode", "/api/accounts/:id/login/code", { params: idParam, payload: Schema.Struct({ code: Schema.String.check(Schema.isMaxLength(2000)) }), error: HttpApiError.NotFound }))
       // Reads the account's limit windows now (cached for 4 min, unless `fresh`; failures back off up to 1 h).

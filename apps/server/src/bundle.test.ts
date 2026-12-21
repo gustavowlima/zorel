@@ -21,8 +21,8 @@ async function seed() {
   const db = home()
   await on(db, (s) =>
     Effect.gen(function* () {
-      const gh = yield* s.createMcpServer({ projectId: null, name: "GitHub", command: "npx", args: ["-y", "gh-mcp"], url: "", envKeys: ["GITHUB_TOKEN"], mode: "approve", auth: "none" })
-      yield* s.createMcpServer({ projectId: null, name: "Linear", command: "", args: [], url: "https://mcp.linear.app/sse", envKeys: [], mode: "read", auth: "oauth" })
+      const gh = yield* s.createMcpServer({ projectId: null, ownerId: null, name: "GitHub", command: "npx", args: ["-y", "gh-mcp"], url: "", envKeys: ["GITHUB_TOKEN"], mode: "approve", auth: "none" })
+      yield* s.createMcpServer({ projectId: null, ownerId: null, name: "Linear", command: "", args: [], url: "https://mcp.linear.app/sse", envKeys: [], mode: "read", auth: "oauth" })
       const ana = yield* s.createAgent({
         name: "Ana", instructions: "Reviews PRs.", model: "claude-cli/sonnet", accountId: "acc-only-here", access: "full",
         failover: [{ model: "codex-cli/gpt-5", accountId: "acc-only-here" }],
@@ -61,7 +61,7 @@ test("every item makes the trip: linked by name, inert, and no secret or source 
   expect(json).not.toContain("The shop ships on Fridays") // a project's fact stays
   expect(json).not.toContain("Ana learned") // an agent's fact stays
   expect(bundle.agents.map((a) => a.name)).toEqual(["Ana", "Bruno"]) // not the project's agent
-  const sourceIds = await on(from, (s) => Effect.map(Effect.all([s.agents(), s.mcpServers()]), ([a, m]) => [...a, ...m].map((x) => x.id)))
+  const sourceIds = await on(from, (s) => Effect.map(Effect.all([s.agents(), s.unscopedMcpServers()]), ([a, m]) => [...a, ...m].map((x) => x.id)))
   for (const id of sourceIds) expect(json).not.toContain(id)
 
   const to = home()
@@ -70,7 +70,7 @@ test("every item makes the trip: linked by name, inert, and no secret or source 
 
   await on(to, (s) =>
     Effect.gen(function* () {
-      const servers = yield* s.mcpServers()
+      const servers = yield* s.unscopedMcpServers()
       expect(servers.map((m) => [m.name, m.enabled, m.envKeys])).toEqual([["GitHub", false, ["GITHUB_TOKEN"]], ["Linear", false, []]])
       const gh = servers[0]!
       const [ana, bruno] = yield* s.agents()
@@ -118,7 +118,7 @@ test("taken names get (2), and what a copy names follows the copy", async () => 
   ])
   await on(to, (s) =>
     Effect.gen(function* () {
-      const servers = yield* s.mcpServers()
+      const servers = yield* s.unscopedMcpServers()
       expect(servers.map((m) => m.name)).toEqual(["GitHub", "Linear", "GitHub (2)", "Linear (2)"])
       const agents = yield* s.agents()
       expect(agents.map((a) => a.name)).toEqual(["Ana", "Bruno", "Ana (2)", "Bruno (2)"])

@@ -1,76 +1,166 @@
-// Spec 032: Zorel's own Google Calendar sign-in, for the Agenda's "Connect your calendar" and Settings' "Your accounts". The app comes with
-// Zorel's Google OAuth client; a server uses its admin's. With none, Connect signs in through Zorel Cloud (a line on the screen says so);
-// the setup dialog (Client ID, masked secret, the redirect URI to register with Copy, the guide) is for a person who opted out of it,
-// and stays in Settings for anyone who wants their own client. The browser opens Google; the browser opens Google and the engine is asked
-// every 2 s (up to 5 min) until the account is connected.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field } from "@zorel/ui"
 import { Copy, ExternalLink } from "@zorel/icons"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { engine } from "../../engine"
+import { Toast } from "../toast"
 import { refusalMessage } from "./api"
-import { GOOGLE_GUIDE_URL, openExternal } from "./external"
+import { GOOGLE_GUIDE_URL, openExternal, reserveGoogleLogin } from "./external"
 import { m } from "./messages"
 import type { GoogleClientInfo } from "./types"
 
-/** How often the engine is asked whether the account is connected, and for how long (2 s, up to 5 min); a test shortens it. */
+/** Check the account and browser tab every 2 s, for up to 5 min. */
 export const poll = { ms: 2000, tries: 150 }
 
-type GoogleState = { kind: "idle" } | { kind: "waiting" } | { kind: "failed"; message: string }
+type GoogleState =
+  | { kind: "idle" | "opening" | "waiting" | "connected" }
+  | { kind: "ready"; open: () => void }
+  | { kind: "failed"; message: string }
+  | { kind: "limited"; client?: GoogleClientInfo }
 
-/** Connect: the setup dialog when no client is configured, else Google in the browser, then a look until connected. */
+type Attempt = { tab: Window | null | undefined; opened: boolean }
+
 export function useGoogleConnect(onConnected: () => void) {
   const [state, setState] = useState<GoogleState>({ kind: "idle" })
-  const [setup, setSetup] = useState<GoogleClientInfo | null>(null)
-  const [cloud, setCloud] = useState(false) // the sign-in goes through Zorel Cloud: the person is told so before and while Google is open
-  const alive = useRef(true)
+  const [setup, setSetup] = useState<{ info: GoogleClientInfo; reconnect: boolean } | null>(null)
+  const attempt = useRef<Attempt | null>(null)
   const done = useRef(onConnected)
   done.current = onConnected
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
+
+  useEffect(() => () => {
+    if (!attempt.current?.opened) attempt.current?.tab?.close()
+    attempt.current = null
   }, [])
 
-  const signIn = useCallback(async () => {
+  useEffect(() => {
+    if (state.kind !== "connected") return
+    const timer = setTimeout(() => setState({ kind: "idle" }), 4500)
+    return () => clearTimeout(timer)
+  }, [state.kind])
+
+  const reset = () => {
+    attempt.current?.tab?.close()
+    attempt.current = null
+    setState({ kind: "idle" })
+  }
+
+  const fail = (run: Attempt, error: unknown) => {
+    if (attempt.current !== run) return
+    reset()
+    console.error("google connect:", error)
+    setState({ kind: "failed", message: refusalMessage(error) ?? m("connectFailed") })
+  }
+
+  const signIn = async (run: Attempt, reconnect: boolean, client?: GoogleClientInfo) => {
     try {
-      const { authorizeUrl } = await engine.agenda.googleConnect()
-      await openExternal(authorizeUrl)
-      setState({ kind: "waiting" })
-      for (let i = 0; i < poll.tries && alive.current; i++) {
-        await new Promise((resolve) => setTimeout(resolve, poll.ms))
-        if (!alive.current) return
-        const account = await engine.agenda.google().catch(() => null)
-        if (account?.connected) {
-          setState({ kind: "idle" })
-          setCloud(false)
-          return done.current()
+      const previous = reconnect ? await engine.agenda.google().catch(() => null) : null
+      if (attempt.current !== run) return
+      const { authorizeUrl, limited } = await engine.agenda.googleConnect()
+      if (attempt.current !== run) return
+      if (reconnect && limited) {
+        reset()
+        setState({ kind: "limited", client })
+        return
+      }
+
+      const url = new URL(authorizeUrl)
+      if (url.origin !== "https://accounts.google.com") throw new Error("Unexpected Google sign-in address")
+      const watch = async () => {
+        if (attempt.current !== run) return
+        try {
+          if (run.tab?.closed) return reset()
+          if (run.tab) run.tab.location.replace(url.href)
+          else await openExternal(url.href)
+          run.opened = true
+          if (attempt.current !== run) return
+          setState({ kind: "waiting" })
+          for (let i = 0; i < poll.tries; i++) {
+            await new Promise((resolve) => setTimeout(resolve, poll.ms))
+            if (attempt.current !== run) return
+            const account = await engine.agenda.google().catch(() => null)
+            if (attempt.current !== run) return
+            if (account?.connected && (!previous?.connected || (account.connectionId && account.connectionId !== previous.connectionId))) {
+              attempt.current = null
+              setState({ kind: "connected" })
+              return done.current()
+            }
+            if (run.tab?.closed) return reset()
+          }
+          reset()
+          setState({ kind: "failed", message: m("googleSignInTimeout") })
+        } catch (error) {
+          fail(run, error)
         }
       }
-      if (alive.current) setState({ kind: "idle" }), setCloud(false)
-    } catch (error) {
-      console.error("google connect:", error)
-      if (alive.current) setCloud(false)
-      if (alive.current) setState({ kind: "failed", message: refusalMessage(error) ?? m("connectFailed") })
-    }
-  }, [])
 
-  const start = useCallback(async () => {
-    setState({ kind: "idle" })
-    setCloud(false)
+      if (run.tab === null) {
+        setState({
+          kind: "ready",
+          open: () => {
+            if (attempt.current !== run) return
+            run.tab = reserveGoogleLogin()
+            if (run.tab !== null) void watch()
+          }
+        })
+      } else {
+        await watch()
+      }
+    } catch (error) {
+      fail(run, error)
+    }
+  }
+
+  const begin = () => {
+    const run = { tab: reserveGoogleLogin(), opened: false }
+    attempt.current = run
+    setState({ kind: "opening" })
+    return run
+  }
+
+  const start = async (reconnect = false) => {
+    if (attempt.current) return
+    const run = begin()
+    let info: GoogleClientInfo | undefined
     try {
-      const info = await engine.agenda.googleClient()
-      if (!info.configured) return setSetup(info)
-      setCloud(info.cloud)
+      info = await engine.agenda.googleClient()
     } catch (error) {
-      console.error("google client:", error) // the engine may still know a client: try the sign-in
+      console.error("google client:", error)
     }
-    await signIn()
-  }, [signIn])
+    if (attempt.current !== run) return
+    if (info && !info.configured) {
+      reset()
+      return setSetup({ info, reconnect })
+    }
+    await signIn(run, reconnect, info)
+  }
 
-  const dialog = setup && <GoogleClientDialog info={setup} onClose={() => setSetup(null)} onSaved={() => (setSetup(null), void signIn())} />
-  return { state, start, dialog, notice: cloud ? t("google.viaCloud") : null }
+  const client = state.kind === "limited" ? state.client : undefined
+  const configureClient = client?.cloud && client.canEdit ? () => setSetup({ info: client, reconnect: true }) : undefined
+  const dialog = setup && (
+    <GoogleClientDialog info={setup.info} onClose={() => setSetup(null)} onSaved={() => {
+      setSetup(null)
+      void signIn(begin(), setup.reconnect)
+    }} />
+  )
+  const busy = state.kind === "opening" || state.kind === "ready" || state.kind === "waiting"
+  return { state, busy, start, configureClient, dialog, feedback: <GoogleConnectionToast state={state} onClose={reset} /> }
+}
+
+function GoogleConnectionToast({ state, onClose }: { state: GoogleState; onClose: () => void }) {
+  if (state.kind === "idle" || state.kind === "limited") return null
+  const pending = state.kind === "opening" || state.kind === "waiting" || state.kind === "ready"
+  const message = state.kind === "failed" ? state.message
+    : state.kind === "connected" ? m("googleConnected")
+    : state.kind === "opening" ? m("googleOpening")
+    : state.kind === "ready" ? m("googleOpenLogin")
+    : m("waitingGoogle")
+  return (
+    <Toast className="fixed inset-x-0 bottom-6 mx-auto w-max max-w-[calc(100%-2rem)] flex-wrap gap-2 py-2 pr-2 pl-4 text-small" role={state.kind === "failed" ? "alert" : "status"}>
+      <span>{message}</span>
+      {state.kind === "ready" && <Button size="xs" onPress={state.open}>{m("googleOpenBrowser")}</Button>}
+      <Button variant="ghost" size="xs" onPress={onClose}>{t(pending ? "common.cancel" : "common.close")}</Button>
+    </Toast>
+  )
 }
 
 interface GoogleClientDialogProps {

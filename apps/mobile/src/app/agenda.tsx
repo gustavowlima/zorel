@@ -3,11 +3,12 @@
 // account it says how to connect one; the routines still list.
 import type { AgendaItem } from "@zorel/contracts"
 import { formatDuration, formatTime, t } from "@zorel/i18n"
-import { router } from "expo-router"
-import { useMemo, useState } from "react"
+import { router, useFocusEffect } from "expo-router"
+import { useCallback, useMemo, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { formatDay, nextDay, onDay, rememberItem, splitDay, startOfDay, weekOf } from "../agenda"
 import { PlaceGate } from "../chats"
+import { useLink } from "../link"
 import { PlaceTop } from "../nav"
 import { openLink } from "../open-link"
 import { PlaceScreen, PlaceScroll } from "../place-scroll"
@@ -34,12 +35,24 @@ function Days() {
   const [day, setDay] = useState(today)
   const week = useMemo(() => weekOf(day), [day])
   const [monday, , , , , , sunday] = week
-  const { data: agenda, failed } = useLoad((d) => getAgenda(d, monday, nextDay(sunday)), [monday, sunday], { focus: true })
-  const items = agenda?.items ?? []
+  const { data: agenda, failed, reload } = useLoad((d) => getAgenda(d, monday, nextDay(sunday)), [monday, sunday], { focus: true })
+  const items = (agenda?.items ?? []).filter((item) => item.kind !== "googleTask")
   const list = onDay(items, day)
   const meetings = list.filter((i) => i.kind === "meeting").length
   const dayName = formatDay(day, { weekday: "long", day: "numeric", month: "long" })
   const account = agenda?.account
+  const { live } = useLink()
+  const googleCalendar = account?.tasks !== undefined
+  useFocusEffect(useCallback(() => {
+    const stop = live?.changes((event) => {
+      if (event.list === "agenda") reload()
+    })
+    const timer = googleCalendar ? setInterval(reload, 60_000) : undefined
+    return () => {
+      stop?.()
+      if (timer !== undefined) clearInterval(timer)
+    }
+  }, [live, reload, googleCalendar]))
 
   return (
     <PlaceScreen>
@@ -157,14 +170,14 @@ function Group({ title, items, past = false }: { title: string; items: ReadonlyA
 // One entry: the start over the end, a bar (blue for a meeting, grey for a routine), the title and who or where.
 function Entry({ item, dim = false }: { item: AgendaItem; dim?: boolean }) {
   const meeting = item.kind === "meeting"
-  const sub = meeting ? (item.people?.length ? item.people.map((p) => p.name ?? p.email).join(", ") : item.link ? new URL(item.link, "https://x").hostname : "") : t("mobile.agenda.routine")
+  const sub = item.kind === "googleTask" ? item.calendarName ?? "Google Tasks" : meeting ? (item.people?.length ? item.people.map((p) => p.name ?? p.email).join(", ") : item.link ? new URL(item.link, "https://x").hostname : "") : t("mobile.agenda.routine")
   const body = (
     <View style={styles.entry}>
       <View style={styles.times}>
         <T kind="row" strong={dim ? "regular" : "semibold"} tone={dim ? "muted" : "text"}>
-          {hm(item.start)}
+          {item.dateRange ? "—" : hm(item.start)}
         </T>
-        {meeting && (
+        {meeting && !item.dateRange && (
           <T kind="small" tone="dim">
             {hm(item.end)}
           </T>
@@ -183,7 +196,7 @@ function Entry({ item, dim = false }: { item: AgendaItem; dim?: boolean }) {
       </View>
     </View>
   )
-  if (!meeting) return body
+  if (!meeting || item.dateRange) return body
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${hm(item.start)}, ${item.title}`} onPress={() => open(item)} style={({ pressed }) => pressed && { backgroundColor: color.fillFaint }}>
       {body}

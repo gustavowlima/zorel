@@ -2,7 +2,7 @@
 // beside by project, its most expensive replies), with the metric and the range. Subscriptions are the account's, so they stay on the page.
 import { t } from "@zorel/i18n"
 import { Button, Card, EmptyState, Segmented, Select, Skeleton } from "@zorel/ui"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { useResource } from "../../state/resource"
 import { Hero } from "./hero"
@@ -18,15 +18,7 @@ export function AgentUsage({ agentId }: { agentId: string }) {
   const box = useRef<HTMLDivElement>(null)
   const narrow = useNarrow(box)
   const navigate = useNavigate()
-  const rangeRef = useRef(range)
-  rangeRef.current = range
-  const { state, reload } = useResource(() => loadUsage(rangeRef.current), ["agents", "projects", "chats"])
-  // The most expensive replies follow the range: read again when it changes.
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) first.current = false
-    else reload()
-  }, [range, reload])
+  const { state, reload } = useResource(() => loadUsage(range), ["agents", "projects", "chats"], `usage:${range}`)
 
   const rangeOptions = RANGES.map((r) => ({ id: r, label: rangeLabel(r) }))
   let body: React.ReactNode

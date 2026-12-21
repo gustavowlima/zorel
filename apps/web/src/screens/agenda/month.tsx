@@ -6,7 +6,8 @@ import { m } from "./messages"
 import { dayOf, parseDay, type Day } from "./time"
 import type { AgendaItem } from "./types"
 import { cx } from "@zorel/ui"
-import { CARD, KIND, TODAY } from "./grid"
+import { meetingItemEvents, type OpenMeetingMenu } from "./meeting-actions"
+import { CARD, DatedItem, KIND, TODAY } from "./grid"
 
 /** A day of the month: a column of its items, split from the one before by a hairline. */
 const CELL = "flex min-w-0 flex-col gap-1 border-l border-border p-1.5 first:border-l-0"
@@ -18,6 +19,7 @@ const CELL_ITEMS = 3
 export function byDay(items: readonly AgendaItem[]): Map<Day, AgendaItem[]> {
   const out = new Map<Day, AgendaItem[]>()
   for (const item of [...items].sort((a, b) => a.start - b.start)) {
+    if (item.dateRange) continue
     const day = dayOf(item.start)
     out.set(day, [...(out.get(day) ?? []), item])
   }
@@ -30,11 +32,13 @@ interface MonthProps {
   today: Day
   items: readonly AgendaItem[]
   onPick: (item: AgendaItem) => void
+  onMenu: OpenMeetingMenu
   onDay: (day: Day) => void
 }
 
-export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
+export function MonthGrid({ month, today, items, onPick, onMenu, onDay }: MonthProps) {
   const days = byDay(items)
+  const dateItems = items.filter((item) => item.dateRange)
   return (
     // biome-ignore-start lint/a11y/useSemanticElements: a CSS grid of divs (cells span the card, items are buttons); a `table` would change the layout, so the ARIA grid roles carry the structure.
     // biome-ignore-start lint/a11y/useFocusableInteractive: the rows and cells only group the buttons inside them, which are the focusable controls.
@@ -51,16 +55,16 @@ export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
           {week.map((day, at) => {
             // biome-ignore lint/suspicious/noArrayIndexKey: an empty padding cell has no id; the week is a fixed seven slots.
             if (!day) return <div key={at} className={CELL} role="gridcell" />
-            const list = days.get(day) ?? []
+            const list = [...dateItems.filter(({ dateRange }) => dateRange && dateRange.start <= day && day < dateRange.end), ...(days.get(day) ?? [])]
             const number = parseDay(day)!.day
             return (
               <div key={day} className={CELL} role="gridcell" aria-current={day === today ? "date" : undefined}>
                 <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
                   {number}
                 </button>
-                {list.slice(0, CELL_ITEMS).map((item) => (
-                  <button key={item.id} type="button" className={cx("block w-full cursor-default truncate rounded-tag border px-1.5 py-px text-left font-[inherit] text-small hover:border-fg-muted", KIND[item.kind])} onClick={() => onPick(item)} title={`${item.title}: ${clock(item.start)}`}>
-                    {clock(item.start)} {item.title}
+                {list.slice(0, CELL_ITEMS).map((item) => item.dateRange ? <DatedItem key={item.id} item={item} onPick={onPick} onMenu={onMenu} /> : (
+                  <button key={item.id} type="button" className={cx("block w-full cursor-default truncate rounded-tag border px-1.5 py-px text-left font-[inherit] text-small hover:border-fg-muted", KIND[item.kind])} {...meetingItemEvents(item, onPick, onMenu)} title={`${item.title}: ${clock(item.start)}`}>
+                    {`${clock(item.start)} `}{item.title}
                   </button>
                 ))}
                 {list.length > CELL_ITEMS && (

@@ -1,45 +1,45 @@
-// Settings › Connectors › Your accounts: the person's own accounts that are not connectors (Google Calendar) and the
-// Google OAuth client they sign in with. The sign-in and the client's dialog are the Agenda's.
+// Settings › Connectors › Google Calendar. It is not an MCP server: Zorel signs in to Google itself (the Agenda uses the same
+// sign-in), but to the person it is a connector like the others: in the store, then in the connected list with Manage. This
+// holds its state and its dialogs (the sign-in and the Google client) for the page.
 import { t } from "@zorel/i18n"
-import { Button, SettingsGroup, SettingRow } from "@zorel/ui"
-import { Calendar } from "@zorel/icons"
-import { useState, type ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import { GoogleClientDialog, useGoogleConnect } from "../../agenda/google"
 import type { GoogleClientInfo } from "./types"
-import { ErrorLine } from "./ui"
 
-/** Your accounts: Google Calendar's Connect or Disconnect, and the Google client. */
-export function YourAccounts({ onError }: { onError: (text: string) => void }): ReactNode {
+export interface GoogleConnector {
+  /** Whether a Google account is connected, and which. */
+  connected: boolean
+  email: string | null
+  /** Starts the sign-in (it asks for the Google client first when there is none). */
+  connect: () => void
+  disconnect: () => void
+  /** Opens the dialog that sets which Google client Zorel signs in with. */
+  openClient: () => void
+  /** The dialogs and the sign-in's status line: render once on the page. */
+  overlays: ReactNode
+}
+
+export function useGoogleConnector(onError: (text: string) => void): GoogleConnector {
   const google = useResource(engine.settingsB.google)
   const [client, setClient] = useState<GoogleClientInfo | null>(null)
   const reload = google.reload
   const sign = useGoogleConnect(reload)
-  const waiting = sign.state.kind === "waiting"
   const account = google.state.kind === "ready" ? google.state.data : undefined
   const failed = () => onError(t("connectors.failed"))
-  const label = account?.connected && account.email ? `${t("agenda.google")} · ${account.email}` : t("agenda.google")
-  return (
-    <SettingsGroup title={t("connectors.yourAccounts")}>
-      <SettingRow
-        lead={<Calendar size={20} aria-hidden />}
-        title={label}
-        control={
-          <>
-            <Button variant="ghost" size="sm" onPress={() => void engine.settingsB.googleClient().then(setClient, failed)} data-testid="google-client">{t("google.client")}</Button>
-            {account?.connected ? (
-              <Button size="sm" onPress={() => void engine.settingsB.googleDisconnect().then(reload, failed)} data-testid="google-disconnect">{t("connectors.disconnect")}</Button>
-            ) : (
-              <Button size="sm" isDisabled={waiting} onPress={() => void sign.start()} data-testid="google-connect">{waiting ? t("connectors.waiting") : t("connectors.connect")}</Button>
-            )}
-          </>
-        }
-      />
-      {sign.notice && <p className="m-0 text-small text-fg-muted" role="note">{sign.notice}</p>}
-      {sign.state.kind === "failed" && <ErrorLine>{sign.state.message}</ErrorLine>}
-      {client && <GoogleClientDialog info={client} onClose={() => setClient(null)} onSaved={() => (setClient(null), reload())} />}
-      {sign.dialog}
-    </SettingsGroup>
-  )
+  return {
+    connected: account?.connected ?? false,
+    email: account?.email ?? null,
+    connect: () => void sign.start(),
+    disconnect: () => void engine.settingsB.googleDisconnect().then(reload, failed),
+    openClient: () => void engine.settingsB.googleClient().then(setClient, failed),
+    overlays: (
+      <>
+        {sign.feedback}
+        {client && <GoogleClientDialog info={client} onClose={() => setClient(null)} onSaved={() => (setClient(null), reload())} />}
+        {sign.dialog}
+      </>
+    )
+  }
 }

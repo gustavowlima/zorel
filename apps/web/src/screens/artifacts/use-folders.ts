@@ -3,4 +3,4 @@
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 
-export const useFolders = () => useResource(() => engine.folders.list(), ["artifacts"])
+export const useFolders = () => useResource(() => engine.folders.list(), ["artifacts"], "artifacts.folders")

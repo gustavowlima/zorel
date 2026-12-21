@@ -131,7 +131,7 @@ export const unseal = (key: Buffer, bytes: Buffer): State => JSON.parse(unsealTe
 
 // Playwright's headless Chromium into PLAYWRIGHT_BROWSERS_PATH, with its own installer. A compiled server runs it as
 // Bun itself (BUN_BE_BUN), so this works in the desktop app without a separate Bun.
-const installChromium = Effect.gen(function* () {
+export const installChromium = Effect.gen(function* () {
   const pkg = require.resolve(join(process.env.ZOREL_PLAYWRIGHT || "playwright-core", "package.json"))
   yield* Effect.logInfo("browser: neither Chrome nor Edge found, downloading Chromium (once)")
   const { code, err } = yield* runToEnd(
@@ -677,6 +677,10 @@ const applyPanelFrame = Effect.fnUntraced(function* (b: Browsers, chatId: string
   // A person drives the tab they're looking at, in whichever browser it is (an agent's: to sign in for it); with no
   // tab yet, one of their own.
   const page = yield* b.page(chatId, undefined, b.activeProfile(chatId) ?? mine)
+  return yield* driveBrowserPage(page, f)
+})
+
+export const driveBrowserPage = Effect.fnUntraced(function* (page: Page, f: PanelFrame) {
   const at = (x: number, y: number) => [x * VIEWPORT.width, y * VIEWPORT.height] as const
   switch (f.t) {
     case "click":

@@ -40,6 +40,8 @@ interface ModelPickerViewProps {
   accounts: readonly AccountLike[]
   /** Offers "Automatic" as the list's first row (the chat and Home's box; other pickers always pin a model). */
   automatic?: boolean
+  /** What the "Automatic" row says under it, where it does not mean "each agent's own model". */
+  automaticHint?: string
   /** A surrounding form can expose effort as a field beside the model. */
   showEffort?: boolean
   /** Opens above the trigger (a chat's box at the bottom) or below it (Home's box near the top). */
@@ -89,7 +91,7 @@ function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
   return <LogoTile kind="providers" name={providerLabel(provider)} ids={[provider]} className="inline-flex flex-none items-center justify-center rounded-full bg-bg-control-hover text-label font-semibold text-fg" style={{ width: size, height: size }} />
 }
 
-export function ModelPickerView({ value, onChange, models, accounts, automatic = false, showEffort = true, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
+export function ModelPickerView({ value, onChange, models, accounts, automatic = false, automaticHint, showEffort = true, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -384,7 +386,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
                 </span>
                 <span className={cx(OPTION_TEXT, "flex-1")}>
                   <span className="truncate font-medium text-fg">{t("model.automatic")}</span>
-                  <span className={NOTE}>{t("model.automaticHint")}</span>
+                  <span className={NOTE}>{automaticHint ?? t("model.automaticHint")}</span>
                 </span>
                 {isAutomatic && <Check size={16} aria-hidden />}
               </button>
@@ -478,19 +480,20 @@ function Limits({ account }: { account: AccountLike }) {
   )
 }
 
-/** The picker with the engine's models and accounts, read when the float opens (the lists have no change event). */
-export function ModelPicker(props: Omit<ModelPickerViewProps, "models" | "accounts" | "onOpen">) {
+/** The picker with the engine's models and accounts, read when the float opens (the lists have no change event). `accept` narrows the models a screen can use. */
+export function ModelPicker({ accept, ...props }: Omit<ModelPickerViewProps, "models" | "accounts" | "onOpen"> & { accept?: (model: ModelPickerViewProps["models"][number]) => boolean }) {
   const models = useResource(() => engine.composer.models())
   const accounts = useResource(() => engine.composer.accounts())
   const reload = () => {
     models.reload()
     accounts.reload()
   }
+  const ready = models.state.kind === "ready" ? models.state.data : []
   return (
     <ModelPickerView
       {...props}
       failed={models.state.kind === "failed" || accounts.state.kind === "failed"}
-      models={models.state.kind === "ready" ? models.state.data : []}
+      models={accept ? ready.filter(accept) : ready}
       accounts={models.state.kind === "ready" && accounts.state.kind === "ready" ? accounts.state.data : []}
       onOpen={reload}
     />

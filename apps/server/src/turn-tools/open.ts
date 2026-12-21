@@ -19,7 +19,8 @@ import { PREVIEW_TOOL } from "../preview"
 import type { OpenTools, RuntimeCore } from "../runtime/core"
 import { ev } from "../runtime/policy"
 import { REMOTE_TOOLS } from "../ssh"
-import { ASK_TOOL, FIND_TOOLS_TOOL, KNOWLEDGE_TOOLS, MCP_DEFER_CHARS, MEMORY_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools } from "../team"
+import { ASK_TOOL, deferredServers, findToolsTool, KNOWLEDGE_TOOLS, MEETINGS_TOOL, MEMORY_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools } from "../team"
+import { reach } from "../connections"
 import { exposedName, NO_TOOLS, type Session, textResult, type ToolDef } from "../tools"
 import { ownedStore } from "../visibility"
 import { access } from "./access"
@@ -33,6 +34,7 @@ import { connectors as connectorTools, readResults, routeCall } from "./connecto
 import type { McpRoute, TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context"
 import { DOC_TOOLS, docs } from "./docs"
 import { knowledge } from "./knowledge"
+import { meetings } from "./meetings"
 import { memory, skills } from "./memory"
 import { preview } from "./preview"
 import { remote } from "./remote"
@@ -44,7 +46,7 @@ import { team } from "./team"
 import { answer } from "./tool-effects"
 import { vault, VAULT_TOOLS } from "./vault"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -82,7 +84,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const perms = permissionsOf(agent)
     const askFirst = turnAccess(agent, row) === "ask"
     const defs: ToolDef[] = []
-    const mcpDefs: ToolDef[] = [] // the MCP servers' tools: listed, or found on demand when there are many
+    const services: Array<{ id: string; name: string; defs: ToolDef[] }> = [] // each connector's tools: listed, or found on demand when the service is big
     const withheld = withheldTools(agent) // by the agent's memory mode and knowledge access
     // The one answer to "may this turn use the tool": what it lists and what it may call both ask it.
     const allows = (name: string) => !withheld.has(name)
@@ -91,7 +93,9 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // `cap`: the live step's output is cut short (300); a tool whose output is what the chat shows (a question's answer) names its own.
     const finish = (s: WorkStep, status: WorkStep["status"], output = "", cap = 300) =>
       store.finishStep(s, { status, output: output.slice(0, cap) }).pipe(Effect.tap((done) => rt.publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done))))
-    for (const s of (yield* store.mcpServersFor(chat.projectId))) {
+    for (const s of (yield* store.mcpServersFor(chat.projectId, person))) {
+      const reaching = reach(s, chat, row.personId !== null) // a person's own connector in a shared channel (connections.ts)
+      if (reaching === "hidden") continue
       const listed = yield* connectors.tools(s).pipe(
         Effect.catch((e) =>
           Effect.gen(function* () {
@@ -102,18 +106,23 @@ export const makeOpenTools = (rt: RuntimeCore) => {
           })
         )
       )
+      const own: ToolDef[] = []
+      services.push({ id: s.id, name: s.name, defs: own })
       for (const t of listed) {
         const r = mcpRoute(perms, s, t, askFirst)
         if (!r.expose) continue
         const name = exposedName(s.name, t.name)
-        routes.set(name, { server: s.id, tool: t.name, approve: r.approve, writes: t.cls !== "read", alwaysKey: r.alwaysKey })
-        mcpDefs.push({ name, description: t.description, inputSchema: t.inputSchema })
+        routes.set(name, { server: s.id, tool: t.name, approve: r.approve || reaching === "ask", writes: t.cls !== "read", alwaysKey: reaching === "ask" ? null : r.alwaysKey, channel: reaching === "ask" })
+        own.push({ name, description: t.description, inputSchema: t.inputSchema })
       }
     }
-    // Many MCP tools cost tokens in every request: past MCP_DEFER_CHARS the agent finds them on demand instead.
-    const deferred = JSON.stringify(mcpDefs).length > MCP_DEFER_CHARS
-    if (deferred) for (const t of [FIND_TOOLS_TOOL, USE_TOOL_TOOL]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
-    else defs.push(...mcpDefs)
+    // Many MCP tools cost tokens in every request: a big service is found on demand instead (specs 005, 052); the small
+    // ones stay listed, so calling them costs one trip.
+    const behind = deferredServers(services)
+    const mcpDefs = services.filter((s) => behind.has(s.id)).flatMap((s) => s.defs) // found on demand
+    const deferred = mcpDefs.length > 0
+    if (deferred) for (const t of [findToolsTool(services.filter((s) => behind.has(s.id) && s.defs.length > 0)), USE_TOOL_TOOL]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    defs.push(...services.filter((s) => !behind.has(s.id)).flatMap((s) => s.defs))
     // The chat's browser: Zorel's own tools, always there. Reading never asks; acting asks when the agent's
     // access is "ask", like any tool that writes.
     if (perms.browser) for (const t of [...BROWSER_TOOLS, ...(agent ? VAULT_TOOLS : [])]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
@@ -128,7 +137,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = yield* idleTools(rt, chat, agent, mem)
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, MEETINGS_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Artifacts (spec 044): read and edit documents, sheets, boards and tables live, with the agent shown as present.
     // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.

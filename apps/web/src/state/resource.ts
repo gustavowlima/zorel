@@ -25,26 +25,108 @@ export function subscribe(listener: (item: ListChanged) => void) {
   }
 }
 
-export function useResource<T>(load: () => Promise<T>, lists: readonly ListName[] = []) {
-  const [state, setState] = useState<Resource<T>>({ kind: "loading" })
+// Snapshots live only in this app instance. Keys name both the resource and its query.
+const CACHE_MS = 5 * 60_000
+const CACHE_SIZE = 64
+const cache = new Map<string, { at: number; data: unknown }>()
+const pending = new Map<string, Promise<unknown>>()
+
+/** Clear the data for a new app session, including reads still settling. */
+export function clearResourceCache() {
+  cache.clear()
+  pending.clear()
+}
+
+function initial<T>(key: string | undefined): Resource<T> {
+  const saved = key === undefined ? undefined : cache.get(key)
+  if (saved && Date.now() - saved.at < CACHE_MS) return { kind: "ready", data: saved.data as T, reloading: false }
+  return { kind: "loading" }
+}
+
+function remember(key: string, data: unknown) {
+  cache.delete(key)
+  cache.set(key, { at: Date.now(), data })
+  if (cache.size > CACHE_SIZE) {
+    const oldest = cache.keys().next()
+    if (!oldest.done) cache.delete(oldest.value)
+  }
+}
+
+function read<T>(load: () => Promise<T>, key: string | undefined, reusePending: boolean): Promise<T> {
+  if (key === undefined) {
+    try { return load() } catch (error) { return Promise.reject(error) }
+  }
+  const running = pending.get(key)
+  if (reusePending && running) return running as Promise<T>
+  const request = Promise.resolve().then(load).then(
+    (data) => {
+      if (pending.get(key) === request) {
+        pending.delete(key)
+        remember(key, data)
+      }
+      return data
+    },
+    (error: unknown) => {
+      if (pending.get(key) === request) {
+        pending.delete(key)
+        cache.delete(key)
+      }
+      throw error
+    }
+  )
+  pending.set(key, request)
+  return request
+}
+
+export function useResource<T>(load: () => Promise<T>, lists: readonly ListName[] = [], cacheKey?: string) {
+  const [result, setResult] = useState(() => ({ key: cacheKey, state: initial<T>(cacheKey) }))
   const loader = useRef(load)
   loader.current = load
-  const key = lists.join(",")
+  const activeKey = useRef(cacheKey)
+  activeKey.current = cacheKey
+  const version = useRef(0)
+  const listsKey = lists.join(",")
 
-  const reload = useCallback(() => {
-    setState((current) => (current.kind === "ready" ? { ...current, reloading: true } : current))
-    loader
-      .current()
-      .then((data) => setState({ kind: "ready", data, reloading: false }))
-      .catch((error: Error) => setState({ kind: "failed", message: error.message }))
-  }, [])
+  const refresh = useCallback((reusePending: boolean) => {
+    if (activeKey.current !== cacheKey) return
+    const request = ++version.current
+    setResult((current) => {
+      const state = current.key === cacheKey ? current.state : initial<T>(cacheKey)
+      return { key: cacheKey, state: state.kind === "ready" ? { ...state, reloading: true } : { kind: "loading" } }
+    })
+    void read(loader.current, cacheKey, reusePending).then(
+      (data) => {
+        if (version.current === request) setResult({ key: cacheKey, state: { kind: "ready", data, reloading: false } })
+      },
+      (error: unknown) => {
+        if (version.current === request) setResult({ key: cacheKey, state: { kind: "failed", message: error instanceof Error ? error.message : String(error) } })
+      }
+    )
+  }, [cacheKey])
+
+  const reload = useCallback(() => refresh(false), [refresh])
+
+  /** A mutation returned the current value. An older read can no longer replace it. */
+  const setData = useCallback((data: T) => {
+    if (activeKey.current !== cacheKey) return
+    version.current++
+    if (cacheKey !== undefined) {
+      pending.delete(cacheKey)
+      remember(cacheKey, data)
+    }
+    setResult({ key: cacheKey, state: { kind: "ready", data, reloading: false } })
+  }, [cacheKey])
 
   useEffect(() => {
-    reload()
-    if (key === "") return
-    const watched = new Set(key.split(","))
-    return subscribe((item) => watched.has(item.list) && reload())
-  }, [key, reload])
+    refresh(true)
+    const watched = new Set(listsKey.split(","))
+    const unsubscribe = listsKey === "" ? undefined : subscribe((item) => watched.has(item.list) && reload())
+    return () => {
+      version.current++
+      unsubscribe?.()
+    }
+  }, [listsKey, refresh, reload])
 
-  return { state, reload }
+  const state = result.key === cacheKey ? result.state : initial<T>(cacheKey)
+  return { state, reload, setData }
 }

@@ -20,29 +20,38 @@ const PAGE = 200
 // The list is read 200 at a time: `loadMore` asks for the next 200 older than the last one shown (the engine's `before`).
 // `folder`: a folder id or "root" to list one folder; undefined spans every folder (a search, a filter or the trash).
 export function useArtifacts(q: string, trashed: boolean, owned = false, folder?: string) {
-  const query = { ...(q.trim() && { q: q.trim() }), trashed, ...(owned && { owned }), ...(folder !== undefined && { folder }) }
-  const resource = useResource(() => engine.artifacts.list({ ...query, limit: PAGE }), ["artifacts"])
-  const [more, setMore] = useState<readonly ArtifactMeta[]>([])
-  const [last, setLast] = useState(PAGE) // size of the newest page read: a full page means there may be more
-  const first = useRef(true)
-  const { reload } = resource
-  // The loader reads the new words; the last list stays on screen while it runs.
-  useEffect(() => {
-    setMore([])
-    if (first.current) first.current = false
-    else reload()
-  }, [q, trashed, owned, folder, reload])
-  const base = resource.state.kind === "ready" ? resource.state.data : []
-  const all = [...base, ...more]
-  const hasMore = resource.state.kind === "ready" && (more.length === 0 ? base.length : last) >= PAGE
+  const filters = { ...(q.trim() && { q: q.trim() }), trashed, ...(owned && { owned }) }
+  const scope = JSON.stringify(filters)
+  const query = { ...filters, ...(folder !== undefined && { folder }) }
+  const key = `artifacts.list:${JSON.stringify(query)}`
+  const resource = useResource(() => engine.artifacts.list({ ...query, limit: PAGE }), ["artifacts"], key)
+  const [extra, setExtra] = useState<{ key: string; items: readonly ArtifactMeta[]; last: number }>()
+  const latest = useRef(key)
+  latest.current = key
+  const loadingMore = useRef(new Set<string>())
+  const previous = useRef<{ scope: string; items: readonly ArtifactMeta[] } | undefined>(undefined)
+  const page = extra?.key === key ? extra : undefined
+  if (resource.state.kind === "ready") previous.current = { scope, items: resource.state.data }
+  // The folder's cards are also valid in the wider results while a type or owner filter opens that list.
+  const subset = resource.state.kind === "loading" && folder === undefined && previous.current?.scope === scope
+    ? previous.current.items
+    : undefined
+  const base = resource.state.kind === "ready" ? resource.state.data : subset ?? []
+  const all = [...base, ...(page?.items ?? []).filter((item) => !base.some((current) => current.id === item.id))]
+  const hasMore = resource.state.kind === "ready" && (page?.last ?? base.length) >= PAGE
   const loadMore = () => {
-    const oldest = all[all.length - 1]
-    if (!oldest) return
-    void engine.artifacts.list({ ...query, before: oldest.updatedAt, limit: PAGE }).then((page) => {
-      setLast(page.length)
-      setMore((current) => [...current, ...page.filter((a) => !all.some((x) => x.id === a.id))])
+    const oldest = all.at(-1)
+    if (!oldest || loadingMore.current.has(key)) return
+    loadingMore.current.add(key)
+    void engine.artifacts.list({ ...query, before: oldest.updatedAt, limit: PAGE }).then((items) => {
+      if (latest.current !== key) return
+      setExtra({ key, items: [...(page?.items ?? []), ...items.filter((item) => !all.some((shown) => shown.id === item.id))], last: items.length })
+    }, (error: unknown) => console.error("artifacts: load more", error)).finally(() => {
+      loadingMore.current.delete(key)
     })
   }
-  const state = resource.state.kind === "ready" ? { ...resource.state, data: all } : resource.state
+  const state = resource.state.kind === "ready" ? { ...resource.state, data: all }
+    : subset ? { kind: "ready" as const, data: subset, reloading: true }
+    : resource.state
   return { ...resource, state, hasMore, loadMore }
 }

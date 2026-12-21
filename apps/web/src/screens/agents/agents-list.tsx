@@ -26,10 +26,10 @@ type Tab = "agents" | "teams" | "archived"
 type Filter = "working" | "waiting"
 
 export function AgentsList() {
-  const agents = useResource(() => engine.agents.list(), ["agents"])
-  const teams = useResource(() => engine.agents.teams(), ["teams"])
-  const projects = useResource(() => engine.agents.projects(), ["projects"])
-  const chats = useResource(() => engine.agents.chats(), ["chats"])
+  const agents = useResource(() => engine.agents.list(), ["agents"], "agents.list")
+  const teams = useResource(() => engine.agents.teams(), ["teams"], "agents.teams")
+  const projects = useResource(() => engine.agents.projects(), ["projects"], "agents.projects")
+  const chats = useResource(() => engine.agents.chats(), ["chats"], "agents.chats")
   const catalog = useModelCatalog()
   const statuses = useStatuses()
   const [params, setParams] = useSearchParams()

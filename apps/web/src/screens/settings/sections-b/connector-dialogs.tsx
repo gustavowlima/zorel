@@ -3,8 +3,9 @@
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, Segmented, Switch, cx } from "@zorel/ui"
 import { Paste, ExternalLink } from "@zorel/icons"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { address, hiddenInReadMode, isRemote, MODES, parsePasted, type CatalogEntry, type Kind, type Mode, type NewConnector, type Tested } from "./rules/connectors"
+import { m } from "./connector-messages"
 import { LogoTile } from "../../../components/logo-tile"
 import { MONO } from "../parts"
 import { shell } from "./shell"
@@ -15,7 +16,7 @@ import type { McpServer } from "./types"
 /** The colour of a tool class's badge: a tool that writes is amber, one that touches sensitive data red. */
 const TOOL_CLASS_TONE: Record<string, string> = { write: "text-warning", sensitive: "text-danger" }
 
-export const Mark = ({ name, id }: { name: string; id?: string }) => <LogoTile kind="connectors" name={name} ids={[id]} className="inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg-secondary" />
+export const Mark = ({ name, id, size = "md" }: { name: string; id?: string; size?: "md" | "lg" }) => <LogoTile kind="connectors" name={name} ids={[id]} className={cx("inline-flex flex-none items-center justify-center bg-control font-semibold text-fg-secondary", size === "lg" ? "size-16 rounded-block" : "size-9 rounded-item")} />
 
 /** What a test said: that it is checking, why it failed, or the tools the server offers. A tool that would write, on a read-only server, is dimmed and says so. */
 export function TestedView({ result, readOnly }: { result: Tested; readOnly: boolean }) {
@@ -38,27 +39,52 @@ export function TestedView({ result, readOnly }: { result: Tested; readOnly: boo
   )
 }
 
-export function CustomRow({ server: s, tested, onPatch, onTest, onSignIn, onRemove }: { server: McpServer; tested: Tested | undefined; onPatch: (c: { enabled?: boolean; mode?: Mode }) => void; onTest: () => void; onSignIn: () => void; onRemove: () => void }) {
+export function CustomRow({ server: s, tested, badge, onPatch, onTest, onSignIn, onConnectKey, onRemove }: { server: McpServer; tested: Tested | undefined; badge?: ReactNode; onConnectKey?: () => void; onPatch?: (c: { enabled?: boolean; mode?: Mode }) => void; onTest: () => void; onSignIn: () => void; onRemove?: () => void }) {
   return (
     <FieldBlock className="gap-2 py-3" data-testid={`mcp-${s.id}`}>
       <Actions>
         <Mark name={s.name} />
         <RowText>
-          <RowTitle>{s.name}</RowTitle>
+          <RowTitle><span className="flex items-center gap-2">{s.name}{badge}</span></RowTitle>
           <RowHint className={MONO}>{address(s)}</RowHint>
         </RowText>
-        <Switch isSelected={s.enabled} onChange={(enabled) => onPatch({ enabled })} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>
+        <Switch isSelected={s.enabled} isDisabled={!onPatch} onChange={(enabled) => onPatch?.({ enabled })} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>
       </Actions>
       <Actions>
-        <Segmented label={t("mcp.mode")} options={MODES.map((m) => ({ id: m, label: t(`mcp.modes.${m}` as const) }))} value={s.mode} onChange={(m) => onPatch({ mode: m as Mode })} />
+        <Segmented label={t("mcp.mode")} options={MODES.map((m) => ({ id: m, label: t(`mcp.modes.${m}` as const) }))} value={s.mode} onChange={(m) => onPatch?.({ mode: m as Mode })} />
         <span className="flex-1" />
+        {onConnectKey && <Button variant="primary" size="sm" onPress={onConnectKey} data-testid={`mcp-key-${s.id}`}>{m("connectKey")}</Button>}
         {s.auth === "oauth" && <Button variant="ghost" size="sm" onPress={onSignIn} data-testid={`mcp-sign-${s.id}`}>{t("providers.signInAction")}</Button>}
         <Button variant="ghost" size="sm" onPress={onTest} data-testid={`mcp-test-${s.id}`}>{t("mcp.test")}</Button>
-        <Button variant="ghost" size="sm" onPress={onRemove} data-testid={`mcp-rm-${s.id}`}>{t("common.remove")}</Button>
+        {onRemove && <Button variant="ghost" size="sm" onPress={onRemove} data-testid={`mcp-rm-${s.id}`}>{t("common.remove")}</Button>}
       </Actions>
       <Muted>{t(`mcp.modeHints.${s.mode}` as const)}</Muted>
       {tested && <TestedView result={tested} readOnly={s.mode === "read"} />}
     </FieldBlock>
+  )
+}
+
+/** A connector that takes keys (headers or variables): each person fills theirs, one masked field per name it needs. */
+export function KeysDialog({ server, onClose, onConnect }: { server: McpServer; onClose: () => void; onConnect: (env: Record<string, string>) => void }) {
+  const [values, setValues] = useState<Record<string, string>>({})
+  const ready = server.envKeys.every((k) => (values[k] ?? "").trim() !== "")
+  return (
+    <Dialog title={m("keysTitle", { name: server.name })} isOpen onClose={onClose} size="sm">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ready) onConnect(Object.fromEntries(server.envKeys.map((k) => [k, (values[k] ?? "").trim()])))
+        }}
+      >
+        <Muted className="block">{m("keysWhy")}</Muted>
+        {server.envKeys.map((k, i) => <Field key={k} autoFocus={i === 0} type="password" label={k} value={values[k] ?? ""} onChange={(v) => setValues((prev) => ({ ...prev, [k]: v }))} />)}
+        <Actions className="justify-end">
+          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="primary" size="sm" isDisabled={!ready} data-testid={`keys-go-${server.id}`}>{t("connectors.connect")}</Button>
+        </Actions>
+      </form>
+    </Dialog>
   )
 }
 

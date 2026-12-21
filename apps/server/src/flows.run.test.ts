@@ -14,6 +14,7 @@ import { type Repository, type RoutineRow, Store } from "./db"
 import { Engines } from "./engines"
 import { flowTiming, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow, testTrigger } from "./flows"
 import { RoutineFibers } from "./routine-fibers"
+import { createReminder } from "./reminders"
 import { resolveStep, runRoutine, tick, watches } from "./routines"
 import { Runtime, type RunStepApproval, type RuntimeService } from "./runtime"
 import { createRoutineFor, freshItems } from "./schedule"
@@ -93,7 +94,7 @@ afterAll(async () => {
 let server: McpServer
 let agent: Agent
 beforeAll(async () => {
-  server = await go(withStore((s) => s.createMcpServer({ projectId: null, name: "Chat", command: "", args: [], url: `http://127.0.0.1:${mcp.port}`, envKeys: [], mode: "auto", auth: "none" })))
+  server = await go(withStore((s) => s.createMcpServer({ projectId: null, ownerId: null, name: "Chat", command: "", args: [], url: `http://127.0.0.1:${mcp.port}`, envKeys: [], mode: "auto", auth: "none" })))
   // Write on the connector given outright: a new one would be read-only.
   agent = await go(withStore((s) => s.createAgent({ name: "Atlas", instructions: "", model: "x/y", access: "workspace", permissions: { ...DEFAULT_PERMISSIONS, grants: { [server.id]: "write" } } })))
   flowTiming.retryMs = 1
@@ -403,4 +404,31 @@ test("the first agent step gets the last run's report (what changed since then),
   await settled(r.id)
   expect(sent.at(-1)!.text).toContain("The previous run")
   expect(sent.at(-1)!.text).toContain("Two new items.")
+})
+
+test("a reminder asks the person at its time and runs no model", async () => {
+  const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const made = await go(Effect.gen(function* () {
+    return yield* createReminder(yield* Store, agent, { text: "Send the proposal to Ana", date: day, time: "10:00" }, "UTC")
+  }))
+  const r = (await go(withStore((s) => s.routine(made.id))))!
+  expect(r.schedule).toEqual({ kind: "once", date: day, time: "10:00" })
+  expect(r.nextRunAt).toBe(made.at)
+  const graph = (await go(withStore((s) => s.versionOf(r.id, 1))))!
+  expect(validateFlow(graph).ok).toBe(true)
+  const before = sent.length
+  await go(runRoutine(r.id, `now-${Date.now()}`))
+  const run = await settled(r.id)
+  expect(run.state).toBe("done")
+  expect(approvals.map((a) => a.summary)).toEqual([expect.stringContaining("Send the proposal to Ana")])
+  expect(sent.length).toBe(before) // no agent turn was sent
+})
+
+test("a reminder in the past or without a text is refused", async () => {
+  const bad = (input: { text: string; date: string; time: string }) => go(Effect.gen(function* () {
+    return yield* Effect.flip(createReminder(yield* Store, agent, input, "UTC"))
+  }))
+  expect((await bad({ text: "x", date: "2020-01-01", time: "10:00" })).message).toContain("already passed")
+  expect((await bad({ text: "  ", date: "2099-01-01", time: "10:00" })).message).toContain("text is required")
+  expect((await bad({ text: "x", date: "tomorrow", time: "10:00" })).message).toContain("YYYY-MM-DD")
 })

@@ -78,9 +78,9 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
 const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
 
 /** The items whose name or hint contains the query (accents and case ignored). */
-export const slashItems = (query: string, facts: ArtifactFacts = {}): SlashItem[] => {
+export const slashItems = (query: string, facts: ArtifactFacts = {}, skip: readonly string[] = []): SlashItem[] => {
   const q = plain(query.trim())
-  return SLASH_ITEMS.filter((item) => (!item.field || fieldText(item.field, facts) !== undefined) && plain(`${m(item.title)} ${m(`hint.${item.id}` as Key)} ${item.id}`).includes(q))
+  return SLASH_ITEMS.filter((item) => !skip.includes(item.id) && (!item.field || fieldText(item.field, facts) !== undefined) && plain(`${m(item.title)} ${m(`hint.${item.id}` as Key)} ${item.id}`).includes(q))
 }
 
 export const slashKey = new PluginKey("docSlash")
@@ -101,12 +101,14 @@ export interface SlashOptions {
   view: SlashViewFactory
   /** Makes a data table for the document and puts its block at the caret. */
   dataTable: SlashActions["dataTable"]
+  /** Items an editor without an artifact around it leaves out (image, embed, data table). */
+  skip?: readonly string[]
 }
 
 export const SlashCommand = Extension.create<SlashOptions>({
   name: "slashCommand",
   addProseMirrorPlugins() {
-    const { panel, facts, view: makeView, dataTable } = this.options
+    const { panel, facts, view: makeView, dataTable, skip } = this.options
     return [
       Suggestion<SlashItem, SlashItem>({
         editor: this.editor,
@@ -115,7 +117,7 @@ export const SlashCommand = Extension.create<SlashOptions>({
         allowedPrefixes: [" "], // plus the start of a block: "a/b" and URLs never open it
         // Not read-only, not while an IME composes, not in a code block or inline code.
         allow: ({ editor }) => editor.isEditable && !editor.view.composing && !editor.isActive("codeBlock") && !editor.isActive("code"),
-        items: ({ query }) => slashItems(query, facts()),
+        items: ({ query }) => slashItems(query, facts(), skip),
         command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashItem }) => {
           editor.chain().focus().deleteRange(range).run()
           props.run(editor, panel, { dataTable })

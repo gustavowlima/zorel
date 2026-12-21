@@ -1,5 +1,5 @@
 import type { Access, AgentWorktree, Effort } from "@zorel/contracts"
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { chats, devices, messages, tasks } from "../schema"
 import { now, defined } from "./shared"
@@ -18,6 +18,26 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
         .where(and(eq(tasks.taskChatId, taskChatId), isNull(tasks.closed)))
         .returning({ chatId: tasks.chatId })
         .pipe(Effect.map((rows) => rows.map((r) => r.chatId)))
+    ),
+  // Spec 053: a review's verdict, read by the server from the reviewer's report (null: none readable). A review that finished
+  // (closed) keeps what was recorded: a later message in its chat changes nothing.
+  setVerdict: (taskChatId: string, verdict: "approved" | "changes_requested" | "blocked" | null) =>
+    Effect.orDie(
+      db
+        .update(tasks)
+        .set({ verdict, updatedAt: now() })
+        .where(and(eq(tasks.taskChatId, taskChatId), eq(tasks.kind, "review"), isNull(tasks.closed)))
+        .returning({ id: tasks.id, round: tasks.round, agentId: tasks.agentId, chatId: tasks.chatId, byAgentId: tasks.byAgentId })
+        .pipe(Effect.map((r) => r[0]))
+    ),
+  // The reviews an agent asked of a reviewer in a chat, newest first (the rounds it used, the last verdict).
+  reviewsAsked: (chatId: string, byAgentId: string, reviewerId?: string) =>
+    Effect.orDie(
+      db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.chatId, chatId), eq(tasks.kind, "review"), eq(tasks.byAgentId, byAgentId), reviewerId === undefined ? undefined : eq(tasks.agentId, reviewerId)))
+        .orderBy(desc(tasks.createdAt))
     ),
   // Spec 030 (D15): the push tokens of a person's active phones.
   pushTokens: (personId: string) =>

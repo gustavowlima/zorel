@@ -1,34 +1,65 @@
-// The entry (spec 036 D10, spec 037): the same app in a browser and in the Tauri shell. The platform is chosen at startup.
-// In a browser the engine serves this build (ZOREL_WEB_DIR); a 401 sends the page to the engine's /login.
-import { StrictMode } from "react"
-import { createRoot } from "react-dom/client"
-import "./styles.css"
-import { App } from "./app"
-import { choosePlatform } from "./choose-platform"
-import { setPlatform } from "./platform"
-import { applySavedAccent } from "./screens/settings/accent"
-import { AuthScreen } from "./screens/auth"
 import { kindOfPath } from "./screens/auth/forms"
-import { applyMotion, pauseWhenAway } from "./screens/settings/local-prefs"
 
-const root = createRoot(document.getElementById("root")!)
-const auth = kindOfPath(location.pathname)
+const RETRY_KEY = "zorel.startup-reload"
 
-if (auth) {
-  // /login, /join and /reset: the engine's sign-in screens, before there is a session (and so no platform to choose).
-  root.render(
-    <StrictMode>
-      <AuthScreen kind={auth} />
-    </StrictMode>
-  )
-} else {
-  setPlatform(await choosePlatform())
-  applyMotion()
-  pauseWhenAway()
-  applySavedAccent() // the colour was only applied when Settings opened
-  root.render(
-    <StrictMode>
-      <App />
-    </StrictMode>
-  )
+function reloadDevModule(error: unknown): boolean {
+  if (!import.meta.env.DEV || !(error instanceof TypeError) ||
+      !/dynamically imported module|importing a module script|dynamic import/i.test(error.message)) return false
+  try {
+    if (sessionStorage.getItem(RETRY_KEY) === "1") return false
+    sessionStorage.setItem(RETRY_KEY, "1")
+  } catch {
+    return false
+  }
+  location.reload()
+  return true
 }
+
+async function open() {
+  const root = document.getElementById("root")!
+  const auth = kindOfPath(location.pathname)
+  if (auth) {
+    const { renderAuth } = await import("./start-auth")
+    renderAuth(root, auth)
+    return
+  }
+
+  // The browser can reach the sign-in page before fetching the workspace's modules.
+  if (!("__TAURI_INTERNALS__" in window)) {
+    const session = await fetch("/api/web/session", {
+      credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(2000)
+    }).catch(() => undefined)
+    if (session?.status === 401) {
+      location.replace("/login")
+      return
+    }
+  }
+
+  const { renderApp } = await import("./start-app")
+  await renderApp(root)
+}
+
+void open().then(() => {
+  if (import.meta.env.DEV) {
+    try { sessionStorage.removeItem(RETRY_KEY) } catch { /* Storage may be disabled. */ }
+  }
+}).catch((error: unknown) => {
+  if (reloadDevModule(error)) return
+  console.error("Zorel startup:", error)
+  document.getElementById("startup")?.setAttribute("data-failed", "")
+  document.getElementById("startup-status")?.setAttribute("hidden", "")
+  const failure = document.getElementById("startup-error")
+  const retry = document.getElementById("startup-retry")
+  if (failure && retry) {
+    if (!navigator.language.toLowerCase().startsWith("pt")) {
+      const message = failure.querySelector("p")
+      if (message) message.textContent = "Could not open Zorel."
+      retry.textContent = "Reload"
+    }
+    failure.removeAttribute("hidden")
+    retry.addEventListener("click", () => {
+      try { sessionStorage.removeItem(RETRY_KEY) } catch { /* Storage may be disabled. */ }
+      location.reload()
+    })
+  }
+})

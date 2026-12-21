@@ -4,7 +4,7 @@ import { saveAccent, savedAccent } from "./local-prefs"
 
 export const PRESET_ACCENTS = ["#4f46e5", "#7c3aed", "#0f766e", "#be123c", "#475569"] as const
 /** The theme's own blue: what the field shows before any choice (tokens.css `--color-accent`). */
-export const DEFAULT_ACCENT = "#0a84ff"
+export const DEFAULT_ACCENT = "#2f6ad6"
 const MIN_ACCENT_CONTRAST = 4.5
 
 type AccentRefusal = "format" | "contrast"

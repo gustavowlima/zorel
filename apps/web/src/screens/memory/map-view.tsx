@@ -45,8 +45,8 @@ export function MapView({ tab, onTab }: { tab: string; onTab: (tab: string) => v
 }
 
 function MapLoaded({ scope }: { scope: string }) {
-  const map = useResource(() => engine.memory.map(scope), ["memories"])
-  const all = useResource(() => engine.memory.map(""), ["memories"])
+  const map = useResource(() => engine.memory.map(scope), ["memories"], `memory.map:${scope}`)
+  const all = useResource(() => engine.memory.map(""), ["memories"], "memory.map:")
   if (map.state.kind === "loading") return <div className="mem-skeleton mem-map-skeleton" role="status" aria-label={t("common.loading")} />
   if (map.state.kind === "failed")
     return (

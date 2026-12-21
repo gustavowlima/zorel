@@ -16,31 +16,36 @@ import { m } from "./messages"
 interface PageEditorProps {
   /** The page's Markdown when it opens; the editor is made again for another page (use a key). */
   markdown: string
+  /** Rich text received from a provider. The editor parses it through its schema. */
+  html?: string
   label: string
   editable: boolean
-  /** The canonical Markdown after every change (and once when the editor opens). */
-  onChange?: (markdown: string) => void
+  autoFocus?: boolean
+  /** Disable to preserve the original source until the first edit. */
+  emitInitialChange?: boolean
+  onChange?: (markdown: string, editor: Editor) => void
 }
 
-export function PageEditor({ markdown, label, editable, onChange }: PageEditorProps) {
+export function PageEditor({ markdown, html, label, editable, autoFocus = false, onChange, emitInitialChange = true }: PageEditorProps) {
   const editor = useEditor({
     extensions,
-    content: treeOf(markdown),
+    content: html ?? treeOf(markdown),
     editable,
+    autofocus: autoFocus ? "end" : false,
     immediatelyRender: false,
     editorProps: {
       attributes: { class: "mem-prose", role: "textbox", "aria-multiline": "true", "aria-label": label },
       clipboardTextParser,
       clipboardTextSerializer
     },
-    onUpdate: ({ editor: current }) => onChange?.(markdownOf(current))
+    onUpdate: ({ editor: current }) => onChange?.(markdownOf(current), current)
   })
   // once, when the editor exists: the text a save sends if nothing is typed
   useEffect(() => {
-    if (editor) onChange?.(markdownOf(editor))
+    if (editor && emitInitialChange) onChange?.(markdownOf(editor), editor)
   }, [editor])
   useEffect(() => {
-    editor?.setEditable(editable)
+    editor?.setEditable(editable, false)
   }, [editor, editable])
   if (!editor) return null
   return (
@@ -87,29 +92,20 @@ function Toolbar({ editor }: { editor: Editor }) {
       ))}
       <IconButton icon={Link} label={t("pages.tool.link")} aria-pressed={pressed.link} onPress={openLink} />
       {linking && (
-        <form
-          className="mem-link-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            apply()
-          }}
-        >
-          {/* biome-ignore lint/a11y/noAutofocus: the link form opens from an explicit toolbar action, so focus follows the user's intent */}
-          <input className="zr-input" aria-label={m("linkUrl")} value={url} autoFocus onChange={(event) => setUrl(event.target.value)} />
-          <Button type="submit" size="sm" variant="primary">
-            {t("pages.linkApply")}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onPress={() => {
-              editor.chain().focus().extendMarkRange("link").unsetLink().run()
-              setLinking(false)
-            }}
-          >
-            {t("pages.linkRemove")}
-          </Button>
-        </form>
+        <div className="mem-link-form">
+          {/* biome-ignore lint/a11y/noAutofocus: opening the link action moves focus to the URL field */}
+          <input className="zr-input" aria-label={m("linkUrl")} value={url} autoFocus onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              apply()
+            }
+          }} />
+          <Button size="sm" variant="primary" onPress={apply}>{t("pages.linkApply")}</Button>
+          <Button size="sm" variant="ghost" onPress={() => {
+            editor.chain().focus().extendMarkRange("link").unsetLink().run()
+            setLinking(false)
+          }}>{t("pages.linkRemove")}</Button>
+        </div>
       )}
     </div>
   )

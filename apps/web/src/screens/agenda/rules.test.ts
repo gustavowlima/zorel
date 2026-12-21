@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { answerKey, current, DAY_MS, isOpenable, lanes, linkName, linkUrl, meetings, MIN_SPAN, peopleOf, place, step, timeOptions, until, windowStart } from "./rules"
+import { answerKey, DAY_MS, isOpenable, lanes, linkName, linkUrl, meetings, upcomingMeetings, MIN_SPAN, peopleOf, place, step, timeOptions, until, windowStart } from "./rules"
 import { earliestIn, minutesOf, weekStart } from "./time"
 import type { AgendaItem } from "./types"
 
@@ -69,9 +69,9 @@ test("the strip opens on the next meeting and the arrows stay inside the list", 
   const ms = meetings(all)
   expect(ms, "routines are not meetings").toHaveLength(3)
   expect(ms.every((m, i) => i === 0 || ms[i - 1]!.start <= m.start), "earliest first").toBe(true)
-  expect(current(ms, now), "the one running now is the first that has not ended").toBe(1)
-  expect(current(ms, now + 10 * HOUR), "all over: the last").toBe(2)
-  expect(current([], now)).toBeNull()
+  expect(upcomingMeetings(all, now)).toEqual(ms.slice(1))
+  expect(upcomingMeetings(all, now + 10 * HOUR)).toEqual([])
+  expect(upcomingMeetings([], now)).toEqual([])
   expect([step(1, 3, 1), step(2, 3, 1), step(0, 3, -1), step(1, 3, -1)]).toEqual([2, 2, 0, 0])
   expect(step(0, 0, 1)).toBe(0)
 })

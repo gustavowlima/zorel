@@ -2,7 +2,7 @@
 // models, accounts, memories, context, trace) and what it does (send, steer, interrupt, retry, decide, rewind, undo).
 // The pure folds the screen needs (the chat state reducer, the reply layout, the steps summary) are the contract's own;
 // they are handed out here so a component never imports the contract.
-import { Agent, Chat, ContextUsage, Memory, ModelInfo, ProviderAccount, Trace } from "@zorel/contracts"
+import { Agent, Chat, ContextUsage, Memory, Message, ModelInfo, ProviderAccount, Trace } from "@zorel/contracts"
 import type { ChatPatch } from "@zorel/contracts"
 import { emptyChat, reduceChat, workingAgents } from "@zorel/contracts/chat-state"
 import { ChatEvent } from "@zorel/contracts/events"
@@ -54,6 +54,8 @@ export const chatsApi = (client: Client) => ({
   models: () => client.get("/api/models", Schema.Array(ModelInfo)),
   accounts: () => client.get("/api/accounts", Schema.Array(ProviderAccount)),
   memories: () => client.get("/api/memories", Schema.Array(Memory)),
+  /** The `limit` messages before the time `before`, oldest first (a chat's page of older history). */
+  older: (chatId: string, before: number, limit = 100) => client.get(`/api/chats/${chatId}/messages?before=${before}&limit=${limit}`, Schema.Array(Message)),
   context: (chatId: string) => client.get(`/api/chats/${chatId}/context`, ContextUsage),
   trace: (turnId: string) => client.get(`/api/turns/${turnId}/trace`, Trace),
 

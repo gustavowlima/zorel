@@ -381,8 +381,9 @@ export const watches = Effect.gen(function* () {
     if (!r.watch || (r.watchAt && now - r.watchAt < Math.max(1, r.watchEvery) * 60_000)) continue
     const w = r.watch
     yield* store.updateRoutine(r.id, { watchAt: now })
-    const server = yield* store.mcpServer(w.serverId)
-    const connectors = hub.as(yield* accountOwner(store, r.chatId)) // the routine creator's accounts (spec 030)
+    const owner = yield* accountOwner(store, r.chatId) // the routine creator: their accounts, and only the connectors they may use (spec 030)
+    const server = yield* store.mcpServerOf(w.serverId, owner)
+    const connectors = hub.as(owner)
     // Every channel it watches (spec 013: the same tool with other inputs), read in turn.
     const polled = yield* Effect.gen(function* () {
       if (!server?.enabled) return { error: "connector missing or off" }

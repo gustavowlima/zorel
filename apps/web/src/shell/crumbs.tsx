@@ -1,5 +1,6 @@
 // The top bar's breadcrumb, composed by the screen: <Crumbs><Crumbs.Link onPress={back}>Agents</Crumbs.Link><Crumbs.Current>Name</Crumbs.Current></Crumbs>.
-// Every part before the last steps back (a link, then its "/"); only the current page is the heading and the pure white one.
+// Every part before the last steps back (a link, then its chevron); only the current page is the heading and the pure white one.
+import { ChevronRight } from "@zorel/icons"
 import { cx } from "@zorel/ui"
 import type { ElementType, ReactNode } from "react"
 
@@ -15,7 +16,7 @@ function Link({ onPress, children }: { onPress: () => void; children: ReactNode 
   return (
     <>
       <button type="button" className={cx(crumbButtonStyles, "font-medium text-fg-muted hover:bg-hover hover:text-fg")} onClick={onPress}>{children}</button>
-      <span aria-hidden className="flex-none font-normal text-fg-dim">/</span>
+      <ChevronRight aria-hidden size={14} className="flex-none text-fg-dim select-none" />
     </>
   )
 }

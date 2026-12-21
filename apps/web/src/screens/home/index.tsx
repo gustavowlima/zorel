@@ -7,6 +7,7 @@ import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
 import { ChevronRight, ErrorIcon, Clock, ListCheck } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
+import { Loading } from "../../components/loaded"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { agentName, chatTitle, statusLabel } from "../../shell/labels"
@@ -85,8 +86,8 @@ export default function Home() {
     return () => window.removeEventListener("focus", ping)
   }, [])
 
-  const today = useResource(() => engine.workspaces.today(), ["routines"])
-  const routines = useResource(() => engine.workspaces.routines(), ["routines"])
+  const today = useResource(() => engine.workspaces.today(), ["routines"], "home.today")
+  const routines = useResource(() => engine.workspaces.routines(), ["routines"], "workspaces.routines")
   // A later failure keeps what was shown: only a first read that failed says so.
   const lastToday = useRef<Today | undefined>(undefined)
   if (today.state.kind === "ready") lastToday.current = today.state.data
@@ -111,7 +112,7 @@ export default function Home() {
     brief: brief ? { kind: "rows", count: briefRows(brief.needs.length, brief.found.length, brief.quiet, nextRun !== undefined) } : today.state.kind === "failed" ? { kind: "failed" } : { kind: "loading" }
   })
 
-  const memories = useResource(() => engine.chats.memories())
+  const memories = useResource(() => engine.chats.memories(), ["memories"], "chats.memories")
   const sources = useCallback(
     (trigger: Trigger): MenuOption[] => {
       if (trigger === "mention") return people(shell.agents.map((a) => ({ ...a, placed: place === null || place.includes(a.id) })), shell.teams, project, undefined)
@@ -165,9 +166,9 @@ export default function Home() {
     )
   }
 
-  const agenda = useResource(() => engine.agenda.list(Date.now(), Date.now() + 2 * 86_400_000))
+  const agenda = useResource(() => engine.agenda.list(Date.now(), Date.now() + 2 * 86_400_000), [], "home.agenda")
   const meeting = agenda.state.kind === "ready" ? upcomingMeeting(agenda.state.data.items, Date.now()) : undefined
-  const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: RECENT_MAX }), ["artifacts"])
+  const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: RECENT_MAX }), ["artifacts"], "home.recent")
   const latestArtifacts = recent.state.kind === "ready" ? recent.state.data : []
   const ideas = suggestionsFor({ agents: shell.agents.filter((a) => !members.some((m) => m.id === a.id)), chats: shell.chats, meeting, brief, artifact: latestArtifacts[0] })
   const shownAs = (id: "needsYou" | "working" | "brief") => (feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined)
@@ -236,13 +237,6 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
   return <Select label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a, i) => ({ id: a.id, label: a.name, hint: a.title || undefined, mark: <AgentFace name={a.name} color={a.color} position={i} size={20} /> }))} placeholder={t("home.addAgents")} />
 }
 
-const Skeleton = ({ rows }: { rows: number }) => (
-  <div className="hm-skeleton flex flex-col gap-2 *:block *:h-14 *:rounded-card *:bg-surface" aria-busy="true">
-    {/* biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder rows with no data. */}
-    {Array.from({ length: rows }, (_, i) => <span key={i} />)}
-  </div>
-)
-
 type RowSize = "task" | "brief"
 
 // One lookup per size. Every list keeps the same columns (a 28px mark, then the text at 54px), so they line up down the page.
@@ -288,7 +282,7 @@ const RowText = ({ children }: { children: ReactNode }) => <span className="flex
 function Recent({ loading, artifacts }: { loading: boolean; artifacts: readonly ArtifactMeta[] }) {
   const { agents, chats, statuses, tasks } = useShell()
   const navigate = useNavigate()
-  if (loading) return <Section title={t("home.resume")}><Skeleton rows={2} /></Section>
+  if (loading) return <Section title={t("home.resume")}><Loading compact /></Section>
   const doing = tasks.map((task) => ({ id: task.id, icon: <ListCheck size={20} aria-hidden />, title: task.title, detail: agentName(agents, task.agentId), at: task.updatedAt, to: paths.chat(task.taskChatId ?? task.chatId) }))
   const talks = resumable(chats, statuses, RECENT_MAX).map((c) => {
     const lead = agents.findIndex((a) => a.id === c.agentIds[0])
@@ -315,7 +309,7 @@ function Recent({ loading, artifacts }: { loading: boolean; artifacts: readonly 
 function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; approvals: ReturnType<typeof useShell>["needsYou"] }) {
   const { agents } = useShell()
   const navigate = useNavigate()
-  if (shown !== "rows") return <Section title={t("home.needsYou")}><Skeleton rows={2} /></Section>
+  if (shown !== "rows") return <Section title={t("home.needsYou")}><Loading compact /></Section>
   return (
     <Section title={t("home.needsYou")} count={approvals.length} aside={approvals.length > NEEDS_MAX && <Button variant="link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
       <RowList size="task">
@@ -333,7 +327,7 @@ function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; 
 function Working({ shown, chats }: { shown: "loading" | "failed" | "rows"; chats: ReturnType<typeof useShell>["chats"] }) {
   const { agents, statuses } = useShell()
   const navigate = useNavigate()
-  if (shown !== "rows") return <Section title={t("home.workingNow")}><Skeleton rows={1} /></Section>
+  if (shown !== "rows") return <Section title={t("home.workingNow")}><Loading compact /></Section>
   return (
     <Section title={t("home.workingNow")} count={chats.length}>
       <RowList size="task" className="max-h-[40vh] overflow-y-auto">
@@ -366,7 +360,7 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
       </Section>
     )
   }
-  if (shown === "loading" || !today) return <Section title={t("home.today")}><Skeleton rows={2} /></Section>
+  if (shown === "loading" || !today) return <Section title={t("home.today")}><Loading compact /></Section>
   const open = (run: RoutineRun, routine: Routine | undefined) => {
     if (unreadDot(run)) engine.workspaces.markRunsRead([run.id]).then(onRetry, (e: unknown) => console.warn("today/read: the run didn't stay read", e))
     if (opensRunPage(run) && routine) navigate(`/routines/${routine.id}/runs/${run.id}`)

@@ -3,12 +3,12 @@
 // the workspace to another computer (export one file; import replaces this workspace at the next start, the current one
 // kept as a backup). Measured on open and on demand; cleanups ask first.
 import { formatAge, formatBytes, formatPercent, t, type MessageKey } from "@zorel/i18n"
-import { Button, ConfirmDialog, ProgressMeter, Note, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Button, ConfirmDialog, ProgressMeter, Note, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
 import { Folder, CommentIcon, Refresh } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
-import { Failed, Loading } from "../../components/loaded"
+import { Failed } from "../../components/loaded"
 import { ArtifactStorageSettings } from "./artifact-storage"
 import { SetStack, logFailure } from "./parts"
 import { shell } from "./shell"
@@ -46,7 +46,7 @@ export default function Storage() {
   }, [])
   useEffect(measure, [measure])
 
-  if (load.kind === "loading") return <Loading />
+  if (load.kind === "loading") return <SettingsSkeleton groups={[2, 1, 2]} label={t("common.loading")} />
   if (load.kind === "failed") return <Failed detail={load.message} onRetry={measure} />
   const { report } = load
   const parts = partsOf(report)

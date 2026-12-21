@@ -48,6 +48,7 @@ vi.mock("../shell", () => ({ shell: { openExternal: vi.fn() } }))
 import Backups from "./backups"
 import Channels from "./channels"
 import Connectors from "./connectors"
+import { CATALOG, catalogBody } from "./rules/connectors"
 import Phone from "./phone"
 import Places from "./places"
 import Processes from "./processes"
@@ -188,9 +189,43 @@ test("Connectors: a list that failed offers Try again; Playwright connects as a 
   fake.answer.testServer = { tools: [{ name: "browser_click", description: "Click", cls: "write" }], error: null }
   view(<Connectors />)
   click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-all-dev")) // Playwright sits past the first rows of its category
   click(await screen.findByTestId("conn-add-playwright"))
   await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ command: "npx", args: ["-y", "@playwright/mcp@latest"], mode: "approve", auth: "none", projectId: null }))
   await waitFor(() => expect(called("testServer")).toEqual([["s9"]]))
+})
+
+test("Connectors: the catalog is on the page by category, folds past six rows, and a search shows every match", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  expect(await screen.findByRole("region", { name: "Development" })).toBeTruthy()
+  expect(screen.getByTestId("conn-add-github")).toBeTruthy()
+  expect(screen.queryByTestId("conn-add-playwright")).toBeNull() // the seventh of seven: behind See all
+  click(screen.getByTestId("conn-all-dev"))
+  expect(screen.getByTestId("conn-add-playwright")).toBeTruthy()
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "linear" } })
+  expect(await screen.findByTestId("conn-add-linear")).toBeTruthy()
+  expect(screen.queryByTestId("conn-add-github")).toBeNull()
+})
+
+test("Connectors: a row opens the connector's page with prompts and how it connects; Connect works from there", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.addServer = { id: "s2" }
+  fake.answer.testServer = { tools: [], error: null }
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-open-context7"))
+  const page = await screen.findByTestId("conn-page-context7")
+  expect(within(page).getByText("What is the current API for virtualized lists in this framework?")).toBeTruthy()
+  expect(within(page).getByText(/needs no sign-in and no key/)).toBeTruthy()
+  expect(within(page).getByText("Upstash")).toBeTruthy()
+  click(within(page).getByTestId("conn-add-context7"))
+  await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ name: "Context7", auth: "none" }))
 })
 
 test("Connectors: an OAuth connector opens the provider's page and waits for the sign-in", async () => {
@@ -224,6 +259,8 @@ test("Connectors: with Zorel's own Google client, the person can still type thei
   fake.answer.servers = []
   fake.answer.googleClient = { configured: true, clientId: "zorel", redirectUri: "x", fromEnv: true, cloud: false, team: false, canEdit: true }
   view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-open-google-calendar"))
   click(await screen.findByTestId("google-client"))
   const id = (await screen.findByLabelText(t("google.clientId"))) as HTMLInputElement
   expect([id.value, id.disabled]).toEqual(["", false])
@@ -320,4 +357,85 @@ test("Phone on a team server with no device of its own (the browser) lists the p
   await screen.findByText("No phone connected yet.")
   expect(fake.calls).toHaveBeenCalledWith("devices", false)
   expect(fake.calls).not.toHaveBeenCalledWith("devices", true)
+})
+
+const teamServer = (id: string, ownerId: string | null, over: Record<string, unknown> = {}) => ({ id, projectId: null, ownerId, name: "Mine", command: "npx", args: ["x"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 1, ...over })
+const teamOf = (role: string) => ({ me: { id: "ana", role }, name: null, members: [], invitations: [] })
+
+test("Connectors on a team, as a member: each row says whose it is, the team's can't be changed, and a new one is hers alone", async () => {
+  const context7 = CATALOG.find((c) => c.id === "context7")!
+  fake.answer.team = teamOf("member")
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [teamServer("t1", null, { ...catalogBody(context7), name: "Context7" }), teamServer("p1", "ana")]
+  fake.answer.addServer = { id: "s2" }
+  fake.answer.testServer = { tools: [], error: null }
+  view(<Connectors />)
+  const row = await screen.findByTestId("conn-context7")
+  expect(within(row).getByText("Team")).toBeTruthy()
+  expect(within(await screen.findByTestId("mcp-p1")).getByText("Personal")).toBeTruthy()
+  click(await screen.findByRole("tab", { name: "Mine" })) // the tabs filter the list
+  expect(screen.queryByTestId("conn-context7")).toBeNull()
+  expect(screen.getByTestId("mcp-p1")).toBeTruthy()
+  click(await screen.findByRole("tab", { name: "The team's" }))
+  expect(await screen.findByTestId("conn-context7")).toBeTruthy()
+  expect(screen.queryByTestId("mcp-p1")).toBeNull()
+  click(await screen.findByRole("tab", { name: "All" }))
+  expect(within(await screen.findByTestId("mcp-p1")).getByTestId("mcp-rm-p1")).toBeTruthy() // her own: removable
+
+  click(within(await screen.findByTestId("conn-context7")).getByTestId("conn-gear-context7"))
+  expect(await screen.findByRole("menuitem", { name: "Test connection" })).toBeTruthy()
+  expect(screen.queryByRole("menuitem", { name: "Disconnect" })).toBeNull() // the team's: not hers to remove
+
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-huggingface"))
+  await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ name: "Hugging Face", personal: true }))
+})
+
+test("Connectors on a team: a custom connector that needs a key asks each person for their own until they have connected", async () => {
+  fake.answer.team = teamOf("member")
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [teamServer("k1", null, { name: "Docs", url: "https://docs.test/mcp", command: "", args: [], envKeys: ["Authorization"] })]
+  fake.answer.connectServer = null
+  view(<Connectors />)
+  click(await screen.findByTestId("mcp-key-k1"))
+  const field = await screen.findByLabelText("Authorization")
+  fireEvent.change(field, { target: { value: "Bearer mine" } })
+  click(await screen.findByTestId("keys-go-k1"))
+  await waitFor(() => expect(called("connectServer")[0]).toEqual(["k1", { Authorization: "Bearer mine" }]))
+})
+
+test("Connectors on a team, as an admin: new connectors are theirs until they choose the team's", async () => {
+  fake.answer.team = teamOf("admin")
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.addServer = { id: "s2" }
+  fake.answer.testServer = { tools: [], error: null }
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-huggingface"))
+  await waitFor(() => expect(called("addServer")).toHaveLength(1))
+  expect(called("addServer")[0]?.[0]).toMatchObject({ personal: true })
+
+  click(await screen.findByRole("tab", { name: "The team's" })) // the team's tab is open when the store opens: new ones are the team's
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-vercel"))
+  await waitFor(() => expect(called("addServer")).toHaveLength(2))
+  expect(called("addServer")[1]?.[0]).not.toHaveProperty("personal")
+})
+
+test("Connectors on a desktop (no team): no choice, and a connector is made as it always was", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.addServer = { id: "s2" }
+  fake.answer.testServer = { tools: [], error: null }
+  view(<Connectors />)
+  expect(screen.queryByRole("tab", { name: "Mine" })).toBeNull() // no tabs on a desktop
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-huggingface"))
+  await waitFor(() => expect(called("addServer")).toHaveLength(1))
+  expect(called("addServer")[0]?.[0]).not.toHaveProperty("personal")
 })

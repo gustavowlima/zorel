@@ -1,10 +1,11 @@
 // Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
 import { read, write } from "../../platform/local-store"
-import { Button, EmptyState, Segmented, Skeleton } from "@zorel/ui"
+import { Button, EmptyState, Segmented } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
+import { Loading } from "../../components/loaded"
 import { engine } from "../../engine"
 import { TopBar } from "../../shell/top-bar"
 import { AgendaList } from "./agenda-list"
@@ -32,7 +33,7 @@ export function RoutinesHome() {
       <Button variant="primary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
     </TopBar>
   )
-  if (state.kind === "loading") return <RoutinePage>{header}<Skeleton rows={4} label={t("common.loading")} /></RoutinePage>
+  if (state.kind === "loading") return <RoutinePage>{header}<Loading /></RoutinePage>
   if (state.kind === "failed") {
     return <RoutinePage>{header}<Empty role="alert"><h2>{t("common.loadFailed")}</h2><p className="text-fg-muted">{t("common.loadFailedHint")}</p><Button variant="secondary" onPress={reload}>{t("common.retry")}</Button></Empty></RoutinePage>
   }

@@ -37,7 +37,9 @@ const errors = [CloudRefused, CloudUnsigned, CloudLimited, CloudUpstream] as con
 // ---------- Google OAuth broker (section 3) ----------
 export const GoogleFeature = Schema.Literals(["calendar"]) // "gmail" joins with the Gmail phase
 export type GoogleFeature = typeof GoogleFeature.Type
-export const GOOGLE_SCOPES: Record<GoogleFeature, string> = { calendar: "https://www.googleapis.com/auth/calendar.events" }
+export const GOOGLE_CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+export const GOOGLE_TASKS_SCOPE = "https://www.googleapis.com/auth/tasks.readonly"
+export const GOOGLE_SCOPES: Record<GoogleFeature, string> = { calendar: `https://www.googleapis.com/auth/calendar.events ${GOOGLE_CALENDAR_LIST_SCOPE} ${GOOGLE_TASKS_SCOPE}` }
 
 export const GoogleBegin = Schema.Struct({
   features: Schema.Array(GoogleFeature).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
@@ -56,8 +58,12 @@ export const GoogleTokens = Schema.Struct({
 export const GoogleRefreshRequest = Schema.Struct({ refresh_token: Schema.String.check(Schema.isMaxLength(2048)) })
 export const GoogleCallbackQuery = { code: Schema.optionalKey(Schema.String), state: Schema.optionalKey(Schema.String), error: Schema.optionalKey(Schema.String) }
 
+export const CalendarChannel = Schema.Struct({ id: Schema.String, token: Schema.String, address: Schema.String, expiration: Schema.Number })
+export const CALENDAR_WEBHOOK = "/hooks/google/calendar"
+export const CALENDAR_CHANNEL = "/v1/hooks/channel"
 export const CloudApi = HttpApi.make("zorel-cloud").add(
   HttpApiGroup.make("google")
+    .add(HttpApiEndpoint.post("channel", CALENDAR_CHANNEL, { payload: Schema.Struct({}), success: CalendarChannel, error: errors }))
     .add(HttpApiEndpoint.post("begin", "/v1/oauth/google/begin", { payload: GoogleBegin, success: GoogleBeginResult, error: errors }))
     .add(HttpApiEndpoint.get("callback", "/oauth/google", { query: GoogleCallbackQuery }))
     .add(HttpApiEndpoint.post("token", "/v1/oauth/google/token", { payload: GoogleTokenRequest, success: GoogleTokens, error: errors }))

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { CATALOG, catalogBody, catalogOf, connectedOf, connectorBody, customServers, hiddenInReadMode, parsePasted, rowState } from "./connectors"
+import { CATALOG, catalogBody, catalogOf, connectedOf, connectorBody, customServers, hiddenInReadMode, mayManageConnector, parsePasted, rowState, withScope } from "./connectors"
 
 const server = (over: object) => ({ id: "s1", projectId: null, name: "x", command: "", args: [], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0, ...over }) as never
 
@@ -65,4 +65,17 @@ test("a row says waiting, sign in again, finish setup or connected", () => {
   expect(rowState(oauth, { signedIn: [], refused: [] }, undefined)).toBe("notSignedIn")
   expect(rowState(oauth, { signedIn: ["s1"], refused: [] }, undefined)).toBe("connected")
   expect(rowState({ id: "s2", auth: "none" }, { signedIn: [], refused: [] }, undefined)).toBe("connected")
+  const key = { id: "s3", auth: "none", envKeys: ["Authorization"] } as const // each person connects with their own key
+  expect(rowState(key, { signedIn: [], refused: [] }, undefined)).toBe("notSignedIn")
+  expect(rowState(key, { signedIn: ["s3"], refused: [] }, undefined)).toBe("connected")
+})
+
+test("a connector is made as the team's unless it is the person's own; the team's is an admin's to manage", () => {
+  const body = catalogBody(CATALOG[0]!)
+  expect(withScope(body, false)).toBe(body)
+  expect(withScope(body, true)).toEqual({ ...body, personal: true })
+  const team = { ownerId: null }
+  const hers = { ownerId: "ana" }
+  expect([mayManageConnector(team, { id: "ana", role: "member" }), mayManageConnector(team, { id: "ana", role: "admin" }), mayManageConnector(team, { id: "ana", role: "owner" })]).toEqual([false, true, true])
+  expect([mayManageConnector(hers, { id: "ana", role: "member" }), mayManageConnector(hers, { id: "bia", role: "admin" }), mayManageConnector(hers, { id: "bia", role: "owner" })]).toEqual([true, false, false])
 })

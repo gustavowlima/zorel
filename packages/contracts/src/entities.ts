@@ -755,6 +755,7 @@ export const ToolMode = Schema.Literals(["read", "approve", "auto"])
 export const McpServer = Schema.Struct({
   id: Id,
   projectId: Schema.NullOr(Id), // null: available in all chats
+  ownerId: Schema.NullOr(Id), // null: the team's (admins manage it, everyone may use it); a person: theirs alone
   name: Schema.String,
   command: Schema.String, // stdio: command; empty when http
   args: Schema.Array(Schema.String),

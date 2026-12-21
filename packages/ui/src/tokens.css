@@ -13,9 +13,9 @@
 @theme static {
   --color-eye: rgba(11, 12, 16, 1);
   /* Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
-  --color-bg-frame: #0e0e0f;
-  --color-bg-glass: #0e0e0f;
-  --color-bg-canvas: #19191a;
+  --color-bg-frame: #121212;
+  --color-bg-glass: #121212;
+  --color-bg-canvas: #181818;
   --color-series-1: rgba(91, 148, 220, 1);
   --color-series-2: rgba(214, 120, 84, 1);
   --color-series-3: rgba(72, 170, 132, 1);
@@ -23,8 +23,8 @@
   --color-series-5: rgba(210, 110, 148, 1);
   --color-series-6: rgba(150, 166, 84, 1);
   --color-series-7: rgba(152, 143, 222, 1);
-  --color-bg-surface: #202021;
-  --color-bg-raised: #252526;
+  --color-bg-surface: #212121;
+  --color-bg-raised: #2a2a2a;
   --color-bg-control: rgba(255, 255, 255, 0.1);
   /* The light tile a brand logo sits on (most marks are black-on-transparent). */
   --color-bg-logo-tile: rgba(255, 255, 255, 1);
@@ -44,15 +44,16 @@
   --color-text-secondary: #dadadb;
   --color-text-muted: #9b9b9d;
   --color-text-dim: #949496;
-  --color-accent: rgba(10, 132, 255, 1);
-  --color-accent-hover: rgba(0, 112, 224, 1);
+  --color-accent: rgba(47, 106, 214, 1);
+  --color-accent-hover: rgba(38, 90, 190, 1);
   --color-accent-text: rgba(122, 169, 255, 1);
   --color-accent-soft: rgba(42, 106, 240, 0.16);
   --color-accent-faint: rgba(42, 106, 240, 0.08);
-  --color-accent-line: rgba(10, 132, 255, 0.35);
+  --color-accent-line: rgba(47, 106, 214, 0.4);
   --color-success: rgba(78, 190, 126, 1);
   --color-success-faint: rgba(78, 190, 126, 0.07);
   --color-warning: rgba(229, 160, 75, 1);
+  --color-warning-yellow: #dfc35a;
   --color-warning-soft: rgba(229, 160, 75, 0.15); /* the waiting count on Notificações */
   --color-wait-soft: rgba(229, 160, 75, 0.15);
   --color-danger: rgba(236, 104, 98, 1);
@@ -71,14 +72,14 @@
   --color-illus-sheet-1: rgba(112, 112, 122, 1);
   --color-illus-sheet-2: rgba(140, 140, 150, 1);
   --color-illus-prong: rgba(163, 163, 171, 1);
-  --color-dialog: #1e1e1f;
+  --color-dialog: #2b2b2b;
   --color-border-floating: rgb(255 255 255 / 11%);
   --color-border-field-focus: rgb(255 255 255 / 23%);
   --color-border-focus: #a0a0a2;
-  --color-bg-float: #161617;
+  --color-bg-float: #2d2d2d;
   /* A card inside a floating layer (dialog, popover): a step over the layer, as a card on a page is over the page (components.css). */
-  --color-float-surface: #282829;
-  --color-float-raised: #303031;
+  --color-float-surface: #333333;
+  --color-float-raised: #3a3a3a;
   --color-highlight: rgba(255, 255, 255, 0);
   --color-top-light: rgba(255, 255, 255, 0);
   --color-overlay: rgb(0 0 0 / 12%);

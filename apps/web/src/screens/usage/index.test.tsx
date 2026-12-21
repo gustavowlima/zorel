@@ -1,3 +1,4 @@
+import { clearResourceCache } from "../../state/resource"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -19,6 +20,7 @@ const page = async () => {
 }
 
 beforeEach(() => {
+  clearResourceCache()
   usage.days.mockResolvedValue([row("ana", "work"), row("bia", null)])
   usage.top.mockResolvedValue([{ turnId: "t1", chatId: "c1", chatTitle: "Ideas", agentId: null, model: "claude-cli/sonnet", accountId: null, inputTokens: 1200, outputTokens: 300, cost: 0.5, billing: "api", at: now }])
   usage.history.mockResolvedValue([])

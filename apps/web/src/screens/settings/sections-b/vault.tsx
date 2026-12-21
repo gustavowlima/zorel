@@ -1,10 +1,11 @@
 // Settings › Vault (spec 048): the person's saved logins. The list, then a login's page: its site and username, which
 // agents may sign in with it (each switch saves at once, so taking one off is immediate), its last uses, Delete.
+import type { VaultBlock } from "@zorel/contracts"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, EmptyState, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
-import { ChevronRight, Plus } from "@zorel/icons"
+import { Button, buttonStyles, EmptyState, Note, SettingRow, SettingsGroup, Switch , SettingsSkeleton } from "@zorel/ui"
+import { ChevronRight, Lock, Plus } from "@zorel/icons"
 import { useState } from "react"
-import { Loaded } from "../../../components/loaded"
+import { Failed, Loaded } from "../../../components/loaded"
 import { LogoTile } from "../../../components/logo-tile"
 import { LoginDialog, type VaultItem } from "../../../components/vault/login-dialog"
 import { engine } from "../../../engine"
@@ -12,40 +13,67 @@ import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import type { Agent } from "./types"
 import { AgentSwitches, UsedByBadge } from "./used-by"
-import { Actions, BackButton, Column, ErrorLine, Lede, Muted, RowHint, RowText, RowTitle, useConfirm } from "./ui"
+import { Actions, BackButton, Column, ErrorLine, Lede, Muted, Panel, RowHint, RowText, RowTitle, useConfirm } from "./ui"
 
 const host = (item: VaultItem) => URL.parse(item.origin)?.host ?? item.origin
 const Mark = ({ item }: { item: VaultItem }) => <LogoTile kind="connectors" name={item.name} className="inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg-secondary" />
+
+const SANDBOX_GUIDE = "https://github.com/gustavowlima/zorel/blob/main/docs/server.md#the-agents-sandbox"
+
+function VaultUnavailable({ block, team, recheck, hasLogins }: { block: VaultBlock; team: Agent[]; recheck: () => void; hasLogins: boolean }) {
+  const names = block.agentIds.map((id) => team.find((agent) => agent.id === id)?.name ?? t("vault.someone")).join(", ")
+  return (
+    <Panel className="flex items-start gap-4 p-5">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-item bg-warning-soft text-warning">
+        <Lock size={19} aria-hidden />
+      </span>
+      <div className="flex min-w-0 flex-col gap-2">
+        <h2 className="m-0 text-lead leading-lead font-semibold">{t("vault.unavailable")}</h2>
+        <p className="m-0 max-w-[62ch] text-small leading-small text-fg-muted">{t(`vault.block.${block.why}`, { names })}</p>
+        {hasLogins && <p className="m-0 text-small leading-small text-fg-muted">{t("vault.savedStillVisible")}</p>}
+        <Actions className="mt-1">
+          {block.why !== "full" && <a className={buttonStyles({ size: "sm", variant: "secondary" })} href={SANDBOX_GUIDE} target="_blank" rel="noreferrer">{t("vault.serverGuide")}</a>}
+          <Button size="sm" variant="ghost" onPress={recheck}>{t("vault.recheck")}</Button>
+        </Actions>
+      </div>
+    </Panel>
+  )
+}
 
 export default function Vault() {
   const items = useResource(engine.vault.list)
   const agents = useResource(engine.agents.list, ["agents"])
   const status = useResource(engine.vault.block, ["agents"])
-  const block = status.state.kind === "ready" ? status.state.data : null
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const team: Agent[] = agents.state.kind === "ready" ? [...agents.state.data] : []
-  const add = (
-    <Button variant="primary" size="sm" isDisabled={!!block} onPress={() => setAdding(true)}>
+  if (status.state.kind === "loading") return <SettingsSkeleton groups={[3]} label={t("vault.checking")} />
+  if (status.state.kind === "failed") return <Failed text={t("vault.checkFailed")} onRetry={status.reload} />
+  const block = status.state.data
+  const add = block ? undefined : (
+    <Button variant="primary" size="sm" onPress={() => setAdding(true)}>
       <Plus size={16} aria-hidden />
       {t("vault.add")}
     </Button>
   )
   return (
-    <Column>
-      {block && <Note tone="warning">{t(`vault.block.${block.why}`, { names: block.agentIds.map((id) => team.find((a) => a.id === id)?.name ?? t("vault.someone")).join(", ") })}</Note>}
+    <Column className="max-w-3xl">
       <Loaded resource={items.state} reload={items.reload}>
         {(all) => {
           const open = all.find((i) => i.id === openId)
-          if (open) return <Login key={open.id} item={open} team={team} onBack={() => setOpenId(null)} onChanged={items.reload} />
-          if (all.length === 0) return <EmptyState scene="settings" title={t("vault.emptyTitle")} hint={t("vault.emptyHint")} action={add} />
+          const unavailable = block && <VaultUnavailable block={block} team={team} recheck={status.reload} hasLogins={all.length > 0} />
+          if (open) return <>{unavailable}<Login key={open.id} item={open} team={team} passwordLocked={!!block} onBack={() => setOpenId(null)} onChanged={items.reload} /></>
+          if (unavailable && all.length === 0) return unavailable
+          if (all.length === 0) return <EmptyState compact scene="settings" title={t("vault.emptyTitle")} hint={t("vault.emptyHint")} action={add} />
           return (
             <>
-              <Actions className="justify-between">
-                <Lede>{t("vault.intro")}</Lede>
-                {add}
-              </Actions>
-              <SettingsGroup>
+              {unavailable ?? (
+                <Actions className="justify-between">
+                  <Lede>{t("vault.intro")}</Lede>
+                  {add}
+                </Actions>
+              )}
+              <SettingsGroup title={t("vault.savedLogins")}>
                 {all.map((item) => (
                   <button key={item.id} type="button" className="flex w-full cursor-default items-center gap-3 border-0 bg-transparent py-2.5 text-left text-inherit [font:inherit] hover:bg-hover" onClick={() => setOpenId(item.id)}>
                     <Mark item={item} />
@@ -62,13 +90,15 @@ export default function Vault() {
           )
         }}
       </Loaded>
-      {/* A new login opens: the next thing is choosing its agents. */}
-      {adding && <LoginDialog onClose={() => setAdding(false)} onSaved={(item) => (items.reload(), setOpenId(item.id))} />}
+      {adding && <LoginDialog passwordLocked={!!block} onClose={() => setAdding(false)} onSaved={(item) => {
+        items.reload()
+        setOpenId(item.id)
+      }} />}
     </Column>
   )
 }
 
-function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent[]; onBack: () => void; onChanged: () => void }) {
+function Login({ item, team, passwordLocked, onBack, onChanged }: { item: VaultItem; team: Agent[]; passwordLocked: boolean; onBack: () => void; onChanged: () => void }) {
   const uses = useResource(() => engine.vault.uses(item.id))
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | undefined>()
@@ -92,14 +122,20 @@ function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent
     const next = on ? [...before, id] : before.filter((x) => x !== id)
     setAgentIds(next)
     setLeft(on ? null : { id, state: "asks" })
-    change({ agentIds: next }, () => (setAgentIds(before), setLeft(null)))
+    change({ agentIds: next }, () => {
+      setAgentIds(before)
+      setLeft(null)
+    })
   }
   const signOut = (id: string) => {
     setError(undefined)
     setLeft({ id, state: "busy" })
     engine.vault.signOut(item.id, id).then(
       () => setLeft({ id, state: "out" }),
-      () => (setLeft({ id, state: "asks" }), setError(t("vault.signOutFailed")))
+      () => {
+        setLeft({ id, state: "asks" })
+        setError(t("vault.signOutFailed"))
+      }
     )
   }
   const remove = () =>
@@ -107,7 +143,13 @@ function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent
       title: t("vault.deleteTitle", { name: item.name }),
       body: t("vault.deleteText"),
       action: t("common.delete"),
-      onConfirm: () => void engine.vault.remove(item.id).then(() => (onBack(), onChanged()), () => setError(t("vault.saveFailed")))
+      onConfirm: () => void engine.vault.remove(item.id).then(
+        () => {
+          onBack()
+          onChanged()
+        },
+        () => setError(t("vault.saveFailed"))
+      )
     })
 
   return (
@@ -145,7 +187,10 @@ function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent
         <SettingRow
           title={t("vault.unattended")}
           hint={t("vault.unattendedHint")}
-          control={<Switch isSelected={unattended} onChange={(on) => (setUnattended(on), change({ unattended: on }, () => setUnattended(!on)))} aria-label={t("vault.unattended")}>{""}</Switch>}
+          control={<Switch isSelected={unattended} onChange={(on) => {
+            setUnattended(on)
+            change({ unattended: on }, () => setUnattended(!on))
+          }} aria-label={t("vault.unattended")}>{""}</Switch>}
         />
       </SettingsGroup>
       {error && <ErrorLine>{error}</ErrorLine>}
@@ -160,7 +205,7 @@ function Login({ item, team, onBack, onChanged }: { item: VaultItem; team: Agent
           }
         </Loaded>
       </SettingsGroup>
-      {editing && <LoginDialog item={item} onClose={() => setEditing(false)} onSaved={onChanged} />}
+      {editing && <LoginDialog item={item} passwordLocked={passwordLocked} onClose={() => setEditing(false)} onSaved={onChanged} />}
       {confirmDialog}
     </>
   )

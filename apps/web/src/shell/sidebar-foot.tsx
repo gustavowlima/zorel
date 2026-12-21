@@ -2,7 +2,7 @@
 // Settings. Folded, the same in a column.
 import { t } from "@zorel/i18n"
 import { IconButton, Tooltip } from "@zorel/ui"
-import { Bell, Chart, Pause, Play, Sliders } from "@zorel/icons"
+import { Bell, Chart, Pause, Play, Gear } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
 import { subscribe } from "../state/resource"
@@ -61,7 +61,7 @@ export function SidebarFoot({ folded, place, paused, pending, onTogglePause, onI
         )}
         {folded && <PauseButton paused={paused} onToggle={onTogglePause} />}
         <Tooltip text={t("nav.settings")}>
-          <IconButton icon={Sliders} label={t("nav.settings")} onPress={onSettings} />
+          <IconButton icon={Gear} label={t("nav.settings")} onPress={onSettings} />
         </Tooltip>
       </div>
     </>

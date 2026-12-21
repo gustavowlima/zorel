@@ -39,10 +39,10 @@ export default function Inbox() {
   const [filter, setFilter] = useState<Filter>("all")
   const [readBefore, setReadBefore] = useState(0)
   const [problem, setProblem] = useState<string>()
-  const closed = useResource(() => engine.approvals.closedTasks(), ["tasks"])
-  const expired = useResource(() => engine.approvals.expired())
-  const uncertain = useResource(() => engine.approvals.uncertainSteps(), ["routines"])
-  const routines = useResource(() => engine.workspaces.routines(), ["routines"])
+  const closed = useResource(() => engine.approvals.closedTasks(), ["tasks"], "inbox.closedTasks")
+  const expired = useResource(() => engine.approvals.expired(), [], "inbox.expired")
+  const uncertain = useResource(() => engine.approvals.uncertainSteps(), ["routines"], "inbox.uncertain")
+  const routines = useResource(() => engine.workspaces.routines(), ["routines"], "workspaces.routines")
 
   // Approvals come and go with chat statuses: the shell reads them again, and so do the requests that expired.
   const first = useRef(true)

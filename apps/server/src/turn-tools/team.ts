@@ -10,7 +10,7 @@ import { createInputs, findAgent, listText, narrower, proposalText, readText, TE
 import { textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
-const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
+const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
   const { store, audit, statuses, waitFor, turnAccess, nameOf } = rt
   const all = yield* store.agents()
   const visible = all.filter(isTeammate) // the whole workspace's team
@@ -28,7 +28,7 @@ const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, keep, step
   let proposal: { title: string; text: string; fields: Record<string, unknown>; of: ProposalOf; names: string; apply: (overrides: ReadonlyArray<AgentOverride>) => Effect.Effect<Agent[]> }
   try {
     if (name === "zorel_create_agent") {
-      const inputs = createInputs(args, caller, yield* store.mcpServersFor(chat.projectId))
+      const inputs = createInputs(args, caller, yield* store.mcpServersFor(chat.projectId, person))
       // On the card: the profile, what it may reach, its first task and why (the preview reads these lines).
       const fieldsOf = ({ permissions, notes, ...input }: (typeof inputs)[number]) => ({
         ...input,

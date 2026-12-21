@@ -60,7 +60,10 @@ export const RpcHandlers = ZorelRpc.toLayer(
       subscribeStatus: () => Stream.unwrap(Effect.map(sees, (can) => runtime.subscribeStatus.pipe(Stream.filterEffect((s) => can(s.chatId))))),
       // A routine's notice names its chat: only those who see that chat hear it (on a team server, not everyone).
       notices: () => Stream.unwrap(Effect.map(sees, (can) => Stream.fromPubSub(notices).pipe(Stream.filterEffect((n) => can(n.chatId))))),
-      changes: () => Stream.fromPubSub(changes),
+      changes: () => Stream.unwrap(Effect.map(Actor, (actor) => Stream.fromPubSub(changes).pipe(
+        Stream.filter((event) => !("personId" in event) || event.personId === actor.id),
+        Stream.map((event) => "personId" in event ? { list: event.list } : event)
+      ))),
       approvals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.openApprovals(), (all) => all.filter((a) => ids.has(a.chatId)))),
       // The ones that ended unanswered in the last day (the Pendências say "Expired at 14:05, nothing was done").
       expiredApprovals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.expiredApprovals(Date.now() - EXPIRED_SHOWN_MS), (all) => all.filter((a) => ids.has(a.chatId))))

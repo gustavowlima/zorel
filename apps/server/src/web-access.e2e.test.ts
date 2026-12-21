@@ -27,6 +27,7 @@ import { serverRoutes } from "./server-routes"
 import { Tools } from "./tools"
 import { Workspace } from "./workspace"
 import { serverReady } from "./server-ready"
+import { Connections } from "./connections"
 
 setDefaultTimeout(60_000) // each sign-in is a real scrypt hash
 const free = () => {
@@ -61,7 +62,7 @@ beforeAll(async () => {
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
-  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, Connections.layer, BrowserService.layer), core)), Actor.local)
   const server = AppLive(serverRoutes(m, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
@@ -230,7 +231,8 @@ test("join: no open registration; an invitation, a name, an address and a strong
 
   // An invitation made for one address refuses another, without being spent.
   const made = await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "Bia@X.test" })
-  const bound = ((await made.json()) as { code: string }).code
+  const { code: bound, web: inviteUrl } = (await made.json()) as { code: string; web: string }
+  expect(inviteUrl).toBe(`${base}/join?code=${bound}`)
   expect(await errorOf(await post("/join", { code: bound, person: "Bia", email: "other@x.test", password: PW }))).toBe("wrong_address")
   expect((await joinWith(bound, "Bia", "bia@x.test")).res.status).toBe(200)
   expect((await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "nope" })).status).toBe(400)
@@ -380,6 +382,18 @@ test("sessions: sign out everywhere, idle and absolute ends, a changed password,
   for (let i = 0; i < 6; i++) await change("wrong-current-pass", "another-long-passphrase-2") // guessing from a stolen session
   expect((await change("another-long-passphrase-1", "another-long-passphrase-2")).status).toBe(429)
 
+  // A browser holds no device key, so a code for another device (a phone) asks for the password again, limited like the changes.
+  const pairer = await joinWith(inviteCode(), "Pia", "pia@x.test")
+  const pair = (password: string, body: Record<string, unknown> = {}) => api("/api/web/pair", pairer.change, "POST", { password, ...body })
+  expect((await pair("wrong-password-here")).status).toBe(403)
+  expect((await api("/api/web/pair", pairer.jar, "POST", { password: PW })).status).toBe(403) // csrf
+  expect((await pair(PW, { verify: true })).status).toBe(200) // only checked: no code made
+  const offer = (await (await pair(PW, { name: "Pia's phone" })).json()) as { code: string; qr: string; link: string }
+  expect(offer.code.length).toBeGreaterThan(5)
+  expect(JSON.parse(offer.qr)).toMatchObject({ code: offer.code, url: base })
+  for (let i = 0; i < 6; i++) await pair("wrong-password-here") // guessing from a stolen session
+  expect((await pair(PW)).status).toBe(429)
+
   // Authorization, not only authentication: a member is refused admin routes; a removed person's cookie is dead at once.
   const dan = await joinWith(inviteCode(), "Dan", "dan@x.test")
   expect((await api("/api/audit", dan.jar)).status).toBe(403)
@@ -460,4 +474,37 @@ test("sign-up: a page closed halfway never spends the invitation with nobody sig
     expect(joined(email), `left after ${wait} ms`).toBeTruthy()
   }
   expect(spent).toBeGreaterThan(0) // at least one left with the code already spent
+})
+
+test("web profile: photo belongs to the account and recent usage is personal", async () => {
+  const pat = await joinWith(inviteCode(), "Pat", "profile-pat@x.test")
+  const sam = await joinWith(inviteCode(), "Sam", "profile-sam@x.test")
+  const patId = await idOf(pat)
+  const samId = await idOf(sam)
+  const now = Date.now()
+  a.db.query("INSERT INTO chats (id, owner_id, title, model, created_at) VALUES (?, ?, ?, ?, ?)").run("profile-usage-test", patId, "Usage test", "test", now)
+  const turn = a.db.query(`
+    INSERT INTO turns (id, chat_id, person_id, model, state, created_at, input_tokens, output_tokens, cost, message_id)
+    VALUES (?, 'profile-usage-test', ?, 'test', ?, ?, ?, ?, ?, ?)
+  `)
+  turn.run("profile-pat-priced", patId, "completed", now, 100, 25, 0.02, "reply")
+  turn.run("profile-pat-unpriced", patId, "failed", now, 40, 0, null, null)
+  turn.run("profile-sam", samId, "completed", now, 200, 1, 0.05, "other")
+  turn.run("profile-automatic", null, "completed", now, 900, 0, 0.1, null)
+  turn.run("profile-too-old", patId, "completed", now - 400 * 86_400_000, 900, 0, 0.1, null)
+  turn.run("profile-running", patId, "running", now, 900, 0, null, null)
+  const read = async (session: ReturnType<typeof jarOf>) => (await api("/api/web/profile", session.jar)).json()
+  const path = "/api/web/profile/photo"
+  const photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRysAAAAASUVORK5CYII="
+
+  expect((await api(path, pat.jar, "PUT", { photo })).status).toBe(403)
+  expect((await api(path, pat.change, "PUT", { photo: "data:image/svg+xml,<svg/>" })).status).toBe(400)
+  expect((await api(path, pat.change, "PUT", { photo, personId: samId })).status).toBe(200)
+  const profile = await read(pat)
+  expect(profile).toMatchObject({ name: "Pat", photo, usage: { tokens: 165, replies: 1, estimatedCost: 0.02, unpricedTokens: 40, peakTokens: 165, activeDays: 1, currentStreak: 1, longestStreak: 1, longestTurnMs: 0 } })
+  expect(profile.usage.days).toHaveLength(365)
+  expect(profile.usage.days.at(-1)?.tokens).toBe(165)
+  expect(await read(sam)).toMatchObject({ name: "Sam", photo: null, usage: { tokens: 201 } })
+  expect((await api(path, pat.change, "PUT", { photo: null })).status).toBe(200)
+  expect(await read(pat)).toMatchObject({ photo: null })
 })

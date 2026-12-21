@@ -3,17 +3,20 @@
 // client has no abort; a later reply of a stopped call is ignored).
 import { useRef, useState } from "react"
 import type { DraftedAgent, DraftLocked } from "@zorel/client"
+import { draftFailureMessage } from "../../../state/model-failure"
 import { engine } from "../../../engine"
 
 export type DraftPhase = "idle" | "drafting" | "error"
 
 export function useDraft(onReply: (agents: readonly DraftedAgent[]) => void) {
   const [phase, setPhase] = useState<DraftPhase>("idle")
+  const [errorMessage, setErrorMessage] = useState("")
   const [previous, setPrevious] = useState<DraftedAgent[]>([])
   const call = useRef(0)
 
   const run = (input: { request: string; model: string; projectId: string | null; locked: DraftLocked | undefined }) => {
     const mine = ++call.current
+    setErrorMessage("")
     setPhase("drafting")
     engine.agents
       .draft({
@@ -34,7 +37,7 @@ export function useDraft(onReply: (agents: readonly DraftedAgent[]) => void) {
         },
         (error: unknown) => {
           if (mine !== call.current) return
-          console.error("draft:", error)
+          setErrorMessage(draftFailureMessage(error, ""))
           setPhase("error")
         }
       )
@@ -44,5 +47,5 @@ export function useDraft(onReply: (agents: readonly DraftedAgent[]) => void) {
     setPhase("idle")
   }
   const reset = () => { stop(); setPrevious([]) }
-  return { phase, reset, drafted: previous.length > 0, run, stop }
+  return { phase, errorMessage, reset, drafted: previous.length > 0, run, stop }
 }

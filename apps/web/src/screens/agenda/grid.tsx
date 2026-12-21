@@ -3,6 +3,8 @@
 // is a muted block with the agent's face.
 import { t } from "@zorel/i18n"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
+import { meetingItemEvents, type OpenMeetingMenu } from "./meeting-actions"
+import { m } from "./messages"
 import { clock, weekdayShort } from "./format"
 import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, minutesOf, weekdayOfDay, type Day } from "./time"
@@ -32,7 +34,8 @@ export const TODAY = "min-w-6 bg-accent text-on-accent"
 /** A meeting is blue, a routine run muted: the look of its block and of its chip in the month. */
 export const KIND: Record<AgendaItem["kind"], string> = {
   meeting: "border-accent-line bg-accent-soft text-accent-text",
-  routine: "border-border bg-hover text-fg-muted"
+  routine: "border-border bg-hover text-fg-muted",
+  googleTask: "border-border-strong bg-hover text-fg"
 }
 const BLOCK = "absolute z-2 flex cursor-default flex-col gap-px overflow-hidden rounded-item border-0 px-2 py-0.75 text-left [font:inherit] transition-[filter] duration-(--dur-fast) hover:brightness-125 motion-reduce:transition-none"
 const SUB = "truncate text-label leading-3.5 tabular-nums opacity-80"
@@ -55,6 +58,7 @@ interface GridProps {
   quiet: readonly [number, number] | null
   now: number
   onPick: (item: AgendaItem) => void
+  onMenu: OpenMeetingMenu
   /** An empty half hour was pressed. */
   onSlot: (slot: { day: Day; start: number }) => void
   /** Which way the last move went (-1, 0, 1): the new days slide in from that side. */
@@ -62,9 +66,18 @@ interface GridProps {
   slideKey: string
 }
 
-export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, onSlot, slide, slideKey }: GridProps) {
+export function DatedItem({ item, onPick, onMenu }: { item: AgendaItem; onPick: (item: AgendaItem) => void; onMenu: OpenMeetingMenu }) {
+  return (
+    <button {...meetingItemEvents(item, onPick, onMenu)} type="button" className={cx("flex min-w-0 items-center gap-1 rounded-tag border px-1.5 py-0.5 text-left text-label hover:border-fg-muted", KIND[item.kind])} title={item.title}>
+      <span className="truncate">{item.title}</span>
+    </button>
+  )
+}
+
+export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, onMenu, onSlot, slide, slideKey }: GridProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const placed = items.flatMap((item) => {
+    if (item.dateRange) return []
     const at = agenda.place(item, from, days)
     return at ? [{ item, at }] : []
   })
@@ -83,6 +96,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
   }, [dayStart])
 
   const dayList = Array.from({ length: days }, (_, d) => addDays(fromDay, d))
+  const dateItems = dayList.map((day) => items.filter((item) => item.dateRange && item.dateRange.start <= day && day < item.dateRange.end))
   const slideStyle = { "--slide": `${32 * slide}px` } as CSSProperties
   return (
     <div className={CARD}>
@@ -103,6 +117,16 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
           })}
         </div>
       </div>
+      {dateItems.some((column) => column.length > 0) && (
+        <fieldset className="m-0 flex max-h-32 min-w-0 flex-none overflow-y-auto border-0 border-b border-border p-0" aria-label={m("allDay")}>
+          <div className="w-12 flex-none" />
+          {dateItems.map((column, index) => (
+            <div key={dayList[index]} className="flex min-w-0 flex-1 flex-col gap-1 border-l border-border p-1">
+              {column.map((item) => <DatedItem item={item} key={item.id} onPick={onPick} onMenu={onMenu} />)}
+            </div>
+          ))}
+        </fieldset>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller} data-testid="agenda-scroll">
         <div className="flex">
           <div className="relative w-12 flex-none" style={{ height: DAY_PX }}>
@@ -132,6 +156,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
                 blocks={placed.filter((p) => p.at.day === d)}
                 face={face}
                 onPick={onPick}
+                onMenu={onMenu}
                 onSlot={(start) => onSlot({ day, start })}
                 nowAt={d === today ? nowMinutes : null}
               />
@@ -150,6 +175,7 @@ function DayColumn({
   blocks,
   face,
   onPick,
+  onMenu,
   onSlot,
   nowAt
 }: {
@@ -159,6 +185,7 @@ function DayColumn({
   blocks: { item: AgendaItem; at: agenda.Placed }[]
   face: (item: AgendaItem) => ReactNode
   onPick: (item: AgendaItem) => void
+  onMenu: OpenMeetingMenu
   onSlot: (start: number) => void
   nowAt: number | null
 }) {
@@ -168,7 +195,7 @@ function DayColumn({
   const lanes = agenda.lanes(blocks.map(({ at }) => [at.minutes, at.minutes + at.span] as const))
   const bands = quiet ? (quiet[0] < quiet[1] ? [[quiet[0], quiet[1]]] : [[quiet[0], 24 * 60], [0, quiet[1]]]).filter(([s, e]) => e! > s!) : []
   return (
-    <div className={cx("relative min-w-0 flex-1 border-l border-border", nowAt !== null && "bg-hover")} style={{ height: DAY_PX }}>
+    <div className="relative min-w-0 flex-1 border-l border-border" style={{ height: DAY_PX }}>
       {HOURS.map((h) => (
         <i key={h} className="absolute inset-x-0 -mt-px h-px bg-border" style={{ top: h * HOUR_PX }} />
       ))}
@@ -196,7 +223,7 @@ function DayColumn({
             aria-label={`${item.title}: ${times}`}
             title={`${item.title}: ${times}`}
             data-testid={`agenda-block-${item.id}`}
-            onClick={() => onPick(item)}
+            {...meetingItemEvents(item, onPick, onMenu)}
           >
             <span className={cx("flex min-w-0 items-center gap-1.5 text-label leading-3.75 font-semibold whitespace-nowrap", !meeting && "font-medium")}>
               {!meeting && face(item)}

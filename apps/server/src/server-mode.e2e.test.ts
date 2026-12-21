@@ -29,6 +29,7 @@ import { Tools } from "./tools"
 import { Workspace } from "./workspace"
 import { serverReady } from "./server-ready"
 import { newPairingCode } from "./telegram"
+import { Connections } from "./connections"
 
 const port = await freePort() // the OS picks one: a fixed range can hold a stranger's listener, and the readiness poll would answer from it
 const base = `http://localhost:${port}`
@@ -48,7 +49,7 @@ beforeAll(async () => {
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
-  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local) // as start() does; per request in M3
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, Connections.layer, BrowserService.layer), core)), Actor.local) // as start() does; per request in M3
   const server = AppLive(serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
@@ -343,7 +344,7 @@ test("lost devices: an admin makes a code for someone's new computer; or runs `z
 test("connectors (M6): the service's return to the public URL reaches Zorel without a session; a made-up state connects nothing", async () => {
   const back = await fetch(`${base}/api/oauth/callback?code=abc&state=${crypto.randomUUID()}`)
   expect(back.status).toBe(400) // not 401: the guard lets it through, and the state is checked instead
-  expect(await back.text()).toContain("Not connected")
+  expect(await back.text()).toContain("Connection incomplete")
 })
 
 test("a sign-in at a service connects only once whoever agreed there says they are the person it goes to", async () => {
@@ -356,8 +357,9 @@ test("a sign-in at a service connects only once whoever agreed there says they a
     expect(asked.status).toBe(200)
     expect(asked.headers.get("x-frame-options")).toBe("DENY")
     const text = await asked.text()
-    expect(text).toContain("Connect to Owner's Zorel?")
-    expect(text).not.toContain("Connected")
+    expect(text).toContain("Finish connecting Google Calendar")
+    expect(text).toContain("Owner’s Zorel account")
+    expect(text).not.toContain("Google Calendar connected")
   }
   expect(await (await fetch(`${base}/api/agenda/google`, { headers: owner })).json()).toMatchObject({ connected: false })
   // Their yes is the form's own post, from this site only; a state nobody started connects nothing.
@@ -528,6 +530,57 @@ test("the Telegram pairing code is for admins: whoever types it becomes the pair
   const pairing = async (as: Record<string, string>) => ((await (await fetch(`${base}/api/channels/telegram`, { headers: as })).json()) as { pairing: unknown }).pairing
   expect(await pairing(owner)).toMatchObject({ code: expect.any(String) })
   expect(await pairing(bia)).toBeNull()
+})
+
+test("connectors: a member's own is hers alone; the team's is an admin's to change", async () => {
+  const connector = (name: string, personal?: boolean) => ({ projectId: null, name, command: "", args: [], url: `https://${name}.example.test/mcp`, env: {}, mode: "read", ...(personal === undefined ? {} : { personal }) })
+  const get = (path: string, h: Record<string, string>) => fetch(`${base}${path}`, { headers: h })
+  const names = async (h: Record<string, string>) => ((await (await get("/api/mcp", h)).json()) as Array<{ name: string }>).map((c) => c.name).sort()
+  const biaId = await meOf(bia)
+  const ownerId = await meOf(owner)
+
+  // A member can't add one for the whole team, and a connector made without saying whose is the team's, so it is an admin's call.
+  expect(await (await post("/api/mcp", connector("team-by-member"), bia)).json()).toMatchObject({ _tag: "AdminsOnly" })
+  const team = (await (await post("/api/mcp", connector("team-tool"), owner)).json()) as { id: string; ownerId: string | null }
+  expect(team.ownerId).toBeNull()
+
+  // Her own is stamped with her, whatever the body says about whose it is.
+  const hers = (await (await post("/api/mcp", { ...connector("hers-only", true), ownerId: ownerId }, bia)).json()) as { id: string; ownerId: string | null }
+  expect(hers.ownerId).toBe(biaId)
+  const mine = (await (await post("/api/mcp", connector("owner-own", true), owner)).json()) as { id: string; ownerId: string | null }
+  expect(mine.ownerId).toBe(ownerId)
+
+  // Each sees the team's and their own, never the other's.
+  expect(await names(bia)).toEqual(["hers-only", "team-tool"])
+  expect(await names(owner)).toEqual(["owner-own", "team-tool"])
+
+  // Another person's by its id answers as missing, on every route that takes one (not "forbidden": its existence stays hidden).
+  for (const [method, path, body] of [["GET", `/api/mcp/${hers.id}/tools`], ["PATCH", `/api/mcp/${hers.id}`, { name: "taken" }], ["DELETE", `/api/mcp/${hers.id}`], ["POST", `/api/mcp/${hers.id}/sign-in`, {}]] as const) {
+    const r = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...owner }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    expect([method, path, r.status]).toEqual([method, path, 404])
+  }
+  expect(await names(bia)).toEqual(["hers-only", "team-tool"]) // untouched
+
+  // The team's connector is an admin's to change or remove: a member is told so; the owner can.
+  expect(await (await post(`/api/mcp/${team.id}`, { name: "renamed" }, bia, "PATCH")).json()).toMatchObject({ _tag: "AdminsOnly" })
+  expect(await (await fetch(`${base}/api/mcp/${team.id}`, { method: "DELETE", headers: bia })).json()).toMatchObject({ _tag: "AdminsOnly" })
+  expect((await post(`/api/mcp/${team.id}`, { name: "team-renamed" }, owner, "PATCH")).status).toBe(200)
+
+  // She manages her own.
+  expect((await post(`/api/mcp/${hers.id}`, { name: "hers-renamed" }, bia, "PATCH")).status).toBe(200)
+  expect(await names(bia)).toEqual(["hers-renamed", "team-renamed"])
+  expect((await fetch(`${base}/api/mcp/${hers.id}`, { method: "DELETE", headers: bia })).status).toBe(204)
+  expect(await names(bia)).toEqual(["team-renamed"])
+  expect(await names(owner)).toEqual(["owner-own", "team-renamed"])
+
+  // A team connector that needs a key: each person connects with their own; one person's doesn't connect the other.
+  const keyed = (await (await post("/api/mcp", { ...connector("team-keyed"), env: { Authorization: "Bearer owner" } }, owner)).json()) as { id: string }
+  const signed = async (h: Record<string, string>) => ((await (await get("/api/mcp/signed-in", h)).json()) as { signedIn: string[] }).signedIn
+  expect(await signed(owner)).toContain(keyed.id)
+  expect(await signed(bia)).not.toContain(keyed.id)
+  expect((await fetch(`${base}/api/mcp/${keyed.id}/credentials`, { method: "PUT", headers: { ...bia, "content-type": "application/json" }, body: JSON.stringify({ env: { Authorization: "Bearer bia" } }) })).status).toBe(204)
+  expect(await signed(bia)).toContain(keyed.id)
+  expect((await fetch(`${base}/api/mcp/${mine.id}/credentials`, { method: "PUT", headers: { ...bia, "content-type": "application/json" }, body: JSON.stringify({ env: { Authorization: "x" } }) })).status).toBe(404) // the owner's own connector: not Bia's to connect
 })
 
 // Last: Bia leaves the team (claims are limited per address, so no new person is invited here).

@@ -42,6 +42,8 @@ interface TranscriptProps {
   marks: ReadonlyArray<ScrollRailItem>
   /** The latest question waiting in a reply of this list: its approval id and the key of the row that holds its card. */
   asking?: { id: string; key: string } | undefined
+  /** The list reached its first row and the chat has earlier messages: fetch the page before. */
+  onLoadOlder?: (() => void) | undefined
 }
 
 const logged = (what: string) => (error: unknown) => console.error(what, error)
@@ -50,7 +52,7 @@ const logged = (what: string) => (error: unknown) => console.error(what, error)
 const writing = (el: Element | null) =>
   (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) ? el.value !== "" : el instanceof HTMLElement && el.isContentEditable && (el.textContent ?? "").trim() !== ""
 
-export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking }: TranscriptProps) {
+export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking, onLoadOlder }: TranscriptProps) {
   const list = useRef<LegendListRef>(null)
   const box = useRef<HTMLDivElement>(null)
   const [away, setAway] = useState(false)
@@ -164,6 +166,7 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking 
         maintainScrollAtEnd={MAINTAIN_END}
         maintainVisibleContentPosition={MAINTAIN_POSITION}
         onScroll={onScroll}
+        onStartReached={onLoadOlder}
         onFirstVisibleItemChanged={({ index }) => setFirstVisible(index)}
         ListHeaderComponent={<Spacer height={TOP_PX} />}
         ListFooterComponent={<Spacer height={BOTTOM_PX} />}

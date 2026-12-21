@@ -97,16 +97,34 @@ async function guarded<A>(start: string, work: (leaving: Effect.Effect<void>) =>
   }
 }
 
-/** Waits for Zorel, checks the agents' sandbox, offers the AI's sign-in, then prints the first owner's code while there's no owner. */
+/** Waits for Zorel, checks the agents' sandbox, offers the AI's sign-in, then helps create the first owner's account. */
 async function finish(i: Installed, fresh = false) {
   const info = await step(t("setup.starting"), t("setup.started"), Effect.flatMap(machine.waitUp(), (up) => (up ? Effect.succeed(up) : Effect.fail(new SetupFailed({ reason: t("setup.notStarted", { logs: logsCommand(i.method) }) })))))
   const box = await step(t("setup.sandboxChecking"), t("setup.sandboxChecked"), machine.trySandbox(i.method))
   if (!box.ok) log.warn(t("setup.sandboxOff", { reason: box.out.split("\n").at(-1) ?? "" }))
+  const needsOwner = info.needsOwner && !(await setupOwner(i))
   if (fresh) await signIn(i)
   if (i.access === "domain") log.info(t("setup.dnsNote", { host: new URL(i.url).host }))
-  if (info.needsOwner) await pair(i)
   log.info(t("setup.pairTip", { cmd: pairCommand(i.method) }))
-  outro(info.needsOwner ? t("setup.doneUp", { url: i.url }) : t("setup.hasOwner", { url: i.url }))
+  outro(needsOwner ? t("setup.doneUp", { url: i.url }) : t("setup.hasOwner", { url: i.url }))
+}
+
+async function setupOwner(i: Installed): Promise<boolean> {
+  const method = answered(await select({
+    message: t("setup.ownerSetup"),
+    initialValue: "terminal",
+    options: [
+      { value: "terminal", label: t("setup.ownerTerminal") },
+      { value: "invite", label: t("setup.ownerInvite") }
+    ]
+  }))
+  if (method === "invite") {
+    await pair(i)
+    return false
+  }
+  const created = await doing(machine.run(asService(i.method, "owner"), { show: true }))
+  if (!created.ok) log.warn(t("setup.ownerResume"))
+  return created.ok
 }
 
 /** `zorel-server pair` as the server runs it: the first owner's code, or the owner's for a new computer. */
@@ -257,11 +275,13 @@ async function manage(i: Installed, arch: string) {
   log.info(t("setup.existing", { method: METHOD_LABEL[i.method](), url: i.url }))
   const when = new Date(i.previous?.at ?? 0).toLocaleString(i.language, { dateStyle: "short", timeStyle: "short" })
   const previous = i.previous !== undefined && (await doing(hasPrevious(i.method)))
+  const needsOwner = (await doing(machine.waitUp(2)))?.needsOwner
   const action = answered(
     await select({
       message: t("setup.whatNow"),
       showInstructions: false,
       options: [
+        ...(needsOwner ? [{ value: "owner", label: t("setup.ownerTerminal") }] : []),
         { value: "update", label: t("setup.update"), hint: t("setup.updateHint") },
         { value: "code", label: t("setup.newCode"), hint: t("setup.newCodeHint") },
         ...(previous ? [{ value: "revert", label: t("setup.revert"), hint: t("setup.revertHint", { when }) }] : []),
@@ -269,6 +289,10 @@ async function manage(i: Installed, arch: string) {
       ]
     })
   )
+  if (action === "owner") {
+    await setupOwner(i)
+    return
+  }
   if (action === "update") return upgrade(i, arch)
   if (action === "code") return pair(i)
   if (action === "revert") return goBack(i, when)

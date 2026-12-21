@@ -85,7 +85,7 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
                 {inReach.map((s) => {
                   const readOnly = s.mode === "read"
                   const levels = readOnly ? (["none", "read"] as const) : (["none", "read", "write"] as const)
-                  const given = p.grants[s.id] ?? "read"
+                  const given = p.grants[s.id] ?? "none"
                   const value = readOnly && given === "write" ? "read" : given
                   return row(s.id, s.name, s.enabled ? t("agent.perm.connectorHint") : t("agent.perm.off"), (
                     <Segmented label={s.name} value={value} options={levels.map((l) => ({ id: l, label: levelName(l) }))} onChange={(grant) => setPerm({ grants: { ...p.grants, [s.id]: grant as Grant } })} />

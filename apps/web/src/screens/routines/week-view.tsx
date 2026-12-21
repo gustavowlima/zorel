@@ -121,10 +121,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const [offset, setOffset] = useState(0)
   const now = Date.now()
   const from = weekStart(now, offset)
-  const { state, reload } = useResource(() => engine.routines.week(from, from + 7 * DAY_MS), ["routines"])
-  const first = useRef(true)
-  // The loader reads the week shown now: read again when another week is picked.
-  useEffect(() => { if (first.current) first.current = false; else reload() }, [from, reload])
+  const { state, reload } = useResource(() => engine.routines.week(from, from + 7 * DAY_MS), ["routines"], `routines.week:${from}`)
   const week = state.kind === "ready" ? state.data : undefined
   const blocks = useMemo(() => (week ? blocksOf(week, around.routines, from) : []), [week, around.routines, from])
   const dayWidths = DAYS.map((day) => Math.max(MIN_DAY_WIDTH, ...blocks.filter((block) => block.day === day).map((block) => block.laneCount * MIN_LANE_WIDTH)))

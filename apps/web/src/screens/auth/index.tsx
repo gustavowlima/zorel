@@ -3,10 +3,11 @@
 import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
-import { Button, buttonStyles, Card, cx, Field, Hive } from "@zorel/ui"
+import { Button, buttonStyles, Card, cx, Field, Hive } from "@zorel/ui/auth"
 import { BrandMark } from "../../shell/brand-mark"
 import { firstRun, send } from "./api"
-import { ERROR_TEXT, FIELD_OF, type FieldSpec, FORMS, type Kind, MIN_PASSWORD } from "./forms"
+import { ERROR_TEXT, FIELD_OF, FORMS, type Kind, MIN_PASSWORD } from "./forms"
+import { PasswordStrength } from "./password-strength"
 
 interface Problem {
   field?: string
@@ -59,14 +60,8 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     refuse({ field: FIELD_OF[result.error], text: t(ERROR_TEXT[result.error], { min: MIN_PASSWORD, max: 128 }) })
   }
 
-  const hintOf = (f: FieldSpec) => {
-    if (!f.hint) return undefined
-    const n = values[f.name]?.length ?? 0
-    return f.type === "password" && n > 0 ? (n < MIN_PASSWORD ? t("auth.ui.short", { n, min: MIN_PASSWORD }) : t("auth.ui.ok")) : t(f.hint, { min: MIN_PASSWORD })
-  }
-
   return (
-    <div className="zr-screen-canvas relative min-h-screen bg-frame text-fg">
+    <div className="zr-auth zr-screen-canvas relative h-full overflow-y-auto bg-frame text-fg">
       <Hive className="absolute inset-0 opacity-50" />
       <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
         <Card className="pointer-events-auto w-full max-w-sm p-8">
@@ -81,27 +76,30 @@ export function AuthScreen({ kind }: { kind: Kind }) {
             <div className="flex flex-col gap-5">
               {form.fields.map((f) => {
                 const secret = f.type === "password"
+                const hintId = f.auto === "new-password" ? `auth-${f.name}-hint` : undefined
                 return (
-                  <Field
-                    key={f.name}
-                    id={`auth-${f.name}`}
-                    name={f.name}
-                    label={t(f.label)}
-                    type={secret && shown ? "text" : f.type ?? "text"}
-                    autoComplete={f.auto}
-                    maxLength={f.max}
-                    value={values[f.name] ?? ""}
-                    onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
-                    description={problem?.field === f.name ? undefined : hintOf(f)}
-                    error={problem?.field === f.name ? problem.text : undefined}
-                    shake={problem?.field === f.name ? refused : undefined}
-                    inputClassName={secret ? "pr-20" : undefined}
-                    action={secret && (
-                      <Button variant="ghost" size="xs" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
-                        {shown ? t("auth.ui.hide") : t("auth.ui.show")}
-                      </Button>
-                    )}
-                  />
+                  <div key={f.name} className="flex flex-col gap-2">
+                    <Field
+                      id={`auth-${f.name}`}
+                      name={f.name}
+                      label={t(f.label)}
+                      type={secret && shown ? "text" : f.type ?? "text"}
+                      autoComplete={f.auto}
+                      maxLength={f.max}
+                      value={values[f.name] ?? ""}
+                      onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
+                      aria-describedby={hintId}
+                      error={problem?.field === f.name ? problem.text : undefined}
+                      shake={problem?.field === f.name ? refused : undefined}
+                      inputClassName={secret ? "pr-20" : undefined}
+                      action={secret && (
+                        <Button variant="ghost" size="xs" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
+                          {shown ? t("auth.ui.hide") : t("auth.ui.show")}
+                        </Button>
+                      )}
+                    />
+                    {hintId && <PasswordStrength password={values[f.name] ?? ""} related={[values.person, values.email]} hintId={hintId} />}
+                  </div>
                 )
               })}
             </div>

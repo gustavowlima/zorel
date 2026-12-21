@@ -107,8 +107,8 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       const servers = found.map(({ root, ...s }) => ({ ...s, ...folders.get(root)!, folder: root, nested: inside.has(s.pid), ...useOf(tree(s.pid), procs, cpu) }))
       const terminals = shells.live(procs).map(({ pid, ...t }) => ({ ...t, ...useOf(tree(pid), procs, cpu) }))
       const sessions = runtime.liveSessions().map(({ pid, ...s }) => ({ ...s, ...useOf(tree(pid), procs, cpu) }))
-      const mcp = yield* store.mcpServers()
-      const connections = hub.connected().flatMap((id) => mcp.filter((s) => s.id === id).map((s) => ({ id: s.id, name: s.name, local: !s.url, ...useOf(tree(hub.pidOf(id)), procs, cpu) })))
+      const mcp = yield* store.unscopedMcpServers()
+      const connections = hub.connected().flatMap((id) => mcp.filter((s) => s.id === id).map((s) => ({ id: s.id, name: s.ownerId === null ? s.name : "Personal connector", local: !s.url, ...useOf(tree(hub.pidOf(id)), procs, cpu) }))) // a person's own connector is not named to an admin reading processes
       // The whole of Zorel, and its parts: each process counted in the first part that claims it.
       const parent = Number(process.env.ZOREL_PARENT_PID)
       const all = tree(parent && procs.some((p) => p.pid === parent) ? parent : process.pid)

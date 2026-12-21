@@ -6,7 +6,7 @@
 // holds the rest: attach files (Ctrl/⌘U), call someone, use a skill (its list, searched as you type) and what the screen
 // adds. ↑/↓ move, Enter or Tab pick, Esc closes. Files come by the + menu, Ctrl/⌘U, a drop, or a paste of files or an image.
 import { t } from "@zorel/i18n"
-import { AgentFace, IconButton, Menu, Spinner, hueColor, cx } from "@zorel/ui"
+import { AgentFace, FloatingPanel, IconButton, Menu, MenuList, MenuRow, Spinner, hueColor, cx } from "@zorel/ui"
 import { ArrowUp, FileIcon, Diff, Layers, Collapse, Plus, Rectangle, Pencil, TerminalWindow, People, Close, Bolt } from "@zorel/icons"
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import { useShortcut } from "../../../shell/shortcuts"
@@ -99,6 +99,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [dropping, setDropping] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   // Mod+U from the box opens the file picker.
   useShortcut("attach", () => picker.current?.click(), { target: area })
@@ -306,32 +307,18 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
 
   const showDrop = dropping
   return (
-    <div className="relative flex flex-col gap-2">
-      {menu && (
-        <div className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-(--menu-max-h) w-[min(420px,100%)] overflow-y-auto rounded-menu border border-border-floating bg-float p-1.5 shadow-float" role="listbox" id={listId} aria-label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")}>
-          {menu.options.map((o, i) => (
-            // biome-ignore lint/a11y/useFocusableInteractive: listbox pattern: focus stays in the text box and aria-activedescendant points at the option.
-            <div
+    <div ref={wrap} className="relative flex flex-col gap-2">
+      {menu && wrap.current && (
+        // Focus stays in the text box: a press on a row must not take it (aria-activedescendant points at the option).
+        <FloatingPanel anchor={wrap.current} placement="top-start" gap={6} style={{ width: Math.min(420, wrap.current.offsetWidth) }} onMouseDown={(event) => event.preventDefault()}>
+          <MenuList id={listId} label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")} role="listbox">
+            {menu.options.map((o, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: option ids can repeat across sources; the list is rebuilt whole on each change.
-              key={`${o.id}-${i}`}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === menu.selected}
-              className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-inset px-2.5 py-1 text-fg-secondary aria-selected:bg-control aria-selected:text-fg"
-              onMouseMove={() => i !== menu.selected && setMenu({ ...menu, selected: i })}
-              onMouseDown={(event) => {
-                event.preventDefault() // the text keeps its focus
-                pick(i)
-              }}
-            >
-              <span className="inline-flex w-[18px] flex-none justify-center"><MarkView mark={o.mark} /></span>
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate">{o.label}</span>
-                {o.hint && <span className="text-small text-fg-muted">{o.hint}</span>}
-              </span>
-            </div>
-          ))}
-        </div>
+              <MenuRow key={`${o.id}-${i}`} id={`${listId}-${i}`} role="option" mark={<MarkView mark={o.mark} />} label={o.label} {...(o.hint && { description: o.hint })}
+                active={i === menu.selected} onHover={() => i !== menu.selected && setMenu({ ...menu, selected: i })} onPress={() => pick(i)} />
+            ))}
+          </MenuList>
+        </FloatingPanel>
       )}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div

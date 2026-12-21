@@ -15,7 +15,7 @@ export const dark = {
   "secondary": "#dadadb",
   "muted": "#9b9b9d",
   "dim": "#949496",
-  "accent": "#0a84ff",
+  "accent": "#2f6ad6",
   "onAccent": "#ffffff",
   "accentText": "#7aa9ff",
   "accentSoft": "rgba(42, 106, 240, 0.16)",

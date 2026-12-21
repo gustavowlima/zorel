@@ -149,9 +149,9 @@ export const toMillis = (t: number) => (t < 1e12 ? t * 1000 : t)
 // Last resort for engines without structured errors (API SDKs, a dying process): read the message.
 export function classifyMessage(message: string): EngineFailure | undefined {
   const m = message.toLowerCase()
-  if (/usage limit|limit reached|quota exceeded|out of credits/.test(m)) return { reason: "limit" }
+  if (/usage limit|limit reached|hit your limit|quota exceeded|out of credits/.test(m)) return { reason: "limit" }
+  if (/\b402\b|billing|payment|insufficient[ _](credit|balance|funds|quota)/.test(m)) return { reason: "billing" }
   if (/\b429\b|rate.?limit|too many requests/.test(m)) return { reason: "rate_limit" }
-  if (/\b402\b|billing|payment|insufficient (credit|balance|funds)/.test(m)) return { reason: "billing" }
   if (/\b40[13]\b|unauthori[sz]ed|forbidden|invalid api key|authentication|not logged in|log ?in|login/.test(m)) return { reason: "auth" }
   if (/timed? ?out|timeout/.test(m)) return { reason: "timeout" }
   if (/econn|enotfound|network|fetch failed|socket|connection (reset|refused|closed)/.test(m)) return { reason: "network" }
