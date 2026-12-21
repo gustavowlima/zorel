@@ -14,12 +14,14 @@ test("a citation survives the editor's markdown round trip", () => {
   const source = "- Ship it [↗](zorel:segment/1,3)"
   const editor = new Editor({ extensions: createExtensions(() => "done", { rich: true }), content: treeOf(source, true) })
   expect(markdownOf(editor)).toContain("[↗](zorel:segment/1,3)")
+  editor.destroy() // its DOM observer's timer must not outlive the test
 })
 
 test("markdownOf writes block ids after an edit (NotesEditor strips them)", () => {
   const editor = new Editor({ extensions: createExtensions(() => "done", { rich: true }), content: treeOf("## Title", true) })
   editor.commands.insertContent("x")
   expect(markdownOf(editor)).toContain("zid:")
+  editor.destroy()
 })
 
 test("old [#n] citations become one link per statement", async () => {
