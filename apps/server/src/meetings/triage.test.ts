@@ -41,3 +41,10 @@ test("the agent gets what was said around each point, quoted, not only the summa
   expect(offer.brief).toContain("O cliente é a Acme. Vamos alinhar amanhã às 15h. Chama o Rui também.")
   expect(offer.brief).not.toContain("outra coisa")
 })
+
+test("the brief names real tools: the memory search is zorel_search_memories, and the agent is told to look for context first", () => {
+  const offer = triageSuggestion({ id: "m", title: "" }, [{ kind: "action", text: "Analisar os bugs", owner: null, due: null, segments: [] }], "2026-12-21", "any", true)!
+  expect(offer.brief).toContain("zorel_search_memories")
+  expect(offer.brief).not.toContain("zorel_memory")
+  expect(offer.brief).toContain("look for context")
+})

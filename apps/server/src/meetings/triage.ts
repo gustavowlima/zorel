@@ -30,6 +30,7 @@ const GO_THROUGH = ["Go through them with the person, one at a time or in small 
 // The person already accepted these points and left the choice to the agent: it decides and asks only for the approval.
 const DECIDE = [
   "The person accepted these points and left the choice to you. Decide what each becomes yourself and propose it as one concrete thing for them to approve, in a short message: do not ask them to choose a destination or who owns it.",
+  "Before proposing, look for context with the tools: the memory, their other meetings on the same subject (zorel_meetings), the knowledge pages, the open tasks. Say in a line what you found.",
   "A point with no owner is the person's own. A time that is vague (\"around 3pm\") is used as said; a missing date is taken from the meeting date and the weekday named. Ask only what you cannot work out and that changes what you would create.",
   "The ways to act on them are:",
   ...WHERE.any
@@ -60,7 +61,7 @@ export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, m
       quoted,
       "",
       ...(left ? DECIDE : [...GO_THROUGH, ...WHERE[destination ?? "any"]]),
-      "Before proposing a destination, search the memory (zorel_memory) for where this person puts such items, and follow what you find.",
+      "Before proposing a destination, search the memory (zorel_search_memories) for where this person puts such items, and follow what you find.",
       "Create nothing before the person agrees, and never write to anyone else's calendar, e-mail or chat. An item with no owner or due date is asked about, not guessed.",
       "When the person picks the same kind of destination again, offer to keep it as a rule (zorel_remember), in their own words."
     ].join("\n")
