@@ -21,3 +21,8 @@ test("markdownOf writes block ids after an edit (NotesEditor strips them)", () =
   editor.commands.insertContent("x")
   expect(markdownOf(editor)).toContain("zid:")
 })
+
+test("old [#n] citations become one link per statement", async () => {
+  const { linkReferences } = await import("./notes-editor")
+  expect(linkReferences("Jean passed them [#3] [#6] [#7].")).toBe("Jean passed them [↗](zorel:segment/3,6,7).")
+})

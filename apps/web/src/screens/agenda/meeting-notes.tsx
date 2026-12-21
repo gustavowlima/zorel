@@ -12,7 +12,7 @@ import { useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/core"
 import { findState, setFind, stepFind } from "../../artifacts/editors/doc/find"
 import { AgendaFind } from "./agenda-find"
-import { NotesEditor } from "./notes-editor"
+import { linkReferences, NotesEditor } from "./notes-editor"
 import { modelFailureMessage } from "../../state/model-failure"
 import { mm } from "./meeting-bot-messages"
 
@@ -26,7 +26,7 @@ export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: Meeting
     const references = item.segments.length
     return `- **${mm(item.kind)}** — ${escapeMarkdown(item.text)}${references ? ` [↗](zorel:segment/${item.segments.map((seq) => seq + 1).join(",")})` : ""}`
   }).join("\n")
-  const markdown = saved ?? suggested
+  const markdown = linkReferences(saved ?? suggested)
   const [draft, setDraft] = useState<NotesDraft | null>(null)
   const [editorVersion, setEditorVersion] = useState(0)
   const [aiDraft, setAiDraft] = useState<NotesDraft | null>(null)
