@@ -60,7 +60,7 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
       ? speaker ? owner.some((name) => isOwnerName(name, speaker)) : others === 1
       : others === 1
     const ask = (request: Asked) => Effect.suspend(() => {
-      if (accepted >= MAX_ASKED || !mayAsk(request.speaker)) return Effect.succeed(false)
+      if (accepted >= MAX_ASKED || !mayAsk(request.speaker)) return Effect.logInfo("meeting request ignored", { source: request.source, known: request.speaker !== null, owner: owner.length > 0, others }).pipe(Effect.as(false))
       accepted++
       return asked(request).pipe(Effect.as(true))
     })

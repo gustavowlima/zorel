@@ -66,7 +66,9 @@ export function chatLines(panel: string): ChatLine[] {
 export function isOwnerName(owner: string, seen: string): boolean {
   const words = (name: string) => plain(name).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3)
   const mine = new Set(words(owner))
-  return words(seen).some((w) => mine.has(w))
+  // An e-mail's name is often written together ("gustavowlima"): a name of 4 letters or more found inside it counts too.
+  const joined = [...mine].join("")
+  return words(seen).some((w) => mine.has(w) || (w.length >= 4 && joined.includes(w)))
 }
 
 /** The most requests one meeting takes from the call: a flood of them is dropped, not stored. */
