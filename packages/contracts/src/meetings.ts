@@ -96,11 +96,7 @@ export const MeetingItem = Schema.Struct({
 }).annotate({ identifier: "MeetingItem" })
 export type MeetingItem = typeof MeetingItem.Type
 
-/** Where an accepted point goes. The agent that gets it sorts the details with the person and creates only what they approve. */
-export const MEETING_ITEM_DESTINATIONS = ["task", "reminder", "document", "newDocument", "meeting", "any"] as const
-export const MeetingItemDestination = Schema.Literals(MEETING_ITEM_DESTINATIONS)
-export type MeetingItemDestination = typeof MeetingItemDestination.Type
-export const MeetingItemsAccept = Schema.Struct({ ids: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(50)), destination: MeetingItemDestination })
+export const MeetingItemsAccept = Schema.Struct({ ids: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(50)) })
 export const MeetingItemsStatus = Schema.Struct({ ids: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(50)), status: Schema.Literals(["open", "dismissed"]) })
 /** A meeting with points still waiting for the person: what Notifications lists. */
 export const MeetingPending = Schema.Struct({ meetingId: Id, title: Schema.String, open: Schema.Number.check(Schema.isInt()) }).annotate({ identifier: "MeetingPending" })

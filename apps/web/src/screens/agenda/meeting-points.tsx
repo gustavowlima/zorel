@@ -39,7 +39,7 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
     const [agents, chats] = await Promise.all([engine.agents.list(), engine.tasks.chats()])
     const agent = lastUsed(chats, callable(agents, null).map((a) => a.id))
     if (!agent) throw new Error("no agent to hand the points to")
-    const { suggestionId } = await engine.meetings.acceptItems(id, ids, "any")
+    const { suggestionId } = await engine.meetings.acceptItems(id, ids)
     const { chatId } = await engine.tasks.startSuggestion(suggestionId, agent)
     onDetail(await engine.meetings.detail(id))
     setStarted(chatId)
