@@ -19,7 +19,7 @@ import { PREVIEW_TOOL } from "../preview"
 import type { OpenTools, RuntimeCore } from "../runtime/core"
 import { ev } from "../runtime/policy"
 import { REMOTE_TOOLS } from "../ssh"
-import { ASK_TOOL, deferredServers, findToolsTool, KNOWLEDGE_TOOLS, MEETINGS_TOOL, MEMORY_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools } from "../team"
+import { ASK_TOOL, deferredServers, findToolsTool, KNOWLEDGE_TOOLS, MEETINGS_TOOL, MEMORY_TOOL, OPEN_WORK_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools } from "../team"
 import { reach } from "../connections"
 import { exposedName, NO_TOOLS, type Session, textResult, type ToolDef } from "../tools"
 import { ownedStore } from "../visibility"
@@ -137,7 +137,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = yield* idleTools(rt, chat, agent, mem)
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, MEETINGS_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, MEETINGS_TOOL, ...(agent?.builtin === "meetings" ? [OPEN_WORK_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Artifacts (spec 044): read and edit documents, sheets, boards and tables live, with the agent shown as present.
     // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.

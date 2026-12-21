@@ -11,12 +11,15 @@ import type { TurnToolCtx, TurnToolModule } from "./context"
 // works on the person's OK (delegating is not a way around one's own access).
 const taskCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish }: TurnToolCtx, args: Record<string, unknown>) {
   const { store, askApproval, startTask, tasked, turnAccess, nameOf } = rt
-  const target = findAgent(visibleTo(yield* store.agents(), [...chat.agentIds, ...(yield* crewIds(store, chat.projectId))]), args.agent)
+  // Zorel's meetings agent hands work to any teammate (the chat holds only it), but always on the person's OK.
+  const lender = agent?.builtin === "meetings"
+  const everyone = yield* store.agents()
+  const target = findAgent(visibleTo(everyone, lender ? everyone.map((a) => a.id) : [...chat.agentIds, ...(yield* crewIds(store, chat.projectId))]), args.agent)
   if (!target || target.builtin) return textResult(`No agent "${String(args.agent ?? "")}" here. Call zorel_list_agents.`, true)
   // The caller itself is a target too: its long work runs in its own chat while this conversation stays free.
   const self = target.id === agent?.id
   // Work goes only to members of this chat, or to the caller. An agent outside it is refused: the user adds it, or the agent does the work itself.
-  if (!self && !chat.agentIds.includes(target.id)) return textResult(`${target.name} isn't in this chat. Suggest the user add them here, or do the work yourself.`, true)
+  if (!self && !lender && !chat.agentIds.includes(target.id)) return textResult(`${target.name} isn't in this chat. Suggest the user add them here, or do the work yourself.`, true)
   // A task chat is a task already: its agent does the work there and doesn't hand itself more.
   if (self && chat.parentId) return textResult("This chat is a task already: do the work here, or answer with what you have.", true)
   const task = typeof args.task === "string" ? args.task.trim() : ""
@@ -34,8 +37,8 @@ const taskCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, fini
   // The level the teammate works at in its task chat (it inherits this chat's): more than the caller's asks first.
   // The caller's own task runs at its level this turn (an outside turn's task asks, as that turn would): no card.
   const theirs = effectiveAccess(target)
-  if (!self && narrower(theirs, mine) !== theirs) {
-    const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, params: { target: target.id, task }, about: { what: "task", target: target.name } })
+  if (!self && (lender || narrower(theirs, mine) !== theirs)) {
+    const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: lender ? `${nameOf(agent)} wants ${target.name} to work on a task from your meeting` : `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, params: { target: target.id, task }, about: { what: "task", target: target.name } })
     if (outcome === "denied" || outcome === "expired") {
       yield* finish(s, "refused")
       return textResult("The user declined. Do what you can yourself, or ask them.", true)

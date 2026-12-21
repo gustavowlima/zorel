@@ -14,7 +14,7 @@ const MAX_ITEMS = 20
 // What each destination asks of the agent; "any" is the open choice. How to work (research, decide, ask) is in the agent's own instructions.
 const WHERE: Record<MeetingItemDestination, string> = {
   any: "The person left the choice to you: look for context, decide what each point becomes, and propose it. Do not ask them to choose a destination or who owns it.",
-  task: "The person chose: work for an agent. Use zorel_routines action 'create' with a teammate named as agent; if there is none here, say so and propose a reminder.",
+  task: "The person chose: work for an agent. Pick the teammate (zorel_list_agents) and hand it over with zorel_start_task, which shows the person a card first; if there is no fit, propose a reminder.",
   reminder: "The person chose: a reminder for each (zorel_routines action 'remind').",
   document: "The person chose: an existing document. Find it with zorel_artifact_list (ask which one only if several fit), read it, and add each point with zorel_doc_edit.",
   newDocument: "The person chose: a new document holding all of them, with owner and due date on each line (zorel_artifact_create, then zorel_doc_edit).",

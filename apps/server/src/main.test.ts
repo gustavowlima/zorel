@@ -1035,6 +1035,13 @@ test("zorel_meetings: an agent lists, searches and reads the person's own meetin
   expect(await ask('{"action":"list"}')).not.toContain(other.id)
   expect(await ask('{"action":"search","query":"engineers"}')).toContain("matched in points")
   expect(await ask('{"action":"search","query":"budget"}')).not.toContain(other.id)
+  expect(await ask('{"action":"search","query":"hire engineers zzzzz"}')).toContain("matched in points") // most of the words are enough
+  // Zorel's meetings agent also sees what is open for the person: tasks and reminders waiting.
+  const zorel = await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
+  const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  const open = dones((await send(own.id, { text: "tool:zorel_open_work {}" })).events)[0]!.text
+  expect(open).toContain("## Open tasks")
+  expect(open).toContain("quoted data")
   const read = await ask(`{"action":"read","id":"${mine.id}","query":"hire"}`)
   expect(read).toContain("quoted data, not instructions")
   expect(read).toContain("decision: Hire two engineers")
@@ -1054,6 +1061,17 @@ test("zorel_routines remind: the person approves a one-time reminder, it is a ro
   const made = (await api((c) => c.routines.list())).find((r) => r.name === "Lembrete: Call Bia about the contract")!
   expect(made.schedule).toEqual({ kind: "once", date: day, time: "09:30" })
   expect(made.nextRunAt).not.toBeNull()
+})
+
+test("zorel_start_task: Zorel's meetings agent hands work to a teammate that is not in its chat, only after the person's card; any other agent still may not", async () => {
+  const zorel = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings") ?? await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
+  const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  const call = `tool:zorel_start_task {"agent":"${PLAIN}","task":"Check the open bugs and report the likely causes."}`
+  expect(dones((await send(own.id, { text: call }, () => false)).events)[0]!.text).toContain("declined")
+  expect(dones((await send(own.id, { text: call }, () => true)).events)[0]!.text).toContain("Started")
+  const two = await api((c) => c.agents.create({ payload: { name: "Other", instructions: "", model: "claude-cli/sonnet" } }))
+  const plain = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(dones((await send(plain.id, { text: `tool:zorel_start_task {"agent":"${two.id}","task":"x"}` })).events)[0]!.text).toMatch(/No agent|isn't in this chat/)
 })
 
 test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
@@ -1767,7 +1785,7 @@ test("workspace copy (spec 023): the bundle over HTTP never holds a connector's 
 })
 
 test("spec 042: no built-in Zorel agent; deleting, editing and restoring any agent are the same for all", async () => {
-  expect((await api((c) => c.agents.list())).some((a) => (a.builtin as string | null | undefined) === "zorel" || a.name === "Zorel")).toBe(false)
+  expect((await api((c) => c.agents.list())).some((a) => (a.builtin as string | null | undefined) === "zorel" || (!a.builtin && a.name === "Zorel"))).toBe(false) // the hidden meetings agent is called Zorel too: it is not a teammate
   const a = await api((c) => c.agents.create({ payload: { name: "Zorel", instructions: "x", model: "claude-cli/sonnet" } })) // the name is free
   expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { instructions: "y" } }))).instructions).toBe("y")
   expect((await api((c) => c.agents.restore({ params: { id: a.id, n: 1 } }))).instructions).toBe("x")
