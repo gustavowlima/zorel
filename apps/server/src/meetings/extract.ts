@@ -64,6 +64,7 @@ const RULES = [
   'Cite the lines a statement comes from as [#n], using the numbers of the transcript lines. The citations go at the end of the statement, never in the middle of a sentence.',
   "Write the notes of what was discussed, as a person who was in the room would: topics, decisions, facts, follow-ups. Never comment on the transcript or the recording: its quality, gaps, unintelligible or confusing parts, who was or was not identified, or technical problems. What you did not understand is left out, not mentioned. If little of substance was said, write a short note saying so, without describing problems.",
   'Points are objects {"kind": "decision"|"action"|"question"|"risk", "text": one sentence, "owner": a person named in the transcript or null, "due": "YYYY-MM-DD" only if a date was stated or can be worked out from the meeting date, else null, "segments": [the n of the lines that support it]}.',
+  'A point is something the person can act on, written as the thing itself and never as a report of who said what: an action starts with a verb ("Send the budget to Ana"), a question is the open question in its own words ("Who owns the launch?"), a decision states what was decided. Never write "X wanted to ask / said that / mentioned". Only points the transcript states clearly: a vague or half-understood passage gives none, and an empty list is a good answer. A request made to Zorel itself in the call is handled elsewhere: it is not a point.',
   "Return one JSON object and nothing else, without Markdown fences."
 ]
 
