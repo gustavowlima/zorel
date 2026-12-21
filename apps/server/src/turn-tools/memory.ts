@@ -1,4 +1,4 @@
-// Memory: search it (zorel_memory), keep a fact the person said (zorel_remember), and skills (read one, add or improve).
+// Memory: search it (zorel_search_memories), keep a fact the person said (zorel_remember), and skills (read one, add or improve).
 import { Effect } from "effect"
 import { knownNames } from "../chat"
 import { grounded, mappedOf, scopesOf, similar } from "../context"
