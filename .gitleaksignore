@@ -12,3 +12,13 @@ e85606cbcb96e98f646970368c231d035b871a73:apps/server/src/approval-words.test.ts:
 8e82893ffe5c5bc73332fd7e5e440ad88b395c18:apps/server/bench/memory-consolidation.bench.ts:generic-api-key:38
 7cf3d60f3b32c67d720d1937e964697459df7120:apps/server/src/observability.test.ts:generic-api-key:15
 5169195525f562db9423841a5b83fa8cac60b070:apps/server/src/observability.test.ts:generic-api-key:15
+
+# Fake passwords of the password-strength tests, as they entered this branch's history.
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/auth/auth.test.tsx:generic-api-key:89
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/auth/password-strength.test.tsx:generic-api-key:17
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/auth/password-strength.test.tsx:generic-api-key:25
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:23
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:34
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:47
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:50
+7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:57
