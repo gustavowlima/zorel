@@ -90,6 +90,7 @@ export const MeetingItem = Schema.Struct({
   owner: Schema.NullOr(Schema.String), // a participant name, or null for "unassigned"
   due: Schema.NullOr(Millis),
   segments: Schema.Array(Schema.Number.check(Schema.isInt())), // the `[#seq]` it came from
+  proposal: Schema.NullOr(Schema.String), // what Zorel would create for it ("Criar lembrete para 22/12 às 09:00"): a first draft, the agent refines it on accept
   status: Schema.Literals(["open", "accepted", "dismissed"]), // what the person did with it
   source: Schema.Literals(["model", "voice", "chat"]) // the model, or the person asking Zorel aloud or in the Meet chat
 }).annotate({ identifier: "MeetingItem" })

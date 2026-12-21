@@ -82,11 +82,13 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
                 {rows.map((item) => (
                   <div key={item.id} className="grid gap-2 rounded-card border border-border bg-surface p-3">
                     <span className={item.status === "dismissed" ? "text-fg-muted line-through" : "text-fg"}>{item.text}</span>
+                    {item.proposal && item.status === "open" && (
+                      <span className="text-small text-fg-muted"><span className="font-medium text-fg">{mm("proposes")}</span> {item.proposal}</span>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="flex flex-wrap items-center gap-1.5">
                         {item.source !== "model" && <Pill tone="accent">{mm(`source.${item.source}`)}</Pill>}
-                        {item.owner && <Pill tone="neutral">{item.owner}</Pill>}
-                        {item.due !== null && <Pill tone="neutral">{day(item.due)}</Pill>}
+                        {(item.owner || item.due !== null) && <span className="text-small text-fg-muted">{[item.owner, item.due !== null && day(item.due)].filter(Boolean).join(" · ")}</span>}
                       </span>
                       <span className="ml-auto flex items-center gap-1">
                         {item.status === "accepted" && <Pill tone="success"><Check size={12} aria-hidden />{mm("accepted")}</Pill>}

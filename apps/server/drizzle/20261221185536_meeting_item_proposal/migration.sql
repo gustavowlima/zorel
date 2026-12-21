@@ -1,0 +1,1 @@
+ALTER TABLE `meeting_items` ADD `proposal` text;
