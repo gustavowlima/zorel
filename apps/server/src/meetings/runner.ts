@@ -8,6 +8,7 @@ import { Engines } from "../engines"
 import { MEETING_ACCOUNT_KEY, MEETING_ACCOUNT_NEEDS_SIGN_IN, replaceMeetingSession, savedMeetingCookies } from "./account"
 import { cleanName, type MeetingPlatform } from "@zorel/contracts"
 import { Clock, Context, Effect, Layer } from "effect"
+import { GoogleCalendar } from "../google"
 import { Store, type Repository } from "../db"
 import { makeChunker, type Chunk } from "./audio"
 import { type Body, CallFailed } from "./bot"
@@ -37,7 +38,7 @@ const audible = (samples: Float32Array) => energy(samples) > 0.0001
 /** What a person asked of Zorel in the call, aloud or in the Meet chat: it becomes an open action of the meeting. */
 export interface Asked { readonly meetingId: string; readonly source: "voice" | "chat"; readonly text: string; readonly speaker: string | null; readonly segments: ReadonlyArray<number> }
 
-export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFailed>, append: Write, open = openMeet, asked: (request: Asked) => Effect.Effect<void> = () => Effect.void, ownerName?: string): Body => (control) =>
+export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFailed>, append: Write, open = openMeet, asked: (request: Asked) => Effect.Effect<void> = () => Effect.void, owner: readonly string[] = []): Body => (control) =>
   Effect.gen(function* () {
     const url = meetingAddress(call.url)
     if (!url) return yield* new CallFailed({ reason: "unavailable" })
@@ -55,8 +56,8 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
     // and never answered. Without the owner's name, the one other person in the call is taken to be them.
     let others = 0
     let accepted = 0
-    const mayAsk = (speaker: string | null) => ownerName
-      ? speaker ? isOwnerName(ownerName, speaker) : others === 1
+    const mayAsk = (speaker: string | null) => owner.length
+      ? speaker ? owner.some((name) => isOwnerName(name, speaker)) : others === 1
       : others === 1
     const ask = (request: Asked) => Effect.suspend(() => {
       if (accepted >= MAX_ASKED || !mayAsk(request.speaker)) return Effect.succeed(false)
@@ -218,9 +219,12 @@ export class MeetingRunner extends Context.Service<MeetingRunner, { readonly bod
     })
     // A request made in the call: an open action of the meeting, with the person who asked as its owner.
     const people = yield* People
+    const google = yield* Effect.serviceOption(GoogleCalendar)
     const asked = (request: Asked) => store.addMeetingItem(request.meetingId, { kind: "action", text: request.text, owner: request.speaker, segments: request.segments, source: request.source })
     return { body: (call: Call): Body => (control) => Effect.gen(function* () {
-      const owner = people.name?.(call.personId)
+      // Who the owner is in the call: the profile name and the connected Google account's e-mail ("ana.souza@..." shows up as "Ana Souza").
+      const email = google._tag === "Some" ? google.value.account(call.personId) : undefined
+      const owner = [people.name?.(call.personId), email?.split("@")[0]?.replace(/[._+-]+/g, " ")].filter((n): n is string => !!n?.trim())
       if ((yield* store.preference(MEETING_BOT_ENABLED)) !== "1") return yield* new CallFailed({ reason: "unavailable" })
       // When the call ends, however it ends: a model writes the notes and the points, in the background, so leaving is not held up.
       yield* Effect.addFinalizer(() => Effect.gen(function* () {
