@@ -35,14 +35,19 @@ export const meetingsText = defineMessages({
     speechHint: "Runs on this server: the audio never leaves it. Choose one, download it, and delete the ones you don't use.",
     "model.parakeet-v3": "Parakeet v3",
     "model.parakeet-v3.hint": "Best accuracy. 25 languages, including Portuguese and English.",
+    "model.parakeet-v3.needs": "Needs about 1.5 GB of memory. Keeps up with the call on 2 CPU cores.",
     "model.whisper-turbo": "Whisper Turbo",
     "model.whisper-turbo.hint": "Whisper's most accurate model, multilingual. A 1 GB download, and slower than Parakeet on a CPU.",
+    "model.whisper-turbo.needs": "Needs about 3 GB of memory. On 2 CPU cores it may fall behind a long call: better with 4 or more.",
     "model.whisper-small": "Whisper Small",
     "model.whisper-small.hint": "A middle step: more accurate than Base, lighter than Turbo. Multilingual.",
+    "model.whisper-small.needs": "Needs about 1 GB of memory. Keeps up with the call on 2 CPU cores.",
     "model.whisper-base": "Whisper Base",
     "model.whisper-base.hint": "Smaller and faster, for modest machines. Multilingual, less accurate.",
+    "model.whisper-base.needs": "Needs about 0.5 GB of memory. Fast on any machine.",
     "model.openrouter": "OpenRouter (cloud)",
     "model.openrouter.hint": "No download and fast, but each piece of meeting audio is sent to OpenRouter to be transcribed. It uses your OpenRouter key.",
+    "model.openrouter.needs": "Uses no memory here: it needs the internet.",
     cloud: "Cloud",
     needModel: "Choose a model to transcribe with.",
     openRouterModel: "OpenRouter model",
@@ -97,14 +102,19 @@ export const meetingsText = defineMessages({
     speechHint: "Roda neste servidor: o áudio não sai dele. Escolha um, baixe e exclua os que não usa.",
     "model.parakeet-v3": "Parakeet v3",
     "model.parakeet-v3.hint": "Maior precisão. 25 idiomas, incluindo português e inglês.",
+    "model.parakeet-v3.needs": "Usa cerca de 1,5 GB de memória. Acompanha a chamada com 2 núcleos de CPU.",
     "model.whisper-turbo": "Whisper Turbo",
     "model.whisper-turbo.hint": "O modelo mais preciso do Whisper, multilíngue. Download de 1 GB e mais lento que o Parakeet na CPU.",
+    "model.whisper-turbo.needs": "Usa cerca de 3 GB de memória. Com 2 núcleos pode ficar atrás numa chamada longa: melhor com 4 ou mais.",
     "model.whisper-small": "Whisper Small",
     "model.whisper-small.hint": "Um meio-termo: mais preciso que o Base e mais leve que o Turbo. Multilíngue.",
+    "model.whisper-small.needs": "Usa cerca de 1 GB de memória. Acompanha a chamada com 2 núcleos de CPU.",
     "model.whisper-base": "Whisper Base",
     "model.whisper-base.hint": "Menor e mais rápido, para máquinas modestas. Multilíngue, menos preciso.",
+    "model.whisper-base.needs": "Usa cerca de 0,5 GB de memória. Rápido em qualquer máquina.",
     "model.openrouter": "OpenRouter (nuvem)",
     "model.openrouter.hint": "Sem download e rápido, mas cada trecho de áudio da reunião é enviado ao OpenRouter para ser transcrito. Usa a sua chave do OpenRouter.",
+    "model.openrouter.needs": "Não usa memória aqui: precisa de internet.",
     cloud: "Nuvem",
     needModel: "Escolha um modelo para transcrever.",
     openRouterModel: "Modelo no OpenRouter",
@@ -193,7 +203,7 @@ function SpeechModelRow({ settings, onChange }: { settings: Settings; onChange: 
   return (
     <>
     <SettingRow title={meetingsText("speech")} tone={failed ? "warning" : undefined}
-      hint={noKey ? meetingsText("noKey") : failed ? meetingsText("downloadFailed") : `${meetingsText(`model.${id}.hint`)} ${meetingsText("speechHint")}`}
+      hint={noKey ? meetingsText("noKey") : failed ? meetingsText("downloadFailed") : `${meetingsText(`model.${id}.hint`)} ${meetingsText(`model.${id}.needs`)} ${meetingsText("speechHint")}`}
       control={
         <>
           <Select size="sm" label={meetingsText("speech")} value={chosen.id} options={options}
