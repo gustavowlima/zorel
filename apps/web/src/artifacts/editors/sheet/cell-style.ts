@@ -24,7 +24,7 @@ export function customColors(id: string | undefined): CSSProperties | undefined 
 export function cellAttrs(id: string | undefined): CellAttrs | undefined {
   if (id === undefined) return undefined
   const s = parseStyle(id)
-  const out: CellAttrs = { "data-al": s.al, "data-tc": attrOf(s.tc), "data-fc": attrOf(s.fc) }
+  const out: CellAttrs = { "data-al": s.al, "data-va": s.va, "data-tc": attrOf(s.tc), "data-fc": attrOf(s.fc) }
   for (const flag of FLAGS) if (s[flag]) out[`data-${flag}`] = ""
   for (const edge of EDGES) if (s.bd?.includes(edge)) out[EDGE_ATTR[edge]] = ""
   return out
@@ -37,6 +37,7 @@ export const CELL_LOOK = [
   "absolute inset-y-0 box-border flex items-center overflow-hidden border-r border-b border-border px-2 text-small text-ellipsis whitespace-nowrap select-none",
   "data-[edge]:border-r-border-strong group-data-[edge]/row:border-b-border-strong",
   "data-[b]:font-semibold data-[i]:italic data-[u]:underline data-[x]:line-through data-[u]:data-[x]:[text-decoration-line:underline_line-through]",
+  "data-[va]:py-1 data-[va=top]:items-start data-[va=bottom]:items-end",
   "data-[wr]:leading-[1.15] data-[wr]:whitespace-normal data-[wr]:wrap-anywhere",
   "data-[tc=gray]:text-(--palette-c-gray) data-[tc=red]:text-(--palette-c-red) data-[tc=orange]:text-(--palette-c-orange) data-[tc=yellow]:text-(--palette-c-yellow) data-[tc=green]:text-(--palette-c-green)",
   "data-[tc=teal]:text-(--palette-c-teal) data-[tc=blue]:text-(--palette-c-blue) data-[tc=purple]:text-(--palette-c-purple) data-[tc=pink]:text-(--palette-c-pink) data-[tc=custom]:text-(--sheet-tc)",

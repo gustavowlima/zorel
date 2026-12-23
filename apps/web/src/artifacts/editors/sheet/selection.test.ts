@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { COL_W, HEAD_W, ROW_H, indexAt, scrollTo, windowOf } from "./layout"
+import { COL_W, HEAD_W, ROW_H, scrollTo, windowOf } from "./layout"
 import { advance, everything, jump, navigate, rangeText, rectOf, single, type Pos } from "./selection"
 
 const d = { rows: 100, cols: 26 }
@@ -13,12 +13,10 @@ test("windowOf holds only what shows plus overscan, at any size", () => {
   expect(end - start).toBeLessThan(15)
 })
 
-test("scrollTo moves the least, and indexAt clamps", () => {
+test("scrollTo moves the least", () => {
   expect(scrollTo(10, ROW_H, 0, 280)).toBe(11 * ROW_H - 280)
   expect(scrollTo(2, ROW_H, 0, 280)).toBe(0)
   expect(scrollTo(0, ROW_H, 500, 280)).toBe(0)
-  expect(indexAt(HEAD_W * 0 + 5, ROW_H, 10)).toBe(0)
-  expect(indexAt(99_999, ROW_H, 10)).toBe(9)
 })
 
 test("arrow keys move and clamp, shift extends from the anchor", () => {

@@ -7,7 +7,7 @@ import { ArrowLeft, Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } f
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { ArtifactShell } from "../../artifacts/shell/artifact-shell"
-import { downloadArtifact } from "../../artifacts/shell/bytes"
+import { downloadArtifact, downloadSheet } from "../../artifacts/shell/bytes"
 import { menuIcon } from "../../artifacts/shared/menu-icons"
 import { emptyAreaMenu, folderMenu, listItemMenu, newMenu, trashItemMenu } from "../../artifacts/shell/menus"
 import { m as shell } from "../../artifacts/shell/messages"
@@ -125,7 +125,7 @@ export function ArtifactsHome() {
     open: (a) => openFull(a.id),
     side: (a) => setOpen(a.id),
     share: setSharing,
-    download: (a) => void downloadArtifact(a.id, viewerName(a), "application/octet-stream").catch(fail("uploadFailed")),
+    download: (a) => void (a.kind === "sheet" ? downloadSheet(a, "xlsx") : downloadArtifact(a.id, viewerName(a))).catch(fail("uploadFailed")),
     trash: (a) => void engine.artifacts.trash(a.id).then(() => open === a.id && setOpen(null)),
     restore: (a) => void engine.artifacts.restore(a.id),
     delete: setDeleting,

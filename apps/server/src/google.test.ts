@@ -1,7 +1,7 @@
 // Spec 032: Zorel's own Google Calendar sign-in, against a fake Google (no real calls).
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { GOOGLE_SCOPES } from "@zorel/contracts/cloud"
+import { GOOGLE_DRIVE_SCOPE, GOOGLE_SCOPES } from "@zorel/contracts/cloud"
 import { Effect, Fiber, Layer, type Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
@@ -418,4 +418,28 @@ run("a watch confirmed after disconnect is removed with the credential that crea
   resume.resolve()
   expect((yield* Fiber.join(watch)).message).toContain("connection changed")
   expect(stoppedWith).toEqual(["Bearer a-ana"])
+}))
+
+run("a sheet goes to their Drive only after they allow it, and connecting again keeps that", () => Effect.gen(function* () {
+  const sent: Array<{ url: string; type: string | null; body: string }> = []
+  let scope = GOOGLE_SCOPES.calendar
+  const fetch = (async (to: URL, init: RequestInit) => {
+    const url = String(to)
+    if (url.includes("/token")) return Response.json({ access_token: "a", refresh_token: "r", expires_in: 3600, id_token: idToken("ana@x.com"), scope })
+    sent.push({ url, type: new Headers(init.headers).get("content-type"), body: await new Response(init.body).text() })
+    return Response.json({ webViewLink: "https://docs.google.com/spreadsheets/d/1/edit" })
+  }) as unknown as typeof globalThis.fetch
+  const g = yield* googleOf(secretsOf(), ENV, fetch)
+  expect((yield* signIn(g, "ana", "ana")).searchParams.get("scope")).not.toContain("drive")
+  expect(g.hasDrive("ana")).toBe(false)
+  const asked = new URL(yield* g.start("ana", () => true, true))
+  expect(asked.searchParams.get("scope")).toContain(GOOGLE_DRIVE_SCOPE)
+  scope = `${GOOGLE_SCOPES.calendar} ${GOOGLE_DRIVE_SCOPE}`
+  yield* g.finish(asked.searchParams.get("state")!, "ana")
+  expect(g.hasDrive("ana")).toBe(true)
+  expect(yield* g.createSheet("ana", 'Orçamento "26"', new TextEncoder().encode("XLSX"))).toBe("https://docs.google.com/spreadsheets/d/1/edit")
+  expect(sent[0]!.url).toContain("/upload/drive/v3/files?uploadType=multipart")
+  expect(sent[0]!.body).toContain(JSON.stringify({ name: 'Orçamento "26"', mimeType: "application/vnd.google-apps.spreadsheet" }))
+  expect(sent[0]!.body).toContain(`\r\n\r\nXLSX\r\n--${sent[0]!.type!.split("boundary=")[1]}--`)
+  expect(new URL(yield* g.start("ana")).searchParams.get("scope")).toContain(GOOGLE_DRIVE_SCOPE)
 }))

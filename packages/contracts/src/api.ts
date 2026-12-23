@@ -256,9 +256,10 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("conference", "/api/agenda/meetings/:id/conference", { params: idParam, success: MeetingConference, error: AgendaFailed }))
       .add(HttpApiEndpoint.patch("update", "/api/agenda/meetings/:id", { params: idParam, payload: MeetingPatch, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
       .add(HttpApiEndpoint.delete("deleteMeeting", "/api/agenda/meetings/:id", { params: idParam, error: AgendaFailed }))
-      // Spec 032: Zorel's own Google sign-in. connect → the URL to open (AgendaFailed when no client id is configured).
+      // Spec 032: Zorel's own Google sign-in. connect → the URL to open (AgendaFailed when no client id is configured);
+      // `drive=1` also asks to make files in their Drive (sending a sheet to Google Sheets).
       .add(HttpApiEndpoint.get("google", "/api/agenda/google", { success: GoogleAccount }))
-      .add(HttpApiEndpoint.post("googleConnect", "/api/agenda/google/connect", { success: GoogleConnect, error: AgendaFailed }))
+      .add(HttpApiEndpoint.post("googleConnect", "/api/agenda/google/connect", { query: { drive: Schema.optionalKey(Schema.Literal("1")) }, success: GoogleConnect, error: AgendaFailed }))
       .add(HttpApiEndpoint.delete("googleDisconnect", "/api/agenda/google", { success: GoogleAccount }))
       // The Google OAuth client, one per Zorel (a team server's: set by an owner/admin, every person then connects their own
       // account with it); the secret is never returned. team: a team server; canEdit: the caller may set it.

@@ -5,7 +5,7 @@
 // uses the Web client. The desktop app is built with Zorel's own Desktop client, so Connect just works there; whoever
 // hosts a server brings their own client, and anyone can use theirs instead of Zorel's.
 import { createHash, randomBytes } from "node:crypto"
-import { type CalendarChannel, GOOGLE_CALENDAR_LIST_SCOPE, GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from "@zorel/contracts/cloud"
+import { type CalendarChannel, GOOGLE_CALENDAR_LIST_SCOPE, GOOGLE_DRIVE_SCOPE, GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from "@zorel/contracts/cloud"
 import { meetingKey, type AgendaItem, type MeetingPatch, type NewMeeting, type StartMeetingNow, type MeetingConference } from "@zorel/contracts"
 import { Clock, Context, Data, Effect, Layer, Schema, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
@@ -20,6 +20,8 @@ const CALENDAR_API = "https://www.googleapis.com/calendar/v3"
 const calendarEvents = (id: string) => `${CALENDAR_API}/calendars/${encodeURIComponent(id)}/events`
 const CALENDAR = calendarEvents("primary")
 const TASKS_API = "https://tasks.googleapis.com/tasks/v1"
+const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const DAY_MS = 86_400_000
 export const GOOGLE_CALLBACK = "/api/oauth/google/callback"
 
@@ -146,7 +148,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
 
     // An answer's body in the shape asked for; undefined when it has another (an error page, nothing).
     const bodyAs = <A>(res: HttpClientResponse.HttpClientResponse, shape: Schema.Codec<A, unknown>) => Effect.orElseSucceed(Effect.flatMap(res.json, Schema.decodeUnknownEffect(shape)), () => undefined)
-    const send = (request: HttpClientRequest.HttpClientRequest) => http.execute(request).pipe(Effect.timeout("30 seconds"), Effect.mapError((e) => failed(e.message)))
+    const send = (request: HttpClientRequest.HttpClientRequest, seconds = 30) => http.execute(request).pipe(Effect.timeout(`${seconds} seconds`), Effect.mapError((e) => failed(e.message)))
 
     // Google sends a refresh_token only on the first consent; a refresh keeps the one already stored.
     const token = Effect.fnUntraced(function* (body: Record<string, string>, before?: Stored, state?: string) {
@@ -189,8 +191,8 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
       }).pipe(Semaphore.withPermit(committing))
     }, Semaphore.withPermit(refreshing))
 
-    const api = Effect.fnUntraced(function* (personId: string, request: HttpClientRequest.HttpClientRequest, acceptConflict = false) {
-      const res = yield* send(HttpClientRequest.bearerToken(request, yield* access(personId)))
+    const api = Effect.fnUntraced(function* (personId: string, request: HttpClientRequest.HttpClientRequest, acceptConflict = false, seconds?: number) {
+      const res = yield* send(HttpClientRequest.bearerToken(request, yield* access(personId)), seconds)
       if (res.status < 300 || (acceptConflict && res.status === 409)) return res
       const error = (yield* bodyAs(res, Refusal))?.error
       const disabled = res.status === 403 && (
@@ -378,8 +380,22 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
       return s ? (s.email ?? "") : undefined
     }
 
+    const hasDrive = (personId: string) => read(personId)?.scope?.split(/\s+/).includes(GOOGLE_DRIVE_SCOPE) ?? false
+
     return {
       account,
+      hasDrive,
+      /** A new Google Sheets file in the person's Drive, made by Google from an Excel file; its address. */
+      createSheet: Effect.fn("google.createSheet")(function* (personId: string, name: string, xlsx: Uint8Array) {
+        const edge = crypto.randomUUID()
+        const about = JSON.stringify({ name, mimeType: "application/vnd.google-apps.spreadsheet" })
+        const body = Buffer.concat([
+          Buffer.from(`--${edge}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${about}\r\n--${edge}\r\ncontent-type: ${XLSX_TYPE}\r\n\r\n`), xlsx, Buffer.from(`\r\n--${edge}--`)
+        ])
+        const request = HttpClientRequest.post(DRIVE_UPLOAD, { urlParams: { uploadType: "multipart", fields: "webViewLink" } }).pipe(HttpClientRequest.bodyUint8Array(body, `multipart/related; boundary=${edge}`))
+        const made = yield* bodyAs(yield* api(personId, request, false, 120), Schema.Struct({ webViewLink: Schema.String })) // Google converts it before it answers
+        return made?.webViewLink.startsWith("https://docs.google.com/") ? made.webViewLink : yield* failed("Google Drive didn't return the file's address.")
+      }),
       configured: () => !!client(),
       /** What the settings show: never the secret. */
       clientInfo: () => {
@@ -395,8 +411,9 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
         return { configured: !!client(), connected: email !== undefined, email: email || null, ...(connectionId && { connectionId }) }
       },
       /** Where the person agrees, with a state only this sign-in has. */
-      start: Effect.fn("google.start")(function* (personId: string, allowed: () => boolean = () => true) {
+      start: Effect.fn("google.start")(function* (personId: string, allowed: () => boolean = () => true, wantsDrive = false) {
         const generation = generationOf(personId)
+        const drive = wantsDrive || hasDrive(personId) // connecting again keeps what they had allowed
         if (!allowed()) return yield* stale()
         if (cloud) yield* cloud.sync
         const c = client()
@@ -407,7 +424,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
         const challenge = createHash("sha256").update(verifier).digest("base64url")
         if (c.cloud && cloud) {
           // Zorel Cloud makes the address and signs the state; Google sends the person back to it, and it on to this server.
-          const url = yield* Effect.mapError(cloud.begin({ features: ["calendar"], dest: c.redirect, challenge }), (e) => failed(e.message))
+          const url = yield* Effect.mapError(cloud.begin({ features: drive ? ["calendar", "drive"] : ["calendar"], dest: c.redirect, challenge }), (e) => failed(e.message))
           const state = new URL(url).searchParams.get("state")
           if (!state) return yield* failed("Zorel Cloud sent no sign-in address.")
           if (generation !== generationOf(personId) || !allowed()) return yield* stale()
@@ -418,7 +435,7 @@ export const makeGoogleCalendar = (env: Record<string, string | undefined> = pro
         if (generation !== generationOf(personId) || !allowed()) return yield* stale()
         pending.set(state, { personId, verifier, redirect: c.redirect, at: now, generation })
         const q = new URLSearchParams({
-          client_id: c.id, redirect_uri: c.redirect, response_type: "code", scope: OAUTH_SCOPE, state, access_type: "offline", prompt: "consent",
+          client_id: c.id, redirect_uri: c.redirect, response_type: "code", scope: drive ? `${OAUTH_SCOPE} ${GOOGLE_DRIVE_SCOPE}` : OAUTH_SCOPE, state, access_type: "offline", prompt: "consent",
           code_challenge: challenge, code_challenge_method: "S256"
         })
         return `${AUTH_URL}?${q}`

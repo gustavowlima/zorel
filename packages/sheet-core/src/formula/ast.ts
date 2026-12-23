@@ -20,16 +20,16 @@ export type Node =
   | { t: "bin"; op: string; l: Node; r: Node }
   | { t: "call"; name: string; args: Node[] }
 
-/** Rebuild a node with its children mapped; leaves go through `leaf`. */
-export function mapNode(n: Node, leaf: (n: Node) => Node): Node {
-  const m = (x: Node) => mapNode(x, leaf)
+/** Rebuild a node with its children mapped; leaves go through `leaf`, a whole range (its two ends mapped) through `range`. */
+export function mapNode(n: Node, leaf: (n: Node) => Node, range: (n: Node) => Node = (x) => x): Node {
+  const m = (x: Node) => mapNode(x, leaf, range)
   switch (n.t) {
     case "paren": case "un": case "pct": return { ...n, x: m(n.x) }
     case "bin": return { ...n, l: m(n.l), r: m(n.r) }
     case "call": return { ...n, args: n.args.map(m) }
     case "range": {
       const a = leaf(n.a), b = leaf(n.b)
-      return (a.t === "ref" || a.t === "a1") && (b.t === "ref" || b.t === "a1") ? { t: "range", a, b } : { t: "err", v: "#REF!" }
+      return (a.t === "ref" || a.t === "a1") && (b.t === "ref" || b.t === "a1") ? range({ t: "range", a, b }) : { t: "err", v: "#REF!" }
     }
     default: return leaf(n)
   }

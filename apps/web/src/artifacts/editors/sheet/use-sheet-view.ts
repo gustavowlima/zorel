@@ -14,6 +14,8 @@ export interface ViewApi {
   /** A filter or a sort is on: the grid shows a view of the rows, not the rows. */
   readonly active: boolean
   readonly rows: RowMap
+  /** Which columns show (the sheet's hidden ones do not). */
+  readonly cols: RowMap
   /** `null` (or an empty filter) removes the column's filter. */
   setFilter(colId: string, filter: ColumnFilter | null): void
   setSort(sort: SortSpec | null): void
@@ -59,8 +61,13 @@ export function useSheetView(artifact: string, model: SheetModel | null, tab: Ta
   const rows = useMemo(() => {
     if (!model || !tab) return identityRows(0)
     const shown = visibleRows(tab, readerOf(model.engine, tab), view, locale(), tab.freeze?.rows ?? 0)
-    return rowMapOf(shown, tab.rows.length)
+    const { hiddenRows } = tab
+    return rowMapOf(hiddenRows ? (shown ?? tab.rows.map((_, r) => r)).filter((r) => !hiddenRows[tab.rows[r]!]) : shown, tab.rows.length)
   }, [model, tab, view, revision, tab?.rows.length, tab?.freeze?.rows])
+  const cols = useMemo(() => {
+    const hidden = tab?.hiddenCols
+    return rowMapOf(tab && hidden ? tab.cols.flatMap((id, c) => (hidden[id] ? [] : [c])) : null, tab?.cols.length ?? 0)
+  }, [tab, revision, tab?.cols.length])
 
   return useMemo<ViewApi>(
     () => ({
@@ -68,6 +75,7 @@ export function useSheetView(artifact: string, model: SheetModel | null, tab: Ta
       filters: filterCount(view),
       active: isActiveView(view),
       rows,
+      cols,
       setFilter: (colId, filter) => {
         const { [colId]: _gone, ...rest } = view.filters
         write({ ...view, filters: filter && isActiveFilter(filter) ? { ...rest, [colId]: filter } : rest })
@@ -76,6 +84,6 @@ export function useSheetView(artifact: string, model: SheetModel | null, tab: Ta
       clear: () => write(EMPTY_VIEW),
       clearFilters: () => write({ ...view, filters: {} })
     }),
-    [view, rows, write]
+    [view, rows, cols, write]
   )
 }

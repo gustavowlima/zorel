@@ -35,11 +35,13 @@ export class CloudUpstream extends Schema.Error<CloudUpstream>("zorel/CloudUpstr
 const errors = [CloudRefused, CloudUnsigned, CloudLimited, CloudUpstream] as const
 
 // ---------- Google OAuth broker (section 3) ----------
-export const GoogleFeature = Schema.Literals(["calendar"]) // "gmail" joins with the Gmail phase
+export const GoogleFeature = Schema.Literals(["calendar", "drive"]) // "gmail" joins with the Gmail phase
 export type GoogleFeature = typeof GoogleFeature.Type
 export const GOOGLE_CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
 export const GOOGLE_TASKS_SCOPE = "https://www.googleapis.com/auth/tasks.readonly"
-export const GOOGLE_SCOPES: Record<GoogleFeature, string> = { calendar: `https://www.googleapis.com/auth/calendar.events ${GOOGLE_CALENDAR_LIST_SCOPE} ${GOOGLE_TASKS_SCOPE}` }
+/** Only the files Zorel itself made: what sending a sheet to Google Sheets needs. */
+export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+export const GOOGLE_SCOPES: Record<GoogleFeature, string> = { calendar: `https://www.googleapis.com/auth/calendar.events ${GOOGLE_CALENDAR_LIST_SCOPE} ${GOOGLE_TASKS_SCOPE}`, drive: GOOGLE_DRIVE_SCOPE }
 
 export const GoogleBegin = Schema.Struct({
   features: Schema.Array(GoogleFeature).check(Schema.isMinLength(1), Schema.isMaxLength(2)),

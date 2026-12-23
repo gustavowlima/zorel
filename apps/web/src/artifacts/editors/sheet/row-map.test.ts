@@ -23,10 +23,10 @@ describe("row map", () => {
     expect(m.boxes({ r1: 3, c1: 0, r2: 3, c2: 0 })).toEqual([])
   })
   test("moving down goes to the next shown row, and a hidden focus snaps to the next shown one", () => {
-    const down = (focus: number) => moveOnScreen(m, single({ r: focus, c: 0 }), 4, (s, d) => navigate(s, "ArrowDown", { shift: false, ctrl: false }, d, 5, () => false)!)
+    const down = (focus: number) => moveOnScreen(m, single({ r: focus, c: 0 }), identityRows(4), (s, d) => navigate(s, "ArrowDown", { shift: false, ctrl: false }, d, 5, () => false)!)
     expect(down(0).focus.r).toBe(4)
     expect(down(4).focus.r).toBe(2)
     expect(down(3).focus.r).toBe(2) // row 3 is hidden: it counts as the shown row after it (4), so down goes to the one after that
-    expect(moveOnScreen(m, single({ r: 7, c: 0 }), 4, (s, d) => advance(s, "Enter", false, d)).focus.r).toBe(7)
+    expect(moveOnScreen(m, single({ r: 7, c: 0 }), identityRows(4), (s, d) => advance(s, "Enter", false, d)).focus.r).toBe(7)
   })
 })

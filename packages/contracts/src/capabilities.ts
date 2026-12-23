@@ -63,6 +63,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/settings/meetings/browser", "global"],
   ["POST", "/api/settings/meetings/models/:id", "global"],
   ["DELETE", "/api/settings/meetings/models/:id", "global"],
+  ["PUT", "/api/meetings/:id/title", "global"],
   ["PUT", "/api/meetings/:id/notes", "global"],
   ["POST", "/api/meetings/:id/notes/revise", "global"],
   ["POST", "/api/meetings/:id/notes/generate", "global"],

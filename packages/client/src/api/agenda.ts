@@ -21,7 +21,8 @@ export const agendaApi = (client: Client) => ({
   /** Whether the person's Google Calendar is connected, and as whom. */
   google: () => client.get("/api/agenda/google", GoogleAccountSchema),
   /** The address to open in the browser; the engine refuses (AgendaFailed) when no client id is set up. */
-  googleConnect: () => client.post("/api/agenda/google/connect", {}, GoogleConnect),
+  /** `drive`: also ask to make files in their Drive. */
+  googleConnect: (scope?: "drive") => client.post(`/api/agenda/google/connect${scope ? "?drive=1" : ""}`, {}, GoogleConnect),
   googleDisconnect: () => client.remove("/api/agenda/google"),
   /** The Google OAuth client (one per Zorel): what is set, the redirect URI to register, whether the person can edit it. */
   googleClient: () => client.get("/api/agenda/google/client", GoogleClientInfoSchema),

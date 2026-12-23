@@ -57,11 +57,11 @@ export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>
         told(stays(Effect.tap(google.deleteMeeting(me.id, params.id), () => agenda.refresh(me.id))))
       ))
       .handle("google", () => Effect.map(Actor, (a) => google.status(a.id)))
-      .handle("googleConnect", () =>
+      .handle("googleConnect", ({ query }) =>
         Effect.gen(function* () {
           const { id } = yield* Actor
           const people = yield* People
-          const authorizeUrl = yield* told(google.start(id, () => people.exists(id)))
+          const authorizeUrl = yield* told(google.start(id, () => people.exists(id), query.drive === "1"))
           const scopes = new URL(authorizeUrl).searchParams.get("scope")?.split(/\s+/)
           const limited = !scopes?.includes(GOOGLE_CALENDAR_LIST_SCOPE) && !scopes?.includes(GOOGLE_TASKS_SCOPE)
           return { authorizeUrl, ...(limited && { limited }) }

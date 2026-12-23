@@ -18,6 +18,7 @@ O cliente é configurado **uma vez por Zorel**. Depois **cada pessoa** clica em 
 
 1. Menu › **APIs e serviços** › **Biblioteca**.
 2. Busque **Google Calendar API** e clique em **Ativar**.
+3. Para **Exportar para Google Sheets** (planilhas), ative também a **Google Drive API**.
 
 ## 3. Tela de consentimento OAuth
 
@@ -28,6 +29,7 @@ O cliente é configurado **uma vez por Zorel**. Depois **cada pessoa** clica em 
    - `openid`
    - `.../auth/userinfo.email` (email)
    - `https://www.googleapis.com/auth/calendar.events`
+   - `https://www.googleapis.com/auth/drive.file` (só para exportar planilhas: dá acesso apenas aos arquivos que o Zorel criar)
 5. Em **Usuários de teste** (Audience), adicione o e-mail de **cada pessoa** que vai conectar a agenda (até 100 enquanto o
    app estiver em modo Testing). Quem não estiver na lista recebe um erro de acesso do Google.
 

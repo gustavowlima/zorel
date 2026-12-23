@@ -139,8 +139,24 @@ test("a csv artifact reads as rows and opens as a new live sheet; other files ar
   const old = (await (await api(`/api/artifacts/${sheet.id}/sheet?v=1`)).json()) as { tabs: Array<{ rows: string[][] }> }
   expect(old.tabs[0]!.rows.slice(0, 2)).toEqual([["name", "qty"], ["bolt", "3"]])
 
+  // It leaves as the files people exchange, from its live state.
+  const out = await api(`/api/artifacts/${sheet.id}/export?format=csv`)
+  expect([out.status, out.headers.get("content-type")]).toEqual([200, "text/csv; charset=utf-8"])
+  expect((await out.text()).replace("\uFEFF", "")).toBe("name,qty\r\nbolt,3")
+  const xlsx = new Uint8Array(await (await api(`/api/artifacts/${sheet.id}/export?format=xlsx&lang=pt-BR`)).arrayBuffer())
+  const again = (await (await upload(xlsx as unknown as string, "back.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).json()) as { id: string }
+  expect((await api(`/api/artifacts/${again.id}/as-sheet`, { method: "POST" })).status).toBe(201)
+
+  // Google Sheets asks the person to allow it first; other kinds have no such copy.
+  const google = await api(`/api/artifacts/${sheet.id}/google-sheet`, { method: "POST" })
+  expect([google.status, await google.json()]).toEqual([409, { reason: "connect" }])
+
   const note = (await (await upload("hello", "note.txt")).json()) as { id: string }
   expect((await api(`/api/artifacts/${note.id}/sheet`)).status).toBe(415)
+  expect((await api(`/api/artifacts/${note.id}/export?format=csv`)).status).toBe(415)
+  expect((await api("/api/artifacts/nothing/export?format=csv")).status).toBe(404)
+  expect((await api(`/api/artifacts/${note.id}/google-sheet`, { method: "POST" })).status).toBe(415)
+  expect((await api("/api/artifacts/nothing/google-sheet", { method: "POST" })).status).toBe(404)
   expect((await api(`/api/artifacts/${note.id}/as-sheet`, { method: "POST" })).status).toBe(415)
   expect((await api(`/api/artifacts/nothing/sheet`)).status).toBe(404)
 })
