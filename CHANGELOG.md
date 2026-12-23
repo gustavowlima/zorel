@@ -6,7 +6,7 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-21
+## [0.8.0] - 2026-12-23
 
 ### Added
 
@@ -18,6 +18,8 @@ section is also the release's notes on GitHub.
 - **One command sets up a team server on Linux:** `curl -fsSL https://zorel.dev/server | sh` fetches the server bundle, checks it against `SHA256SUMS` and opens the `zorel-server setup` wizard (how people reach it, Docker or a direct install, the first owner's code); run again, it updates, rolls back or removes. Updates undo themselves when the new version doesn't start, and the admin sees a notice when one is out.
 - **The vault:** logins an agent signs in with and never sees.
 - **Google Calendar with Zorel's own client** in the desktop app, with the option to paste your own client id and secret; a hosted server uses the client its admin brings.
+- **Sheets:** conditional formatting, dropdown lists and checkboxes, vertical alignment; hide, move, resize and freeze rows and columns; after `=`, click or drag cells to put them in the formula. Export to Excel, CSV and Google Sheets (a copy in your own Drive), and opening an `.xlsx` keeps its formulas.
+- **Meetings:** rename a meeting, search its transcript, and notes that save as you write.
 - **Artifacts:** pictures pasted, dropped and resized in documents, comments as joined conversations with a search field, find in the board, replies that show the artifacts they made as cards.
 - **First run:** a workspace with no agent opens the guide, and the Home, chat and artifact chat say plainly when no AI or agent is set up.
 - One `Select` everywhere, one menu style with dividers, one search bar and one side panel.
