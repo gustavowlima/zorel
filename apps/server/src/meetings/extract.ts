@@ -66,7 +66,7 @@ const COMMON = [
 ]
 const NOTES_RULE = "Write as a participant would: decisions, facts and follow-ups, by topic. Write about the meeting's content only, never about the recording or transcript (quality, gaps, speakers). If little of substance was said, say so in one sentence."
 const POINT_RULES = [
-  'Points are objects {"kind": "decision"|"action"|"question"|"risk", "text": one sentence, "owner": the person who took it on, as named in the transcript, or null, "due": "YYYY-MM-DD" if a date was stated or follows from the meeting date, else null, "segments": [the n of the supporting lines], "proposal": for an action only, what you would create for it, as a short phrase starting with a verb and naming when: "Criar lembrete para 22/12 às 09:00: falar com o Carlos", "Criar tarefa para analisar os bugs na semana de 28/12"; null if nothing fits}.',
+  'Points are objects {"kind": "decision"|"action"|"question"|"risk", "text": one sentence, "owner": the person who took it on, as named in the transcript, or null, "due": "YYYY-MM-DD" if a date was stated or follows from the meeting date, else null, "segments": [the n of the supporting lines], "proposal": for an action only, what you would create for it, as a short phrase starting with a verb and naming when: "Criar lembrete para 22/12 às 09:00: falar com o Carlos", "Criar tarefa para analisar os bugs na semana de 28/12"; null if nothing fits}. When an app in connectedApps suits it, the proposal names it: "Criar tarefa no Todoist: analisar os bugs". Never name an app that is not listed there.',
   'Write each point as the thing itself: an action starts with a verb ("Send the Q1 budget to Ana"), a question is one still open at the end ("Who owns the launch?"), a decision says what was decided. If you can only report who said what ("X wanted to ask Y"), leave it out. An empty list is a good answer. Requests made to Zorel during the call are not points.'
 ]
 
@@ -76,7 +76,7 @@ const parsed = (text: string) => {
   return json
 }
 
-export const generateMeeting = <R>(ask: Ask<R>, segments: ReadonlyArray<Line>, meetingDate: string, title = "") =>
+export const generateMeeting = <R>(ask: Ask<R>, segments: ReadonlyArray<Line>, meetingDate: string, title = "", connectedApps: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
     // Names the call itself shows: the right spelling for words the speech recognition got wrong.
     const known = [...new Set([title.trim(), ...segments.map((s) => s.speaker?.trim() ?? "")].filter(Boolean))]
@@ -87,7 +87,7 @@ export const generateMeeting = <R>(ask: Ask<R>, segments: ReadonlyArray<Line>, m
 
     const read = (window: string, shape: string) => ask([
       "You write the notes of a meeting from its transcript.", ...COMMON, NOTES_RULE, ...POINT_RULES, shape,
-      JSON.stringify({ meetingDate, ...(known.length > 0 && { knownNames: known }), transcript: window })
+      JSON.stringify({ meetingDate, ...(known.length > 0 && { knownNames: known }), ...(connectedApps.length > 0 && { connectedApps }), transcript: window })
     ].join("\n")).pipe(Effect.flatMap((text) => Effect.try({ try: () => parsed(text), catch: (e) => e as MeetingNotesRevisionFailed })))
 
     // One window: the notes and the points in one answer.

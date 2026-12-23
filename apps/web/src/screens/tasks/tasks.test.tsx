@@ -220,6 +220,7 @@ test("a suggestion shows with its place and expiry, an expired one does not, Hid
   ])
   e.startSuggestion.mockResolvedValue({ chatId: "cx", taskId: "tx" })
   show()
+  fireEvent.click(await screen.findByRole("tab", { name: /^Suggestions/ }))
   const row = await screen.findByTestId("suggestion-s1")
   expect(within(row).getByText(/Google Calendar · disappears in 1[23] min/)).toBeTruthy()
   expect(screen.queryByText("Gone")).toBeNull()
@@ -231,12 +232,15 @@ test("a suggestion shows with its place and expiry, an expired one does not, Hid
   expect(await screen.findByText("chat opened")).toBeTruthy()
 })
 
-test("suggestions only show on Today, and a refused Hide brings the row back", async () => {
+test("suggestions show only in their tab, and a refused Hide brings the row back", async () => {
   e.open.mockResolvedValue([task({ id: "t1" })])
   e.suggestions.mockResolvedValue([suggestion({ id: "s1" })])
   e.hideSuggestion.mockRejectedValue(new Error("no"))
   vi.spyOn(console, "error").mockImplementation(() => {})
   show()
+  await screen.findByRole("tab", { name: "Suggestions (1)" })
+  expect(screen.queryByTestId("suggestion-s1")).toBeNull()
+  fireEvent.click(await screen.findByRole("tab", { name: /^Suggestions/ }))
   const row = await screen.findByTestId("suggestion-s1")
   fireEvent.click(within(row).getByRole("button", { name: "Hide" }))
   expect(await screen.findByTestId("suggestion-s1")).toBeTruthy()

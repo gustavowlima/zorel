@@ -147,6 +147,14 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
       .handle("checkBrowser", () => Effect.andThen(admin, checkMeetingBrowser))
       .handle("list", () => Effect.flatMap(Actor, (me) => Effect.map(store.meetingsOf(me.id), (rows) => rows.map(viewOf))))
       .handle("get", ({ params, query }) => Effect.flatMap(mine(params.id), (row) => detailOf(row, query.from ?? 0)))
+      .handle("rename", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const meeting = yield* mine(params.id)
+          const title = payload.title.trim()
+          yield* store.renameMeeting(meeting.id, title)
+          return viewOf({ ...meeting, title })
+        })
+      )
       .handle("saveNotes", ({ params, payload }) =>
         Effect.gen(function* () {
           const meeting = yield* mine(params.id)

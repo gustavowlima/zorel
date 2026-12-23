@@ -9,6 +9,7 @@ import { speechModelFiles, speechModelKind, type LocalSpeechModelId } from "./mo
 
 interface SpeechStream {
   acceptWaveform(audio: { sampleRate: number; samples: Float32Array }): void
+  setOption(key: string, value: string): void
 }
 interface Recognizer {
   createStream(): SpeechStream
@@ -56,11 +57,17 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
   }).pipe(Effect.map((recognizer): Transcribe => (samples) => Effect.tryPromise({
     try: async () => {
       const stream = recognizer.createStream()
+      // Whisper's default cap (6 tokens/s) cuts off ordinary speech, worse in Portuguese; the 224-token context still bounds it.
+      if (speechModelKind(id) === "whisper") stream.setOption("max_tokens_per_second", "20")
       stream.acceptWaveform({ samples, sampleRate: SAMPLE_RATE })
       return (await recognizer.decodeAsync(stream)).text.trim()
     },
-    catch: () => new CallFailed({ reason: "media_unreachable" })
-  })))
+    catch: (error) => error
+  }).pipe(
+    // The segment only says it failed; this is the one place the cause is still known.
+    Effect.tapError((error) => Effect.logWarning("meeting transcription failed", { model: id, seconds: samples.length / SAMPLE_RATE, error: String(error) })),
+    Effect.mapError(() => new CallFailed({ reason: "media_unreachable" }))
+  )))
 }
 
 // ---------- OpenRouter: the audio of a chunk is sent to an audio-capable model, which returns its text ----------

@@ -1,5 +1,5 @@
 // "Based on your activity": one row per suggestion (a calendar mark for a meeting's, the title, where it came from and
-// why), Hide and Start. Only on Today. A suggestion past its expiry is hidden on render; no timer.
+// why), Hide and Start. Shown in the Suggestions tab. A suggestion past its expiry is hidden on render; no timer.
 import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
 import { Calendar } from "@zorel/icons"

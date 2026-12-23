@@ -12,6 +12,7 @@ import { useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/core"
 import { findState, setFind, stepFind } from "../../artifacts/editors/doc/find"
 import { AgendaFind } from "./agenda-find"
+import { FadeScroll } from "./fade-scroll"
 import { linkReferences, NotesEditor } from "./notes-editor"
 import { modelFailureMessage } from "../../state/model-failure"
 import { mm } from "./meeting-bot-messages"
@@ -20,7 +21,11 @@ const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}\[\]<>#!|~]/g, "\
 
 type NotesDraft = { value: string; original: string; previous: string | null }
 
-export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: MeetingDetail; onSaved: (markdown: string) => void; onGenerated?: (detail: MeetingDetail) => void }) {
+export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
+  detail: MeetingDetail; onSaved: (markdown: string) => void; onGenerated?: (detail: MeetingDetail) => void
+  /** A citation was pressed: the segment it points at. */
+  onCite: (seq: number) => void
+}) {
   const saved = detail.notesMarkdown ?? null
   const suggested = detail.items.map((item) => {
     const references = item.segments.length
@@ -32,6 +37,7 @@ export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: Meeting
   const [aiDraft, setAiDraft] = useState<NotesDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [savedOnce, setSavedOnce] = useState(false)
   const [copied, setCopied] = useState(false)
   const [searching, setSearching] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -41,6 +47,8 @@ export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: Meeting
   const value = draft?.value ?? markdown
   const tooLong = value.length > MEETING_NOTES_MAX
   const dirty = draft !== null && draft.value !== markdown
+  // A failure, a conflict or a text too long has its own message below: nothing is said to be saving then.
+  const saveState = failed || conflict || tooLong ? null : saving || dirty ? "savingNotes" : savedOnce ? "notesSaved" : null
 
   const updateDraft = (value: string) => {
     setFailed(false)
@@ -53,6 +61,7 @@ export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: Meeting
     try {
       const result = await engine.meetings.saveNotes(detail.meeting.id, { markdown: value, previous: version })
       onSaved(result.markdown)
+      setSavedOnce(true)
       // what was typed meanwhile stays a draft against the new saved version
       setDraft((current) => current && current.value !== value ? { ...current, previous: result.markdown, original: result.markdown } : null)
       setConflict(null)
@@ -106,22 +115,25 @@ export function MeetingNotes({ detail, onSaved, onGenerated }: { detail: Meeting
   return (
     <section className="flex min-h-0 min-w-0 flex-col gap-4 p-4 [overflow-wrap:anywhere] @min-[52rem]:p-6">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 text-lead font-semibold">{mm("notes")}</h3>
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <h3 className="m-0 text-title leading-title font-semibold">{mm("notes")}</h3>
+          {saveState && <span className="text-label text-fg-dim">{mm(saveState)}</span>}
+        </div>
         <div className="flex items-center gap-1">
           {writing && <span role="status" className="mr-1 flex items-center gap-2 text-small text-fg-muted"><Spinner label={mm("generatingNotes")} />{mm("generatingNotes")}</span>}
           <IconButton icon={Search} label={mm("searchNotes")} aria-pressed={searching} onPress={() => setSearching(!searching)} />
           <IconButton icon={copied ? Check : Copy} label={mm(copied ? "notesCopied" : "copyNotes")} onPress={() => void copy()} />
-          {/* One main action: write the notes when there are none, summarize (revise with AI) once there are. */}
+          {/* Writing the notes is the main action while there are none; revising what is already written is a quiet one. */}
           {canGenerate
             ? !writing && <Button size="sm" variant="primary" onPress={() => void generate()}>{mm("generateNotes")}</Button>
-            : <Button size="sm" variant="primary" onPress={() => setAiDraft(draft ?? { value: markdown, original: markdown, previous: saved })} isDisabled={busy || tooLong}>{mm("reviseWithAi")}</Button>}
+            : <Button size="sm" onPress={() => setAiDraft(draft ?? { value: markdown, original: markdown, previous: saved })} isDisabled={busy || tooLong}>{mm("reviseWithAi")}</Button>}
         </div>
       </div>
       {searching && editor && <NotesFind editor={editor} onClose={() => setSearching(false)} />}
-      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 @min-[52rem]:-mx-6 @min-[52rem]:px-6 [mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-28px),transparent)]">
+      <FadeScroll className="-mr-3 -ml-4 min-h-0 flex-1 pt-1 pr-1.5 pl-4 @min-[52rem]:-mr-5 @min-[52rem]:-ml-6 @min-[52rem]:pr-3.5 @min-[52rem]:pl-6">
         <NotesEditor key={JSON.stringify([editorVersion, saved === null, detail.notesStatus])} label={mm("editMarkdown")}
-          markdown={value} editable={!busy} segments={detail.segments} onReady={setEditor} onChange={updateDraft} />
-      </div>
+          markdown={value} editable={!busy} segments={detail.segments} onReady={setEditor} onChange={updateDraft} onCite={onCite} />
+      </FadeScroll>
       {tooLong && <p className="m-0 text-small text-danger" role="alert">{mm("notesTooLong", { max: MEETING_NOTES_MAX })}</p>}
       {(generationFailed || detail.notesStatus === "failed") && !writing && <p className="m-0 text-small text-danger" role="alert">{mm("notesGenerationFailed")}</p>}
       {failed && <p className="m-0 text-small text-danger" role="alert">{mm("saveNotesFailed")}</p>}

@@ -1,11 +1,11 @@
-import { SEGMENT_PAGE, type Meeting, type MeetingDetail, type Segment } from "@zorel/client"
+import { MEETING_TITLE_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type Segment } from "@zorel/client"
 import { formatDuration, t } from "@zorel/i18n"
-import { ArrowDown, Check, Copy, More, Search, Warning } from "@zorel/icons"
+import { ArrowDown, Check, Copy, More, Pencil, Search, Warning } from "@zorel/icons"
 import "./meeting-bot.css"
-import { Button, Card, Dialog, DialogBody, Drawer, IconButton, DialogActions, DialogForm, Field, Menu, Note, Pill, Presence, SearchField, Spinner, Splitter, cx } from "@zorel/ui"
+import { Button, Card, Dialog, DialogBody, Drawer, IconButton, InlineInput, DialogActions, DialogForm, Field, Menu, Note, Pill, Presence, SearchField, Spinner, Splitter, cx } from "@zorel/ui"
 import { read, write } from "../../platform/local-store"
 import { createPortal } from "react-dom"
-import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { Crumbs } from "../../shell/crumbs"
 import { TopBar } from "../../shell/top-bar"
@@ -18,15 +18,17 @@ import { MeetingHeader } from "./meeting-dialogs"
 import { stepIndex } from "../../artifacts/shared/find/match"
 import { MeetingPoints } from "./meeting-points"
 import { AgendaFind } from "./agenda-find"
+import { FadeScroll } from "./fade-scroll"
 import { MeetingNotes } from "./meeting-notes"
+import { speakersOf, timestamp, Transcript, transcriptText } from "./meeting-transcript"
 
 const NOTES_KEY = "zorel.meetingNotesWidth"
 const [NOTES_MIN, NOTES_DEFAULT, NOTES_MAX] = [320, 720, 1100]
 const active = (state: Meeting["state"]) => state !== "ended" && state !== "interrupted" && state !== "failed"
 const pending = (state: Meeting["state"]) => state === "idle" || state === "joining" || state === "waiting_room"
-const timestamp = (at: number) => [Math.floor(at / 60_000), Math.floor(at / 1000) % 60].map((n) => String(n).padStart(2, "0")).join(":")
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 const heading = (meeting: Meeting) => meeting.title.trim() || mm("untitled")
+const durationOf = (meeting: Meeting) => meeting.startedAt != null && meeting.endedAt != null ? formatDuration(meeting.endedAt - meeting.startedAt) : undefined
 
 export function MeetingBotDialog({ onClose, onSent, onSignInRequired }: { onClose: () => void; onSent: (meeting: Meeting) => void; onSignInRequired: () => void }) {
   const [url, setUrl] = useState("")
@@ -73,7 +75,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
   const selectedMeeting = meetings.find(({ id }) => id === selected)
   const back = selected ? { label: mm("backToRequests"), onPress: () => onSelect(null) } : { label: mm("backToCalendar"), onPress: onCalendar }
   const loading = list === null && !offline
-  const title = mm(selected ? "meetingDetails" : "requests")
+  const title = selectedMeeting ? heading(selectedMeeting) : mm(selected ? "meetingDetails" : "requests")
   const parentTitle = selected ? mm("requests") : t("agenda.title")
 
   return (
@@ -170,11 +172,8 @@ function MeetingRows({ meetings, onSelect, onDelete }: { meetings: readonly Meet
   return (
     <ul className="m-0 list-none divide-y divide-border p-0">
       {meetings.map((meeting) => {
-        const duration = meeting.startedAt != null && meeting.endedAt != null
-          ? formatDuration(meeting.endedAt - meeting.startedAt)
-          : undefined
         return (
-          <MeetingRow key={meeting.id} title={heading(meeting)} duration={duration}
+          <MeetingRow key={meeting.id} title={heading(meeting)} duration={durationOf(meeting)}
             time={<time dateTime={new Date(meeting.createdAt).toISOString()}>{date(meeting.createdAt)} · {clock(meeting.createdAt)}</time>}
             status={<MeetingStatusLabel meeting={meeting} />}
             onOpen={() => onSelect(meeting.id)} onDelete={onDelete && (() => onDelete(meeting))} />
@@ -191,7 +190,7 @@ function MeetingRow({ title, time, duration, status, onOpen, onDelete }: {
   return (
     <li className="group relative">
       <button type="button" aria-labelledby={`${id}-title`} aria-describedby={`${id}-time ${id}-status`}
-        className={cx("grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 pl-4 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[44rem]:grid-cols-[minmax(0,1fr)_13rem_6rem_minmax(9rem,25%)]", onDelete ? "pr-14" : "pr-4")}
+        className={cx("grid w-full cursor-default grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 pl-4 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[44rem]:grid-cols-[minmax(0,1fr)_13rem_6rem_minmax(9rem,25%)]", onDelete ? "pr-14" : "pr-4")}
         onClick={onOpen}>
         <span id={`${id}-title`} className="truncate text-body font-medium" title={title}>{title}</span>
         <span id={`${id}-time`} className="text-small text-fg-muted tabular-nums">{time}</span>
@@ -291,8 +290,9 @@ function RequestStatus({ meeting, action }: { meeting: Meeting; action?: ReactNo
   )
 }
 
-/** A list that follows its end while the reader is there, fades at both edges, and offers a jump back when they have scrolled up. */
-function FollowList({ follow, className, children }: { follow: number; className?: string | undefined; children: ReactNode }) {
+/** The transcript's scroll column. While the call is `live` it follows the end as long as the reader is there, and offers a jump back
+ *  when they have scrolled up; a finished one opens at its start. */
+function FollowList({ follow, live, className, children }: { follow: number; live: boolean; className?: string | undefined; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
   const [away, setAway] = useState(false)
@@ -303,11 +303,11 @@ function FollowList({ follow, className, children }: { follow: number; className
     else el.scrollTop = el.scrollHeight
   }
   useLayoutEffect(() => {
-    if (atEnd.current) toEnd(false)
+    if (live && atEnd.current) toEnd(false)
   }, [follow])
   return (
-    <div className={cx("relative min-h-0", className)}>
-      <div ref={box} className="h-full overflow-y-auto overscroll-contain pt-5 pe-3 pb-7 [scrollbar-gutter:stable] [mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-28px),transparent)]"
+    <div className={cx("relative -mr-3 min-h-0 @min-[52rem]:-mr-5", className)}>
+      <FadeScroll box={box} className="h-full pt-1 pr-1.5 pb-7 @min-[52rem]:pr-3.5"
         onScroll={() => {
           const el = box.current
           if (!el) return
@@ -315,48 +315,60 @@ function FollowList({ follow, className, children }: { follow: number; className
           setAway(!atEnd.current)
         }}>
         {children}
-      </div>
-      {away && <IconButton icon={ArrowDown} label={mm("scrollEnd")} className="absolute right-5 bottom-2 bg-float shadow-float" onPress={() => toEnd(true)} />}
+      </FadeScroll>
+      {live && away && <IconButton icon={ArrowDown} label={mm("scrollEnd")} className="absolute right-5 bottom-2 bg-float shadow-float" onPress={() => toEnd(true)} />}
     </div>
   )
 }
 
-function TranscriptTurns({ segments, current }: { segments: readonly Segment[]; current?: number | undefined }) {
-  // What was already there when the list opened shows still; what comes after rises in.
-  const opened = useRef(Math.max(-1, ...segments.map((segment) => segment.seq)))
-  const turns: [Segment, ...Segment[]][] = []
-  for (const segment of segments) {
-    const turn = turns.at(-1)
-    const previous = turn?.at(-1)
-    // An audio gap or a filtered-out segment breaks the turn.
-    if (turn && previous && !previous.gap && !segment.gap && segment.speaker &&
-      previous.speaker === segment.speaker && previous.seq + 1 === segment.seq) {
-      turn.push(segment)
-    } else {
-      turns.push([segment])
+const TITLE = "m-0 text-metric leading-tight font-semibold [overflow-wrap:anywhere]"
+/** How many names the line under the title spells out before counting the rest. */
+const NAMES_SHOWN = 3
+
+/** The meeting's title, renamed in place: click it, Enter keeps, Escape drops. */
+function MeetingTitle({ meeting, onRenamed }: { meeting: Meeting; onRenamed: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const settled = useRef(false) // Enter commits, and then the field blurs as it goes: only the first counts
+  const [renamed, setRenamed] = useState<string | null>(null) // shown at once, before the list brings it back
+  const [failed, setFailed] = useState(false)
+  const title = renamed ?? heading(meeting)
+  const edit = () => {
+    settled.current = false
+    setEditing(true)
+  }
+  const stop = () => {
+    settled.current = true
+    setEditing(false)
+  }
+  const commit = async (text: string) => {
+    if (settled.current) return
+    stop()
+    const name = text.trim()
+    if (!name || name === title) return
+    setRenamed(name)
+    setFailed(false)
+    try {
+      await engine.meetings.rename(meeting.id, name)
+      onRenamed()
+    } catch (error) {
+      console.error("rename meeting:", error)
+      setRenamed(null)
+      setFailed(true)
     }
   }
-
   return (
-    <ol className="m-0 grid list-none gap-5 p-0">
-      {turns.map(([first, ...rest]) => (
-        <li key={first.seq} className="grid min-w-0 gap-1.5 [overflow-wrap:anywhere]">
-          {[first, ...rest].map((segment, index) => (
-            <div key={segment.seq} ref={segment.seq === current ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined} className={cx("grid min-w-0 gap-1", segment.seq === current && "rounded-item ring-2 ring-accent-line ring-offset-4 ring-offset-transparent", segment.seq > opened.current && "animate-[rise-in_250ms_ease-out] motion-reduce:animate-none")}>
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                {index === 0 && !segment.gap && (
-                  <span className="text-small font-semibold text-fg">{segment.speaker || mm("unknownSpeaker")}</span>
-                )}
-                <span className="shrink-0 text-label text-fg-muted tabular-nums">{timestamp(segment.startMs)} · #{segment.seq + 1}</span>
-              </div>
-              <p className={segment.gap ? "m-0 text-small text-fg-muted" : "m-0 w-fit max-w-full rounded-item bg-control px-3 py-2 leading-body text-fg"}>
-                {segment.gap ? mm("gap") : segment.text}
-              </p>
-            </div>
-          ))}
-        </li>
-      ))}
-    </ol>
+    <div className="grid min-w-0 gap-1">
+      <h2 className={TITLE}>
+        {editing
+          ? <InlineInput label={mm("renameLabel")} value={title} maxLength={MEETING_TITLE_MAX} onCommit={(text) => void commit(text)} onCancel={stop}
+              className="m-0 block h-[1lh] w-[min(40rem,80vw)] max-w-full border-0 bg-transparent p-0 text-fg shadow-[0_1px_0_var(--color-accent-text)] outline-none [font:inherit]" />
+          : <button type="button" title={mm("rename")} onClick={edit}
+              className="group block cursor-default rounded-tag text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [font:inherit]">
+              {title}<Pencil size={14} aria-hidden className="ml-2 inline-block text-fg-dim opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100" />
+            </button>}
+      </h2>
+      {failed && <p className="m-0 text-small text-danger" role="alert">{mm("renameFailed")}</p>}
+    </div>
   )
 }
 
@@ -423,7 +435,7 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
 
   const copy = async (segments: readonly Segment[]) => {
     try {
-      await navigator.clipboard.writeText(segments.map((s) => `[${timestamp(s.startMs)}] ${s.gap ? mm("gap") : s.text}`).join("\n"))
+      await navigator.clipboard.writeText(transcriptText(segments))
       setError(null)
       setCopied(true)
     } catch {
@@ -439,14 +451,23 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
   const terms = normalize(query.trim()).split(/\s+/).filter(Boolean)
   const segments = transcript?.segments ?? []
   const visibleSegments = terms.length ? segments.filter((segment) => {
-    const searchable = normalize(`#${segment.seq + 1} ${timestamp(segment.startMs)} ${segment.gap ? mm("gap") : `${segment.speaker || mm("unknownSpeaker")} ${segment.text}`}`)
+    const searchable = normalize(`${timestamp(segment.startMs)} ${segment.gap ? mm("gap") : `${segment.speaker || mm("unknownSpeaker")} ${segment.text}`}`)
     return terms.every((term) => searchable.includes(term))
   }) : segments
   const [searching, setSearching] = useState(false)
   const openPoints = detail?.items.filter((item) => item.status === "open" && (item.kind === "action" || item.kind === "question")).length ?? 0
   const [actionsOpen, setActionsOpen] = useState(() => new URLSearchParams(window.location.search).get("tab") === "actions")
   const [at, setAt] = useState(0)
-  const current = terms.length ? visibleSegments[Math.min(at, visibleSegments.length - 1)]?.seq : undefined
+  const [cited, setCited] = useState<{ seq: number }>()
+  const found = terms.length ? visibleSegments[Math.min(at, visibleSegments.length - 1)]?.seq : undefined
+  const match = useMemo(() => found === undefined ? undefined : { seq: found }, [found])
+  const speakers = speakersOf(segments)
+  // A citation in the notes shows what was said: a search would hide it, so the search closes.
+  const cite = (seq: number) => {
+    setSearching(false)
+    setQuery("")
+    setCited({ seq })
+  }
   const [notesWidth, setNotesWidth] = useState(() => Number(read(NOTES_KEY)) || NOTES_DEFAULT)
   const showTranscript = transcript || (latest && pending(latest.state))
   const shown = latest && (stopping && active(latest.state) ? { ...latest, state: "leaving" as const } : latest)
@@ -457,21 +478,28 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
       <header className="grid min-w-0 shrink-0 gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid min-w-0 gap-1.5">
-            <h2 className="m-0 text-title leading-title font-semibold [overflow-wrap:anywhere]">{latest ? heading(latest) : mm("viewDetails")}</h2>
-            {latest && <time dateTime={new Date(latest.createdAt).toISOString()} className="text-small text-fg-muted tabular-nums">
-              {date(latest.createdAt)} · {clock(latest.createdAt)}
-            </time>}
+            {latest
+              ? <MeetingTitle meeting={latest} onRenamed={onChanged} />
+              : <h2 className={TITLE}>{mm("viewDetails")}</h2>}
+            {/* One line for what the meeting was; a state with nothing to explain ends it. */}
+            {latest && shown && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted tabular-nums [&>span]:before:mr-2 [&>span]:before:content-['·']">
+                <time dateTime={new Date(latest.createdAt).toISOString()}>{date(latest.createdAt)} · {clock(latest.createdAt)}</time>
+                {durationOf(latest) && <span>{durationOf(latest)}</span>}
+                {speakers.length > 0 && <span title={speakers.join(", ")}>
+                  {mm("withPeople", { names: speakers.slice(0, NAMES_SHOWN).join(", ") })}{speakers.length > NAMES_SHOWN && ` +${speakers.length - NAMES_SHOWN}`}
+                </span>}
+                {quiet && !live && <div role="status" aria-atomic="true"><MeetingStatusBadge meeting={shown} /></div>}
+              </div>
+            )}
           </div>
           <div className="flex min-w-0 items-center gap-3">
-            {/* A state with nothing to explain sits beside the title; a failure, a wait or a retry keeps its own block below. */}
+            {/* What can be done about a call still going; a failure, a wait or a retry keeps its own block below. */}
             {live
               ? <LivePill meeting={shown} onStop={() => void leave()} isDisabled={busy} />
-              : <>
-                {shown && quiet && <div role="status" aria-atomic="true"><MeetingStatusBadge meeting={shown} /></div>}
-                {latest && active(latest.state) && latest.state !== "leaving" && !stopping && (
-                  <Button size="sm" onPress={() => void leave()} isDisabled={busy}>{mm(pending(latest.state) ? "cancelRequest" : "leave")}</Button>
-                )}
-              </>}
+              : latest && active(latest.state) && latest.state !== "leaving" && !stopping && (
+                <Button size="sm" onPress={() => void leave()} isDisabled={busy}>{mm(pending(latest.state) ? "cancelRequest" : "leave")}</Button>
+              )}
           </div>
         </div>
         {shown && !quiet && <RequestStatus meeting={shown}
@@ -493,7 +521,7 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
         <Card style={{ "--notes-w": `${notesWidth}px` } as CSSProperties} className={`grid min-w-0 flex-1 grid-cols-1 p-0 @min-[52rem]:min-h-80 @min-[52rem]:[@media(min-height:580px)]:min-h-0 @min-[52rem]:grid-rows-[minmax(0,1fr)] ${detail && showTranscript ? "@min-[52rem]:grid-cols-[minmax(20rem,var(--notes-w))_minmax(18rem,1fr)]" : ""}`}>
           {detail && (
             <div className="relative flex min-h-0 min-w-0 flex-col">
-              <MeetingNotes detail={detail} onSaved={(notesMarkdown) =>
+              <MeetingNotes detail={detail} onCite={cite} onSaved={(notesMarkdown) =>
                 setDetail((current) => current && { ...current, notesMarkdown })
               } onGenerated={(next) => setDetail((current) => current && { ...current, ...next, segments: current.segments })} />
               {showTranscript && <Splitter label={mm("resizeNotes")} edge="right" value={notesWidth} min={NOTES_MIN} max={NOTES_MAX} className="@max-[52rem]:hidden" onChange={setNotesWidth} onCommit={(w) => write(NOTES_KEY, String(w))} />}
@@ -502,10 +530,10 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
           {showTranscript && (
             <section className="flex min-h-0 min-w-0 flex-col gap-4 border-border p-4 not-first:border-t @min-[52rem]:p-6 @min-[52rem]:not-first:border-t-0 @min-[52rem]:not-first:border-l">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                <h3 className="m-0 text-lead font-semibold">{mm("transcript")}</h3>
+                <h3 className="m-0 text-title leading-title font-semibold">{mm("transcript")}</h3>
                 {segments.length > 0 && (
                   <div className="flex items-center gap-1">
-                    <IconButton icon={Search} label={mm("searchTranscript")} aria-pressed={searching} onPress={() => (setSearching(!searching), setQuery(""), setAt(0))} />
+                    <IconButton icon={Search} label={mm("searchTranscript")} aria-pressed={searching} onPress={() => (setSearching(!searching), setQuery(""), setAt(0), setCited(undefined))} />
                     <IconButton icon={copied ? Check : Copy} label={mm(copied ? "copied" : "copy")} onPress={() => void copy(segments)} />
                   </div>
                 )}
@@ -514,9 +542,9 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
                 <AgendaFind label={mm("searchTranscript")} query={query} onQuery={(value) => (setQuery(value), setAt(0))} total={visibleSegments.length} at={at}
                   onStep={(by) => setAt((index) => stepIndex(index, visibleSegments.length, by))} onClose={() => (setSearching(false), setQuery(""))} />
               )}
-              <FollowList follow={visibleSegments.length} className={segments.length > 0 ? "h-[55dvh] @min-[52rem]:h-auto @min-[52rem]:flex-1" : undefined}>
+              <FollowList follow={visibleSegments.length} live={!!latest && active(latest.state)} className={segments.length > 0 ? "h-[55dvh] @min-[52rem]:h-auto @min-[52rem]:flex-1" : undefined}>
                 {visibleSegments.length > 0
-                  ? <TranscriptTurns segments={visibleSegments} current={current} />
+                  ? <Transcript segments={visibleSegments} speakers={speakers} target={match ?? cited} />
                   : <p className="m-0 text-small text-fg-muted">{mm(!transcript ? "waitingTranscript" : terms.length ? "noTranscriptMatches" : "emptyTranscript")}</p>}
               </FollowList>
             </section>

@@ -205,9 +205,9 @@ export default function Agenda() {
     </Button>
   )
 
-  const newMeeting = (
+  const newMeeting = (variant: "primary" | "secondary" = "primary") => (
     <Menu
-      trigger={<Button variant="primary"><Plus size={16} aria-hidden />{t("agenda.newMeeting")}<ChevronDown size={16} aria-hidden /></Button>}
+      trigger={<Button variant={variant}><Plus size={16} aria-hidden />{t("agenda.newMeeting")}<ChevronDown size={16} aria-hidden /></Button>}
       items={[
         { id: "now", label: m("startNow") },
         { id: "schedule", label: mm("schedule") },
@@ -247,7 +247,7 @@ export default function Agenda() {
           setSubmitted(meeting)
           setFeedback({ message: mm("sent") })
           showRequests(true, meeting.id)
-        }} newMeeting={<>{authenticate}{newMeeting}</>} />
+        }} newMeeting={<>{authenticate}{newMeeting(requests ? "secondary" : "primary")}</>} />
       {meetingForms}
     </>
   )
@@ -270,7 +270,7 @@ export default function Agenda() {
           }}
         />
         <Button onPress={() => showRequests(true)}><List size={16} aria-hidden />{mm("requests")}</Button>
-        {newMeeting}
+        {newMeeting()}
       </TopBar>
 
       <div className="flex min-h-(--control-h-sm) flex-none flex-wrap items-center gap-1.5">

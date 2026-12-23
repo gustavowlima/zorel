@@ -10,14 +10,14 @@ import type { AgendaItem } from "./types"
 
 const e = vi.hoisted(() => {
   const fn = () => vi.fn()
-  return { changes: fn(), list: fn(), create: fn(), update: fn(), remove: fn(), google: fn(), connect: fn(), client: fn(), setClient: fn(), clearClient: fn(), routines: fn(), agents: fn(), prefs: fn(), open: fn(), reserveLogin: fn(), meetingSettings: fn(), meetingList: fn(), meetingStart: fn(), meetingRetry: fn(), meetingDetail: fn(), meetingLeave: fn(), saveNotes: fn(), reviseNotes: fn(), generateNotes: fn(), setItemsStatus: fn(), removeRecord: fn(), models: fn(), startNow: fn(), conference: fn(), addConference: fn() }
+  return { changes: fn(), list: fn(), create: fn(), update: fn(), remove: fn(), google: fn(), connect: fn(), client: fn(), setClient: fn(), clearClient: fn(), routines: fn(), agents: fn(), prefs: fn(), open: fn(), reserveLogin: fn(), meetingSettings: fn(), meetingList: fn(), meetingStart: fn(), meetingRetry: fn(), meetingDetail: fn(), meetingLeave: fn(), meetingRename: fn(), saveNotes: fn(), reviseNotes: fn(), generateNotes: fn(), setItemsStatus: fn(), removeRecord: fn(), models: fn(), startNow: fn(), conference: fn(), addConference: fn() }
 })
 
 vi.mock("../../engine", () => ({
   engine: {
     changes: e.changes,
     agents: { list: e.agents, models: e.models },
-    meetings: { settings: e.meetingSettings, list: e.meetingList, start: e.meetingStart, retry: e.meetingRetry, detail: e.meetingDetail, saveNotes: e.saveNotes, reviseNotes: e.reviseNotes, generateNotes: e.generateNotes, setItemsStatus: e.setItemsStatus, removeRecord: e.removeRecord, leave: e.meetingLeave },
+    meetings: { settings: e.meetingSettings, list: e.meetingList, start: e.meetingStart, retry: e.meetingRetry, detail: e.meetingDetail, rename: e.meetingRename, saveNotes: e.saveNotes, reviseNotes: e.reviseNotes, generateNotes: e.generateNotes, setItemsStatus: e.setItemsStatus, removeRecord: e.removeRecord, leave: e.meetingLeave },
     tasks: { routines: e.routines, preferences: e.prefs },
     agenda: { list: e.list, startMeetingNow: e.startNow, meetingConference: e.conference, addMeetingConference: e.addConference, createMeeting: e.create, updateMeeting: e.update, deleteMeeting: e.remove, google: e.google, googleConnect: e.connect, googleClient: e.client, googleClientSet: e.setClient, setGoogleClient: e.setClient, clearGoogleClient: e.clearClient }
   }
@@ -781,7 +781,7 @@ test("meeting details find transcript phrases and save Markdown after reviewing 
 
   const field = await screen.findByLabelText("Edit Markdown") as HTMLElement & { editor: import("@tiptap/core").Editor }
   act(() => { field.editor.commands.setContent("<p><strong>Edited notes</strong></p>") })
-  fireEvent.click(screen.getByRole("button", { name: "Summarize" }))
+  fireEvent.click(screen.getByRole("button", { name: "Revise with AI" }))
   expect(await screen.findByRole("button", { name: /choose model.*Sonnet/i })).toBeTruthy()
   fireEvent.change(await screen.findByLabelText("What should change?"), { target: { value: "List decisions" } })
   fireEvent.click(screen.getByRole("button", { name: "Generate suggestion" }))
@@ -797,8 +797,84 @@ test("meeting details find transcript phrases and save Markdown after reviewing 
   expect(screen.getByRole("heading", { name: "Decisions" })).toBeTruthy()
   // notes save by themselves a moment after the last change
   await waitFor(() => expect(e.saveNotes).toHaveBeenCalledWith("call", { previous: "**Edited notes**\n", markdown: "## Decisions\n\n- Keep the calendar." }), { timeout: 4000 })
+  expect(await screen.findByText("Saved")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   expect(screen.getByLabelText("Edit Markdown").textContent).toContain("Keep the calendar.")
+})
+
+test("a citation shows when it was said, and pressing it marks that speech in the transcript", async () => {
+  const call = { id: "call", state: "ended", title: "Daily", failure: null, createdAt: noon(), startedAt: noon(), endedAt: noon() + 45 * 60_000 }
+  e.meetingList.mockResolvedValue([call])
+  e.meetingDetail.mockResolvedValue({ meeting: call, notesMarkdown: "- Ship on Friday [↗](zorel:segment/2,3)\n- Cited nowhere [↗](zorel:segment/99)", items: [], segments: [
+    { seq: 0, startMs: 2000, speaker: "Lia", text: "Bom dia." },
+    { seq: 1, startMs: 1_649_000, speaker: "Caio", text: "Publicamos na sexta." },
+    { seq: 2, startMs: 1_660_000, speaker: "Lia", text: "Combinado." }
+  ] })
+  const scrolled = vi.fn()
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView")
+  Object.defineProperty(Element.prototype, "scrollIntoView", { value: function (this: Element) { scrolled(this.textContent) }, configurable: true })
+  try {
+    show("/agenda?requests=call")
+    const notes = await screen.findByLabelText("Edit Markdown")
+    await waitFor(() => expect(notes.querySelector("[data-time]")?.getAttribute("data-time")).toBe("27:29 +1"))
+    expect(notes.querySelectorAll("[data-time]")).toHaveLength(1) // a line that is not there has no time to show
+    expect(screen.getByText("with Lia, Caio")).toBeTruthy()
+    expect(screen.getByText(/^45/)).toBeTruthy()
+    // a search would hide what was cited: it closes
+    fireEvent.click(screen.getByRole("button", { name: "Search transcript" }))
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search transcript" }), { target: { value: "bom dia" } })
+    expect(screen.queryByText("Publicamos na sexta.")).toBeNull()
+    fireEvent.click(notes.querySelector("[data-time]")!)
+    expect(screen.queryByRole("searchbox", { name: "Search transcript" })).toBeNull()
+    expect(screen.getByText("Publicamos na sexta.").className).toContain("bg-accent-soft")
+    expect(scrolled).toHaveBeenLastCalledWith("Publicamos na sexta.")
+    // pressed again after scrolling away: shown again
+    const before = scrolled.mock.calls.length
+    fireEvent.click(notes.querySelector("[data-time]")!)
+    expect(scrolled.mock.calls.length).toBe(before + 1)
+  } finally {
+    if (original) Object.defineProperty(Element.prototype, "scrollIntoView", original)
+    else Reflect.deleteProperty(Element.prototype, "scrollIntoView")
+  }
+})
+
+test("a finished transcript opens at its start; one still going opens at its end", async () => {
+  const height = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")
+  Object.defineProperty(Element.prototype, "scrollHeight", { get: () => 900, configurable: true })
+  try {
+    for (const [state, top] of [["ended", 0], ["in_call", 900]] as const) {
+      const call = { id: "call", state, title: "Daily", failure: null, createdAt: noon() }
+      e.meetingList.mockResolvedValue([call])
+      e.meetingDetail.mockResolvedValue({ meeting: call, notesMarkdown: "Notes.", items: [], segments: [{ seq: 0, startMs: 2000, speaker: "Lia", text: "Bom dia." }] })
+      show("/agenda?requests=call")
+      expect((await screen.findByText("Bom dia.")).closest(".fade-scroll")).toHaveProperty("scrollTop", top)
+      cleanup()
+    }
+  } finally {
+    if (height) Object.defineProperty(Element.prototype, "scrollHeight", height)
+  }
+})
+
+test("a meeting is renamed from its title, once, and a refusal puts the old name back", async () => {
+  const call = { id: "call", state: "ended", title: "Daily", failure: null, createdAt: noon() }
+  e.meetingList.mockResolvedValue([call])
+  e.meetingDetail.mockResolvedValue({ meeting: call, notesMarkdown: "Notes.", items: [], segments: [] })
+  e.meetingRename.mockResolvedValueOnce({ ...call, title: "Launch" }).mockRejectedValueOnce(new Error("offline"))
+  show("/agenda?requests=call")
+  expect(await screen.findByRole("heading", { level: 1, name: "Daily" })).toBeTruthy() // the breadcrumb says which meeting
+  const rename = async (from: string, to: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: from }))
+    const field = screen.getByLabelText("Meeting title")
+    fireEvent.change(field, { target: { value: to } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.blur(field)
+  }
+  await rename("Daily", " Launch ")
+  await waitFor(() => expect(e.meetingRename).toHaveBeenCalledWith("call", "Launch"))
+  expect(e.meetingRename).toHaveBeenCalledTimes(1)
+  await rename("Launch", "Other")
+  expect((await screen.findByText("Couldn't rename the meeting. Try again.")).getAttribute("role")).toBe("alert")
+  expect(screen.queryByRole("button", { name: "Other" })).toBeNull()
 })
 
 test("Start now waits for the Meet link after creating a single calendar event", async () => {
@@ -876,7 +952,7 @@ test("the Actions drawer lists the points of a meeting and dismisses one", async
   await screen.findByText("Notes.")
   fireEvent.click(screen.getByRole("button", { name: /^Actions/ }))
   expect(await screen.findByText("Send the deck")).toBeTruthy()
-  expect(screen.getByText("Ship on Friday")).toBeTruthy()
+  expect(screen.queryByText("Ship on Friday")).toBeNull() // decisions stay in the notes
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }))
   await waitFor(() => expect(e.setItemsStatus).toHaveBeenCalledWith("call", ["i1"], "dismissed"))
   expect(await screen.findByRole("button", { name: "Restore" })).toBeTruthy()

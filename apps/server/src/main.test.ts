@@ -2235,13 +2235,23 @@ test("meeting points: accept offers one suggestion, dismiss and restore move the
   expect(await open()).toBe(2)
   expect((await api((c) => c.meetings.pendingItems())).some((m) => m.meetingId === others.id)).toBe(false)
 
+  // Renamed by its person only, and never to nothing.
+  const rename = (id: string, title: string) => fetch(`${base}/api/meetings/${id}/title`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ title }) })
+  expect((await api((c) => c.meetings.rename({ params: { id: mine.id }, payload: { title: "  Launch planning " } }))).title).toBe("Launch planning")
+  expect((await Effect.runPromise(db.meeting(mine.id)))?.title).toBe("Launch planning")
+  expect((await rename(mine.id, "   ")).status).toBe(400)
+  expect((await rename(others.id, "Mine now")).status).toBe(404)
+
   const accepted = await api((c) => c.meetings.acceptItems({ params: { id: mine.id }, payload: { ids: [ids[0]!] } }))
   expect((await Effect.runPromise(db.suggestionsOf("local"))).some((s) => s.id === accepted.suggestionId)).toBe(true)
   expect(await open()).toBe(1)
   // Started from the picked agent, the points go to Zorel's own hidden specialist, which lends no more than the model.
+  const todo = await Effect.runPromise(db.createMcpServer({ ownerId: "local", projectId: null, name: "Todoist", url: "http://127.0.0.1:9/mcp", command: "", args: [], envKeys: [], auth: "none", mode: "approve" }))
   const started = await api((c) => c.suggestions.start({ params: { id: accepted.suggestionId }, payload: { agentId: PLAIN } }))
   const specialist = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings")
   expect(specialist?.name).toBe("Zorel")
+  expect(specialist?.permissions?.grants[todo.id]).toBe("write")
+  await Effect.runPromise(db.removeMcpServer(todo.id))
   expect((await Effect.runPromise(db.task(started.taskId)))?.agentId).toBe(specialist!.id)
   expect((await fetch(`${base}/api/meetings/${mine.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["nothing-here"] }) })).status).toBe(400)
   expect((await fetch(`${base}/api/meetings/${others.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) })).status).toBe(404)
