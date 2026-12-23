@@ -1,4 +1,4 @@
-import { Api } from "@zorel/contracts"
+import { AccountLoginFailed, Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Accounts } from "../accounts"
@@ -37,7 +37,7 @@ export const AccountsGroup = HttpApiBuilder.group(Api, "accounts", (h) =>
         Effect.gen(function* () {
           const r = yield* accounts.login(params.id)
           if (r === "not-found") return yield* notFound()
-          if (r === "busy") return yield* Effect.fail(new HttpApiError.Conflict())
+          if (r === "busy" || r === "cli_unavailable") return yield* new AccountLoginFailed({ reason: r })
           const account = yield* named(params.id)
           if (account) yield* audit.record(Actions.accountSignInStarted, { target: { id: account.id, name: account.label } })
           return r

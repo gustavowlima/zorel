@@ -8,7 +8,7 @@
 import "reflect-metadata"
 
 // `zorel-server pair [e-mail]`: a one-time code for the desktop app (setup/pair.ts).
-const COMMANDS: Record<string, () => Promise<unknown>> = { setup: () => import("./setup/main"), pair: () => import("./setup/pair"), signin: () => import("./setup/signin") }
+const COMMANDS: Record<string, () => Promise<unknown>> = { setup: () => import("./setup/main"), pair: () => import("./setup/pair"), owner: () => import("./setup/owner"), signin: () => import("./setup/signin") }
 const command = COMMANDS[process.argv[2] ?? ""]
 if (command) await command()
 else await (await import("./main")).start()

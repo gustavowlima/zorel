@@ -142,7 +142,7 @@ interface AccountsService {
   readonly create: (provider: AccountProvider, label: string) => Effect.Effect<ProviderAccount>
   readonly rename: (id: string, label: string) => Effect.Effect<ProviderAccount | undefined>
   readonly remove: (id: string) => Effect.Effect<"ok" | "not-found" | "default">
-  readonly login: (id: string) => Effect.Effect<{ url: string | null; output?: string } | "not-found" | "busy">
+  readonly login: (id: string) => Effect.Effect<{ url: string | null; output?: string } | "not-found" | "busy" | "cli_unavailable">
   // On a server (spec 014): what the person pasted back from the provider's page, typed into the waiting CLI.
   readonly answer: (id: string, code: string) => Effect.Effect<boolean>
   // The account a turn runs on: the chosen one if it serves this model, otherwise the provider's default.
@@ -301,7 +301,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             if (under) return under.pasted ? { url: under.link, output: plain(under.screen) } : ("busy" as const)
             const cli = CLIS[a.provider as AccountProvider]
             const bin = which(cli.bin)
-            if (!bin) return { url: null }
+            if (!bin) return "cli_unavailable" as const
             if (a.home) mkdirSync(a.home, { recursive: true })
             // On a server there's no browser to open: the CLI runs in a terminal of its own, shows the link (and a
             // device code), and reads the code the person pastes back (answer). On a desktop it opens the browser

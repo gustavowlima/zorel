@@ -1,0 +1,38 @@
+/* Chat canvas and light tokens for public authentication screens. */
+.zr-screen-canvas[data-chat-canvas] {
+  background-image: radial-gradient(circle, rgb(255 255 255 / 6%) 0.65px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: center top;
+}
+/* Public account forms follow the system scheme, using the existing iPhone light palette. */
+@media (prefers-color-scheme: light) {
+  .zr-auth {
+    color-scheme: light;
+    --color-bg-frame: #ebebed;
+    --color-bg-canvas: #f5f5f6;
+    --color-bg-surface: #fff;
+    --color-bg-raised: #fff;
+    --color-bg-control: rgb(0 0 0 / 8%);
+    --color-bg-control-hover: rgb(0 0 0 / 12%);
+    --color-control-active: rgb(0 0 0 / 16%);
+    --color-bg-hover: rgb(0 0 0 / 5%);
+    --color-bg-field: rgb(0 0 0 / 3%);
+    --color-border: rgb(0 0 0 / 9%);
+    --color-border-strong: rgb(0 0 0 / 18%);
+    --color-border-field: rgb(0 0 0 / 22%);
+    --color-border-field-focus: rgb(0 0 0 / 45%);
+    --color-border-focus: #636367;
+    --color-text: #19191a;
+    --color-text-secondary: #363638;
+    --color-text-muted: #5c5c61;
+    --color-text-dim: #636367;
+    --color-accent: #006bd6;
+    --color-accent-hover: #005db8;
+    --color-accent-text: #005db8;
+    --color-danger: #b02322;
+    --color-success: #186a40;
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .zr-screen-canvas[data-chat-canvas] { background-image: none; }
+}

@@ -26,7 +26,7 @@ export interface DockMenuProps {
 }
 
 /** The list of rows in a panel. */
-function Rows({ rows, label, close }: { rows: readonly DockRow[]; label: string; close: () => void }) {
+export function Rows({ rows, label, close }: { rows: readonly DockRow[]; label: string; close: () => void }) {
   const list = useRef<HTMLUListElement>(null)
   const picks = rows.filter((row): row is Pick => row.type === "row")
   const [active, setActive] = useState(() => Math.max(0, picks.findIndex((row) => row.checked) >= 0 ? picks.findIndex((row) => row.checked) : picks.findIndex((row) => !row.disabled)))

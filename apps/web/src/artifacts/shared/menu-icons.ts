@@ -47,7 +47,12 @@ import {
   Rectangle,
   ColumnRight,
   Collapse,
+  Eye,
   EyeOff,
+  Checkbox,
+  Filter,
+  ListCheck,
+  ArrowLeft,
   Close,
   ArrowUp,
   ArrowDown,
@@ -80,7 +85,9 @@ const ROWS: Readonly<Record<string, ZIcon>> = {
   "field:updatedAt": CalendarClock, "field:createdAt": CalendarPlus, "field:today": Calendar,
   // the sheet
   "sort-asc": SortAsc, "sort-desc": SortDesc, "freeze-row": Freeze, "freeze-col": Freeze, unfreeze: Freeze, "col-left": ColumnLeft, "col-right": ColumnRight,
-  "col-delete": Trash, "row-above": RowBelow, "row-below": RowBelow, "row-delete": Trash, "tab-rename": Pencil, "tab-add": Plus, "tab-delete": Trash, "clear-format": ClearFormat, "col-width-reset": Width,
+  "col-delete": Trash, "row-above": RowAbove, "row-below": RowBelow, "row-delete": Trash, "tab-rename": Pencil, "tab-add": Plus, "tab-delete": Trash, "clear-format": ClearFormat, "col-width-reset": Width,
+  "row-hide": EyeOff, "col-hide": EyeOff, "row-unhide": Eye, "col-unhide": Eye, "row-up": ArrowUp, "row-down": ArrowDown, "col-back": ArrowLeft, "col-forward": ArrowRight, "col-size": Width,
+  filter: Filter, list: ListCheck, checkbox: Checkbox, rules: PaintBucket, "google-sheets": ExternalLink, "download-xlsx": Download, "download-csv": FileDownload,
   // the table
   "sort-clear": Close, hide: EyeOff, "field-delete": Trash, "record-delete": Trash,
   // the board

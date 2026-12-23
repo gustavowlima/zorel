@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { BudgetPeriod } from "./budget"
 import { Text } from "./flow"
-import { Access, AgentColor, AgentPermissions, ChatPerson, Effort, FailoverList, Id, KnowledgeAccess, MemoryKind, MemoryMode, MemoryScope, MemoryState, ModelId, Name, Short, TOKEN_LIMIT, TimeProfile, ToolMode } from "./entities"
+import { Access, AgentColor, AgentPermissions, ChatPerson, Effort, FailureReason, FailoverList, Id, KnowledgeAccess, MemoryKind, MemoryMode, MemoryScope, MemoryState, ModelId, Name, Short, TOKEN_LIMIT, TimeProfile, ToolMode } from "./entities"
 
 // ---------- inputs ----------
 
@@ -58,7 +58,7 @@ export const ImproveInstructionsOutput = Schema.Struct({ instructions: Instructi
 export const DraftAgentOutput = Schema.Struct({ agents: Schema.Array(DraftedAgent) }).annotate({ identifier: "DraftAgentOutput" })
 export type DraftAgentOutput = typeof DraftAgentOutput.Type
 // The drafter could not give a usable draft (engine down, unusable reply, unknown model). message: for the person.
-export class DraftFailed extends Schema.Error<DraftFailed>("zorel/DraftFailed")({ _tag: Schema.tag("DraftFailed"), message: Schema.String }, { httpApiStatus: 422 }) {}
+export class DraftFailed extends Schema.Error<DraftFailed>("zorel/DraftFailed")({ _tag: Schema.tag("DraftFailed"), message: Schema.String, reason: Schema.optionalKey(Schema.Union([FailureReason, Schema.Literals(["invalid_request", "invalid_response", "provider_error"])])), until: Schema.optionalKey(Schema.Number.check(Schema.isInt())) }, { httpApiStatus: 422 }) {}
 // Teams (spec 010): a named, ordered group of agents. Organisation only: adding a team to a chat copies its members
 // (later changes to the team don't touch the chat); `@handle` routes to the member who fits (router.ts), the first
 // when none clearly does. handle: from the name, as an agent's; unique with the agents' in reach.
@@ -84,7 +84,8 @@ export const NewMcpServer = Schema.Struct({
   url: Text(500),
   env: McpEnv,
   mode: ToolMode,
-  auth: Schema.optional(Schema.Literals(["none", "oauth"]))
+  auth: Schema.optional(Schema.Literals(["none", "oauth"])),
+  personal: Schema.optional(Schema.Boolean) // true: the person's own connector (any member), not the team's
 })
 // The connector's own settings can be edited: name, address or command, arguments and sign-in. Secrets only through env.
 // The server checks what the result needs (oauth requires url), since it depends on the stored values too.

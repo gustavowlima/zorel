@@ -39,6 +39,8 @@ export function auditRaw(db: Database, e: { action: string; actorId: string; tar
   )
 }
 
+export const AUTH_SECRET = "auth-secret"
+
 export const SESSION_MS = 60 * 60 * 1000 // a device's session: an hour, then it signs for a new one
 // A browser's session (spec 037 D6): idle 12 h (a use pushes it), 7 days at most from sign-in.
 export const WEB_IDLE_MS = 12 * 60 * 60 * 1000

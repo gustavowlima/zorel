@@ -46,6 +46,12 @@ describe("references are ids", () => {
     expect(toDisplay(renamed.tabs[renamed.tabOrder[0]!]!.cells[cellKey(renamed.tabs[renamed.tabOrder[0]!]!.rows[0]!, renamed.tabs[renamed.tabOrder[0]!]!.cols[1]!)]!.f!, ctx(renamed))).toBe("Numbers!A1+A1")
     expect(at(applyOps(wb, [{ op: "delete_tab", tab: "Data" }]).workbook, "B1")).toEqual(err("#REF!"))
   })
+  test("a range on another tab reads that tab, both ends", () => {
+    const wb = applyOps(book({ A1: 4 }), [{ op: "add_tab", name: "Data" }, { op: "set", range: "Data!A1:B2", value: 10 }, { op: "set", range: "B1", value: "=SUM(Data!A1:B2)" }]).workbook
+    expect(at(wb, "B1")).toBe(40)
+    const f = wb.tabs[wb.tabOrder[0]!]!.cells[cellKey(wb.tabs[wb.tabOrder[0]!]!.rows[0]!, wb.tabs[wb.tabOrder[0]!]!.cols[1]!)]!.f!
+    expect(toDisplay(f, ctx(wb))).toBe("SUM(Data!A1:B2)")
+  })
 })
 
 describe("evaluation", () => {

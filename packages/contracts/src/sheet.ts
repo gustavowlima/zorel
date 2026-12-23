@@ -4,6 +4,7 @@ import { Schema } from "effect"
 
 const Range = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 const Tab = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))
+const AxisId = Schema.Literals(["rows", "cols"])
 const Count = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1000 }))
 const Cell = Schema.Union([Schema.String.check(Schema.isMaxLength(50_000)), Schema.Number, Schema.Boolean, Schema.Null])
 
@@ -23,10 +24,17 @@ const FormatFields = {
   strike: Flag,
   wrap: Flag,
   align: Schema.optionalKey(Schema.NullOr(Schema.Literals(["left", "center", "right"]))),
+  valign: Schema.optionalKey(Schema.NullOr(Schema.Literals(["top", "middle", "bottom"]))),
   textColor: Schema.optionalKey(Schema.NullOr(SheetColor)),
   fillColor: Schema.optionalKey(Schema.NullOr(SheetColor)),
   borders: Schema.optionalKey(Schema.Literals(BORDER_IDS))
 }
+
+/** The tests of a conditional formatting rule: sheet-core's filter conditions (a test keeps the lists equal). */
+export const RULE_TESTS = ["contains", "notContains", "equals", "begins", "ends", "empty", "notEmpty", "eq", "neq", "gt", "gte", "lt", "lte", "between", "before", "after"] as const
+const Operand = Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxLength(200)), Schema.Number]))
+const Option = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(200))
+const Frozen = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 1000 }))
 
 export const SheetOp = Schema.Union([
   Schema.Struct({ op: Schema.Literal("set"), range: Range, value: Cell }), // a larger range repeats the value like the fill handle; "=..." is a formula
@@ -39,7 +47,17 @@ export const SheetOp = Schema.Union([
   Schema.Struct({ op: Schema.Literal("add_tab"), name: Tab }),
   Schema.Struct({ op: Schema.Literal("rename_tab"), tab: Tab, name: Tab }),
   Schema.Struct({ op: Schema.Literal("delete_tab"), tab: Tab }),
-  Schema.Struct({ op: Schema.Literal("sort"), range: Range, by: Count, order: Schema.Literals(["asc", "desc"]) })
+  Schema.Struct({ op: Schema.Literal("sort"), range: Range, by: Count, order: Schema.Literals(["asc", "desc"]) }),
+  // Rows or columns, `at` and `to` 1-based: `to` is the place, counted before the move, that the block lands in front of (one past the end: last).
+  Schema.Struct({ op: Schema.Literal("move"), tab: Tab, axis: AxisId, at: Count, count: Count, to: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)) }),
+  Schema.Struct({ op: Schema.Literal("hide"), tab: Tab, axis: AxisId, at: Count, count: Count }),
+  Schema.Struct({ op: Schema.Literal("unhide"), tab: Tab, axis: AxisId, at: Count, count: Count }),
+  Schema.Struct({ op: Schema.Literal("resize"), tab: Tab, axis: AxisId, at: Count, count: Count, size: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 20, maximum: 800 }))) }), // px; null: the default
+  Schema.Struct({ op: Schema.Literal("freeze"), tab: Tab, rows: Frozen, cols: Frozen }),
+  // `list` names the dropdown to change in place (every cell that uses it follows); without it a dropdown with the same options is reused, else a new one is made.
+  Schema.Struct({ op: Schema.Literal("cell_type"), range: Range, type: Schema.Literals(["none", "checkbox", "list"]), options: Schema.optionalKey(Schema.Array(Option).check(Schema.isMinLength(1), Schema.isMaxLength(200))), list: Schema.optionalKey(Schema.String) }),
+  Schema.Struct({ op: Schema.Literal("add_rule"), range: Range, when: Schema.Literals(RULE_TESTS), a: Operand, b: Operand, textColor: FormatFields.textColor, fillColor: FormatFields.fillColor, bold: Flag, italic: Flag, strike: Flag }),
+  Schema.Struct({ op: Schema.Literal("delete_rule"), tab: Tab, rule: Schema.String })
 ]).annotate({ identifier: "SheetOp" })
 export type SheetOp = typeof SheetOp.Type
 

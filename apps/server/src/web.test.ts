@@ -100,7 +100,7 @@ test("access matrix: web pages open, /api/web for any signed-in person, devices 
   for (const [method, path] of [["GET", "/login"], ["POST", "/login"], ["GET", "/join"], ["POST", "/join"], ["GET", "/reset"], ["POST", "/reset"], ["GET", "/chat/1"]] as const)
     expect(openPath(path), `${method} ${path}`).toBe(true)
   const member = { role: "member", sessionAt: Date.now() }
-  for (const [method, path] of [["GET", "/api/web/session"], ["POST", "/api/web/logout"], ["POST", "/api/web/password"], ["POST", "/api/web/email"], ["PATCH", "/api/devices/x1"], ["DELETE", "/api/devices/x1"], ["GET", "/api/devices"]] as const) {
+  for (const [method, path] of [["GET", "/api/web/session"], ["POST", "/api/web/logout"], ["POST", "/api/web/password"], ["POST", "/api/web/email"], ["POST", "/api/web/pair"], ["PATCH", "/api/devices/x1"], ["DELETE", "/api/devices/x1"], ["GET", "/api/devices"]] as const) {
     expect(openPath(path), `${method} ${path}`).toBe(false) // needs a session…
     expect(adminCheck(method, path, member), `${method} ${path}`).toBeUndefined() // …and a member may use it (the handler keeps it to their own)
   }

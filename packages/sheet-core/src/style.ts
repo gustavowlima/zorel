@@ -11,6 +11,8 @@ export type ColorId = (typeof PALETTE)[number]
 export type SheetColor = ColorId | `#${string}`
 export const ALIGNS = ["left", "center", "right"] as const
 export type Align = (typeof ALIGNS)[number]
+export const VALIGNS = ["top", "bottom"] as const
+export type VAlign = (typeof VALIGNS)[number]
 /** Edges that carry a border: t(op), r(ight), b(ottom), l(eft), always in this order. */
 export const EDGES = ["t", "r", "b", "l"] as const
 export const MAX_DECIMALS = 10
@@ -30,6 +32,10 @@ export interface Style {
   bd?: string
   f?: Exclude<Format, "general">
   d?: number
+  /** vertical alignment; absent = the middle */
+  va?: VAlign
+  /** what the cell is, beyond a value: "check" (a checkbox over a boolean) or "list:<id>" (a dropdown; its options are the tab's `lists[id]`) */
+  k?: string
 }
 /** A change to a style: a field set, or `null` to clear it. */
 export type StylePatch = { [K in keyof Style]?: Style[K] | null }
@@ -51,7 +57,9 @@ const FIELDS: readonly Field[] = [
   { key: "fc", read: color },
   { key: "bd", read: edges },
   { key: "f", read: (raw) => { const f = oneOf(FORMATS)(raw); return f === "general" ? undefined : f } },
-  { key: "d", read: (raw) => { const n = Number(raw); return raw && Number.isInteger(n) && n >= 0 && n <= MAX_DECIMALS ? n : undefined } }
+  { key: "d", read: (raw) => { const n = Number(raw); return raw && Number.isInteger(n) && n >= 0 && n <= MAX_DECIMALS ? n : undefined } },
+  { key: "va", read: oneOf(VALIGNS) },
+  { key: "k", read: (raw) => (raw && /^(check|list:[\w-]{1,40})$/.test(raw) ? raw : undefined) }
 ] as Field[]
 
 const cache = new Map<string, Style>()

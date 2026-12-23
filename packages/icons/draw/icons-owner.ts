@@ -46,6 +46,18 @@ export const OWNER: Record<string, Draw> = {
     c.ownCircle(9, 12, 2.25)
     c.ownCircle(16, 17, 2.25)
   },
+  // a cog: eight trapezoid teeth on a round body, a ring in the middle (raw 24 coordinates, computed once from the angles)
+  gear: (c) => {
+    const pt = (deg: number, r: number) => `${+(12 + r * Math.cos((deg * Math.PI) / 180)).toFixed(2)} ${+(12 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)}`
+    let d = ""
+    for (let i = 0; i < 8; i++) {
+      const a = i * 45
+      d += `${i === 0 ? "M" : "L"}${pt(a - 14, 6.25)}L${pt(a - 9, 8)}L${pt(a + 9, 8)}L${pt(a + 14, 6.25)}`
+    }
+    d += "Z"
+    c.ownPath(d)
+    c.ownCircle(12, 12, 2.75)
+  },
   // roof with eaves and walls that stop exactly on it; raw 24 coordinates so the roof passes through the wall tops
   house: (c) => c.raw("M3.25 10.75L12 4.25L20.75 10.75M5.25 9.25V19A1.25 1.25 0 0 0 6.5 20.25H9.75V16.5A0.75 0.75 0 0 1 10.5 15.75H13.5A0.75 0.75 0 0 1 14.25 16.5V20.25H17.5A1.25 1.25 0 0 0 18.75 19V9.25"),
   list: (c) => {

@@ -83,9 +83,9 @@ export function step(at: number | null, count: number, down: boolean): number | 
   return down ? (at + 1) % count : (at + last) % count
 }
 
-export type SectionId = "general" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "vault" | "suggestions" | "skills" | "processes" | "storage" | "audit" | "appearance"
+export type SectionId = "general" | "profile" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "vault" | "suggestions" | "skills" | "processes" | "storage" | "meetings" | "audit" | "appearance"
 /** The prototype's order of the sections in the nav. */
-export const SECTION_ORDER: readonly SectionId[] = ["general", "notifications", "team", "devices", "phone", "providers", "connectors", "vault", "suggestions", "skills", "processes", "storage", "audit"]
+export const SECTION_ORDER: readonly SectionId[] = ["general", "profile", "notifications", "team", "devices", "phone", "providers", "connectors", "meetings", "vault", "suggestions", "skills", "processes", "storage", "audit"]
 
 interface Spot {
   section: SectionId
@@ -106,6 +106,9 @@ const SPOTS: readonly Spot[] = [
   { section: "general", title: "settings.memoryModel", hint: "settings.memoryModelAuto", anchor: "settings.modelsTitle" },
   { section: "general", title: "settings.general.language.group" },
   { section: "general", title: "settings.general.language.title", hint: "settings.general.language.hint" },
+  { section: "profile", title: "settings.profile.changePhoto" },
+  { section: "profile", title: "settings.profile.usage" },
+  { section: "profile", title: "auth.change.title", hint: "settings.profile.passwordHint", anchor: "settings.profile.password" },
   { section: "notifications", title: "notify.group" },
   { section: "notifications", title: "settings.general.notify.attention", hint: "settings.general.notify.attentionHint" },
   { section: "notifications", title: "settings.general.notify.sound", hint: "settings.general.notify.soundHint" },
@@ -119,7 +122,7 @@ const SPOTS: readonly Spot[] = [
   { section: "general", title: "settings.general.updates.group" },
   { section: "general", title: "settings.general.updates.check", hint: "appearance.versionHint", anchor: "settings.general.updates.group" },
   { section: "team", title: "people.members" },
-  { section: "team", title: "people.invite", hint: "people.inviteHint", anchor: "people.invites" },
+  { section: "team", title: "people.invite", hint: "people.inviteCreateHint", anchor: "people.invites" },
   { section: "team", title: "people.invites" },
   { section: "devices", title: "people.devices" },
   { section: "devices", title: "people.another", hint: "people.anotherHint", anchor: "people.devices" },
@@ -169,6 +172,7 @@ export function find(query: string, { sections, team }: FindOptions): Found[] {
   const found: Found[] = []
   const add = (section: SectionId, title: string, hint: string, anchor: string | null, provider: string | null) => {
     if ((section === "team" || section === "devices") && !team) return
+    if (section === "profile" && !sections.some(({ id }) => id === section)) return
     const match = rank(title, hint, query)
     if (match) found.push({ section, title, hint, anchor, provider, ...match })
   }

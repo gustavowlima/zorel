@@ -4,14 +4,14 @@ import type { KindOp } from "@zorel/contracts/artifacts"
 import { SHEET_LIMITS, type SheetPreview } from "@zorel/contracts/files"
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
 import {
-  a1Of, applyOps, createWorkbook, Engine, findTab, formatCell, fromSnapshot, isError, outline, parseA1Range, parseStyle, styleId, SheetError, toDisplay,
-  toSnapshot, usedRange, type Tab, type Workbook
+  a1Of, applyOps, boundsOf, createWorkbook, Engine, findTab, formatCell, fromSnapshot, isError, outline, parseA1Range, parseStyle, styleId, SheetError, toDisplay,
+  toSnapshot, usedRange, type Area, type Tab, type Workbook
 } from "@zorel/sheet-core"
 import { Effect } from "effect"
 import type * as Y from "yjs"
 import { validateAnchor } from "@zorel/comment-core"
 import { type Applied, type KindAdapter, OpError, type OutlineQuery } from "./types"
-import { readWorkbook, updateOf, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
+import { LAYOUT_MAPS, readWorkbook, updateOf, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
 
 export const SHEET_FORMAT = "zorel-sheet"
 const DEFAULT_CHARS = 4000
@@ -25,7 +25,7 @@ const stable = (wb: Workbook): Workbook => ({
   tabs: Object.fromEntries(wb.tabOrder.map((id) => {
     const t = wb.tabs[id]!
     const sorted = <V,>(o: Record<string, V>) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]!]))
-    return [id, { ...t, cells: sorted(t.cells), ...(t.widths ? { widths: sorted(t.widths) } : {}) }]
+    return [id, { ...t, cells: sorted(t.cells), ...Object.fromEntries(LAYOUT_MAPS.flatMap((map) => (t[map] ? [[map, sorted<unknown>(t[map])]] : []))) }]
   }))
 })
 
@@ -111,10 +111,25 @@ export function renderRange(wb: Workbook, o: ReadOptions): string {
   return lines.join("\n")
 }
 
-/** One line per tab: its size, where the data is and what the first row says. */
+/** What a tab has besides cells, in words an op can use: hidden rows and columns, the dropdowns and the rules with their ids. */
+function layoutOutline(tab: Tab): string {
+  const hidden = [...tab.cols.flatMap((id, c) => (tab.hiddenCols?.[id] ? [a1Of(0, c).replace(/\d+$/, "")] : [])), ...tab.rows.flatMap((id, r) => (tab.hiddenRows?.[id] ? [String(r + 1)] : []))]
+  const area = (a: Area) => {
+    const b = boundsOf(tab, a)
+    return b ? `${a1Of(b.r1, b.c1)}:${a1Of(b.r2, b.c2)}` : "gone"
+  }
+  return [
+    ...(hidden.length ? [`hidden: ${hidden.slice(0, 40).join(", ")}${hidden.length > 40 ? ` and ${hidden.length - 40} more` : ""}`] : []),
+    ...(tab.freeze ? [`frozen: ${tab.freeze.rows} rows, ${tab.freeze.cols} cols`] : []),
+    ...Object.entries(tab.lists ?? {}).map(([id, options]) => `list ${id}: ${options.join(", ").slice(0, 200)}`),
+    ...Object.entries(tab.rules ?? {}).sort(([, x], [, y]) => x.n - y.n).map(([id, r]) => `rule ${id}: ${area(r.area)} ${[r.when.op, r.when.a, r.when.b].filter(Boolean).join(" ")} {${r.s}}`)
+  ].map((line) => `\n  ${line}`).join("")
+}
+
+/** One line per tab: its size, where the data is and what the first row says; under it, its layout. */
 export function tabsOutline(wb: Workbook): string {
   return outline(wb, new Engine(wb))
-    .map((t) => `- ${t.name}: ${t.rows} rows x ${t.cols} cols, ${t.cells} cells${t.styled ? ` (${t.styled} styled)` : ""}${t.used ? `, data ${t.used}` : ", empty"}${t.header.some(Boolean) ? `, first row: ${t.header.join(" | ")}` : ""}`)
+    .map((t, i) => `- ${t.name}: ${t.rows} rows x ${t.cols} cols, ${t.cells} cells${t.styled ? ` (${t.styled} styled)` : ""}${t.used ? `, data ${t.used}` : ", empty"}${t.header.some(Boolean) ? `, first row: ${t.header.join(" | ")}` : ""}${layoutOutline(wb.tabs[wb.tabOrder[i]!]!)}`)
     .join("\n")
 }
 
@@ -130,6 +145,12 @@ function run(doc: Y.Doc, ops: ReadonlyArray<KindOp<"sheet">>, who: Parameters<Ki
   return { version: versionOf(doc), summary: `${ops.length} change${ops.length === 1 ? "" : "s"} applied${bad}` }
 }
 
+/** A write leaves alone the layout a workbook does not carry; a restored version says it has none, so what came later goes. */
+const wholeLayout = (wb: Workbook): Workbook => ({
+  ...wb,
+  tabs: Object.fromEntries(Object.entries(wb.tabs).map(([id, tab]) => [id, { freeze: { rows: 0, cols: 0 }, ...Object.fromEntries(LAYOUT_MAPS.map((map) => [map, {}])), ...tab }]))
+})
+
 export const sheetAdapter: KindAdapter<"sheet"> = {
   kind: "sheet",
   validateAnchor: (anchor) => validateAnchor("sheet", anchor),
@@ -138,7 +159,7 @@ export const sheetAdapter: KindAdapter<"sheet"> = {
   outline: outlineOf,
   fromSnapshot: (doc, bytes, who) => {
     const wb = workbookOfSnapshot(bytes)
-    return wb ? Effect.sync(() => writeWorkbook(doc, wb, who)) : Effect.fail(new OpError("The saved version could not be read."))
+    return wb ? Effect.sync(() => writeWorkbook(doc, wholeLayout(wb), who)) : Effect.fail(new OpError("The saved version could not be read."))
   },
   apply: (doc, ops, who) =>
     Effect.try({

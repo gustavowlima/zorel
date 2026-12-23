@@ -33,9 +33,11 @@ export const Actions = {
   computerErased: action("computer.erased", "agent"),
   browserControlTaken: action("browser.control_taken", "chat"),
   browserControlReturned: action("browser.control_returned", "chat"),
+  reviewVerdict: action("review.verdict", "agent"), // a reviewer agent's verdict on another agent's work, as the server read it
   mcpAdded: action("mcp_server.added", "mcp_server"),
   mcpUpdated: action("mcp_server.updated", "mcp_server"),
   mcpRemoved: action("mcp_server.removed", "mcp_server"),
+  mcpUsed: action("mcp_server.used", "mcp_server"), // a call that may change something went through the person's connection (who, which agent, which tool)
   vaultCreated: action("vault.created", "login"),
   vaultChanged: action("vault.changed", "login"),
   vaultDeleted: action("vault.deleted", "login"),
@@ -93,7 +95,7 @@ const KIND_PREFIXES: Record<Exclude<AuditKind, "all">, ReadonlyArray<string>> = 
   providers: ["account", "api_key", "failover_terms"],
   projects: ["project", "agent", "chat", "git"],
   tools: ["mcp_server", "vault"],
-  approvals: ["approval", "turn"]
+  approvals: ["approval", "turn", "review"]
 }
 
 const show = (v: unknown) => (v === undefined || v === null ? null : typeof v === "string" ? v : JSON.stringify(v))

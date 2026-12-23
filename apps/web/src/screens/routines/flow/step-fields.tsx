@@ -73,7 +73,7 @@ function AgentFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   const reach = ed.servers
     .filter((s) => s.enabled && (s.projectId === null || ed.homes.includes(s.projectId)))
     .flatMap((s) => {
-      const grant = grants[s.id] ?? (s.mode === "read" ? "read" : "write")
+      const grant = grants[s.id] ?? "none" // a connector it was given nothing for: no access
       return grant === "none" ? [] : [t(grant === "read" ? "flows.panel.readOnly" : "flows.panel.readWrite", { name: s.name })]
     })
   return (

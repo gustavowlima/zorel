@@ -27,8 +27,8 @@ export const makeApprovals = (rt: RuntimeCore) => {
   // The card itself (an approval, or a question when `waits` is "answer"): its id and how it ended.
   // Spec 047: a yes applies only to the action it was drawn from. `params` is read again once the person decided (the
   // handler's own object: a change made meanwhile shows); on a mismatch the yes becomes a denial with a visible reason.
-  const bound = (id: string, chatId: string, agentId: string | null, tool: string, params: unknown, hash: string | null, d: Decision) =>
-    hash === null || (d.outcome !== "approved" && d.outcome !== "always") || actionHash(tool, params) === hash
+  const bound = (id: string, chatId: string, agentId: string | null, tool: string, params: unknown, hash: string | null, d: Decision, scope?: string) =>
+    hash === null || (d.outcome !== "approved" && d.outcome !== "always") || actionHash(tool, params, scope) === hash
       ? Effect.succeed(d)
       : store.denyApproved(id, ACTION_CHANGED).pipe(
           Effect.andThen(audit.record(Actions.approvalDenied, { target: { id, name: tool }, after: { tool, chatId, agentId }, reason: "action-changed" })),
@@ -38,7 +38,7 @@ export const makeApprovals = (rt: RuntimeCore) => {
   const waitFor = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null, waits: "ok" | "answer" = "ok") =>
     Effect.gen(function* () {
       const now = Date.now()
-      const hash = req.kind === "question" || req.params === undefined ? null : actionHash(req.tool, req.params)
+      const hash = req.kind === "question" || req.params === undefined ? null : actionHash(req.tool, req.params, req.scope)
       const { words, preview, summary, args } = yield* describe(req) // summary and args masked
       const approval = yield* store.addApproval({
         chatId: chat.id, turnId: row.id, stepId: s?.id ?? null, agentId: agent?.id ?? null, kind: req.kind, tool: req.tool,
@@ -56,7 +56,7 @@ export const makeApprovals = (rt: RuntimeCore) => {
         Effect.ensuring(Effect.sync(() => waiting.delete(approval.id)))
       )
       yield* rt.backToWork(chat.id, agent?.id ?? null, `${nameOf(agent)} is working`)
-      return yield* bound(approval.id, chat.id, agent?.id ?? null, req.tool, req.params, hash, decision)
+      return yield* bound(approval.id, chat.id, agent?.id ?? null, req.tool, req.params, hash, decision, req.scope)
     })
 
   const expire = (chatId: string, id: string) =>

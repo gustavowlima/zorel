@@ -13,7 +13,6 @@ export const kindOfPath = (path: string): Kind | undefined => KINDS.find((k) => 
 export interface FieldSpec {
   name: string
   label: MessageKey
-  hint?: MessageKey
   type?: "email" | "password"
   auto: string
   required: boolean
@@ -21,7 +20,7 @@ export interface FieldSpec {
 }
 
 const EMAIL: FieldSpec = { name: "email", label: "auth.field.email", type: "email", auto: "username", required: true, max: 254 }
-const NEW_PASSWORD: FieldSpec = { name: "password", label: "auth.field.password", hint: "auth.hint.password", type: "password", auto: "new-password", required: true, max: MAX_PASSWORD }
+const NEW_PASSWORD: FieldSpec = { name: "password", label: "auth.field.password", type: "password", auto: "new-password", required: true, max: MAX_PASSWORD }
 
 interface Form {
   title: MessageKey

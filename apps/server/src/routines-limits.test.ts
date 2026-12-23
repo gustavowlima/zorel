@@ -22,6 +22,7 @@ import { DELTA_RULE, OUTCOME_RULE } from "./schedule"
 import { Secrets } from "./secrets"
 import { Tools } from "./tools"
 import { Workspace } from "./workspace"
+import { Connections } from "./connections"
 
 const PRICES = { anthropic: { "claude-sonnet-5-5": { cost: { input: 2, output: 10, cache_read: 0.1 }, family: "claude-sonnet", release_date: "2026-09-28" } } }
 
@@ -34,7 +35,7 @@ const Fake = Layer.succeed(Engines, {
 })
 const layer = () => {
   const base = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(Fake, Tools.layer), Layer.provideMerge(Secrets.memory(), Store.layer(":memory:"))), DataDir.layer(join(tmpdir(), "zorel-routine-limits")))
-  const withRuntime = Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), base))
+  const withRuntime = Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, Connections.layer, BrowserService.layer), base))
   return Layer.provideMerge(RoutineScheduler, withRuntime)
 }
 type Services = Store | Runtime | DataDir | Engines | Secrets | Tools | RoutineFibers

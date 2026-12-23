@@ -1,13 +1,13 @@
 // An agent CLI on its provider's page (GPUI cli.rs): its version against the latest, and the one move that fits: install
 // it, update Zorel's copy, or nothing. Check now asks the sources instead of the engine's cache.
 import { t } from "@zorel/i18n"
-import { Button, Note, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Button, Note, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
 import { Download, Refresh } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { lineOf, words } from "./cli-rules"
 import { SetStack } from "./parts"
-import { Failed, Loading } from "../../components/loaded"
+import { Failed } from "../../components/loaded"
 import type { CliState } from "./types"
 
 export interface CliModel {
@@ -26,7 +26,7 @@ export function CliSection({ program, model, onInstalled }: { program: CliState[
   const [error, setError] = useState<string | null>(null)
   const state = model.clis?.find((c) => c.id === program)
 
-  if (!state) return model.failed ? <Failed onRetry={model.reload} /> : <SettingsGroup title={t("cli.title")}><Loading /></SettingsGroup>
+  if (!state) return model.failed ? <Failed onRetry={model.reload} /> : <SettingsSkeleton groups={[1]} label={t("common.loading")} />
 
   const latest = state.latest ?? ""
   const line = words(lineOf(state), latest)

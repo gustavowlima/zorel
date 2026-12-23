@@ -41,7 +41,7 @@ const jsonOf = (raw: Uint8Array): unknown => {
   }
 }
 
-export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Effect.Effect<void>, live = new LiveSessions()) {
+export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Effect.Effect<void, never, R>, live = new LiveSessions()) {
   const origin = mode.publicUrl.origin
   const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
   const signatures = requestSignatures(a.db)
@@ -132,6 +132,6 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  const routes = Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live, { url: mode.publicUrl.origin, fp: identity.fingerprint }), deviceRoutes(mode, a, identity, live), ...(mode.webDir ? [webRoutes(mode, a, live)] : []))
+  const routes = Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live, { url: mode.publicUrl.origin, fp: identity.fingerprint, web: mode.webDir !== undefined }), deviceRoutes(mode, a, identity, live), ...(mode.webDir ? [webRoutes(mode, a, live, identity)] : []))
   return Object.assign(routes, { ui: mode.webDir !== undefined }) // `ui`: the web app answers browsers, so main.ts leaves out its one-page answer
 }

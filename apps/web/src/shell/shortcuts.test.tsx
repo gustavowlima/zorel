@@ -51,7 +51,7 @@ test.each([
   ["windows", { ctrlKey: true }, { metaKey: true }]
 ] as const)("%s: Mod+K/B/N/, fire their handler, the other platform's modifier does not", (platform, mod, other) => {
   mount(platform)
-  for (const [key, id] of [["k", "palette"], ["b", "sidebar"], ["n", "home"], [",", "settings"]] as const) {
+  for (const [key, id] of [["k", "palette"], [".", "sidebar"], ["n", "home"], [",", "settings"]] as const) {
     const event = press({ key, ...mod })
     expect(handlers[id]).toHaveBeenCalledTimes(1)
     expect(event.defaultPrevented).toBe(true)

@@ -1,11 +1,28 @@
 // Workbook model (spec 044, plan section 9). One workbook per artifact: tabs hold ordered row/col ids and a sparse cell
 // map keyed `rowId:colId`. Formulas are stored canonical (English names, `,`, id refs); values are never stored.
+import type { Condition } from "./view"
+
 export type CellValue = string | number | boolean | null
 /** v = typed value, f = canonical formula (no leading "="), s = style id (see format.ts). */
 export type Cell = { v?: CellValue; f?: string; s?: string }
-/** Layout that belongs to the sheet, not to a person: `widths` (px by col id, absent = default) and `freeze` (leading rows and cols that stay in view). */
 export type Freeze = { rows: number; cols: number }
-export type Tab = { id: string; name: string; rows: string[]; cols: string[]; cells: Record<string, Cell>; widths?: Record<string, number>; freeze?: Freeze }
+export type Axis = "rows" | "cols"
+/** A block of cells by the ids of its first and last row and column, so it follows inserts. An axis left out is all of it (a rule on whole columns). */
+export type Area = { rows?: [string, string]; cols?: [string, string] }
+/** Conditional formatting: cells of `area` that pass `when` also get the style `s`. `n` is the order: where two rules set the same field, the lowest wins. */
+export type Rule = { n: number; area: Area; when: Condition; s: string }
+/** What a tab has besides its cells, each a map by id that belongs to the sheet and not to a person: sizes in px (absent = default),
+ *  hidden rows and columns, the options of dropdown cells (a cell's style names its list) and the conditional formatting rules. */
+export type Layout = {
+  widths?: Record<string, number>
+  heights?: Record<string, number>
+  hiddenRows?: Record<string, true>
+  hiddenCols?: Record<string, true>
+  lists?: Record<string, string[]>
+  rules?: Record<string, Rule>
+}
+/** `freeze`: the leading rows and cols that stay in view. */
+export type Tab = { id: string; name: string; rows: string[]; cols: string[]; cells: Record<string, Cell>; freeze?: Freeze } & Layout
 export type Workbook = { tabOrder: string[]; tabs: Record<string, Tab> }
 
 export const ERROR_CODES = ["#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#CALC!", "#NUM!"] as const

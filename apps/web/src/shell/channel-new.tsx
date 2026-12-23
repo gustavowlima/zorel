@@ -1,7 +1,7 @@
 // New channel (GPUI channel_new.rs): a name, a project, who answers and, on a team server, who takes part. It creates the
 // chat, names it and opens it.
 import { t } from "@zorel/i18n"
-import { Button, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
+import { AgentFace, Button, PersonAvatar, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
 import { Lock } from "@zorel/icons"
 import { useState } from "react"
 import { useOpenNewAgent } from "../screens/agents/new-agent/new-agent-host"
@@ -114,7 +114,7 @@ export function ChannelNewDialog({
             <>
               <CheckList
                 label={t("channel.agents")}
-                options={available.map((a) => ({ id: a.id, name: a.name }))}
+                options={available.map((a) => ({ id: a.id, name: a.name, ...(a.title && { hint: a.title }), lead: <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={24} /> }))}
                 value={on}
                 // A channel holds eight agents: the ninth is not taken.
                 onChange={(next) => next.length <= CHAT_MEMBERS_MAX && setChosen(next)}
@@ -143,7 +143,7 @@ export function ChannelNewDialog({
                   <span className="zr-field-hint">{t("channel.chosen", { count: picked.length })}</span>
                 </DialogForm.Head>
                 <Field label={t("channel.searchPeople")} placeholder={t("channel.searchPeople")} value={search} onChange={setSearch} />
-                <CheckList label={t("channel.people")} options={others} value={picked} onChange={setPicked} />
+                <CheckList label={t("channel.people")} options={others.map((p) => ({ ...p, lead: <PersonAvatar name={p.name} size={24} /> }))} value={picked} onChange={setPicked} />
               </>
             )}
           </DialogForm.Group>

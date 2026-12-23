@@ -34,3 +34,46 @@ test("a failed read says so", async () => {
   const { result } = renderHook(() => useResource(async () => Promise.reject(new Error("down"))))
   await waitFor(() => expect(result.current.state).toEqual({ kind: "failed", message: "down" }))
 })
+
+test("returning to a screen shows its cached data while a fresh read runs", async () => {
+  const load = vi.fn(async () => "first result")
+  const first = renderHook(() => useResource(load, [], "test.return"))
+  await waitFor(() => expect(first.result.current.state).toMatchObject({ kind: "ready", data: "first result" }))
+  first.unmount()
+
+  let complete!: (value: string) => void
+  load.mockImplementation(() => new Promise((resolve) => { complete = resolve }))
+  const returned = renderHook(() => useResource(load, [], "test.return"))
+  expect(returned.result.current.state).toEqual({ kind: "ready", data: "first result", reloading: true })
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  await act(async () => complete("fresh result"))
+  expect(returned.result.current.state).toEqual({ kind: "ready", data: "fresh result", reloading: false })
+  returned.unmount()
+})
+
+test("a different query never renders a previous query's data, and an old request cannot replace it", async () => {
+  const replies = new Map<string, (value: string) => void>()
+  const load = (key: string) => new Promise<string>((resolve) => { replies.set(key, resolve) })
+  const { result, rerender, unmount } = renderHook(({ key }) => useResource(() => load(key), [], `test.query:${key}`), {
+    initialProps: { key: "a" }
+  })
+  await waitFor(() => expect(replies.has("a")).toBe(true))
+  rerender({ key: "b" })
+  expect(result.current.state.kind).toBe("loading")
+  await waitFor(() => expect(replies.has("b")).toBe(true))
+  await act(async () => replies.get("b")?.("the new query"))
+  await act(async () => replies.get("a")?.("the previous query"))
+  expect(result.current.state).toMatchObject({ kind: "ready", data: "the new query" })
+  unmount()
+})
+
+test("a saved change wins over a revalidation already in flight", async () => {
+  let complete!: (value: string) => void
+  const load = () => new Promise<string>((resolve) => { complete = resolve })
+  const { result, unmount } = renderHook(() => useResource(load, [], "test.write"))
+  await waitFor(() => expect(typeof complete).toBe("function"))
+  act(() => result.current.setData("saved"))
+  await act(async () => complete("old server answer"))
+  expect(result.current.state).toEqual({ kind: "ready", data: "saved", reloading: false })
+  unmount()
+})

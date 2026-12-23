@@ -70,7 +70,7 @@ export function parseFormula(text: string, locale: Locale): Node {
         const b = toks[pos++]
         const rb = b && ref(b)
         if (!rb) throw new SyntaxFormulaError("range end expected")
-        return { t: "range", a, b: rb }
+        return { t: "range", a, b: a.tab !== undefined && rb.tab === undefined ? { ...rb, tab: a.tab } : rb } // the end is on the tab the start names
       }
       case "name":
         if (isOp(peek(), "(")) { pos++; return { t: "call", name: functionToCanonical(t.v), args: nest(args) } }

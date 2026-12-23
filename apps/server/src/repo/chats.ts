@@ -49,10 +49,10 @@ export const chatsRepo = ({ db, first, withMembers, chat, setMembers, setPeople,
   // Tasks (spec 027): stored are open or closed and the last report's outcome; the live state is derived by the clients.
   // A planned task's text (made by hand, not started): read when it starts.
   taskDetail: (id: string) => Effect.orDie(db.select({ detail: tasks.detail }).from(tasks).where(eq(tasks.id, id)).pipe(Effect.map((r) => r[0]?.detail ?? null))),
-  createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null }) =>
+  createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null; kind?: "work" | "review"; round?: number; subjectHash?: string | null }) =>
     Effect.gen(function* () {
       const at = now()
-      const row = { id: crypto.randomUUID(), ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
+      const row = { id: crypto.randomUUID(), kind: "work" as const, round: 1, subjectHash: null, verdict: null, ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
       yield* db.insert(tasks).values(row)
       return row
     }).pipe(Effect.orDie),

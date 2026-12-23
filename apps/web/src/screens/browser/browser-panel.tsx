@@ -5,7 +5,7 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action), a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, IconButton, Pill, cx } from "@zorel/ui"
+import { AgentFace, Button, EmptyState, IconButton, Pill, Spinner, cx } from "@zorel/ui"
 import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { TabChip, TabLabel } from "../chat/panels/ui"
@@ -58,9 +58,23 @@ interface BrowserPanelProps {
   focus?: { owner: string; full: boolean; seq: number } | null
   /** The full screen was left (the chat closes a panel it opened only for the card). */
   onFullExit?: () => void
+  /** Uses the owner's isolated Google sign-in socket in place of a chat browser. */
+  meetingAccount?: {
+    expanded: boolean
+    onExpand: () => void
+    saveLabel: string
+    savingLabel: string
+    errorText: (reason: string) => string
+    onSaved: (verified: boolean) => void
+    onRejected: () => void
+  }
 }
 
-export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFullExit }: BrowserPanelProps) {
+export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFullExit, meetingAccount }: BrowserPanelProps) {
+  const signingIn = !!meetingAccount
+  const accountEvents = useRef(meetingAccount)
+  accountEvents.current = meetingAccount
+  const [savingAccount, setSavingAccount] = useState(false)
   const connection = useRef<BrowserConnection | null>(null)
   const [tabs, setTabs] = useState<Tab[]>([])
   const [held, setHeld] = useState(false)
@@ -90,16 +104,27 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   useEffect(() => {
     let idle: ReturnType<typeof setTimeout> | undefined
     let shown: string | null = null
-    const conn = new BrowserConnection(chatId, {
+    const connect = () => new BrowserConnection(signingIn ? null : chatId, {
       onFrame: (jpeg) => {
         const next = URL.createObjectURL(new Blob([jpeg as BlobPart], { type: "image/jpeg" }))
         setFrame(next)
         if (shown) URL.revokeObjectURL(shown)
         shown = next
       },
-      onClosed: () => setError(t("browser.empty")),
+      onClosed: () => {
+        setSavingAccount(false)
+        setFrame(null)
+        setTabs([])
+        setError((current) => current ?? accountEvents.current?.errorText("closed") ?? t("browser.empty"))
+      },
       onMessage: (m) => {
-        if (m.t === "state") {
+        if (m.t === "meeting_account_saved" && accountEvents.current) {
+          accountEvents.current.onSaved(m.verified !== false)
+        } else if (m.t === "meeting_account_error" && accountEvents.current) {
+          setSavingAccount(false)
+          if (m.reason === "sign_in_browser_rejected") accountEvents.current.onRejected()
+          else setError(accountEvents.current.errorText(String(m.reason)))
+        } else if (m.t === "state") {
           const list = (m.tabs as Tab[]) ?? []
           setTabs(list)
           if (!list.length) setFrame(null) // the last tab's picture goes with it
@@ -121,20 +146,23 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         }
       }
     })
-    connection.current = conn
+    // A login holds an exclusive browser. Defer opening until this mount survives StrictMode's setup/cleanup cycle.
+    const timer = signingIn ? setTimeout(() => { connection.current = connect() }, 0) : undefined
+    if (!signingIn) connection.current = connect()
     // The cards' pictures, every few seconds while they show.
     const previewTimer = setInterval(() => {
       const { tabs: all, cards: showing } = latest.current
-      if (showing && new Set(all.map((tab) => tab.owner)).size > 1) conn.send({ t: "previews" })
+      if (showing && new Set(all.map((tab) => tab.owner)).size > 1) connection.current?.send({ t: "previews" })
     }, PREVIEW_MS)
     return () => {
       clearInterval(previewTimer)
       clearTimeout(idle)
-      conn.close()
+      clearTimeout(timer)
+      connection.current?.close()
       connection.current = null
       if (shown) URL.revokeObjectURL(shown)
     }
-  }, [chatId])
+  }, [chatId, signingIn])
 
   const owners = useMemo(() => [...new Set(tabs.map((tab) => tab.owner))], [tabs])
   const showingCards = cards && owners.length > 1
@@ -236,11 +264,17 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       <span>{t("browser.agentsMayUse")}</span>
     ) : null
 
+  const expanded = meetingAccount?.expanded ?? full
+  const expand = meetingAccount?.onExpand ?? (() => (full ? leaveFull() : setFull(true)))
+  const expandButton = (
+    <IconButton icon={expanded ? Collapse : Maximize} size="sm" label={expanded ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={expand} />
+  )
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape bubbling up from the controls inside to leave full screen; it is not a control itself.
-    <div className={cx(PANEL, full && FULL)} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest("[role=application]") && leaveFull()}>
+    <div className={cx(PANEL, full && FULL, signingIn && "overflow-hidden rounded-block border border-border")} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest("[role=application]") && leaveFull()}>
       {/* No page yet: the address is the one way in, so there is no row of tabs to show. */}
-      {(own.length > 0 || owners.length > 1) && (
+      {!signingIn && (own.length > 0 || owners.length > 1) && (
         <div className={cx(BAR, "overflow-x-auto pb-2")} role="tablist" aria-label={t("browser.title")}>
           {owners.length > 1 && (
             <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
@@ -258,7 +292,15 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           <IconButton icon={Plus} size="sm" label={t("browser.newTab")} onPress={newTab} />
         </div>
       )}
-      <div className={cx(BAR, "border-b border-border pb-3")}>
+      {signingIn ? (
+        <div className={cx(BAR, "min-h-11 border-b border-border bg-surface py-1")}>
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-small text-fg-secondary">
+            <Globe size={16} aria-hidden className="shrink-0" />
+            <span className="truncate">Google</span>
+          </div>
+          {expandButton}
+        </div>
+      ) : <div className={cx(BAR, "border-b border-border pb-3")}>
         <IconButton icon={ArrowLeft} size="sm" label={t("browser.back")} isDisabled={!activeTab?.canGoBack} onPress={() => send({ t: "back" })} />
         <IconButton icon={ArrowRight} size="sm" label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
         <IconButton icon={RotateRight} size="sm" label={t("browser.reload")} isDisabled={noPage} onPress={() => send({ t: "reload" })} />
@@ -275,15 +317,22 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           onChange={(e) => setAddress(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && address.trim() !== "" && send({ t: "nav", url: address.trim() })}
         />
-        <IconButton icon={full ? Collapse : Maximize} size="sm" label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
-      </div>
-      <div className="flex min-h-0 flex-1 justify-center overflow-auto p-3.5">
-        {noPage ? (
+        {expandButton}
+      </div>}
+      <div className={cx("flex min-h-0 flex-1 justify-center",
+        signingIn ? "items-center overflow-hidden [container-type:size]" : "overflow-auto p-3.5",
+        signingIn && (frame ? "bg-[#fff]" : "bg-surface"))}>
+        {signingIn && !frame ? (
+          <div className="grid h-full w-full place-items-center">
+            {!error && <Spinner label={t("common.loading")} />}
+          </div>
+        ) : noPage ? (
           <EmptyState scene="browser" compact className="m-auto" title={t("browser.empty")} hint={t("browser.emptyHint")} />
         ) : (
           <div
             ref={page}
-            className="relative aspect-[16/10] w-full cursor-default self-start overflow-hidden rounded-block bg-code outline-none"
+            className={cx("relative aspect-[16/10] cursor-default overflow-hidden bg-code outline-none",
+              signingIn ? "w-[min(100%,160cqh)]" : "w-full self-start rounded-block")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"
@@ -307,7 +356,9 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
               send(frame)
             }}
           >
-            {frame && <img src={frame} alt="" draggable={false} className="absolute inset-0 size-full object-contain" />}
+            {frame && <img src={frame} alt="" draggable={false} className="absolute inset-0 size-full object-contain"
+              onLoad={signingIn ? () => connection.current?.send({ t: "meeting_frame_rendered" }) : undefined}
+              onError={signingIn ? () => connection.current?.send({ t: "meeting_frame_rendered" }) : undefined} />}
             {masked && <div className="absolute inset-0 flex items-center justify-center bg-canvas text-fg-muted">{t("browser.masked")}</div>}
             {act && !held && act.x !== undefined && act.y !== undefined && (
               <div className="pointer-events-none absolute flex items-start gap-0.5" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
@@ -318,7 +369,15 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           </div>
         )}
       </div>
-      {status && <div className="flex flex-none items-center gap-3 border-t border-border px-3.5 py-2.5 text-small text-fg-secondary" role="status">{status}</div>}
+      {!signingIn && status && <div className="flex flex-none items-center gap-3 border-t border-border px-3.5 py-2.5 text-small text-fg-secondary" role="status">{status}</div>}
+      {meetingAccount && (
+        <div className="flex shrink-0 justify-end border-t border-border bg-surface px-3.5 py-2.5">
+          <Button variant="primary" isDisabled={!frame || savingAccount} onPress={() => {
+            setSavingAccount(true)
+            send({ t: "save_meeting_account" })
+          }}>{savingAccount ? meetingAccount.savingLabel : meetingAccount.saveLabel}</Button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="m-0 px-3.5 py-3 text-small text-danger">
           {error}

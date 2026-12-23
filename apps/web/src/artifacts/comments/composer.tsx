@@ -3,7 +3,7 @@
 // A mention the engine refuses (`mention_no_access`) is named, with a way to share the artifact with them.
 import { commentError, MAX_BODY } from "@zorel/client"
 import { ArrowUp, Close, ImagePlus } from "@zorel/icons"
-import { AgentFace, Button, cx, IconButton, PersonAvatar } from "@zorel/ui"
+import { AgentFace, Button, cx, FloatingPanel, IconButton, MenuList, MenuRow, PersonAvatar } from "@zorel/ui"
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { IS_MAC } from "../../platform/is-mac"
 import { IMAGE_TOKEN } from "./image-token"
@@ -50,6 +50,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
   const files = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<{ message: string; names?: string } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const list = useId()
   const pendingCaret = useRef<number | null>(null)
 
@@ -125,7 +126,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
 
   return (
     <div className="flex flex-col gap-2">
-      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-control border border-border-floating bg-float focus-within:border-border-field-focus shadow-float" : "flex items-end gap-2 rounded-control border border-border-floating bg-float focus-within:border-border-field-focus py-2 pr-2 pl-4 shadow-float"))}>
+      <div ref={box} className={cx("relative", pill && (grown ? "flex flex-col rounded-control border border-border-floating bg-float focus-within:border-border-field-focus shadow-float" : "flex items-end gap-2 rounded-control border border-border-floating bg-float focus-within:border-border-field-focus py-2 pr-2 pl-4 shadow-float"))}>
       <textarea
         ref={area}
         className={cx(
@@ -155,28 +156,19 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
         onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
       />
-      {open && (
-        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: ARIA combobox popup; focus stays in the textarea and aria-activedescendant points at the option.
-        <ul id={list} role="listbox" aria-label={m("mentions")} className="absolute inset-x-0 top-full z-3 m-0 mt-1 max-h-(--menu-max-h) list-none overflow-y-auto rounded-menu border border-border-floating bg-float p-1.5 shadow-float">
-          {options.length === 0 && <li className="p-2 text-label text-fg-dim">{m("mentionsEmpty")}</li>}
-          {options.map((target, i) => (
-            // biome-ignore lint/a11y/useFocusableInteractive: option of the combobox popup; focus stays in the textarea (aria-activedescendant), so the option is not tabbable.
-            <li
-              key={`${target.kind}:${target.id}`}
-              id={`${list}-${i}`}
-              // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: option of the combobox popup, see the listbox above.
-              role="option"
-              aria-selected={i === active}
-              className="flex min-h-(--menu-row-h) cursor-default items-center gap-2 rounded-inset px-2 py-1 text-body aria-selected:bg-control"
-              onMouseDown={(event) => (event.preventDefault(), choose(target))}
-              onMouseMove={() => setActive(i)}
-            >
-              {target.kind === "agent" ? <AgentFace name={target.name} color={target.color} size={20} /> : <PersonAvatar name={target.name} color={target.color} size={20} />}
-              <span className="min-w-0 flex-1 truncate">{target.name}</span>
-              <span className="text-label text-fg-dim">{target.kind === "agent" ? m("mentionAgent") : m("mentionPerson")}</span>
-            </li>
-          ))}
-        </ul>
+      {open && box.current && (
+        // Focus stays in the textarea: a press on a row must not take it (aria-activedescendant points at the option).
+        <FloatingPanel anchor={box.current} placement="bottom-start" gap={4} style={{ width: box.current.offsetWidth }} onMouseDown={(event) => event.preventDefault()}>
+          <MenuList id={list} label={m("mentions")} role="listbox">
+            {options.length === 0 && <li role="none" className="p-2 text-label text-fg-dim">{m("mentionsEmpty")}</li>}
+            {options.map((target, i) => (
+              <MenuRow key={`${target.kind}:${target.id}`} id={`${list}-${i}`} role="option" label={target.name}
+                mark={target.kind === "agent" ? <AgentFace name={target.name} color={target.color} size={20} /> : <PersonAvatar name={target.name} color={target.color} size={20} />}
+                trailing={target.kind === "agent" ? m("mentionAgent") : m("mentionPerson")}
+                active={i === active} onHover={() => setActive(i)} onPress={() => choose(target)} />
+            ))}
+          </MenuList>
+        </FloatingPanel>
       )}
       {pill && (
         <>

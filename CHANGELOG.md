@@ -6,12 +6,20 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Added
 
+- **Meeting actions, decided by Zorel:** the points a meeting's notes list (actions, questions, decisions, risks) open in an **Actions** drawer beside the meeting. Each action comes with what Zorel would create for it; **Accept** (one or all) hands it to Zorel, a hidden specialist agent that looks for context in your memory, other meetings, knowledge pages and open tasks and proposes one concrete thing for you to approve. It runs as a task in the background. Points still waiting show in Notifications; **Extract again** remakes the model's points and keeps what was asked in the call.
+- **Ask Zorel in the call:** say "Zorel, …" aloud, or write "@zorel …" in the Meet chat, and the request becomes an open action marked "Asked aloud" or "Asked in the chat". Only the owner may ask (matched by the name in the call, the profile name or the connected Google account); anyone else is ignored and never stored, at most 20 requests per meeting, and the chat reply is only "✓ Zorel".
+- **Better notes and transcription:** the notes model fixes names the speech recognition misheard, using the names in the call; Whisper Turbo and Whisper Small join Parakeet v3 and Whisper Base, and Settings shows what each needs (memory and CPU) when you choose one.
+- **Meeting history:** delete a finished meeting from its row's menu, with a confirmation; notes fill the column, and find bars with counts for the notes and the transcript.
 - **One command installs the app:** `curl -fsSL https://zorel.dev/install | sh` (macOS Apple silicon, Linux x64) and `irm https://zorel.dev/install.ps1 | iex` (Windows x64). Each checks its download against the release's `.sha256`, has `--plan` (what it would do, nothing changed) and runs nothing from a cut download.
 - **One command sets up a team server on Linux:** `curl -fsSL https://zorel.dev/server | sh` fetches the server bundle, checks it against `SHA256SUMS` and opens the `zorel-server setup` wizard (how people reach it, Docker or a direct install, the first owner's code); run again, it updates, rolls back or removes. Updates undo themselves when the new version doesn't start, and the admin sees a notice when one is out.
 - **The vault:** logins an agent signs in with and never sees.
 - **Google Calendar with Zorel's own client** in the desktop app, with the option to paste your own client id and secret; a hosted server uses the client its admin brings.
+- **Sheets:** conditional formatting, dropdown lists and checkboxes, vertical alignment; hide, move, resize and freeze rows and columns; after `=`, click or drag cells to put them in the formula. Export to Excel, CSV and Google Sheets (a copy in your own Drive), and opening an `.xlsx` keeps its formulas.
+- **Meetings:** rename a meeting, search its transcript, and notes that save as you write.
 - **Artifacts:** pictures pasted, dropped and resized in documents, comments as joined conversations with a search field, find in the board, replies that show the artifacts they made as cards.
 - **First run:** a workspace with no agent opens the guide, and the Home, chat and artifact chat say plainly when no AI or agent is set up.
 - One `Select` everywhere, one menu style with dividers, one search bar and one side panel.
@@ -199,6 +207,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.0
 [0.6.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.6.0
 [0.5.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.5.0
 [0.4.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.4.0

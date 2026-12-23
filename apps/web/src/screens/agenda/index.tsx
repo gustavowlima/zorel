@@ -4,22 +4,30 @@
 // grid, the next meeting in one strip with arrows and Join. Add and edit are one dialog; without an account a dialog offers
 // to connect one.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Segmented, Spinner, cx } from "@zorel/ui"
-import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link, Plus } from "@zorel/icons"
+import type { Meeting } from "@zorel/client"
+import { Button, ContextMenu, IconButton, Menu, Segmented, Spinner, cx } from "@zorel/ui"
+import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Key, Link, List, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useNavigate } from "react-router"
+import { useHiddenCalendars } from "./hidden-calendars"
+import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
+import { MeetingAccountDialog, meetingAccountText } from "../browser/meeting-account-dialog"
 import { usePref } from "../tasks/prefs"
 import { Face } from "../tasks/task-row"
+import { ActionToast, type ActionFeedback } from "../toast"
 import { MAX_WINDOW_MS } from "./api"
 import { clock, dayMonth, monthTitle, weekdayDate } from "./format"
 import { formatDuration } from "@zorel/i18n"
 import { openExternal } from "./external"
 import { useGoogleConnect } from "./google"
+import { InstantMeeting } from "./instant-meeting"
 import { Grid, Legend } from "./grid"
 import { m } from "./messages"
+import { DeleteMeetingDialog, meetingActions, type OpenMeetingMenu } from "./meeting-actions"
+import { MeetingBotDialog, MeetingRequests } from "./meeting-bot"
+import { mm } from "./meeting-bot-messages"
 import { ConnectDialog, MeetingDetail, MeetingForm, PeopleStack, type Slot } from "./meeting-dialogs"
 import { MonthGrid } from "./month"
 import * as agenda from "./rules"
@@ -37,18 +45,53 @@ const minutesOfClock = (text: string): number => {
 
 export default function Agenda() {
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const requests = params.get("requests")
+  const [submitted, setSubmitted] = useState<Meeting | null>(null)
+  const showRequests = (open: boolean, id?: string) => {
+    const next = new URLSearchParams(params)
+    if (open) next.set("requests", id ?? "")
+    else next.delete("requests")
+    setParams(next)
+  }
   const [span, setSpan] = usePref<(typeof SPANS)[number]>("zorel.agendaSpan", SPANS, "week")
   const [routinesPref, setRoutinesPref] = usePref<(typeof SHOWN)[number]>("zorel.agendaRoutines", SHOWN, "shown")
+  const { hidden, toggle: toggleCalendar, isHidden } = useHiddenCalendars()
   const [offset, setOffset] = useState(0)
   const [slide, setSlide] = useState(0)
   const [strip, setStrip] = useState<string | null>(null)
-  const [tick, setTick] = useState(0)
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading")
-  // Kept while another window loads: the grid is the screen's own placeholder, and it only draws what falls in its days.
-  const [data, setData] = useState<AgendaData | null>(null)
+  // Kept while another window loads: the grid draws only what falls in its days.
+  const previous = useRef<AgendaData | null>(null)
+  const [bot, setBot] = useState(false)
+  const [signIn, setSignIn] = useState(false)
+  const [feedback, setFeedback] = useState<ActionFeedback>()
+  const dismissFeedback = useCallback(() => setFeedback(undefined), [])
+  const botSettings = useResource(() => engine.meetings.settings(), ["agenda"])
+  const settings = botSettings.state.kind === "ready" ? botSettings.state.data : undefined
+  const accountNeedsSignIn = settings?.accountNeedsSignIn === true
+  const reloadBotSettings = botSettings.reload
+  useEffect(() => {
+    window.addEventListener("focus", reloadBotSettings)
+    return () => window.removeEventListener("focus", reloadBotSettings)
+  }, [reloadBotSettings])
+  useEffect(() => {
+    if (accountNeedsSignIn) setFeedback({ message: meetingAccountText("sessionNeedsSignIn"), tone: "error" })
+  }, [accountNeedsSignIn])
   const [detail, setDetail] = useState<AgendaItem | null>(null)
+  const [menu, setMenu] = useState<{ item: AgendaItem; at: { x: number; y: number } } | null>(null)
+  const [deleting, setDeleting] = useState<AgendaItem | null>(null)
+  const openMenu: OpenMeetingMenu = (item, at) => setMenu({ item, at })
+  const runAction = (item: AgendaItem, id: string) => {
+    if (id === "edit") {
+      setDetail(null)
+      setForm({ item })
+    } else if (id === "delete") {
+      setDeleting(item)
+    }
+  }
   const [form, setForm] = useState<{ item: AgendaItem | null; slot?: Slot } | null>(null)
   const [connect, setConnect] = useState(false)
+  const [instant, setInstant] = useState(false)
   // "Connect your calendar" is offered once per visit to the screen: each time it opens, not once per app session.
   const askedConnect = useRef(false)
   const now = Date.now()
@@ -57,7 +100,7 @@ export default function Agenda() {
   const around = useResource(async () => {
     const [routines, agents, prefs] = await Promise.all([engine.tasks.routines(), engine.agents.list(), engine.tasks.preferences()])
     return { routines, agents, profile: prefs.timeProfile }
-  }, ["routines", "agents"])
+  }, ["routines", "agents"], "agenda.context")
   const crew = around.state.kind === "ready" ? around.state.data : null
   const dayStart = crew?.profile.dayStartMinutes ?? 9 * 60
   const quiet = useMemo(
@@ -67,33 +110,37 @@ export default function Agenda() {
 
   const from = agenda.windowStart(span, offset, now)
   const days = span === "month" ? daysBetween(dayOf(from), agenda.monthEnd(dayOf(from))) : agenda.SPAN_DAYS[span]
-  const reload = useCallback(() => setTick((n) => n + 1), [])
-
-  // Reads the shown days; a slow answer for a window the person left never replaces the current one.
-  useEffect(() => {
-    let live = true
-    setStatus("loading")
-    const to = Math.min(startOfDay(addDays(dayOf(from), days)), from + MAX_WINDOW_MS)
-    engine.agenda
-      .list(from, to)
-      .then((data) => live && (setData(data), setStatus("ready")))
-      .catch((error) => {
-        console.error("agenda:", error)
-        if (live) setStatus("failed")
-      })
-    return () => {
-      live = false
-    }
-  }, [from, days, tick])
+  const to = Math.min(startOfDay(addDays(dayOf(from), days)), from + MAX_WINDOW_MS)
+  const { state, reload } = useResource(() => engine.agenda.list(from, to), ["agenda"], `agenda.window:${from}:${to}`)
+  if (state.kind === "ready") previous.current = state.data
+  const data = state.kind === "ready" ? state.data : previous.current
 
   useEffect(() => {
-    if (data && data.account === null && !askedConnect.current) {
+    if (requests === null && state.kind === "ready" && !state.reloading && state.data.account === null && !askedConnect.current) {
       askedConnect.current = true
       setConnect(true)
     }
-  }, [data])
+  }, [requests, state])
+
+  const googleCalendar = data?.account?.tasks !== undefined
+  useEffect(() => {
+    if (requests !== null || !googleCalendar) return
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") reload()
+    }
+    const timer = setInterval(refreshVisible, 60_000)
+    document.addEventListener("visibilitychange", refreshVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", refreshVisible)
+    }
+  }, [requests, googleCalendar, reload])
 
   const google = useGoogleConnect(reload)
+  const conferenceReady = useCallback((item: AgendaItem) => {
+    setDetail((current) => current?.id === item.id ? item : current)
+    reload()
+  }, [reload])
 
   const move = (delta: number) => {
     setSlide(Math.sign(delta))
@@ -107,7 +154,7 @@ export default function Agenda() {
   }
 
   const showRoutines = routinesPref === "shown"
-  const items = useMemo(() => (data?.items ?? []).filter((i) => showRoutines || i.kind === "meeting"), [data, showRoutines])
+  const items = useMemo(() => (data?.items ?? []).filter((item) => item.kind !== "googleTask" && (showRoutines || item.kind !== "routine") && !isHidden(item)), [data, showRoutines, hidden])
   const account = data?.account ?? null
   const accountName = account ? { name: account.connector, email: account.email } : null
 
@@ -129,12 +176,86 @@ export default function Agenda() {
     month: () => monthTitle(fromDay)
   }[span]()
 
-  const meetings = agenda.meetings(items)
+  const meetings = agenda.upcomingMeetings(items, now)
+  const [, updateClock] = useState(0)
+  const nextChange = meetings.reduce((delay, item) => Math.min(delay, item.end - now, item.start > now ? item.start - now : delay), 60_000)
+  useEffect(() => {
+    if (!meetings.length) return
+    const timer = setTimeout(() => updateClock((n) => n + 1), nextChange)
+    return () => clearTimeout(timer)
+  }, [meetings.length, nextChange, now])
+  const currentAccount = data?.account
+  const isPartial = currentAccount?.primaryOnly
+  const googleNotice = currentAccount && !currentAccount.error
+    ? currentAccount.secondaryFailed ? m("secondaryFailed")
+      : currentAccount.primaryOnly ? m("primaryOnly")
+      : null
+    : null
   const accountLine = account?.error ? { text: t("agenda.accountError", { error: account.error }), bad: true } : account ? { text: t("agenda.account", { name: account.connector }), bad: false } : null
+
+  const botDialog = bot && <MeetingBotDialog onSignInRequired={reloadBotSettings} onClose={() => setBot(false)} onSent={(meeting) => {
+    setSubmitted(meeting)
+    setFeedback({ message: mm("sent") })
+    setBot(false)
+  }} />
+
+  const authenticate = settings?.accountConfigured === false && (
+    <Button variant="ghost" onPress={() => setSignIn(true)}>
+      <Key size={16} aria-hidden />{meetingAccountText(accountNeedsSignIn ? "reauthenticateNotes" : "authenticate")}
+    </Button>
+  )
+
+  const newMeeting = (variant: "primary" | "secondary" = "primary") => (
+    <Menu
+      trigger={<Button variant={variant}><Plus size={16} aria-hidden />{t("agenda.newMeeting")}<ChevronDown size={16} aria-hidden /></Button>}
+      items={[
+        { id: "now", label: m("startNow") },
+        { id: "schedule", label: mm("schedule") },
+        { id: "send", label: mm("send") }
+      ]}
+      onAction={(action) => {
+        if (action === "now") setInstant(true)
+        else if (action === "schedule") setForm({ item: null })
+        else setBot(true)
+      }}
+    />
+  )
+  const meetingForms = (
+    <>
+      {form && <MeetingForm item={form.item} slot={form.slot} now={now} onClose={() => setForm(null)} onSaved={(item, showDetail) => {
+        if (showDetail) {
+          if (requests !== null) showRequests(false)
+          setDetail(item)
+        }
+        reload()
+      }} googleCalendar={googleCalendar} />}
+      {instant && <InstantMeeting onClose={() => setInstant(false)} onCreated={reload} />}
+      {botDialog}
+      {signIn && settings && <MeetingAccountDialog onClose={() => setSignIn(false)} onSaved={(verified) => {
+        setSignIn(false)
+        botSettings.setData({ ...settings, accountConfigured: true, accountNeedsSignIn: false })
+        setFeedback({ message: meetingAccountText(verified ? "connected" : "sessionSavedUnverified") })
+      }} />}
+      {feedback && <ActionToast feedback={feedback} onClose={dismissFeedback} />}
+    </>
+  )
+
+  if (requests !== null) return (
+    <>
+      <MeetingRequests selected={requests || null} submitted={submitted} onSelect={(id) => showRequests(true, id ?? undefined)} onCalendar={() => showRequests(false)}
+        onSignInRequired={reloadBotSettings} onRetried={(meeting) => {
+          setSubmitted(meeting)
+          setFeedback({ message: mm("sent") })
+          showRequests(true, meeting.id)
+        }} newMeeting={<>{authenticate}{newMeeting(requests ? "secondary" : "primary")}</>} />
+      {meetingForms}
+    </>
+  )
 
   return (
     <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-5.5 pt-4.5 pb-4">
       <TopBar title={t("agenda.title")}>
+        {authenticate}
         <Segmented
           label={t("agenda.view")}
           options={[
@@ -148,10 +269,8 @@ export default function Agenda() {
             move(0)
           }}
         />
-        <Button variant="primary" onPress={() => setForm({ item: null })}>
-          <Plus size={16} aria-hidden />
-          {t("agenda.newMeeting")}
-        </Button>
+        <Button onPress={() => showRequests(true)}><List size={16} aria-hidden />{mm("requests")}</Button>
+        {newMeeting()}
       </TopBar>
 
       <div className="flex min-h-(--control-h-sm) flex-none flex-wrap items-center gap-1.5">
@@ -166,11 +285,20 @@ export default function Agenda() {
           </span>
         </div>
         <div className="ml-auto flex items-center gap-2 text-small text-fg-muted">
-          {status === "loading" && <Spinner label={t("common.loading")} />}
-          {accountLine && (
+          {state.kind === "loading" && <span className="inline-flex animate-appear opacity-0"><Spinner label={t("common.loading")} /></span>}
+          {accountLine && (account?.calendars?.length ? (
+            <Menu
+              trigger={<Button size="xs"><Calendar size={16} aria-hidden />{accountLine.text}<ChevronDown size={16} aria-hidden /></Button>}
+              items={[{ id: "primary", label: account.email ?? account.connector, checked: !hidden.includes("primary") }, ...account.calendars.map(({ key, name }) => ({ id: key, label: name, checked: !hidden.includes(key) }))]}
+              onAction={(key) => toggleCalendar(String(key))}
+            />
+          ) : (
             <span className={cx("inline-flex items-center gap-1.5", accountLine.bad && "text-danger")}>
               <Calendar size={16} aria-hidden /> {accountLine.text}
             </span>
+          ))}
+          {!connect && state.kind === "ready" && state.data.account === null && (
+            <Button size="xs" isDisabled={google.busy} onPress={() => setConnect(true)}>{t("agenda.connectTitle")}</Button>
           )}
           <Menu
             trigger={
@@ -186,31 +314,27 @@ export default function Agenda() {
         </div>
       </div>
 
-      {google.state.kind === "waiting" && (
-        <p className="m-0 text-small text-fg-muted" role="status">
-          {m("waitingGoogle")}
-        </p>
-      )}
-      {google.notice && (
-        <p className="m-0 text-small text-fg-muted" role="note">
-          {google.notice}
-        </p>
-      )}
-      {google.state.kind === "failed" && (
-        <p className="m-0 text-small text-danger" role="alert">
-          {google.state.message}
-        </p>
+      {google.state.kind === "limited" ? (
+        <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
+          <span className="inline-flex items-center gap-1.5" role="status"><Info size={14} className="shrink-0" aria-hidden />{m("cloudCalendarLimited")}</span>
+          {google.configureClient && <Button variant="ghost" size="xs" onPress={google.configureClient}>{t("google.client")}</Button>}
+        </div>
+      ) : googleNotice && (
+        <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
+          <span className="inline-flex items-center gap-1.5" role="status"><Info size={14} className="shrink-0" aria-hidden />{googleNotice}</span>
+          {isPartial && <Button variant="ghost" size="xs" isDisabled={google.busy} onPress={() => void google.start(true)}>{m("reconnect")}</Button>}
+        </div>
       )}
 
       <Strip meetings={meetings} id={strip} now={now} onId={setStrip} onOpen={setDetail} />
 
       {span === "month" ? (
-        <MonthGrid month={fromDay} today={dayOf(now)} items={items} onPick={pick} onDay={goToDay} />
+        <MonthGrid month={fromDay} today={dayOf(now)} items={items} onPick={pick} onMenu={openMenu} onDay={goToDay} />
       ) : (
-        <Grid from={from} days={days} items={items} face={face} dayStart={dayStart} quiet={quiet} now={now} onPick={pick} onSlot={(slot) => setForm({ item: null, slot })} slide={slide} slideKey={`${span}-${offset}`} />
+        <Grid from={from} days={days} items={items} face={face} dayStart={dayStart} quiet={quiet} now={now} onPick={pick} onMenu={openMenu} onSlot={(slot) => setForm({ item: null, slot })} slide={slide} slideKey={`${span}-${offset}`} />
       )}
       <Legend routines={showRoutines} />
-      {status === "failed" && (
+      {state.kind === "failed" && (
         <div className="flex items-center gap-3 text-body text-danger" role="alert">
           <span>{t("agenda.loadFailed")}</span>
           <Button size="sm" onPress={reload}>
@@ -219,18 +343,39 @@ export default function Agenda() {
         </div>
       )}
 
-      {detail && (
+      {detail && !deleting && (
         <MeetingDetail
           item={detail}
           account={accountName}
           now={now}
-          onEdit={(item) => (setDetail(null), setForm({ item }))}
+          onConference={googleCalendar ? conferenceReady : undefined}
+          onSignInRequired={reloadBotSettings}
+          onBotSent={(meeting) => {
+            setDetail(null)
+            setSubmitted(meeting)
+            setFeedback({ message: mm("sent") })
+            showRequests(true, meeting.id)
+          }}
+          googleCalendar={googleCalendar}
+          onAction={(id) => runAction(detail, id)}
           onClose={() => setDetail(null)}
         />
       )}
-      {form && <MeetingForm item={form.item} slot={form.slot} now={now} onClose={() => setForm(null)} onSaved={reload} />}
+      {menu && (
+        <ContextMenu at={menu.at} label={m("eventActions")} entries={meetingActions(menu.item, googleCalendar)}
+          onAction={(id) => runAction(menu.item, id)} onClose={() => setMenu(null)} />
+      )}
+      {deleting && (
+        <DeleteMeetingDialog item={deleting} onClose={() => setDeleting(null)} onDone={() => {
+          setDetail((current) => current?.id === deleting.id ? null : current)
+          setDeleting(null)
+          reload()
+        }} />
+      )}
       {connect && <ConnectDialog onConnect={() => void google.start()} onClose={() => setConnect(false)} />}
       {google.dialog}
+      {google.feedback}
+      {meetingForms}
     </div>
   )
 }
@@ -238,8 +383,8 @@ export default function Agenda() {
 /** The next meeting in one strip: arrows to the one before and after, when it is, its title, where the call is, who is in it, and Join. */
 function Strip({ meetings, id, now, onId, onOpen }: { meetings: AgendaItem[]; id: string | null; now: number; onId: (id: string) => void; onOpen: (item: AgendaItem) => void }) {
   const found = id ? meetings.findIndex((x) => x.id === id) : -1
-  const at = found >= 0 ? found : agenda.current(meetings, now)
-  if (at === null) return null
+  const at = Math.max(found, 0)
+  if (meetings.length === 0) return null
   const item = meetings[at]!
   const until = agenda.until(item, now)
   const when = { now: () => t("agenda.now"), in: () => t("agenda.in", { time: formatDuration(Math.ceil((until as { ms: number }).ms / 60_000) * 60_000) }), on: () => dayMonth(item.start) }[until.kind]()

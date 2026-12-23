@@ -33,7 +33,7 @@ export const makeWorker = (rt: RuntimeCore) =>
         if (row.routeTeamId && !called) return yield* keepAgent(row, "team gone")
         const team = called ? activeMembers(called, members_) : members_
         const recent = yield* store.recentMessages(chat.id, ROUTER_MESSAGES + 1)
-        const servers = yield* store.mcpServersFor(chat.projectId)
+        const servers = yield* store.mcpServersFor(chat.projectId, yield* rt.personOfTurn(chat.id, row)) // the connectors of whoever asked
         const text = recent.at(-1)?.role === "user" ? recent.at(-1)!.text : ""
         yield* rt.setStatus(chat.id, "running", row.agentId, "")
         const answer = yield* ask(routerModel(chat.model), routerPrompt(team, recent.slice(0, -1), text, (a) => reachOf(a, servers))).pipe(

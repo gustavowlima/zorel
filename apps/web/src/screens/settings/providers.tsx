@@ -4,14 +4,14 @@
 // system keychain by the engine), the CLI's version, whether a local server answers, and the models it offers.
 // Zorel never reads a CLI's login: the engine only reports who is signed in.
 import { t } from "@zorel/i18n"
-import { Button, Note, Pill, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Button, Note, Pill, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
 import { Check } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { CliSection, cliUpdate } from "./cli"
 import { providerLabel } from "./labels"
 import { Hint, InlineStatus, SetStack, Tag } from "./parts"
-import { Failed, Loading } from "../../components/loaded"
+import { Failed } from "../../components/loaded"
 import { ProviderMark, Subscriptions } from "./provider-accounts"
 import { BackButton } from "./sections-b/ui"
 import { KeySection } from "./provider-key"
@@ -40,7 +40,7 @@ function cardLine(provider: Provider, state: ProviderState, behind: boolean): { 
 function ProviderList({ data }: { data: ProviderData }) {
   const navigate = useNavigate()
   const open = (id: string) => navigate(`/settings/providers/${id}`)
-  if (data.accounts.state.kind === "loading") return <Loading />
+  if (data.accounts.state.kind === "loading") return <SettingsSkeleton groups={[2, 3]} label={t("common.loading")} />
   if (data.accounts.state.kind === "failed") return <Failed detail={data.accounts.state.message} onRetry={data.reloadAll} text={t("providers.loadFailed")} />
   const agents = dataOf(data.agents.state) ?? []
   const states = statesOf(data)
@@ -92,19 +92,6 @@ function ProviderList({ data }: { data: ProviderData }) {
           })}
         </SettingsGroup>
       )}
-      {subscriptions.length > 0 && (
-        <SettingsGroup title={t("providers.apiKeys")}>
-          {subscriptions.map(({ provider, state }) => (
-            <SettingRow
-              key={provider.id}
-              title={t(`providers.vendors.${provider.id as "claude" | "chatgpt"}`)}
-              hint={state.key?.set ? t("providers.keyKept") : t("providers.noKeyShort")}
-              control={<Button variant="secondary" size="sm" aria-label={`${state.key?.set ? t("providers.replaceKey") : t("providers.addKey")}: ${t(`providers.vendors.${provider.id as "claude" | "chatgpt"}`)}`} onPress={() => open(provider.id)}>{state.key?.set ? t("providers.replaceKey") : t("providers.addKey")}</Button>}
-            />
-          ))}
-        </SettingsGroup>
-      )}
-      <CliSection program="claude" model={data.cli} onInstalled={data.reloadAll} />
     </SetStack>
   )
 }

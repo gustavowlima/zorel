@@ -1,3 +1,4 @@
+import { clearResourceCache } from "../../state/resource"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
 import { MemoryRouter, Route, Routes } from "react-router"
@@ -34,6 +35,7 @@ const art = (id: string, over: Record<string, unknown> = {}) => ({
 })
 
 beforeEach(() => {
+  clearResourceCache()
   forget()
   setLocale("en")
   localStorage.clear()

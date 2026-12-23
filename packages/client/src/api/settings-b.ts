@@ -7,6 +7,7 @@ import {
   FileSkill,
   GoogleAccount,
   GoogleClientInfo,
+  GoogleConnect,
   McpServer,
   Memory,
   Preferences,
@@ -49,7 +50,11 @@ export const PairingAnswer = Schema.Struct({
 export type PairingAnswer = typeof PairingAnswer.Type
 
 /** An invite or a new-computer code: the code, and its link when the server made one. */
-const CodeAnswer = Schema.Struct({ code: Schema.String, link: Schema.optionalKey(Schema.NullOr(Schema.String)) })
+const CodeAnswer = Schema.Struct({
+  code: Schema.String,
+  link: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  web: Schema.optionalKey(Schema.NullOr(Schema.String))
+})
 type CodeAnswer = typeof CodeAnswer.Type
 
 // ---------- skills ----------
@@ -94,6 +99,7 @@ export interface NewMcpServer {
   env: Readonly<Record<string, string>>
   mode: "read" | "approve" | "auto"
   auth: "none" | "oauth"
+  personal?: boolean // true: the person's own connector (a team: any member may), not the team's
 }
 
 /** What changes a server (PATCH /api/mcp/:id); `env` replaces the whole set of secrets. */
@@ -112,6 +118,9 @@ export const settingsBApi = (client: Client) => ({
   // ----- phone (desktop mode: this computer's own phone link) and devices (a team server) -----
   devices: (local: boolean) => client.get(local ? "/api/phone/devices" : "/api/devices", DeviceList),
   /** A code for a phone on this network. Rejects with an EngineError whose body is `{ error: "no_network" }` when this computer has no address a phone reaches. */
+  // From a browser (no device key to sign with): the password again, then a code for another device.
+  verifyPairing: (password: string) => client.post("/api/web/pair", { password, verify: true }, Schema.Struct({ ok: Schema.Boolean })),
+  pairWithPassword: (password: string, name: string | null) => client.post("/api/web/pair", { password, ...(name !== null && { name }) }, PairingAnswer),
   phonePairing: (name: string | null) => client.post("/api/phone/pairing", { name }, PairingAnswer),
   revokeDevice: (id: string, local: boolean) => client.remove(local ? `/api/phone/devices/${enc(id)}` : `/api/devices/${enc(id)}`),
 
@@ -161,9 +170,10 @@ export const settingsBApi = (client: Client) => ({
   testServer: (id: string) => client.get(`/api/mcp/${enc(id)}/tools`, Tools),
   /** The page to open in the browser to sign in (null when there is none). */
   signInServer: (id: string) => client.post(`/api/mcp/${enc(id)}/sign-in`, {}, AuthorizeUrl),
+  connectServer: (id: string, env: Record<string, string>) => client.put(`/api/mcp/${enc(id)}/credentials`, { env }, Schema.Void),
   signedIn: () => client.get("/api/mcp/signed-in", SignedIn),
   google: () => client.get("/api/agenda/google", GoogleAccount),
-  googleConnect: () => client.post("/api/agenda/google/connect", {}, Schema.Struct({ authorizeUrl: Schema.String })),
+  googleConnect: () => client.post("/api/agenda/google/connect", {}, GoogleConnect),
   googleDisconnect: () => client.remove("/api/agenda/google"),
   googleClient: () => client.get("/api/agenda/google/client", GoogleClientInfo),
   setGoogleClient: (clientId: string, clientSecret?: string) =>

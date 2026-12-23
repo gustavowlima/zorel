@@ -2,6 +2,8 @@
 import { Effect } from "effect"
 import { Actor } from "../access"
 import { createRoutineFor, nextRun } from "../schedule"
+import { createReminder } from "../reminders"
+import { profileOf } from "../time-profile"
 import { effectiveAccess, findAgent, narrower, proposalText, ROUTINES_TOOL, visibleTo } from "../team"
 import { crewIds } from "../route-helpers"
 import { textResult } from "../tools"
@@ -31,7 +33,23 @@ const routinesCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, 
     yield* store.removeRoutine(r.id)
     return textResult(`Removed the routine ${r.name}.`)
   }
-  if (args.action !== "create") return textResult("action must be list, create or cancel.", true)
+  if (args.action === "remind") {
+    // A reminder runs no model: any teammate of the person can hold it, and with none (a home that only has Zorel) Zorel does.
+    const holder = agent && !agent.builtin ? agent : all.find((a) => !a.builtin) ?? (yield* store.agents()).find((a) => !a.builtin && !a.archivedAt) ?? agent
+    if (!holder) return textResult("There is no agent to hold the reminder here.", true)
+    const text = typeof args.text === "string" ? args.text.trim().slice(0, 500) : ""
+    const date = typeof args.date === "string" ? args.date.trim() : ""
+    const time = typeof args.time === "string" ? args.time.trim() : ""
+    const zone = (yield* profileOf(store)).zone
+    // Checked before the card, so the person is never asked to approve what can't be made.
+    const made = yield* Effect.result(createReminder(store, holder, { text, date, time }, zone, true))
+    if (made._tag === "Failure") return textResult(made.failure.message, true)
+    if (!(yield* ask(`${nameOf(agent)} proposes a reminder for ${date} ${time}`, { reminder: text, date, time }, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
+    onWrite()
+    const r = yield* createReminder(store, holder, { text, date, time }, zone).pipe(Effect.provideService(Actor, { id: person, role: "member" }), Effect.orDie)
+    return textResult(`Reminder set for ${new Date(r.at).toISOString()} (id ${r.id}). It asks the user then; no agent runs.`)
+  }
+  if (args.action !== "create") return textResult("action must be list, create, cancel or remind.", true)
   // A teammate runs it (all: visibleTo); Zorel never runs a routine, so from Zorel the agent must be named.
   const target = args.agent ? findAgent(all, args.agent) : agent?.builtin ? undefined : agent
   const name = typeof args.name === "string" ? args.name.trim().slice(0, 80) : ""

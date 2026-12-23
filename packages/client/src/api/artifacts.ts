@@ -31,6 +31,8 @@ const queryString = (q: ArtifactQuery) => {
 const base = (id: string) => `/api/artifacts/${encodeURIComponent(id)}`
 /** The bytes of the current version, or of version `v`. */
 export const artifactBytesPath = (id: string, v?: number) => `${base(id)}/bytes${v === undefined ? "" : `?v=${v}`}`
+/** A live sheet as a file of every tab (xlsx) or of one (csv); `lang` picks how money and dates show. */
+export const sheetExportPath = (id: string, query: { format: "xlsx" | "csv"; lang: string; tab?: string }) => `${base(id)}/export?${new URLSearchParams(query)}`
 /** A WebP thumbnail of an image artifact: 96, 480 or 960 wide. */
 export const artifactThumbPath = (id: string, width: 96 | 480 | 960 = 480) => `${base(id)}/thumb?w=${width}`
 /** Where a file is sent (POST, the body is the file; `x-file-name` carries its URI-encoded name). */
@@ -55,6 +57,8 @@ export const artifactsApi = (client: Client) => ({
   move: (id: string, folderId: string | null, confirm = false) => client.put(`${base(id)}/folder`, { folderId, ...(confirm && { confirm }) }, ArtifactMeta),
   /** A csv or xlsx artifact parsed by the engine into rows of text, capped (rejects when it is not a sheet). `v`: an older version. */
   sheet: (id: string, v?: number) => client.get(`${base(id)}/sheet${v === undefined ? "" : `?v=${v}`}`, SheetPreview),
+  /** A copy of a live sheet in the caller's own Google Sheets; its address. Refused with `reason: "connect"` until they allow it. */
+  toGoogleSheets: (id: string, lang: string) => client.post(`${base(id)}/google-sheet?${new URLSearchParams({ lang })}`, {}, Schema.Struct({ url: Schema.String })),
   /** A new live sheet made from a csv or xlsx artifact; the file stays as it is. */
   openAsSheet: (id: string) => client.post(`${base(id)}/as-sheet`, {}, ArtifactMeta),
   trash: (id: string) => client.post(`${base(id)}/trash`, {}, ArtifactMeta),

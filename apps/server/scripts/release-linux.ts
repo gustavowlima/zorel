@@ -29,6 +29,7 @@ for (const arch of archs) {
   await sh(["bun", "apps/server/scripts/server.ts"], env)
   await sh(["bun", "apps/server/scripts/playwright.ts"], env)
   await sh(["bun", "apps/server/scripts/onnx.ts"], env)
+  await sh(["bun", "apps/server/scripts/sherpa.ts"], env)
   cpSync(join(root, "apps/web/dist"), join(dir, "web"), { recursive: true })
   cpSync(join(root, "apps/server/drizzle"), join(dir, "drizzle"), { recursive: true })
   for (const f of ["LICENSE", "NOTICE"]) if (existsSync(join(root, f))) cpSync(join(root, f), join(dir, f))

@@ -146,7 +146,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
       .handle("draft", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* projectOk(store, payload.projectId ?? null))) return yield* notFound()
-          return yield* draftAgents(store, payload)
+          return yield* draftAgents(store, payload, (yield* Actor).id)
         })
       )
       // Zorel's Installer (spec 017; admins only on a team server, server-routes.ts): a chat of its own with it. An

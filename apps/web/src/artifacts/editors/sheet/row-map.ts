@@ -8,7 +8,7 @@ import { clampPos } from "./selection"
 export interface RowMap {
   /** Rows on screen. */
   readonly count: number
-  /** False when every row shows in its own order (no filter, no sort). */
+  /** False when every row shows in its own order (no filter, no sort, nothing hidden). */
   readonly changed: boolean
   /** The real row at screen position `d`. */
   at(d: number): number
@@ -74,11 +74,11 @@ export function rowMapOf(shown: readonly number[] | null, total: number): RowMap
   }
 }
 
-/** Runs `move` (a movement over a grid of `rows.count` rows) on screen positions and returns the result in real rows. */
-export function moveOnScreen(rows: RowMap, sel: Sel, cols: number, move: (screen: Sel, dims: { rows: number; cols: number }) => Sel): Sel {
-  if (!rows.changed) return move(sel, { rows: rows.count, cols })
-  const dims = { rows: rows.count, cols }
-  const toScreen = (p: { r: number; c: number }) => clampPos({ r: rows.nearest(p.r), c: p.c }, dims)
+/** Runs `move` (a movement over the cells that show) on screen positions and returns the result in real rows and columns (`cols` maps the columns the same way). */
+export function moveOnScreen(rows: RowMap, sel: Sel, cols: RowMap, move: (screen: Sel, dims: { rows: number; cols: number }) => Sel): Sel {
+  const dims = { rows: rows.count, cols: cols.count }
+  if (!rows.changed && !cols.changed) return move(sel, dims)
+  const toScreen = (p: { r: number; c: number }) => clampPos({ r: rows.nearest(p.r), c: cols.nearest(p.c) }, dims)
   const next = move({ anchor: toScreen(sel.anchor), focus: toScreen(sel.focus) }, dims)
-  return { anchor: { r: rows.at(next.anchor.r), c: next.anchor.c }, focus: { r: rows.at(next.focus.r), c: next.focus.c } }
+  return { anchor: { r: rows.at(next.anchor.r), c: cols.at(next.anchor.c) }, focus: { r: rows.at(next.focus.r), c: cols.at(next.focus.c) } }
 }

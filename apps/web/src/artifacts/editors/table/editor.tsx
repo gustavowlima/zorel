@@ -95,7 +95,6 @@ function Loaded({ model, artifact, room, publish, onMenu }: LoadedProps) {
         comments={comments}
         query={query.trim()}
         onClearSearch={() => setQuery("")}
-        onNewRecord={newRecord}
         onMenu={openMenu}
         onField={(field, anchor) => !model.readOnly && setPanel({ target: { kind: "field", id: field.id }, anchor })}
         onAddField={(anchor) => setPanel({ target: { kind: "new" }, anchor })}

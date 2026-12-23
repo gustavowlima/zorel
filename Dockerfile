@@ -21,13 +21,12 @@ FROM oven/bun:1.4.4
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # git for the projects' history; bubblewrap and socat for the agents' sandbox; iproute2 (ss) to find the port a
-# preview or a chat's server listens on; the headless Chromium and the system
-# libraries it needs.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bubblewrap socat iproute2 && rm -rf /var/lib/apt/lists/*
+# preview or a chat's server listens on; Xvfb, xdotool, and FFmpeg for the manual Meet sign-in.
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bubblewrap socat iproute2 xvfb xdotool ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app ./
 COPY apps/server apps/server
 COPY --from=web /app/apps/web/dist web
-RUN bun apps/server/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell && rm -rf /var/lib/apt/lists/* \
+RUN bun apps/server/node_modules/playwright-core/cli.js install --with-deps chromium && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /data && chown bun:bun /data
 USER bun
 # The release's version (CI passes it), for the admin's update notice.

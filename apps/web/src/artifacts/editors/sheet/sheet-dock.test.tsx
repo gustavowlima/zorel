@@ -35,13 +35,16 @@ const later = (ms: number) => act(async () => void (await new Promise((r) => set
 const tool = (name: string) => screen.getByRole("button", { name })
 
 describe("sheet dock", () => {
-  test("has the groups of the owner's list, in order", async () => {
+  test("keeps the everyday tools in the bar, in order; the others are in the … menu", async () => {
     mount()
     await screen.findByRole("grid")
     const bar = screen.getByRole("toolbar", { name: "Formatting" })
     const names = within(bar).getAllByRole("button").map((b) => b.getAttribute("aria-label"))
-    expect(names.slice(0, 6)).toEqual(["Undo", "Redo", "Bold", "Italic", "Underline", "Strikethrough"])
-    for (const n of ["Alignment", "Wrap text", "Text color", "Fill color", "Borders", "Number format", "Fewer decimals", "More decimals", "Functions", "More", "Ask the agent"]) expect(names).toContain(n)
+    expect(names.slice(0, 11)).toEqual(["Undo", "Redo", "Bold", "Italic", "Alignment", "Text color", "Fill color", "Borders", "Number format", "Functions", names[10]])
+    expect(names.slice(11)).toEqual(["More", "Ask the agent"])
+    fireEvent.click(tool("More"))
+    const menu = await screen.findByRole("menu", { name: "More" })
+    for (const n of [/Underline/, /Strikethrough/, /Wrap text/, /Fewer decimals/, /More decimals/, /Comment/, /Sort data A to Z/, /Freeze up to row 1/]) expect(within(menu).getByRole("menuitem", { name: n })).toBeTruthy()
   })
 
   test("bold applies to the whole selection as one undo step and shows pressed", async () => {
@@ -79,7 +82,8 @@ describe("sheet dock", () => {
     fireEvent.click(tool("Number format"))
     fireEvent.click(await screen.findByRole("menuitem", { name: /Percent/ }))
     expect(styleOf(0, 0).f).toBe("percent")
-    fireEvent.click(tool("More decimals"))
+    fireEvent.click(tool("More"))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "More decimals" }))
     expect(styleOf(0, 0).d).toBe(3)
   })
 

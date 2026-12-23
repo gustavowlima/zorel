@@ -27,13 +27,14 @@ const OWNER_LISTS: readonly ListName[] = ["agents", "projects", "chats"]
 
 /** Reads the memories and the owners' names; the screen's shell provides the result. */
 export function useLoadedMemory(): MemoryData {
-  const memories = useResource(() => engine.memory.list(), ["memories"])
+  const memories = useResource(() => engine.memory.list(), ["memories"], "memory.facts")
   const owners = useResource(
     async (): Promise<Owners> => {
       const [agents, projects, chats] = await Promise.all([engine.memory.agents(), engine.memory.projects(), engine.memory.chats()])
       return { agents, projects, chats }
     },
-    OWNER_LISTS
+    OWNER_LISTS,
+    "memory.owners"
   )
   return {
     memories: memories.state.kind === "ready" ? memories.state.data : [],

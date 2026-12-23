@@ -2,7 +2,7 @@ import type { FileChange } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, approvals, chats, messages, steps, turns } from "../schema"
+import { agents, approvals, chats, messages, steps, tasks, turns } from "../schema"
 import { redact } from "../observability"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
 import { now, toStep, toApproval, type NewApproval } from "./shared"
@@ -54,7 +54,12 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
   // ---------- approvals ----------
   addApproval: (input: NewApproval) =>
     Effect.gen(function* () {
-      const [row] = yield* db.insert(approvals).values({ id: crypto.randomUUID(), createdAt: now(), ...input }).returning()
+      // Spec 053: what the asking agent's reviewer said last in this chat, as the server recorded it, goes on the card.
+      const [last] = input.agentId
+        ? yield* db.select().from(tasks).where(and(eq(tasks.chatId, input.chatId), eq(tasks.kind, "review"), eq(tasks.byAgentId, input.agentId))).orderBy(desc(tasks.createdAt)).limit(1)
+        : []
+      const review = last ? { by: last.agentId, verdict: last.verdict ?? null, round: last.round, at: last.updatedAt } : undefined
+      const [row] = yield* db.insert(approvals).values({ id: crypto.randomUUID(), createdAt: now(), ...input, ...(review && { review }) }).returning()
       return toApproval(row!)
     }).pipe(Effect.orDie),
   // Only closes an open one: returns undefined if already decided or missing.

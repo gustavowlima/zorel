@@ -28,6 +28,7 @@ import { Tools } from "./tools"
 import { Workspace } from "./workspace"
 import { Actor } from "./access"
 import { serverReady } from "./server-ready"
+import { Connections } from "./connections"
 
 const port = await freePort()
 const base = `http://localhost:${port}`
@@ -44,7 +45,7 @@ beforeAll(async () => {
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
-  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, Connections.layer, BrowserService.layer), core)), Actor.local)
   const server = AppLive(serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))

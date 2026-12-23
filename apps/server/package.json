@@ -32,6 +32,7 @@
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.1",
     "evlog": "2.34.0",
+    "exceljs": "4.4.0",
     "lib0": "^0.2.120",
     "playwright-core": "1.64.1",
     "reflect-metadata": "0.2.2",
@@ -46,5 +47,8 @@
   },
   "imports": {
     "#server/*": "./src/*.ts"
+  },
+  "optionalDependencies": {
+    "sherpa-onnx-node": "2.0.4"
   }
 }

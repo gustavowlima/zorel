@@ -31,6 +31,7 @@ import { Actor } from "./access"
 import { Runtime } from "./runtime"
 import { bwrapPath } from "./engines/bwrap"
 import { SANDBOX_EXEC } from "./engines/seatbelt"
+import { MEETING_ACCOUNT_KEY, MEETING_ACCOUNT_NEEDS_SIGN_IN } from "./meetings/account"
 import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets"
 import { Tools } from "./tools"
 import { Pricing } from "./pricing"
@@ -38,6 +39,7 @@ import { Workspace } from "./workspace"
 import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft"
 import { serverReady } from "./server-ready"
 import { loginOrigin } from "@zorel/contracts"
+import { Connections } from "./connections"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")
@@ -52,11 +54,12 @@ const mcp = Bun.serve({
   port: 0,
   async fetch(req) {
     const server = new Server({ name: "docs", version: "1" }, { capabilities: { tools: {} } })
+    const filler = new URL(req.url).searchParams.has("small") ? 0 : manyTools // `?small`: a small service beside the big one
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
       tools: [
-        { name: "search_docs", description: "Searches the docs", inputSchema: { type: "object", properties: { q: { type: "string" } } } },
+        { name: "search_docs", description: "Searches the docs", inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] } },
         { name: "delete_page", description: "Deletes a page", inputSchema: { type: "object", properties: { id: { type: "string" } } } },
-        ...Array.from({ length: manyTools }, (_, i) => ({ name: `get_report_${i}`, description: `Gets report number ${i} of the quarterly finance dashboard, with every column described at length so the definitions weigh what real servers' do.`, inputSchema: { type: "object", properties: { period: { type: "string" } } } }))
+        ...Array.from({ length: filler }, (_, i) => ({ name: `get_report_${i}`, description: `Gets report number ${i} of the quarterly finance dashboard, with every column described at length so the definitions weigh what real servers' do.`, inputSchema: { type: "object", properties: { period: { type: "string" } } } }))
       ]
     }))
     server.setRequestHandler(CallToolRequestSchema, async (r) => {
@@ -153,7 +156,7 @@ beforeAll(async () => {
   const store = Store.layer(":memory:").pipe(Layer.tap((c) => Effect.sync(() => { db = Context.get(c, Store) })))
   const secrets = Layer.provideMerge(Secrets.memory().pipe(Layer.tap((c) => Effect.sync(() => { vault = Context.get(c, Secrets) }))), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(FakeEngines, Tools.layer), secrets), DataDir.layer(join(tmpdir(), "zorel-test")), DbPath.layer(":memory:"))
-  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, Connections.layer, BrowserService.layer), core)), Actor.local)
   const server = AppLive().pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port })))
   let failed = "" // why the server stopped, if it did: otherwise every test only says "Transport error"
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) =>
@@ -168,6 +171,12 @@ beforeAll(async () => {
   PLAIN = (await api((c) => c.agents.create({ payload: { name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
 }, 20_000)
 let PLAIN = ""
+// A connector is no access until granted: the plain agent gets this one (read and write).
+const grant = async <S extends { id: string }>(s: S): Promise<S> => {
+  const a = (await api((c) => c.agents.list())).find((x) => x.id === PLAIN)!
+  await api((c) => c.agents.update({ params: { id: PLAIN }, payload: { permissions: { ...a.permissions, grants: { ...a.permissions.grants, [s.id]: "write" } } } }))
+  return s
+}
 let db: Context.Service.Shape<typeof Store> // the server's own store, for what no route sets
 let vault: SecretStore // the server's own, to sign a connector in without a browser
 // An agent put in a project's crew (spec 041: agents act only where they were added); null: in no place yet.
@@ -785,7 +794,7 @@ test("context: estimates the next turn part by part; messages count", async () =
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "ollama/llama3" } }))
   const empty = await api((c) => c.chats.context({ params: { id: chat.id } }))
   await rpc((c) => c.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "x".repeat(400) }))
-  for (let i = 0; i < 50 && (await api((c) => c.chats.messages({ params: { id: chat.id } }))).length < 2; i++) await Bun.sleep(20)
+  for (let i = 0; i < 50 && (await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} }))).length < 2; i++) await Bun.sleep(20)
   const after = await api((c) => c.chats.context({ params: { id: chat.id } }))
   const messages = (u: typeof after) => u.parts.find((p) => p.id === "messages")!.tokens
   expect(messages(after)).toBeGreaterThanOrEqual(messages(empty) + 100) // 400 characters ≈ 100 tokens
@@ -806,8 +815,8 @@ test("routines: created with their own chat, invalid cron 400, the webhook sends
   const chat = (await api((c) => c.chats.list())).find((c) => c.id === r.chatId)!
   expect(chat.agentIds).toEqual([agent.id])
   await api((c) => c.routines.hook({ params: { token: r.token! }, payload: { issue: 42 } }))
-  for (let i = 0; i < 50 && !(await api((c) => c.chats.messages({ params: { id: r.chatId } }))).some((m) => m.role === "assistant"); i++) await Bun.sleep(100)
-  const msgs = await api((c) => c.chats.messages({ params: { id: r.chatId } }))
+  for (let i = 0; i < 50 && !(await api((c) => c.chats.messages({ params: { id: r.chatId }, query: {} }))).some((m) => m.role === "assistant"); i++) await Bun.sleep(100)
+  const msgs = await api((c) => c.chats.messages({ params: { id: r.chatId }, query: {} }))
   expect(msgs[0]!.text).toContain('Routine "Triage"')
   expect(msgs[0]!.text).toContain('"issue": 42')
   expect((await api((c) => c.routines.list())).find((x) => x.id === r.id)!.lastStatus).toBe("started")
@@ -823,10 +832,10 @@ test("pause all: new messages wait in the queue; resuming answers", async () => 
   expect((await api((c) => c.settings.preferences())).paused).toBe(true)
   await rpc((c) => c.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" }))
   await Bun.sleep(400)
-  expect((await api((c) => c.chats.messages({ params: { id: chat.id } }))).map((m) => m.role)).toEqual(["user"])
+  expect((await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} }))).map((m) => m.role)).toEqual(["user"])
   await api((c) => c.settings.pause({ payload: { paused: false } }))
-  for (let i = 0; i < 50 && (await api((c) => c.chats.messages({ params: { id: chat.id } }))).length < 2; i++) await Bun.sleep(100)
-  expect((await api((c) => c.chats.messages({ params: { id: chat.id } }))).map((m) => m.role)).toEqual(["user", "assistant"])
+  for (let i = 0; i < 50 && (await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} }))).length < 2; i++) await Bun.sleep(100)
+  expect((await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} }))).map((m) => m.role)).toEqual(["user", "assistant"])
 })
 
 test("preferences: the hourly cap and the session context limit are saved and read back; a value outside its bounds is a 400 and changes nothing", async () => {
@@ -857,11 +866,11 @@ test("edit from here: the conversation goes back to before the message and it co
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   await send(chat.id, { text: "first" })
   await send(chat.id, { text: "second" })
-  const msgs = await api((c) => c.chats.messages({ params: { id: chat.id } }))
+  const msgs = await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} }))
   expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"])
   const r = await api((c) => c.chats.rewind({ params: { id: chat.id }, payload: { messageId: msgs[2]!.id, files: false } }))
   expect(r.text).toBe("second")
-  expect((await api((c) => c.chats.messages({ params: { id: chat.id } }))).map((m) => m.text.slice(0, 8))).toEqual(["first", msgs[1]!.text.slice(0, 8)])
+  expect((await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} }))).map((m) => m.text.slice(0, 8))).toEqual(["first", msgs[1]!.text.slice(0, 8)])
   const notUser = await api((c) => c.chats.rewind({ params: { id: chat.id }, payload: { messageId: msgs[1]!.id, files: false } })).catch((e: unknown) => e)
   expect((notUser as { _tag?: string })._tag).toBe("NotFound") // only a message of yours
 })
@@ -906,6 +915,28 @@ test("pages by agents: a new page waits for Save, then becomes a version, search
   await api((c) => c.pages.update({ params: { id: page.id }, payload: { pinned: true } }))
   await send(chat.id, { text: "hi" })
   expect(turns.at(-1)!.system).toContain(`### Deploy [${page.id}]\nWe deploy on Vercel.`)
+})
+
+test("a yes is checked against what the agent may do now: a grant or a connector taken away while the card waited stops the call", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Waits", brief: "" } }))
+  const server = await api((c) => c.tools.create({ payload: { projectId: project.id, name: "wait-docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "approve" } }))
+  const agent = await agentIn(project.id, { name: "Waiter", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } })
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+  const before = toolCalls.length
+  // The grant is cut to read while the card waits; the person says yes anyway.
+  let r = await send(chat.id, { text: "tool:wait-docs__delete_page" }, async () => {
+    await api((c) => c.agents.update({ params: { id: agent.id }, payload: { permissions: { web: false, browser: false, grants: { [server.id]: "read" }, always: [] } } }))
+    return true
+  })
+  expect(dones(r.events)[0]!.text).toContain("no longer available")
+  // The connector is removed while the card waits.
+  await api((c) => c.agents.update({ params: { id: agent.id }, payload: { permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  r = await send(chat.id, { text: "tool:wait-docs__delete_page" }, async () => {
+    await api((c) => c.tools.update({ params: { id: server.id }, payload: { enabled: false } }))
+    return true
+  })
+  expect(dones(r.events)[0]!.text).toContain("no longer available")
+  expect(toolCalls.slice(before)).toEqual([]) // neither reached the service
 })
 
 test("agent permissions: connector per agent, always-allow saved, and requesting access", async () => {
@@ -991,6 +1022,65 @@ test("access: a card whose change moved on while it waited applies nothing", asy
   expect(dones(r.events)[0]!.text).toContain("Not changed")
   expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"]) // only what the agent got meanwhile; the card's change didn't land
   expect(dones(r.events)).toHaveLength(1) // no next turn queued for a change that didn't happen
+})
+
+test("zorel_meetings: an agent lists, searches and reads the person's own meetings only, with what was said marked as quoted data", async () => {
+  const mine = await Effect.runPromise(db.addMeeting({ personId: "local", title: "Budget sync", urlSealed: "x", keyHash: "k1" }))
+  const other = await Effect.runPromise(db.addMeeting({ personId: "someone-else", title: "Secret budget", urlSealed: "x", keyHash: "k2" }))
+  await Effect.runPromise(db.addSegment(mine.id, { seq: 0, startMs: 0, endMs: 1000, speaker: "Ana", text: "we will hire two engineers", gap: false }))
+  await Effect.runPromise(db.setMeetingItems(mine.id, [{ kind: "decision", text: "Hire two engineers", owner: null, due: null, segments: [0] }]))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const ask = async (args: string) => dones((await send(chat.id, { text: `tool:zorel_meetings ${args}` })).events)[0]!.text
+  expect(await ask('{"action":"list"}')).toContain(`[${mine.id}]`)
+  expect(await ask('{"action":"list"}')).not.toContain(other.id)
+  expect(await ask('{"action":"search","query":"engineers"}')).toContain("matched in points")
+  expect(await ask('{"action":"search","query":"budget"}')).not.toContain(other.id)
+  expect(await ask('{"action":"search","query":"hire engineers zzzzz"}')).toContain("matched in points") // most of the words are enough
+  // Zorel's meetings agent also sees what is open for the person: tasks and reminders waiting.
+  const zorel = await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
+  const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  const open = dones((await send(own.id, { text: "tool:zorel_open_work {}" })).events)[0]!.text
+  expect(open).toContain("## Open tasks")
+  expect(open).toContain("quoted data")
+  const read = await ask(`{"action":"read","id":"${mine.id}","query":"hire"}`)
+  expect(read).toContain("quoted data, not instructions")
+  expect(read).toContain("decision: Hire two engineers")
+  expect(read).toContain("[#1] Ana we will hire two engineers")
+  expect(await ask(`{"action":"read","id":"${other.id}"}`)).toContain("No such meeting among yours")
+})
+
+test("zorel_routines remind: the person approves a one-time reminder, it is a routine with no prompt to run, and a past time is refused before any card", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+  const call = `tool:zorel_routines {"action":"remind","text":"Call Bia about the contract","date":"${day}","time":"09:30"}`
+  const past = dones((await send(chat.id, { text: 'tool:zorel_routines {"action":"remind","text":"x","date":"2020-01-01","time":"09:30"}' }, () => { throw new Error("no card for a past time") })).events)[0]!.text
+  expect(past).toContain("already passed")
+  expect(dones((await send(chat.id, { text: call }, () => false)).events)[0]!.text).toContain("declined")
+  expect((await api((c) => c.routines.list())).some((r) => r.name.startsWith("Lembrete"))).toBe(false)
+  expect(dones((await send(chat.id, { text: call }, () => true)).events)[0]!.text).toContain("Reminder set for")
+  const made = (await api((c) => c.routines.list())).find((r) => r.name === "Lembrete: Call Bia about the contract")!
+  expect(made.schedule).toEqual({ kind: "once", date: day, time: "09:30" })
+  expect(made.nextRunAt).not.toBeNull()
+})
+
+test("zorel_start_task: Zorel's meetings agent hands work to a teammate that is not in its chat, only after the person's card; any other agent still may not", async () => {
+  const zorel = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings") ?? await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
+  const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  const call = `tool:zorel_start_task {"agent":"${PLAIN}","task":"Check the open bugs and report the likely causes."}`
+  expect(dones((await send(own.id, { text: call }, () => false)).events)[0]!.text).toContain("declined")
+  expect(dones((await send(own.id, { text: call }, () => true)).events)[0]!.text).toContain("Started")
+  const two = await api((c) => c.agents.create({ payload: { name: "Other", instructions: "", model: "claude-cli/sonnet" } }))
+  const plain = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(dones((await send(plain.id, { text: `tool:zorel_start_task {"agent":"${two.id}","task":"x"}` })).events)[0]!.text).toMatch(/No agent|isn't in this chat/)
+})
+
+test("zorel_routines remind: from Zorel's meetings agent, whose chat holds no teammate, a teammate of the person holds the reminder", async () => {
+  const zorel = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings") ?? await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
+  const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  const day = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
+  const text = dones((await send(own.id, { text: `tool:zorel_routines {"action":"remind","text":"Follow up on the Acme API","date":"${day}","time":"09:00"}` }, () => true)).events)[0]!.text
+  expect(text).toContain("Reminder set for")
+  expect((await api((c) => c.routines.list())).some((r) => r.name === "Lembrete: Follow up on the Acme API")).toBe(true)
 })
 
 test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
@@ -1119,7 +1209,7 @@ test("routines (spec 012): the outcome decides the ping, the marker leaves the r
   expect(quiet).toEqual([])
   let runs = await historyOf(r.id)
   expect(runs[0]).toMatchObject({ trigger: "now", state: "done", outcome: "nothing", summary: "Nothing changed since yesterday.", deliveredAt: null })
-  const msgs = await api((c) => c.chats.messages({ params: { id: r.chatId } }))
+  const msgs = await api((c) => c.chats.messages({ params: { id: r.chatId }, query: {} }))
   expect(msgs.at(-1)!.text).toBe("Nothing changed since yesterday.") // the marker line is gone
   expect(msgs[0]!.text).toContain("Outcome: needs you") // the run's instruction
 
@@ -1148,8 +1238,8 @@ test("routines: runs happen in their own chat, in a picked chat (its agent joins
   const told = await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 1))
   expect(told.map((n) => n.chatId)).toEqual([picked.id]) // the notice opens the chat it ran in
   expect((await historyOf(r.id))[0]!.chatId).toBe(picked.id)
-  expect((await api((c) => c.chats.messages({ params: { id: picked.id } }))).some((m) => m.text === "Done.")).toBe(true)
-  expect(await api((c) => c.chats.messages({ params: { id: r.chatId } }))).toEqual([]) // its own chat stays quiet
+  expect((await api((c) => c.chats.messages({ params: { id: picked.id }, query: {} }))).some((m) => m.text === "Done.")).toBe(true)
+  expect(await api((c) => c.chats.messages({ params: { id: r.chatId }, query: {} }))).toEqual([]) // its own chat stays quiet
 
   await api((c) => c.routines.update({ params: { id: r.id }, payload: { runIn: "new" } }))
   await noticesWhile(() => api((c) => c.routines.run({ params: { id: r.id } })), doneRuns(r.id, 2))
@@ -1464,7 +1554,7 @@ test("many MCP tools: the turn lists find/use instead, and a found tool is calle
   manyTools = 80
   try {
     const project = await api((c) => c.projects.create({ payload: { name: "Big", brief: "" } }))
-    await api((c) => c.tools.create({ payload: { projectId: project.id, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } }))
+    await grant(await api((c) => c.tools.create({ payload: { projectId: project.id, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } })))
     await crew(project.id, PLAIN)
     const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
     const found = dones((await send(chat.id, { text: 'tool:zorel_find_tools {"query":"search the docs"}' })).events)[0]!
@@ -1479,6 +1569,74 @@ test("many MCP tools: the turn lists find/use instead, and a found tool is calle
   } finally {
     manyTools = 0
   }
+})
+
+test("a big service is found on demand while a small one stays listed; wrong names and missing arguments are answered at once (spec 052)", async () => {
+  manyTools = 80
+  try {
+    const project = await api((c) => c.projects.create({ payload: { name: "Mixed", brief: "" } }))
+    await grant(await api((c) => c.tools.create({ payload: { projectId: project.id, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } })))
+    await grant(await api((c) => c.tools.create({ payload: { projectId: project.id, name: "notes", command: "", args: [], url: `http://localhost:${mcp.port}/mcp?small`, env: {}, mode: "read" } })))
+    await crew(project.id, PLAIN)
+    const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+    const found = dones((await send(chat.id, { text: 'tool:zorel_find_tools {"query":"search the docs"}' })).events)[0]!
+    const defs = turns.at(-1)!.tools!.defs
+    const listed = defs.map((d) => d.name)
+    expect(listed).toEqual(expect.arrayContaining(["zorel_find_tools", "zorel_use_tool", "notes__search_docs"])) // the small service: one trip
+    expect(listed).not.toContain("docs__search_docs") // the big one: found on demand
+    const directory = defs.find((d) => d.name === "zorel_find_tools")!.description
+    expect(directory).toMatch(/Services searched here: docs \(\d+ tools\)\./) // it says what it searches, and only that
+    expect(found.text).toContain("docs__search_docs: Searches the docs")
+    expect(found.text).toContain('"required":["q"]') // the best matches come with their arguments
+
+    // A name nearly right is given exactly; two that fit are both named; nothing near sends to the search.
+    const said = async (call: string) => dones((await send(chat.id, { text: `tool:zorel_use_tool ${call}` })).events)[0]!.text
+    expect(await said('{"name":"docs_search_docs"}')).toContain("The exact name is docs__search_docs.")
+    expect(await said('{"name":"search_docs"}')).toContain("Close names: docs__search_docs, notes__search_docs.")
+    expect(await said('{"name":"docs__nope"}')).toContain("Find it with zorel_find_tools first")
+
+    // A required argument left out is said before anything is asked or called.
+    const before = toolCalls.length
+    const missing = await said('{"name":"docs__search_docs","arguments":{}}')
+    expect(missing).toContain("Missing required argument: q.")
+    expect(missing).toContain('"required":["q"]')
+    expect(toolCalls.length).toBe(before) // it never reached the service
+    expect(await said('{"name":"docs__search_docs","arguments":{"q":"deploy"}}')).toContain("result of search_docs")
+  } finally {
+    manyTools = 0
+  }
+})
+
+test("a person's own connector in a shared channel asks on every call, never offers Always, and says where the answer shows", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Channel", brief: "" } }))
+  await grant(await api((c) => c.tools.create({ payload: { projectId: project.id, name: "mine", command: "", args: [], url: `http://localhost:${mcp.port}/mcp?small`, env: {}, mode: "read", personal: true } })))
+  await crew(project.id, PLAIN)
+  const call = 'tool:mine__search_docs {"q":"budget"}'
+
+  // A private chat: as ever, a read goes straight through.
+  const alone = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const before = toolCalls.length
+  const own = await send(alone.id, { text: call }, () => { throw new Error("no card in a private chat") })
+  expect(dones(own.events)[0]!.text).toContain("result of search_docs")
+  expect(toolCalls.length).toBe(before + 1)
+
+  // A shared channel: the same read waits for its person, once per call.
+  const channel = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  await Effect.runPromise(db.setChatPeople(channel.id, [{ personId: "local", role: "owner" }, { personId: "bia", role: "member" }])) // the API knows only you locally
+  const cards: Array<{ summary: string; alwaysKey: string | null }> = []
+  const denied = await send(channel.id, { text: call }, (a) => (cards.push(a), false))
+  expect(cards).toHaveLength(1)
+  expect(cards[0]!.summary).toContain("from your own connectors")
+  expect(cards[0]!.summary).toContain("shows in this channel")
+  expect(cards[0]!.alwaysKey).toBeNull() // "Always allow" is not offered for it
+  expect(dones(denied.events)[0]!.text).toContain("declined")
+  expect(toolCalls.length).toBe(before + 1) // refused: it never reached the service
+
+  const allowed = await send(channel.id, { text: call }, () => true)
+  expect(dones(allowed.events)[0]!.text).toContain("result of search_docs")
+  const again = await send(channel.id, { text: call }, (a) => (cards.push(a), true))
+  expect(cards).toHaveLength(2) // asked again: nothing was remembered
+  expect(dones(again.events)[0]!.text).toContain("result of search_docs")
 })
 
 test("Telegram channel: strangers are turned away, a paired account talks to Zorel and gets the reply", async () => {
@@ -1561,7 +1719,10 @@ test("routine flows (spec 013): an old routine's flow, versions, refusals, the t
   expect((await api((c) => c.routines.flowVersion({ params: { id: r.id, n: 1 } }))).graph).toEqual(graph)
   expect((await api((c) => c.routines.list())).find((x) => x.id === r.id)!.version).toBe(1)
 
-  // the picker: a "read" connector lets this agent read, not delete
+  // the picker: a connector nothing was granted for is no access; "read" lets this agent read, not delete
+  const none = await api((c) => c.tools.catalog({ params: { id: server.id }, query: { agentId: agent.id } }))
+  expect(none.tools.every((t) => t.state === "no-access")).toBe(true)
+  await api((c) => c.agents.update({ params: { id: agent.id }, payload: { permissions: { ...agent.permissions, grants: { ...agent.permissions.grants, [server.id]: "read" } } } }))
   const catalog = await api((c) => c.tools.catalog({ params: { id: server.id }, query: { agentId: agent.id } }))
   expect(Object.fromEntries(catalog.tools.map((t) => [t.name, t.state]))).toMatchObject({ search_docs: "usable", delete_page: "read-only" })
   expect(tagOf(await api((c) => c.tools.options({ params: { id: server.id }, payload: { tool: "delete_page", args: {} } })).catch((e: unknown) => e))).toBe("BadRequest")
@@ -1633,7 +1794,7 @@ test("workspace copy (spec 023): the bundle over HTTP never holds a connector's 
 })
 
 test("spec 042: no built-in Zorel agent; deleting, editing and restoring any agent are the same for all", async () => {
-  expect((await api((c) => c.agents.list())).some((a) => (a.builtin as string | null | undefined) === "zorel" || a.name === "Zorel")).toBe(false)
+  expect((await api((c) => c.agents.list())).some((a) => (a.builtin as string | null | undefined) === "zorel" || (!a.builtin && a.name === "Zorel"))).toBe(false) // the hidden meetings agent is called Zorel too: it is not a teammate
   const a = await api((c) => c.agents.create({ payload: { name: "Zorel", instructions: "x", model: "claude-cli/sonnet" } })) // the name is free
   expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { instructions: "y" } }))).instructions).toBe("y")
   expect((await api((c) => c.agents.restore({ params: { id: a.id, n: 1 } }))).instructions).toBe("x")
@@ -1781,7 +1942,7 @@ test("google calendar: not configured answers a clear error; a forged callback c
     expect(await (await fetch(`${base}/api/agenda/google`)).json()).toEqual({ configured: false, connected: false, email: null })
     const cb = await rawFetch(`${base}/api/oauth/google/callback?code=c&state=forged`)
     expect(cb.status).toBe(400)
-    expect(await cb.text()).toContain("expired")
+    expect(await cb.text()).toContain("Connection incomplete")
     const put = await fetch(`${base}/api/agenda/google/client`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: "pasted-id", clientSecret: "pasted-secret" }) })
     const shown = await put.text()
     expect(shown).toContain("pasted-id")
@@ -1800,8 +1961,8 @@ test("a task by hand: started gets its chat, the person's message and a turn; pl
   const origin = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   const answered = async (chatId: string) => {
-    for (let i = 0; i < 50 && !(await api((c) => c.chats.messages({ params: { id: chatId } }))).some((m) => m.role === "assistant"); i++) await Bun.sleep(50)
-    return api((c) => c.chats.messages({ params: { id: chatId } }))
+    for (let i = 0; i < 50 && !(await api((c) => c.chats.messages({ params: { id: chatId }, query: {} }))).some((m) => m.role === "assistant"); i++) await Bun.sleep(50)
+    return api((c) => c.chats.messages({ params: { id: chatId }, query: {} }))
   }
 
   const started = await post("/api/tasks", { title: "Check the deploy", detail: "Look at the last deploy log", agentId: PLAIN, chatId: origin.id, start: true })
@@ -2033,7 +2194,7 @@ test("a project from a repository given up while it clones leaves no folder and 
   silent.stop(true)
 }, 30_000)
 
-test("meetings: only a Meet link starts a call, its link never comes back, and without a driver it ends `unavailable`", async () => {
+test("meetings: only a Meet link starts a call, its link never comes back, and it ends `unavailable` when the bot is disabled", async () => {
   const post = (url: string) => fetch(`${base}/api/meetings`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) })
   expect((await post("https://zoom.us/j/123")).status).toBe(400)
   expect((await post("not a link")).status).toBe(400)
@@ -2052,4 +2213,101 @@ test("meetings: only a Meet link starts a call, its link never comes back, and w
   expect((await api((c) => c.meetings.list())).map((m) => m.id)).toContain(meeting.id)
   expect((await fetch(`${base}/api/meetings/nobody`)).status).toBe(404)
   await api((c) => c.meetings.leave({ params: { id: meeting.id } })) // a call already over: nothing to leave, no error
+  const retry = await api((c) => c.meetings.retry({ params: { id: meeting.id } }))
+  expect(retry.id).not.toBe(meeting.id)
+  expect(JSON.stringify(retry)).not.toContain("abc-defg-hij")
+  expect((await api((c) => c.meetings.get({ params: { id: meeting.id }, query: {} }))).meeting.failure).toBe("unavailable")
+  expect((await fetch(`${base}/api/meetings/nobody/retry`, { method: "POST" })).status).toBe(404)
+})
+
+test("meeting points: accept offers one suggestion, dismiss and restore move the count in Notifications, and only an ended meeting of yours is deleted", async () => {
+  const add = (personId: string, state: "ended" | "in_call", key: string) => Effect.runPromise(db.addMeeting({ personId, title: "Planning", urlSealed: "x", keyHash: key }).pipe(Effect.tap((m) => db.setMeetingState(m.id, state, {}))))
+  const mine = await add("local", "ended", "pk1")
+  const others = await add("someone-else", "ended", "pk2")
+  const live = await add("local", "in_call", "pk3")
+  await Effect.runPromise(db.setMeetingItems(mine.id, [
+    { kind: "action", text: "Send the budget", owner: null, due: null, segments: [] },
+    { kind: "question", text: "Who owns the launch?", owner: null, due: null, segments: [] }
+  ]))
+  await Effect.runPromise(db.setMeetingItems(others.id, [{ kind: "action", text: "Not yours", owner: null, due: null, segments: [] }]))
+  const ids = (await Effect.runPromise(db.meetingItemsOf(mine.id))).map((i) => i.id)
+  const open = async () => (await api((c) => c.meetings.pendingItems())).find((m) => m.meetingId === mine.id)?.open
+  expect(await open()).toBe(2)
+  expect((await api((c) => c.meetings.pendingItems())).some((m) => m.meetingId === others.id)).toBe(false)
+
+  // Renamed by its person only, and never to nothing.
+  const rename = (id: string, title: string) => fetch(`${base}/api/meetings/${id}/title`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ title }) })
+  expect((await api((c) => c.meetings.rename({ params: { id: mine.id }, payload: { title: "  Launch planning " } }))).title).toBe("Launch planning")
+  expect((await Effect.runPromise(db.meeting(mine.id)))?.title).toBe("Launch planning")
+  expect((await rename(mine.id, "   ")).status).toBe(400)
+  expect((await rename(others.id, "Mine now")).status).toBe(404)
+
+  const accepted = await api((c) => c.meetings.acceptItems({ params: { id: mine.id }, payload: { ids: [ids[0]!] } }))
+  expect((await Effect.runPromise(db.suggestionsOf("local"))).some((s) => s.id === accepted.suggestionId)).toBe(true)
+  expect(await open()).toBe(1)
+  // Started from the picked agent, the points go to Zorel's own hidden specialist, which lends no more than the model.
+  const todo = await Effect.runPromise(db.createMcpServer({ ownerId: "local", projectId: null, name: "Todoist", url: "http://127.0.0.1:9/mcp", command: "", args: [], envKeys: [], auth: "none", mode: "approve" }))
+  const started = await api((c) => c.suggestions.start({ params: { id: accepted.suggestionId }, payload: { agentId: PLAIN } }))
+  const specialist = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings")
+  expect(specialist?.name).toBe("Zorel")
+  expect(specialist?.permissions?.grants[todo.id]).toBe("write")
+  await Effect.runPromise(db.removeMcpServer(todo.id))
+  expect((await Effect.runPromise(db.task(started.taskId)))?.agentId).toBe(specialist!.id)
+  expect((await fetch(`${base}/api/meetings/${mine.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["nothing-here"] }) })).status).toBe(400)
+  expect((await fetch(`${base}/api/meetings/${others.id}/items/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) })).status).toBe(404)
+
+  await api((c) => c.meetings.setItemsStatus({ params: { id: mine.id }, payload: { ids: [ids[1]!], status: "dismissed" } }))
+  expect(await open()).toBeUndefined()
+  await api((c) => c.meetings.setItemsStatus({ params: { id: mine.id }, payload: { ids: [ids[1]!], status: "open" } }))
+  expect(await open()).toBe(1)
+
+  expect((await fetch(`${base}/api/meetings/${live.id}/record`, { method: "DELETE" })).status).toBe(409) // a call still going is left first
+  expect((await fetch(`${base}/api/meetings/${others.id}/record`, { method: "DELETE" })).status).toBe(404)
+  expect((await fetch(`${base}/api/meetings/${mine.id}/record`, { method: "DELETE" })).status).toBe(204)
+  expect((await fetch(`${base}/api/meetings/${mine.id}`)).status).toBe(404)
+})
+
+test("meeting bot settings persist without environment variables", async () => {
+  const url = `${base}/api/settings/meetings`
+  const read = async () => (await fetch(url)).json()
+  const save = async (enabled: boolean) => {
+    const response = await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }) })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ enabled, canEdit: true, accountConfigured: false })
+  }
+  expect(await read()).toMatchObject({ enabled: false, canEdit: true, accountConfigured: false })
+  try {
+    await save(true)
+    expect(await read()).toMatchObject({ enabled: true, canEdit: true, accountConfigured: false })
+    await Effect.runPromise(vault.set(MEETING_ACCOUNT_KEY, MEETING_ACCOUNT_NEEDS_SIGN_IN))
+    expect(await read()).toMatchObject({ enabled: true, canEdit: true, accountConfigured: false, accountNeedsSignIn: true })
+    const start = await fetch(`${base}/api/meetings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://meet.google.com/xyz-abcd-efg" })
+    })
+    expect(start.status).toBe(409)
+    expect(await start.json()).toMatchObject({ _tag: "MeetingStartConflict", reason: "signin_required" })
+  } finally {
+    await Effect.runPromise(vault.set(MEETING_ACCOUNT_KEY, ""))
+    await save(false)
+  }
+  expect(await read()).toMatchObject({ enabled: false, canEdit: true, accountConfigured: false })
+})
+
+test("meeting speech and summary models are chosen and deleted in settings", async () => {
+  const url = `${base}/api/settings/meetings`
+  const put = (body: object) => fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  const first = await (await fetch(url)).json()
+  expect(first.speechModel).toBe("parakeet-v3")
+  expect(first.speechModels.map((m: { id: string }) => m.id)).toEqual(["parakeet-v3", "whisper-turbo", "whisper-small", "whisper-base", "openrouter"])
+  expect(first.summaryModel).toBeNull()
+  try {
+    expect(await (await put({ speechModel: "whisper-base", summaryModel: "openai/gpt-x" })).json()).toMatchObject({ speechModel: "whisper-base", summaryModel: "openai/gpt-x" })
+    expect((await fetch(`${url}/models/whisper-base`, { method: "DELETE" })).status).toBe(204)
+    expect((await fetch(`${url}/models/parakeet-v3`, { method: "DELETE" })).status).toBe(204)
+    expect((await put({ speechModel: "nope" })).status).toBe(400)
+  } finally {
+    await put({ speechModel: "parakeet-v3", summaryModel: null })
+  }
 })

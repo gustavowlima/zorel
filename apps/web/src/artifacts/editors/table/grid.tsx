@@ -3,7 +3,6 @@
 // The grid has focus and names the active cell with aria-activedescendant; cells never take focus themselves.
 import { EmptyState, Button } from "@zorel/ui"
 import type { Field, TableRecord } from "@zorel/table-core"
-import { Plus } from "@zorel/icons"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { VirtualRows } from "../../../components/virtual-rows"
 import { Header } from "./header"
@@ -27,13 +26,12 @@ export interface GridProps {
   /** What the empty body says when there is a search in effect. */
   readonly query: string
   onClearSearch(): void
-  onNewRecord(): void
   onMenu(at: { x: number; y: number }, target: { kind: "record"; id: string; field?: string } | { kind: "field"; id: string }): void
   onField(field: Field, anchor: HTMLElement): void
   onAddField(anchor: HTMLElement): void
 }
 
-export function Grid({ model, rows, grid, remote, comments, query, onClearSearch, onNewRecord, onMenu, onField, onAddField }: GridProps) {
+export function Grid({ model, rows, grid, remote, comments, query, onClearSearch, onMenu, onField, onAddField }: GridProps) {
   const uid = useId()
   const scroller = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ field: string; w: number } | null>(null)
@@ -58,24 +56,7 @@ export function Grid({ model, rows, grid, remote, comments, query, onClearSearch
     rows.length === 0 ? (
       query ? (
         <EmptyState compact scene="tasks" title={m("noMatch", { q: query })} hint={m("noMatchHint")} action={<Button size="sm" onPress={onClearSearch}>{m("clearSearch")}</Button>} />
-      ) : fields.length === 0 ? (
-        <EmptyState compact scene="artifacts" title={m("emptyFields")} />
-      ) : (
-        <EmptyState
-          compact
-          scene="artifacts"
-          title={m("emptyTitle")}
-          hint={m("emptyHint")}
-          action={
-            model.readOnly ? undefined : (
-              <Button size="sm" onPress={onNewRecord}>
-                <Plus size={14} aria-hidden />
-                {m("newRecord")}
-              </Button>
-            )
-          }
-        />
-      )
+      ) : null
     ) : (
       <VirtualRows
         items={rows}

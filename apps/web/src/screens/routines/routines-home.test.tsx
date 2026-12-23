@@ -14,9 +14,11 @@ const engine = vi.hoisted(() => ({
 }))
 vi.mock("../../engine", () => ({ engine }))
 
+import { clearResourceCache } from "../../state/resource"
 import { RoutinesHome } from "./routines-home"
 
 beforeEach(() => {
+  clearResourceCache()
   localStorage.clear()
   engine.routines.servers.mockResolvedValue([])
   engine.routines.waitingChats.mockResolvedValue([])

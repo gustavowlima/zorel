@@ -1,7 +1,7 @@
 // The sidebar (GPUI screens/sidebar.rs): the mark, the fold and search buttons, the places, then Projects (each with its
 // chats) and loose Chats (channels), in the web's order: whose turn it is first (waiting for you, then working), then
 // chats never placed by hand by latest activity, then the placed ones. Five chats per group until "Show more"; the open
-// chat always shows. Folded (Mod+B, or a narrow window) it is a rail of the places. Its folded state, open projects and
+// chat always shows. Folded (Mod+., or a narrow window) it is a rail of the places. Its folded state, open projects and
 // closed sections are remembered (prefs.ts). Keyboard: the places and the lists are two trees, each one Tab stop.
 import { formatAge, t } from "@zorel/i18n"
 import { AgentFace, ConfirmDialog, IconButton, Menu, Tooltip, cx } from "@zorel/ui"

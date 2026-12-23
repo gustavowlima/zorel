@@ -126,9 +126,9 @@ fn plain_name(name: &str) -> String {
 /// what runs would always miss one (.terminal, .hta, .webloc, .html were not on it).
 fn is_passive(name: &str) -> bool {
     const PASSIVE: [&str; 36] = [
-        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "avif", "pdf", "txt", "md", "csv", "tsv", "json",
-        "rtf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "mp3", "m4a", "wav", "flac", "ogg", "aac", "mp4", "mov", "m4v",
-        "webm", "mkv", "log", "ico",
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "avif", "pdf", "txt", "md", "csv", "tsv",
+        "json", "rtf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "mp3", "m4a", "wav", "flac", "ogg", "aac", "mp4",
+        "mov", "m4v", "webm", "mkv", "log", "ico",
     ];
     name.rsplit_once('.')
         .is_some_and(|(_, ext)| PASSIVE.iter().any(|p| p.eq_ignore_ascii_case(ext)))
@@ -307,7 +307,21 @@ mod tests {
         for name in ["photo.PNG", "notes.txt", "report.pdf", "sheet.xlsx", "clip.mp4"] {
             assert!(is_passive(name), "{name}");
         }
-        for name in ["setup.EXE", "run.sh", "x.command", "Thing.app", "a.ps1", "x.terminal", "x.hta", "x.webloc", "page.html", "pic.svg", "macro.docm", "noext", "photo.png.exe"] {
+        for name in [
+            "setup.EXE",
+            "run.sh",
+            "x.command",
+            "Thing.app",
+            "a.ps1",
+            "x.terminal",
+            "x.hta",
+            "x.webloc",
+            "page.html",
+            "pic.svg",
+            "macro.docm",
+            "noext",
+            "photo.png.exe",
+        ] {
             assert!(!is_passive(name), "{name}");
         }
     }
@@ -353,12 +367,21 @@ mod tests {
         assert_eq!(upload_target(None, Some("c-1")).unwrap(), "/api/chats/c-1/attachments");
         assert!(upload_target(None, None).is_err());
         assert!(upload_target(None, Some("../x")).is_err());
-        assert_eq!(upload_target(Some("/api/artifacts/upload"), None).unwrap(), "/api/artifacts/upload");
+        assert_eq!(
+            upload_target(Some("/api/artifacts/upload"), None).unwrap(),
+            "/api/artifacts/upload"
+        );
         assert_eq!(
             upload_target(Some("/api/artifacts/upload?chat=c1&title=a%20b"), Some("ignored")).unwrap(),
             "/api/artifacts/upload?chat=c1&title=a%20b"
         );
-        for bad in ["/api/chats/c1/attachments", "/api/artifacts/upload/../x", "/api/artifacts/uploads", "/api/artifacts/upload?a b", "https://x/api/artifacts/upload"] {
+        for bad in [
+            "/api/chats/c1/attachments",
+            "/api/artifacts/upload/../x",
+            "/api/artifacts/uploads",
+            "/api/artifacts/upload?a b",
+            "https://x/api/artifacts/upload",
+        ] {
             assert!(upload_target(Some(bad), None).is_err(), "{bad}");
         }
     }
@@ -433,7 +456,10 @@ mod tests {
             while let Some(Ok(message)) = ws.next().await {
                 match message {
                     Message::Text(t) if t.as_str() == "bin" => ws.send(Message::binary(vec![9u8, 8])).await.unwrap(),
-                    Message::Binary(b) => ws.send(Message::binary(b.iter().rev().copied().collect::<Vec<u8>>())).await.unwrap(),
+                    Message::Binary(b) => ws
+                        .send(Message::binary(b.iter().rev().copied().collect::<Vec<u8>>()))
+                        .await
+                        .unwrap(),
                     Message::Text(t) if t.as_str() == "end" => {
                         let frame = CloseFrame {
                             code: CloseCode::from(4000),
@@ -480,7 +506,10 @@ mod tests {
         let all: Vec<u8> = (0..=255u8).collect();
         up.send(Up::Binary(all.clone())).unwrap();
         let back: Vec<u8> = all.iter().rev().copied().collect();
-        assert_eq!(events.recv().await.unwrap(), json!({"kind":"binary","bytes":BASE64.encode(&back)}));
+        assert_eq!(
+            events.recv().await.unwrap(),
+            json!({"kind":"binary","bytes":BASE64.encode(&back)})
+        );
         up.send(Up::Text("end".into())).unwrap();
         assert_eq!(events.recv().await.unwrap(), json!({"kind":"close","code":4000}));
         task.await.unwrap();

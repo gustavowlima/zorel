@@ -2,12 +2,12 @@
 // packages/contracts/src/cloud.ts). Every call is signed with this server's identity key, the one the relay already knows.
 // On by default: `cloud:enabled` (the preferences) is only an opt-out ("0"), and a Google client of their own, or the
 // desktop's built-in one, always wins over the cloud. Nothing here keeps a token: the Google tokens stay in the secrets, as with any other client.
-import { type GoogleBegin, GoogleBeginResult, type GoogleRefreshRequest, type GoogleTokenRequest, GoogleTokens, signCloudRequest } from "@zorel/contracts/cloud"
+import { CALENDAR_CHANNEL, CalendarChannel, type GoogleBegin, GoogleBeginResult, type GoogleRefreshRequest, type GoogleTokenRequest, GoogleTokens, signCloudRequest } from "@zorel/contracts/cloud"
 import { Context, Data, Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { DataDir } from "./chat"
 import { Store } from "./db"
-import { SERVER_KEY, serverIdentity } from "./devices"
+import { SERVER_KEY, serverIdentity, type ServerIdentity } from "./devices"
 import { CLOUD_URL } from "./relay-address"
 import { fileVault } from "./secrets"
 
@@ -22,7 +22,7 @@ const Refusal = Schema.Struct({ message: Schema.String })
 export const makeCloudBroker = (o: {
   readonly preference: Effect.Effect<string | undefined>
   readonly save: (value: string) => Effect.Effect<void>
-  readonly identity: Effect.Effect<Parameters<typeof signCloudRequest>[0]>
+  readonly identity: Effect.Effect<ServerIdentity>
   readonly http: HttpClient.HttpClient
   readonly baseUrl?: string
 }) =>
@@ -51,6 +51,7 @@ export const makeCloudBroker = (o: {
       )
 
     return {
+      identity: o.identity,
       enabled: () => on,
       sync,
       setEnabled: (value: boolean) =>
@@ -60,6 +61,7 @@ export const makeCloudBroker = (o: {
             on = value
           })
         ),
+      issueCalendarChannel: () => call(CALENDAR_CHANNEL, {}, CalendarChannel),
       /** Google's address for a sign-in that returns to `dest` (this server's own callback), bound to the PKCE `challenge`. */
       begin: (input: typeof GoogleBegin.Type) => Effect.map(call("/v1/oauth/google/begin", input, GoogleBeginResult), (r) => r.url),
       /** The code Google sent back, redeemed with the verifier and the state the cloud signed. */

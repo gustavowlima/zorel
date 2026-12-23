@@ -2,9 +2,10 @@
 // next runs of the routines they see. The window and a meeting's times are checked by the contract (AgendaQuery,
 // NewMeeting, MeetingPatch).
 import { AgendaFailed, Api } from "@zorel/contracts"
+import { GOOGLE_CALENDAR_LIST_SCOPE, GOOGLE_TASKS_SCOPE } from "@zorel/contracts/cloud"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { Actor, LOCAL_ACTOR } from "./access"
+import { Actor, LOCAL_ACTOR, People } from "./access"
 import { Agenda } from "./agenda"
 import { GoogleCalendar } from "./google"
 import { Store } from "./db"
@@ -40,17 +41,39 @@ export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>
         })
       )
       .handle("create", ({ payload }) => write(payload))
+      .handle("startNow", ({ payload }) => Effect.flatMap(Actor, (me) =>
+        told(stays(Effect.tap(google.startMeeting(me.id, payload), agenda.refresh(me.id))))
+      ))
+      .handle("addConference", ({ params }) => Effect.flatMap(Actor, (me) =>
+        told(stays(Effect.tap(google.addConference(me.id, params.id), () => agenda.refresh(me.id))))
+      ))
+      .handle("conference", ({ params }) => Effect.flatMap(Actor, (me) =>
+        told(Effect.tap(google.conference(me.id, params.id), (result) =>
+          result.status === "ready" ? agenda.refresh(me.id) : Effect.void
+        ))
+      ))
       .handle("update", ({ params, payload }) => write(payload, params.id))
+      .handle("deleteMeeting", ({ params }) => Effect.flatMap(Actor, (me) =>
+        told(stays(Effect.tap(google.deleteMeeting(me.id, params.id), () => agenda.refresh(me.id))))
+      ))
       .handle("google", () => Effect.map(Actor, (a) => google.status(a.id)))
-      .handle("googleConnect", () => Effect.flatMap(Actor, (a) => told(Effect.map(google.start(a.id), (authorizeUrl) => ({ authorizeUrl })))))
+      .handle("googleConnect", ({ query }) =>
+        Effect.gen(function* () {
+          const { id } = yield* Actor
+          const people = yield* People
+          const authorizeUrl = yield* told(google.start(id, () => people.exists(id), query.drive === "1"))
+          const scopes = new URL(authorizeUrl).searchParams.get("scope")?.split(/\s+/)
+          const limited = !scopes?.includes(GOOGLE_CALENDAR_LIST_SCOPE) && !scopes?.includes(GOOGLE_TASKS_SCOPE)
+          return { authorizeUrl, ...(limited && { limited }) }
+        })
+      )
       .handle("googleClient", () => clientInfo)
       .handle("setGoogleClient", ({ payload }) => Effect.andThen(google.setClient(payload.clientId, payload.clientSecret), clientInfo))
       .handle("clearGoogleClient", () => Effect.andThen(google.clearClient, clientInfo))
       .handle("googleDisconnect", () =>
         Effect.gen(function* () {
           const me = (yield* Actor).id
-          yield* google.disconnect(me)
-          yield* agenda.forget(me)
+          yield* agenda.disconnectGoogle(me)
           return google.status(me)
         })
       )

@@ -7,7 +7,7 @@ import { ArrowLeft, Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } f
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { ArtifactShell } from "../../artifacts/shell/artifact-shell"
-import { downloadArtifact } from "../../artifacts/shell/bytes"
+import { downloadArtifact, downloadSheet } from "../../artifacts/shell/bytes"
 import { menuIcon } from "../../artifacts/shared/menu-icons"
 import { emptyAreaMenu, folderMenu, listItemMenu, newMenu, trashItemMenu } from "../../artifacts/shell/menus"
 import { m as shell } from "../../artifacts/shell/messages"
@@ -125,7 +125,7 @@ export function ArtifactsHome() {
     open: (a) => openFull(a.id),
     side: (a) => setOpen(a.id),
     share: setSharing,
-    download: (a) => void downloadArtifact(a.id, viewerName(a), "application/octet-stream").catch(fail("uploadFailed")),
+    download: (a) => void (a.kind === "sheet" ? downloadSheet(a, "xlsx") : downloadArtifact(a.id, viewerName(a))).catch(fail("uploadFailed")),
     trash: (a) => void engine.artifacts.trash(a.id).then(() => open === a.id && setOpen(null)),
     restore: (a) => void engine.artifacts.restore(a.id),
     delete: setDeleting,
@@ -160,13 +160,13 @@ export function ArtifactsHome() {
         {current && <IconButton icon={ArrowLeft} label={m("backToRoot")} onPress={() => openFolder(current.parentId)} />}
         {search.button}
         <Menu
-          trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
+          trigger={<IconButton className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
           items={SORTS.map((id) => ({ id, label: m(SORT_LABEL[id]), checked: sort === id }))}
           lead="check"
           onAction={(id) => setSort(id as Sort)}
         />
         <Menu
-          trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={chip !== null || owner !== "all" || owned || undefined} />}
+          trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={chip !== null || owner !== "all" || owned || undefined} />}
           items={[
             { id: "type:all", label: m("all"), checked: chip === null },
             ...CHIPS.map((each) => ({ id: `type:${each}`, label: CHIP_LABEL[each](), checked: chip === each })),
@@ -185,8 +185,8 @@ export function ArtifactsHome() {
           iconOnly
           options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
         />
-        <IconButton iconSize={20} className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
-        {current?.canManage && <IconButton iconSize={20} icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
+        <IconButton className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
+        {current?.canManage && <IconButton icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
         <Menu trigger={<Button variant="primary" size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
       </TopBar>
       <input ref={picker} type="file" multiple hidden aria-hidden tabIndex={-1} onChange={(event) => {

@@ -4,10 +4,10 @@
 // here yet, up to 8 in all; what didn't fit is said). The chat-core header renders <MemberPicker>.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Pill, SearchField, cx } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Pill, Popover, SearchField, cx } from "@zorel/ui"
 import { Plus, People, Close } from "@zorel/icons"
 import { useState } from "react"
-import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
+import { Button as AriaButton } from "react-aria-components"
 import { useOpenNewAgent } from "../../agents/new-agent/new-agent-host"
 import { useAction } from "./action"
 import type { ChatContext } from "./context"
@@ -36,6 +36,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
   const openNewAgent = useOpenNewAgent()
   const [query, setQuery] = useState("")
   const [overflow, setOverflow] = useState(0)
+  const [open, setOpen] = useState(false)
   if (!chat) return null
   const position = (id: string) => Math.max(0, ctx.agents.findIndex((a) => a.id === id))
   const members = chat.agentIds.flatMap((id) => ctx.agents.find((a) => a.id === id) ?? [])
@@ -50,23 +51,28 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
     onChanged?.()
   }
   return (
-    <DialogTrigger>
-      <AriaButton className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-transparent px-1.5 text-fg-muted [font:inherit] data-[hovered]:bg-control-hover" aria-label={members.length === 0 ? t("team.add") : t("chat.members", { names })}>
-        {members.length === 0 ? (
-          <>
-            <Plus size={16} aria-hidden /> {t("team.add")}
-          </>
-        ) : (
-          members.map((a, i) => (
-            <span key={a.id} className="inline-flex rounded-full border-2 border-canvas" style={{ marginLeft: i > 0 ? -6 : 0 }}>
-              <AgentFace name={a.name} color={a.color} position={position(a.id)} size={22} />
-            </span>
-          ))
-        )}
-      </AriaButton>
-      <Popover className="zr-popover" placement="bottom end">
-        <Dialog className="flex max-h-120 w-80 flex-col gap-0.5 overflow-y-auto outline-none [&>h3~h3]:mt-1.5" aria-label={t("team.title")}>
-          {({ close }) => (
+    <Popover
+      label={t("team.title")}
+      placement="bottom end"
+      className="max-h-120 w-80 gap-0.5 [&>h3~h3]:mt-1.5"
+      isOpen={open}
+      onOpenChange={setOpen}
+      trigger={
+        <AriaButton className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-transparent px-1.5 text-fg-muted [font:inherit] data-[hovered]:bg-control-hover" aria-label={members.length === 0 ? t("team.add") : t("chat.members", { names })}>
+          {members.length === 0 ? (
+            <>
+              <Plus size={16} aria-hidden /> {t("team.add")}
+            </>
+          ) : (
+            members.map((a, i) => (
+              <span key={a.id} className="inline-flex rounded-full border-2 border-canvas" style={{ marginLeft: i > 0 ? -6 : 0 }}>
+                <AgentFace name={a.name} color={a.color} position={position(a.id)} size={22} />
+              </span>
+            ))
+          )}
+        </AriaButton>
+      }
+    >
             <>
               <h3 className={HEADING}>{t("team.title")}</h3>
               {members.map((a, i) => (
@@ -75,7 +81,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                     className={MEMBER_OPEN}
                     aria-label={`${t("team.session")} · ${a.name}`}
                     onPress={() => {
-                      close()
+                      setOpen(false)
                       onSession(a.id)
                     }}
                   >
@@ -120,7 +126,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
               {/* Spec 042: a new agent made from here joins this channel (or this chat's project). */}
               <AriaButton
                 className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")}
-                onPress={() => (close(), openNewAgent(chat.projectId ? { kind: "project", id: chat.projectId } : { kind: "chat", id: chatId }))}
+                onPress={() => (setOpen(false), openNewAgent(chat.projectId ? { kind: "project", id: chat.projectId } : { kind: "chat", id: chatId }))}
               >
                 <span className="min-w-0 flex-1">{t("newAgent.create")}</span>
                 <Plus size={16} aria-hidden />
@@ -139,10 +145,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                 </Text>
               )}
             </>
-          )}
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+    </Popover>
   )
 }
 

@@ -15,7 +15,7 @@ async function sh(cmd: string[], env: Record<string, string> = {}) {
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(stage, { recursive: true })
 const env = { ZOREL_BUILD_DIR: stage }
-for (const step of ["server", "playwright", "onnx"]) await sh(["bun", `apps/server/scripts/${step}.ts`], env)
+for (const step of ["server", "playwright", "onnx", "sherpa"]) await sh(["bun", `apps/server/scripts/${step}.ts`], env)
 cpSync(join(root, "apps/server/drizzle"), join(stage, "drizzle"), { recursive: true })
 for (const f of ["LICENSE", "NOTICE"]) cpSync(join(root, f), join(stage, f))
 await sh(["bun", "scripts/third-party-licenses.ts", join(stage, "THIRD_PARTY_LICENSES.md")])

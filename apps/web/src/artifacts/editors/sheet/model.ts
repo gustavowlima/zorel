@@ -4,9 +4,9 @@
 import { locale } from "@zorel/i18n"
 import {
   applyOps, boolToLocal, cellKey, Engine, extendSeries, formatCell, formatValue, isError, LIMITS, parseInput, parseStyle, patchStyle, SheetError, toCanonical, toDisplay, withBorders,
-  type BorderKind, type Cell, type Format, type Freeze, type Locale, type Style, type StylePatch, type Tab, type Workbook
+  ruleStyler, styleId, type BorderKind, type Cell, type Format, type Freeze, type Locale, type Style, type StylePatch, type Tab, type Workbook
 } from "@zorel/sheet-core"
-import { layoutOf } from "@zorel/sheet-core/yjs"
+import { LAYOUT_MAPS, layoutOf } from "@zorel/sheet-core/yjs"
 import * as Y from "yjs"
 import { LOCAL, isLayoutKey, orderOf, readWorkbook, tabsOf, writeCells, writeFreeze, writeWidth, writeWorkbook } from "./live-doc"
 
@@ -14,7 +14,7 @@ export type SheetOps = Parameters<typeof applyOps>[1]
 type Edges = Parameters<typeof withBorders>[2]
 export interface Rect { readonly r1: number; readonly c1: number; readonly r2: number; readonly c2: number }
 /** What the grid draws for a cell: the text as shown and how to align and colour it. */
-export interface CellView { readonly text: string; readonly kind: "text" | "number" | "error"; /** the style id, when the cell has one */ readonly s?: string }
+export interface CellView { readonly text: string; readonly kind: "text" | "number" | "error"; /** the style it is drawn with, when it has one: its own and what the rules add */ readonly s?: string; /** a checkbox cell with nothing but a yes or no in it */ readonly checked?: boolean; /** a dropdown cell */ readonly list?: true }
 
 const inside = (rect: Rect, r: number, c: number) => r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2
 
@@ -24,6 +24,8 @@ export class SheetModel {
   /** Bumps on every change to the workbook: the React hook reads it. */
   revision = 0
   private readonly listeners = new Set<() => void>()
+  /** The tabs' conditional formatting, made ready once per revision. */
+  private stylers = new Map<string, ReturnType<typeof ruleStyler>>()
   private readonly undoer: Y.UndoManager
   private readonly stop: () => void
 
@@ -69,19 +71,17 @@ export class SheetModel {
         }
       }
     } else if (events.every((e) => e.path.length === 1 && this.wb.tabs[String(e.path[0])] && [...e.keys.keys()].every(isLayoutKey))) {
-      // Widths and freeze change no cell, so the engine and the rest of the workbook stay as they are.
+      // Layout changes no cell, so the engine and the rest of the workbook stay as they are.
       for (const e of events) {
         const tab = this.wb.tabs[String(e.path[0])]!
-        const { widths, freeze } = layoutOf(e.target as Y.Map<unknown>)
-        if (widths) tab.widths = widths
-        else delete tab.widths
-        if (freeze) tab.freeze = freeze
-        else delete tab.freeze
+        for (const key of [...LAYOUT_MAPS, "freeze"] as const) delete tab[key]
+        Object.assign(tab, layoutOf(e.target as Y.Map<unknown>))
       }
     } else {
       this.wb = readWorkbook(this.doc)
       this.engine = new Engine(this.wb, { now: Date.now() })
     }
+    this.stylers.clear()
     this.revision++
     for (const l of [...this.listeners]) l()
   }
@@ -101,11 +101,42 @@ export class SheetModel {
 
   view(tab: Tab, r: number, c: number): CellView | null {
     const cell = this.cellAt(tab, r, c)
-    if (!cell) return null
-    const v = cell.f !== undefined ? this.engine.value(tab.id, tab.rows[r]!, tab.cols[c]!) : (cell.v ?? null)
-    if (v === null) return cell.s !== undefined ? { text: "", kind: "text", s: cell.s } : null // a fill or a border shows on an empty cell
-    const text = formatCell(v, cell.s, this.language())
-    return { text, kind: isError(v) ? "error" : typeof v === "number" ? "number" : "text", ...(cell.s !== undefined ? { s: cell.s } : {}) }
+    const styler = this.stylerOf(tab)
+    if (!cell && !styler) return null
+    const v = cell?.f !== undefined ? this.engine.value(tab.id, tab.rows[r]!, tab.cols[c]!) : (cell?.v ?? null)
+    const s = styler ? styler(r, c, cell?.s, v) : cell?.s
+    if (v === null && s === undefined) return null // a fill or a border shows on an empty cell
+    const { k } = parseStyle(cell?.s)
+    return {
+      text: v === null ? "" : formatCell(v, cell?.s, this.language()),
+      kind: isError(v) ? "error" : typeof v === "number" ? "number" : "text",
+      ...(s !== undefined ? { s } : {}),
+      ...(k === "check" && (v === null || typeof v === "boolean") ? { checked: v === true } : {}),
+      ...(k?.startsWith("list:") ? { list: true as const } : {})
+    }
+  }
+
+  private stylerOf(tab: Tab) {
+    if (!this.stylers.has(tab.id)) this.stylers.set(tab.id, ruleStyler(tab, this.language()))
+    return this.stylers.get(tab.id)!
+  }
+
+  /** The options of a dropdown cell, or null when it is not one. A cell pasted from another tab uses the list of that tab. */
+  optionsAt(tab: Tab, r: number, c: number): readonly string[] | null {
+    const id = this.styleAt(tab, r, c).k?.match(/^list:(.+)$/)?.[1]
+    if (!id) return null
+    return tab.lists?.[id] ?? Object.values(this.wb.tabs).find((t) => t.lists?.[id])?.lists?.[id] ?? null
+  }
+
+  /** Check or uncheck the checkbox cells of a range; one that computes its value stays. */
+  setChecked(tab: Tab, rect: Rect, on: boolean) {
+    const out: Array<[string, Cell | null]> = []
+    for (let r = rect.r1; r <= rect.r2; r++)
+      for (let c = rect.c1; c <= rect.c2; c++) {
+        const cell = this.cellAt(tab, r, c)
+        if (cell?.f === undefined && this.view(tab, r, c)?.checked !== undefined) out.push(this.entry(tab, r, c, { ...cell, v: on }))
+      }
+    writeCells(this.doc, tab.id, out)
   }
 
   /** What a person edits: "=" + the formula in their language, or the value as they would type it. */
@@ -193,7 +224,7 @@ export class SheetModel {
   }
 
   clearStyle(tab: Tab, rect: Rect) {
-    this.restyle(tab, rect, () => undefined)
+    this.restyle(tab, rect, (id) => styleId(parseStyle(id).k ? { k: parseStyle(id).k! } : {})) // a checkbox or a dropdown is what the cell is, not how it looks
   }
 
   setFormat(tab: Tab, rect: Rect, format: Format) {

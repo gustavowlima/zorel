@@ -1,23 +1,29 @@
 // Settings › Devices (a team server only): the computers and phones that sign in, and "connect another computer". Apart from
 // Team (the people): nobody has a password, a person is their devices, each with its own key.
 import { t } from "@zorel/i18n"
-import { Button, Note, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Laptop, Smartphone } from "@zorel/icons"
-import { useEffect, useState } from "react"
+import { Button, Dialog, Field, Note, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Check, Laptop, Smartphone } from "@zorel/icons"
+import { useEffect, useMemo, useState } from "react"
 import { engine } from "../../../engine"
 import { platform } from "../../../platform"
-import { platformText } from "../../../platform/messages"
+import { errorBody } from "../../../state/error-body"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { CodeDialog, type Shown } from "./code-dialog"
+import { NewDeviceDialog, pairedHint } from "./phone"
 import { deviceHint } from "./rules/team"
 import { shell } from "./shell"
-import { Column, useConfirm } from "./ui"
+import { Actions, Column, Lede, Muted, Status, useConfirm } from "./ui"
 
 export default function Devices() {
   const data = useResource(() => Promise.all([engine.settingsB.team(), engine.settingsB.devices(false)]))
   const [failed, setFailed] = useState(false)
   const [shown, setShown] = useState<Shown | undefined>()
+  const [phoneOpen, setPhoneOpen] = useState(false)
+  // A browser holds no device key, so a code for another device asks for the password again (the gate), then goes on with it.
+  const [gate, setGate] = useState<"phone" | "computer" | undefined>()
+  const [password, setPassword] = useState("")
+  const pairWith = useMemo(() => (password ? (name: string | null) => engine.settingsB.pairWithPassword(password, name) : undefined), [password])
   const [thisDevice, setThisDevice] = useState<string | null>(null)
   const [origin, setOrigin] = useState("")
   const [ask, confirm] = useConfirm()
@@ -42,23 +48,53 @@ export default function Devices() {
     )
   const code = (hint: string) => (answer: { code: string; link?: string | null; web?: string | null }) => setShown({ origin, code: answer.code, link: answer.link, web: answer.web, hint })
 
+  const pairing = platform.supports("teamPairing")
+  const ready = pairing ? thisDevice !== null : true // a browser asks for the password instead
+  const connect = (kind: "phone" | "computer") => {
+    if (!pairing) return setGate(kind)
+    if (kind === "phone") setPhoneOpen(true)
+    else void write(() => shell.teamPairing(null), code(t("people.codeForMe")))
+  }
   return (
     <Column>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <Lede className="max-w-135 leading-small">{t("people.devicesHint")}</Lede>
+        <span className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            data-testid="device-another"
+            isDisabled={!ready}
+            onPress={() => connect("computer")}
+          >
+            <Laptop size={16} aria-hidden />
+            {t("people.another")}
+          </Button>
+          <Button variant="primary" size="sm" data-testid="device-phone" isDisabled={!ready} onPress={() => connect("phone")}>
+            <Smartphone size={16} aria-hidden />
+            {t("people.phoneConnect")}
+          </Button>
+        </span>
+      </div>
       <Loaded resource={data.state} reload={data.reload}>
-        {([team, devices]) => (
-          <>
-            <SettingsGroup title={t("people.devices")}>
+        {([team, devices]) => {
+          const now = Date.now()
+          return (
+            <>
+              <SettingsGroup>
                 {devices.devices.map((d) => {
                   const here = d.id === thisDevice
                   const Icon = d.kind === "phone" ? Smartphone : Laptop
+                  const owner = deviceHint(d, team, thisDevice, "") // whose it is, when not mine
                   return (
                     <SettingRow
                       key={d.id}
-                      lead={<Icon size={20} aria-hidden />}
+                      lead={<span className="inline-flex size-8.5 flex-none items-center justify-center rounded-item bg-control text-fg-secondary"><Icon size={20} aria-hidden /></span>}
                       title={d.name}
-                      hint={deviceHint(d, team, thisDevice, t("people.thisComputer"))}
+                      hint={[owner, pairedHint(d, now)].filter(Boolean).join(" · ")}
                       control={
-                        here ? undefined : (
+                        here ? (
+                          <Status tone="ok" icon={<Check size={16} aria-hidden />}>{t("people.thisComputer")}</Status>
+                        ) : (
                           <Button
                             variant="danger"
                             size="sm"
@@ -73,27 +109,78 @@ export default function Devices() {
                     />
                   )
                 })}
-                <SettingRow
-                  title={t("people.another")}
-                  hint={platform.supports("teamPairing") ? t("people.anotherHint") : platformText("needsDevice")}
-                  control={
-                    <Button
-                      size="sm"
-                      data-testid="device-another"
-                      isDisabled={thisDevice === null || !platform.supports("teamPairing")}
-                      onPress={() => void write(() => shell.teamPairing(null), code(t("people.codeForMe")))}
-                    >
-                      {t("people.anotherMake")}
-                    </Button>
-                  }
-                />
               </SettingsGroup>
-            {failed && <Note tone="danger">{t("people.error.failed")}</Note>}
-          </>
-        )}
+              {failed && <Note tone="danger">{t("people.error.failed")}</Note>}
+            </>
+          )
+        }}
       </Loaded>
+      {phoneOpen && (
+        <NewDeviceDialog
+          here={thisDevice}
+          local={false}
+          {...(pairWith ? { pairWith } : {})}
+          known={data.state.kind === "ready" ? data.state.data[1].devices : []}
+          onClose={() => {
+            setPhoneOpen(false)
+            setPassword("")
+          }}
+          onJoined={() => {
+            setPhoneOpen(false)
+            data.reload()
+          }}
+        />
+      )}
+      {gate && (
+        <PasswordGate
+          onClose={() => setGate(undefined)}
+          onConfirmed={(typed) => {
+            const kind = gate
+            setGate(undefined)
+            if (kind === "phone") {
+              setPassword(typed)
+              setPhoneOpen(true)
+            } else void write(() => engine.settingsB.pairWithPassword(typed, null), code(t("people.codeForMe")))
+          }}
+        />
+      )}
       {shown && <CodeDialog shown={shown} onClose={() => setShown(undefined)} />}
       {confirm}
     </Column>
+  )
+}
+
+/** The password again, checked before anything is made: a wrong one is said here, not after the QR fails. */
+function PasswordGate({ onClose, onConfirmed }: { onClose: () => void; onConfirmed: (password: string) => void }) {
+  const [typed, setTyped] = useState("")
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await engine.settingsB.verifyPairing(typed)
+      onConfirmed(typed)
+    } catch (failure) {
+      const code = errorBody(failure)?.error
+      setError(code === "wrong_password" ? t("auth.change.wrong_password") : code === "locked" ? t("auth.error.locked") : code === "no_password" ? t("auth.change.no_password") : t("people.error.failed"))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title={t("people.confirmTitle")} isOpen onClose={onClose} size="sm">
+      <form className="flex flex-col gap-3" onSubmit={(e) => {
+          e.preventDefault()
+          if (typed !== "") void go()
+        }}>
+        <Muted className="block">{t("people.confirmBody")}</Muted>
+        <Field autoFocus type="password" label={t("auth.field.password")} value={typed} onChange={setTyped} />
+        {error && <p role="alert" className="m-0 text-small text-danger">{error}</p>}
+        <Actions className="justify-end">
+          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="primary" size="sm" isDisabled={typed === "" || busy} data-testid="pair-password-go">{t("people.confirmGo")}</Button>
+        </Actions>
+      </form>
+    </Dialog>
   )
 }

@@ -7,6 +7,9 @@ import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } 
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { join } from "node:path"
+import authTheme from "../../../../packages/ui/src/auth-theme.css" with { type: "text" }
+import designTokens from "../../../../packages/ui/src/tokens.css" with { type: "text" }
+import calendarArtFile from "./calendar-connection.webp" with { type: "file" }
 import { DataDir, DbPath } from "../chat"
 import { Store } from "../db"
 import { Secrets } from "../secrets"
@@ -76,20 +79,92 @@ export const WorkspaceImport = HttpRouter.add(
   }).pipe(Effect.orDie)
 )
 
-// Connectors (oauth.ts): the service sends the person back here after they allow Zorel. Its error text is escaped.
-export const page = (title: string, text: string, status = 200, close = true) =>
-  HttpServerResponse.text(
-    `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><div style="text-align:center"><h1 style="font-size:20px;font-weight:600">${Bun.escapeHTML(title)}</h1><p style="opacity:.7">${Bun.escapeHTML(text.slice(0, 300))}</p></div>${close ? "<script>setTimeout(()=>window.close(),1500)</script>" : ""}`,
-    { status, contentType: "text/html; charset=utf-8" }
-  )
+const CALLBACK_COPY = {
+  en: {
+    title: "Finish connecting your account",
+    googleTitle: "Finish connecting Google Calendar",
+    account: (service: string, name: string) => `You authorized access at ${service}. Confirm to finish connecting it to ${name}’s Zorel account.`,
+    cancel: "If you didn’t start this connection, close this tab.",
+    confirm: "Connect account",
+    googleConfirm: "Connect Google Calendar",
+    connected: "Account connected",
+    googleConnected: "Google Calendar connected",
+    return: "You can close this tab and return to Zorel.",
+    googleReturn: "You can close this tab and return to Agenda in Zorel.",
+    failed: "Connection incomplete",
+    retry: "Return to Zorel and start the connection again."
+  },
+  "pt-BR": {
+    title: "Conclua a conexão da conta",
+    googleTitle: "Conclua a conexão com o Google Calendar",
+    account: (service: string, name: string) => `Você autorizou o acesso ${service === "the service" ? "no serviço" : `em ${service}`}. Confirme para concluir a conexão com a conta de ${name} no Zorel.`,
+    cancel: "Feche esta aba se você não iniciou a conexão.",
+    confirm: "Conectar conta",
+    googleConfirm: "Conectar Google Calendar",
+    connected: "Conta conectada",
+    googleConnected: "Google Calendar conectado",
+    return: "Você já pode fechar esta aba e voltar ao Zorel.",
+    googleReturn: "Você já pode fechar esta aba e voltar à Agenda do Zorel.",
+    failed: "Conexão incompleta",
+    retry: "Volte ao Zorel e inicie a conexão novamente."
+  }
+} as const
 
-// Who agreed at the service may not be who started the sign-in (a link sent to a colleague): the person in front of the
-// page is told whose Zorel the account goes to, and nothing is exchanged before they say yes. Never framed.
-const confirmPage = (service: string, name: string) =>
-  HttpServerResponse.text(
-    `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><form method="post" style="text-align:center;max-width:420px"><h1 style="font-size:20px;font-weight:600">Connect to ${Bun.escapeHTML(name)}'s Zorel?</h1><p style="opacity:.7">${Bun.escapeHTML(name)} and their agents will use the account you just approved at ${Bun.escapeHTML(service)}. If you are not ${Bun.escapeHTML(name)}, close this page.</p><button style="font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:10px;background:#eee;color:#111;cursor:pointer">I am ${Bun.escapeHTML(name)}, connect</button></form>`,
-    { contentType: "text/html; charset=utf-8", headers: { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", "x-frame-options": "DENY", "cache-control": "no-store", "referrer-policy": "same-origin" } } // not no-referrer: the form would then post with no Origin, which the guard refuses
+type CallbackLanguage = keyof typeof CALLBACK_COPY
+
+const callbackLanguage = (accept: string | undefined): CallbackLanguage =>
+  /^pt(?:[-;,]|$)/i.test(accept?.trim() ?? "") ? "pt-BR" : "en"
+
+// Standalone pages use the same CSS variables as Tailwind's web build.
+const standaloneTokens = designTokens.replace(/@theme\s*\{[^}]*\}/, "").replace("@theme static", ":root")
+
+const PAGE_STYLE = `
+${standaloneTokens}
+${authTheme}
+  body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background-color:var(--color-bg-frame);color:var(--color-text);font:400 var(--text-body)/var(--leading-body) system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  main{box-sizing:border-box;width:min(var(--dialog-w-md),calc(100% - 2rem));margin:1rem 0;padding:clamp(1.25rem,5vw,2rem);border:1px solid var(--color-border);border-radius:var(--radius-card);background:var(--color-bg-surface);overflow-wrap:anywhere;text-align:center}
+  h1{margin:.65rem auto .85rem;max-width:23ch;font-size:var(--text-headline);line-height:var(--leading-headline);font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+  p{margin:0 auto;max-width:44ch;color:var(--color-text-muted)}
+  small{font-size:var(--text-label);font-weight:600;color:var(--color-accent-text)}
+  .illustration{display:block;width:min(100%,19rem);height:8rem;margin:0 auto 1.15rem;object-fit:contain}
+  .status{display:grid;place-items:center;width:3.25rem;height:3.25rem;margin:0 auto 1.15rem;border-radius:50%;font-size:var(--text-metric);font-weight:600}
+  .connected{color:var(--color-success);background:var(--color-success-soft)}
+  .failed{color:var(--color-danger);background:var(--color-danger-soft)}
+  .note{margin-top:.85rem;font-size:var(--text-small);line-height:var(--leading-small)}
+  button{box-sizing:border-box;width:100%;margin-top:1.35rem;min-height:var(--control-h-lg);font:inherit;font-weight:500;padding:.65rem 1rem;border:0;border-radius:var(--radius-control);background:var(--color-accent);color:var(--color-on-accent);cursor:pointer;transition:background-color var(--dur-fast) ease-out}
+  button:hover{background:var(--color-accent-hover)}
+  button:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:3px}
+  @media (prefers-reduced-motion: reduce){button{transition:none}}
+`
+
+// The bundled file also works in the standalone server, without a web build.
+const calendarArt = Bun.file(calendarArtFile).arrayBuffer().then((bytes) => `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`)
+
+type PageState =
+  | { kind: "plain" }
+  | { kind: "confirm"; action: string; note: string; illustration?: string }
+  | { kind: "connected" | "failed" }
+
+function page(title: string, message: string, status = 200, language: CallbackLanguage = "en", state: PageState = { kind: "plain" }) {
+  const visual = state.kind === "confirm" && state.illustration
+    ? `<img class="illustration" src="${state.illustration}" alt="" width="304" height="128">`
+    : state.kind === "connected" || state.kind === "failed"
+      ? `<span class="status ${state.kind}" aria-hidden="true">${state.kind === "connected" ? "✓" : "!"}</span>`
+      : ""
+  const heading = `${visual}<small>Zorel</small><h1>${Bun.escapeHTML(title)}</h1><p>${Bun.escapeHTML(message.slice(0, 300))}</p>`
+  const content = state.kind === "confirm"
+    ? `<form method="post">${heading}<button type="submit">${Bun.escapeHTML(state.action)}</button><p class="note">${Bun.escapeHTML(state.note)}</p></form>`
+    : heading
+  return HttpServerResponse.text(
+    `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)} · Zorel</title><style>${PAGE_STYLE}</style></head><body class="zr-auth zr-screen-canvas"><main>${content}</main></body></html>`,
+    { status, contentType: "text/html; charset=utf-8", headers: {
+      "content-security-policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+      "x-frame-options": "DENY",
+      "cache-control": "no-store",
+      "referrer-policy": "same-origin" // The guard requires the form's Origin.
+    } }
   )
+}
 
 // Shared by both callbacks: the page for an error, a missing code, the question, or the finished sign-in. `startedBy`:
 // the person whose sign-in a state is (undefined: expired or made up, which `run` says).
@@ -103,12 +178,25 @@ export const callbackPage = <R, R2>(path: `/${string}`, service: string, started
       const q = new URL(req.url, "http://x").searchParams
       const code = q.get("code")
       const state = q.get("state")
-      if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? `${service[0]!.toUpperCase()}${service.slice(1)} didn't send a sign-in code.`, 400)
+      const language = callbackLanguage(req.headers["accept-language"])
+      const copy = CALLBACK_COPY[language]
+      const google = path === GOOGLE_CALLBACK
+      const failedPage = () => page(copy.failed, copy.retry, 400, language, { kind: "failed" })
+      if (!code || !state) return failedPage()
       const person = yield* startedBy(state)
-      if (req.method === "GET" && person && person !== LOCAL_ACTOR.id) return confirmPage(service, (yield* People).name?.(person) ?? "someone")
+      if (person && !(yield* People).exists(person)) return failedPage()
+      if (req.method === "GET" && person && person !== LOCAL_ACTOR.id) {
+        const name = (yield* People).name?.(person) ?? (language === "pt-BR" ? "quem iniciou a conexão" : "the person who started the connection")
+        return page(google ? copy.googleTitle : copy.title, copy.account(service, name), 200, language, {
+          kind: "confirm",
+          note: copy.cancel,
+          action: google ? copy.googleConfirm : copy.confirm,
+          ...(google && { illustration: yield* Effect.promise(() => calendarArt) })
+        })
+      }
       return yield* run(state, code).pipe(
-        Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
-        Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.message, 400))))
+        Effect.map(() => page(google ? copy.googleConnected : copy.connected, google ? copy.googleReturn : copy.return, 200, language, { kind: "connected" })),
+        Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(failedPage())))
       )
     })
   )
@@ -118,7 +206,7 @@ export const OAuthCallback = callbackPage("/api/oauth/callback", "the service", 
     const store = yield* Store
     const secrets = yield* Secrets
     const { hub } = yield* Tools
-    return yield* finishSignIn(secrets, state, code, (id) => Effect.map(store.mcpServer(id), (s) => s?.url ?? undefined)).pipe(
+    return yield* finishSignIn(secrets, state, code, (id) => Effect.map(store.unscopedMcpServer(id), (s) => s?.url ?? undefined)).pipe(
       Effect.tap(({ serverId, personId }) => hub.close(serverId, personId))
     )
   })
@@ -127,7 +215,7 @@ export const OAuthCallback = callbackPage("/api/oauth/callback", "the service", 
 // Spec 032: Google sends the person back here after they allow Zorel's own Google sign-in (google.ts).
 export const GoogleCallback = Layer.unwrap(
   Effect.map(Effect.all([GoogleCalendar, Agenda]), ([google, agenda]) =>
-    callbackPage(GOOGLE_CALLBACK, "Google", (state) => Effect.sync(() => google.startedBy(state)), (state, code) => Effect.flatMap(google.finish(state, code), ({ personId }) => agenda.forget(personId)))
+    callbackPage(GOOGLE_CALLBACK, "Google", (state) => Effect.sync(() => google.startedBy(state)), (state, code) => Effect.flatMap(google.finish(state, code), ({ personId }) => agenda.refresh(personId)))
   )
 )
 
@@ -136,6 +224,6 @@ export const AppOnly = HttpRouter.add("GET", "/*", (req) =>
   Effect.succeed(
     new URL(req.url, "http://x").pathname.startsWith("/api/")
       ? HttpServerResponse.jsonUnsafe({ error: "not_found" }, { status: 404 })
-      : page("This is a Zorel server", "Open the Zorel app, choose Add a server and type this address with the code you were given.", 200, false)
+      : page("This is a Zorel server", "Open the Zorel app, choose Add a server and type this address with the code you were given.")
   )
 )

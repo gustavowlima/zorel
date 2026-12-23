@@ -26,6 +26,28 @@ export type TeamRename = typeof TeamRename.Type
 // people with their names, and for admins the open invites (their codes were shown once). TeamApi types it for a
 // client (the phone's typed client) without the local server having to serve it.
 export const TeamRole = Schema.Literals(["owner", "admin", "member"])
+export const PROFILE_PHOTO_SIZE = 128
+export const PROFILE_PHOTO_MAX_BYTES = 96 * 1024
+export const PROFILE_USAGE_DAYS = 365 // a year of days, for the activity map
+
+export interface WebProfile {
+  name: string
+  role: typeof TeamRole.Type
+  photo: string | null
+  usage: {
+    tokens: number
+    replies: number
+    estimatedCost: number | null
+    unpricedTokens: number
+    days: Array<{ day: number; tokens: number }>
+    peakTokens: number // tokens on the busiest day
+    longestTurnMs: number // the longest finished reply, start to end
+    longestStreak: number // most consecutive days with activity
+    currentStreak: number // consecutive days with activity up to today (or yesterday, if today is still empty)
+    activeDays: number
+  }
+}
+
 export const TeamMember = Schema.Struct({ userId: Schema.String, role: Schema.String, since: Schema.Union([Schema.String, Schema.Number]), name: Schema.String })
 export type TeamMember = typeof TeamMember.Type
 export const TeamView = Schema.Struct({

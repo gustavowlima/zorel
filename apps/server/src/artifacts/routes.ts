@@ -18,7 +18,8 @@ import { linkRoutes } from "./link-routes"
 import { storageRoutes } from "./storage-routes"
 import { liveSocket } from "../live/routes"
 import { LiveRooms, LiveRoomsLive } from "../live/service"
-import { artifactAsSheet, artifactSheetRead } from "./sheet-routes"
+import { GoogleCalendar } from "../google"
+import { artifactAsSheet, artifactGoogleSheet, artifactSheetExport, artifactSheetRead } from "./sheet-routes"
 import { artifactBytes, artifactThumb, artifactUpload } from "./raw-routes"
 import { personOf } from "./person"
 import { commentRoutes } from "./comments/routes"
@@ -111,7 +112,7 @@ const Raw = Layer.unwrap(
     const links = yield* ArtifactLinks
     const refs = yield* RefResolver
     const comments = yield* CommentService
-    return Layer.mergeAll(...storageRoutes(storage), ...linkRoutes(links), ...refRoutes(refs), ...commentRoutes(comments), artifactUpload(writer), artifactBytes(reader), artifactThumb(reader), artifactSheetRead(reader), artifactAsSheet(reader, writer, rooms), liveSocket(rooms))
+    return Layer.mergeAll(...storageRoutes(storage), ...linkRoutes(links), ...refRoutes(refs), ...commentRoutes(comments), artifactUpload(writer), artifactBytes(reader), artifactThumb(reader), artifactSheetRead(reader), artifactSheetExport(reader, rooms), artifactGoogleSheet(reader, rooms, yield* GoogleCalendar), artifactAsSheet(reader, writer, rooms), liveSocket(rooms))
   })
 )
 

@@ -1,5 +1,5 @@
 // Native versions of the same drawings used by the web. The controls supply accessibility labels.
-import { Agent, ArrowUp as Up, Brain, Calendar, Check as CheckMark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Close as Cross, CommentIcon, Folder, Globe, House, Inbox, More, Pause, Plus as Add, Sliders, Stop, Warning, type ZNativeIcon, type ZNativeIconProps } from "@zorel/icons/native"
+import { Agent, ArrowUp as Up, Brain, Calendar, Check as CheckMark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Close as Cross, CommentIcon, Folder, Globe, House, Inbox, More, Pause, Plus as Add, Gear, Stop, Warning, type ZNativeIcon, type ZNativeIconProps } from "@zorel/icons/native"
 import { View } from "react-native"
 import { color as palette } from "./theme"
 
@@ -30,6 +30,6 @@ export const ClockGlyph = icon(Clock, 18, palette.secondary)
 export const CalendarGlyph = icon(Calendar, 18, palette.secondary)
 export const MemoryGlyph = icon(Brain, 18, palette.secondary)
 export const FolderGlyph = icon(Folder, 18, palette.secondary)
-export const GearGlyph = icon(Sliders, 18, palette.secondary)
+export const GearGlyph = icon(Gear, 18, palette.secondary)
 export const PauseGlyph = icon(Pause, 14, palette.secondary)
 export const AlertGlyph = icon(Warning, 14, palette.warning)

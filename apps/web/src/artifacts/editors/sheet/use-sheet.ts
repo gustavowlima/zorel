@@ -2,7 +2,7 @@
 // and the actions a key or a menu asks for. The grid, the formula bar and the tabs only draw this and call it.
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
 import { locale } from "@zorel/i18n"
-import { functionToLocal, LIMITS, type BorderKind, type Format, type Freeze, type Style, type StylePatch, type Tab } from "@zorel/sheet-core"
+import { functionToLocal, LIMITS, type Axis, type BorderKind, type Format, type Freeze, type Style, type StylePatch, type Tab } from "@zorel/sheet-core"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import * as Y from "yjs"
 import type { LiveRoom } from "../../shell/types"
@@ -11,22 +11,29 @@ import { formulaText, placeFunctions, type SigmaId } from "./functions"
 import { m } from "./messages"
 import { SheetModel, gridOf, type Rect } from "./model"
 import { decimalsPatch, decimalsShown } from "./style-edits"
-import { advance, clampPos, rectOf, single, rangeText, type Sel } from "./selection"
+import type { Spot } from "./formula-refs"
+import { advance, clampPos, rectOf, single, rangeText, type Pos, type Sel } from "./selection"
 import { moveOnScreen, type RowMap } from "./row-map"
 import { useSheetView, type ViewApi } from "./use-sheet-view"
 
 export interface Editing {
   readonly draft: string
-  readonly invalid: boolean
+  /** Why the last commit was refused: the formula does not parse, or the value is not an option of the dropdown. */
+  readonly invalid: "formula" | "option" | null
+  /** Where to put the caret once the draft is drawn (after a reference picked on the grid); typing leaves it alone. */
+  readonly caret?: number
   /** Where the caret is: the cell itself or the formula bar. */
   readonly origin: "cell" | "bar"
 }
 
 export type Target =
-  | { readonly kind: "cell" }
+  | { readonly kind: "cell"; /** the cell pressed, when the press just made it the selection */ readonly at?: Pos }
   | { readonly kind: "column"; readonly c: number }
   | { readonly kind: "row"; readonly r: number }
   | { readonly kind: "tab"; readonly id: string }
+
+/** The dialog that is open over the sheet. */
+export type SheetDialog = { readonly kind: "size"; readonly axis: Axis; readonly at: number; readonly count: number } | { readonly kind: "list" } | { readonly kind: "rules" }
 
 const EXCERPT_ROWS = 20
 const EXCERPT_CHARS = 4000
@@ -40,6 +47,8 @@ export interface Sheet {
   readonly view: ViewApi
   /** Which real rows the grid draws, in order; the identity when no view is on. */
   readonly rows: RowMap
+  /** Which columns show. */
+  readonly cols: RowMap
   readonly editing: Editing | null
   readonly renaming: string | null
   readonly readOnly: boolean
@@ -53,7 +62,13 @@ export interface Sheet {
   selectTab(id: string): void
   startEdit(draft?: string, origin?: "cell" | "bar"): void
   setDraft(text: string): void
-  /** Writes the draft; with a key, moves like Tab or Enter. False when the draft is a formula that does not parse. */
+  /** Puts the cells of `rect` in the draft at `spot` (a click on the grid while a formula is typed); returns where the reference now is. */
+  pick(spot: Spot, rect: Rect): Spot
+  /** Writes a value into the active cell as if typed (an option of a dropdown). */
+  put(text: string): void
+  /** Check or uncheck the checkbox at `at`, or those of the selection by the active one. */
+  toggleCheck(at?: Pos): void
+  /** Writes the draft; with a key, moves like Tab or Enter. False when it was refused (`editing.invalid` says why). */
   commit(move?: { key: "Tab" | "Enter"; shift: boolean }): boolean
   cancel(): void
   clear(over?: Rect): void
@@ -74,10 +89,17 @@ export interface Sheet {
   resetWidths(): void
   /** A column's width in px; `null` goes back to the default. */
   setWidth(c: number, px: number | null): void
+  /** A row's height in px; `null` goes back to the default. */
+  setHeight(r: number, px: number | null): void
   /** Freeze the first rows and columns of this tab ({ rows: 0, cols: 0 } unfreezes). */
   freeze(freeze: Freeze): void
   structure(ops: Parameters<SheetModel["structure"]>[0]): void
   rename(id: string | null): void
+  readonly dialog: SheetDialog | null
+  openDialog(dialog: SheetDialog | null): void
+  /** The column whose filter is open. */
+  readonly filtering: number | null
+  openFilter(c: number | null): void
   growRows(): void
   dims(): { rows: number; cols: number }
   clearError(): void
@@ -105,6 +127,8 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
   const [editing, setEditing] = useState<Editing | null>(null)
   const [renaming, rename] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [dialog, openDialog] = useState<SheetDialog | null>(null)
+  const [filtering, openFilter] = useState<number | null>(null)
   /** The column where a run of Tab commits started: Enter ends the run by going back to it (as spreadsheets do). */
   const chain = useRef<number | null>(null)
   /** What the last copy put on the clipboard with its styles: a paste of the same text inside the app brings the styles along. */
@@ -112,7 +136,7 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
 
   const tab = model && model.wb.tabOrder.length ? model.tabOrFirst(tabId) : null
   const view = useSheetView(artifact.id, model, tab)
-  const { rows: shown } = view
+  const { rows: shown, cols: shownCols, active: viewing } = view
   const rows = tab?.rows.length ?? 0, cols = tab?.cols.length ?? 0
   const sel = useMemo(() => (rows && cols ? { anchor: clampPos(selected.anchor, { rows, cols }), focus: clampPos(selected.focus, { rows, cols }) } : selected), [selected, rows, cols])
   const rect = rectOf(sel)
@@ -133,9 +157,9 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
     if (!model || !tab) return null
     const dims = () => ({ rows: tab.rows.length, cols: tab.cols.length })
     const edit = !readOnly
-    /** An edit over a rectangle touches only the rows the view shows: one write per run, one undo step. */
+    /** An edit over a rectangle touches only the rows a filter lets through: one write per run, one undo step. Rows and columns hidden in the sheet itself are part of the selection. */
     const over = (rect: Rect, f: (part: Rect) => void) => {
-      if (!shown.changed) return f(rect)
+      if (!viewing) return f(rect)
       model.doc.transact(() => {
         for (const [r1, r2] of shown.runs(rect.r1, rect.r2)) f({ ...rect, r1, r2 })
       }, LOCAL)
@@ -143,13 +167,18 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
     const busy = () => setError(m("viewBusy"))
     const commit: Sheet["commit"] = (move) => {
       if (!editing) return true
-      if (!model.setText(tab, sel.focus.r, sel.focus.c, editing.draft)) {
-        setEditing({ ...editing, invalid: true })
+      const { r, c } = sel.focus
+      const typed = editing.draft.trim().toLowerCase()
+      const options = typed === "" || typed.startsWith("=") || editing.draft === model.raw(tab, r, c) ? null : model.optionsAt(tab, r, c)
+      const option = options?.find((o) => o.toLowerCase() === typed)
+      const invalid = options && option === undefined ? "option" : model.setText(tab, r, c, option ?? editing.draft) ? null : "formula"
+      if (invalid) {
+        setEditing({ ...editing, invalid })
         return false
       }
       setEditing(null)
       if (move) {
-        const next = moveOnScreen(shown, sel, tab.cols.length, (s, d) => advance(s, move.key, move.shift, d))
+        const next = moveOnScreen(shown, sel, shownCols, (s, d) => advance(s, move.key, move.shift, d))
         if (move.key === "Tab") chain.current ??= sel.focus.c
         else if (chain.current !== null) {
           setSelected(single({ r: next.focus.r, c: chain.current }))
@@ -178,37 +207,51 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
     }
     const guard = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => (edit ? f(...a) : undefined)
     return {
-      model, tab, sel, rect, view, rows: shown, editing, renaming, readOnly, error, context: contextNow,
+      model, tab, sel, rect, view, rows: shown, cols: shownCols, dialog, openDialog, filtering, openFilter, editing, renaming, readOnly, error, context: contextNow,
       canComment: !!startComment, comment: () => startComment?.(),
       select: (next) => {
-        if (editing) commit()
+        if (!commit()) return // the refused draft stays on its cell
         chain.current = null
         setSelected(next)
       },
       selectTab: (id) => {
-        if (editing) commit()
+        if (!commit()) return
+        openFilter(null)
         setTabId(id)
         setSelected(single({ r: 0, c: 0 }))
       },
-      startEdit: guard((draft, origin = "cell") => setEditing(editing ? { ...editing, origin } : { draft: draft ?? model.raw(tab, sel.focus.r, sel.focus.c), invalid: false, origin })),
-      setDraft: (text) => editing && setEditing({ ...editing, draft: text, invalid: false }),
+      startEdit: guard((draft, origin = "cell") => setEditing(editing ? { ...editing, origin } : { draft: draft ?? model.raw(tab, sel.focus.r, sel.focus.c), invalid: null, origin })),
+      setDraft: (text) => editing && setEditing({ draft: text, invalid: null, origin: editing.origin }),
+      pick: (spot, picked) => {
+        if (!editing) return spot
+        const text = rangeText(picked)
+        const to = spot.from + text.length
+        setEditing({ ...editing, draft: editing.draft.slice(0, spot.from) + text + editing.draft.slice(spot.to), invalid: null, caret: to })
+        return { from: spot.from, to }
+      },
+      put: guard((text) => void model.setText(tab, sel.focus.r, sel.focus.c, text)),
+      toggleCheck: guard((at) => {
+        const { r, c } = at ?? sel.focus
+        const on = model.view(tab, r, c)?.checked !== true
+        over(at ? { r1: r, c1: c, r2: r, c2: c } : rect, (p) => model.setChecked(tab, p, on))
+      }),
       commit,
       cancel: () => setEditing(null),
       clear: guard((part = rect) => over(part, (p) => model.clear(tab, p))),
       fill: guard((source, target) => {
-        if (shown.changed) return busy()
+        if (viewing) return busy()
         model.fill(tab, source, target)
         setSelected({ anchor: { r: target.r1, c: target.c1 }, focus: { r: target.r2, c: target.c2 } })
       }),
       copy: (cut, part = rect) => {
-        const runs = shown.changed ? shown.runs(part.r1, part.r2).map(([r1, r2]) => ({ ...part, r1, r2 })) : [part]
+        const runs = viewing ? shown.runs(part.r1, part.r2).map(([r1, r2]) => ({ ...part, r1, r2 })) : [part]
         const text = runs.map((run) => model.copyText(tab, run)).join("\n")
         copied.current = { text, styles: runs.flatMap((run) => model.stylesOf(tab, run)) }
         if (cut && edit) over(part, (p) => model.clear(tab, p))
         return text
       },
       paste: guard((text, part = rect) => {
-        if (shown.changed) return pasteOnScreen(text, part)
+        if (viewing) return pasteOnScreen(text, part)
         const at = model.paste(tab, part.r1, part.c1, text, copied.current?.text === text ? copied.current.styles : undefined)
         const grid = gridOf(text)
         // What did not fit in the sheet's limits was dropped: say so instead of doing it silently.
@@ -226,9 +269,9 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
         if (patch) over(rect, (p) => model.setStyle(tab, p, patch))
       }),
       insertFunction: guard((id) => {
-        if (shown.changed) return busy()
+        if (viewing) return busy()
         const places = placeFunctions(rect, (r, c) => model.view(tab, r, c)?.kind === "number", tab.cols.length)
-        if (!places.length) return setEditing({ draft: `=${functionToLocal(id, locale())}(`, invalid: false, origin: "cell" }) // nothing to add: the person types the range
+        if (!places.length) return setEditing({ draft: `=${functionToLocal(id, locale())}(`, invalid: null, origin: "cell" }) // nothing to add: the person types the range
         const missing = Math.max(...places.map((p) => p.at.r)) + 1 - tab.rows.length
         const problem = missing > 0 ? model.structure([{ op: "insert_rows", tab: tab.name, at: tab.rows.length + 1, count: missing }]) : null
         if (problem) return setError(problem)
@@ -240,6 +283,10 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
       }),
       resetWidths: guard(() => model.resetWidths(tab)),
       setWidth: guard((c, px) => model.setWidth(tab, c, px)),
+      setHeight: guard((r, px) => {
+        const problem = model.structure([{ op: "resize", tab: tab.name, axis: "rows", at: r + 1, count: 1, size: px }])
+        if (problem) setError(problem)
+      }),
       freeze: guard((f) => model.setFreeze(tab, f)),
       structure: guard((ops) => {
         const problem = model.structure(ops)
@@ -254,6 +301,6 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
       clearError: () => setError(null),
       fail
     }
-  }, [model, tab, sel, rect, view, editing, renaming, readOnly, error, fail, startComment, model?.revision])
+  }, [model, tab, sel, rect, view, editing, renaming, dialog, filtering, readOnly, error, fail, startComment, model?.revision])
 }
 

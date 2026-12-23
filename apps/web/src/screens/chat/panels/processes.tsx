@@ -4,10 +4,10 @@
 // status changes (`refreshKey`) and every five seconds while the popover is open: nothing polls with it shut.
 import { engine } from "../../../engine"
 import { formatBytes, t, type MessageKey } from "@zorel/i18n"
-import { Button, buttonStyles } from "@zorel/ui"
+import { Button, Popover, buttonStyles } from "@zorel/ui"
 import { Server } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
-import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
+import { Button as AriaButton } from "react-aria-components"
 import { ofChat, type ChatProcess, type ProcessKind } from "./rules"
 import type { ProcessList } from "./types"
 import { Rows, STATIC_ROW, Text } from "./ui"
@@ -65,12 +65,18 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
   }
   const key = (row: ChatProcess) => (row.stop.type === "server" ? `server-${row.stop.pid}` : row.stop.type === "terminal" ? `terminal-${row.stop.id}` : `session-${row.stop.key}`)
   return (
-    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <AriaButton className={buttonStyles({ variant: "ghost", size: "sm" })} aria-label={t("processes.inChat", { count: mine.rows.length })}>
-        <Server size={16} aria-hidden /> {mine.rows.length}
-      </AriaButton>
-      <Popover className="zr-popover" placement="bottom end">
-        <Dialog className="flex max-h-120 w-90 flex-col gap-0.5 overflow-y-auto outline-none" aria-label={t("processes.title")}>
+    <Popover
+      label={t("processes.title")}
+      placement="bottom end"
+      className="max-h-120 w-90 gap-0.5"
+      isOpen={open}
+      onOpenChange={setOpen}
+      trigger={
+        <AriaButton className={buttonStyles({ variant: "ghost", size: "sm" })} aria-label={t("processes.inChat", { count: mine.rows.length })}>
+          <Server size={16} aria-hidden /> {mine.rows.length}
+        </AriaButton>
+      }
+    >
           <div className="flex items-baseline gap-2">
             <strong className="min-w-0 flex-1">{t("processes.inChat", { count: mine.rows.length })}</strong>
             <Text as="span">{usage(mine.cpu, mine.memory)}</Text>
@@ -94,9 +100,7 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
           <Button size="sm" variant="ghost" onPress={() => (setOpen(false), onSeeAll())}>
             {t("processes.seeAll")}
           </Button>
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+    </Popover>
   )
 }
 
