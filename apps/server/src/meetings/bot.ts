@@ -66,7 +66,10 @@ export const makeMeetingBot = (opts: BotOptions) =>
             Effect.gen(function* () {
               if (state === "in_call" && !inCall) {
                 inCall = true
-                yield* write(session.meetingId, state, { startedAt: yield* Clock.currentTimeMillis })
+                const startedAt = yield* Clock.currentTimeMillis
+                aloneSince = others === 0 ? startedAt : undefined
+                lastVoice = startedAt
+                yield* write(session.meetingId, state, { startedAt })
               } else yield* write(session.meetingId, state)
             }),
           people: (n) =>
@@ -74,7 +77,7 @@ export const makeMeetingBot = (opts: BotOptions) =>
               others = n
               aloneSince = n === 0 ? (aloneSince ?? t) : undefined
             }),
-          heard: Effect.map(Clock.currentTimeMillis, (t) => void (lastVoice = t))
+          heard: Effect.map(Clock.currentTimeMillis, (t) => { lastVoice = t })
         }
         const watchdog = Effect.gen(function* () {
           while (true) {
@@ -128,7 +131,7 @@ export const makeMeetingBot = (opts: BotOptions) =>
       // Waits for a call that is running (restarts and updates wait for live calls, spec 014).
       idle: Effect.suspend(() => Effect.forEach([...live.values()], (s) => Deferred.await(s.done), { discard: true })),
       live: () => [...live.values()].map((s) => ({ meetingId: s.meetingId, personId: s.personId })),
-      setLimit: (n: number) => Effect.sync(() => void (limit = Math.max(1, Math.floor(n))))
+      setLimit: (n: number) => Effect.sync(() => { limit = Math.max(1, Math.floor(n)) })
     }
   })
 

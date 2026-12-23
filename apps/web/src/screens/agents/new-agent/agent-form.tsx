@@ -65,7 +65,9 @@ export function AgentForm(props: AgentFormProps) {
         {multiline ? (
           <textarea className="zr-input zr-textarea resize-y!" rows={2} placeholder={t("newAgent.descriptionExample")} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
         ) : (
-          <input className="zr-input" autoFocus={key === "name" && !props.assisting} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
+          <input className="zr-input"
+            // biome-ignore lint/a11y/noAutofocus: the dialog opens to type the name, unless the assistant is already asking
+            autoFocus={key === "name" && !props.assisting} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
         )}
       </label>
     )
@@ -137,7 +139,7 @@ export function AgentForm(props: AgentFormProps) {
                 <Dim>{t(c.connected ? "newAgent.form.connected" : "newAgent.form.connectorHint")}</Dim>
               </span>
               {c.connected ? (
-                <Select size="sm" label={c.name} value={fields.grants?.[c.id] ?? "read"}
+                <Select size="sm" label={c.name} value={fields.grants?.[c.id] ?? "none"}
                   options={(c.readOnly ? ["none", "read"] as const : ["none", "read", "write"] as const).map((id) => ({ id, label: t(`agent.perm.level.${id}`) }))}
                   onChange={(value) => props.onGrant(c.id, value === "write" && !c.readOnly ? "write" : value === "read" ? "read" : "none")} />
               ) : <Button size="sm" variant="secondary" onPress={props.onConnect}>{t("newAgent.form.connect")}</Button>}

@@ -57,11 +57,28 @@ interface ChatScreenProps {
   artifact?: SelectionContext | null
 }
 
+const OLDER_PAGE = 100
+
 export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact }: ChatScreenProps) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const data = useChatData()
   const { chat, failure, edit } = useChatLog(chatId)
+  // Earlier messages, a page at a time, when the list is scrolled to its top; a page shorter than asked is the last one.
+  const loadingOlder = useRef(false)
+  const loadOlder = useCallback(async () => {
+    const first = chat.messages[0]
+    if (!first || loadingOlder.current) return
+    loadingOlder.current = true
+    try {
+      const page = await engine.chats.older(chatId, first.at, OLDER_PAGE)
+      edit((s) => ({ ...s, messages: [...page.filter((p) => !s.messages.some((x) => x.id === p.id)), ...s.messages], hasOlder: page.length >= OLDER_PAGE }))
+    } catch (error) {
+      console.error("older messages", error)
+    } finally {
+      loadingOlder.current = false
+    }
+  }, [chat.messages, chatId, edit])
   const record = data.chats.find((c) => c.id === chatId)
   const busy = chat.pending > 0 || chat.lives.length > 0
 
@@ -296,7 +313,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
                 {embedded ? null : <Button variant="ghost" size="sm" onPress={() => navigate(`/chat/${record.parentId}`)}>{t("task.openOrigin")}</Button>}
               </div>
             ) : null}
-            <Transcript key={chatId} chatId={chatId} rows={rows} loaded={chat.ready} reveal={reveal} label={m("transcript")} marks={marks} asking={asking} />
+            <Transcript key={chatId} chatId={chatId} rows={rows} loaded={chat.ready} reveal={reveal} label={m("transcript")} marks={marks} asking={asking} onLoadOlder={chat.hasOlder ? loadOlder : undefined} />
             <div data-testid="chat-bottom" className="mx-auto flex w-full max-w-(--chat-w) flex-col gap-2 px-6 pb-(--inset-card)">
               {questions.map((a) => (
                 <ApprovalCard key={a.id} approval={a} face={false} onDecide={decide} draft={drafts[a.id]} onDraft={(d) => actions.draft(a.id, d)} />

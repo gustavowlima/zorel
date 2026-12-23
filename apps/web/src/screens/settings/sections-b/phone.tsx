@@ -5,7 +5,7 @@
 // phone: while it shows, the devices are read every 3 s and a new one means the phone got in. Without an address a
 // phone reaches, the dialog says what is missing.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Dialog, Field, SettingsGroup, Note, SettingRow, cx } from "@zorel/ui"
+import { Button, Dialog, Field, SettingsGroup, Note, SettingRow, cx , SkeletonRows } from "@zorel/ui"
 import { Check, Laptop, Plus, Smartphone } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../../../engine"
@@ -18,7 +18,7 @@ import { shell } from "./shell"
 import type { DeviceRow, PairingAnswer } from "./types"
 import { MONO } from "../parts"
 import { Actions, Column, FieldBlock, Lede, LinkButton, Muted, Status, useConfirm } from "./ui"
-import { Failed, Loading } from "../../../components/loaded"
+import { Failed } from "../../../components/loaded"
 
 /** How often the devices are read while the QR waits for the phone. */
 export const POLL_MS = 3000
@@ -41,7 +41,8 @@ function QrTile({ text, faded, overlay }: { text: string; faded: boolean; overla
   )
 }
 
-function deviceHint(d: DeviceRow, now: number): string {
+/** What tells two devices apart: model and system, when it was made and last used. */
+export function pairedHint(d: DeviceRow, now: number): string {
   const when =
     d.createdAt && d.usedAt
       ? t("settings.phone.meta", { date: dayMonth(d.createdAt, now), when: formatAge(d.usedAt, now) })
@@ -90,7 +91,7 @@ export default function Phone() {
 
   const rows = () => {
     if (devices.state.kind === "failed") return <Note>{t("common.loadFailed")}</Note>
-    if (devices.state.kind === "loading" || !ready) return <Loading />
+    if (devices.state.kind === "loading" || !ready) return <SkeletonRows count={2} lines={1} label={t("common.loading")} />
     const now = Date.now()
     const list = mine(devices.state.data.devices, here ?? null)
     return (
@@ -103,7 +104,7 @@ export default function Phone() {
               key={d.id}
               lead={<span className={cx("inline-flex size-8.5 flex-none items-center justify-center rounded-item bg-control text-fg-secondary", isNew && "text-accent")}><Icon size={20} aria-hidden /></span>}
               title={d.name}
-              hint={deviceHint(d, now)}
+              hint={pairedHint(d, now)}
               control={
                 d.id === here ? (
                   <span className="inline-flex items-center gap-1.5 text-label">{t("phone.thisComputer")}</span>
@@ -158,7 +159,7 @@ export default function Phone() {
   )
 }
 
-function NewDeviceDialog({ here, local, known, onClose, onJoined }: { here: string | null; local: boolean; known: readonly DeviceRow[]; onClose: () => void; onJoined: (d: DeviceRow) => void }) {
+export function NewDeviceDialog({ here, local, known, pairWith, onClose, onJoined }: { here: string | null; local: boolean; known: readonly DeviceRow[]; /** How the code is made when this computer can't sign it (a browser: with the password). */ pairWith?: (name: string | null) => Promise<PairingAnswer>; onClose: () => void; onJoined: (d: DeviceRow) => void }) {
   const [name, setName] = useState("")
   const [pairing, setPairing] = useState<Pairing | undefined>(undefined)
   const [typing, setTyping] = useState(false)
@@ -173,13 +174,13 @@ function NewDeviceDialog({ here, local, known, onClose, onJoined }: { here: stri
     const asked = name.trim() === "" ? null : name.trim()
     try {
       const before = await engine.settingsB.devices(local).catch(() => undefined)
-      const answer = local ? await engine.settingsB.phonePairing(asked) : await shell.teamPairing(asked)
+      const answer = pairWith ? await pairWith(asked) : local ? await engine.settingsB.phonePairing(asked) : await shell.teamPairing(asked)
       if (before) knownIds.current = new Set(before.devices.map((d) => d.id))
       setPairing({ kind: "ready", answer })
     } catch (error) {
       setPairing({ kind: pairFailure(error) === "noAddress" ? "noAddress" : "failed" })
     }
-  }, [local, name])
+  }, [local, name, pairWith])
 
   // Every 3 s while the QR waits: who's connected now. The dialog closing stops it.
   const answer = pairing?.kind === "ready" ? pairing.answer : undefined

@@ -5,10 +5,16 @@ import { cx } from "../cx"
 import { menuItemStyles } from "./looks"
 
 export interface MenuRowProps {
+  /** The row's DOM id: a combobox points at the active option with `aria-activedescendant`. */
+  id?: string
+  /** A mark of the row's own (an avatar, a face) in the icon column, in place of `icon`. */
+  mark?: ReactNode
   label: string
   /** A line under the label. */
   description?: string
   icon?: ZIcon
+  /** An artifact kind: the icon takes its identity colour. */
+  kindId?: string
   /** Value pickers use "check" to omit the icon column. Selection always appears on the right. */
   lead?: "icon" | "check"
   /** What sits at the end, muted (a count). */
@@ -33,12 +39,13 @@ export interface MenuRowProps {
 }
 
 /** A row of a menu or a listbox: icon column, label, optional description and shortcut. Tokens only. */
-export function MenuRow({ label, description, icon, lead = "icon", shortcut, trailing, checked, active, tone = "default", labelFont, disabled, role = "menuitem", rowRef, onHover, onPress, className }: MenuRowProps) {
+export function MenuRow({ id, mark, kindId, label, description, icon, lead = "icon", shortcut, trailing, checked, active, tone = "default", labelFont, disabled, role = "menuitem", rowRef, onHover, onPress, className }: MenuRowProps) {
   return (
     <li role="none">
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-selected is only set when the role prop is "option" */}
       <button
         ref={rowRef}
+        id={id}
         type="button"
         role={role}
         disabled={disabled}
@@ -51,7 +58,7 @@ export function MenuRow({ label, description, icon, lead = "icon", shortcut, tra
         onPointerMove={onHover}
         onClick={onPress}
       >
-        {lead === "icon" && <MenuLead icon={icon} />}
+        {mark !== undefined ? <span className="inline-flex flex-none items-center justify-center">{mark}</span> : lead === "icon" && <MenuLead icon={icon} kindId={kindId} />}
         <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]" {...(labelFont ? { style: { fontFamily: labelFont } } : {})}>
           {label}
           {description && <span className="zr-menu-desc block text-label leading-label text-fg-muted">{description}</span>}

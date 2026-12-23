@@ -1,3 +1,4 @@
+import { EngineError } from "@zorel/client"
 import { setLocale } from "@zorel/i18n"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
@@ -123,7 +124,7 @@ test("a draft fills only the fields the person did not edit, and sends theirs as
 })
 
 test("creating by hand works while the draft route fails; a failed draft keeps the text and retries", async () => {
-  draft = async () => { throw new Error("404") }
+  draft = async () => { throw new EngineError("draft failed", { _tag: "DraftFailed", message: "provider error", reason: "billing" }) }
   open()
   fireEvent.click(screen.getByTestId("scratch"))
   fireEvent.click(screen.getByRole("button", { name: "Fill with AI" }))
@@ -132,7 +133,7 @@ test("creating by hand works while the draft route fails; a failed draft keeps t
   const fill = screen.getByRole("button", { name: "Fill in" })
   await waitFor(() => expect(fill.hasAttribute("disabled")).toBe(false))
   fireEvent.click(fill)
-  expect(await screen.findByText(/Couldn't fill in right now/)).toBeTruthy()
+  expect(await screen.findByText(/insufficient credits or a billing issue/)).toBeTruthy()
   expect((prompt as HTMLTextAreaElement).value).toBe("Plan my week")
   fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   await waitFor(() => expect(calls.filter((c) => c[0] === "draft")).toHaveLength(2))
@@ -265,11 +266,12 @@ test("manual creation can collect multiple independent agents without creating a
   expect(calls.some(([type]) => type === "createTeam")).toBe(false)
 })
 
+function Launcher() {
+  const openAgent = useOpenNewAgent()
+  return <><button type="button" onClick={() => openAgent()}>Launch</button><NewAgentHost /></>
+}
+
 test("reopening the same agent dialog starts with a fresh template list", async () => {
-  function Launcher() {
-    const openAgent = useOpenNewAgent()
-    return <><button type="button" onClick={() => openAgent()}>Launch</button><NewAgentHost /></>
-  }
   render(<MemoryRouter><Launcher /></MemoryRouter>)
   const launch = screen.getByText("Launch")
   fireEvent.click(launch)

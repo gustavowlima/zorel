@@ -1,11 +1,12 @@
 // The app's frame (GPUI app.rs): the sidebar, a top bar with Back and the screen's <TopBar>, the screen (an inset panel), the command palette and the
-// shortcuts (the registry is shortcuts.ts): Mod+K the palette, Mod+B the sidebar, Mod+N a new chat, Mod+, Settings.
+// shortcuts (the registry is shortcuts.ts): Mod+K the palette, Mod+. the sidebar, Mod+N a new chat, Mod+, Settings.
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
 import { Pause } from "@zorel/icons"
-import { Banner, Skeleton } from "@zorel/ui"
+import { Banner } from "@zorel/ui"
 import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
+import { Loading } from "../components/loaded"
 import { ScreenBoundary } from "../components/screen-boundary"
 import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
 import { paths } from "./navigation"
@@ -66,9 +67,9 @@ export function Frame() {
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2">{t("pause.banner")}</Banner>}
           <ServerUpdateBanner />
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
-          <main className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
+          <main data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
             <TopBarSlot.Provider value={slot}>
-              <Suspense fallback={<div className="zr-skel-page"><Skeleton rows={5} label={t("common.loading")} /></div>}>
+              <Suspense fallback={<Loading />}>
                 <ScreenBoundary resetKey={location.pathname}><Outlet /></ScreenBoundary>
               </Suspense>
             </TopBarSlot.Provider>

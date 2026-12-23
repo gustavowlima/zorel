@@ -59,10 +59,11 @@ export const toApproval = (r: typeof approvals.$inferSelect): Approval => ({
   ...(r.words && { title: r.words.title, ...(r.words.consequence && { consequence: r.words.consequence }), ...(r.words.actionLabel && { actionLabel: r.words.actionLabel }) }),
   ...(r.actionHash !== null && { actionHash: r.actionHash }),
   ...(r.preview !== null && { preview: r.preview }),
+  ...(r.review && { review: r.review }),
   ...(r.outcome === "expired" && r.decidedAt !== null && { outcome: "expired" as const, decidedAt: r.decidedAt })
 })
 // What a new card carries besides the contract's fields: the plain words, stored together.
-export type NewApproval = Omit<Approval, "id" | "createdAt" | "title" | "consequence" | "actionLabel" | "preview" | "outcome" | "decidedAt"> & {
+export type NewApproval = Omit<Approval, "id" | "createdAt" | "title" | "consequence" | "actionLabel" | "preview" | "review" | "outcome" | "decidedAt"> & {
   readonly words?: ApprovalWords | undefined
   readonly actionHash?: string | null | undefined
   readonly preview?: string | undefined

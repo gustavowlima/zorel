@@ -53,15 +53,6 @@ describe("sheet editor", () => {
     expect(screen.getAllByRole("row").length).toBeLessThan(41) // header row + the visible rows, not every row
   })
 
-  test("a blank sheet shows the quiet hint, and it goes once a cell has a value", async () => {
-    mount(seeded()[0]!)
-    await screen.findByRole("grid")
-    expect(document.querySelector("[data-part=empty-hint]")?.textContent).toMatch(/Empty sheet/)
-    const input = type("5")
-    fireEvent.keyDown(input, { key: "Enter" })
-    await waitFor(() => expect(document.querySelector("[data-part=empty-hint]")).toBeNull())
-  })
-
   test("typing replaces a cell, Enter writes and moves down, the formula shows computed", async () => {
     mount(seeded()[0]!)
     await screen.findByRole("grid")
@@ -220,12 +211,12 @@ describe("sheet editor", () => {
     await screen.findByRole("grid")
     const tab = () => Object.values(readWorkbook(room!.doc).tabs)[0]!
     const choose = async (label: string) => {
-      fireEvent.contextMenu(scroller(), { clientX: HEAD_W + 2 * COL_W + 10, clientY: HEAD_H + 3 * ROW_H + 5 })
+      fireEvent.contextMenu(scroller(), { clientX: HEAD_W + 10, clientY: HEAD_H + 5 })
       fireEvent.click(within(await screen.findByRole("menu")).getByText(label))
     }
-    await choose("Freeze first row")
+    await choose("Freeze up to row 1")
     await waitFor(() => expect(tab().freeze).toEqual({ rows: 1, cols: 0 }))
-    await choose("Freeze first column")
+    await choose("Freeze up to column A")
     await waitFor(() => expect(tab().freeze).toEqual({ rows: 1, cols: 1 }))
     // every cell exists exactly once, and the frozen ones sit in their panes
     for (const [r, c] of [[0, 0], [0, 3], [4, 0], [4, 3]] as const) expect(gridEl().querySelectorAll(`[id$="-${r}-${c}"]`)).toHaveLength(1)
@@ -252,7 +243,7 @@ describe("sheet editor", () => {
     mount(seeded()[0]!, true)
     await screen.findByRole("grid")
     fireEvent.contextMenu(scroller(), { clientX: HEAD_W + 10, clientY: HEAD_H + 5 })
-    const item = within(await screen.findByRole("menu")).getByText("Freeze first row").closest("button")!
+    const item = within(await screen.findByRole("menu")).getByText("Freeze up to row 1").closest("button")!
     expect(item.disabled).toBe(true)
   })
 

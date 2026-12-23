@@ -22,6 +22,8 @@ export const PanelFrame = Schema.Union([
   Schema.Struct({ t: Schema.Literals(["back", "forward", "reload", "release", "previews"]) }),
   // Assumir: the person takes control without any input (the first click or key also does); each input renews the lease.
   Schema.Struct({ t: Schema.Literal("take") }),
+  Schema.Struct({ t: Schema.Literal("save_meeting_account") }),
+  Schema.Struct({ t: Schema.Literal("meeting_frame_rendered") }),
   // The person's view of the page: a phone's size or the computer's. Only the holder of control may change it; it goes
   // back to the computer's size when control ends, so the agent always works at the size its coordinates use.
   Schema.Struct({ t: Schema.Literal("viewport"), size: PanelViewport }),

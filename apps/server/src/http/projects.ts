@@ -91,7 +91,7 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
       )
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
-          const servers = (yield* store.mcpServers()).filter((s) => s.projectId === params.id)
+          const servers = (yield* store.unscopedMcpServers()).filter((s) => s.projectId === params.id)
           const project = yield* store.project(params.id)
           yield* Effect.forEach(servers, (s) => forgetConnector(secrets, s.id), { discard: true })
           yield* store.removeProject(params.id)

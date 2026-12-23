@@ -29,6 +29,7 @@ import { Secrets } from "./secrets"
 import { serverReady } from "./server-ready"
 import { Tools } from "./tools"
 import { Workspace } from "./workspace"
+import { Connections } from "./connections"
 
 const PRICES = { anthropic: { "claude-sonnet-5-5": { cost: { input: 2, output: 10, cache_read: 0.1 }, family: "claude-sonnet", release_date: "2026-09-28" } } }
 const MODEL = "claude-cli/sonnet"
@@ -65,7 +66,7 @@ const boot = async (dir: string, engines: Layer.Layer<Engines>): Promise<Booted>
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(engines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
-  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, Connections.layer, BrowserService.layer), core)), Actor.local)
   const server = AppLive().pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port })))
   let failed = "" // why the server stopped, if it did
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => { failed = Cause.pretty(c) }))))

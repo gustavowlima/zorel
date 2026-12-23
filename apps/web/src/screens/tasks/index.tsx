@@ -1,5 +1,5 @@
 // Tarefas (spec 030 T011, 027 design): every task by its live state. Tabs Hoje (open tasks), Todas (plus the ones closed
-// in the last 7 days) and Agendados (routines with their next run); Lista or Quadro (remembered); filters by channel and
+// in the last 7 days), Agendados (routines with their next run) and Sugestões (from your activity); Lista or Quadro (remembered); filters by channel and
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
@@ -19,7 +19,7 @@ import { useLive, useSuggestions, useTasksData, type TasksData } from "./data"
 import { m } from "./messages"
 import { NewTaskDialog } from "./new-task-dialog"
 import { usePref } from "./prefs"
-import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, type Filters, type TaskState } from "./rules"
+import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, suggestionExpired, type Filters, type TaskState } from "./rules"
 import { SuggestInvite } from "./suggest-invite"
 import { Suggestions } from "./suggestions"
 import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
@@ -28,8 +28,8 @@ import type { Task } from "./types"
 /** How long the "task created" notice stays. */
 const CREATED_TOAST_MS = 6000
 
-type Tab = "today" | "all" | "scheduled"
-const TABS: readonly Tab[] = ["today", "all", "scheduled"]
+type Tab = "today" | "all" | "scheduled" | "suggestions"
+const TABS: readonly Tab[] = ["today", "all", "scheduled", "suggestions"]
 const VIEWS = ["list", "board"] as const
 
 export default function Tasks() {
@@ -105,7 +105,8 @@ export default function Tasks() {
     </Button>
   )
 
-  const shownSuggestions = suggestions.state.kind === "ready" ? suggestions.state.data.filter((s) => !hidden.has(s.id)) : []
+  const shownSuggestions = suggestions.state.kind === "ready" ? suggestions.state.data.filter((s) => !hidden.has(s.id) && !suggestionExpired(s, Date.now())) : []
+  const tabLabel = (id: Tab) => (id === "suggestions" && shownSuggestions.length > 0 ? `${t("tasks.tabs.suggestions")} (${shownSuggestions.length})` : t(`tasks.tabs.${id}`))
 
   const body = (
     <Loaded resource={data.state} reload={reload} failedDetail={t("common.loadFailedHint")}>
@@ -143,7 +144,7 @@ export default function Tasks() {
     <div className="relative flex h-full min-h-0 flex-col">
       <TopBar title={t("tasks.title")}>
         {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
-        <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: t(`tasks.tabs.${id}`) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
+        <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: tabLabel(id) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
         {newButton("tasks-new")}
       </TopBar>
       {body}
@@ -214,6 +215,14 @@ function TasksBoard(p: BoardProps) {
   const closed = useMemo(() => recentlyClosed(data.closed, now).filter((task) => keeps(task, filters)), [data.closed, filters, now])
 
   if (tab === "scheduled") return <Scheduled data={data} onOpen={p.onOpen} />
+  if (tab === "suggestions") {
+    if (p.suggestions.length === 0) return <EmptyState scene="tasks" title={t("tasks.suggestionsEmpty")} />
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-(--page-pad) pt-5.5 pb-6.5">
+        <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} />
+      </div>
+    )
+  }
 
   const board = view === "board"
   const everyone = { id: "", label: t("tasks.filter.everyone") }
@@ -223,8 +232,7 @@ function TasksBoard(p: BoardProps) {
     if (!channels.some((o) => o.id === task.chatId)) channels.push({ id: task.chatId, label: `# ${task.chatTitle}` })
     if (!agents.some((o) => o.id === task.agentId)) agents.push({ id: task.agentId, label: agentName(data.agents, task.agentId), mark: <Face agents={data.agents} id={task.agentId} size={16} /> })
   }
-  const openCount = t("tasks.open", { count: open.length })
-  const count = today && p.suggestions.length > 0 ? `${openCount} · ${t("tasks.suggestionCount", { count: p.suggestions.length })}` : openCount
+  const count = t("tasks.open", { count: open.length })
 
   const filtersBar = (
     // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filters.
@@ -256,9 +264,7 @@ function TasksBoard(p: BoardProps) {
     </div>
   )
 
-  const showSuggestions = today && p.suggestions.length > 0
-  const suggestionsBlock = showSuggestions ? <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} /> : null
-  const nothing = open.length === 0 && (tab === "today" || closed.length === 0)
+  const nothing = open.length === 0 && (today || closed.length === 0)
 
   let list: ReactNode
   if (board) {
@@ -273,7 +279,7 @@ function TasksBoard(p: BoardProps) {
         onSeeAll={p.onSeeAll}
       />
     )
-  } else if (nothing && !showSuggestions) {
+  } else if (nothing) {
     list = (
       <EmptyState scene="tasks" title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
     )
@@ -324,7 +330,6 @@ function TasksBoard(p: BoardProps) {
       <div className={cx("flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pb-6.5", !board && "pr-(--page-pad)")}>
         {today && !board && <SuggestInvite />}
         {list}
-        {suggestionsBlock}
       </div>
     </div>
   )

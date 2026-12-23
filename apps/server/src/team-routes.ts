@@ -20,7 +20,12 @@ const owners = (a: ZorelAuth) => (a.db.query("SELECT COUNT(*) AS n FROM auth_mem
 
 // `live`: the open sockets (live-sessions.ts), cut when someone is removed or their role or projects change. `server`:
 // its address and identity key's fingerprint, for the QR and link of an invite or a code for a lost device.
-export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Effect.Effect<void> = () => Effect.void, live = new LiveSessions(), server?: { url: string; fp: string }) {
+export function teamRoutes<R = never>(a: ZorelAuth, onRemoved: (userId: string) => Effect.Effect<void, never, R> = () => Effect.void, live = new LiveSessions(), server?: { url: string; fp: string; web?: boolean }) {
+  const offer = (made: { code: string; expiresAt: number }, webInvite: boolean) => {
+    if (!server) return made
+    const pairing = pairingOffer(made, server)
+    return { ...pairing, web: webInvite && server.web ? pairing.web : null }
+  }
   // The signed-in person, else 401; an admin action also needs an admin.
   const who = (req: HttpServerRequest.HttpServerRequest, admin: boolean) =>
     personOf(a, req.headers).pipe(
@@ -74,7 +79,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Effect.E
       if (!email) return reply({ error: "invalid_email" }, 400)
       const made = issueCode(a.db, { role }, INVITE_MS, undefined, email)
       log(me, "team.invited", { type: "invitation", id: codeHash(made.code), name: role })
-      return reply(server ? pairingOffer(made, server) : made) // with its QR and link: the phone checks the server key
+      return reply(offer(made, true))
     })
   )
 
@@ -100,7 +105,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Effect.E
       if (role === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
       log(me, "device.code_made", { type: "person", id: userId, name: userId })
       const made = issueCode(a.db, { personId: userId })
-      return reply(server ? pairingOffer(made, server) : made)
+      return reply(offer(made, false))
     })
   )
 
@@ -122,24 +127,26 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Effect.E
   )
 
   // Removing someone: their membership, every session (open pages and devices sign out at once), and onRemoved.
-  const Remove = HttpRouter.add("DELETE", "/api/team/members/:userId", (req) =>
-    Effect.gen(function* () {
-      const me = yield* who(req, true)
-      if ("error" in me) return reply({ error: me.code }, me.error)
-      const userId = pathId(req, -1)
-      const current = roleOf(a, userId)
-      if (!current) return reply({ error: "not_found" }, 404)
-      if (current === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
-      if (current === "owner" && owners(a) <= 1) return reply({ error: "last_owner" }, 409)
-      a.db.query("DELETE FROM auth_members WHERE userId = ?").run(userId)
-      a.db.query("DELETE FROM auth_sessions WHERE userId = ?").run(userId)
-      live.end({ personId: userId }, ENDED.removed) // and the sockets those sessions opened close now
+  const Remove = Layer.unwrap(Effect.map(Effect.context<R>(), (services) =>
+    HttpRouter.add("DELETE", "/api/team/members/:userId", (req) =>
+      Effect.gen(function* () {
+        const me = yield* who(req, true)
+        if ("error" in me) return reply({ error: me.code }, me.error)
+        const userId = pathId(req, -1)
+        const current = roleOf(a, userId)
+        if (!current) return reply({ error: "not_found" }, 404)
+        if (current === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
+        if (current === "owner" && owners(a) <= 1) return reply({ error: "last_owner" }, 409)
+        a.db.query("DELETE FROM auth_members WHERE userId = ?").run(userId)
+        a.db.query("DELETE FROM auth_sessions WHERE userId = ?").run(userId)
+        live.end({ personId: userId }, ENDED.removed) // and the sockets those sessions opened close now
 
-      yield* onRemoved(userId).pipe(Effect.catchCause((cause) => Effect.logWarning("removal cleanup failed", cause)))
-      log(me, "team.member_removed", { type: "person", id: userId, name: userId })
-      return reply({ ok: true })
-    })
-  )
+        yield* onRemoved(userId).pipe(Effect.provideContext(services), Effect.catchCause((cause) => Effect.logWarning("removal cleanup failed", cause)))
+        log(me, "team.member_removed", { type: "person", id: userId, name: userId })
+        return reply({ ok: true })
+      })
+    )
+  ))
 
   // Who's in a project (admins manage it): members see its chats, files and agents; owners and admins see every project.
   const projectOf = (req: HttpServerRequest.HttpServerRequest) => pathId(req, 4)

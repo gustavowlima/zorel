@@ -1,8 +1,8 @@
 # Zorel on a server
 
 Zorel can run on a machine you control (a VPS or a box at home) and be used by a team from the Zorel app: each person
-has private chats and memory, and sees the projects they were added to. There are no passwords, no e-mails and no web
-pages: a person is their devices, each with its own key, brought in by a one-time code. Spec: `specs/014-server-team/spec.md`.
+has private chats and memory, and sees the projects they were added to. People sign in to the web app with an e-mail and
+password. The desktop and phone apps can connect a device with a one-time code. Spec: `specs/014-server-team/spec.md`.
 
 ## What it needs
 
@@ -49,11 +49,10 @@ asks; `sh -s -- --lang pt-BR` forces it):
    the agent CLIs' sign-ins in its home `/var/lib/zorel`, settings in `/etc/zorel/zorel.env`, the `zorel` systemd service).
 3. A summary of what will be installed, and one confirmation. **Nothing on the machine changes before it.**
 4. It starts Zorel and tries the agents' sandbox where the agents will run (see below).
-5. Optionally, it signs the agents' AI in (Claude or Codex) from the terminal; it can wait for the app.
-6. It prints the **first owner's code** with the address: in the Zorel app, **Add a server…**, type both and your name,
-   or open the link it shows in a browser. That makes the owner (the code works once, for an hour).
+5. If the server has no owner, choose how to create the account. In the terminal, enter a name, e-mail and password, and confirm the masked password. After creation, sign in at the address the installer prints. The invitation option prints the first owner's address and one-time code, with links for the app and browser. It works for one hour.
+6. Optionally, sign the agents' AI in (Claude or Codex) from the terminal, or do it later in the app.
 
-Run it again to **update** (below), **go back to the previous version** (when an update left one), get **a new code**
+Run it again to **finish creating the owner** if the server still needs one, **update** (below), **go back to the previous version** (when an update left one), get **a new code**
 (the first owner's while there's none, else one for the owner's new computer), or **uninstall** (the data stays unless
 you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
 
@@ -178,9 +177,9 @@ Then `ZOREL_PUBLIC_URL=https://<your hostname>`. Consider a Cloudflare Access po
 
 ## The team
 
-Nobody has a password or an e-mail here. A person is their devices: each Zorel app makes its own P-256 key (kept in
-the system keychain), the server keeps only the public half, and every session is one the device signed for, an hour
-long. A one-time code (`XXXX-XXXX-XXXX`) brings a device in, typed in the app's **Add a server…** with the address:
+Each desktop or phone app creates a P-256 key in the system keychain. The server keeps the public key and uses it to
+verify the device's sign-in. A one-time code (`XXXX-XXXX-XXXX`) brings a device in, typed in the app's **Add a server…**
+with the address:
 
 - **Invite someone** (Settings › Team, admins): pick the role, send the code however you like. It works once, for a
   day; they type their name with it and their account is made. Only an owner invites owners.
@@ -282,3 +281,30 @@ docker pull ghcr.io/gustavowlima/zorel:latest
 docker rm -f zorel   # the data stays in the zorel-data and zorel-home volumes
 # then the same docker run as above
 ```
+
+## Bot de reuniões
+
+O bot pode ser iniciado na Agenda com um link `https://meet.google.com/abc-defg-hij`. Um administrador ativa o bot em **Ajustes → Reuniões**. A preferência fica salva no servidor. **Verificar navegador** testa Chrome, Edge ou Chromium com sandbox. Se faltar um navegador compatível, o Zorel baixa o Chromium. No Linux, as bibliotecas do navegador e o suporte ao sandbox dependem da distribuição.
+
+No Linux, **Autenticar Zorel Notes** abre Chrome ou Chromium com interface gráfica em uma tela virtual privada. A imagem aparece no modal da Agenda, onde o proprietário digita o login e conclui o segundo fator. Instalações Linux fora do contêiner precisam de `Xvfb`, `xdotool`, `ffmpeg` e Chrome ou Chromium completo com sandbox. A imagem Docker inclui essas dependências. O perfil é temporário e o Zorel guarda a sessão no cofre após **Salvar sessão**. A transmissão usa captura contínua pelo FFmpeg e o WebSocket autenticado do Zorel.
+
+A primeira chamada prepara o Parakeet TDT 0.6B v3 (NVIDIA, quantizado pelo projeto sherpa-onnx, CC BY 4.0). O servidor verifica os SHA-256 dos arquivos baixados e reutiliza a cópia no diretório de dados. O pacote do servidor inclui o módulo nativo de voz.
+
+O proprietário pode abrir **Ajustes → Reuniões → Autenticar Zorel Notes**, entrar no Google com a conta dedicada e escolher **Salvar sessão**. O navegador de login é separado dos navegadores dos agentes. No Desktop local, ele roda no próprio computador e os cookies ficam no cofre do sistema. No modo servidor, ele roda na máquina do Zorel e o acesso remoto exige HTTPS.
+
+O bot entra como convidado quando não existe uma sessão Google dedicada. Em um servidor que usa o cofre em arquivo, um administrador pode importar os cookies de uma conta **dedicada ao bot**, já autenticada separadamente. Pare o servidor e forneça no stdin um objeto de estado de navegador com a lista `cookies` no formato Playwright. O comando armazena somente os cookies Google válidos no cofre. Reinicie o servidor depois da operação.
+
+```bash
+bun apps/server/src/meetings/account-cli.ts /caminho/dos/dados import < /caminho/do/estado-do-bot.json
+bun apps/server/src/meetings/account-cli.ts /caminho/dos/dados clear
+```
+
+A captura começa depois que o bot entra no Meet. Para encerrar, use **Sair** nos detalhes da reunião. O áudio é processado em memória e só o texto é persistido. A Agenda mostra o estado da chamada, a transcrição e os pontos explicitamente anunciados que puderam ser identificados.
+
+Em **Ajustes › Reuniões › Modelos** (só administradores) você escolhe como transcrever:
+
+- **Parakeet v3** (~670 MB, padrão): melhor precisão, 25 idiomas, incluindo português. Roda no servidor.
+- **Whisper Base** (~160 MB): menor e mais rápido, multilíngue, menos preciso. Roda no servidor.
+- **OpenRouter (nuvem)**: sem download, mas **o áudio da reunião é enviado ao OpenRouter**. Usa a mesma chave de Ajustes › Provedores (a tela abre um diálogo para colá-la) e um modelo que você escolhe entre os que aceitam áudio; o recomendado é só sugerido, nunca escolhido por você. Sem a chave e o modelo, nada é enviado.
+
+Os modelos locais são baixados com verificação de checksum, mostram o progresso e podem ser excluídos (o servidor baixa de novo se for preciso). O **modelo de resumo** escreve as notas e os pontos (decisões, ações, perguntas, riscos) quando a reunião termina — a transcrição é enviada a esse modelo, e cada ponto precisa citar uma fala real, senão é descartado — e é com ele que a "Revisar com IA" começa. A chave "Escrever as notas ao fim da reunião" desliga isso; então o botão "Gerar notas" da reunião faz o mesmo sob demanda. "Automático" deixa o Zorel escolher o primeiro disponível (Claude Sonnet, depois Codex).

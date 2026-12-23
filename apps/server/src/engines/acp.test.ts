@@ -57,7 +57,8 @@ describe("acp confinement", () => {
     expect(ask).toContain(resolve("/data/accounts/a1")) // an account's own folder (absolute) stays where it is
     expect(ask).toContain(real(REACH.workDir))
   })
-  test("the Seatbelt profile closes writes first, then applies every rule a folder before what it holds", () => {
+  // The Seatbelt profile is macOS-only and written with POSIX paths: on Windows "/Users/someone" resolves to a drive path, so there is nothing to compare.
+  test.skipIf(process.platform === "win32")("the Seatbelt profile closes writes first, then applies every rule a folder before what it holds", () => {
     const box = confinement({ cwd: "/Users/someone", reach: reachOf("/Users/someone/.zorel", "c", undefined), access: "workspace", home: "/Users/someone" })
     const lines = seatbeltProfile(box).split("\n")
     expect(lines.slice(0, 3)).toEqual(["(version 1)", "(allow default)", "(deny file-write*)"])

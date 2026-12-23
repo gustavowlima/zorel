@@ -14,3 +14,11 @@ export async function openExternal(url: string): Promise<void> {
     window.open(url, "_blank", "noopener,noreferrer")
   }
 }
+
+/** Reserve the browser tab during the click, and keep a handle to observe when it closes. */
+export function reserveGoogleLogin(): Window | null | undefined {
+  if (platform.kind !== "web") return undefined
+  const tab = window.open("about:blank", "_blank")
+  if (tab) tab.opener = null
+  return tab
+}

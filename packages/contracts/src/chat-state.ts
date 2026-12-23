@@ -43,6 +43,7 @@ export interface Receipt {
 export interface ChatState {
   readonly ready: boolean
   readonly messages: ReadonlyArray<Message>
+  readonly hasOlder?: boolean // earlier messages since the summary wait on the server (`GET /api/chats/:id/messages?before=`)
   readonly pending: number // turns queued or running
   readonly lives: ReadonlyArray<LiveTurn> // the replies being written now, in the order they started (spec 016: several)
   readonly approvals: ReadonlyArray<Approval>
@@ -80,6 +81,7 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
       return {
         ready: true,
         messages: snap.messages,
+        ...(snap.hasOlder && { hasOlder: true }),
         pending: snap.turns.length,
         lives: snap.turns
           .filter((x) => x.state === "running")

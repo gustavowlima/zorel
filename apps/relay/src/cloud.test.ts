@@ -134,6 +134,12 @@ describe("begin and the callback", () => {
     expect(await res.text()).not.toContain(SECRET)
   })
 
+  test("begin asks for Drive only when the app does", async () => {
+    const s = setup()
+    const res = await s.call(await identity(), "/v1/oauth/google/begin", { features: ["calendar", "drive"], dest: DEST, challenge: CHALLENGE })
+    expect(new URL(((await res.json()) as { url: string }).url).searchParams.get("scope")).toBe(`openid email ${GOOGLE_SCOPES.calendar} https://www.googleapis.com/auth/drive.file`)
+  })
+
   test("begin refuses a destination that is not a loopback app or a named https server", async () => {
     const s = setup()
     const who = await identity()

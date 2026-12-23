@@ -9,6 +9,7 @@ import {
   AgentVersion,
   Chat,
   DraftAgentOutput,
+  DraftFailed,
   type DraftAgentInput,
   type ImproveInstructionsInput,
   ImproveInstructionsOutput,
@@ -23,7 +24,15 @@ import {
 } from "@zorel/contracts"
 import { ChatStatus as ChatStatusSchema } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client } from "../client"
+import { EngineError, type Client } from "../client"
+
+const decodeDraftFailure = Schema.decodeUnknownOption(Schema.toCodecJson(DraftFailed))
+
+export function agentDraftFailure(error: unknown) {
+  const decoded = decodeDraftFailure(error instanceof EngineError ? error.body : null)
+  return decoded._tag === "Some" ? decoded.value : undefined
+}
+
 
 /** What an edit sends: any of the profile's fields (the engine validates every one). */
 type AgentChanges = typeof AgentPatch.Type

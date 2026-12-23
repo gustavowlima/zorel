@@ -44,5 +44,7 @@ test("admin routes: members refused, admins through", async () => {
   expect(adminCheck("GET", "/api/audit", { role: "member" })).toBe("admins_only")
   expect(adminCheck("PUT", "/api/keys/OPENAI_API_KEY", { role: "admin" })).toBeUndefined()
   expect(adminCheck("POST", "/api/mcp/abc/options", { role: "member" })).toBeUndefined() // a routine step's options
-  expect(adminCheck("POST", "/api/mcp", { role: "member" })).toBe("admins_only")
+  // Adding a connector is not an admins-only route: a member may add their own. Whose it is decides, in the handler
+  // (connections.ts ownerFor: the team's is refused to a member), and server-mode.e2e.test.ts covers that.
+  expect(adminCheck("POST", "/api/mcp", { role: "member" })).toBeUndefined()
 })

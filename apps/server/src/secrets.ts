@@ -10,6 +10,7 @@ import { registerSecret } from "./observability"
 import { Context, Effect, Layer } from "effect"
 import { Store } from "./db"
 import { LOCAL_ACTOR } from "./access"
+import { MEETING_ACCOUNT_KEY } from "./meetings/account"
 
 const SERVICE = "dev.zorel.app"
 const LEGACY_SERVICE = "dev.zero.app" // before the rename to Zorel: read once, copied to SERVICE
@@ -32,9 +33,9 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Secrets,
     Effect.gen(function* () {
       const store = yield* Store
-      const servers = yield* store.mcpServers()
+      const servers = yield* store.unscopedMcpServers()
       const logins = yield* store.vaultIds()
-      const names = [...API_KEYS, ...logins.map(vaultKey), BROWSER_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
+      const names = [...API_KEYS, ...logins.map(vaultKey), BROWSER_KEY, MEETING_ACCOUNT_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
       const cache = new Map<string, string>()
       const failed: string[] = []
       const read = (service: string, name: string) =>
@@ -121,8 +122,9 @@ function memoryStore(cache: Map<string, string>, persist: (name: string, value: 
 
 // The password of a vault item (spec 048).
 export const vaultKey = (itemId: string) => `vault:${itemId}`
-// An MCP server's variables, stored together as JSON.
-export const mcpEnvName = (serverId: string) => `mcp:${serverId}`
+// An MCP server's variables (a key, a header), stored together as JSON. One set per person, like a sign-in: each
+// connects with their own (the local person keeps the bare name).
+export const mcpEnvName = (serverId: string, personId: string = LOCAL_ACTOR.id) => `mcp:${accountKey(serverId, personId)}`
 // One person's account on a connector (spec 030, D12): each signs in with their own. The one local person keeps the
 // bare server id, the name its tokens always had.
 export const accountKey = (serverId: string, personId: string) => (personId === LOCAL_ACTOR.id ? serverId : `${serverId}@${personId}`)
@@ -134,14 +136,25 @@ export const forgetSignIns = (s: SecretStore, serverId: string) => {
   return Effect.forEach(new Set([own, ...s.names().filter((n) => n.startsWith(`${own}@`))]), (n) => s.set(n, ""), { discard: true })
 }
 // All a removed connector had here.
-export const forgetConnector = (s: SecretStore, serverId: string) => Effect.andThen(s.set(mcpEnvName(serverId), ""), forgetSignIns(s, serverId))
-export const mcpEnv = (s: SecretStore, serverId: string): Record<string, string> => {
+export const forgetConnector = (s: SecretStore, serverId: string) =>
+  Effect.andThen(
+    Effect.forEach(new Set([mcpEnvName(serverId), ...s.names().filter((n) => n.startsWith(`${mcpEnvName(serverId)}@`))]), (n) => s.set(n, ""), { discard: true }),
+    forgetSignIns(s, serverId)
+  )
+const parsed = (raw: string | undefined): Record<string, string> => {
   try {
-    return JSON.parse(s.get(mcpEnvName(serverId)) ?? "{}")
+    return JSON.parse(raw ?? "{}")
   } catch {
     return {}
   }
 }
+/** What this person connected with; none of their own: the connector's shared set (what it was created with before each person had theirs). */
+export const mcpEnv = (s: SecretStore, serverId: string, personId: string = LOCAL_ACTOR.id): Record<string, string> => {
+  const own = parsed(s.get(mcpEnvName(serverId, personId)))
+  return Object.keys(own).length ? own : parsed(s.get(mcpEnvName(serverId)))
+}
+/** Did this person connect with their own variables (not the shared set)? */
+export const hasOwnEnv = (s: SecretStore, serverId: string, personId: string): boolean => Object.keys(parsed(s.get(mcpEnvName(serverId, personId)))).length > 0
 // Edit rule: the form sends a name with "" when the person keeps the stored value; a name with a value replaces it;
 // a name left out is deleted. A "" for a name not stored has nothing to keep, so it is dropped.
 export const mergeMcpEnv = (stored: Record<string, string>, incoming: Record<string, string>): Record<string, string> =>

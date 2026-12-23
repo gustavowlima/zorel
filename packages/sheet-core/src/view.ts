@@ -24,7 +24,7 @@ export const readerOf = (engine: Engine, tab: Tab): ValueAt => (rowId, colId) =>
   return cell ? (cell.f !== undefined ? engine.value(tab.id, rowId, colId) : (cell.v ?? null)) : null
 }
 
-interface Item { readonly value: Value; readonly text: string }
+export interface Item { readonly value: Value; readonly text: string }
 const isBlank = (v: Value) => v === null || v === ""
 
 /** The key that says two cells hold the same value (the checkbox list groups by it); "" is the blank group. */

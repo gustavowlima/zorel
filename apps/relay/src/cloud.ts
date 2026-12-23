@@ -3,6 +3,7 @@
 // memory and are never stored or logged. The only secrets are the Google client's secret and the key that signs the state.
 import {
   CLOUD_SKEW_MS,
+  CALENDAR_WEBHOOK,
   CloudApi,
   type CloudLimited,
   CloudRefused,
@@ -24,6 +25,7 @@ export const STATE_TTL_MS = 10 * 60_000
 
 // Per identity, per action: how many in how long (section 2). The room of the identity counts them.
 export const CLOUD_LIMITS = {
+  channel: { max: 600, windowMs: 3_600_000 },
   begin: { max: 10, windowMs: 3_600_000 },
   token: { max: 20, windowMs: 3_600_000 },
   refresh: { max: 120, windowMs: 3_600_000 }
@@ -40,8 +42,8 @@ export type CloudSettings = {
 }
 export class CloudConfig extends Context.Service<CloudConfig, CloudSettings>()("CloudConfig") {}
 
-// One more use of `action` by `id`, or CloudLimited (429).
-export class Limiter extends Context.Service<Limiter, { readonly take: (id: string, action: CloudAction) => Effect.Effect<void, CloudLimited> }>()("Limiter") {}
+// Consume a signed nonce and count it against this identity's quota.
+export class Limiter extends Context.Service<Limiter, { readonly take: (id: string, action: CloudAction, nonce: string, expires: number) => Effect.Effect<void, CloudLimited | CloudUnsigned | CloudUpstream> }>()("Limiter") {}
 
 // Google's token endpoint: the form that goes in, Google's answer out (its own words when it refuses).
 export class GoogleClient extends Context.Service<GoogleClient, { readonly token: (form: Record<string, string>) => Effect.Effect<typeof GoogleReply.Type, CloudRefused | CloudUpstream> }>()("GoogleClient") {}
@@ -130,9 +132,27 @@ const signedBy = (action: CloudAction) =>
     const path = new URL(request.url, "http://x").pathname
     const id = yield* identityOf(signedText(request.method, path, hash, h["x-zorel-ts"]!, nonce), jwk, h["x-zorel-sig"]!)
     if (!id) return yield* unsigned("the signature is wrong")
-    yield* (yield* Limiter).take(id, action)
+    yield* (yield* Limiter).take(id, action, nonce, ts + CLOUD_SKEW_MS)
     return id
   })
+
+const CHANNEL_TTL = 24 * 60 * 60_000
+const channelMessage = (token: string) => `calendar-channel:${token}`
+
+export async function calendarNotice(request: Request, keys: readonly string[], send: (server: string, id: string) => Promise<Response>) {
+  if (request.method !== "POST") return new Response(null, { status: 405 })
+  const raw = request.headers.get("x-goog-channel-token")
+  const id = request.headers.get("x-goog-channel-id")
+  const state = request.headers.get("x-goog-resource-state")
+  const match = raw && /^v1\.([A-Za-z0-9_-]{43})\.([a-f0-9-]{36})\.(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(raw)
+  if (!match || match[2] !== id || Number(match[3]) <= Date.now()) return new Response(null, { status: 403 })
+  const [server, signature] = [match[1]!, match[4]!]
+  const unsigned = raw!.slice(0, -signature.length - 1)
+  const checks = await Promise.all(keys.map((key) => mac(key, channelMessage(unsigned))))
+  if (!checks.some((check) => same(check, signature))) return new Response(null, { status: 403 })
+  if (state !== "exists" && state !== "not_exists") return new Response(null, { status: 204 })
+  return send(server, id)
+}
 
 const page = (message: string, status: number) =>
   HttpServerResponse.text(`<!doctype html><meta charset="utf-8"><title>Zorel</title><p>${message}</p>`, { status, contentType: "text/html; charset=utf-8", headers: { "cache-control": "no-store" } })
@@ -140,6 +160,15 @@ const page = (message: string, status: number) =>
 export const GoogleGroup = HttpApiBuilder.group(CloudApi, "google", (h) =>
   Effect.succeed(
     h
+      .handle("channel", () => Effect.gen(function* () {
+        const server = yield* signedBy("channel")
+        const cfg = yield* CloudConfig
+        const id = crypto.randomUUID()
+        const expiration = cfg.now() + CHANNEL_TTL
+        const unsigned = `v1.${server}.${id}.${expiration}`
+        const sig = yield* Effect.promise(() => mac(cfg.stateKeys[0]!, channelMessage(unsigned)))
+        return { id, expiration, token: `${unsigned}.${sig}`, address: `https://relay.zorel.dev${CALENDAR_WEBHOOK}` }
+      }))
       .handle("begin", ({ payload }) =>
         Effect.gen(function* () {
           const id = yield* signedBy("begin")

@@ -5,6 +5,7 @@
 @import "@zorel/ui/tokens.css";
 @import "@zorel/ui/theme.css";
 @import "@zorel/ui/components.css";
+@import "@zorel/ui/auth-theme.css";
 @source "../../../packages/ui/src";
 
 /* What preflight would give every utility-styled box: no border until a border utility asks for one, and a solid style when it does. */
@@ -34,15 +35,6 @@ html, body { overflow: hidden; } /* the app fills the window; only its panels sc
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; } /* scrollbar-color does not inherit: every element needs its own */
   *:hover { scrollbar-color: var(--color-scrollbar-hover) transparent; }
-}
-
-.zr-screen-canvas {
-  background-image: radial-gradient(circle, rgb(255 255 255 / 6%) 0.65px, transparent 1px);
-  background-size: 22px 22px;
-  background-position: center top;
-}
-@media (forced-colors: active), (prefers-contrast: more) {
-  .zr-screen-canvas { background-image: none; }
 }
 
 body {

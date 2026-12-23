@@ -1,6 +1,7 @@
 // Settings › Connectors and custom servers: the catalog, how a server is created and read back, and what a row says.
 // Ported from apps/desktop/src/screens/settings/{connectors,servers}.rs.
 import type { McpServer, NewMcpServer, SignedIn, ToolInfo } from "../types"
+import { isAdmin } from "./team"
 
 export type Mode = "read" | "approve" | "auto"
 export const MODES: readonly Mode[] = ["read", "approve", "auto"]
@@ -53,7 +54,8 @@ export type Category = "dev" | "work" | "design" | "business"
 export const CATEGORIES: readonly Category[] = ["dev", "work", "design", "business"]
 
 /** Each catalog entry's category (a lookup, so a new connector is one line here). */
-const CATEGORY: Record<string, Category> = {
+export const CATEGORY: Record<string, Category> = {
+  "google-calendar": "work",
   github: "dev", sentry: "dev", vercel: "dev", supabase: "dev", context7: "dev", playwright: "dev", huggingface: "dev",
   notion: "work", linear: "work", atlassian: "work", todoist: "work", clickup: "work", monday: "work", airtable: "work", gamma: "work",
   figma: "design", canva: "design", webflow: "design", wix: "design",
@@ -82,6 +84,12 @@ const splitCommand = (line: string): { command: string; args: string[] } => {
 }
 
 /** The body that connects a catalog entry: global, writes wait for approval; a key connector carries it as a bearer header. */
+/** The body for a team's server as the person's own (`personal`), or as it was (the team's; on a desktop, the one person's). */
+export const withScope = <B extends NewMcpServer>(body: B, personal: boolean): B => (personal ? { ...body, personal: true } : body)
+
+/** May this person change or remove the connector: an admin the team's, only its person their own (same rule as the server's). */
+export const mayManageConnector = (s: Pick<McpServer, "ownerId">, me: { id: string; role: string }): boolean => (s.ownerId === null ? isAdmin(me.role) : s.ownerId === me.id)
+
 export function catalogBody(c: CatalogEntry, token?: string): NewMcpServer {
   const { command, args } = splitCommand(c.command)
   return {
@@ -171,11 +179,13 @@ export type Tested = { kind: "checking" } | { kind: "failed"; error: string } | 
 /** What a connected catalog row says about its state (an icon and a word, never colour alone). */
 type RowState = "waiting" | "attention" | "notSignedIn" | "connected"
 
-export function rowState(s: Pick<McpServer, "id" | "auth">, signed: Pick<SignedIn, "signedIn" | "refused">, waitingId: string | undefined): RowState {
+export function rowState(s: Pick<McpServer, "id" | "auth"> & { envKeys?: readonly string[] }, signed: Pick<SignedIn, "signedIn" | "refused">, waitingId: string | undefined): RowState {
   if (waitingId === s.id) return "waiting"
   if (signed.refused.includes(s.id)) return "attention"
   // An OAuth server never signed in: finish setting it up.
   if (s.auth === "oauth" && !signed.signedIn.includes(s.id)) return "notSignedIn"
+  // A key connector: each person connects with their own key (the server lists who did).
+  if (s.auth !== "oauth" && (s.envKeys?.length ?? 0) > 0 && !signed.signedIn.includes(s.id)) return "notSignedIn"
   return "connected"
 }
 
@@ -184,3 +194,13 @@ export const customServers = (servers: readonly McpServer[]): McpServer[] => ser
 
 /** A catalog entry's server in the list, if it is connected. */
 export const connectedOf = (servers: readonly McpServer[], c: CatalogEntry): McpServer | undefined => servers.find((s) => catalogOf(s)?.id === c.id)
+
+/** The entries by category, in the order of `CATEGORIES`, skipping a category with none (a connector nobody classified goes with work). */
+export function byCategory(entries: readonly CatalogEntry[]): { category: Category; entries: CatalogEntry[] }[] {
+  return CATEGORIES.map((category) => ({ category, entries: entries.filter((c) => (CATEGORY[c.id] ?? "work") === category) })).filter((g) => g.entries.length > 0)
+}
+
+/** Google Calendar is not an MCP server: Zorel signs in to it itself (the Agenda uses it too). It sits in the same lists as a
+ * connector, and connecting it runs that sign-in. `name` is the one the person reads. */
+export const GOOGLE_ID = "google-calendar"
+export const googleEntry = (name: string): CatalogEntry => ({ id: GOOGLE_ID, name, url: "", command: "", auth: "oauth" })

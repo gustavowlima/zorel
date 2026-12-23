@@ -16,6 +16,11 @@ test("a meeting keeps its transcript in order; deleting it takes segments and it
     expect((yield* r.segmentsOf(m.id, 1)).map((s) => s.seq)).toEqual([1])
     yield* r.setMeetingItems(m.id, [{ kind: "action", text: "enviar", owner: null, due: null, segments: [1] }])
     expect((yield* r.meetingItemsOf(m.id))[0]!.segments).toEqual([1])
+    expect(yield* r.saveMeetingNotes(m.id, null, "## First")).toBe(true)
+    expect(yield* r.saveMeetingNotes(m.id, null, "Stale edit")).toBe(false)
+    expect(yield* r.saveMeetingNotes(m.id, "## First", "## Revised")).toBe(true)
+    expect((yield* r.meeting(m.id))?.notesMarkdown).toBe("## Revised")
+    expect((yield* r.meetingItemsOf(m.id))[0]?.text).toBe("enviar")
     yield* r.deleteMeeting(m.id)
     expect(yield* r.segmentsOf(m.id)).toEqual([])
     expect(yield* r.meetingItemsOf(m.id)).toEqual([])
@@ -43,4 +48,25 @@ test("the Agenda rule: the event's own, else the person's default, else manual",
     yield* r.setMeetingRule("ana", "e1", "auto_with_others")
     expect(yield* r.meetingRuleFor("ana", "e1")).toBe("auto_with_others")
     expect(yield* r.meetingRuleFor("bia", "e1")).toBe("manual")
+  })))
+
+test("points: extracting again replaces the model's, never what was asked in the call; status feeds Notifications", () =>
+  run((r) => Effect.gen(function* () {
+    const m = yield* r.addMeeting({ personId: "ana", urlSealed: "s", keyHash: "k" })
+    const other = yield* r.addMeeting({ personId: "bia", urlSealed: "s", keyHash: "k2" })
+    yield* r.setMeetingItems(m.id, [{ kind: "action", text: "model", owner: null, due: null, segments: [] }])
+    yield* r.addMeetingItem(m.id, { kind: "action", text: "voice", owner: "Ana", segments: [2], source: "voice" })
+    yield* r.addMeetingItem(other.id, { kind: "action", text: "bia's", owner: null, segments: [], source: "chat" })
+    yield* r.setMeetingItems(m.id, [{ kind: "question", text: "model again", owner: null, due: null, segments: [] }])
+    const items = yield* r.meetingItemsOf(m.id)
+    expect(items.map((i) => [i.text, i.source, i.status]).sort()).toEqual([["model again", "model", "open"], ["voice", "voice", "open"]])
+    expect((yield* r.meetingsWithOpenItems("ana")).map((x) => [x.meetingId, Number(x.open)])).toEqual([[m.id, 2]])
+    const voice = items.find((i) => i.source === "voice")!
+    yield* r.setMeetingItemsStatus(m.id, [voice.id], "accepted")
+    yield* r.setMeetingItemsStatus(other.id, [voice.id], "dismissed") // another meeting's id: untouched
+    expect((yield* r.meetingItemsOf(m.id)).find((i) => i.id === voice.id)!.status).toBe("accepted")
+    expect((yield* r.meetingsWithOpenItems("ana"))[0]!.open).toBe(1)
+    yield* r.setMeetingItemsStatus(m.id, items.map((i) => i.id), "dismissed")
+    expect(yield* r.meetingsWithOpenItems("ana")).toEqual([])
+    expect((yield* r.meetingsWithOpenItems("bia"))[0]!.open).toBe(1)
   })))

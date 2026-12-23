@@ -182,7 +182,7 @@ export const Agent = Schema.Struct({
   permissions: AgentPermissions,
   // Zorel's own agents. "installer" (spec 017): hidden. There is no built-in "Zorel" agent (spec 042: the server deletes
   // such a row left by an older version at startup).
-  builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["installer"]))),
+  builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["installer", "meetings"]))),
   // Archived: out of the lists and pickers, answers no one and runs no routine; its history stays. Restorable.
   archivedAt: Schema.NullOr(Schema.Number),
   // Token budget (input + output) per budgetPeriod, counted from the period's start. null or 0: none. Over it, a turn
@@ -755,6 +755,7 @@ export const ToolMode = Schema.Literals(["read", "approve", "auto"])
 export const McpServer = Schema.Struct({
   id: Id,
   projectId: Schema.NullOr(Id), // null: available in all chats
+  ownerId: Schema.NullOr(Id), // null: the team's (admins manage it, everyone may use it); a person: theirs alone
   name: Schema.String,
   command: Schema.String, // stdio: command; empty when http
   args: Schema.Array(Schema.String),

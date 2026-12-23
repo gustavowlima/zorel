@@ -22,7 +22,8 @@ export interface McpRoute {
   readonly tool: string
   readonly approve: boolean
   readonly writes: boolean
-  readonly alwaysKey: string
+  readonly alwaysKey: string | null // null: this call can only be allowed once
+  readonly channel: boolean // a person's own connector used in a shared channel: every call asks, and the card says where the answer shows
 }
 
 /** The doors from the artifact tools to the live rooms and ArtifactService (live/agent-tools.ts backs them). Each tool family answers "not available" without its own. */
@@ -55,8 +56,8 @@ export interface TurnToolCtx {
   readonly askFirst: boolean // the turn works at "ask"
   readonly apps: NonNullable<ReturnType<typeof permissionsOf>["apps"]> // the person's computer apps given to this agent (spec 008)
   readonly routes: ReadonlyMap<string, McpRoute> // exposed MCP tool name → its server and rules
-  readonly mcpDefs: ReadonlyArray<ToolDef>
-  readonly deferred: boolean // the MCP tools are found on demand (zorel_find_tools / zorel_use_tool)
+  readonly mcpDefs: ReadonlyArray<ToolDef> // the tools found on demand (a big service's); the others are listed
+  readonly deferred: boolean // some MCP tools are found on demand (zorel_find_tools / zorel_use_tool)
   readonly pagesRead: Map<string, number> // page id → its updatedAt when this chat read it (staleWrite)
   // `keep` saves a finished step on the reply; `onWrite`: a tool that writes is about to run (no failover after it).
   readonly keep: (s: Step) => void

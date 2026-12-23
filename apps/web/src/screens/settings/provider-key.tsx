@@ -1,10 +1,10 @@
 // Settings › Providers › a provider's API key: kept in the system keychain by the engine; add, replace or remove it.
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Note, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Button, ConfirmDialog, Note, SettingRow, SettingsGroup , SkeletonRows } from "@zorel/ui"
 import { ExternalLink } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
-import { Failed, Loading } from "../../components/loaded"
+import { Failed } from "../../components/loaded"
 import { SetStack, logFailure } from "./parts"
 import type { Provider, ProviderState } from "./provider-data"
 import { shell } from "./shell"
@@ -42,7 +42,7 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
         {data.keys.state.kind === "failed" ? (
           <Failed onRetry={data.keys.reload} text={t("providers.loadFailed")} />
         ) : data.keys.state.kind === "loading" ? (
-          <Loading />
+          <SkeletonRows label={t("common.loading")} />
         ) : (
           <>
             <SettingRow

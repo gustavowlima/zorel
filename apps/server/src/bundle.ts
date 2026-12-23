@@ -48,7 +48,7 @@ const remapWatch = (w: RoutineWatch | null, to: (id: string) => string | undefin
 export const exportBundle = (store: Repository, items: ReadonlyArray<BundleItem>, ownerId: string) =>
   Effect.gen(function* () {
     const want = new Set(items)
-    const servers = yield* store.mcpServers()
+    const servers = (yield* store.unscopedMcpServers()).filter((s) => s.ownerId === null) // a person's own connector never travels in a bundle
     const serverName = (id: string) => servers.find((s) => s.id === id)?.name ?? id
     // Every teammate travels (agents belong to the workspace, spec 041).
     const agents = (yield* store.agents()).filter(isTeammate)
@@ -135,7 +135,7 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
       const failover = (list: ReadonlyArray<FailoverTarget>) => list.map((f) => ({ ...f, accountId: account(f.accountId) }))
 
       // Connectors first: agents' grants and routines name them. Off and signed out; env values never came.
-      const existing = yield* store.mcpServers()
+      const existing = yield* store.unscopedMcpServers()
       const serverNames = new Set(existing.map((s) => lower(s.name)))
       const serverByName = new Map(existing.filter((s) => s.projectId === null).map((s) => [s.name, s.id]))
       for (const c of bundle.connectors) {
@@ -143,7 +143,7 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
           skipped.push({ kind: "connectors", name: c.name, reason: "invalid" })
           continue
         }
-        const s: McpServer = yield* store.createMcpServer({ projectId: null, name: freeName(c.name, serverNames, lower), command: c.command, args: c.args, url: c.url, envKeys: c.envKeys, mode: c.mode, auth: c.auth })
+        const s: McpServer = yield* store.createMcpServer({ projectId: null, ownerId: null, name: freeName(c.name, serverNames, lower), command: c.command, args: c.args, url: c.url, envKeys: c.envKeys, mode: c.mode, auth: c.auth })
         yield* store.updateMcpServer(s.id, { enabled: false })
         serverByName.set(c.name, s.id) // the bundle's name now means the copy
         summary.connectors++

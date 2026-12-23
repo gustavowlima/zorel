@@ -1,8 +1,10 @@
-// The grid's geometry: fixed row height and column width, so which rows and columns are on screen is arithmetic and the
-// DOM holds only those (plus a little overscan). 2,000 x 100 and 20,000 x 500 cost the same to draw.
-// Rows are one height; columns have their own widths (stored in the live doc), so a column's place is a prefix sum.
+// The grid's geometry: which rows and columns are on screen is arithmetic and the DOM holds only those (plus a little
+// overscan). 2,000 x 100 and 20,000 x 500 cost the same to draw. Sizes are the sheet's (in the live doc), so a place is a prefix sum.
+import type { RowMap } from "./row-map"
+
 export const ROW_H = 28
 export const COL_W = 112 // the default width of a column
+export const MIN_ROW_H = 20
 export const MIN_COL_W = 32
 export const MAX_COL_W = 800
 export const HEAD_W = 52
@@ -26,9 +28,6 @@ export function scrollTo(index: number, size: number, scroll: number, length: nu
   return scroll
 }
 
-/** The item under a pixel offset in the scrolling content (after the header), clamped to the existing items. */
-export const indexAt = (offset: number, size: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(offset / size)))
-
 /** The scroll position that brings the span [from, to) into view with the least movement; `inset` is a frozen band that covers the edge. */
 export function scrollInto(from: number, to: number, scroll: number, length: number, inset = 0): number {
   if (from < scroll + inset) return Math.max(0, from - inset)
@@ -37,24 +36,29 @@ export function scrollInto(from: number, to: number, scroll: number, length: num
 }
 
 export const clampWidth = (px: number) => Math.round(Math.min(MAX_COL_W, Math.max(MIN_COL_W, px)))
+export const clampHeight = (px: number) => Math.round(Math.min(MAX_COL_W, Math.max(MIN_ROW_H, px)))
 
-/** Where the columns are: widths by id (the default for absent ones), `draft` being a width dragged but not yet saved. */
-export interface Columns {
+/** Where the items of one axis are (columns, or the rows on screen): each has its own size, a hidden column has none. */
+export interface Track {
   readonly count: number
   readonly total: number
-  width(c: number): number
-  /** Left edge of column `c` (`x(count)` is the total). */
-  x(c: number): number
-  /** The column under an offset in the scrolling content (after the header), clamped. */
+  size(i: number): number
+  /** The leading edge of item `i` (`pos(count)` is the total). */
+  pos(i: number): number
+  /** The item under an offset in the scrolling content (after the header), clamped; never one of no size. */
   at(offset: number): number
   window(scroll: number, length: number, overscan?: number): Span
 }
 
-export function columnsOf(ids: readonly string[], widths: Readonly<Record<string, number>> | undefined, draft: { c: number; w: number } | null = null): Columns {
-  const edges = new Float64Array(ids.length + 1)
-  for (let c = 0; c < ids.length; c++) edges[c + 1] = edges[c]! + (draft?.c === c ? draft.w : (widths?.[ids[c]!] ?? COL_W))
-  const at = (offset: number) => {
-    let [lo, hi] = [0, Math.max(0, ids.length - 1)]
+/** A size being dragged and not yet saved. */
+export type Draft = { readonly i: number; readonly px: number } | null
+
+function trackOf(count: number, sizeOf: (i: number) => number): Track {
+  const edges = new Float64Array(count + 1)
+  for (let i = 0; i < count; i++) edges[i + 1] = edges[i]! + sizeOf(i)
+  const size = (i: number) => edges[i + 1]! - edges[i]!
+  const under = (offset: number) => {
+    let [lo, hi] = [0, Math.max(0, count - 1)]
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1
       if (edges[mid]! <= offset) lo = mid
@@ -63,11 +67,24 @@ export function columnsOf(ids: readonly string[], widths: Readonly<Record<string
     return lo
   }
   return {
-    count: ids.length,
-    total: edges[ids.length]!,
-    width: (c) => edges[c + 1]! - edges[c]!,
-    x: (c) => edges[c]!,
-    at,
-    window: (scroll, length, overscan = OVERSCAN) => ({ start: Math.max(0, at(Math.max(0, scroll)) - overscan), end: Math.min(ids.length, at(Math.max(0, scroll) + length) + 1 + overscan) })
+    count,
+    total: edges[count]!,
+    size,
+    pos: (i) => edges[i]!,
+    at(offset) {
+      let i = under(offset)
+      while (i > 0 && size(i) === 0) i--
+      while (i < count - 1 && size(i) === 0) i++
+      return i
+    },
+    window: (scroll, length, overscan = OVERSCAN) => ({ start: Math.max(0, under(Math.max(0, scroll)) - overscan), end: Math.min(count, under(Math.max(0, scroll) + length) + 1 + overscan) })
   }
 }
+
+/** The columns: widths by id (the default for absent ones), none for a hidden one. */
+export const columnsOf = (ids: readonly string[], widths?: Readonly<Record<string, number>>, draft: Draft = null, hidden?: Readonly<Record<string, true>>): Track =>
+  trackOf(ids.length, (c) => (hidden?.[ids[c]!] ? 0 : draft?.i === c ? draft.px : (widths?.[ids[c]!] ?? COL_W)))
+
+/** The rows on screen (`map` leaves the hidden ones out): heights by id. `draft` names a real row. */
+export const rowsOf = (map: Pick<RowMap, "count" | "at">, ids: readonly string[], heights?: Readonly<Record<string, number>>, draft: Draft = null): Track =>
+  trackOf(map.count, (d) => (draft?.i === map.at(d) ? draft.px : (heights?.[ids[map.at(d)]!] ?? ROW_H)))

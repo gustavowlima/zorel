@@ -84,6 +84,7 @@ import { FolderOpen } from "./folder-open"
 import { Frame } from "./frame"
 import { Freeze } from "./freeze"
 import { Gauge } from "./gauge"
+import { Gear } from "./gear"
 import { Globe } from "./globe"
 import { Grid2x2 } from "./grid-2x2"
 import { Grid3x3 } from "./grid-3x3"
@@ -278,6 +279,7 @@ export const ICONS: Readonly<Record<IconName, ZIcon>> = {
   "frame": Frame,
   "freeze": Freeze,
   "gauge": Gauge,
+  "gear": Gear,
   "globe": Globe,
   "grid-2x2": Grid2x2,
   "grid-3x3": Grid3x3,

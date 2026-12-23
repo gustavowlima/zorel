@@ -15,7 +15,7 @@ const rig = (opts: { limit?: number } = {}) =>
 // A call that joins, finds `others` people, and stays until its scope closes; `closed` says the scope closed.
 const stays = (others: number, closed: { value: boolean }): Body => (ctl) =>
   Effect.gen(function* () {
-    yield* Effect.addFinalizer(() => Effect.sync(() => void (closed.value = true)))
+    yield* Effect.addFinalizer(() => Effect.sync(() => { closed.value = true }))
     yield* ctl.setState("in_call")
     yield* ctl.people(others)
     yield* Effect.never
@@ -89,7 +89,10 @@ run("a failure ends the call with its reason; a defect is `worker_lost`; the slo
 
 run("the layer marks every call a boot found live as interrupted before any call starts", () => Effect.gen(function* () {
   const order: string[] = []
-  const layer = MeetingBot.layer({ sink: { state: () => Effect.void }, interrupt: Effect.sync(() => (order.push("interrupted"), ["old"])) })
+  const layer = MeetingBot.layer({ sink: { state: () => Effect.void }, interrupt: Effect.sync(() => {
+    order.push("interrupted")
+    return ["old"]
+  }) })
   yield* Effect.scoped(Effect.gen(function* () { const bot = yield* MeetingBot; order.push(`live:${bot.live().length}`) }).pipe(Effect.provide(layer)))
   expect(order).toEqual(["interrupted", "live:0"])
 }))

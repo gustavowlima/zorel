@@ -66,7 +66,7 @@ run("cloud on, no client of their own: the sign-in goes through the broker, the 
   expect(redeem).toMatchObject({ code: "CODE", state: "cloud-state" })
   expect(createHash("sha256").update(redeem.verifier).digest("base64url")).toBe(begin.challenge) // the verifier is the one behind the challenge
   expect(JSON.parse(secrets.get(googleKey("ana"))!)).toMatchObject({ client: "cloud", access_token: "a-CODE", refresh_token: "r-CODE", email: "ana@x.com" })
-  expect(g.status("ana")).toEqual({ configured: true, connected: true, email: "ana@x.com" })
+  expect(g.status("ana")).toMatchObject({ configured: true, connected: true, email: "ana@x.com", connectionId: expect.any(String) })
 }))
 
 run("an expired access token is renewed through the cloud, with the refresh token kept here", () => Effect.gen(function* () {

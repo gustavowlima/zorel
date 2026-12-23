@@ -6,7 +6,7 @@ import { type ImproveInstructionsInput, type DraftAgentInput, type DraftedAgent,
 import { Effect } from "effect"
 import { ask } from "./chat"
 import type { Repository } from "./db"
-import { PROVIDERS } from "./engines"
+import { classifyMessage, PROVIDERS, type EngineFailure } from "./engines"
 import { createInputs } from "./team"
 
 export const DRAFT_INTRO = "You draft new agents (AI teammates) for a workspace app."
@@ -61,12 +61,22 @@ export function draftOf(reply: Record<string, unknown>, input: DraftAgentInput, 
   }))
 }
 
+const providerFailure = (message: string, typed: EngineFailure | undefined) => {
+  const failure = typed ?? classifyMessage(message)
+  const until = failure?.until
+  return new DraftFailed({
+    message,
+    reason: failure?.reason ?? "provider_error",
+    ...(until !== undefined && Number.isSafeInteger(until) && { until })
+  })
+}
+
 const MAX_TRIES = 2 // a malformed reply gets one retry
 
-export const draftAgents = (store: Repository, input: DraftAgentInput) =>
+export const draftAgents = (store: Repository, input: DraftAgentInput, personId: string) =>
   Effect.gen(function* () {
-    if (!PROVIDERS[input.model.split("/")[0] ?? ""]) return yield* new DraftFailed({ message: `Unknown model "${input.model}". Pick a model in Settings › AI first.` })
-    const servers = yield* store.mcpServersFor(input.projectId ?? null)
+    if (!Object.hasOwn(PROVIDERS, input.model.split("/")[0] ?? "")) return yield* new DraftFailed({ message: `Unknown model "${input.model}". Pick a model in Settings › AI first.`, reason: "invalid_request" })
+    const servers = yield* store.mcpServersFor(input.projectId ?? null, personId)
     const existing = (yield* store.agents()).filter((a) => !a.builtin && !a.archivedAt)
     const text = draftPrompt(input, existing, servers.map((s) => s.name))
     let why = "The reply wasn't a usable draft."
@@ -74,7 +84,7 @@ export const draftAgents = (store: Repository, input: DraftAgentInput) =>
       const r = yield* ask(input.model, text, "_draft")
       // D4: platform work, counted under no agent; only logged.
       yield* Effect.logInfo("agent draft", { model: input.model, tokens: r.tokens, ok: !r.error })
-      if (r.error) return yield* new DraftFailed({ message: r.error })
+      if (r.error) return yield* providerFailure(r.error, r.failure)
       const reply = firstJson(r.text)
       if (!reply) continue
       try {
@@ -83,7 +93,7 @@ export const draftAgents = (store: Repository, input: DraftAgentInput) =>
         why = e instanceof Error ? e.message : String(e)
       }
     }
-    return yield* new DraftFailed({ message: why })
+    return yield* new DraftFailed({ message: why, reason: "invalid_response" })
   })
 
 export const IMPROVE_INTRO = "Edit a single AI agent's instructions."
@@ -91,7 +101,7 @@ export const IMPROVE_INTRO = "Edit a single AI agent's instructions."
 /** A text-only revision. No catalogue, project data or agent settings go to the model. */
 export const improveInstructions = (input: ImproveInstructionsInput) =>
   Effect.gen(function* () {
-    if (!PROVIDERS[input.model.split("/")[0] ?? ""]) return yield* new DraftFailed({ message: "Unknown model." })
+    if (!Object.hasOwn(PROVIDERS, input.model.split("/")[0] ?? "")) return yield* new DraftFailed({ message: "Unknown model.", reason: "invalid_request" })
     const prompt = [
       IMPROVE_INTRO,
       "Rewrite the supplied text in its original language to make its goals, constraints and expected output clear and concise.",
@@ -100,10 +110,10 @@ export const improveInstructions = (input: ImproveInstructionsInput) =>
       JSON.stringify({ instructions: input.instructions })
     ].join("\n")
     const reply = yield* ask(input.model, prompt, "_draft")
-    if (reply.error) return yield* new DraftFailed({ message: reply.error })
+    if (reply.error) return yield* providerFailure(reply.error, reply.failure)
     const revised = firstJson(reply.text)?.instructions
     if (typeof revised !== "string" || !revised.trim() || revised.trim().length > 8000) {
-      return yield* new DraftFailed({ message: "The model did not return usable instructions." })
+      return yield* new DraftFailed({ message: "The model did not return usable instructions.", reason: "invalid_response" })
     }
     return { instructions: revised.trim() }
   })

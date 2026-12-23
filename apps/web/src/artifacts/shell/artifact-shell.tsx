@@ -3,14 +3,14 @@
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
 import { formatTime } from "@zorel/i18n"
 import { Banner, CenterSpinner, ContextMenu, type Participant, Presence } from "@zorel/ui"
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { paths } from "../../shell/navigation"
 import { useResource } from "../../state/resource"
 import { ArtifactBody, isEditable } from "./artifact-body"
-import { downloadArtifact } from "./bytes"
+import { downloadArtifact, downloadSheet } from "./bytes"
 import { ExportDialog } from "./export-dialog"
 import { CommentsPanel } from "../comments/comments-panel"
 import { DraftBox } from "../comments/draft-box"
@@ -23,6 +23,7 @@ import { m } from "./messages"
 import type { ArtifactFacts, EditorFocus } from "./types"
 import { ShareDialog } from "./share-dialog"
 import { ShellHeader } from "./shell-header"
+import { useGoogleSheets } from "./use-google-sheets"
 import { useWho } from "./use-who"
 import { viewerName } from "./use-source"
 import { VersionDrawer } from "./version-drawer"
@@ -90,6 +91,10 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
     comments.togglePanel()
   }
   const run = (work: Promise<unknown>) => void work.catch((e: unknown) => console.error("artifact action:", e))
+  // The tab the sheet editor shows, from the selection it reports ("Tab!A1:B2"); it outlives a selection the chat lets go.
+  const openTab = useRef<string>(undefined)
+  if (selection?.kind === "sheet") openTab.current = selection.target?.slice(0, selection.target.lastIndexOf("!"))
+  const sheets = useGoogleSheets(artifact.id)
   const act = (id: string) => {
     if (id === "history") openHistory()
     else if (id === "share") setSharing(true)
@@ -98,7 +103,10 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
     else if (id === "copy") run(openCopy(artifact.currentVersion))
     else if (id === "as-sheet") run(engine.artifacts.openAsSheet(artifact.id).then((made) => navigate(`${ARTIFACTS}/${made.id}`)))
     else if (id === "download" && artifact.kind === "board") setExporting(true)
-    else if (id === "download") run(downloadArtifact(artifact.id, viewerName(artifact), "application/octet-stream"))
+    else if (id === "download") run(downloadArtifact(artifact.id, viewerName(artifact)))
+    else if (id === "google-sheets") sheets.send()
+    else if (id === "download-xlsx") run(downloadSheet(artifact, "xlsx"))
+    else if (id === "download-csv") run(downloadSheet(artifact, "csv", openTab.current))
     else if (id === "trash") run(engine.artifacts.trash(artifact.id).then(() => (mode === "page" ? navigate(ARTIFACTS) : onClose?.())))
   }
 
@@ -159,6 +167,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         <Presence show={chat}>{chat && chatPanel({ artifact, selection, close: () => setChat(false), clearSelection: () => setSelection(null) })}</Presence>
       </div>
       {mode === "page" && <CopyToast />}
+      {sheets.overlays}
       {sharing && <ShareDialog artifact={artifact} onClose={() => setSharing(false)} />}
       {exporting && <ExportDialog artifact={artifact} onClose={() => setExporting(false)} />}
       {menu && (

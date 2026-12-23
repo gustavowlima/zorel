@@ -70,6 +70,16 @@ export const Phrase = Schema.Struct({
 }).annotate({ identifier: "Phrase" })
 export type Phrase = typeof Phrase.Type
 
+// Spec 053: what the asking agent's reviewer said, as the server read it (never the agent's own words about it).
+export const ReviewVerdict = Schema.Literals(["approved", "changes_requested", "blocked"])
+export const ApprovalReview = Schema.Struct({
+  by: Id, // the reviewer agent
+  verdict: Schema.NullOr(ReviewVerdict), // null: the reviewer gave no readable verdict (not approved)
+  round: Schema.Number,
+  at: Millis
+}).annotate({ identifier: "ApprovalReview" })
+export type ApprovalReview = typeof ApprovalReview.Type
+
 export const Approval = Schema.Struct({
   id: Id,
   chatId: Id,
@@ -93,6 +103,7 @@ export const Approval = Schema.Struct({
   actionLabel: Schema.optional(Phrase), // the approve button's verb ("Publish"); absent: the screen's "Approve"
   actionHash: Schema.optional(Schema.NullOr(Schema.String)), // spec 047: SHA-256 of the action this card approves; send it back with the decision (a stale card is refused)
   preview: Schema.optional(Schema.String), // exactly what will be done or sent, secrets masked (≤ 2000 characters)
+  review: Schema.optional(ApprovalReview), // spec 053: the latest review of this agent's work in the chat, when the card was drawn
   // Only in `expiredApprovals`: the request ended unanswered at `decidedAt` and nothing was done.
   outcome: Schema.optional(Schema.Literal("expired")),
   decidedAt: Schema.optional(Millis)
@@ -139,7 +150,8 @@ export const ChainStop = Schema.Literals(["repeat", "stall", "same", "time", "bu
 export type ChainStop = typeof ChainStop.Type
 
 const ChatSnapshot = Schema.Struct({
-  messages: Schema.Array(Message), // since the summary
+  messages: Schema.Array(Message), // since the summary: the latest ones, `hasOlder` when more come before
+  hasOlder: Schema.optionalKey(Schema.Boolean),
   turns: Schema.Array(Turn), // in progress and queued
   partial: Schema.Array(Schema.Struct({ turnId: Id, text: Schema.String })), // text so far of the running ones
   steps: Schema.Array(WorkStep), // of the turns in progress
@@ -212,7 +224,7 @@ export type Notice = typeof Notice.Type
 // A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
 // itself comes filtered by what the reader may see. An artifact change also names the artifact `id` and its `version` (never
 // content): embeds of it resolve again, and that call does the access check.
-export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts", "pause"]), id: Schema.optional(Schema.String), version: Schema.optional(Schema.Number) }).annotate({ identifier: "ListChanged" })
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts", "pause", "agenda"]), id: Schema.optional(Schema.String), version: Schema.optional(Schema.Number) }).annotate({ identifier: "ListChanged" })
 export type ListChanged = typeof ListChanged.Type
 
 // A comment thread of an artifact changed (specs/044-artifacts/comments.md): no content, only where and how new. Clients of

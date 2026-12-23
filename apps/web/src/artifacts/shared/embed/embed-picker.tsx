@@ -1,7 +1,7 @@
 // Chooses what to embed: an artifact of the person (searched), then optionally a part of it (a page or a section of a document),
 // or a pasted link. Gives back an `ArtifactRef`: "live" by default (Keep updated is on), "card" (frozen) when it is turned off. The caller stores it.
 import type { ArtifactKind, ArtifactMeta, ArtifactRef } from "@zorel/client"
-import { Button, CenterSpinner, Dialog, EmptyState, Field, SearchField, Select, Switch } from "@zorel/ui"
+import { Button, CenterSpinner, Dialog, EmptyState, Field, MenuList, MenuRow, SearchField, Select, Switch } from "@zorel/ui"
 import { FileIcon } from "@zorel/icons"
 import { useEffect, useMemo, useState } from "react"
 import { KIND_ICON } from "../../../screens/artifacts/kind-icons"
@@ -55,17 +55,14 @@ export function EmbedPicker({ isOpen, onClose, onPick, exclude }: EmbedPickerPro
     <Dialog title={m("pickerTitle")} isOpen={isOpen} onClose={onClose} size="md">
       <div className="flex flex-col gap-3">
         <SearchField label={m("search")} value={query} onChange={setQuery} size="sm" fill />
-        <div className="flex max-h-55 flex-col gap-0.5 overflow-y-auto rounded-block bg-field p-(--inset-card)" role="listbox" aria-label={m("search")}>
+        <div className="max-h-55 rounded-block bg-field p-(--inset-card) overflow-y-auto">
           {state.kind === "loading" && <CenterSpinner label={m("loadingList")} />}
-          {items.map((a) => {
-            const Icon = KIND_ICON[a.kind as ArtifactKind] ?? FileIcon
-            return (
-              <button key={a.id} type="button" role="option" aria-selected={picked?.id === a.id} className="flex min-h-(--menu-row-h) cursor-default items-center gap-2 rounded-inset bg-transparent px-2 text-start text-small text-fg outline-none [font:inherit] hover:bg-control focus-visible:bg-control aria-selected:bg-select [&>svg]:text-(--kind)" data-kind={a.kind} onClick={() => (setPicked(a), setTargetId(WHOLE_TARGET))}>
-                <Icon size={16} aria-hidden />
-                <span className="truncate">{a.title || m("untitled")}</span>
-              </button>
-            )
-          })}
+          <MenuList label={m("search")} role="listbox">
+            {items.map((a) => (
+              <MenuRow key={a.id} role="option" icon={KIND_ICON[a.kind as ArtifactKind] ?? FileIcon} kindId={a.kind} label={a.title || m("untitled")}
+                active={picked?.id === a.id} onPress={() => (setPicked(a), setTargetId(WHOLE_TARGET))} />
+            ))}
+          </MenuList>
         </div>
         {state.kind === "ready" && items.length === 0 && <EmptyState compact scene="artifacts" title={m("noResults")} />}
         {options.length > 1 && <Select label={m("whatPart")} size="sm" options={options.map((o) => ({ id: o.id, label: o.label }))} value={targetId} onChange={setTargetId} />}

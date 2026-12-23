@@ -3,6 +3,7 @@ import type { ZIcon } from "@zorel/icons"
 import { cva, type VariantProps } from "class-variance-authority"
 import type { Ref } from "react"
 import { cx } from "../cx"
+import { ChevronLeft } from "@zorel/icons"
 
 /** The button's look, as classes: <Button> uses it, and so does a link that must look like one (`<Link className={buttonStyles({ variant: "ghost", size: "sm" })}>`).
  *  `zr-button` stays as the hook other styles and tests find a button by; the variant and size are on `data-variant` and `data-size`. */
@@ -61,4 +62,9 @@ export function IconButton({ icon: Icon, label, className, size = "sm", iconSize
       <Icon size={iconSize} aria-hidden />
     </Button>
   )
+}
+
+/** The one way back (a page, a dialog step): a quiet chevron with the place it returns to as its name. */
+export function BackButton({ label, onPress, size = "sm", isDisabled }: { label: string; onPress: () => void; size?: IconButtonProps["size"]; isDisabled?: boolean }) {
+  return <IconButton icon={ChevronLeft} label={label} size={size} onPress={onPress} {...(isDisabled !== undefined && { isDisabled })} />
 }

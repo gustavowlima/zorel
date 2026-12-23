@@ -84,6 +84,7 @@ export const ICON_NAMES = [
   "frame",
   "freeze",
   "gauge",
+  "gear",
   "globe",
   "grid-2x2",
   "grid-3x3",

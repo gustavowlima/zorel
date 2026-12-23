@@ -1,6 +1,7 @@
 import { t } from "@zorel/i18n"
 import { Button, Select } from "@zorel/ui"
 import { useId, useRef, useState } from "react"
+import { draftFailureMessage } from "../../../state/model-failure"
 import { engine } from "../../../engine"
 import { providerLabel } from "../data"
 import type { ModelInfo } from "../types"
@@ -32,13 +33,13 @@ export function InstructionField({ value, onChange, model, open, onOpen }: {
   const id = useId()
   const original = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const [proposal, setProposal] = useState<string | null>(null)
   const sequence = useRef(0)
   const close = () => {
     sequence.current++
     setBusy(false)
-    setFailed(false)
+    setFailure(null)
     setProposal(null)
     onOpen(false)
     original.current?.focus()
@@ -47,12 +48,12 @@ export function InstructionField({ value, onChange, model, open, onOpen }: {
     if (busy || !model.value || !value.trim()) return
     const current = ++sequence.current
     setBusy(true)
-    setFailed(false)
+    setFailure(null)
     try {
       const result = await engine.agents.improveInstructions({ model: model.value, instructions: value.trim() })
       if (current === sequence.current) setProposal(result.instructions)
-    } catch {
-      if (current === sequence.current) setFailed(true)
+    } catch (error) {
+      if (current === sequence.current) setFailure(draftFailureMessage(error, t("newAgent.improveFailed")))
     } finally {
       if (current === sequence.current) setBusy(false)
     }
@@ -66,11 +67,13 @@ export function InstructionField({ value, onChange, model, open, onOpen }: {
       <textarea id={id} ref={original} className="zr-input zr-textarea resize-y!" rows={open ? 4 : 7} maxLength={8000} readOnly={open}
         placeholder={t("newAgent.instructionsHint")} value={value} onChange={(e) => onChange(e.target.value)} />
       {open && (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset brings form styling and sizing; this only names the improve panel.
         <div role="group" aria-label={t("newAgent.improve")} className="flex min-w-0 flex-col gap-3 rounded-item border border-accent-line p-3"
           onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); e.preventDefault(); close() } }}>
           {proposal !== null ? (
             <label className="zr-field">
               <span className="zr-field-label">{t("newAgent.proposal")}</span>
+              {/* biome-ignore lint/a11y/noAutofocus: the proposal appears because the person asked for it, and is what they edit next. */}
               <textarea autoFocus className="zr-input zr-textarea resize-y!" rows={6} maxLength={8000} value={proposal} onChange={(e) => setProposal(e.target.value)} />
             </label>
           ) : busy ? <span role="status" className="text-small">{t("newAgent.improving")}</span> : (
@@ -79,12 +82,12 @@ export function InstructionField({ value, onChange, model, open, onOpen }: {
               <span className="text-small text-fg-muted">{t("newAgent.improveHint")}</span>
             </>
           )}
-          {failed && <span role="alert" className="text-small text-danger">{t("newAgent.improveFailed")}</span>}
+          {failure && <span role="alert" className="text-small text-danger">{failure}</span>}
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="ghost" onPress={close}>{t(proposal === null ? "common.cancel" : "newAgent.discard")}</Button>
             {proposal !== null ? (
               <Button size="sm" variant="primary" isDisabled={!proposal.trim()} onPress={() => { onChange(proposal.trim()); close() }}>{t("newAgent.apply")}</Button>
-            ) : !busy && <Button size="sm" variant="primary" autoFocus onPress={() => void improve()}>{t(failed ? "common.retry" : "newAgent.revise")}</Button>}
+            ) : !busy && <Button size="sm" variant="primary" autoFocus onPress={() => void improve()}>{t(failure ? "common.retry" : "newAgent.revise")}</Button>}
           </div>
         </div>
       )}

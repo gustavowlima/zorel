@@ -229,6 +229,8 @@ export function buildTurn(i: TurnInput): Turn {
     i.tools?.defs.some((d) => d.name === "zorel_request_access") && ACCESS_BLOCK_RULE,
     i.tools?.defs.some((d) => d.name === "zorel_start_task") &&
       "Work that belongs to an agent in this chat (inChat true in zorel_list_agents) or can run in parallel: hand it over with zorel_start_task. Their answer comes back to this chat by itself and you continue from there; don't wait or ask about it. When it arrives the user already sees it: don't repeat it, add only what follows from it (or nothing, if it was the whole answer). If the agent you need isn't in this chat, don't hand it over: suggest the user add them here, or do the work yourself. Long work of your own can go to yourself the same way (your own handle): its own chat runs it while this conversation stays free, and its answer comes back here.",
+    i.tools?.defs.some((d) => d.name === "zorel_request_review") &&
+      "Work worth a second pair of eyes (code you wrote, a plan, a text others will rely on): before you call it done, ask a teammate who is not you with zorel_request_review, putting the work itself in subject. Act on its verdict as the server reports it; don't claim approval it didn't give.",
     i.tools?.defs.some((d) => d.name === "zorel_remember") && "When the user tells you a lasting preference, decision or correction, keep it with zorel_remember, quietly (no announcement in your reply).",
     i.agent && section(`You are ${[i.agent.name, i.agent.title].filter(Boolean).join(", ")}`, [i.agent.description, i.agent.instructions].filter(Boolean).join("\n\n")),
     channel && section("Channel", channel)

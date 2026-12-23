@@ -419,8 +419,27 @@ stating that no permissive engine with spreadsheet syntax exists and GPL ones ca
   core's by a test. Snapshots add optional `styles` ("row,col" -> id) per tab; the agent's outline marks styled cells
   `{b;fc=red}` (the number format shows in the text) and the tab line says `(N styled)`.
 - **Editor**: one write (= one undo step) per tool press over the selection; the fill handle copies styles; a paste of
-  text just copied inside the app carries the styles, plain TSV stays values. Left out: merge cells, charts, row heights
-  (wrap shows up to two lines), custom colours, number format patterns beyond the six, conditional formatting.
+  text just copied inside the app carries the styles, plain TSV stays values. Left out: merge cells, charts, custom
+  colours, number format patterns beyond the six.
+
+**Layout, cell types, rules and files (owner request 2026-12-22).**
+
+- **Layout**: a tab also keeps row heights, hidden rows/columns, dropdown lists and rules, each its own prefix in the tab's
+  Yjs map (`sheet-core/yjs.ts`, `MAPS`) so two people changing different ones do not overwrite each other. Ops: `move`,
+  `hide`, `unhide`, `resize`, `freeze`, `cell_type`, `add_rule`, `delete_rule`; `format` also takes `valign`. Hiding is
+  shared (unlike the filter view below), and at least one row and column stays visible.
+- **Cell types** live in the style id: `k=check` or `k=list:<id>`. A dropdown refuses a value outside its options.
+- **Rules** (conditional formatting) use the filter's conditions and are painted on read, never written to the cells.
+- **Files**: `GET /api/artifacts/:id/export?format=csv|xlsx&tab=&lang=` reads the live document; opening an `.xlsx` as a
+  sheet keeps its formulas, not its look. The xlsx written has the look too (ExcelJS): text, fill, borders, alignment, frozen
+  panes, rules as formulas, and dropdowns that fit Excel's inline list (no comma in an option, 255 characters in all). A
+  checkbox leaves as TRUE/FALSE.
+- **Google Sheets**: `POST /api/artifacts/:id/google-sheet` sends that xlsx to the caller's own Drive, which converts it; a copy,
+  not a sync. It uses the calendar's Google sign-in (spec 032) with the `drive.file` scope, asked only at the first export
+  (409 `connect`). Through Zorel Cloud it needs the relay that knows the `drive` feature, and the Drive API on in its project.
+- **Formula picking**: after `=`, a click or drag on the same tab inserts the reference; each reference has one colour in
+  the text and on the grid.
+- Left out: grouping, protected ranges, named ranges, dragging headers to reorder.
 
 **Column filter and sort view (owner request 2026-12-07).** A small filter button in each column header (on hover; always
 shown while that column is filtered or sorted) opens a popover: search "Pesquisar em <coluna>", "Classificação"

@@ -15,6 +15,8 @@ export interface KeyHost {
   openMenu(): void
   /** Opens the filter menu of a column (Alt+Down on the column of the cell). */
   openFilter(c: number): void
+  /** Opens the options of the active cell. False when it is not a dropdown. */
+  openList(): boolean
 }
 
 type Handler = (e: KeyboardEvent, h: KeyHost) => void
@@ -31,15 +33,33 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
   " ": (_e, { sheet }) => sheet.select(wholeCols(sheet.rect.c1, sheet.rect.c2, sheet.dims()))
 }
 
+/** With Ctrl or Cmd and Alt, on whole rows or columns, by the physical key (Alt changes what it types). */
+const ON_BLOCKS: Readonly<Record<string, { readonly rows: string; readonly cols: string }>> = {
+  Equal: { rows: "row-above", cols: "col-left" },
+  Minus: { rows: "row-delete", cols: "col-delete" },
+  Digit0: { rows: "row-hide", cols: "col-hide" }
+}
+function blockKey(e: KeyboardEvent, sheet: Sheet): boolean {
+  const actions = ON_BLOCKS[e.code]
+  const { rect } = sheet
+  const dims = sheet.dims()
+  const cols = rect.r1 === 0 && rect.r2 === dims.rows - 1
+  const rows = rect.c1 === 0 && rect.c2 === dims.cols - 1
+  if (!actions || cols === rows) return false // not whole rows or columns, or the whole sheet
+  void ACTIONS[cols ? actions.cols : actions.rows]?.(sheet, cols ? { kind: "column", c: rect.c1 } : { kind: "row", r: rect.r1 })
+  return true
+}
+
 // Plain keys that are not movement.
 const KEYS: Readonly<Record<string, Handler>> = {
-  Enter: (_e, { sheet }) => sheet.startEdit(),
+  Enter: (_e, h) => void (h.openList() || h.sheet.startEdit()),
+  " ": (_e, { sheet }) => (sheet.model.view(sheet.tab, sheet.sel.focus.r, sheet.sel.focus.c)?.checked !== undefined ? sheet.toggleCheck() : sheet.startEdit(" ")),
   F2: (_e, { sheet }) => sheet.startEdit(),
   Delete: (_e, { sheet }) => sheet.clear(),
   Backspace: (_e, { sheet }) => sheet.clear(),
   ContextMenu: (_e, h) => h.openMenu(),
   Tab: (e, { sheet, reveal }) => {
-    const next = moveOnScreen(sheet.rows, sheet.sel, sheet.tab.cols.length, (s, d) => advance(s, "Tab", e.shiftKey, d))
+    const next = moveOnScreen(sheet.rows, sheet.sel, sheet.cols, (s, d) => advance(s, "Tab", e.shiftKey, d))
     sheet.select(next)
     reveal(next.focus)
   }
@@ -49,6 +69,7 @@ export function gridKeyDown(e: KeyboardEvent, h: KeyHost) {
   if (e.target instanceof HTMLInputElement) return // an input handles its own keys
   const { sheet } = h
   const mod = e.ctrlKey || e.metaKey
+  if (mod && e.altKey && blockKey(e, sheet)) return e.preventDefault()
   if (mod && !MOVES.includes(e.key)) {
     const style = chordAction(e)
     if (style) {
@@ -71,11 +92,11 @@ export function gridKeyDown(e: KeyboardEvent, h: KeyHost) {
   if (e.shiftKey && e.key === "F10") return h.openMenu()
   if (e.altKey && e.key === "ArrowDown") {
     e.preventDefault()
-    return h.openFilter(sheet.sel.focus.c)
+    return void (h.openList() || h.openFilter(sheet.sel.focus.c))
   }
   // Movement runs on the rows that show (a filter hides rows, a sort moves them) and comes back as real rows.
   if (MOVES.includes(e.key)) {
-    const moved = moveOnScreen(sheet.rows, sheet.sel, sheet.tab.cols.length, (s, d) => navigate(s, e.key, { shift: e.shiftKey, ctrl: mod }, d, h.page, (p) => sheet.model.isEmpty(sheet.tab, sheet.rows.at(p.r), p.c))!)
+    const moved = moveOnScreen(sheet.rows, sheet.sel, sheet.cols, (s, d) => navigate(s, e.key, { shift: e.shiftKey, ctrl: mod }, d, h.page, (p) => sheet.model.isEmpty(sheet.tab, sheet.rows.at(p.r), sheet.cols.at(p.c)))!)
     e.preventDefault()
     sheet.select(moved)
     h.reveal(moved.focus)

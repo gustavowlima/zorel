@@ -1,7 +1,8 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
+import compression from "compression"
 import type { IncomingMessage } from "node:http"
-import { defineConfig } from "vite"
+import { defineConfig, type Plugin } from "vite"
 import pkg from "./package.json" with { type: "json" }
 
 // The browser build: relative paths (the app uses a hash router, so any folder or the engine's root can serve it);
@@ -18,8 +19,20 @@ const proxied = engine
   ? Object.fromEntries(["/api", "/rpc", "/auth", "/login", "/join", "/reset"].map((path) => [path, { target: engine, ws: path === "/rpc" || path === "/api", headers, bypass }]))
   : undefined
 
+// Vite modules include source maps. Compress the project's dev assets before remote browsers download them.
+const devCompression: Plugin = {
+  name: "dev-asset-compression",
+  configureServer(server) {
+    const compress = compression({ level: 1 })
+    server.middlewares.use((req, res, next) => {
+      if (/^\/(?:src\/|node_modules\/|@vite\/|@id\/|@fs\/|@react-refresh(?:\?|$))/.test(req.url ?? "")) compress(req, res, next)
+      else next()
+    })
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [devCompression, react(), tailwindcss()],
   base: "./",
   publicDir: "public",
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },

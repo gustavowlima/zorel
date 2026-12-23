@@ -5,10 +5,10 @@
 import { formatCompact, formatPercent, t, type MessageKey } from "@zorel/i18n"
 import { Collapse, Pencil } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
-import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components"
+import { Button as AriaButton } from "react-aria-components"
 import { engine } from "../../engine"
 import type { ContextUsage } from "./types"
-import { cx } from "@zorel/ui"
+import { Popover, cx } from "@zorel/ui"
 import { TONE } from "./ui"
 
 const ALERT = 0.8
@@ -64,20 +64,25 @@ function Ring({ ratio, percent, warn }: { ratio: number; percent: number | undef
 }
 
 export function ContextMeter({ usage, reload, onCompact, onNewChat }: { usage: ContextUsage | undefined; reload: () => void; onCompact: () => void; onNewChat: () => void }) {
+  const [open, setOpen] = useState(false)
   const ratio = usage ? ratioOf(usage) : undefined
   const label = !usage ? t("context.title") : ratio !== undefined ? t("context.used", { percent: formatPercent(ratio) }) : t("context.tokensOnly", { tokens: formatCompact(usage.usedTokens) })
   const name = label === t("context.title") ? label : `${t("context.title")} · ${label}`
   return (
-    <DialogTrigger onOpenChange={(open) => open && reload()}>
-      <AriaButton className="inline-flex cursor-default rounded-full bg-transparent p-px data-[hovered]:bg-hover" aria-label={name}>
-        <Ring ratio={ratio ?? 0} percent={usage ? percentOf(usage) : undefined} warn={(ratio ?? 0) >= ALERT} />
-      </AriaButton>
-      <Popover className="zr-popover p-0!" placement="top end">
-        <Dialog className="flex w-80 flex-col gap-2.5 p-3 outline-none" aria-label={t("context.title")}>
-          {({ close }) => (usage ? <Details usage={usage} onCompact={() => (close(), onCompact())} onNewChat={() => (close(), onNewChat())} /> : <p className={cx("m-0", TONE.muted)}>{t("context.reading")}</p>)}
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+    <Popover
+      label={t("context.title")}
+      placement="top end"
+      className="w-80"
+      isOpen={open}
+      onOpenChange={(next) => (setOpen(next), next && reload())}
+      trigger={
+        <AriaButton className="inline-flex cursor-default rounded-full bg-transparent p-px data-[hovered]:bg-hover" aria-label={name}>
+          <Ring ratio={ratio ?? 0} percent={usage ? percentOf(usage) : undefined} warn={(ratio ?? 0) >= ALERT} />
+        </AriaButton>
+      }
+    >
+      {usage ? <Details usage={usage} onCompact={() => (setOpen(false), onCompact())} onNewChat={() => (setOpen(false), onNewChat())} /> : <p className={cx("m-0", TONE.muted)}>{t("context.reading")}</p>}
+    </Popover>
   )
 }
 

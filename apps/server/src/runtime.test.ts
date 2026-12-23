@@ -24,6 +24,7 @@ import { ASK_TOOL } from "./team"
 import { Tools } from "./tools"
 import { Pricing } from "./pricing"
 import { Workspace } from "./workspace"
+import { Connections } from "./connections"
 
 // Every chat needs an agent (spec 015): tests that don't care who answers get a plain one, on the chat's model.
 const plainAgent = (store: Repository) => store.createAgent({ name: "Tester", instructions: "", model: "x/y" })
@@ -44,7 +45,7 @@ type StorePatch = (s: Repository) => Partial<Repository>
 const layer = (dbPath: string, engines: Layer.Layer<Engines>, patch?: StorePatch) => {
   const store = patch ? Layer.provide(Layer.effect(Store, Effect.gen(function* () { const s = yield* Store; return { ...s, ...patch(s) } })), Store.layer(dbPath)) : Store.layer(dbPath)
   const base = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(engines, Tools.layer), Layer.provideMerge(Secrets.memory(), store)), DataDir.layer(join(tmpdir(), "zorel-rt")))
-  return Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), base))
+  return Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, Connections.layer, BrowserService.layer), base))
 }
 const runWith = <A, E>(dbPath: string, engines: Layer.Layer<Engines>, f: Effect.Effect<A, E, Runtime | Store>, patch?: StorePatch) =>
   Effect.runPromise(Effect.scoped(f).pipe(Effect.provide(layer(dbPath, engines, patch))) as Effect.Effect<A>)
@@ -1322,6 +1323,113 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
     const runs = yield* store.agentRuns(lead.id, (yield* store.chats()).map((c) => c.id)) // its sessions' runs, newest first: the wrap-up, then the delegation
     expect(runs.map((r) => [r.chatId, r.state, r.preview])).toEqual([[chat.id, "completed", "thanks, got it"], [chat.id, "completed", "started"]])
   })))
+
+// Spec 053: a review. The reviewer's report ends in a verdict the server reads; the asker is told that reading, not the reviewer's word.
+const Reviewing = (verdicts: string[]) => {
+  const asked: string[] = []
+  const handled = new Set<string>()
+  return {
+    asked,
+    layer: Layer.succeed(Engines, {
+      run: (t) =>
+        Stream.unwrap(
+          Effect.promise(async () => {
+            const last = [...t.messages].reverse().find((m) => m.role === "user" && !m.text.startsWith("["))!.text
+            let text = "ok"
+            if (last.startsWith("Task from")) text = verdicts.shift() ?? "Verdict: approved"
+            else if (last.startsWith("review") && !handled.has(last)) {
+              handled.add(last) // the asker's next turn (after the verdict) sees the same message: it asks once per message
+              const r = await t.tools!.call("zorel_request_review", { agent: last.includes("self") ? "@dev" : "@critic", subject: last.includes("other") ? "other code" : "the code" })
+              asked.push(r.isError ? `refused: ${JSON.stringify(r.content)}` : "asked")
+              text = asked.at(-1)!
+            }
+            return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+          })
+        )
+    })
+  }
+}
+const waitMessages = (chatId: string, n: number) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    let msgs = yield* store.messages(chatId)
+    for (let i = 0; i < 300 && msgs.length < n; i++) {
+      yield* Effect.sleep("10 millis")
+      msgs = yield* store.messages(chatId)
+    }
+    return msgs
+  })
+
+test("review: the server reads the verdict, records it, finishes the review, and tells the asker", () => {
+  const r = Reviewing(["Verdict: changes_requested\nFindings: off by one"])
+  return runWith(":memory:", r.layer, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const dev = yield* store.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+    const critic = yield* store.createAgent({ name: "Critic", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [dev.id, critic.id], model: "x/y", access: "workspace" })
+    yield* runtime.send({ chatId: chat.id, clientId: "rv-1", text: "review" })
+    const msgs = yield* waitMessages(chat.id, 4)
+    expect(msgs[2]!.text).toContain("Review verdict (read by the server): changes_requested. Round 1 of 3.")
+    expect(msgs[2]!.text).toContain("ask again with zorel_request_review")
+    const [task] = yield* store.reviewsAsked(chat.id, dev.id)
+    expect([task!.kind, task!.verdict, task!.round, task!.closed, task!.subjectHash === null]).toEqual(["review", "changes_requested", 1, "done", false])
+    expect(task!.title.startsWith("Review:")).toBe(true)
+  }))
+})
+
+test("review: no readable verdict is not approved and stays open for the person", () => {
+  const r = Reviewing(["Looks good to me, ship it."])
+  return runWith(":memory:", r.layer, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const dev = yield* store.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+    const critic = yield* store.createAgent({ name: "Critic", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [dev.id, critic.id], model: "x/y", access: "workspace" })
+    yield* runtime.send({ chatId: chat.id, clientId: "rv-2", text: "review" })
+    const msgs = yield* waitMessages(chat.id, 4)
+    expect(msgs[2]!.text).toContain("none: the reviewer gave no readable verdict, so this is not approved")
+    const [task] = yield* store.reviewsAsked(chat.id, dev.id)
+    expect([task!.verdict, task!.closed, task!.outcome]).toEqual([null, null, "blocked"])
+  }))
+})
+
+test("review: after 3 rounds without approval it stops asking and sends the agent to the person; an approval starts over", () => {
+  const r = Reviewing(["Verdict: changes_requested", "Verdict: changes_requested", "Verdict: changes_requested", "Verdict: approved"])
+  return runWith(":memory:", r.layer, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const dev = yield* store.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+    const critic = yield* store.createAgent({ name: "Critic", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [dev.id, critic.id], model: "x/y", access: "workspace" })
+    let n = 0
+    for (const text of ["review a", "review b", "review c", "review d"]) {
+      yield* runtime.send({ chatId: chat.id, clientId: text, text })
+      n += 4
+      yield* waitMessages(chat.id, n)
+    }
+    expect(r.asked.slice(0, 3)).toEqual(["asked", "asked", "asked"])
+    expect(r.asked[3]).toContain("3 times without approving")
+    expect((yield* store.reviewsAsked(chat.id, dev.id)).map((t) => t.round).reverse()).toEqual([1, 2, 3])
+  }))
+})
+
+test("review: not yourself, and not someone outside the chat", () => {
+  const r = Reviewing(["Verdict: approved"])
+  return runWith(":memory:", r.layer, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const dev = yield* store.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+    const critic = yield* store.createAgent({ name: "Critic", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [dev.id], model: "x/y", access: "workspace" }) // the critic is not in it
+    yield* runtime.send({ chatId: chat.id, clientId: "rv-3", text: "review self" })
+    yield* waitMessages(chat.id, 2)
+    yield* runtime.send({ chatId: chat.id, clientId: "rv-4", text: "review" })
+    yield* waitMessages(chat.id, 4)
+    expect(r.asked[0]).toContain("can't review your own work")
+    expect(r.asked[1]).toContain("No agent")
+  }))
+})
 
 // Spec 027: a hand-off is a task. Its report's "Status:" line sets the outcome; "done" closes it, "blocked" keeps it open.
 const Reporting = Layer.succeed(Engines, {

@@ -28,6 +28,7 @@ test("an empty submit sends nothing and names the field", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
   expect(await screen.findByText("E-mail is required.")).toBeTruthy()
   expect(posts(post)).toHaveLength(0)
+  expect(screen.queryByRole("meter")).toBeNull()
 })
 
 test("a refusal lands on the field it is about, and nothing is cleared", async () => {
@@ -71,13 +72,23 @@ test("a sign-up opened without its link says so and offers no form", () => {
   expect(screen.queryByRole("button", { name: "Create my account" })).toBeNull()
 })
 
-test("the password counts toward its minimum and can be shown", () => {
+test("a new password shows its strength and can be shown", () => {
   vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
   render(<AuthScreen kind="join" />)
   type("Password", "short")
-  expect(screen.getByText("5 of 12 characters")).toBeTruthy()
+  expect(screen.getByRole("meter").getAttribute("aria-valuetext")).toBe("Very weak")
+  expect(screen.getByLabelText("Password").getAttribute("aria-describedby")?.split(" ")).toContain(screen.getByText("Use 12 or more characters").id)
   fireEvent.click(screen.getByRole("button", { name: "Show" }))
   expect((screen.getByLabelText("Password") as HTMLInputElement).type).toBe("text")
+})
+
+test("reset uses the meter and e-mail typed in the form", () => {
+  vi.stubGlobal("fetch", answer(200, { ok: true }))
+  render(<AuthScreen kind="reset" />)
+  type("E-mail (optional)", "joaopedro@x.test")
+  type("Password", "joaopedro-7391-zq")
+  expect(screen.getByRole("meter").getAttribute("aria-valuetext")).toBe("Weak")
+  expect(screen.getByText("Don't use your name or e-mail")).toBeTruthy()
 })
 
 test("send: a network failure and an unknown error read as the form's own", async () => {

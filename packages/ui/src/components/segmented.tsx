@@ -23,7 +23,7 @@ export function Segmented({ label, options, value, onChange, role, iconOnly, cla
     <>
       <SelectionIndicator className={selectionIndicatorStyles} />
       <span className={selectionLabelStyles}>
-        {option.icon && <option.icon size={iconOnly ? 20 : 16} aria-hidden />}
+        {option.icon && <option.icon size={16} aria-hidden />}
         {iconOnly && option.icon ? <span className={visuallyHidden}>{option.label}</span> : option.label}
         {option.count !== undefined && <span className="mem-count ml-1.5 text-label text-fg-dim">{option.count}</span>}
       </span>

@@ -335,7 +335,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                   </div>
                 )}
                 {suggest.phase === "drafting" && <p role="status">{t("newAgent.flow.generating")}</p>}
-                {suggest.phase === "error" && <Note tone="danger">{t("newAgent.flow.failed")}</Note>}
+                {suggest.phase === "error" && <Note tone="danger">{suggest.errorMessage || t("newAgent.flow.failed")}</Note>}
                 {!fallbackModel && <Note>{needs}</Note>}
               </div>
             </Body>
@@ -406,7 +406,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                       )}
                       {assisting && draft.phase === "error" && (
                         <div className="flex items-center gap-3">
-                          <div className="flex-1"><Note tone="danger">{t("newAgent.error.draft")}</Note></div>
+                          <div className="flex-1"><Note tone="danger">{draft.errorMessage || t("newAgent.error.draft")}</Note></div>
                           <Button size="sm" variant="secondary" onPress={fill}>{t("common.retry")}</Button>
                         </div>
                       )}

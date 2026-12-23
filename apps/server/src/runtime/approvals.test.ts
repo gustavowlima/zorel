@@ -56,6 +56,8 @@ test("approval hash: canonical form (key order, nesting, arrays, unicode, undefi
   expect(h({ a: { b: 1 } })).not.toBe(h({ a: { b: 2 } }))
   expect(h({ a: null })).not.toBe(h({}))
   expect(actionHash("x", {})).not.toBe(actionHash("y", {}))
+  expect(actionHash("x", {}, "s1:ana")).not.toBe(actionHash("x", {}, "s1:bia")) // a yes on one person's connection is not one on another's
+  expect(actionHash("x", {}, "s1:ana")).not.toBe(actionHash("x", {}))
 })
 
 test("approval hash: a decide carrying another hash changes nothing; the card's own works", () =>

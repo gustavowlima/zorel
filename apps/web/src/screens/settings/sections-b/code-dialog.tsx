@@ -1,7 +1,8 @@
-// A code shown once, with the server's address: invites (Team) and "connect another computer" (Devices) both end here.
+// Invitation and device codes use the same dialog. Each copy action names what goes on the clipboard.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, cx } from "@zorel/ui"
 import { Copy } from "@zorel/icons"
+import { useState } from "react"
 import { MONO } from "../parts"
 import { shell } from "./shell"
 import { Actions, FieldBlock, Muted } from "./ui"
@@ -14,8 +15,17 @@ export interface Shown {
   hint: string
 }
 
-/** Shows a code once, with the server's address: "Copy invite" copies the invite link (the one thing the other computer pastes), and the code stays on screen to be read aloud or typed by hand. */
 export function CodeDialog({ shown, onClose }: { shown: Shown; onClose: () => void }) {
+  const [copied, setCopied] = useState<boolean>()
+  const copy = async (value: string) => {
+    try {
+      await shell.copy(value)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
   return (
     <Dialog title={t("people.codeTitle")} isOpen onClose={onClose} size="sm">
       <Muted className="block">{shown.hint}</Muted>
@@ -28,21 +38,23 @@ export function CodeDialog({ shown, onClose }: { shown: Shown; onClose: () => vo
         <span className={cx(MONO, "text-title")}>{shown.code}</span>
       </FieldBlock>
       <Actions className="justify-end">
-        <Button variant="ghost" onPress={() => void shell.copy(shown.code)} data-testid="code-copy">{t("people.copyCode")}</Button>
+        <Button variant="ghost" onPress={() => void copy(shown.code)} data-testid="code-copy">{t("people.copyCode")}</Button>
         {shown.link && (
-          <Button onPress={() => void shell.copy(shown.link!)} data-testid="code-copy-invite">
-            <Copy size={16} aria-hidden />
-            {t("people.copyInvite")}
+          <Button variant={shown.web ? "ghost" : "secondary"} onPress={() => void copy(shown.link!)} data-testid="code-copy-invite">
+            {t(shown.web ? "people.copyAppInvite" : "people.copyInvite")}
           </Button>
         )}
         {shown.web && (
-          <Button variant="ghost" onPress={() => void shell.copy(shown.web!)} data-testid="code-copy-web">
+          <Button onPress={() => void copy(shown.web!)} data-testid="code-copy-web">
             <Copy size={16} aria-hidden />
-            {t("people.copyWebInvite")}
+            {t("people.copyBrowserInvite")}
           </Button>
         )}
         <Button variant="primary" autoFocus onPress={onClose} data-testid="code-done">{t("common.close")}</Button>
       </Actions>
+      <span role="status" className="text-small text-fg-muted empty:sr-only">
+        {copied === undefined ? "" : t(copied ? "common.copied" : "people.copyFailed")}
+      </span>
     </Dialog>
   )
 }

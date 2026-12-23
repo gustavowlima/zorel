@@ -1,7 +1,7 @@
 // The cloud's pieces that need the real Worker and Room in Miniflare: the limit per identity counted by the identity's own room,
 // the notice frame, and the API's refusal when it has no secrets. The fake Google is a local server.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { signCloudRequest } from "@zorel/contracts/cloud"
+import { CALENDAR_CHANNEL, CALENDAR_WEBHOOK, signCloudRequest } from "@zorel/contracts/cloud"
 import { Effect } from "effect"
 import { b64u } from "./auth"
 import { decodeFrame, Kind } from "./protocol"
@@ -40,6 +40,18 @@ describe("Zorel Cloud on the Worker", () => {
     expect((await refresh(await identity())).status).toBe(200) // another identity has its own count
   })
 
+  test("the room consumes a nonce only once per signed action", async () => {
+    const who = await identity()
+    const rooms = await relay.mf.getDurableObjectNamespace("ROOM")
+    const room = rooms.get(rooms.idFromName(who.id))
+    const take = (nonce: string) => room.fetch("http://room/limit", {
+      headers: { "x-route": "limit", "x-action": "channel", "x-nonce": nonce, "x-expires": String(Date.now() + 60_000) }
+    })
+    expect((await take("first-request-nonce")).status).toBe(204)
+    expect((await take("first-request-nonce")).status).toBe(401)
+    expect((await take("second-request-nonce")).status).toBe(204)
+  })
+
   test("a notice reaches the signed-in server as a NOTICE frame; with nobody connected it is dropped", async () => {
     const who = await identity()
     const room = () => relay.mf.getDurableObjectNamespace("ROOM").then((ns) => ns.get(ns.idFromName(who.id)))
@@ -64,6 +76,36 @@ describe("Zorel Cloud on the Worker", () => {
     const frame = decodeFrame(frames[0]!)!
     expect(frame.kind).toBe(Kind.NOTICE)
     expect(JSON.parse(new TextDecoder().decode(frame.payload))).toEqual({ kind: "calendar", ref: "p1" })
+    ws.close()
+  })
+
+  test("a signed calendar webhook reaches the dedicated socket and rejects tampering", async () => {
+    const who = await identity()
+    const headers = { "content-type": "application/json", ...await Effect.runPromise(signCloudRequest(who, "POST", CALENDAR_CHANNEL, "{}")) }
+    const issued = await relay.mf.dispatchFetch(`http://relay.test${CALENDAR_CHANNEL}`, { method: "POST", headers, body: "{}" })
+    expect(issued.status).toBe(200)
+    const { id, token } = await issued.json() as { id: string; token: string }
+    const res = await relay.mf.dispatchFetch(`http://relay.test/register/${who.id}?notices=1`, { headers: { Upgrade: "websocket" } })
+    const ws = res.webSocket!
+    ws.accept()
+    const nextFrame = Promise.withResolvers<Uint8Array>()
+    await new Promise<void>((ready) => {
+      ws.addEventListener("message", async ({ data }: { data: unknown }) => {
+        if (typeof data !== "string") return nextFrame.resolve(new Uint8Array(data as ArrayBuffer))
+        const msg = JSON.parse(data)
+        if (msg.t === "hello") ws.send(JSON.stringify({ t: "auth", jwk: who.jwk, sig: await Effect.runPromise(who.sign(msg.nonce)) }))
+        if (msg.t === "ok") ready()
+      })
+    })
+    const notice = (channelToken: string, state: string) => relay.mf.dispatchFetch(`http://relay.test${CALENDAR_WEBHOOK}`, {
+      method: "POST", headers: { "x-goog-channel-id": id, "x-goog-channel-token": channelToken, "x-goog-resource-state": state }
+    })
+    expect((await notice(token + "x", "exists")).status).toBe(403)
+    expect((await notice(token, "sync")).headers.get("x-delivered")).toBeNull()
+    expect((await notice(token, "exists")).headers.get("x-delivered")).toBe("1")
+    const frame = decodeFrame(await nextFrame.promise)!
+    expect(frame.kind).toBe(Kind.NOTICE)
+    expect(JSON.parse(new TextDecoder().decode(frame.payload))).toEqual({ kind: "calendar", ref: id })
     ws.close()
   })
 

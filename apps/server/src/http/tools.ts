@@ -3,7 +3,7 @@ import { Api, type ToolInfo } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Store } from "../db"
-import { forgetConnector, forgetSignIns, mcpEnv, mcpEnvName, mergeMcpEnv, Secrets } from "../secrets"
+import { forgetConnector, forgetSignIns, mcpEnv, hasOwnEnv, mcpEnvName, mergeMcpEnv, Secrets } from "../secrets"
 import { Actor } from "../access"
 import { Actions, Audit, changed } from "../audit"
 import { Runtime } from "../runtime"
@@ -11,6 +11,7 @@ import { optionsOf, toolState } from "../flows"
 import { permissionsOf } from "../permissions"
 import { resultText, Tools } from "../tools"
 import { notFound, projectOk } from "../route-helpers"
+import { Connections } from "../connections"
 import { decidable } from "../visibility"
 import { found } from "./shared"
 
@@ -21,28 +22,31 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
     const { hub } = yield* Tools
     const runtime = yield* Runtime
     const audit = yield* Audit
+    const connections = yield* Connections
     return h
-      .handle("list", () => store.mcpServers())
-      .handle("create", ({ payload: { env, ...input } }) =>
+      .handle("list", () => connections.list)
+      .handle("create", ({ payload: { env, personal, ...input } }) =>
         Effect.gen(function* () {
+          const ownerId = yield* connections.ownerFor(personal ?? false) // the team's is an admin's; a member's own is theirs alone
           if (!(yield* projectOk(store, input.projectId))) return yield* notFound()
           if (input.auth === "oauth" && !input.url) return yield* new HttpApiError.BadRequest()
-          const server = yield* store.createMcpServer({ ...input, auth: input.auth ?? "none", envKeys: Object.keys(env) })
-          if (Object.keys(env).length) yield* secrets.set(mcpEnvName(server.id), JSON.stringify(env)) // values only in the keychain
+          const server = yield* store.createMcpServer({ ...input, ownerId, auth: input.auth ?? "none", envKeys: Object.keys(env) })
+          const me = (yield* Actor).id // the creator's own connection; the others connect with theirs
+          if (Object.keys(env).length) yield* secrets.set(mcpEnvName(server.id, me), JSON.stringify(env)) // values only in the keychain
           yield* audit.record(Actions.mcpAdded, { target: server, after: { mode: server.mode, envKeys: Object.keys(env) } })
           return server
         })
       )
       .handle("update", ({ params, payload: { env, ...payload } }) =>
         Effect.gen(function* () {
-          const before = yield* store.mcpServer(params.id)
-          if (!before) return yield* notFound()
+          const before = yield* connections.getManaged(params.id)
           const next = { ...before, name: payload.name ?? before.name, command: payload.command ?? before.command, args: payload.args ?? before.args, url: payload.url ?? before.url, auth: payload.auth ?? before.auth }
           // Checked on the result: the address may come from what's stored, not from this request.
           if (next.auth === "oauth" && !next.url) return yield* new HttpApiError.BadRequest()
-          const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id), env) // "" keeps the stored value (see mergeMcpEnv)
+          const me = (yield* Actor).id
+          const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id, me), env) // "" keeps the stored value (see mergeMcpEnv)
           if (forgetsTokens(before, next)) yield* forgetSignIns(secrets, params.id)
-          if (merged) yield* secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
+          if (merged) yield* secrets.set(mcpEnvName(params.id, me), Object.keys(merged).length ? JSON.stringify(merged) : "")
           const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
           yield* hub.close(params.id) // the open client still uses the old address, command or credentials; once the new ones are stored, so a turn can't connect with the old in between
           yield* audit.record(Actions.mcpUpdated, { target: after, ...changed(before, after, [...Object.keys(payload), ...(merged ? ["envKeys"] : [])]) })
@@ -51,24 +55,34 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       )
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
-          const server = yield* store.mcpServer(params.id)
+          const server = yield* connections.getManaged(params.id)
           yield* forgetConnector(secrets, params.id)
           yield* store.removeMcpServer(params.id)
           yield* hub.close(params.id) // once it's gone, so no turn connects to it again
-          if (server) yield* audit.record(Actions.mcpRemoved, { target: server })
+          yield* audit.record(Actions.mcpRemoved, { target: server })
         }).pipe(Effect.uninterruptible)
       )
       .handle("inspect", ({ params }) =>
-        Effect.flatMap(Effect.all([found(store.mcpServer(params.id)), Actor]), ([server, me]) =>
+        Effect.flatMap(Effect.all([connections.get(params.id), Actor]), ([server, me]) =>
           Effect.match(hub.tools(server, me.id), {
             onSuccess: (tools) => ({ tools: tools.map(({ name, description, cls }): ToolInfo => ({ name, description, cls })), error: null }),
             onFailure: (e) => ({ tools: [], error: e.message })
           })
         )
       )
+      // A connector with a key: each person connects with their own (an empty set disconnects them).
+      .handle("connect", ({ params, payload: { env } }) =>
+        Effect.gen(function* () {
+          const server = yield* connections.get(params.id)
+          if (server.auth === "oauth") return yield* new HttpApiError.BadRequest()
+          const me = (yield* Actor).id
+          yield* secrets.set(mcpEnvName(server.id, me), Object.keys(env).length ? JSON.stringify(env) : "")
+          yield* hub.close(server.id, me)
+        })
+      )
       .handle("signIn", ({ params }) =>
         Effect.gen(function* () {
-          const server = yield* found(store.mcpServer(params.id))
+          const server = yield* connections.get(params.id) // a team connector: each person signs in with their own account
           if (server.auth !== "oauth" || !server.url) return yield* new HttpApiError.BadRequest()
           const url = server.url
           const me = (yield* Actor).id // each person signs in with their own account (spec 030)
@@ -84,8 +98,8 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("signedIn", () =>
         Effect.gen(function* () {
           const me = (yield* Actor).id
-          const all = yield* store.mcpServers()
-          const mine = all.filter((s) => s.auth === "oauth" && isSignedIn(secrets, s.id, me))
+          const all = yield* connections.list
+          const mine = all.filter((s) => (s.auth === "oauth" ? isSignedIn(secrets, s.id, me) : s.envKeys.length > 0 && hasOwnEnv(secrets, s.id, me)))
           const accounts = Object.fromEntries(mine.flatMap((s) => {
             const email = accountOf(secrets, s.id, me)
             return email ? [[s.id, email] as const] : []
@@ -107,7 +121,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       // Spec 013: the step picker's list, each tool with whether this agent can use it now.
       .handle("catalog", ({ params, query }) =>
         Effect.gen(function* () {
-          const server = yield* found(store.mcpServer(params.id))
+          const server = yield* connections.get(params.id)
           const agent = yield* found(store.agent(query.agentId))
           const perms = permissionsOf(agent)
           const connectors = hub.as((yield* Actor).id)
@@ -120,7 +134,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       // Ids picked by name: what a read tool lists. A tool that may change something is refused.
       .handle("options", ({ params, payload }) =>
         Effect.gen(function* () {
-          const server = yield* found(store.mcpServer(params.id))
+          const server = yield* connections.get(params.id)
           if (!server.enabled) return yield* new HttpApiError.BadRequest()
           const connectors = hub.as((yield* Actor).id)
           const tool = (yield* connectors.tools(server).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))).find((t) => t.name === payload.tool)

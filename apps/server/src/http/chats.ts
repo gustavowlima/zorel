@@ -139,7 +139,9 @@ const ChatCore = Effect.gen(function* () {
         return yield* store.reorderChats(payload.projectId, payload.ids.filter((id) => shown.has(id))) // only what the person sees
       })
     ,
-    messages: ({ params }) => store.messages(params.id),
+    messages: ({ params, query }) => query.before === undefined
+      ? store.messages(params.id)
+      : Effect.flatMap(store.chat(params.id), (chat) => store.messagesWindow(params.id, chat?.summaryUntil ?? 0, query.before!, query.limit ?? 100)),
     // The slash commands of the chat's engine, read in the folder the agents work in (Claude Code only).
     commands: ({ params }) =>
       Effect.gen(function* () {

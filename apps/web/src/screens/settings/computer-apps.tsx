@@ -4,13 +4,13 @@
 // app opens the apps installed here (the open ones first and marked) with a search, and a name typed that is not listed
 // can be added as it is. The apps are the agent's permissions: controlled (`apps`, `onChange`).
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, IconButton, Note, Segmented, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Button, Dialog, Field, IconButton, Note, Segmented, SettingRow, SettingsGroup , SkeletonRows } from "@zorel/ui"
 import { PanelTop, Check, Plus, Warning, Close } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { engineMessage } from "./cli"
 import { picker as pickerOf, setLevel, toggleApp } from "./computer-rules"
-import { Failed, Loading } from "../../components/loaded"
+import { Failed } from "../../components/loaded"
 import { Hint, InlineStatus, Tag, logFailure } from "./parts"
 import { shell } from "./shell"
 import type { AgentApp, DesktopStatus, InstalledApp } from "./types"
@@ -70,7 +70,7 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
 
   let body: React.ReactNode
   if (failed) body = <Failed onRetry={load} />
-  else if (!loaded) body = <Loading />
+  else if (!loaded) body = <SkeletonRows count={2} label={t("common.loading")} />
   else if (!loaded.status.supported) body = <SettingRow lead={<PanelTop size={16} aria-hidden />} title={t("computer.unsupported")} />
   else if (!loaded.status.installed)
     body = (

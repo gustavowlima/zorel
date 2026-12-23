@@ -2,7 +2,7 @@
 // a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package } from "@zorel/icons"
+import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Gear, Smartphone, Sun, People, Person, Package } from "@zorel/icons"
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { cx } from "@zorel/ui"
@@ -16,9 +16,11 @@ import { providerPage } from "./provider-data"
 import Appearance from "./appearance"
 import Audit from "./audit"
 import General from "./general"
+import MeetingSettings, { meetingsText } from "./meetings"
 import { Hint, SetStack, logFailure } from "./parts"
 import { NotifyGroup } from "./notify"
 import Providers from "./providers"
+import Profile from "./profile"
 import { SECTION_ORDER, count, find, snippet, step, type Found, type Range, type SectionId } from "./search"
 import { sectionsB } from "./sections-b/index"
 import { shell } from "./shell"
@@ -39,7 +41,7 @@ interface SectionEntry {
 }
 
 const ICONS: Record<string, SectionEntry["Icon"]> = {
-  general: Sliders, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, vault: Lock, suggestions: ListCheck,
+  general: Gear, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, vault: Lock, suggestions: ListCheck,
   skills: Puzzle, processes: Gauge, storage: Package, audit: Shield, appearance: Sun
 }
 
@@ -50,11 +52,15 @@ export function sectionList(): SectionEntry[] {
     { id: "notifications", name: t("settings.notifications"), Icon: ICONS.notifications!, Component: Notifications },
     { id: "providers", name: t("settings.providers"), Icon: ICONS.providers!, Component: Providers },
     { id: "suggestions", name: t("settings.suggestions"), Icon: ICONS.suggestions!, Component: Suggestions },
+    { id: "meetings", name: meetingsText("title"), Icon: People, Component: MeetingSettings },
     { id: "storage", name: t("settings.storage"), Icon: ICONS.storage!, Component: Storage },
     { id: "audit", name: t("settings.audit"), Icon: ICONS.audit!, Component: Audit },
     // The app is dark only for now: Appearance has its code but no way in from the nav.
     { id: "appearance", name: t("settings.appearance"), Icon: ICONS.appearance!, Component: Appearance, hidden: true }
   ]
+  if (platform.kind === "web") {
+    a.push({ id: "profile", name: t("settings.profile.title"), Icon: Person, Component: Profile })
+  }
   const b: SectionEntry[] = sectionsB
     .filter((s) => !s.embedded && (!s.needs || platform.supports(s.needs)))
     .map((s) => ({ id: s.id, name: t(s.labelKey), Icon: ICONS[s.id] ?? Brain, Component: s.Component, teamOnly: s.onlyOnTeamServer, hidden: !(SECTION_ORDER as readonly string[]).includes(s.id) }))
