@@ -14297,6 +14297,22 @@
     "MeetingsGetSuccess": {
       "$ref": "#/$defs/MeetingDetail"
     },
+    "MeetingsRenameSuccess": {
+      "$ref": "#/$defs/Meeting049"
+    },
+    "MeetingsRenamePayload": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": true
+    },
     "MeetingsSaveNotesSuccess": {
       "type": "object",
       "properties": {

@@ -52,12 +52,11 @@ describe("table editor", () => {
     expect(screen.getByText("Write the spec")).toBeTruthy()
   })
 
-  test("an empty table says so and offers a new record; the button adds one and opens its first cell", async () => {
+  test("an empty table shows no notice; New record in the toolbar adds one and opens its first cell", async () => {
     const rooms = testRooms(1)
     seed(rooms)
     mount(rooms[0]!)
-    expect(await screen.findByText("No records yet")).toBeTruthy()
-    fireEvent.click(screen.getAllByRole("button", { name: "New record" })[0]!)
+    fireEvent.click(await screen.findByRole("button", { name: "New record" }))
     await waitFor(() => expect(stateOf(rooms[0]!).records).toHaveLength(1))
     const editor = await screen.findByRole("textbox", { name: "Title" })
     expect(document.activeElement).toBe(editor)

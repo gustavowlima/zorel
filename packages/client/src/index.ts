@@ -28,7 +28,7 @@ import { workspacesApi } from "./api/workspaces"
 export type * from "./types"
 export { agentDraftFailure } from "./api/agents"
 export { meetingNotesRevisionFailure } from "./api/meetings"
-export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type MeetingItem, type MeetingPending, type MeetingSpeechModelId, type Segment, type VaultBlock } from "@zorel/contracts"
+export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, MEETING_TITLE_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type MeetingItem, type MeetingPending, type MeetingSpeechModelId, type Segment, type VaultBlock } from "@zorel/contracts"
 export { PROFILE_PHOTO_SIZE, type WebProfile } from "@zorel/contracts/routes"
 export type { ListChanged, ThreadsChanged }
 /** The tool name of a question the agent asks the person: screens compare a step's tool with it (they never import the contracts). */
@@ -42,7 +42,7 @@ export { BUDGET_PERIODS, type BudgetPeriod, periodStart } from "@zorel/contracts
 
 /** Spec 043: what a file is and the caps of a sheet preview (pure data; screens and viewers never import the contracts). */
 export { MAX_FOLDER_DEPTH } from "./api/artifact-folders"
-export { artifactBytesPath, artifactThumbPath, artifactUploadPath, groupByDate, type ArtifactQuery, type DateGroupKey } from "./api/artifacts"
+export { artifactBytesPath, artifactThumbPath, artifactUploadPath, groupByDate, sheetExportPath, type ArtifactQuery, type DateGroupKey } from "./api/artifacts"
 /** Spec 044: references between artifacts (an address, never content). */
 export { ArtifactRef, MAX_RESOLVE, previewPath, REF_STATES, type RefState, type ResolvedRef, type UsedIn } from "@zorel/contracts/refs"
 /** Spec 044: comments (the model and rules are @zorel/comment-core; the store is what a panel reads). */

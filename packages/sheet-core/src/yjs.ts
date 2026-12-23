@@ -1,27 +1,38 @@
 // The workbook inside a Y.Doc (spec 044, plan section 9). `tabOrder` is a Y.Array of tab ids, `tabs` a Y.Map of tab id ->
-// Y.Map { id, name, rows: Y.Array<id>, cols: Y.Array<id>, cells: Y.Map<"rowId:colId", {v,f,s}>, "w:<colId>"?: px,
-// freezeRows?, freezeCols? } (layout is flat keys, so two people creating the first width at once still both land). A cell is replaced whole, so two people editing different cells never conflict. The server
+// Y.Map { id, name, rows: Y.Array<id>, cols: Y.Array<id>, cells: Y.Map<"rowId:colId", {v,f,s}>, freezeRows?, freezeCols?,
+// and one flat key per entry of a layout map ("w:<colId>": px, see `MAPS`) } (flat, so two people creating the first width at once still both land). A cell is replaced whole, so two people editing different cells never conflict. The server
 // adapter and the web editor both read and write the doc through this file (subpath `@zorel/sheet-core/yjs`).
 import * as Y from "yjs"
-import type { Cell, Freeze, Tab, Workbook } from "./types"
+import type { Cell, Freeze, Layout, Tab, Workbook } from "./types"
 
 export const tabsOf = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("tabs")
 export const orderOf = (doc: Y.Doc) => doc.getArray<string>("tabOrder")
 export const cellsOf = (doc: Y.Doc, tabId: string) => tabsOf(doc).get(tabId)?.get("cells") as Y.Map<Cell> | undefined
 
-/** The keys of the tab map that hold layout (a width or a freeze count), for observers that must tell them from structure. */
-export const WIDTH_PREFIX = "w:"
-export const isLayoutKey = (key: string) => key.startsWith(WIDTH_PREFIX) || key === "freezeRows" || key === "freezeCols"
+const WIDTH_PREFIX = "w:"
+/** Each layout map of a tab and the prefix its entries have in the Y.Map. A new map is one line here. */
+const MAPS: { readonly [K in keyof Layout]-?: string } = { widths: WIDTH_PREFIX, heights: "rh:", hiddenRows: "hr:", hiddenCols: "hc:", lists: "l:", rules: "cf:" }
+export const LAYOUT_MAPS = Object.keys(MAPS) as ReadonlyArray<keyof Layout>
+/** The keys of the tab map that hold layout, for observers that must tell them from structure. */
+export const isLayoutKey = (key: string) => key === "freezeRows" || key === "freezeCols" || Object.values(MAPS).some((prefix) => key.startsWith(prefix))
 
 const sameCell = (a: Cell | undefined, b: Cell | undefined) => a?.v === b?.v && a?.f === b?.f && a?.s === b?.s
 
-/** The layout of one tab map: its widths and freeze (each left out when there is none). */
-export function layoutOf(tab: Y.Map<unknown>): Pick<Tab, "widths" | "freeze"> {
-  const widths: Record<string, number> = {}
-  for (const [k, v] of tab) if (k.startsWith(WIDTH_PREFIX)) widths[k.slice(WIDTH_PREFIX.length)] = Number(v)
+/** The layout of one tab map: its maps and freeze (each left out when there is none). */
+export function layoutOf(tab: Y.Map<unknown>): Layout & Pick<Tab, "freeze"> {
+  const out: Record<string, Record<string, unknown>> = {}
+  for (const [k, v] of tab) {
+    const name = LAYOUT_MAPS.find((map) => k.startsWith(MAPS[map]))
+    if (!name) continue
+    out[name] ??= {}
+    out[name][k.slice(MAPS[name].length)] = v
+  }
   const [rows, cols] = [Number(tab.get("freezeRows") ?? 0), Number(tab.get("freezeCols") ?? 0)]
-  return { ...(Object.keys(widths).length ? { widths } : {}), ...(rows || cols ? { freeze: { rows, cols } } : {}) }
+  return { ...(out as Layout), ...(rows || cols ? { freeze: { rows, cols } } : {}) }
 }
+
+/** The ids of a list, once each: two people moving the same row at once may leave it in the list twice. */
+const idsOf = (list: unknown) => [...new Set((list as Y.Array<string>).toArray())]
 
 export function readWorkbook(doc: Y.Doc): Workbook {
   const tabs: Record<string, Tab> = {}
@@ -29,8 +40,8 @@ export function readWorkbook(doc: Y.Doc): Workbook {
     tabs[id] = {
       id,
       name: String(tab.get("name") ?? ""),
-      rows: (tab.get("rows") as Y.Array<string>).toArray(),
-      cols: (tab.get("cols") as Y.Array<string>).toArray(),
+      rows: idsOf(tab.get("rows")),
+      cols: idsOf(tab.get("cols")),
       cells: (tab.get("cells") as Y.Map<Cell>).toJSON() as Record<string, Cell>,
       ...layoutOf(tab)
     }
@@ -38,8 +49,29 @@ export function readWorkbook(doc: Y.Doc): Workbook {
   return { tabOrder: orderOf(doc).toArray().filter((id) => tabs[id]), tabs }
 }
 
+/** A block of ids that only changed places: the shorter side is taken out and put back, so an id someone else inserts meanwhile stays. */
+function syncMove(list: Y.Array<string>, next: readonly string[]): boolean {
+  const now = list.toArray()
+  if (now.length !== next.length) return false
+  let [from, to] = [0, now.length]
+  while (from < to && now[from] === next[from]) from++
+  while (to > from && now[to - 1] === next[to - 1]) to--
+  const cut = now.indexOf(next[from]!, from)
+  const [head, tail] = [now.slice(from, cut), now.slice(cut, to)]
+  if (cut <= from || [...tail, ...head].some((id, i) => id !== next[from + i])) return false
+  if (head.length <= tail.length) {
+    list.delete(from, head.length)
+    list.insert(from + tail.length, head)
+  } else {
+    list.delete(cut, tail.length)
+    list.insert(from, tail)
+  }
+  return true
+}
+
 /** Make `list` equal `next` (ids are unique: delete what is gone, insert what is new, the rest stays where it is). */
 function syncIds(list: Y.Array<string>, next: readonly string[]) {
+  if (syncMove(list, next)) return
   const want = new Set(next)
   for (let i = list.length - 1; i >= 0; i--) if (!want.has(list.get(i))) list.delete(i, 1)
   next.forEach((id, i) => {
@@ -58,9 +90,11 @@ function syncCells(cells: Y.Map<Cell>, next: Record<string, Cell>) {
 
 /** Layout is only synced when the workbook being written carries it, so a writer that never heard of it cannot wipe it. */
 function syncLayout(y: Y.Map<unknown>, tab: Tab) {
-  if (tab.widths) {
-    for (const k of [...y.keys()]) if (k.startsWith(WIDTH_PREFIX) && !((k.slice(WIDTH_PREFIX.length)) in tab.widths)) y.delete(k)
-    for (const [k, px] of Object.entries(tab.widths)) if (y.get(WIDTH_PREFIX + k) !== px) y.set(WIDTH_PREFIX + k, px)
+  for (const name of LAYOUT_MAPS) {
+    const [prefix, map] = [MAPS[name], tab[name] as Record<string, unknown> | undefined]
+    if (!map) continue
+    for (const k of [...y.keys()]) if (k.startsWith(prefix) && !(k.slice(prefix.length) in map)) y.delete(k)
+    for (const [k, v] of Object.entries(map)) if (JSON.stringify(y.get(prefix + k)) !== JSON.stringify(v)) y.set(prefix + k, v)
   }
   if (tab.freeze) {
     if (y.get("freezeRows") !== tab.freeze.rows) y.set("freezeRows", tab.freeze.rows)

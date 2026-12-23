@@ -6,16 +6,18 @@ import { useCallback, useRef, useState, type RefObject } from "react"
 import { useCommentsHost } from "../../comments/use-comments"
 import { useAskAgent } from "../../shared/use-ask-agent"
 import type { EditorProps } from "../../shell/types"
-import { ACTIONS } from "./actions"
+import { ACTIONS, aim } from "./actions"
 import { SheetDock } from "./dock/sheet-dock"
 import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
+import { SheetDialogs } from "./dialogs"
+import { hiddenAround } from "./axis"
 import { FormulaBar } from "./formula-bar"
 import { useSheetFind } from "./use-sheet-find"
 import { Grid } from "./grid"
 import { useSheetComments, type GridApi } from "./use-sheet-comments"
 import { m } from "./messages"
 import { usePublishSheetPresence, useRemote } from "./presence"
-import { colName, A1 } from "./selection"
+import { colName, A1, rectOf } from "./selection"
 import { TabsBar } from "./tabs-bar"
 import { useSheet, type Sheet, type Target } from "./use-sheet"
 import "../../shared/palette.css"
@@ -36,6 +38,12 @@ export function SheetEditor({ artifact, room, readOnly, onSelection, onMenu, onA
   return <LoadedSheet sheet={sheet} remote={remote} marks={marks} gridApi={gridApi} comments={comments} readOnly={readOnly} chatOpen={!!chatOpen} onMenu={onMenu} ask={ask} />
 }
 
+/** Whether hidden rows or columns touch what a menu of a header works on. */
+const hiddenAt = (sheet: Sheet, t: Target): boolean => {
+  const { r1, r2, c1, c2 } = rectOf(aim(sheet, t))
+  return t.kind === "row" ? hiddenAround(sheet.tab, "rows", r1, r2) !== null : t.kind === "column" && hiddenAround(sheet.tab, "cols", c1, c2) !== null
+}
+
 interface LoadedProps {
   readonly sheet: Sheet
   readonly remote: ReturnType<typeof useRemote>
@@ -53,11 +61,11 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
   const find = useSheetFind(sheet, gridApi)
   const [root, setRoot] = useState<HTMLElement | null>(null)
   useFindShortcut(root, find.show)
-  const nameOf = (t: Target) => (t.kind === "column" ? colName(t.c) : t.kind === "row" ? String(t.r + 1) : t.kind === "tab" ? (sheet.model.wb.tabs[t.id]?.name ?? "") : A1(sheet.sel.focus)) + (sheet.canComment ? "+comment" : "")
+  const latest = useRef(sheet) // a menu acts on the selection there is when a row is chosen: opening it may have just changed it
+  latest.current = sheet
+  const nameOf = (t: Target) => (t.kind === "column" ? colName(t.c) : t.kind === "row" ? String(t.r + 1) : t.kind === "tab" ? (sheet.model.wb.tabs[t.id]?.name ?? "") : A1(t.at ?? sheet.sel.focus)) + (sheet.canComment ? "+comment" : "") + (hiddenAt(sheet, t) ? "+hidden" : "") + (sheet.tab.freeze ? "+frozen" : "")
   const open = (at: { x: number; y: number }, target: Target) =>
-    onMenu({ ...at, menu: target.kind, target: nameOf(target), label: m("grid"), onAction: (id) => void ACTIONS[id]?.(sheet, target) })
-  // A blank tab: no cell holds a value or a formula (a style alone does not count).
-  const blank = Object.values(sheet.tab.cells).every((cell) => cell.f === undefined && (cell.v === undefined || cell.v === null || cell.v === ""))
+    onMenu({ ...at, menu: target.kind, target: nameOf(target), label: m("grid"), onAction: (id) => void ACTIONS[id]?.(latest.current, target) })
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-canvas text-fg" ref={setRoot}>
       <FormulaBar sheet={sheet} />
@@ -67,10 +75,10 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
           <FindBar query={find.query} onQuery={find.setQuery} matchCase={find.matchCase} onMatchCase={find.setMatchCase} total={find.total} at={find.at} onStep={find.step} onClose={find.close} replace={readOnly ? undefined : { onOne: find.replaceOne, onAll: find.replaceEvery }} />
         )}
         <Grid sheet={sheet} remote={remote} onMenu={open} marks={marks} onMark={(id) => comments?.openThread(id)} api={gridApi} finds={find.finds} />
-        {blank && <p data-part="empty-hint" className="pointer-events-none absolute inset-x-0 top-16 z-1 m-0 px-4 text-center text-small text-fg-dim">{m("emptySheet")}</p>}
         {readOnly ? <FindOnlyDock onPress={find.show} /> : <SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} />}
       </div>
       <TabsBar sheet={sheet} onMenu={open} onAdd={() => void ACTIONS["tab-add"]?.(sheet, { kind: "cell" })} />
+      <SheetDialogs sheet={sheet} key={sheet.dialog?.kind} />
     </div>
   )
 }

@@ -19,7 +19,7 @@ export const listItemMenu = (a: ArtifactMeta): MenuEntry[] => [
   item("side", m("openSide")),
   SEPARATOR,
   item("share", m("share"), { disabled: !editable(a) }),
-  item("download", m("download")),
+  item("download", m(a.kind === "sheet" ? "downloadXlsx" : "download")),
   item("move", m("moveTo"), { disabled: !editable(a) }),
   SEPARATOR,
   item("trash", m("trash"), { danger: true, disabled: !editable(a) })
@@ -52,7 +52,7 @@ export const headerMenu = (a: ArtifactMeta, extras: HeaderExtras = {}): MenuEntr
   item("share", m("share"), { disabled: !editable(a) }),
   item("copy", m("makeCopy"), { disabled: !editable(a) }),
   ...(opensAsSheet(a) ? [item("as-sheet", m("openAsSheet"))] : []),
-  item("download", m("download")),
+  ...(a.kind === "sheet" ? [item("google-sheets", m("toGoogleSheets")), item("download-xlsx", m("downloadXlsx")), item("download-csv", m("downloadCsv"))] : [item("download", m("download"))]),
   SEPARATOR,
   item("trash", m("trash"), { danger: true, disabled: !editable(a) })
 ]

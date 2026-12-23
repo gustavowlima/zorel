@@ -112,7 +112,6 @@ test("a board with elements shows the minimap in the corner; an empty one does n
   if (!start.ok) throw new Error("ops")
   const empty = render(<Editor artifact={artifactOf("board")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
   expect(empty.container.querySelector(".brd-minimap")).toBeNull()
-  expect(screen.getByText(/Pressione N|Press N/)).toBeTruthy()
   empty.unmount()
   const [full] = testRooms(1)
   writeBoard(full!.doc, emptyBoard(), start.board, "seed")
