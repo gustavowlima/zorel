@@ -2,7 +2,7 @@
 // (recordSignal, db.ts); detectors (./detectors, pure rules, no AI) read the signals and make suggestions; the AI only
 // works once the person presses Iniciar, with the suggestion's brief as its first message. Only the owner sees them.
 import type { AgendaItem } from "@zorel/contracts"
-import { Api, ChatNeedsAgentError } from "@zorel/contracts"
+import { Api, ChatNeedsAgentError, DEFAULT_PERMISSIONS } from "@zorel/contracts"
 import { Effect, Layer, Schedule } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Actor } from "./access"
@@ -83,11 +83,16 @@ export const SuggestionRunner = Layer.effectDiscard(
 
 // Suggestions are their owner's alone; anyone else gets "not found".
 // Zorel's hidden agent: made the first time it is needed, and kept up to date with its current instructions.
-const zorelAgent = (store: Repository, model: string) =>
+// It reaches every connector of whoever asks (`servers`): it works at "ask", so each write waits on an approval card,
+// and a turn only ever sees the connectors of the person it works for.
+const zorelAgent = (store: Repository, model: string, servers: ReadonlyArray<{ id: string }>) =>
   Effect.gen(function* () {
     const found = (yield* store.agents()).find((a) => a.builtin === "meetings")
-    if (found) return found.instructions === ZOREL.instructions ? found : (yield* store.updateAgent(found.id, { instructions: ZOREL.instructions, description: ZOREL.description }, "Zorel"))!
-    return yield* store.createAgent({ name: ZOREL.name, title: ZOREL.title, description: ZOREL.description, instructions: ZOREL.instructions, model, access: ZOREL.access, builtin: "meetings" })
+    const before = found?.permissions ?? DEFAULT_PERMISSIONS
+    const permissions = { ...before, grants: { ...before.grants, ...Object.fromEntries(servers.map((s) => [s.id, "write" as const])) } }
+    if (!found) return yield* store.createAgent({ name: ZOREL.name, title: ZOREL.title, description: ZOREL.description, instructions: ZOREL.instructions, model, access: ZOREL.access, permissions, builtin: "meetings" })
+    const current = found.instructions === ZOREL.instructions && servers.every((s) => before.grants[s.id] === "write")
+    return current ? found : (yield* store.updateAgent(found.id, { instructions: ZOREL.instructions, description: ZOREL.description, permissions }, "Zorel"))!
   })
 
 export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
@@ -124,7 +129,7 @@ export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
           const picked = yield* store.agent(payload.agentId)
           if (!picked) return yield* notFound()
           // What comes out of a meeting is handled by Zorel's own agent, not whichever agent was used last (the picked one lends its model).
-          const agent = s.kind === "meeting_items" ? yield* zorelAgent(store, picked.model) : picked
+          const agent = s.kind === "meeting_items" ? yield* zorelAgent(store, picked.model, yield* store.mcpServersFor(projectId, me)) : picked
           const chat = yield* store.createChat({ projectId, agentIds: [agent.id], model: agent.model, ownerId: me, title: s.title })
           const task = yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: agent.id, byAgentId: null, title: s.title })
           yield* store.setSuggestion(s.id, { state: "started", taskId: task.id })

@@ -123,13 +123,17 @@ export const meetingKey = (link: string): string | undefined => {
   return code ? `google-meet:${code.toLowerCase()}` : undefined
 }
 
+export const MEETING_TITLE_MAX = 200
+
 // FR-001. Per-caller: a meeting is its person's alone (anyone else: not found). The link goes in and never comes back out.
 export const NewMeetingCall = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(2000)),
   agentId: Schema.optionalKey(Id),
-  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200)))
+  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MEETING_TITLE_MAX)))
 }).annotate({ identifier: "NewMeetingCall" })
 export type NewMeetingCall = typeof NewMeetingCall.Type
+
+export const MeetingRename = Schema.Struct({ title: Schema.String.check(Schema.isMaxLength(MEETING_TITLE_MAX), Schema.isPattern(/\S/)) })
 
 export const SEGMENT_PAGE = 500
 /** These engines support a text-only turn without an agent's native tools. */
@@ -224,6 +228,7 @@ export const MeetingsGroup = HttpApiGroup.make("meetings")
   .add(HttpApiEndpoint.get("list", "/api/meetings", { success: Schema.Array(Meeting) }))
   .add(HttpApiEndpoint.post("start", "/api/meetings", { payload: NewMeetingCall, success: Meeting, error: [HttpApiError.BadRequest, MeetingStartConflict] }))
   .add(HttpApiEndpoint.get("get", "/api/meetings/:id", { params: Schema.Struct({ id: Id }), query: { from: Schema.optionalKey(Schema.NumberFromString) }, success: MeetingDetail, error: HttpApiError.NotFound }))
+  .add(HttpApiEndpoint.put("rename", "/api/meetings/:id/title", { params: Schema.Struct({ id: Id }), payload: MeetingRename, success: Meeting, error: HttpApiError.NotFound }))
   .add(HttpApiEndpoint.put("saveNotes", "/api/meetings/:id/notes", { params: Schema.Struct({ id: Id }), payload: MeetingNotesUpdate, success: MeetingNotes, error: [HttpApiError.NotFound, MeetingNotesConflict] }))
   .add(HttpApiEndpoint.post("reviseNotes", "/api/meetings/:id/notes/revise", { params: Schema.Struct({ id: Id }), payload: MeetingNotesRevision, success: MeetingNotes, error: [HttpApiError.NotFound, MeetingNotesRevisionFailed] }))
   .add(HttpApiEndpoint.post("generateNotes", "/api/meetings/:id/notes/generate", { params: Schema.Struct({ id: Id }), payload: Schema.Struct({ model: Schema.optionalKey(Schema.String) }), success: MeetingDetail, error: [HttpApiError.NotFound, HttpApiError.Conflict, MeetingNotesRevisionFailed] }))

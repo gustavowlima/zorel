@@ -37,7 +37,8 @@ export const writeNotes = (meetingId: string, explicit?: string, itemsOnly = fal
     if (!model || !isNotesModel(model)) return yield* new MeetingNotesRevisionFailed({ reason: "invalid_request", until: null })
     const segments = yield* store.segmentsOf(meetingId)
     const date = new Date(row.startedAt ?? row.createdAt).toISOString().slice(0, 10)
-    const result = yield* generateMeeting((prompt) => modelAnswer(model, prompt), segments, date, row.title)
+    const apps = (yield* store.mcpServersFor(null, row.personId)).map((s) => s.name)
+    const result = yield* generateMeeting((prompt) => modelAnswer(model, prompt), segments, date, row.title, apps)
     yield* store.setMeetingItems(meetingId, result.items)
     if (itemsOnly) return result
     yield* store.saveMeetingNotes(meetingId, null, result.markdown) // only while the notes are empty: what the person wrote stays

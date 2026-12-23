@@ -20,7 +20,8 @@ type GoogleState =
 
 type Attempt = { tab: Window | null | undefined; opened: boolean }
 
-export function useGoogleConnect(onConnected: () => void) {
+/** `scope`: what else to ask for, beyond the calendar. */
+export function useGoogleConnect(onConnected: () => void, scope?: "drive") {
   const [state, setState] = useState<GoogleState>({ kind: "idle" })
   const [setup, setSetup] = useState<{ info: GoogleClientInfo; reconnect: boolean } | null>(null)
   const attempt = useRef<Attempt | null>(null)
@@ -55,7 +56,7 @@ export function useGoogleConnect(onConnected: () => void) {
     try {
       const previous = reconnect ? await engine.agenda.google().catch(() => null) : null
       if (attempt.current !== run) return
-      const { authorizeUrl, limited } = await engine.agenda.googleConnect()
+      const { authorizeUrl, limited } = await engine.agenda.googleConnect(scope)
       if (attempt.current !== run) return
       if (reconnect && limited) {
         reset()
@@ -81,7 +82,7 @@ export function useGoogleConnect(onConnected: () => void) {
             if (attempt.current !== run) return
             if (account?.connected && (!previous?.connected || (account.connectionId && account.connectionId !== previous.connectionId))) {
               attempt.current = null
-              setState({ kind: "connected" })
+              setState({ kind: scope ? "idle" : "connected" }) // with a scope, the caller goes on and says so itself
               return done.current()
             }
             if (run.tab?.closed) return reset()
@@ -110,16 +111,16 @@ export function useGoogleConnect(onConnected: () => void) {
     }
   }
 
-  const begin = () => {
-    const run = { tab: reserveGoogleLogin(), opened: false }
+  const begin = (tab = reserveGoogleLogin()) => {
+    const run = { tab, opened: false }
     attempt.current = run
     setState({ kind: "opening" })
     return run
   }
 
-  const start = async (reconnect = false) => {
+  const start = async (reconnect = false, tab?: Window | null) => {
     if (attempt.current) return
-    const run = begin()
+    const run = begin(tab)
     let info: GoogleClientInfo | undefined
     try {
       info = await engine.agenda.googleClient()

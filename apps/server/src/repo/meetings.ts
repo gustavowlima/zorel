@@ -30,6 +30,7 @@ export const meetingsRepo = ({ db, first }: Core) => ({
     Effect.orDie(db.select().from(meetings).where(and(eq(meetings.keyHash, keyHash), inArray(meetings.state, LIVE))).pipe(Effect.map(first))),
   setMeetingState: (id: string, state: MeetingState, extra: { failure?: MeetingFailure | null; ending?: MeetingEnding | null; startedAt?: number; endedAt?: number } = {}) =>
     Effect.orDie(db.update(meetings).set({ state, ...extra }).where(eq(meetings.id, id)).pipe(Effect.asVoid)),
+  renameMeeting: (id: string, title: string) => Effect.orDie(db.update(meetings).set({ title }).where(eq(meetings.id, id)).pipe(Effect.asVoid)),
   saveMeetingNotes: (id: string, previous: string | null, markdown: string) =>
     Effect.orDie(db.update(meetings).set({ notesMarkdown: markdown }).where(and(
       eq(meetings.id, id),

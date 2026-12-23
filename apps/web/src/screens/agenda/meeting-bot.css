@@ -1,12 +1,27 @@
 /* The bars beside "Transcribing": what utilities cannot say, the keyframes the animate-[...] class names. */
 @keyframes meeting-wave { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
 
-/* The notes editor: the docs editor's page, narrowed to a column; a citation shows as a quiet arrow on the block's hover. */
+/* The notes editor: the docs editor's page, narrowed to a column. */
 .doc-editor.notes-editor .mem-prose, .doc-editor.notes-editor:has(.mem-toolbar) .mem-prose { max-width: none; margin: 0; padding: 0 0 48px; min-height: 100%; }
 .doc-editor.notes-editor .mem-prose > :first-child { margin-top: 0; }
 .doc-editor.notes-editor .mem-prose :is(ul, ol) { padding-inline-start: 1.25em; }
-.notes-editor a[href^="zorel:segment/"] { margin-inline-start: 0.25em; color: var(--color-text-muted); text-decoration: none; opacity: 0; transition: opacity 120ms; cursor: help; }
-.notes-editor :is(p, li, h1, h2, h3, blockquote):hover > a[href^="zorel:segment/"], .notes-editor a[href^="zorel:segment/"]:focus-visible { opacity: 1; }
+.doc-editor.notes-editor .mem-prose li + li { margin-top: 6px; }
+.doc-editor.notes-editor .mem-prose li > :last-child { margin-bottom: 0; }
+/* Headings on the app's scale, under the column's own title: a section, then what is inside it. */
+.doc-editor.notes-editor .mem-prose :is(h1, h2) { margin-top: 24px; font-size: var(--text-lead); line-height: var(--leading-lead); }
+.doc-editor.notes-editor .mem-prose :is(h3, h4, h5, h6) { font-size: var(--text-body); line-height: var(--leading-body); }
+
+/* A citation: always there, as the time it was said (notes-editor.tsx puts it in data-time; without one the arrow stays). */
+.notes-editor a[href^="zorel:segment/"] { margin-inline-start: 0.125em; padding: 1px 5px; border-radius: var(--radius-tag); background: var(--color-bg-control); color: var(--color-text-muted); font-size: var(--text-label); font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; cursor: default; transition: color var(--dur-fast), background var(--dur-fast); }
+.notes-editor a[href^="zorel:segment/"]:is(:hover, :focus-visible) { background: var(--color-accent-soft); color: var(--color-accent-text); }
+.notes-editor a [data-time] { font-size: 0; }
+.notes-editor a [data-time]::after { content: attr(data-time); font-size: var(--text-label); }
+
+/* FadeScroll: the text fades at an edge with more past it; the last 8px, where the scrollbar is, stay solid. */
+.fade-scroll { --above: 0px; --below: 0px; mask-image: linear-gradient(to bottom, transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent), linear-gradient(#000, #000); mask-size: calc(100% - 8px) 100%, 8px 100%; mask-position: left top, right top; mask-repeat: no-repeat; }
+.fade-scroll[data-above] { --above: 20px; }
+.fade-scroll[data-below] { --below: 28px; }
+
 /* A quiet fill under the block the pointer is on; the box-shadow spreads it past the text without moving anything. */
 @media (hover: hover) and (pointer: fine) {
   .doc-editor.notes-editor .mem-prose > :is(p, h1, h2, h3, h4, blockquote, pre):hover,

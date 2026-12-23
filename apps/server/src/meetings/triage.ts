@@ -30,7 +30,7 @@ export function triageSuggestion(meeting: Meeting, items: ReadonlyArray<Item>, m
     kind: "meeting_items" as const,
     source: "meeting-items",
     sourceKey: chosen ? `${meeting.id}:${crypto.randomUUID()}` : meeting.id,
-    title: named ? `Resolver os itens de ${named}` : `Resolver os itens da reunião de ${meetingDate}`,
+    title: named ? `${named} · itens da reunião` : `Reunião de ${meetingDate} · itens`, // what differs comes first: the sidebar cuts the end
     detail: `${actions} ${actions === 1 ? "ação" : "ações"} e ${open.length - actions} ${open.length - actions === 1 ? "pergunta" : "perguntas"} da reunião de ${meetingDate}`,
     expiresAt: Date.now() + 7 * 24 * 60 * 60_000,
     brief: [

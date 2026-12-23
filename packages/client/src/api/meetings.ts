@@ -27,6 +27,7 @@ export const meetingsApi = (client: Client) => ({
   start: (input: NewMeetingCall) => client.post("/api/meetings", input, Meeting),
   retry: (id: string) => client.post(`${path(id)}/retry`, {}, Meeting),
   detail: (id: string, from = 0) => client.get(`${path(id)}?from=${from}`, MeetingDetail),
+  rename: (id: string, title: string) => client.put(`${path(id)}/title`, { title }, Meeting),
   saveNotes: (id: string, input: MeetingNotesUpdate) => client.put(`${path(id)}/notes`, input, MeetingNotes),
   reviseNotes: (id: string, input: MeetingNotesRevision) => client.post(`${path(id)}/notes/revise`, input, MeetingNotes),
   generateNotes: (id: string, model?: string) => client.post(`${path(id)}/notes/generate`, model ? { model } : {}, MeetingDetail),
