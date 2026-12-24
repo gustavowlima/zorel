@@ -24,6 +24,8 @@ export interface ShellData {
   tasks: readonly Task[]
   /** What waits on the person: the one count (open approvals and tasks in Your turn). */
   pending: number
+  /** Reads those lists again (Try again, after `failed`). */
+  reload: () => void
   reloadChats: () => void
   reloadProjects: () => void
   reloadApprovals: () => void
@@ -41,6 +43,7 @@ const EMPTY: ShellData = {
   needsYou: [],
   tasks: [],
   pending: 0,
+  reload: () => {},
   reloadChats: () => {},
   reloadProjects: () => {},
   reloadApprovals: () => {}
@@ -109,6 +112,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       needsYou: visible,
       tasks: taskList,
       pending: waitingOnYou(visible.length, taskList),
+      reload: () => {
+        for (const list of [chats, projects, agents, approvals]) list.reload()
+      },
       reloadChats: chats.reload,
       reloadProjects: projects.reload,
       reloadApprovals: approvals.reload

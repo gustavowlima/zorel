@@ -66,13 +66,35 @@ run("meetings are read with the caller's own sign-in, mapped, and cached per per
   expect(calls.length).toBe(3)
 }))
 
-run("no calendar sign-in: account null; a connector error is reported, not thrown", () => Effect.gen(function* () {
-  const { hub } = fakeHub(() => text("token expired", true))
+run("no calendar sign-in: account null; a connector error is reported in plain words, not thrown, and the next look reads again", () => Effect.gen(function* () {
+  const { hub, calls } = fakeHub(() => text("token expired", true))
   const agenda = yield* agendaOf(hub)
   expect(yield* (yield* agendaOf(hub, [signed[0]!])).meetings("ana", FROM, FROM + H)).toEqual({ account: null, items: [] })
-  expect(yield* agenda.meetings("ana", FROM, FROM + H)).toEqual({ account: { connector: "Google Agenda", email: "ana@x.com", error: "token expired" }, items: [] })
+  expect(yield* agenda.meetings("ana", FROM, FROM + H)).toEqual({ account: { connector: "Google Agenda", email: "ana@x.com", error: "Google Agenda didn't answer." }, items: [] })
+  yield* agenda.meetings("ana", FROM, FROM + H)
+  expect(calls.length).toBe(2) // "Try again" is not answered from memory
   const broken: CalendarHub = { tools: () => Effect.fail(new ConnectorFailed({ message: "offline", cause: new Error("offline") })), call: () => Effect.succeed(text("")) }
-  expect((yield* (yield* agendaOf(broken)).meetings("ana", FROM, FROM + H)).account?.error).toBe("offline")
+  expect((yield* (yield* agendaOf(broken)).meetings("ana", FROM, FROM + H)).account?.error).toBe("Google Agenda didn't answer.")
+}))
+
+// Notion signed in, with no calendar of its own: its tools list events, and answer the model that there is none.
+run("a connector with no calendar behind it is not connected: the next one is used, for reads and writes, else none", () => Effect.gen(function* () {
+  const none = text({ code: "validation_error", message: "No calendar is connected for this Notion account and workspace, so Calendar tools won't work. Don't call Calendar tools again in this conversation unless the user says they connected one." }, true)
+  const asked: string[] = []
+  const hub: CalendarHub = {
+    tools: () => Effect.succeed([tool("list_events"), tool("create_event")]),
+    call: (s, name) => Effect.sync(() => (asked.push(`${s.id}:${name}`), s.id === "notion" ? none : text(name === "list_events" ? [event] : event)))
+  }
+  const notion = { server: server("notion", "Notion"), email: "ana@x.com" }
+  const alone = yield* agendaOf(hub, [notion])
+  expect(yield* alone.meetings("ana", FROM, FROM + H)).toEqual({ account: null, items: [] })
+  expect((yield* Effect.flip(alone.write("ana", { title: "x", start: FROM, end: FROM + H }))).message).toBe("no calendar account")
+  asked.length = 0
+  const both = yield* agendaOf(hub, [notion, signed[1]!])
+  const read = yield* both.meetings("ana", FROM, FROM + 7 * 24 * H)
+  expect([read.account?.connector, read.items.length]).toEqual(["Google Agenda", 1])
+  expect((yield* both.write("ana", { title: "x", start: FROM, end: FROM + H })).id).toBe("e1")
+  expect(asked).toEqual(["notion:list_events", "gcal:list_events", "notion:create_event", "gcal:create_event"])
 }))
 
 run("writes go through the create/update tool with the schema's own names, and drop the person's cache", () => Effect.gen(function* () {
@@ -87,7 +109,7 @@ run("writes go through the create/update tool with the schema's own names, and d
   yield* agenda.meetings("ana", FROM, FROM + H)
   expect(calls.length).toBe(4) // read again after the write
   const { hub: failing } = fakeHub(() => text("forbidden", true))
-  expect((yield* Effect.flip((yield* agendaOf(failing)).write("ana", { title: "x", start: FROM, end: FROM + H }))).message).toBe("forbidden")
+  expect((yield* Effect.flip((yield* agendaOf(failing)).write("ana", { title: "x", start: FROM, end: FROM + H }))).message).toBe("") // a tool's words are for a model: the app has its own
   expect((yield* Effect.flip((yield* agendaOf(fakeHub(() => text("")).hub, [signed[0]!])).write("ana", { title: "x" }))).message).toBe("no calendar account")
 }))
 

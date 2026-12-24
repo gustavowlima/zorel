@@ -12,6 +12,7 @@ import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
 import { paths } from "./navigation"
 import { Palette, type Target } from "./palette"
 import { updatePrefs, usePrefs } from "./prefs"
+import { QuitDialog } from "./quit-dialog"
 import { ServerUpdateBanner } from "./server-update"
 import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
@@ -60,9 +61,10 @@ export function Frame() {
       <div className="flex h-full bg-frame">
         <Sidebar folded={folded} pause={pause} onPalette={() => setPalette(true)} />
         <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3">
-          {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them. */}
-          <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region>
-            <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" data-tauri-drag-region />
+          {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them.
+              "deep": the screen's bar fills the strip, and its title and empty space move the window too (double-click: zoom); buttons and fields don't. */}
+          <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region="deep">
+            <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" />
           </div>
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2">{t("pause.banner")}</Banner>}
           <ServerUpdateBanner />
@@ -76,6 +78,7 @@ export function Frame() {
           </main>
         </div>
         <NewAgentHost />
+        <QuitDialog />
         {palette && <Palette onClose={() => setPalette(false)} onPick={pick} />}
       </div>
     </ShellProvider>

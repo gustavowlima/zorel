@@ -9,6 +9,7 @@ import { ShieldAlert } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { Failed } from "../../components/loaded"
 import { VirtualRows } from "../../components/virtual-rows"
 import { useResource } from "../../state/resource"
 import { agentName } from "../../shell/labels"
@@ -99,7 +100,7 @@ export default function Inbox() {
         />
       </TopBar>
       <NotifyInvite />
-      {shell.failed && <Note tone="danger">{t("common.loadFailed")}: {shell.failed}</Note>}
+      {shell.failed && <Failed onRetry={shell.reload} detail={shell.failed} />}
       {problem && <Note tone="danger">{problem}</Note>}
       {!shell.loaded && !shell.failed && <Skeleton rows={4} label={t("common.loading")} />}
       {shell.loaded && empty && (

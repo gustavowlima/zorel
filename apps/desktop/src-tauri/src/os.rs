@@ -56,10 +56,16 @@ pub async fn pick_folder() -> Result<Option<String>, String> {
     Ok(picked.map(|folder| folder.path().to_string_lossy().into_owned()))
 }
 
-/// Quits Zorel now (the engine this shell started goes down with it, main.rs).
+/// Quits Zorel now (the engine this shell started goes down with it, main.rs). With `again`, Zorel opens again after: a
+/// reset erases at the engine's next start. `request_restart`, not `restart`: on the main thread, where this runs, the
+/// latter skips the exit event that stops the engine.
 #[tauri::command]
-pub fn quit_now(app: AppHandle) {
-    app.exit(0);
+pub fn quit_now(app: AppHandle, again: Option<bool>) {
+    if again == Some(true) {
+        app.request_restart();
+    } else {
+        app.exit(0);
+    }
 }
 
 #[cfg(test)]

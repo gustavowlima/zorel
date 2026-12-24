@@ -220,16 +220,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-actions .zr-icon-button[aria-pressed="true"] { color: var(--color-accent-text); }
 .mem-actions .zr-icon-button[aria-pressed="true"] svg { fill: currentColor; }
 /* A fact that replaces another: the old one (a minus, struck through, quiet) and the new one (a plus, full text). */
-.mem-fact:has(.mem-diff) { padding-block: 14px; }
-.mem-diff { display: flex; flex-direction: column; gap: 8px; }
-.mem-diff > div { display: flex; align-items: flex-start; gap: 8px; line-height: 20px; }
-.mem-diff + .mem-meta { margin-top: 10px; } /* the origin belongs to the whole fact, not to its last line */
-.mem-diff-tag { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 20px; }
-.mem-diff .mem-del { color: var(--color-text-muted); }
-.mem-diff .mem-del > span:last-child { text-decoration: line-through; text-decoration-color: var(--color-text-dim); }
-.mem-diff .mem-del .mem-diff-tag { color: var(--color-danger); }
-.mem-diff .mem-add { color: var(--color-text); }
-.mem-diff .mem-add .mem-diff-tag { color: var(--color-success); }
 .mem-note { font-size: var(--text-small); color: var(--color-danger); }
 .mem-owner { padding: 0 8px; border-radius: var(--radius-tag); background: var(--color-bg-control); font-size: var(--text-label); }
 .mem-link { color: var(--color-text-secondary); }

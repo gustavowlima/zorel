@@ -1,18 +1,19 @@
 // The open columns follow live task states. Dragging between Done and the open columns closes or reopens a task.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, cx } from "@zorel/ui"
+import { Button, IconButton, cx, itemEvents } from "@zorel/ui"
 import { Check, Grip, Info, Plus, RotateLeft } from "@zorel/icons"
 import { useEffect, useId, useState, type DragEvent } from "react"
 import "../motion.css"
 import { m } from "./messages"
 import { columnTakes, COLUMN_CAP, dropOn, OPEN, workChat, type TaskState } from "./rules"
 import { agentName, Count, detail, Face, STATE_TONE, StateDot, where, type Crew } from "./task-row"
+import { menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
 
 /** How long the "columns move by themselves" hint stays after a refused drop. */
 const REFUSED_HINT_MS = 4000
 
-export interface BoardProps {
+export interface BoardProps extends TaskMenuProps {
   /** Open tasks with their live state, filtered. */
   open: { task: Task; state: TaskState }[]
   closed: Task[]
@@ -30,7 +31,7 @@ interface Dragged {
   closed: boolean
 }
 
-export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSeeAll }: BoardProps) {
+export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSeeAll, onMenu, onAction }: BoardProps) {
   const hint = useId()
   const [drag, setDrag] = useState<Dragged | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
@@ -93,15 +94,18 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
                   const activity = detail(task, s, crew)
                   const source = where(task, crew)
                   const assignee = agentName(crew.agents, task.agentId)
+                  const menu = (x: number, y: number) => onMenu(task, s, { x, y })
                   return (
+                    // biome-ignore lint/a11y/noStaticElementInteractions: right-click only, for the whole card; the button inside opens the same menu by keyboard.
                     <div
                       key={task.id}
                       className="relative flex-none rounded-tile border border-border bg-surface data-[back]:animate-[slide-back_220ms_ease-out] motion-reduce:data-[back]:animate-none"
                       data-back={refused === task.id ? "" : undefined}
                       data-testid={`task-card-${task.id}`}
+                      onContextMenu={menuAnywhere(menu)}
                     >
-                      <button type="button" className="flex w-full cursor-default flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover motion-reduce:transition-none" onClick={() => onOpen(workChat(task))}>
-                        <span className="line-clamp-2 max-w-full pr-7 text-body-sm leading-small font-semibold wrap-anywhere" title={task.title}>{task.title}</span>
+                      <button className="flex w-full cursor-default flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover motion-reduce:transition-none" {...itemEvents(() => onOpen(workChat(task)), menu)}>
+                        <span className="line-clamp-2 max-w-full pr-14 text-body-sm leading-small font-semibold wrap-anywhere" title={task.title}>{task.title}</span>
                         <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={source}>{source}</span>
                         {activity && <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={activity}>{activity}</span>}
                         <span className="mt-1 flex w-full items-center gap-1.5 pr-7 text-small-sm text-fg-secondary">
@@ -109,14 +113,16 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
                           <span className="truncate" title={assignee}>{assignee}</span>
                         </span>
                       </button>
-                      <IconButton
-                        icon={done ? RotateLeft : Check}
-                        label={done ? m("reopen") : t("tasks.markDone")}
-                        size="xs"
-                        iconSize={16}
-                        className="absolute top-1.5 right-1.5"
-                        onPress={() => onClose(task, done ? null : "done")}
-                      />
+                      <span className="absolute top-1.5 right-1.5 flex">
+                        <IconButton
+                          icon={done ? RotateLeft : Check}
+                          label={done ? m("reopen") : t("tasks.markDone")}
+                          size="xs"
+                          iconSize={16}
+                          onPress={() => onClose(task, done ? null : "done")}
+                        />
+                        <TaskMore task={task} state={s} onAction={onAction} />
+                      </span>
                       {/* biome-ignore lint/a11y/noStaticElementInteractions: this is a pointer drag handle; the button above performs the same operation by keyboard. */}
                       <span
                         aria-hidden

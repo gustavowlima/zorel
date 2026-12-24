@@ -10,6 +10,7 @@ pub mod labels;
 pub mod login_item;
 pub mod menus;
 pub mod notify;
+pub mod quit;
 pub mod tray;
 pub mod updates;
 pub mod url_scheme;

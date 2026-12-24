@@ -8,6 +8,7 @@ import { Runtime } from "../runtime"
 import { crewIds, notFound, projectOk, seen } from "../route-helpers"
 
 // Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
+// Deleting one stops its work: nothing would show it any more.
 export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
@@ -29,6 +30,25 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           yield* store.setTaskClosed(task.id, payload.closed)
           return (yield* store.task(task.id))!
         })
+      )
+      .handle("remove", ({ params }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const task = yield* store.task(params.id)
+          if (!task) return yield* notFound()
+          for (const id of [task.chatId, ...(task.taskChatId ? [task.taskChatId] : [])]) {
+            const access = yield* store.chatAccess(id)
+            if (!access || !v.chat(access)) return yield* notFound()
+          }
+          // Off the list first, so a turn that ends meanwhile reports to no one and wakes no agent.
+          const work = yield* store.removeTask(task.id)
+          for (const turn of work.turns) yield* runtime.interrupt(turn.chatId, turn.id)
+          for (const chatId of work.chats) {
+            // One by one: Stop on the whole chat leaves the person's own messages queued, and a task's first turn is one.
+            for (const turn of yield* store.activeTurns(chatId)) if (turn.state === "queued") yield* runtime.interrupt(chatId, turn.id)
+            yield* runtime.interrupt(chatId)
+          }
+        }).pipe(Effect.uninterruptible)
       )
       // By hand (spec 030): from a chat the person sees, or a new private channel in a project they see. The agent must
       // be placed there (spec 041).

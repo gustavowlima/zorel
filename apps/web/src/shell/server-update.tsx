@@ -24,22 +24,23 @@ function useServerVersion(): (Version & { current: string }) | undefined {
   return version?.current ? { ...version, current: version.current } : undefined
 }
 
-function useCopyCommand() {
+/** Copies a command to paste in a terminal, and says so for a moment (`done`). */
+export function useCopyCommand(command: string, done: string) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
     const timer = setTimeout(() => setCopied(false), COPIED_MS)
     return () => clearTimeout(timer)
   }, [copied])
-  const copy = () => void navigator.clipboard.writeText(UPDATE_COMMAND).then(() => setCopied(true), (e: unknown) => console.error("copy the update command:", e))
-  return { label: copied ? t("serverUpdate.copied") : t("serverUpdate.copy"), copy }
+  const copy = () => void navigator.clipboard.writeText(command).then(() => setCopied(true), (e: unknown) => console.error("copy the update command:", e))
+  return { label: copied ? done : t("serverUpdate.copy"), copy }
 }
 
 /** Above every screen while a newer version is out; dismissed once per version. */
 export function ServerUpdateBanner() {
   const version = useServerVersion()
   const dismissed = usePrefs().dismissedServerVersion
-  const command = useCopyCommand()
+  const command = useCopyCommand(UPDATE_COMMAND, t("serverUpdate.copied"))
   if (!version?.behind || !version.latest || version.latest === dismissed) return null
   const latest = version.latest
   return (
@@ -52,7 +53,7 @@ export function ServerUpdateBanner() {
 /** The same in Settings, where it is found again after being dismissed. */
 export function ServerVersionRow() {
   const version = useServerVersion()
-  const command = useCopyCommand()
+  const command = useCopyCommand(UPDATE_COMMAND, t("serverUpdate.copied"))
   if (!version) return null
   const hint = version.behind ? t("serverUpdate.behind", { version: version.latest ?? "", command: UPDATE_COMMAND }) : version.latest ? t("serverUpdate.latest") : t("serverUpdate.unknown")
   return <SettingRow title={t("serverUpdate.row", { version: version.current })} hint={hint} control={version.behind && <Button variant="secondary" size="sm" onPress={command.copy}>{command.label}</Button>} />

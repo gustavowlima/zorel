@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { saveFirstRunDone } from "../screens/onboarding/prefs"
 import { FirstRun } from "./first-run"
@@ -27,12 +27,26 @@ test("Home stays with an agent, and once the guide is over", () => {
   expect(screen.getByText("home")).toBeTruthy()
 })
 
-test("before the lists arrive neither Home nor the guide is drawn, so Home never flashes ahead of the guide", () => {
+test("before the lists arrive neither Home nor the guide is drawn, so Home never flashes ahead of the guide, and it says it is loading", async () => {
   const first = show({ agents: [], loaded: false })
   expect(screen.queryByText("home")).toBeNull()
   expect(screen.queryByText("guide")).toBeNull()
+  expect(await screen.findByRole("status")).toBeTruthy()
   first.unmount()
   saveFirstRunDone()
   show({ agents: [], loaded: false }) // the guide is over here: nothing to wait for
   expect(screen.getByText("home")).toBeTruthy()
+})
+
+test("with an agent of the person's Home opens even while another list is missing", () => {
+  show({ agents: [agent("a", "Ana")], loaded: false, failed: "no engine" })
+  expect(screen.getByText("home")).toBeTruthy()
+})
+
+test("lists that could not be read never leave the screen empty: it says so, without raw HTTP text, and tries again", () => {
+  const reload = vi.fn()
+  show({ agents: [], loaded: false, failed: "503 Service Unavailable: service unavailable", reload })
+  expect(screen.getByRole("alert").textContent).not.toMatch(/503|service unavailable/i)
+  fireEvent.click(screen.getByRole("button"))
+  expect(reload).toHaveBeenCalledTimes(1)
 })

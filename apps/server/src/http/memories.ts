@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Store, type Repository } from "../db"
 import { Actor, LOCAL_ACTOR } from "../access"
+import { canonical } from "../text"
 import { notFound, scopeOk, seen } from "../route-helpers"
 import { badRequest, skillAgents, found } from "./shared"
 
@@ -44,17 +45,21 @@ export const Memories = HttpApiBuilder.group(Api, "memories", (h) =>
           return { points, links: [...(yield* store.linksAmong(own.map((p) => p.id))), ...bridges.links.map((l) => ({ ...l, rel: "", bridge: true }))] }
         })
       )
-      // Written by the user: starts active. Duplicate: returns the existing one.
+      // Written by the user: starts active. Duplicate: returns the existing one (held in the same words but for case,
+      // accents and small words, the way addMemory compares). Held by a skill, or by someone else: refused.
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* scopeOk(store, payload.scope))) return yield* badRequest()
           if (payload.agents?.length && payload.kind !== "skill") return yield* badRequest() // only a skill is limited to agents
           const only = yield* skillAgents(store, payload.agents)
           if (!only) return yield* badRequest()
-          const added = yield* store.addMemory({ ...payload, agents: only, state: "active", origin: "manual", chatId: null, owner: (yield* Actor).id })
+          const owner = (yield* Actor).id
+          const added = yield* store.addMemory({ ...payload, agents: only, state: "active", origin: "manual", chatId: null, owner })
           // A fact written by hand hangs off its project's or agent's point on the map (what it's about: the next sleep).
           if (added && added.kind === "fact") yield* store.linkMemory(added.id, added.scope, { entities: [], relations: [] }, yield* ownerPoint(store, added.scope))
-          return added ?? (yield* store.memories()).find((m) => m.scope === payload.scope && m.text === payload.text)!
+          if (added) return added
+          const held = (yield* store.memories(owner)).find((m) => m.scope === payload.scope && m.kind === payload.kind && m.state === "active" && canonical(m.text) === canonical(payload.text))
+          return held ?? (yield* new HttpApiError.Conflict())
         })
       )
       // Approving a proposed improvement applies it to the skill it replaces (the old text becomes a version).

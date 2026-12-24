@@ -125,7 +125,7 @@ export default function Onboarding() {
   return (
     <div className="zr-screen-canvas fixed inset-0 z-10 flex flex-col overflow-auto bg-frame px-6" data-onboarding style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
       {/* macOS: the window controls sit over this corner, so the row starts under them. */}
-      <header className="sticky top-0 z-1 grid flex-none grid-cols-[1fr_auto_1fr] items-center bg-frame pt-5 pb-2 [:root[data-titlebar=overlay]_&]:pt-11" data-tauri-drag-region>
+      <header className="sticky top-0 z-1 grid flex-none grid-cols-[1fr_auto_1fr] items-center bg-frame pt-5 pb-2 [:root[data-titlebar=overlay]_&]:pt-11" data-tauri-drag-region="deep">
         <span>{target !== "hello" && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => go(prevStep(step))}>{t("firstRun.back")}</Button>}</span>
         <Progress at={STEPS.indexOf(target)} />
         <Button variant="ghost" size="sm" className="justify-self-end" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button>

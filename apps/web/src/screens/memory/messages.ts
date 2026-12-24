@@ -4,6 +4,10 @@ import { defineMessages } from "../../state/messages"
 export const m = defineMessages({
   en: {
     failed: "Couldn't do that. Try again.",
+    teachFailed: "Zorel couldn't save this now. Your words are still here: try again in a moment, or restart Zorel if it keeps happening.",
+    teachRefused: "Nothing was saved: the project or agent this is about no longer exists. Pick another owner.",
+    teachTaken: "These exact words are already kept here as something else, such as a skill. Say it another way.",
+    move: "Move…",
     linkUrl: "Link address",
     taskDone: "Done",
     toolbar: "Format the page",
@@ -11,6 +15,10 @@ export const m = defineMessages({
   },
   "pt-BR": {
     failed: "Não foi possível. Tente de novo.",
+    teachFailed: "O Zorel não conseguiu salvar agora. Seu texto continua aqui: tente de novo em instantes ou reinicie o Zorel se continuar.",
+    teachRefused: "Nada foi salvo: o projeto ou agente deste texto não existe mais. Escolha outro dono.",
+    teachTaken: "Estas palavras exatas já estão guardadas aqui de outra forma, como uma habilidade. Diga de outro jeito.",
+    move: "Mover…",
     linkUrl: "Endereço do link",
     taskDone: "Feito",
     toolbar: "Formatar a página",

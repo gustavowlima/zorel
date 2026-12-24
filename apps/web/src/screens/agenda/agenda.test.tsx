@@ -444,7 +444,7 @@ const showFresh = async () => {
   )
 }
 
-test("with no account the first answer offers to connect on every visit, and a failed account says what the calendar said", async () => {
+test("with no account the first answer offers to connect on every visit, and a failed account says so in plain words with a retry", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
   show()
   expect(await screen.findByRole("dialog", { name: "Connect your calendar" })).toBeTruthy()
@@ -458,9 +458,20 @@ test("with no account the first answer offers to connect on every visit, and a f
   fireEvent.click(screen.getByRole("button", { name: "Not now" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   cleanup()
-  e.list.mockResolvedValue({ account: { ...account, error: "token expired" }, items: [] })
+  clearResourceCache()
+  e.list.mockResolvedValue({ account: { ...account, connector: "Notion", error: '{"code":"internal","message":"Tell the user…"}' }, items: [] })
   show()
-  expect(await screen.findByText(/Your calendar didn't answer: token expired/)).toBeTruthy()
+  expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read your calendar on Notion. Try again, or check the connection in Settings › Connectors.")
+  expect(screen.queryByText(/Tell the user/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Reconnect Google" })).toBeNull()
+  e.list.mockResolvedValue({ account: { ...account, connector: "Notion" }, items: [] })
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+  expect(screen.getByText("Notion")).toBeTruthy()
+  cleanup()
+  e.list.mockResolvedValue({ account: { ...account, tasks: "failed", error: "Google Calendar sign-in expired. Connect again." }, items: [] })
+  show()
+  expect(await screen.findByRole("button", { name: "Reconnect Google" })).toBeTruthy()
 })
 
 test("Connect with no Google client set up asks for it, saves it, then signs in and waits for the account", async () => {

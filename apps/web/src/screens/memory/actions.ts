@@ -6,7 +6,7 @@ import { t } from "@zorel/i18n"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { m } from "./messages"
-import { refusalNote } from "./rules"
+import { refusalNote, teachNote } from "./rules"
 import type { Memory } from "./types"
 
 /** How long a receipt waits for Undo. */
@@ -84,15 +84,16 @@ export function useFactActions(reload: () => void) {
     [reload]
   )
 
-  /** Teaches the agents a sentence about `scope`; false when the engine refused (the words stay to try again). */
+  /** Teaches the agents a sentence about `scope`. Returns why it was not kept (the words stay to try again), or null when it was. */
   const teach = useCallback(
     async (scope: string, text: string) => {
       try {
         await engine.memory.teach(scope, text)
         reload()
-        return true
-      } catch {
-        return false
+        return null
+      } catch (error) {
+        console.warn("the fact was not saved", error)
+        return teachNote(errorTag(error))
       }
     },
     [reload]

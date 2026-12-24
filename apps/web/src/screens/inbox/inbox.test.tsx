@@ -37,9 +37,17 @@ test("until the lists arrive it shows a spinner, never an empty state", () => {
   expect(screen.queryByText("Nothing pending")).toBeNull()
 })
 
-test("when the engine did not answer it says why", () => {
-  render(<Shell data={{ ...base, loaded: false, failed: "no engine" }}><Inbox /></Shell>)
+test("when the engine did not answer it says why and tries again", () => {
+  const reload = vi.fn()
+  render(<Shell data={{ ...base, loaded: false, failed: "no engine", reload }}><Inbox /></Shell>)
   expect(screen.getByRole("alert").textContent).toContain("no engine")
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
+test("a raw HTTP failure is not shown to the person", () => {
+  render(<Shell data={{ ...base, loaded: false, failed: "503 Service Unavailable: service unavailable" }}><Inbox /></Shell>)
+  expect(screen.getByRole("alert").textContent).not.toMatch(/503|service unavailable/i)
 })
 
 test("a waiting request is a card; the newest leads and carries the solid Approve; deciding sends it", async () => {

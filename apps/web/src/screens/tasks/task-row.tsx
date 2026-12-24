@@ -1,13 +1,14 @@
 // A task as a row (specs 027 and 030): the assignee's face, the title, "{agent} · # {chat} · {by} · {detail}", the
 // actions, and the live state as a dot and a label; also the group heading both the list and the board use.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, cx } from "@zorel/ui"
+import { AgentFace, Button, cx, itemEvents } from "@zorel/ui"
 import { Check } from "@zorel/icons"
 import type { ComponentProps, ReactNode } from "react"
 import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
 import { ROW_RULE } from "../row-list"
 import { workChat, type TaskState } from "./rules"
+import { canStart, menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
 import type { Agent, ChatStatus, Task } from "./types"
 
 export interface Crew {
@@ -113,7 +114,7 @@ export function RowText({ title, meta }: { title: string; meta: string }) {
   )
 }
 
-interface RowProps {
+interface RowProps extends TaskMenuProps {
   task: Task
   state: TaskState
   crew: Crew
@@ -124,11 +125,12 @@ interface RowProps {
 }
 
 /** A task's row: a click opens the chat its work happens in. Actions sit before the state's mark. */
-export function TaskRow({ task, state, crew, onOpen, onStart, onDone }: RowProps) {
+export function TaskRow({ task, state, crew, onOpen, onStart, onDone, onMenu, onAction }: RowProps) {
   const chat = workChat(task)
+  const menu = (x: number, y: number) => onMenu(task, state, { x, y })
   return (
-    <li className={ROW} data-testid={`task-row-${task.id}`}>
-      <button type="button" className={ROW_MAIN} onClick={() => onOpen(chat)}>
+    <li className={ROW} data-testid={`task-row-${task.id}`} onContextMenu={menuAnywhere(menu)}>
+      <button className={ROW_MAIN} {...itemEvents(() => onOpen(chat), menu)}>
         <Face agents={crew.agents} id={task.agentId} />
         <RowText title={task.title} meta={meta(task, state, crew)} />
       </button>
@@ -150,12 +152,13 @@ export function TaskRow({ task, state, crew, onOpen, onStart, onDone }: RowProps
             )}
           </>
         )}
-        {state === "queued" && task.taskChatId === null && onStart && (
+        {canStart(task, state) && onStart && (
           <Button size="xs" onPress={() => onStart(task)}>
             {t("tasks.begin")}
           </Button>
         )}
         <StateMark state={state} />
+        <TaskMore task={task} state={state} onAction={onAction} />
       </span>
     </li>
   )

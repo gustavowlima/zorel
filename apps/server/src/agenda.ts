@@ -12,7 +12,7 @@ import { Store } from "./db"
 import { CalendarFailed, GoogleCalendar } from "./google"
 import { accountOf, isSignedIn } from "./oauth"
 import { Secrets } from "./secrets"
-import { type ConnectorFailed, type Hub, type RemoteTool, Tools } from "./tools"
+import { type Hub, type RemoteTool, Tools } from "./tools"
 
 export type CalendarHub = Pick<Hub, "tools" | "call">
 
@@ -90,8 +90,8 @@ export function eventsOf(r: CallToolResult): AgendaItem[] {
   return (list ?? []).flatMap((e) => toItem(e) ?? [])
 }
 
-const failure = (r: CallToolResult) => (r.isError ? textOf(r).slice(0, 300) || "the calendar failed" : undefined)
-const asFailure = (e: ConnectorFailed) => new CalendarFailed({ message: e.message.slice(0, 300) })
+// Signed in, but the service has no calendar behind it. Notion: "No calendar is connected for this Notion account…".
+const NO_CALENDAR = /\bno calendars? (?:is |are |accounts? (?:is |are )?)?(?:connected|linked)\b/i
 
 // ---------- the reader ----------
 export type AgendaAccount = NonNullable<AgendaData["account"]>
@@ -113,46 +113,56 @@ export const makeAgenda = (hub: CalendarHub, google: Pick<typeof GoogleCalendar.
       return s.connected ? { connector: GOOGLE_CONNECTOR, email: s.email } : undefined
     }
 
-    // The person's first signed-in connector with a calendar read; the last listing failure when none answered.
-    const find = Effect.fnUntraced(function* (personId: string) {
-      let refused: { account: AgendaAccount } | undefined
+    const accountOfSigned = (s: Signed): AgendaAccount => ({ connector: s.server.name, email: s.email })
+    const unread = (s: Signed): AgendaAccount => ({ ...accountOfSigned(s), error: `${s.server.name} didn't answer.` })
+
+    // The person's first signed-in connector with a calendar, handed to `use`. One whose `use` answers undefined has no
+    // calendar behind it, so the next is tried. When none is left: the last connector that couldn't be listed, if any.
+    const first = Effect.fnUntraced(function* <A>(personId: string, use: (s: Signed, tools: CalendarTools) => Effect.Effect<A | undefined, CalendarFailed>) {
+      let refused: Signed | undefined
       for (const s of yield* signedOf(personId)) {
-        const listed = yield* Effect.result(Effect.mapError(hub.tools(s.server, personId), asFailure))
+        const listed = yield* Effect.result(hub.tools(s.server, personId))
         if (Result.isFailure(listed)) {
-          refused = { account: { connector: s.server.name, email: s.email, error: listed.failure.message } }
+          yield* Effect.logWarning(`agenda: ${s.server.name} didn't list its tools`, listed.failure.message)
+          refused = s
           continue
         }
         const tools = calendarTools(listed.success)
-        if (tools) return { s, tools }
+        const used = tools && (yield* use(s, tools))
+        if (used !== undefined) return { used }
       }
-      return refused
+      return { refused }
     })
-    // A connector's answer, its own complaint as the failure.
-    const call = (s: Signed, tool: string, args: Record<string, unknown>, personId: string) =>
-      hub.call(s.server, tool, args, personId).pipe(
-        Effect.mapError(asFailure),
-        Effect.flatMap((r) => {
-          const error = failure(r)
-          return error ? Effect.fail(new CalendarFailed({ message: error })) : Effect.succeed(r)
-        })
-      )
+    // A connector's answer; undefined when it has no calendar. What it complains of is written for a model (JSON, "tell the
+    // user to…"), so it goes to the log and the failure carries no words: the app says it in the person's language.
+    const call = Effect.fnUntraced(function* (s: Signed, tool: string, args: Record<string, unknown>, personId: string) {
+      const answer = yield* Effect.result(hub.call(s.server, tool, args, personId))
+      if (Result.isSuccess(answer) && !answer.success.isError) return answer.success
+      const said = Result.isFailure(answer) ? answer.failure.message : textOf(answer.success)
+      if (NO_CALENDAR.test(said)) return yield* Effect.as(Effect.logInfo(`agenda: ${s.server.name} has no calendar connected`, said), undefined)
+      yield* Effect.logWarning(`agenda: ${s.server.name} refused ${tool}`, said)
+      return yield* new CalendarFailed({ message: "" })
+    })
 
     const look = Effect.fn("agenda.read")(function* ({ personId, from, to }: Window): Effect.fn.Return<Meetings> {
       const within = (items: ReadonlyArray<AgendaItem>) => items.filter((i) => i.dateRange ? i.end > from - 86_400_000 && i.start < to + 86_400_000 : i.end > from && i.start < to)
-      // What went wrong is part of what the agenda shows: the account, with why it has nothing.
-      const shown = (account: AgendaAccount, items: Effect.Effect<ReadonlyArray<AgendaItem>, CalendarFailed>) =>
-        Effect.match(items, { onSuccess: (all): Meetings => ({ account, items: within(all) }), onFailure: (e): Meetings => ({ account: { ...account, error: e.message.slice(0, 300) }, items: [] }) })
       const own = googleOf(personId)
       if (own) return yield* Effect.match(google.listWindow(personId, from, to).pipe(Effect.tap(({ watchPaths }) => watch?.(personId, watchPaths) ?? Effect.void)), {
         onSuccess: ({ items, primaryOnly, secondaryFailed, calendars, tasks, tasksFailure }): Meetings => ({ account: { ...own, ...(calendars.length > 0 && { calendars }), ...(primaryOnly && { primaryOnly }), ...(secondaryFailed && { secondaryFailed }), tasks, ...(tasksFailure && { tasksFailure }) }, items: within(items) }),
-        onFailure: (error): Meetings => ({ account: { ...own, error: error.message.slice(0, 300) }, items: [] })
-      })
-      const found = yield* find(personId)
-      if (!found) return { account: null, items: [] }
-      if (!("tools" in found)) return { account: found.account, items: [] }
-      return yield* shown({ connector: found.s.server.name, email: found.s.email }, Effect.map(call(found.s, found.tools.list.name, listArgs(found.tools.list, from, to), personId), eventsOf))
+        // `tasks` marks the account as Google's, read or not: the screen then offers to reconnect it.
+        onFailure: (error): Meetings => ({ account: { ...own, tasks: "failed", error: error.message.slice(0, 300) }, items: [] })
+      }).pipe(Effect.tap(({ account }) => account?.error ? Effect.logWarning("agenda: Google Calendar wasn't read", account.error) : Effect.void))
+      const read = yield* first(personId, (s, tools) => Effect.match(call(s, tools.list.name, listArgs(tools.list, from, to), personId), {
+        onSuccess: (r): Meetings | undefined => r && { account: accountOfSigned(s), items: within(eventsOf(r)) },
+        onFailure: (): Meetings => ({ account: unread(s), items: [] })
+      })).pipe(Effect.orDie) // a failed read is already part of the answer
+      return read.used ?? { account: read.refused ? unread(read.refused) : null, items: [] }
     })
-    const cache = yield* Cache.makeWith(look, { capacity: 500, timeToLive: (_result, window) => window.source === "google" ? "55 seconds" : "5 minutes" })
+    const cache = yield* Cache.makeWith(look, {
+      capacity: 500,
+      // Only a calendar that was read is remembered: "Try again", or a calendar connected meanwhile, must read again.
+      timeToLive: (read, window) => read._tag === "Failure" || !read.value.account || read.value.account.error ? 0 : window.source === "google" ? "55 seconds" : "5 minutes"
+    })
 
     const meetings = (personId: string, from: number, to: number) =>
       Effect.flatMap(signedOf(personId), (signed) => Cache.get(cache, new Window({ personId, from, to, source: googleOf(personId) ? "google" : signed.map((s) => s.server.id).join(",") })))
@@ -162,17 +172,17 @@ export const makeAgenda = (hub: CalendarHub, google: Pick<typeof GoogleCalendar.
 
     const refresh = (personId: string) => Effect.andThen(forget(personId), agendaChanged(personId))
 
-    /** Through Google, or the connector's create or update tool. Fails with the calendar's own message. */
+    /** Through Google, or the connector's create or update tool. Fails with Google's own message, or an empty one for a connector's. */
     const write = Effect.fn("agenda.write")(function* (personId: string, m: MeetingPatch & Partial<NewMeeting>, eventId?: string) {
       if (googleOf(personId)) return yield* Effect.tap(google.write(personId, m, eventId), refresh(personId))
       if (m.repeat || m.dateRange || m.timeZone || m.generateMeet) return yield* new CalendarFailed({ message: "These scheduling options require a Google Calendar connection." })
-      const found = yield* find(personId)
-      if (!found || !("tools" in found)) return yield* new CalendarFailed({ message: found?.account.error ?? "no calendar account" })
-      const tool = eventId === undefined ? found.tools.create : found.tools.update
-      if (!tool) return yield* new CalendarFailed({ message: "this calendar can't do that" })
-      const r = yield* call(found.s, tool.name, meetingArgs(tool, m, eventId), personId)
+      const { used, refused } = yield* first(personId, (s, tools) => {
+        const tool = eventId === undefined ? tools.create : tools.update
+        return tool ? call(s, tool.name, meetingArgs(tool, m, eventId), personId) : Effect.fail(new CalendarFailed({ message: "this calendar can't do that" }))
+      })
+      if (!used) return yield* new CalendarFailed({ message: refused ? "" : "no calendar account" })
       yield* refresh(personId)
-      const j = jsonOf(r)
+      const j = jsonOf(used)
       return toItem(isObj(j) && isObj(j.event) ? j.event : j) ?? ({ id: eventId ?? "", kind: "meeting", title: m.title ?? "", start: m.start ?? 0, end: m.end ?? 0, ...(m.link && { link: m.link }), ...(m.people && { people: m.people.map((email) => ({ email })) }) } satisfies AgendaItem)
     })
 

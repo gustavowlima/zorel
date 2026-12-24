@@ -1,7 +1,6 @@
 // The app's menu (spec 019 T042), as the GPUI app has it: an app menu, not a browser menu. macOS gets Zorel (Settings,
 // Services, hide, hide others, show all, quit), Chats (New chat), Edit (acting on the focused text field), and Window
-// (minimize, zoom); Windows and Linux show no menu bar (the tray holds the rest). Quit asks nothing here: the "Quit
-// Zorel?" question is not ported yet (see the report of the OS slice).
+// (minimize, zoom); Windows and Linux show no menu bar (the tray holds the rest). Quit asks first (quit.rs).
 // The shortcuts of Settings (⌘,) and New chat (⌘N) belong to the menu, which swallows the key before the page sees it,
 // so a click or the key runs the same thing: the page's own key handler (shell/frame.tsx) gets the key it expects.
 // ponytail: that is a synthetic key event; an event the page listens for ("zorel://menu") is the clean road when the
@@ -91,7 +90,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
     app.on_menu_event(|app, event| {
         let id = event.id().as_ref();
         if id == "quit" {
-            return app.exit(0);
+            return super::quit::ask(app);
         }
         if let (Some(script), Some(window)) = (key_script(id), app.get_webview_window(super::MAIN)) {
             let _ = window.eval(script);

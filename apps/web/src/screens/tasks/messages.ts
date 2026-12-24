@@ -4,6 +4,10 @@ import { defineMessages } from "../../state/messages"
 export const m = defineMessages({
   en: {
     reopen: "Reopen",
+    openChat: "Open chat",
+    menuLabel: "Task actions",
+    deleteTitle: "Delete this task?",
+    deleteBody: "“{title}” leaves the list, with any tasks it handed to other agents. Work in progress stops. The conversations stay.",
     updateFailed: "Couldn't update the task.",
     filters: "Filters",
     tasksList: "{name} tasks",
@@ -13,6 +17,10 @@ export const m = defineMessages({
   },
   "pt-BR": {
     reopen: "Reabrir",
+    openChat: "Abrir conversa",
+    menuLabel: "Ações da tarefa",
+    deleteTitle: "Excluir esta tarefa?",
+    deleteBody: "“{title}” sai da lista, junto com as tarefas que ela passou a outros agentes. O trabalho em andamento para. As conversas ficam.",
     updateFailed: "Não deu para atualizar a tarefa.",
     filters: "Filtros",
     tasksList: "Tarefas: {name}",

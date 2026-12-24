@@ -1995,6 +1995,23 @@ test("a task by hand: started gets its chat, the person's message and a turn; pl
   expect((await post(`/api/tasks/${crypto.randomUUID()}/start`, {})).status).toBe(404)
 })
 
+test("deleting a task stops its work and closes its pending card, and keeps the conversations", async () => {
+  const origin = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const made = await fetch(`${base}/api/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Ask me", detail: 'tool:zorel_ask_user {"question":"Which one?"}', agentId: PLAIN, chatId: origin.id, start: true }) })
+  const task = (await made.json()) as { id: string; taskChatId: string }
+  const cards = async () => (await rpc((c) => c.approvals())).filter((a) => a.chatId === task.taskChatId)
+  for (let i = 0; i < 100 && !(await cards()).length; i++) await Bun.sleep(50)
+  expect(await cards()).toHaveLength(1) // it is at work, waiting on the person
+
+  const remove = () => fetch(`${base}/api/tasks/${task.id}`, { method: "DELETE" })
+  expect((await remove()).status).toBe(204)
+  expect(await Effect.runPromise(db.activeTurns(task.taskChatId))).toEqual([])
+  expect(await cards()).toEqual([])
+  expect((await api((c) => c.tasks.list({ query: { open: "1" } }))).some((t) => t.id === task.id)).toBe(false)
+  expect((await api((c) => c.chats.list())).some((c) => c.id === task.taskChatId)).toBe(true)
+  expect((await remove()).status).toBe(404)
+})
+
 // ---------- the vault (spec 048) ----------
 test("vault: a login is for one exact address, https except on this computer", () => {
   expect(loginOrigin("github.com")).toBe("https://github.com")

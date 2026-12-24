@@ -793,6 +793,42 @@ test("tasks: open, reported, closed and reopened; lists filter by chat and proje
     })
   ))
 
+test("tasks: deleting one takes the tasks its own chat gave, stops nothing itself, and leaves nothing pointing at them", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const lead = yield* r.createAgent({ name: "Lead", instructions: "x", model: "x/y" })
+      const chat = (over: object = {}) => r.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", ...over })
+      const task = (chatId: string, taskChatId: string | null, title: string) => r.createTask({ chatId, taskChatId, agentId: lead.id, byAgentId: lead.id, title })
+      const origin = yield* chat()
+      const own = yield* chat({ taskOf: origin.id, parentId: origin.id })
+      const inner = yield* chat({ taskOf: own.id, parentId: own.id })
+      const parent = yield* task(origin.id, own.id, "Parent")
+      const child = yield* task(own.id, inner.id, "Child")
+      const mention = yield* task(own.id, null, "Handed by mention")
+      const sibling = yield* task(origin.id, null, "Stays")
+      const turn = { chatId: own.id, agentId: lead.id, model: "x/y", clientId: null, depth: 1, taskId: mention.id }
+      const live = yield* r.enqueueTurn(turn)
+      const over = yield* r.enqueueTurn(turn)
+      yield* r.finishTurn(over.id, { state: "interrupted", error: null, messageId: null })
+      yield* r.setResumeAt(own.id, 5)
+      yield* r.addSuggestion({ ownerId: "ana", connector: "G", source: "g", kind: "meeting_soon", sourceKey: "k", title: "t", detail: "" })
+      const [suggested] = yield* r.suggestionsOf("ana")
+      yield* r.setSuggestion(suggested!.id, { state: "started", taskId: parent.id })
+
+      const work = yield* r.removeTask(parent.id)
+      expect(work.chats).toEqual([own.id, inner.id])
+      expect(work.turns.map((t) => t.id)).toEqual([live.id]) // the finished one has nothing to stop
+      expect((yield* r.tasks({ open: true, limit: 50 })).map((t) => t.id)).toEqual([sibling.id])
+      expect(yield* r.task(child.id)).toBeUndefined()
+      expect(yield* r.openTasks()).toEqual([]) // no chat waits for their reports
+      expect(yield* r.dueResumes(10)).toEqual([]) // nor continues after a usage limit
+      expect([(yield* r.turnRow(live.id))!.taskId, (yield* r.turnRow(over.id))!.taskId]).toEqual([null, null])
+      expect(yield* r.suggestion(suggested!.id)).toMatchObject({ state: "started", taskId: null })
+      expect((yield* r.chat(own.id))!.id).toBe(own.id) // the conversations stay
+      expect(yield* r.removeTask("nope")).toEqual({ chats: [], turns: [] })
+    })
+  ))
+
 // Spec 027, team servers: the chats a person doesn't see are left out in the query, before the limit, so a page is
 // still full of what they see (not short, or empty, because the newest rows were someone else's).
 test("tasks: hidden chats are left out before the limit", () =>

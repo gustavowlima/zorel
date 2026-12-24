@@ -4,7 +4,7 @@
 // chat always shows. Folded (Mod+., or a narrow window) it is a rail of the places. Its folded state, open projects and
 // closed sections are remembered (prefs.ts). Keyboard: the places and the lists are two trees, each one Tab stop.
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, ConfirmDialog, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
+import { AgentFace, Button, ConfirmDialog, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
 import { ChevronDown, More, CommentIcon, PanelLeft, Plus, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
@@ -37,7 +37,7 @@ const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg
 const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-2.5 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0"
 // The first place starts where the screen's panel does: 8px + the head + 8px is the top bar's height.
 const SCROLL = "min-h-0 w-full flex-1 overflow-y-auto overscroll-contain pt-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-const EMPTY = "m-0 flex min-h-8 items-center pr-3 pl-10 text-small text-fg-muted"
+const EMPTY = "m-0 flex min-h-8 items-center px-2.5 text-small text-fg-muted"
 
 // Folding the sidebar: the labels that come back fade in.
 const FADE = "animate-[zr-fade_var(--dur)_ease-out]"
@@ -73,7 +73,7 @@ function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; 
 }
 
 export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: () => void; folded: boolean; pause: PauseState }) {
-  const { chats, projects, agents, models, statuses, pending } = useShell()
+  const { loaded, failed, reload, chats, projects, agents, models, statuses, pending } = useShell()
   const prefs = usePrefs()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
@@ -245,8 +245,9 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
   const projectsWaiting = projectGroups.reduce((n, g) => n + countOf(g.members, "waiting"), 0)
 
   return (
-    <aside className={SIDE} data-folded={folded || undefined}>
-      <div className={HEAD} data-folded={folded || undefined} data-tauri-drag-region>
+    // The bare region is the aside's own padding (on macOS, the strip around the window controls); the head is one all through.
+    <aside className={SIDE} data-folded={folded || undefined} data-tauri-drag-region>
+      <div className={HEAD} data-folded={folded || undefined} data-tauri-drag-region="deep">
         {folded ? (
           <span className="grid h-(--control-h) place-items-center text-fg" role="img" aria-label={t("app.name")}><BrandMark className="size-5" /></span>
         ) : (
@@ -310,7 +311,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
             {section("projects", t("nav.projects"), projectsOpen, projectsWaiting, <IconButton icon={Plus} size="xs" iconSize={16} label={t("nav.newProject")} excludeFromTabOrder className={ROW_TOOL} onPress={() => setDialog({ kind: "newProject" })} />)}
             {projectsOpen && (
               <>
-                {projects.length === 0 && <p className={EMPTY}>{t("nav.emptyProjects")}</p>}
+                {loaded && projects.length === 0 && <p className={EMPTY}>{t("nav.emptyProjects")}</p>}
                 {projectGroups.map(({ project: p, members, group, expanded }) => {
                   const id = `project-${p.id}`
                   const waiting = countOf(members, "waiting")
@@ -371,11 +372,18 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
             {section(LOOSE, t("nav.channels"), looseOpen, countOf(loose, "waiting"), <IconButton icon={Plus} size="xs" iconSize={16} label={t("channel.new")} excludeFromTabOrder className={ROW_TOOL} onPress={() => setDialog({ kind: "channel", projectId: null })} />)}
             {looseOpen && (
               <>
-                {loose.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}
+                {loaded && loose.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}
                 {looseGroup.visible.map((c) => chatRow(c, 2, LOOSE))}
                 {moreRow(LOOSE, looseGroup, 2)}
               </>
             )}
+          </div>
+        )}
+        {/* The words of `Failed` (components/loaded.tsx) on one line: its scene is for a screen, and the open one draws it. */}
+        {!folded && failed !== undefined && (
+          <div role="alert" className="mt-2 flex items-center justify-between gap-2 pl-2.5 text-small text-fg-muted">
+            <span className="min-w-0">{t("common.loadFailed")}</span>
+            <Button variant="secondary" size="xs" className="flex-none" onPress={reload}>{t("common.retry")}</Button>
           </div>
         )}
       </div>

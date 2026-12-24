@@ -37,6 +37,7 @@ const engine = vi.hoisted(() => ({
 vi.mock("../../engine", () => ({ engine }))
 
 const { default: MemoryScreen } = await import("./index")
+const { m } = await import("./messages")
 
 const open = (path = "/memory") =>
   render(
@@ -77,6 +78,24 @@ describe("facts", () => {
     engine.memory.list.mockResolvedValue([])
     press(t("common.retry"))
     expect(await screen.findByText(t("memory.empty"))).toBeTruthy()
+  })
+
+  test("a fact that replaces another marks only the words that changed, or shows the old sentence under it", async () => {
+    engine.memory.list.mockResolvedValue([
+      fact("old", "user", "auto", "superseded" as Memory["state"], { text: "Likes meetings in the morning, never on Friday." }),
+      fact("new", "user", "auto", "active", { text: "Likes meetings in the afternoon, never on Friday.", replaces: "old" }),
+      fact("old2", "user", "auto", "superseded" as Memory["state"], { text: "Uses Linux" }),
+      fact("new2", "user", "auto", "active", { text: "Prefers macOS", replaces: "old2" })
+    ])
+    open()
+    const row = await screen.findByTestId("fact-row-new")
+    expect([...row.querySelectorAll("ins")].map((el) => el.textContent)).toEqual(["afternoon"])
+    expect([...row.querySelectorAll("del")].map((el) => el.textContent)).toEqual([`${t("knowledge.diffBefore")}: morning`])
+    expect(within(row).getByText(t("knowledge.updatesFact"))).toBeTruthy()
+    expect(within(row).getByRole("button", { name: t("knowledge.essential") })).toBeTruthy()
+    const other = screen.getByTestId("fact-row-new2")
+    expect(other.querySelector("ins, del")).toBeNull()
+    expect(other.textContent).toContain(`Prefers macOS${t("knowledge.diffBefore")}: Uses Linux`)
   })
 
   test("the tabs and the owner filter list the right facts", async () => {
@@ -292,6 +311,45 @@ describe("the map", () => {
 })
 
 describe("long lists", () => {
+  test("a sentence that was not kept stays in the field, says why, and the reason reaches the log", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { EngineError } = await import("@zorel/client")
+    open()
+    const field = (await screen.findByLabelText(t("memory.teachLabel"))) as HTMLInputElement
+    fireEvent.change(field, { target: { value: "Teste" } })
+    for (const [error, note] of [
+      [new EngineError("down", undefined), m("teachFailed")],
+      [new EngineError("bad", { _tag: "BadRequest" }), m("teachRefused")],
+      [new EngineError("taken", { _tag: "Conflict" }), m("teachTaken")]
+    ] as const) {
+      engine.memory.teach.mockRejectedValueOnce(error)
+      press(t("memory.teachAction"))
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(note))
+      expect(field.value).toBe("Teste")
+      expect(log).toHaveBeenLastCalledWith(expect.any(String), error)
+    }
+    press(t("memory.teachAction"))
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(screen.queryByRole("alert")).toBeNull()
+    log.mockRestore()
+  })
+
+  test("the menu has one Move row, however many agents: it opens the owners, searched by name", async () => {
+    engine.memory.list.mockResolvedValue([fact("one", "user", "auto", "active")])
+    engine.memory.agents.mockResolvedValue(["Designer", "Tester", "Revisão"].map((name) => ({ id: name, name, archivedAt: null })))
+    open()
+    fireEvent.click(within(await screen.findByTestId("fact-row-one")).getByRole("button", { name: t("common.more") }))
+    expect((await screen.findAllByRole("menuitem")).map((row) => row.textContent)).toEqual([t("common.edit"), m("move"), t("knowledge.forget")])
+    fireEvent.click(screen.getByRole("menuitem", { name: m("move") }))
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(dialog.getAllByRole("option").map((row) => row.textContent)).toEqual(["Zorel", ...["Designer", "Tester", "Revisão"].map((name) => t("memory.notesOf", { name }))])
+    fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "revisao" } })
+    expect(dialog.getAllByRole("option")).toHaveLength(1)
+    fireEvent.click(dialog.getByRole("option"))
+    expect(engine.memory.update).toHaveBeenCalledWith("one", { scope: "agent:Revisão" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
   test("500 forgotten facts mount only the rows in view, each keyed by its fact", async () => {
     fakeViewport()
     engine.memory.list.mockResolvedValue(Array.from({ length: 500 }, (_, i) => fact(`f${i}`, "user", "manual", "forgotten")))

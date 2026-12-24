@@ -1,3 +1,0 @@
-/* Kept as css: the pickers under Home's box restyle the legacy select/model triggers of @zorel/ui (unlayered rules a utility cannot beat). Quiet at rest, so they don't read as more ideas to tap. Move to utilities when those triggers are migrated. */
-.hm-chips .zr-select-trigger.zr-button, .hm-chips .zr-model-trigger { min-width: 0; height: var(--control-h-sm); padding: 0 10px; gap: 6px; border-color: transparent; border-radius: var(--radius-control); font-size: var(--text-small); background: transparent; color: var(--color-text-secondary); }
-.hm-chips :is(.zr-select-trigger.zr-button, .zr-model-trigger):is([data-hovered], [aria-expanded="true"]) { background: var(--color-bg-hover); color: var(--color-text); }

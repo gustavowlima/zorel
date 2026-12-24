@@ -1,7 +1,7 @@
 import type { Access, AgentWorktree, Effort } from "@zorel/contracts"
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { chats, devices, messages, tasks } from "../schema"
+import { chats, devices, messages, suggestions, tasks, turns } from "../schema"
 import { now, defined } from "./shared"
 import type { Core } from "./core"
 
@@ -61,6 +61,30 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
         const at = now()
         yield* db.update(tasks).set({ closed, closedAt: closed === null ? null : at, updatedAt: at }).where(eq(tasks.id, id))
       })
+    ),
+  // The person deletes a task, with the tasks its own chat gave, all the way down (part of its work: they would report to
+  // it). The conversations stay, but no longer owe a report or continue after a usage limit, and nothing keeps the ids.
+  // Answers what may still be at work, for the caller to stop: the tasks' own chats, and the turns of hand-offs by mention.
+  removeTask: (id: string) =>
+    Effect.orDie(
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          const ids: string[] = []
+          const own: string[] = []
+          let level = yield* tx.select({ id: tasks.id, taskChatId: tasks.taskChatId }).from(tasks).where(eq(tasks.id, id))
+          while (level.length) {
+            ids.push(...level.map((t) => t.id))
+            const next = level.flatMap((t) => (t.taskChatId ? [t.taskChatId] : []))
+            own.push(...next)
+            level = next.length ? yield* tx.select({ id: tasks.id, taskChatId: tasks.taskChatId }).from(tasks).where(inArray(tasks.chatId, next)) : []
+          }
+          const linked = yield* tx.update(turns).set({ taskId: null }).where(inArray(turns.taskId, ids)).returning({ id: turns.id, chatId: turns.chatId, state: turns.state })
+          yield* tx.update(suggestions).set({ taskId: null }).where(inArray(suggestions.taskId, ids))
+          yield* tx.update(chats).set({ taskOf: null, resumeAt: null }).where(inArray(chats.id, own))
+          yield* tx.delete(tasks).where(inArray(tasks.id, ids))
+          return { chats: own, turns: linked.filter((t) => t.state === "queued" || t.state === "running") }
+        })
+      )
     ),
   updateChat: (id: string, input: { resumeAt?: null | undefined; title?: string | undefined; model?: string | undefined; modelPinned?: boolean | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; agentIds?: ReadonlyArray<string> | undefined }) =>
     Effect.gen(function* () {

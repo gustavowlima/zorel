@@ -1,7 +1,7 @@
 // Settings › Storage (GPUI storage.rs): how much Zorel's data folder takes on this computer, split by what it holds (one
 // bar split into parts, its legend under it), by project, the largest chats, and what can be cleaned up safely; then moving
 // the workspace to another computer (export one file; import replaces this workspace at the next start, the current one
-// kept as a backup). Measured on open and on demand; cleanups ask first.
+// kept as a backup); last, resetting Zorel (reset.tsx). Measured on open and on demand; cleanups ask first.
 import { formatAge, formatBytes, formatPercent, t, type MessageKey } from "@zorel/i18n"
 import { Button, ConfirmDialog, ProgressMeter, Note, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
 import { Folder, CommentIcon, Refresh } from "@zorel/icons"
@@ -11,6 +11,7 @@ import { engine } from "../../engine"
 import { Failed } from "../../components/loaded"
 import { ArtifactStorageSettings } from "./artifact-storage"
 import { SetStack, logFailure } from "./parts"
+import { ResetZorel } from "./reset"
 import { shell } from "./shell"
 import type { ImportState, StorageReport } from "./types"
 
@@ -151,6 +152,7 @@ export default function Storage() {
         <SettingRow title={t("storage.move.import")} hint={importHint}
           control={<>{pending && <Button variant="ghost" size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
       </SettingsGroup>
+      <ResetZorel />
       <ConfirmDialog isOpen={cleaning !== null} title={t("storage.confirmTitle", { name: cleaning ? t(`storage.cleanups.${cleaning}`).toLowerCase() : "" })}
         body={t("storage.confirmBody", { size: formatBytes(report.cleanup.find((c) => c.id === cleaning)?.bytes ?? 0) })} action={t("storage.clean")} cancel={t("common.cancel")}
         onCancel={() => setCleaning(null)} onConfirm={() => cleaning && void clean(cleaning)} />

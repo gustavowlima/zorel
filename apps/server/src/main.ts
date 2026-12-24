@@ -5,16 +5,16 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync } from "node:fs"
-import { homedir } from "node:os"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { DataDir, DbPath } from "./chat"
 import { Store } from "./db"
 import { PAGES_DIR } from "./page-files"
 import { PageSync } from "./page-sync"
 import { Engines } from "./engines"
-import { dbPathIn } from "./db-location"
-import { fileVault, Secrets } from "./secrets"
+import { dbPathIn, defaultDataDir } from "./db-location"
+import { fileVault, forgetInKeychain, Secrets } from "./secrets"
+import { applyPendingReset, ResetRoutes, sweepReset } from "./reset"
 import { AUTH_SECRET, hasOwner, makeAuth, migrateAuth } from "./auth"
 import { type ServerMode, serverModeFrom } from "./server-mode"
 import { serverRoutes } from "./server-routes"
@@ -91,8 +91,9 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes<Agenda | Meeting
     BrowserPicture,
     MeetingAccountBrowser,
     ...(server && !server.ui ? [AppOnly] : []),
-    // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
-    ...(server ? [] : [PhoneRoutes])
+    // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts); Settings › Storage › Reset
+    // Zorel (reset.ts). Desktop mode only: a server doesn't have these routes.
+    ...(server ? [] : [PhoneRoutes, ResetRoutes])
   ).pipe(Layer.provide([phones, MeetingBotLive, MeetingRunner.live, Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer, BunServices.layer, FetchHttpClient.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
@@ -132,6 +133,7 @@ export async function start() {
   const port = mode?.port ?? Number(process.env.PORT ?? 4317)
   if (mode) process.env.ZOREL_ORIGIN = mode.publicUrl.origin // OAuth services send people back to the public URL
   process.env.ZOREL_ORIGIN ??= `http://127.0.0.1:${port}` // where OAuth services send the person back (oauth.ts)
+  if (!mode) await Effect.runPromise(resetPending(dataDir))
   const dbPathNow = () => process.env.ZOREL_DB ?? dbPathIn(dataDir)
   await Effect.runPromise(importPending(dataDir, dbPathNow()))
   const dbPath = dbPathNow() // asked again: an import cut in the middle may have had the old zero.db out of the way
@@ -153,12 +155,21 @@ export async function start() {
     BunRuntime.runMain
   )
   watchParent()
+  if (!mode) void sweepReset(dataDir) // what a reset set aside goes while Zorel is already open
   addCliDirsToPath() // agent CLIs installed in their usual folders are found even when this process's PATH lacks them
   // The desktop app starts this server and names itself in ZOREL_PARENT_PID (watchParent). The server has no UI (D11).
   if (mode) console.info(server?.needsOwner ? `Zorel needs its first owner: run \`zorel-server pair\` on this machine for their code.` : `Zorel is up at ${mode.publicUrl.origin}`)
   else if (!process.env.ZOREL_PARENT_PID) console.info(`Zorel's server is up at http://127.0.0.1:${port}`)
   return `http://127.0.0.1:${port}`
 }
+
+// A reset the person asked for (reset.ts), before anything opens the database. One cut halfway goes on here; one that
+// can't go on stops the start: a database made now would be erased by the next one.
+const resetPending = (dataDir: string) =>
+  applyPendingReset(dataDir, { forget: forgetInKeychain }).pipe(
+    Effect.tap((done) => Effect.sync(() => { if (done) console.info("Zorel was reset") })),
+    Effect.catchTag("ResetHalfway", (e) => Effect.sync(() => { console.error(e.message); process.exit(1) }))
+  )
 
 // An import left pending (transfer.ts), before anything opens the database. One that can't be applied leaves the data as
 // it was and Zorel opens with it; one stuck halfway stops the start, or an empty database would be made in its place.
@@ -206,14 +217,6 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
   })
   return { routes: serverRoutes(mode, a, identity, onRemoved), needsOwner: !hasOwner(a) }
 })
-
-// Before the rename to Zorel the data lived in ~/.zero/zero.db. Keep using it where it exists (not moved: the
-// database holds absolute paths of attachments and accounts).
-function defaultDataDir() {
-  const legacy = join(homedir(), ".zero")
-  const current = join(homedir(), ".zorel")
-  return existsSync(legacy) && !existsSync(current) ? legacy : current
-}
 
 // Started by the desktop app: exit when it's gone (it crashed or was killed without stopping the server).
 function watchParent() {

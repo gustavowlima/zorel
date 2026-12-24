@@ -265,8 +265,9 @@ export function stretchOf<M extends { role: string; at: number; text: string }>(
 }
 
 // Folds what leaves the window into the summary and keeps the memories and skills it shows (at once, with Undo).
-// The "agent" scope goes to the agent that replied after the proof (the lead when none did). A message already learned from is read for context only: it can't be
-// the evidence of a memory twice. It runs on the provider's small model (ZOREL_MEMORY_MODEL overrides), falling
+// The "agent" scope goes to the agent that replied after the proof. When none did, a chat with one agent means that one;
+// with several it's unsure whose it is, so every agent sees it ("user").
+// A message already learned from is read for context only: it can't be the evidence of a memory twice. It runs on the provider's small model (ZOREL_MEMORY_MODEL overrides), falling
 // back to the chat's own when that one fails.
 // Whether the chat learns (learningOf: an agent that doesn't learn keeps it from learning); what it learns is kept at
 // once and `onRemembered` tells the chat, which shows it where it was learned with Undo. A correction replaces the
@@ -341,7 +342,7 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
         const reply = chunk.slice(n).find((m) => m.role === "assistant" && m.agentId && agents.some((a) => a.id === m.agentId))
         if (reply?.agentId) return reply.agentId
       }
-      return lead
+      return agents.length > 1 && !shared ? null : lead
     }
     if (how === "quiet") yield* store.setLearned(chat.id, chunk.at(-1)!.at)
     else yield* store.setSummary(chat.id, parsed.summary, chunk.at(-1)!.at)
@@ -351,7 +352,7 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
     const facts: Array<{ scope: string; kind: "fact"; title: string; text: string; keywords: string; replaces: string | null; reason: string | null; agentId: string | null; mapped: Mapped }> = []
     for (const m of parsed.memories) {
       const credited = m.scope === "agent" ? creditedAgent(m.evidence) : null
-      const scope = m.scope === "agent" ? `agent:${credited}` : scopeOf[m.scope]
+      const scope = m.scope !== "agent" ? scopeOf[m.scope] : credited ? `agent:${credited}` : "user"
       if (shared && scope === "user") continue
       const target = m.replaces !== undefined ? shown[m.replaces] : undefined
       if (!target) {

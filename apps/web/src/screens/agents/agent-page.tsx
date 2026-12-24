@@ -161,7 +161,7 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   const dirty = isNew || changed
   return (
     <Screen className={SCREEN}>
-      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} crumbs={<Crumbs><Crumbs.Link onPress={() => navigate("/agents")}>{t("agents.title")}</Crumbs.Link><Crumbs.Current as="span">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</Crumbs.Current></Crumbs>}>
+      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} back={{ label: t("mobile.chat.back", { place: t("agents.title") }), onPress: () => navigate("/agents") }} crumbs={<Crumbs><Crumbs.Link onPress={() => navigate("/agents")}>{t("agents.title")}</Crumbs.Link><Crumbs.Current as="span">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</Crumbs.Current></Crumbs>}>
         {dirty && agent && (<><Hint as="span">{t("agent.unsaved")}</Hint><Button variant="ghost" size="sm" onPress={discard}>{t("agent.discard")}</Button></>)}
         {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" />} items={menu} onAction={onMenu} />}
         {dirty ? (

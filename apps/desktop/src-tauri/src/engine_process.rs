@@ -2,7 +2,7 @@
 // shell as a child process. The per-launch secret is made here, handed to the server on stdin (never in the
 // environment, which other processes of this user can read) and kept only in memory; the server binds 127.0.0.1 on a
 // free port and exits on its own if this process dies (ZOREL_PARENT_PID). Ready = its routes answer: anything but a
-// 404, a 401 included.
+// 404 or a 503, a 401 included.
 use std::{
     net::TcpListener,
     path::PathBuf,
@@ -130,10 +130,11 @@ impl std::fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
-/// Whether an answer to the readiness probe means the server listens: an API route answers (401 without the token)
-/// as soon as it does, and only a 404 is something else answering.
+/// Whether an answer to the readiness probe means the server's routes are up: an API route answers (401 without the
+/// token) as soon as they are. A 404 is something else answering; a 503 is the server's port already open while its
+/// routes are still being installed (Effect's BunHttpServer answers it until then).
 fn is_ready(status: u16) -> bool {
-    status != 404
+    !matches!(status, 404 | 503)
 }
 
 impl Process {
@@ -233,10 +234,11 @@ mod tests {
     }
 
     #[test]
-    fn only_a_404_is_not_the_server() {
+    fn a_404_or_a_503_is_not_ready() {
         assert!(is_ready(200));
         assert!(is_ready(401), "no token yet, but the server listens");
         assert!(!is_ready(404));
+        assert!(!is_ready(503), "the port is open, the routes are not there yet");
     }
 
     #[tokio::test]

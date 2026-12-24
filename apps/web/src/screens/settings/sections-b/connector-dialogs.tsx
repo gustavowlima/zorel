@@ -1,15 +1,15 @@
 // Settings › Connectors: a connector's tile and test result, a custom server's row, and the dialogs that connect one
 // (GitHub's key, "Add a custom connector").
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, Segmented, Switch, cx } from "@zorel/ui"
-import { Paste, ExternalLink } from "@zorel/icons"
+import { Button, Dialog, Field, Menu, Segmented, SettingRow, Switch, cx } from "@zorel/ui"
+import { Check, Clock, Paste, ExternalLink, Warning } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
-import { address, hiddenInReadMode, isRemote, MODES, parsePasted, type CatalogEntry, type Kind, type Mode, type NewConnector, type Tested } from "./rules/connectors"
+import { address, hiddenInReadMode, isRemote, MODES, parsePasted, type CatalogEntry, type Kind, type Mode, type NewConnector, type RowState, type Tested } from "./rules/connectors"
 import { m } from "./connector-messages"
 import { LogoTile } from "../../../components/logo-tile"
 import { MONO } from "../parts"
 import { shell } from "./shell"
-import { Actions, Badge, FieldBlock, Muted, RowHint, RowText, RowTitle } from "./ui"
+import { Actions, Badge, FieldBlock, Muted, Status } from "./ui"
 import type { McpServer } from "./types"
 
 /** A connector's tile: its logo when Zorel ships one, else its initial. */
@@ -39,28 +39,63 @@ export function TestedView({ result, readOnly }: { result: Tested; readOnly: boo
   )
 }
 
-export function CustomRow({ server: s, tested, badge, onPatch, onTest, onSignIn, onConnectKey, onRemove }: { server: McpServer; tested: Tested | undefined; badge?: ReactNode; onConnectKey?: () => void; onPatch?: (c: { enabled?: boolean; mode?: Mode }) => void; onTest: () => void; onSignIn: () => void; onRemove?: () => void }) {
+/** Where a connector stands, over what it may do: the same two lines on every connected row. */
+export function ConnectorState({ state, account, mode }: { state: RowState; account?: string | undefined; mode: Mode }) {
   return (
-    <FieldBlock className="gap-2 py-3" data-testid={`mcp-${s.id}`}>
-      <Actions>
-        <Mark name={s.name} />
-        <RowText>
-          <RowTitle><span className="flex items-center gap-2">{s.name}{badge}</span></RowTitle>
-          <RowHint className={MONO}>{address(s)}</RowHint>
-        </RowText>
-        <Switch isSelected={s.enabled} isDisabled={!onPatch} onChange={(enabled) => onPatch?.({ enabled })} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>
-      </Actions>
-      <Actions>
-        <Segmented label={t("mcp.mode")} options={MODES.map((m) => ({ id: m, label: t(`mcp.modes.${m}` as const) }))} value={s.mode} onChange={(m) => onPatch?.({ mode: m as Mode })} />
-        <span className="flex-1" />
-        {onConnectKey && <Button variant="primary" size="sm" onPress={onConnectKey} data-testid={`mcp-key-${s.id}`}>{m("connectKey")}</Button>}
-        {s.auth === "oauth" && <Button variant="ghost" size="sm" onPress={onSignIn} data-testid={`mcp-sign-${s.id}`}>{t("providers.signInAction")}</Button>}
-        <Button variant="ghost" size="sm" onPress={onTest} data-testid={`mcp-test-${s.id}`}>{t("mcp.test")}</Button>
-        {onRemove && <Button variant="ghost" size="sm" onPress={onRemove} data-testid={`mcp-rm-${s.id}`}>{t("common.remove")}</Button>}
-      </Actions>
-      <Muted>{t(`mcp.modeHints.${s.mode}` as const)}</Muted>
-      {tested && <TestedView result={tested} readOnly={s.mode === "read"} />}
+    <FieldBlock className="items-end gap-0">
+      {state === "waiting" && <Status tone="wait" icon={<Clock size={16} aria-hidden />}>{t("connectors.waiting")}</Status>}
+      {(state === "attention" || state === "notSignedIn") && <Status tone="warn" icon={<Warning size={16} aria-hidden />}>{state === "attention" ? t("connectors.attention") : t("connectors.notSignedIn")}</Status>}
+      {state === "connected" && <Status tone="ok" icon={<Check size={16} aria-hidden />}>{account ?? t("connectors.connected")}</Status>}
+      <Muted>{t(`mcp.modes.${mode}` as const)}</Muted>
     </FieldBlock>
+  )
+}
+
+/** The access modes as menu rows, the one in use checked. */
+export const modeEntries = (mode: Mode) => MODES.map((id) => ({ id: `mode:${id}`, label: t(`mcp.modes.${id}` as const), checked: id === mode }))
+
+/** A server the person added: the catalog row's shape, plus the switch that turns it off without removing it. */
+export function CustomRow({ server: s, state, tested, badge, onPatch, onTest, onSignIn, onConnectKey, onCancel, onRemove }: { server: McpServer; state: RowState; tested: Tested | undefined; badge?: ReactNode; onConnectKey?: () => void; onPatch?: (c: { enabled?: boolean; mode?: Mode }) => void; onTest: () => void; onSignIn: () => void; onCancel: () => void; onRemove?: () => void }) {
+  const attention = state === "attention" || state === "notSignedIn"
+  const entries = [
+    ...(onPatch ? [...modeEntries(s.mode), { type: "separator" as const }] : []),
+    { id: "test", label: t("connectors.test") },
+    ...(s.auth === "oauth" && !attention ? [{ id: "reconnect", label: t("connectors.reconnect") }] : []),
+    ...(onRemove ? [{ id: "remove", label: t("common.remove"), danger: true }] : [])
+  ]
+  return (
+    <div data-testid={`mcp-${s.id}`}>
+      <SettingRow
+        lead={<Mark name={s.name} />}
+        anchor={s.name}
+        title={<span className="flex items-center gap-2">{s.name}{badge}</span>}
+        hint={<span className={cx("block truncate", MONO)} title={address(s)}>{address(s)}</span>}
+        actions={s.mode === "auto" && <Muted>{t("mcp.modeHints.auto")}</Muted>}
+        control={
+          <>
+            {s.enabled && <ConnectorState state={state} mode={s.mode} />}
+            {state === "waiting" && <Button variant="ghost" size="sm" onPress={onCancel}>{t("common.cancel")}</Button>}
+            {onConnectKey ? (
+              <Button variant="primary" size="sm" onPress={onConnectKey} data-testid={`mcp-key-${s.id}`}>{m("connectKey")}</Button>
+            ) : s.auth === "oauth" && attention ? (
+              <Button variant="primary" size="sm" onPress={onSignIn} data-testid={`mcp-sign-${s.id}`}>{t("providers.signInAction")}</Button>
+            ) : null}
+            <Menu
+              trigger={<Button size="sm" data-testid={`mcp-gear-${s.id}`}>{t("connectors.manage")}</Button>}
+              items={entries}
+              onAction={(id) => {
+                if (id.startsWith("mode:")) onPatch?.({ mode: id.slice(5) as Mode })
+                else if (id === "test") onTest()
+                else if (id === "reconnect") onSignIn()
+                else onRemove?.()
+              }}
+            />
+            <Switch isSelected={s.enabled} isDisabled={!onPatch} onChange={(enabled) => onPatch?.({ enabled })} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>
+          </>
+        }
+      />
+      {tested && <TestedView result={tested} readOnly={s.mode === "read"} />}
+    </div>
   )
 }
 

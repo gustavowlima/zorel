@@ -3,7 +3,7 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, Segmented, Select, type SelectOption, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, ContextMenu, EmptyState, Segmented, Select, type SelectOption, cx } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
 import { ROW_LIST } from "../row-list"
 import { Toast } from "../toast"
@@ -19,10 +19,11 @@ import { useLive, useSuggestions, useTasksData, type TasksData } from "./data"
 import { m } from "./messages"
 import { NewTaskDialog } from "./new-task-dialog"
 import { usePref } from "./prefs"
-import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, suggestionExpired, type Filters, type TaskState } from "./rules"
+import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, suggestionExpired, workChat, type Filters, type TaskState } from "./rules"
 import { SuggestInvite } from "./suggest-invite"
 import { Suggestions } from "./suggestions"
 import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
+import { taskEntries, taskIcon, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
 
 /** How long the "task created" notice stays. */
@@ -45,6 +46,8 @@ export default function Tasks() {
   const [suggestFailed, setSuggestFailed] = useState(false)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [updateFailed, setUpdateFailed] = useState(false)
+  const [menu, setMenu] = useState<{ task: Task; state: TaskState; at: { x: number; y: number } } | null>(null)
+  const [deleting, setDeleting] = useState<Task | null>(null)
 
   const open = useCallback((chatId: string) => navigate(`/chat/${encodeURIComponent(chatId)}`), [navigate])
 
@@ -67,6 +70,16 @@ export default function Tasks() {
     }).finally(reload)
   const close = (task: Task, closed: "done" | null) => write(engine.tasks.close(task.id, closed))
   const start = (task: Task) => write(engine.tasks.start(task.id))
+  const remove = (task: Task) => {
+    setCreated((c) => (c?.task.id === task.id ? null : c)) // its notice would offer to start it
+    void write(engine.tasks.remove(task.id))
+  }
+  const act = (task: Task, id: string) => {
+    if (id === "chat") open(workChat(task))
+    else if (id === "start") void start(task)
+    else if (id === "done" || id === "reopen") void close(task, id === "done" ? "done" : null)
+    else if (id === "delete") setDeleting(task)
+  }
 
   const startSuggestion = (id: string) => {
     if (data.state.kind !== "ready") return
@@ -126,6 +139,8 @@ export default function Tasks() {
           onOpen={open}
           onClose={close}
           onStart={start}
+          onMenu={(task, state, at) => setMenu({ task, state, at })}
+          onAction={act}
           onNew={(startNow) => setDialog({ start: startNow })}
           onSeeAll={(done) => {
             if (done) setTab("all")
@@ -162,6 +177,23 @@ export default function Tasks() {
           )}
         </Toast>
       )}
+      {menu && (
+        <ContextMenu at={menu.at} label={m("menuLabel")} entries={taskEntries(menu.task, menu.state)} iconOf={taskIcon} onAction={(id) => act(menu.task, id)} onClose={() => setMenu(null)} />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={m("deleteTitle")}
+          body={m("deleteBody", { title: deleting.title })}
+          action={t("common.delete")}
+          cancel={t("common.cancel")}
+          isOpen
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null)
+            remove(deleting)
+          }}
+        />
+      )}
       {dialog && ready && (
         <NewTaskDialog
           channel={filters.channel}
@@ -180,7 +212,7 @@ export default function Tasks() {
   )
 }
 
-interface BoardProps {
+interface BoardProps extends TaskMenuProps {
   data: TasksData
   statuses: Crew["statuses"]
   approvals: Parameters<typeof stateOf>[1]
@@ -277,6 +309,8 @@ function TasksBoard(p: BoardProps) {
         onClose={p.onClose}
         onNewPlanned={() => p.onNew(false)}
         onSeeAll={p.onSeeAll}
+        onMenu={p.onMenu}
+        onAction={p.onAction}
       />
     )
   } else if (nothing) {
@@ -301,6 +335,8 @@ function TasksBoard(p: BoardProps) {
                     onOpen={p.onOpen}
                     onStart={p.onStart}
                     onDone={(x) => p.onClose(x, "done")}
+                    onMenu={p.onMenu}
+                    onAction={p.onAction}
                   />
                 ))}
               </ul>
@@ -310,7 +346,7 @@ function TasksBoard(p: BoardProps) {
           <Group title={t("tasks.group.done")} count={closed.length}>
             <ul className={ROW_LIST}>
               {closed.map((task) => (
-                <TaskRow key={task.id} task={task} state="done" crew={crew} onOpen={p.onOpen} />
+                <TaskRow key={task.id} task={task} state="done" crew={crew} onOpen={p.onOpen} onMenu={p.onMenu} onAction={p.onAction} />
               ))}
             </ul>
           </Group>

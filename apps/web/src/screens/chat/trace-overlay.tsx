@@ -16,6 +16,8 @@ import { TONE, type Tone } from "./ui"
 const SMALL = "text-small leading-small"
 const MUTED_SMALL = cx(SMALL, TONE.muted)
 const LABEL = "flex w-80 min-w-0 flex-none items-center gap-2 pr-3"
+// What a bar leaves free at its right for its words ("16s · US$ 0,11", the slowest tag); the time scale stops there too.
+const WORDS = "9.5rem"
 const ROW_BASE = "flex w-full items-center bg-transparent p-0 text-left text-fg [font:inherit]"
 // A bar's colour by tone; the dashed and the waiting bars are outlined.
 const BAR: Record<string, string> = {
@@ -105,8 +107,8 @@ function Bar({ trace, start, end, tone, label, tag }: { trace: Trace; start: num
   const width = Math.min(1 - left, Math.max(0, (end - start) / span))
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <span className={cx("block h-2.5 min-w-1 flex-none rounded-full", BAR[tone])} data-tone={tone} style={{ marginLeft: `${left * 80}%`, width: `${width * 80}%` }} />
-      <span className={MUTED_SMALL}>{label}</span>
+      <span className={cx("block h-2.5 min-w-1 flex-none rounded-full", BAR[tone])} data-tone={tone} style={{ marginLeft: `calc((100% - ${WORDS}) * ${left})`, width: `calc((100% - ${WORDS}) * ${width})` }} />
+      <span className={cx("whitespace-nowrap", MUTED_SMALL)}>{label}</span>
       {tag}
     </div>
   )
@@ -162,11 +164,11 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
     const pickedTurn = selected ? trace.turns[selected[0]] : undefined
     body = (
       <>
-        <p className={MUTED_SMALL}>{subtitle}</p>
+        <p className={cx("m-0 -mt-3", MUTED_SMALL)}>{subtitle}</p>
         <SearchField fill value={query} onChange={setQuery} label={t("chat.trace.search")} />
         <dl className="m-0 grid grid-cols-6 border-b border-border p-0">
           {stats.map(([label, value, bad]) => (
-            <div key={label} className="flex min-w-0 flex-col gap-1 px-4 py-3">
+            <div key={label} className="flex min-w-0 flex-col gap-1 py-3 pr-4">
               <dt className={cx(MUTED_SMALL, "truncate text-small-sm")}>{label}</dt>
               <dd className={cx("m-0 truncate text-title font-semibold tabular-nums", bad && TONE.danger)}>{value}</dd>
             </div>
@@ -176,14 +178,16 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
           <div className="min-w-0 flex-1 overflow-y-auto">
             <div className={cx("flex h-(--control-h-sm) items-center border-b border-border", SMALL, TONE.dim)}>
               <span className="w-80 flex-none">{t("chat.trace.steps")}</span>
-              <span className="flex w-4/5 justify-between">{[0, 1, 2, 3].map((k) => <span key={k}>{formatDuration(((trace.to - trace.from) * k) / 3)}</span>)}</span>
+              <span className="min-w-0 flex-1" style={{ paddingRight: WORDS }}>
+                <span className="flex justify-between">{[0, 1, 2, 3].map((k) => <span key={k}>{formatDuration(((trace.to - trace.from) * k) / 3)}</span>)}</span>
+              </span>
             </div>
             {groups.length === 0 ? (
               <p className="m-0 px-6 py-3 text-fg-muted">
                 {t("chat.trace.nothing", { query: query.trim() })} <Button variant="ghost" size="sm" onPress={() => setQuery("")}>{t("chat.trace.clear")}</Button>
               </p>
             ) : null}
-            {groups.map(({ turn, ti, titled }) => {
+            {groups.map(({ turn, ti, titled }, place) => {
               const tone = toneOf(ctx.agents, turn.agentId)
               const start = turn.startedAt ?? trace.from
               const end = turn.endedAt ?? trace.at
@@ -192,15 +196,16 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
               const live = turn.state === "running" || turn.state === "queued"
               const isFolded = folded.has(ti) && !searching
               const why = WHY[turn.why.kind]!(turn, name)
+              const about = model ? `${modelName(model, ctx.models)} · ${why}` : why
               return (
                 <div key={turn.id}>
-                  <button type="button" className={cx(ROW_BASE, "h-13 rounded-none border-t border-border")} aria-expanded={!isFolded} onClick={() => setFolded((f) => { const n = new Set(f); if (!n.delete(ti)) n.add(ti); return n })}>
+                  <button type="button" className={cx(ROW_BASE, "h-13 rounded-none", place > 0 && "border-t border-border")} aria-expanded={!isFolded} onClick={() => setFolded((f) => { const n = new Set(f); if (!n.delete(ti)) n.add(ti); return n })}>
                     <span className={cx(LABEL, "pl-3")}>
                       {isFolded ? <ChevronRight size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
                       <AgentFace name={tone.name} color={tone.color} position={tone.position} size={20} />
-                      <span className="flex min-w-0 flex-col">
-                        <strong className="font-medium">{name(turn.agentId)}</strong>
-                        <span className={MUTED_SMALL}>{model ? `${why} · ${modelName(model, ctx.models)}` : why}</span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <strong className="truncate font-medium">{name(turn.agentId)}</strong>
+                        <span className={cx(MUTED_SMALL, "truncate")} title={about}>{about}</span>
                       </span>
                     </span>
                     <Bar trace={trace} start={start} end={end} tone={live ? "live" : "turn"} label={cost > 0 ? `${formatDuration(end - start)} · ${formatCost(cost)}` : formatDuration(end - start)} />
@@ -218,7 +223,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
                           <button key={ri} type="button" className={cx(ROW_BASE, "h-10 rounded-item transition-colors duration-(--dur-fast) ease-out hover:bg-hover aria-pressed:bg-control")} aria-pressed={isSelected} onClick={() => setSelected(isSelected ? undefined : [ti, ri])}>
                             <span className={cx(LABEL, "gap-2.5 pr-4 pl-10")}>
                               <span className={cx("inline-flex size-5.5 flex-none items-center justify-center rounded-tag bg-hover", TONE[tile.tone])}>{tile.icon}</span>
-                              <span className="truncate text-body-xs text-fg-secondary">{title}</span>
+                              <span className="truncate text-body-xs text-fg-secondary" title={title}>{title}</span>
                             </span>
                             <Bar
                               trace={trace}
@@ -226,7 +231,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
                               end={row.endedAt}
                               tone={barTone}
                               label={row.kind === "switch" ? "" : formatStepDuration(Math.max(0, row.endedAt - row.startedAt))}
-                              tag={row.slowest ? <span className="rounded-full bg-wait-soft px-2 text-label text-warning">{t("chat.trace.slowest")}</span> : undefined}
+                              tag={row.slowest ? <span className="rounded-full bg-wait-soft px-2 whitespace-nowrap text-label text-warning">{t("chat.trace.slowest")}</span> : undefined}
                             />
                           </button>
                         )

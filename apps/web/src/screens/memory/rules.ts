@@ -2,6 +2,7 @@
 // beside its views): who owns a scope and what it is called, which facts a tab lists and in which groups, what teaching
 // adds to, which facts wait for a decision, how pages are searched and ordered, and what the map offers to connect.
 import { locale, t } from "@zorel/i18n"
+import { m } from "./messages"
 import type { MapData, Memory, Owners, Page, Point } from "./types"
 
 /** Days after which an active fact that nobody confirmed asks to be reviewed. */
@@ -154,6 +155,9 @@ export function buildGroups(facts: readonly Memory[], tab: string, query: string
 
 /** Why a change to a fact was refused, in words: the same text as another memory's says so (the engine's Conflict). */
 export const refusalNote = (tag: string | undefined) => (tag === "Conflict" ? t("knowledge.sameText") : t("knowledge.saveFailed"))
+
+/** Why a sentence was not kept: its words held by something that is not a fact, its owner gone, or the engine could not save it. */
+export const teachNote = (tag: string | undefined) => (tag === "Conflict" ? m("teachTaken") : tag === "BadRequest" ? m("teachRefused") : m("teachFailed"))
 
 /** "12 Nov" / "Nov 12", the way the language writes it. */
 export const dayMonth = (at: number) => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" }).format(at)

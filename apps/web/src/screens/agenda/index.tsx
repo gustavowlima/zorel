@@ -5,8 +5,8 @@
 // to connect one.
 import { t } from "@zorel/i18n"
 import type { Meeting } from "@zorel/client"
-import { Button, ContextMenu, IconButton, Menu, Segmented, Spinner, cx } from "@zorel/ui"
-import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Key, Link, List, Plus } from "@zorel/icons"
+import { Button, ContextMenu, IconButton, Menu, Segmented, Spinner } from "@zorel/ui"
+import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Key, Link, List, Plus, Warning } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useHiddenCalendars } from "./hidden-calendars"
 import { useNavigate, useSearchParams } from "react-router"
@@ -191,7 +191,6 @@ export default function Agenda() {
       : currentAccount.primaryOnly ? m("primaryOnly")
       : null
     : null
-  const accountLine = account?.error ? { text: t("agenda.accountError", { error: account.error }), bad: true } : account ? { text: t("agenda.account", { name: account.connector }), bad: false } : null
 
   const botDialog = bot && <MeetingBotDialog onSignInRequired={reloadBotSettings} onClose={() => setBot(false)} onSent={(meeting) => {
     setSubmitted(meeting)
@@ -199,15 +198,17 @@ export default function Agenda() {
     setBot(false)
   }} />
 
+  // The top bar's labels stay on one line; the quieter ones leave first when the bar is narrow, and the icon keeps the name.
+  const authenticateLabel = meetingAccountText(accountNeedsSignIn ? "reauthenticateNotes" : "authenticate")
   const authenticate = settings?.accountConfigured === false && (
-    <Button variant="ghost" onPress={() => setSignIn(true)}>
-      <Key size={16} aria-hidden />{meetingAccountText(accountNeedsSignIn ? "reauthenticateNotes" : "authenticate")}
+    <Button variant="ghost" className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={authenticateLabel} onPress={() => setSignIn(true)}>
+      <Key size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{authenticateLabel}</span>
     </Button>
   )
 
   const newMeeting = (variant: "primary" | "secondary" = "primary") => (
     <Menu
-      trigger={<Button variant={variant}><Plus size={16} aria-hidden />{t("agenda.newMeeting")}<ChevronDown size={16} aria-hidden /></Button>}
+      trigger={<Button variant={variant} className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={t("agenda.newMeeting")}><Plus size={16} aria-hidden /><span className="@max-[560px]/topbar:hidden">{t("agenda.newMeeting")}</span><ChevronDown size={16} aria-hidden className="@max-[440px]/topbar:hidden" /></Button>}
       items={[
         { id: "now", label: m("startNow") },
         { id: "schedule", label: mm("schedule") },
@@ -269,7 +270,7 @@ export default function Agenda() {
             move(0)
           }}
         />
-        <Button onPress={() => showRequests(true)}><List size={16} aria-hidden />{mm("requests")}</Button>
+        <Button className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={mm("requests")} onPress={() => showRequests(true)}><List size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{mm("requests")}</span></Button>
         {newMeeting()}
       </TopBar>
 
@@ -284,25 +285,26 @@ export default function Agenda() {
             {range}
           </span>
         </div>
-        <div className="ml-auto flex items-center gap-2 text-small text-fg-muted">
+        <div className="ml-auto flex min-w-0 items-center gap-2 text-small text-fg-muted">
           {state.kind === "loading" && <span className="inline-flex animate-appear opacity-0"><Spinner label={t("common.loading")} /></span>}
-          {accountLine && (account?.calendars?.length ? (
+          {account && !account.error && (account.calendars?.length ? (
             <Menu
-              trigger={<Button size="xs"><Calendar size={16} aria-hidden />{accountLine.text}<ChevronDown size={16} aria-hidden /></Button>}
+              trigger={<Button size="xs" className="shrink-0 whitespace-nowrap"><Calendar size={16} aria-hidden />{t("agenda.account", { name: account.connector })}<ChevronDown size={16} aria-hidden /></Button>}
               items={[{ id: "primary", label: account.email ?? account.connector, checked: !hidden.includes("primary") }, ...account.calendars.map(({ key, name }) => ({ id: key, label: name, checked: !hidden.includes(key) }))]}
               onAction={(key) => toggleCalendar(String(key))}
             />
           ) : (
-            <span className={cx("inline-flex items-center gap-1.5", accountLine.bad && "text-danger")}>
-              <Calendar size={16} aria-hidden /> {accountLine.text}
+            <span className="flex min-w-0 items-center gap-1.5" title={account.connector}>
+              <Calendar size={16} className="shrink-0" aria-hidden />
+              <span className="truncate">{t("agenda.account", { name: account.connector })}</span>
             </span>
           ))}
           {!connect && state.kind === "ready" && state.data.account === null && (
-            <Button size="xs" isDisabled={google.busy} onPress={() => setConnect(true)}>{t("agenda.connectTitle")}</Button>
+            <Button size="xs" className="shrink-0 whitespace-nowrap" isDisabled={google.busy} onPress={() => setConnect(true)}>{t("agenda.connectTitle")}</Button>
           )}
           <Menu
             trigger={
-              <Button size="xs">
+              <Button size="xs" className="shrink-0 whitespace-nowrap">
                 <Clock size={16} aria-hidden />
                 {t(showRoutines ? "agenda.routinesShown" : "agenda.routinesHidden")}
                 <ChevronDown size={16} aria-hidden />
@@ -313,6 +315,16 @@ export default function Agenda() {
           />
         </div>
       </div>
+
+      {account?.error && (
+        <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-secondary">
+          <span className="flex min-w-0 items-start gap-1.5 wrap-anywhere" role="alert"><Warning size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden />{m("accountFailed", { name: account.connector })}</span>
+          <span className="flex flex-none gap-1.5">
+            <Button size="xs" isDisabled={state.kind === "loading" || (state.kind === "ready" && state.reloading)} onPress={reload}>{t("common.retry")}</Button>
+            {googleCalendar && <Button variant="ghost" size="xs" isDisabled={google.busy} onPress={() => void google.start(true)}>{m("reconnect")}</Button>}
+          </span>
+        </div>
+      )}
 
       {google.state.kind === "limited" ? (
         <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">

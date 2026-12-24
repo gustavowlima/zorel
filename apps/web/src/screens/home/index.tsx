@@ -7,7 +7,7 @@ import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
 import { ChevronRight, ErrorIcon, Clock, ListCheck } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
-import { Loading } from "../../components/loaded"
+import { Failed, Loading } from "../../components/loaded"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { agentName, chatTitle, statusLabel } from "../../shell/labels"
@@ -18,6 +18,7 @@ import type { MenuOption, Trigger } from "../chat/composer/rules"
 import { people, skillScopes, skills } from "../chat/composer/sources"
 import { uploadFile } from "../chat/composer/upload"
 import { ModelPicker, choiceOfAgent, defaultChoice, type ModelChoice } from "../chat/model-picker"
+import { personName } from "../onboarding/prefs"
 import { SetupNotice, useMissing } from "../../shell/setup-notice"
 import { KIND_ICON } from "../artifacts/kind-icons"
 import { useShell } from "../../shell/store"
@@ -29,9 +30,9 @@ import type { ArtifactMeta } from "@zorel/client"
 import { shownOf } from "../../artifacts/shared/shown-title"
 import { resumable, upcomingMeeting } from "./resume"
 import { MUTED_NUM, Section } from "./section"
-import { Suggestions, suggestionsFor, type Idea } from "./suggest"
+import { greetingAt, m } from "./messages"
+import { suggestionsFor } from "./suggest"
 import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
-import "./home.css"
 
 const COL = "w-full max-w-(--page-w)"
 /** How many things to pick up from the list offers. */
@@ -47,6 +48,7 @@ function nextRoutine(routines: readonly Routine[]): Routine | undefined {
 export default function Home() {
   const shell = useShell()
   const missing = useMissing()
+  const person = personName().trim()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const agentParam = params.get("agent")
@@ -172,21 +174,26 @@ export default function Home() {
   const latestArtifacts = recent.state.kind === "ready" ? recent.state.data : []
   const ideas = suggestionsFor({ agents: shell.agents.filter((a) => !members.some((m) => m.id === a.id)), chats: shell.chats, meeting, brief, artifact: latestArtifacts[0] })
   const shownAs = (id: "needsYou" | "working" | "brief") => (feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined)
-  const [needsShown, workingShown, briefShown] = [shownAs("needsYou"), shownAs("working"), shownAs("brief")]
+  // The lists failed: one message with Try again stands for the sections made of them (they would say "loading" for good).
+  const listed = !shell.failed
+  const [needsShown, workingShown, briefShown] = [listed && shownAs("needsYou"), listed && shownAs("working"), shownAs("brief")]
   // Working and the brief share a row when both are there.
   const half = workingShown && briefShown ? undefined : "col-span-full"
   return (
     <div className="@container flex flex-col items-center px-6 py-10 data-[first]:pt-[clamp(2rem,11vh,7rem)]" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
-      <div className={cx(COL, "flex flex-col items-center gap-6")}>
-        <header className="flex flex-col items-center gap-5 text-center">
-          {/* Its room is kept while the agents load, so the box doesn't move when the face arrives. */}
+      <div className={cx(COL, "flex flex-col gap-5")}>
+        <header className="flex items-center gap-4">
+          {/* Its room is kept while the agents load, so the greeting doesn't move when the face arrives. */}
           {(members.length > 0 || !shell.loaded) && (
-            <span className="flex h-18 -space-x-3" aria-hidden>
-              {members.slice(0, 3).map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={72} />)}
+            <span className="flex h-12 min-w-12 flex-none -space-x-2" aria-hidden>
+              {members.slice(0, 3).map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={48} />)}
             </span>
           )}
-          <h2 className="m-0 text-headline leading-headline @[640px]:text-display @[640px]:leading-display font-bold tracking-tight text-balance">{t("home.title")}</h2>
+          <div className="min-w-0">
+            <h2 className="m-0 text-title leading-title @[480px]:text-headline @[480px]:leading-headline font-semibold tracking-tight text-balance">{person ? m(greetingAt(new Date().getHours()), { name: person }) : t("home.title")}</h2>
+            <p className="m-0 mt-1 text-body text-fg-secondary">{missing ? m("oneStep") : members.length === 0 ? m("write") : members.length === 1 ? m("writeTo", { name: members[0]!.name }) : m("writeTeam")}</p>
+          </div>
         </header>
         <div className="flex w-full flex-col gap-2.5 [&_.zr-field-label]:sr-only">
           {missing && <SetupNotice missing={missing} />}
@@ -198,26 +205,37 @@ export default function Home() {
             sources={sources}
             blocked={blocked}
             onSubmit={submit}
+            bar={<Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />}
+            tools={
+              <>
+                <Select
+                  variant="toolbar"
+                  size="sm"
+                  label={t("home.project")}
+                  value={project ?? NO_PROJECT}
+                  onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
+                  options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
+                />
+                <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
+              </>
+            }
           />
-          <div className="hm-chips flex flex-wrap items-center justify-center gap-1">
-            <Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />
-            <Select
-              label={t("home.project")}
-              value={project ?? NO_PROJECT}
-              onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
-              options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
-            />
-            <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
-          </div>
           {busy && <Spinner label={t("common.loading")} />}
         </div>
-        {project === null && <Suggestions ideas={ideas} onIdea={(idea: Idea) => (idea.to ? navigate(idea.to) : box.current?.setDraft({ text: idea.text ?? "", files: [] }))} />}
+        {project === null && (
+          <Section title={t("home.suggestions.title")}>
+            <RowList size="task">
+              {ideas.map((idea) => <Row key={idea.id} icon={<RowMark>{idea.icon}</RowMark>} title={idea.label} detail={idea.detail} onPress={() => box.current?.setDraft({ text: idea.text, files: [] })} />)}
+            </RowList>
+          </Section>
+        )}
       </div>
       <div className={cx(COL, "mt-10 grid grid-cols-1 gap-x-3.5 gap-y-6 *:min-w-0 @[640px]:grid-cols-2")}>
+        {shell.failed && <div className="col-span-full"><Failed onRetry={shell.reload} detail={shell.failed} /></div>}
         {needsShown && <div className="col-span-full"><NeedsYou shown={needsShown} approvals={needs} /></div>}
         {workingShown && <div className={half}><Working shown={workingShown} chats={working} /></div>}
         {briefShown && <div className={half}><Brief shown={briefShown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} /></div>}
-        {project === null && <div className="col-span-full"><Recent loading={!shell.loaded || recent.state.kind === "loading"} artifacts={latestArtifacts} /></div>}
+        {listed && project === null && <div className="col-span-full"><Recent loading={!shell.loaded || recent.state.kind === "loading"} artifacts={latestArtifacts} /></div>}
       </div>
     </div>
   )
@@ -234,7 +252,7 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
     )
   }
   if (callable.length === 0) return null
-  return <Select label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a, i) => ({ id: a.id, label: a.name, hint: a.title || undefined, mark: <AgentFace name={a.name} color={a.color} position={i} size={20} /> }))} placeholder={t("home.addAgents")} />
+  return <Select variant="toolbar" size="sm" label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a, i) => ({ id: a.id, label: a.name, hint: a.title || undefined, mark: <AgentFace name={a.name} color={a.color} position={i} size={20} /> }))} placeholder={t("home.addAgents")} />
 }
 
 type RowSize = "task" | "brief"
@@ -276,6 +294,8 @@ function Row({ icon, title, detail, tone, onPress, trailing }: { icon?: ReactNod
 }
 
 const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
+/** The 28px column every row's mark sits in, whatever its own size. */
+const RowMark = ({ children }: { children: ReactNode }) => <span className="grid size-7 flex-none place-items-center text-fg-muted">{children}</span>
 const RowText = ({ children }: { children: ReactNode }) => <span className="flex min-w-0 flex-1 flex-col">{children}</span>
 
 /** What to go back to, the latest first, in one list: open tasks, chats and artifacts. Nothing yet: it isn't drawn. */
@@ -299,7 +319,7 @@ function Recent({ loading, artifacts }: { loading: boolean; artifacts: readonly 
     <Section title={t("home.resume")}>
       <RowList size="task">
         {rows.map((r) => (
-          <Row key={r.id} icon={<span className="grid size-7 flex-none place-items-center text-fg-muted">{r.icon}</span>} title={r.title} detail={r.detail} onPress={() => navigate(r.to)} trailing={<span className={MUTED_NUM}>{formatAge(r.at)}</span>} />
+          <Row key={r.id} icon={<RowMark>{r.icon}</RowMark>} title={r.title} detail={r.detail} onPress={() => navigate(r.to)} trailing={<span className={MUTED_NUM}>{formatAge(r.at)}</span>} />
         ))}
       </RowList>
     </Section>

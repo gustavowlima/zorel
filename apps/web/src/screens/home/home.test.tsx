@@ -18,7 +18,9 @@ vi.mock("../chat/composer/upload", () => ({ uploadFile }))
 import { agent, approval, chat, project, shellData, status } from "../../shell/test-support"
 import { ShellContext, type ShellData } from "../../shell/store"
 import { clearResourceCache } from "../../state/resource"
+import { savePersonName } from "../onboarding/prefs"
 import Home from "./index"
+import { greetingAt } from "./messages"
 
 setLocale("en")
 afterEach(cleanup)
@@ -53,8 +55,8 @@ const show = (data: Partial<ShellData> = {}, at = "/") =>
 test("with nothing going on, a suggestion fills the box with an idea", async () => {
   show({ agents: [], chats: [] })
   await screen.findByRole("region", { name: "Suggestions" })
-  fireEvent.click(screen.getByRole("button", { name: "Summarize a document" }))
-  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Summarize a document")
+  fireEvent.click(screen.getByRole("button", { name: /^Summarize a document/ }))
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toContain("Summarize the attached document")
 })
 
 test("the person is told to be here, once", async () => {
@@ -158,6 +160,16 @@ test("until the lists arrive the sections show loading, never all clear", () => 
   expect(screen.queryByText("Nothing pending")).toBeNull()
 })
 
+test("lists that could not be read say so once, with a way to try again, and the box stays", () => {
+  const reload = vi.fn()
+  show({ agents: [], chats: [], loaded: false, failed: "503 Service Unavailable: service unavailable", reload })
+  expect(screen.getByLabelText("Message")).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull()
+  expect(screen.getByRole("alert").textContent).not.toContain("503")
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
 test("a brief that could not be read says so and tries again", async () => {
   engine.workspaces.today.mockRejectedValueOnce(new Error("x"))
   show({ needsYou: [approval("ap1")] })
@@ -195,15 +207,15 @@ test("tasks, chats and artifacts are one list, the latest first; a task stands f
 test("a meeting soon offers its agenda as the first idea, filling the box", async () => {
   engine.agenda.list.mockResolvedValue({ account: null, items: [{ id: "m1", kind: "meeting", title: "Planning", start: Date.now() + 3_600_000, end: Date.now() + 7_200_000 }] })
   show()
-  fireEvent.click(await screen.findByRole("button", { name: "Prepare the agenda for Planning" }))
+  fireEvent.click(await screen.findByRole("button", { name: /^Prepare the agenda for Planning/ }))
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Planning"))
 })
 
 test("suggestions follow what happened, not the general ideas; what waits is in its own section, and who answers isn't offered", async () => {
   engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
   show({ needsYou: [approval("ap1", { summary: "Open the page" })] })
-  expect(await screen.findByRole("button", { name: "Improve Q4 plan" })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Summarize a document" })).toBeNull()
+  expect(await screen.findByRole("button", { name: /^Improve Q4 plan/ })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /^Summarize a document/ })).toBeNull()
   expect(screen.queryByRole("button", { name: /^Review:|^Ask Ana/ })).toBeNull()
 })
 
@@ -211,4 +223,16 @@ test("nothing to go back to: the list isn't drawn", async () => {
   show({ chats: [] })
   await waitFor(() => expect(screen.queryByRole("region", { name: "Pick up where you left off" })).toBeNull())
   expect(screen.getByRole("region", { name: "Suggestions" })).toBeTruthy()
+})
+
+test("the greeting follows the hour, and the line under it says who answers", () => {
+  expect([4, 5, 11, 12, 17, 18].map(greetingAt)).toEqual(["evening", "morning", "morning", "afternoon", "afternoon", "evening"])
+  savePersonName("Rui")
+  show()
+  expect(screen.getByRole("heading", { name: /^Good \w+, Rui$/ })).toBeTruthy()
+  expect(screen.getByText(/Ana answers\.$/)).toBeTruthy()
+  cleanup()
+  savePersonName("")
+  show()
+  expect(screen.getByRole("heading", { name: "What are we working on?" })).toBeTruthy()
 })
