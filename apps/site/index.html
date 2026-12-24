@@ -293,6 +293,11 @@ symbol polygon { fill: oklch(from currentColor calc(l * .42) calc(c * .5) h); st
 .install { text-align: center; padding-block: var(--space-3xl) var(--space-2xl); }
 .cmd { margin: var(--space-lg) auto 0; width: fit-content; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); padding: 8px 8px 8px 18px; border-radius: var(--radius-md); background: var(--color-glass); box-shadow: inset 0 0 0 1px var(--color-glass-rim), 0 20px 50px -24px var(--color-glow); backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); text-align: left; }
 #cmd { font-size: var(--text-sm); text-align: left; max-width: 30rem; padding-block: .5rem; }
+.cmd code { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.hero .cmd { margin: 0 0 .85rem; }
+@media (max-width: 50rem) { .hero .cmd { margin-inline: auto; } }
+.install .note:has(+ .cmd) { margin-top: var(--space-lg); }
+.note + .cmd { margin-top: var(--space-2xs); }
 .note { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-ink-3); }
 .install .get { margin-top: var(--space-lg); }
 .note a { color: var(--color-ink-2); text-underline-offset: 3px; }
@@ -489,6 +494,10 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
         <div class="ctas">
           <a class="btn" href="#install">Get Zorel free <svg class="l" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a>
           <a class="watch" href="#how"><svg class="l" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4z"/></svg>See it in action</a>
+        </div>
+        <div class="cmd" role="group" aria-label="Install command for macOS and Linux">
+          <code id="curl-hero">curl -fsSL https://zorel.dev/install | sh</code>
+          <button class="btn sm" type="button" data-copy="curl-hero">Copy</button>
         </div>
         <p class="platforms">macOS &nbsp; / &nbsp; Linux &nbsp; / &nbsp; Self-hosted web</p>
       </div>
@@ -797,9 +806,20 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
 
   <section class="install wrap" id="install" aria-labelledby="install-title">
     <div class="head"><h2 id="install-title">Start with one small task.</h2><p>Install Zorel, connect your AI account and tell your first agent what you need.</p></div>
+    <p class="note">macOS (Apple silicon) and Linux (x64), in the terminal</p>
+    <div class="cmd" role="group" aria-label="Install command for macOS and Linux">
+      <code id="curl-install">curl -fsSL https://zorel.dev/install | sh</code>
+      <button class="btn sm" type="button" data-copy="curl-install">Copy</button>
+    </div>
+    <p class="note">Windows (x64), in PowerShell</p>
+    <div class="cmd" role="group" aria-label="Install command for Windows">
+      <code id="irm-install">irm https://zorel.dev/install.ps1 | iex</code>
+      <button class="btn sm" type="button" data-copy="irm-install">Copy</button>
+    </div>
     <p class="get"><a class="btn" href="https://github.com/gustavowlima/zorel/releases/latest">Download Zorel</a></p>
     <p class="note">Find the macOS Apple Silicon package, Linux AppImage and Linux server builds on GitHub.</p>
     <p class="note"><a href="https://github.com/gustavowlima/zorel">Explore the source and setup guide ↗</a></p>
+    <p class="note">Then try this as your first message</p>
     <div class="cmd" role="group" aria-label="Sample first prompt">
       <span id="cmd">Help me plan a week of dinners for two. Ask about my budget first, then make a shopping list.</span>
       <button class="btn sm" type="button" data-copy="cmd">Copy</button>
@@ -816,8 +836,7 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
 <script src="vendor/gsap.min.js"></script>
 <script src="vendor/ScrollTrigger.min.js"></script>
 <script>
-const copy = document.querySelector("[data-copy]")
-copy.onclick = async () => {
+for (const copy of document.querySelectorAll("[data-copy]")) copy.onclick = async () => {
   const prompt = document.getElementById(copy.dataset.copy)
   try {
     await navigator.clipboard.writeText(prompt.textContent)
@@ -960,7 +979,7 @@ if (window.gsap && window.ScrollTrigger) {
 
   function animateLanding() {
     const intro = gsap.timeline({ defaults: { duration: .8, ease: "power3.out" } })
-    intro.from(".intro .eyebrow, h1, .sub, .ctas, .platforms", { y: 18, opacity: 0, stagger: .085 })
+    intro.from(".intro .eyebrow, h1, .sub, .ctas, .hero .cmd, .platforms", { y: 18, opacity: 0, stagger: .085 })
       .from(".hub", { scale: .65, opacity: 0, transformOrigin: "center" }, .15)
       .fromTo(wires, { strokeDasharray: i => wires[i].getTotalLength(), strokeDashoffset: i => wires[i].getTotalLength() },
         { strokeDashoffset: 0, duration: 1.3, stagger: .12 }, .3)
@@ -987,7 +1006,7 @@ if (window.gsap && window.ScrollTrigger) {
       rotation: 18, scale: 1, ease: "none",
       scrollTrigger: { trigger: ".orbit", start: "top bottom", end: "bottom top", scrub: .7 }
     })
-    gsap.utils.toArray(".head, .reveal, .cmd").forEach(el => {
+    gsap.utils.toArray(".head, .reveal, .install .cmd").forEach(el => {
       const scene = gsap.timeline({ scrollTrigger: { trigger: el, start: "top 94%", once: true } })
       scene.from(el, { y: 26, opacity: 0, duration: .65, ease: "power3.out", clearProps: "transform,opacity" })
       const parts = el.querySelectorAll(".output tr, .stickies span, .letter p, .rates button, .tool, li")
