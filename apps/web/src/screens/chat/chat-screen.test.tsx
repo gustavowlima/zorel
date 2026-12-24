@@ -107,7 +107,7 @@ test("a question is a card in the reply, not above the box, and its answer stays
   await push(snapshot([message("m1", { role: "user", text: "Start it", agentId: null })]))
   await push({ _tag: "turn-started", turn: turn("running") })
   await push({ _tag: "approval", approval: question })
-  const card = (await screen.findByRole("radio", { name: "8080" })).closest("section")!
+  const card = (await screen.findByRole("radio", { name: "8080" })).closest<HTMLElement>("[role=region]")!
   expect(card.closest("[data-testid=chat-bottom]")).toBeNull()
   fireEvent.click(screen.getByRole("radio", { name: "8080" }))
   fireEvent.click(within(card).getByRole("button", { name: "Send" }))

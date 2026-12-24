@@ -96,9 +96,10 @@ test("the blank form creates the agent with what was typed, in the project it st
   at("/agents/new?project=p1", <AgentPage />, "/agents/new")
   const name = await screen.findByLabelText("Name")
   fireEvent.change(name, { target: { value: "  Mira " } })
+  fireEvent.click(screen.getByRole("radio", { name: "Lime" }))
   fireEvent.click(await screen.findByRole("button", { name: "Create agent" }))
   await waitFor(() => expect(calls.find((c) => c[0] === "create")).toBeTruthy())
-  expect(calls.find((c) => c[0] === "create")![1]).toMatchObject({ name: "Mira", model: "claude-cli/sonnet", access: "workspace" })
+  expect(calls.find((c) => c[0] === "create")![1]).toMatchObject({ name: "Mira", model: "claude-cli/sonnet", access: "workspace", color: "lime" })
   await waitFor(() => expect(calls).toContainEqual(["projectUpdate", "p1", { agentIds: ["Pia", "new1"] }])) // joins its crew (spec 041)
 })
 

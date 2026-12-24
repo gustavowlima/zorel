@@ -140,7 +140,7 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
     }
   }
 
-  const subtitle = places ? placesText(places) : (projects.state.kind === "ready" && projects.state.data.find((p) => p.id === project)?.name) || placesText({ channels: [], projects: [] })
+  const subtitle = places ? placesText(places) : (projects.state.kind === "ready" && projects.state.data.find((p) => p.id === project)?.name) || t("agent.noPlaces")
   const menu: MenuEntry[] = agent ? [{ id: "export", label: t("agent.export") }, ...(only ? [{ id: "last", label: t("agent.lastAgent"), disabled: true }] : [{ id: "archive", label: agent.archivedAt ? t("agent.restoreArchived") : t("agent.archive") }, { id: "delete", label: t("agent.deleteAction"), danger: true }])] : []
   const onMenu = (action: string) => {
     if (!agent) return
@@ -171,10 +171,10 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
         )}
       </TopBar>
       <div className="flex flex-wrap items-center gap-4 pt-1 pb-2">
-        <AgentFace name={agent ? agent.name : draft.name} color={agent?.color} position={position} size={56} />
+        <AgentFace name={agent ? agent.name : draft.name} color={agent ? agent.color : draft.color} position={position} size={56} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h1 className="m-0 text-metric leading-tight font-semibold [overflow-wrap:anywhere]">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
-          <span className="flex items-center gap-1.5 text-body-sm text-fg-muted"><Dot />{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
+          <span className="flex items-center gap-1.5 text-body-sm text-fg-muted">{agent && <Dot />}{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
         </div>
       </div>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">

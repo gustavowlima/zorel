@@ -7,7 +7,7 @@ import { setPlatform, type Platform } from "."
 import { AboutGroup } from "../screens/settings/about"
 import { OwnComputer } from "../screens/settings/computer"
 import Settings, { sectionList } from "../screens/settings"
-import { StartupRows } from "../screens/settings/startup"
+import { StartupGroup } from "../screens/settings/startup"
 
 const call = vi.fn(async (command: string): Promise<unknown> => {
   if (command === "app_version") return "1.0.0"
@@ -29,7 +29,7 @@ afterEach(() => {
 const disabled = (name: string | RegExp) => (screen.getByRole(name instanceof RegExp ? "button" : "switch", { name }) as HTMLInputElement | HTMLButtonElement).disabled
 
 test("startup rows are off with their reason and never ask the shell", async () => {
-  render(<StartupRows />)
+  render(<StartupGroup />)
   expect(screen.getByText("Only in the desktop app.")).toBeTruthy()
   expect(screen.getAllByRole("switch").every((s) => (s as HTMLInputElement).disabled)).toBe(true)
   expect(call).not.toHaveBeenCalled()

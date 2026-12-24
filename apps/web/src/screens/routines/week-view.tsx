@@ -7,6 +7,7 @@ import { t } from "@zorel/i18n"
 import { ChevronLeft, ChevronRight } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
+import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { agentLook, type Around, type Routine, type Week } from "./data"
@@ -123,6 +124,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const from = weekStart(now, offset)
   const { state, reload } = useResource(() => engine.routines.week(from, from + 7 * DAY_MS), ["routines"], `routines.week:${from}`)
   const week = state.kind === "ready" ? state.data : undefined
+  const failed = state.kind === "failed"
   const blocks = useMemo(() => (week ? blocksOf(week, around.routines, from) : []), [week, around.routines, from])
   const dayWidths = DAYS.map((day) => Math.max(MIN_DAY_WIDTH, ...blocks.filter((block) => block.day === day).map((block) => block.laneCount * MIN_LANE_WIDTH)))
   const gridMinWidth = HOURS_WIDTH + dayWidths.reduce((sum, width) => sum + width, 0)
@@ -139,10 +141,10 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const [slide, setSlide] = useState(0)
   const measuredColumns = () => cols.current.map((node) => node?.getBoundingClientRect()).filter((rect): rect is DOMRect => !!rect)
 
-  // Open on the working hours once: an hour before the day starts.
+  // Open on the working hours once: an hour before the day starts (again when a failed week comes back and the grid is drawn anew).
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = Math.max(0, around.dayStart / 60 - 1) * HOUR_PX
-  }, [around.dayStart])
+  }, [around.dayStart, failed])
 
   const move = (next: number) => { setSlide(Math.sign(next - offset)); setOffset(next) }
   const set = (d: Drag | null) => { dragRef.current = d; setDrag(d) }
@@ -198,6 +200,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
           <Link to="/settings" className="no-underline">{t("routines.change")}</Link>
         </span>
       </div>
+      {state.kind === "failed" ? <Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} /> : <>
       <div className={cx(CARD, "min-h-0 flex-1 overflow-auto")} ref={scroller}>
         <div className="sticky top-0 z-3 flex min-h-11 border-b border-border bg-surface" style={{ minWidth: gridMinWidth }}>
           <div className="sticky left-0 z-1 flex-none bg-surface" style={{ width: HOURS_WIDTH }} />
@@ -285,7 +288,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         <Key><i className="inline-block h-2 w-3 rounded-[calc(var(--radius-tag)/3)] border border-dashed border-fg-dim" /> {t("routines.legend.planned")}</Key>
         <Key><i className="inline-block w-3 border-t border-dashed border-fg-dim" /> {t("routines.legend.dayStart")}</Key>
       </div>
-      {state.kind === "failed" && <Problem role="alert">{state.message}</Problem>}
+      </>}
       {error && <Problem role="alert">{error}</Problem>}
     </div>
   )

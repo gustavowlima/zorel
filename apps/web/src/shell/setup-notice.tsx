@@ -29,5 +29,5 @@ export function SetupNotice({ missing }: { missing: Missing }) {
     ai: { icon: Plug, text: t("setupNotice.ai"), action: t("setupNotice.connectAi"), go: () => navigate("/settings/providers") },
     agent: { icon: Agent, text: t("setupNotice.agent"), action: t("setupNotice.createAgent"), go: () => openNewAgent() }
   }[missing]
-  return <Banner action={step.action} onAction={step.go} card icon={step.icon}>{step.text}</Banner>
+  return <Banner action={step.action} actionVariant="primary" onAction={step.go} card icon={step.icon}>{step.text}</Banner>
 }

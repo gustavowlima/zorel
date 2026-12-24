@@ -126,13 +126,14 @@ export function buildGroups(facts: readonly Memory[], tab: string, query: string
       if (mine.length === 0) return []
       // Pinned first; the sort is stable, so the engine's order holds within each part.
       const ordered = [...mine].sort((a, b) => Number(isEssential(b)) - Number(isEssential(a)))
+      const whole = ordered.length <= GROUP_LIMIT + 1 // "See all" in the place of one row would hide it for nothing
       return [
         {
           key: scope,
           title: groupTitle(scope, owners),
           hint: groupRule(scope, owners),
-          facts: ordered.slice(0, GROUP_LIMIT),
-          more: ordered.length > GROUP_LIMIT ? { scope, count: ordered.length } : null
+          facts: whole ? ordered : ordered.slice(0, GROUP_LIMIT),
+          more: whole ? null : { scope, count: ordered.length }
         }
       ]
     })

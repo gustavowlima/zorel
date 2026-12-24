@@ -3,7 +3,7 @@
 import { read, write } from "../../../platform/local-store"
 import { Button, Dialog, DialogActions, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { ErrorIcon, Clock, Sliders } from "@zorel/icons"
+import { ErrorIcon, Sliders } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { Crumbs } from "../../../shell/crumbs"
@@ -12,8 +12,8 @@ import { TopBar } from "../../../shell/top-bar"
 import { useAround } from "../data"
 import { CanvasView } from "./canvas-view"
 import { DeliveryCard } from "./delivery-card"
-import { detail, missing, title } from "./kinds"
-import { node as nodeOf, trigger } from "./model"
+import { missing, title } from "./kinds"
+import { node as nodeOf } from "./model"
 import { StepList } from "./step-list"
 import type { Todo } from "./draft"
 import { useFlowEditor, type FlowEditorState } from "./use-flow-editor"
@@ -101,8 +101,6 @@ export function FlowEditorPage() {
   const ready = ed.todo === undefined && !ed.busy
   const status = ed.dirty ? t("flows.unsaved") : ed.version !== null ? t("flows.savedVersion", { n: ed.version }) : t("flows.notSaved")
   const touched = ed.tried || (ed.isNew && (ed.name !== "" || ed.dirty || ed.restored))
-  const trig = trigger(g)
-  const summary = [trig ? detail(trig, ed.servers) : "", ed.delivery?.connectors.length ? t("newRoutine.summary.posts", { tools: ed.delivery.connectors.map((c) => c.tool).join(", ") }) : ""].filter(Boolean).join(" ")
 
   return (
     <RoutinePage className="gap-0 overflow-hidden p-0">
@@ -145,14 +143,13 @@ export function FlowEditorPage() {
           </Page>
         )}
       </div>
-      {ed.isNew && (
+      {ed.isNew && (ready || (ed.todo && touched)) && (
         <footer className="flex flex-none items-center justify-between gap-3 border-t border-border px-(--page-pad) py-3 text-small">
           {ed.todo && touched ? (
             <button type="button" className="inline-flex items-center gap-2 border-0 bg-transparent text-warning [font:inherit]" onClick={() => { if (ed.todo?.kind === "step") ed.setOpen(ed.todo.node); else if (flowView) setSettings(true) }}>
               <ErrorIcon size={16} aria-hidden /> {todoText(ed, ed.todo)}
             </button>
-          ) : <span className="inline-flex items-center gap-2 text-fg-muted"><Clock size={16} aria-hidden className="flex-none" /> {summary}</span>}
-          {ready && <span className="text-fg-dim">{keycap("submit")}</span>}
+          ) : <span className="ms-auto text-fg-dim">{keycap("submit")}</span>}
         </footer>
       )}
       <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)}>

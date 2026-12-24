@@ -6,6 +6,15 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **Updating a provider's program** shows how much was downloaded, then that it is being installed, and says when it is done. You can leave the page meanwhile.
+
+### Changed
+
+- **Skills and Vault lists:** the whole row lights up and opens, and a skill names its agents only when it is limited to some.
+- **A design pass over every screen:** one style of section headings, one blue action per view, lists that say a state once, questions from agents with who asked and full width, and clearer texts across Settings, Projects, Usage, Agents and Routines.
+
 ## [0.8.1] - 2026-12-24
 
 Fixes from the first real use of 0.8.0 on a Mac.

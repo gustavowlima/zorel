@@ -7,7 +7,7 @@
 .rt-small { font-size: var(--text-small); }
 .rt-danger { color: var(--color-danger); margin: 0; }
 .rt-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.rt-heading { display: flex; align-items: center; gap: calc(var(--rt-u) * 2); margin: 0 0 calc(var(--rt-u) * 2); font-size: var(--text-label); line-height: var(--leading-label); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted); font-weight: 600; }
+.rt-heading { display: flex; align-items: center; gap: calc(var(--rt-u) * 2); margin: 0 0 calc(var(--rt-u) * 2); font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-secondary); font-weight: 600; }
 .rt-stack { display: flex; flex-direction: column; gap: calc(var(--rt-u) * 2); min-width: 0; }
 .rt-row-between { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--rt-u) * 3); }
 .rt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--rt-u) * 2); }

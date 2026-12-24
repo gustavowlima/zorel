@@ -3,7 +3,7 @@
 // (one page of 50 and the total); each change opens to everything recorded.
 import { formatTime, t } from "@zorel/i18n"
 import { Button, DatePicker, IconButton, Note, SearchField, Select, SettingsGroup, Collapse, cx , SettingsSkeleton } from "@zorel/ui"
-import { ArrowRight, Check, ChevronRight, Folder, Key, Agent, Plug, Shield, Undo, Close } from "@zorel/icons"
+import { ArrowRight, Check, ChevronRight, Folder, Key, Agent, People, Plug, Shield, Undo, Close } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
@@ -12,7 +12,7 @@ import { Hint, SetStack } from "./parts"
 import { Failed } from "../../components/loaded"
 import type { AuditEntry } from "./types"
 
-const GLYPHS = { agent: Agent, project: Folder, connector: Plug, undo: Undo, approval: Shield, key: Key } satisfies Record<AuditGlyph, unknown>
+const GLYPHS = { agent: Agent, team: People, project: Folder, connector: Plug, undo: Undo, approval: Shield, key: Key } satisfies Record<AuditGlyph, unknown>
 const todayKey = () => new Date().toLocaleDateString("sv") // YYYY-MM-DD in this computer's calendar
 
 export default function Audit() {
@@ -50,29 +50,18 @@ export default function Audit() {
     setPage(0)
   }
 
-  const shownNow = state.kind === "ready" && state.data.entries.length > 0 ? state.data : null
-  const count = shownNow ? (({ first, last }) => t("audit.range", { first, last, total: shownNow.total }))(pager(shownNow.total, shownNow.pageSize, shownNow.page, shownNow.entries.length)) : null
-
   return (
     <SetStack>
-      {/* One toolbar: what to match on the first line (kind, words), the days and the result count on the second. */}
-      <div className="flex flex-col gap-2 [&_.zr-field-label]:sr-only">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select label={t("audit.kind")} value={kind} options={KINDS.map((k) => ({ id: k, label: t(`audit.kinds.${k}`) }))} onChange={(k) => { setKind(k as AuditKind); setPage(0) }} size="sm" />
-          <SearchField label={t("audit.search")} value={words} onChange={setWords} size="sm" fill className="min-w-50 flex-1" />
+      <div className="flex flex-wrap items-center gap-2 [&_.zr-field-label]:sr-only">
+        <Select label={t("audit.kind")} value={kind} options={KINDS.map((k) => ({ id: k, label: t(`audit.kinds.${k}`) }))} onChange={(k) => { setKind(k as AuditKind); setPage(0) }} size="sm" />
+        <SearchField label={t("audit.search")} value={words} onChange={setWords} size="sm" fill className="min-w-40 flex-1" />
+        {/* The range is one unit: when the row wraps, the two days move together, never apart. */}
+        <div className="flex items-center gap-2">
+          <DatePicker size="sm" label={t("dateRange.from")} max={today} value={first} onChange={(day) => { setFirst(day); if (!last) setLast(day); setPage(0) }} />
+          <ArrowRight size={16} className="text-fg-muted" aria-hidden />
+          <DatePicker size="sm" label={t("dateRange.to")} max={today} min={first || undefined} value={last} onChange={(day) => { setLast(day); if (!first) setFirst(day); setPage(0) }} />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* The range is one unit: when the row wraps, the two days move together, never apart. */}
-          <div className="flex items-center gap-2">
-            <DatePicker size="sm" label={t("dateRange.from")} max={today} value={first} onChange={(day) => { setFirst(day); if (!last) setLast(day); setPage(0) }} />
-            <ArrowRight size={16} className="text-fg-muted" aria-hidden />
-            <DatePicker size="sm" label={t("dateRange.to")} max={today} min={first || undefined} value={last} onChange={(day) => { setLast(day); if (!first) setFirst(day); setPage(0) }} />
-          </div>
-          <div className="ml-auto flex items-center gap-3">
-            {count && <Hint className="tabular-nums">{count}</Hint>}
-            {filtered && <Button variant="ghost" size="sm" onPress={clear}>{t("audit.clearFilters")}</Button>}
-          </div>
-        </div>
+        {filtered && <Button variant="ghost" size="sm" onPress={clear}>{t("audit.clearFilters")}</Button>}
       </div>
       {state.kind === "loading" && <SettingsSkeleton groups={[3, 2]} label={t("common.loading")} />}
       {state.kind === "failed" && <Failed detail={state.message} onRetry={reload} />}
@@ -86,11 +75,11 @@ function Entries({ data, filtered, page, setPage }: { data: { entries: readonly 
   const agents = useResource(() => engine.agents.list(), ["agents"])
   const agentName = (id: string) => (agents.state.kind === "ready" ? agents.state.data.find((a) => a.id === id)?.name : undefined)
   if (data.entries.length === 0) return <Note>{filtered ? t("audit.noMatch") : t("audit.empty")}</Note>
-  const { pages } = pager(data.total, data.pageSize, data.page, data.entries.length)
+  const { pages, first, last } = pager(data.total, data.pageSize, data.page, data.entries.length)
   return (
     <>
-      {groupByDay(data.entries, Date.now()).map((g) => (
-        <SettingsGroup key={g.day} title={g.day}>
+      {groupByDay(data.entries, Date.now()).map((g, i) => (
+        <SettingsGroup key={g.day} title={g.day} {...(i === 0 && { action: <Hint className="tabular-nums">{t("audit.range", { first, last, total: data.total })}</Hint> })}>
           {g.entries.map((e) => <AuditRow key={e.id} entry={e} agentName={agentName} />)}
         </SettingsGroup>
       ))}

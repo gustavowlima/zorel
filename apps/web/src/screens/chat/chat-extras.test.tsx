@@ -163,7 +163,7 @@ test("a decision that arrives after the request ended says it is gone", async ()
   await push(snapshot([message("m1")], { approvals: [question] }))
   const option = await screen.findByRole("radio", { name: "A" })
   fireEvent.click(option)
-  fireEvent.click(within(option.closest("section")!).getByRole("button", { name: "Send" }))
+  fireEvent.click(within(option.closest<HTMLElement>("[role=region]")!).getByRole("button", { name: "Send" }))
   expect(await screen.findByText("That request was already decided or expired.")).toBeTruthy()
 })
 

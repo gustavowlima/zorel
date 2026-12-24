@@ -11,7 +11,7 @@ import Devices from "./devices"
 
 afterEach(cleanup)
 
-test("Devices: connecting a smartphone is the main action, a computer's code is the other", async () => {
+test("Devices: a smartphone and another computer can each be connected", async () => {
   render(<Devices />)
   const phone = await screen.findByTestId("device-phone")
   expect(phone.textContent).toContain("Connect smartphone")

@@ -2,8 +2,8 @@
 // agents may sign in with it (each switch saves at once, so taking one off is immediate), its last uses, Delete.
 import type { VaultBlock } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, buttonStyles, EmptyState, Note, SettingRow, SettingsGroup, Switch , SettingsSkeleton } from "@zorel/ui"
-import { ChevronRight, Lock, Plus } from "@zorel/icons"
+import { Button, buttonStyles, EmptyState, Note, SettingRow, SettingLink, SettingsGroup, Switch , SettingsSkeleton } from "@zorel/ui"
+import { Lock, Plus } from "@zorel/icons"
 import { useState } from "react"
 import { Failed, Loaded } from "../../../components/loaded"
 import { LogoTile } from "../../../components/logo-tile"
@@ -13,7 +13,7 @@ import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import type { Agent } from "./types"
 import { AgentSwitches, UsedByBadge } from "./used-by"
-import { Actions, BackButton, Column, ErrorLine, Lede, Muted, Panel, RowHint, RowText, RowTitle, useConfirm } from "./ui"
+import { Actions, BackButton, Column, ErrorLine, Lede, Muted, Panel, useConfirm } from "./ui"
 
 const host = (item: VaultItem) => URL.parse(item.origin)?.host ?? item.origin
 const Mark = ({ item }: { item: VaultItem }) => <LogoTile kind="connectors" name={item.name} className="inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg-secondary" />
@@ -57,7 +57,7 @@ export default function Vault() {
     </Button>
   )
   return (
-    <Column className="max-w-3xl">
+    <Column>
       <Loaded resource={items.state} reload={items.reload}>
         {(all) => {
           const open = all.find((i) => i.id === openId)
@@ -75,15 +75,15 @@ export default function Vault() {
               )}
               <SettingsGroup title={t("vault.savedLogins")}>
                 {all.map((item) => (
-                  <button key={item.id} type="button" className="flex w-full cursor-default items-center gap-3 border-0 bg-transparent py-2.5 text-left text-inherit [font:inherit] hover:bg-hover" onClick={() => setOpenId(item.id)}>
-                    <Mark item={item} />
-                    <RowText>
-                      <RowTitle>{item.name}</RowTitle>
-                      {item.hasPassword ? <RowHint>{[host(item), item.username].filter(Boolean).join(" · ")}</RowHint> : <RowHint className="text-warning">{t("vault.missing")}</RowHint>}
-                    </RowText>
-                    {item.agentIds.length > 0 ? <UsedByBadge ids={item.agentIds} team={team} /> : <Muted>{t("vault.noAgents")}</Muted>}
-                    <ChevronRight size={16} aria-hidden />
-                  </button>
+                  <SettingLink
+                    key={item.id}
+                    lead={<Mark item={item} />}
+                    title={item.name}
+                    hint={item.hasPassword ? [host(item), item.username].filter(Boolean).join(" · ") : t("vault.missing")}
+                    tone={item.hasPassword ? undefined : "warning"}
+                    end={item.agentIds.length > 0 ? <UsedByBadge ids={item.agentIds} team={team} /> : <Muted>{t("vault.noAgents")}</Muted>}
+                    onPress={() => setOpenId(item.id)}
+                  />
                 ))}
               </SettingsGroup>
             </>

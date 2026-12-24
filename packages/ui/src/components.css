@@ -249,7 +249,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-page-row[aria-current="page"] { background: var(--color-select); }
 .mem-page-title { display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .mem-pages-main { flex: 1; min-width: 0; overflow: auto; }
-.mem-pages-main > .mem-empty-main { height: 100%; } /* the empty page is centred in the whole pane, not in 320px at the top */
+.mem-pages-main > .mem-empty-main, .mem-map-page > .mem-empty-main { flex: 1; height: 100%; } /* the empty page is centred in the whole pane, not in 320px at the top */
 .mem-column { gap: 20px; }
 .mem-versions { border-top: 1px solid var(--color-border); padding-top: 20px; }
 .mem-versions h2 { margin: 0 0 8px; font-size: var(--text-small); font-weight: 600; }
@@ -286,7 +286,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-verbatim { background: var(--color-bg-control); border-radius: var(--radius-tag); padding: 0 4px; color: var(--color-text-secondary); }
 .mem-map-page, .mem-map-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mem-map-body { flex-direction: row; flex: 1; }
-.mem-map-head { padding: 16px 24px 0; overflow: auto; }
+.mem-map-head { padding: 24px 24px 0; overflow: auto; }
 .mem-map-ground { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .mem-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .mem-svg [role="button"] { cursor: default; outline: none; }

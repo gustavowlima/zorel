@@ -19,7 +19,7 @@ export default function Profile() {
   return (
     <Loaded resource={state} reload={reload}>
       {(profile) => (
-        <SetStack className="max-w-3xl">
+        <SetStack>
           <ProfilePhoto profile={profile} onSaved={(photo) => setData({ ...profile, photo })} />
           <ProfileUsage usage={profile.usage} />
           <SettingsGroup title={t("settings.profile.security")}>

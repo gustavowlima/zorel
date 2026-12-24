@@ -49,6 +49,17 @@ describe("routines home", () => {
     expect(await screen.findByRole("button", { name: /Morning brief: Next/ })).toBeTruthy()
   })
 
+  test("a week that fails to load takes the calendar's place, in words, and Try again brings it back", async () => {
+    engine.routines.list.mockResolvedValue([routine({})])
+    engine.routines.week.mockRejectedValueOnce(new Error("500 Internal Server Error"))
+    open()
+    expect(await screen.findByText("Couldn't load the routines.")).toBeTruthy()
+    expect(screen.queryByText(/500/)).toBeNull()
+    expect(screen.queryByText("Your day starts")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(await screen.findByText("Your day starts")).toBeTruthy()
+  })
+
   test("a late overlapping card can be dragged into the final quarter hour and opened separately", async () => {
     const at = new Date(); at.setHours(23, 15, 0, 0)
     engine.routines.list.mockResolvedValue([routine({ name: "Night brief", cron: "15 23 * * *" }), routine({ id: "r2", name: "Night report" })])

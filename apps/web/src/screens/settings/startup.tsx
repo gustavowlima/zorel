@@ -1,6 +1,6 @@
 // Startup: opening at login (the system's login item) and keeping the computer awake while plugged in.
 import { t } from "@zorel/i18n"
-import { SettingRow, Switch } from "@zorel/ui"
+import { SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { platformText } from "../../platform/messages"
@@ -8,7 +8,7 @@ import { keepAwake, saveKeepAwake } from "./local-prefs"
 import { logFailure } from "./parts"
 import { shell } from "./shell"
 
-export function StartupRows() {
+export function StartupGroup() {
   // null: not read yet, or the shell cannot say (the switch then waits, off).
   const [login, setLogin] = useState<boolean | null>(null)
   const [awake, setAwake] = useState(keepAwake)
@@ -36,7 +36,7 @@ export function StartupRows() {
   }
 
   return (
-    <>
+    <SettingsGroup title={t("settings.general.startup.group")} {...(!canLogin && !canAwake && { hint: platformText("desktopOnly") })}>
       <SettingRow
         title={t("settings.general.startup.login")}
         hint={canLogin ? t("appearance.openAtLoginHint") : undefined}
@@ -47,7 +47,6 @@ export function StartupRows() {
         hint={canAwake ? t("settings.general.startup.awakeHint") : undefined}
         control={<Switch aria-label={t("settings.general.startup.awake")} isSelected={canAwake && awake} isDisabled={!canAwake} onChange={toggleAwake}>{""}</Switch>}
       />
-      {!canLogin && !canAwake && <p className="m-0 px-1 pb-3 text-small text-fg-muted">{platformText("desktopOnly")}</p>}
-    </>
+    </SettingsGroup>
   )
 }

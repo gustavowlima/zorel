@@ -70,14 +70,9 @@ export function StateDot({ state }: { state: TaskState }) {
   return <span className={cx("inline-block size-1.75 flex-none rounded-full bg-current", DOT_LOOK[state])} aria-hidden />
 }
 
-/** The dot and the state's name; a screen reader hears it as a status (colour never carries the meaning alone). */
+/** The state's name for a screen reader, which hears it change; on screen the group's heading says it once for all its rows. */
 function StateMark({ state }: { state: TaskState }) {
-  return (
-    <span className={cx("ml-1.5 inline-flex items-center gap-1.5 text-small-sm font-medium whitespace-nowrap", STATE_TONE[state])} role="status">
-      <StateDot state={state} />
-      {t(`tasks.state.${state}`)}
-    </span>
-  )
+  return <span className="sr-only" role="status">{t(`tasks.state.${state}`)}</span>
 }
 
 /** The small count after a heading. */
@@ -85,12 +80,13 @@ export function Count({ className, ...props }: ComponentProps<"span">) {
   return <span {...props} className={cx("inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-hover px-1.25 text-label font-semibold text-fg-muted", className)} />
 }
 
-/** A group's heading: the small caps title, its count in a pill, an optional note after a dot. */
-export function Group({ title, count, note, children }: { title: string; count: number; note?: string; children: ReactNode }) {
+/** A group's heading: its state's dot, the title, its count in a pill, an optional note after a dot. */
+export function Group({ state, title, count, note, children }: { state?: TaskState; title: string; count: number; note?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
       <header className="flex items-center gap-2 px-1">
-        <span className="text-label font-semibold tracking-[0.04em] text-fg-muted">{title.toUpperCase()}</span>
+        {state && <span className={cx("inline-flex", STATE_TONE[state])}><StateDot state={state} /></span>}
+        <h2 className="m-0 text-small font-semibold text-fg-secondary">{title}</h2>
         <Count>{count}</Count>
         {note && <span className="text-label font-medium text-fg-dim">· {note}</span>}
       </header>
@@ -136,7 +132,7 @@ export function TaskRow({ task, state, crew, onOpen, onStart, onDone, onMenu, on
       </button>
       <span className="flex flex-none items-center gap-1.5">
         {state === "needs" && (
-          <Button variant="primary" size="xs" onPress={() => onOpen(chat)}>
+          <Button size="xs" onPress={() => onOpen(chat)}>
             {t("tasks.seeRequest")}
           </Button>
         )}

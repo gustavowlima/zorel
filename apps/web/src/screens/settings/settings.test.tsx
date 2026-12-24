@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 const settings = vi.hoisted(() => ({
   preferences: vi.fn(), setMaxRunning: vi.fn(), setMaxPerChat: vi.fn(), setMaxAutomatic: vi.fn(), setSessionMaxContext: vi.fn(), setMemoryModel: vi.fn(), setTimeProfile: vi.fn(), models: vi.fn(),
   accounts: vi.fn(), addAccount: vi.fn(), removeAccount: vi.fn(), signIn: vi.fn(), sendLoginCode: vi.fn(),
-  keys: vi.fn(), setKey: vi.fn(), clis: vi.fn(), installCli: vi.fn(), audit: vi.fn(), storage: vi.fn(), cleanStorage: vi.fn(), importState: vi.fn(), cancelImport: vi.fn(),
+  keys: vi.fn(), setKey: vi.fn(), clis: vi.fn(), installCli: vi.fn(), cliInstalling: vi.fn(), audit: vi.fn(), storage: vi.fn(), cleanStorage: vi.fn(), importState: vi.fn(), cancelImport: vi.fn(),
   computer: vi.fn(), computerState: vi.fn(), startComputer: vi.fn(), restartComputer: vi.fn(), openComputerFolder: vi.fn(), eraseComputer: vi.fn(),
   desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn(), serverVersion: vi.fn(async () => ({ current: null, latest: null, behind: false }))
 }))
@@ -36,6 +36,7 @@ beforeEach(() => {
   settings.accounts.mockResolvedValue([account(), account({ id: "a2", label: "Work", isDefault: false, loggedIn: false, identity: null })])
   settings.keys.mockResolvedValue([{ name: "ANTHROPIC_API_KEY", set: false, fromEnv: false }])
   settings.models.mockResolvedValue([])
+  settings.cliInstalling.mockResolvedValue({})
   settings.clis.mockResolvedValue([{ id: "claude", name: "Claude Code", version: null, latest: "2.0", keeper: "zorel", behind: false, update: false }])
   settings.removeAccount.mockResolvedValue(undefined)
   settings.setKey.mockResolvedValue(null)
@@ -111,11 +112,40 @@ test("the agent CLI offers Install until it is there, then Check now", async () 
   expect(await screen.findByRole("button", { name: /Check now/ })).toBeTruthy()
 })
 
+test("an update says how much has arrived, then that it is done; one under way is joined on coming back", async () => {
+  const opencode = (version: string) => [{ id: "opencode", name: "OpenCode", version, latest: "2.6.7", keeper: "zorel", behind: version !== "2.6.7", update: version !== "2.6.7" }]
+  settings.clis.mockResolvedValue(opencode("2.1.4"))
+  let finish = () => {}
+  settings.installCli.mockReturnValue(new Promise<void>((done) => (finish = done)))
+  settings.cliInstalling.mockResolvedValue({ opencode: 0.42 })
+  page("/settings/providers/opencode", <Providers />)
+  expect(await screen.findByText("42%")).toBeTruthy() // nobody pressed Update here: it was already under way
+  expect(settings.installCli).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole("button", { name: /Update to/ })).toBeNull()
+  settings.clis.mockResolvedValue(opencode("2.6.7"))
+  finish()
+  expect((await screen.findByRole("status")).textContent).toBe("Version 2.6.7 is installed.")
+  expect(screen.queryByText("42%")).toBeNull()
+})
+
 test("the provider list says a failed read and offers to try again", async () => {
   settings.accounts.mockRejectedValue(new Error("down"))
   page("/settings/providers", <Providers />)
   expect(await screen.findByText("Couldn't read the providers")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
+})
+
+test("a CLI that is not installed offers Install and says it once: no raw model id, no second state", async () => {
+  settings.models.mockResolvedValue([{ id: "opencode/default", provider: "opencode", kind: "subscription", available: false, hint: "" }])
+  page("/settings/providers", <Providers />)
+  expect(await screen.findByRole("button", { name: "Install: OpenCode" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Install: Gemini CLI" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Check again: Ollama" })).toBeTruthy()
+  cleanup()
+  page("/settings/providers/opencode", <Providers />)
+  expect(await screen.findByText("Not installed")).toBeTruthy()
+  expect(screen.queryByText("Not connected")).toBeNull()
+  expect(screen.queryByText("opencode/default")).toBeNull()
 })
 
 test("suggestions show the engine's choice and send the new one", async () => {
@@ -138,7 +168,7 @@ test("storage cleans only after asking, and hides empty cleanup options", async 
   render(<MemoryRouter><Storage /></MemoryRouter>)
   expect(await screen.findByText("Big chat")).toBeTruthy()
   expect(screen.queryByText(/Files of deleted chats and projects/)).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "Delete: Old database backups" }))
+  fireEvent.click(screen.getByRole("button", { name: "Delete old backups" }))
   expect(settings.cleanStorage).not.toHaveBeenCalled()
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
   await waitFor(() => expect(settings.cleanStorage).toHaveBeenCalledWith("backups"))

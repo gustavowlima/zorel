@@ -279,6 +279,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       )
       .handle("serverVersion", () => version)
       .handle("cliStatus", ({ query }) => clis.states(query.fresh === "1"))
+      .handle("cliInstalling", () => clis.installing)
       .handle("installCli", ({ params }) =>
         clis.install(params.id).pipe(
           Effect.mapError((e) => new CliInstallFailed({ message: e.message })),

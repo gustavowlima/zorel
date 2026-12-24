@@ -103,52 +103,60 @@ function Details({ a, name }: { a: Approval; name: string }) {
   )
 }
 
-function QuestionCard({ a, onDecide, onOpenChat, draft, onDraft }: { a: Approval; onDecide: Decide; onOpenChat?: (chatId: string) => void; draft?: QuestionDraft | undefined; onDraft?: (draft: QuestionDraft) => void }) {
-  const { name } = useCardContext(a)
+function QuestionCard({ a, onDecide, onOpenChat, draft, onDraft, face, list }: { a: Approval; onDecide: Decide; onOpenChat?: (chatId: string) => void; draft?: QuestionDraft | undefined; onDraft?: (draft: QuestionDraft) => void; face: boolean; list: boolean }) {
+  const ctx = useCardContext(a)
   const [own, setOwn] = useState(NO_DRAFT)
   const { picked, typed } = draft ?? own
   const edit = onDraft ?? setOwn
   const options = optionsOf(a)
+  const size = list ? "xs" : "sm"
   // A typed answer wins over a picked option; an empty one sends nothing.
   const text = typed.trim() || picked || ""
   const send = () => text && onDecide(a.id, "approved", text)
   return (
-    <section className="flex max-w-[560px] flex-col overflow-hidden rounded-card border border-border bg-surface" aria-label={t("question.label", { agent: name })}>
-      <div className="flex flex-col gap-2.5 px-4 py-3.5">
-        {/* ap-ask-question: kept as the hook the chat test finds the question by. */}
-        <p className="ap-ask-question m-0 text-body-sm font-medium text-fg">{a.summary}</p>
-        {options.length > 0 && (
-          // Real radios, one group per question: one Tab stop, the arrows move the choice. The input is invisible; its mark is drawn beside it.
-          <div className="flex flex-col gap-1" role="radiogroup" aria-label={a.summary}>
-            {options.map((o) => (
-              <label key={o} className="relative flex min-h-(--control-h-sm) cursor-default items-center gap-2.5 rounded-item border border-border bg-transparent px-2.5 py-1 text-left text-body-sm text-fg hover:bg-hover has-checked:border-accent-line has-checked:bg-accent-faint">
-                <input type="radio" className="peer absolute inset-0 m-0 size-full cursor-[inherit] opacity-0" name={`ask-${a.id}`} value={o} checked={picked === o} onChange={() => edit({ picked: o, typed: "" })} />
-                <span className="inline-flex size-4 flex-none items-center justify-center rounded-full border-2 border-fg-dim text-on-accent peer-checked:border-accent peer-checked:bg-accent" aria-hidden>{picked === o ? <Check size={16} /> : null}</span>
-                {o}
-              </label>
-            ))}
-          </div>
-        )}
-        <label className="flex flex-col gap-1.5 text-small text-fg-muted">
-          <span>{options.length > 0 ? t("question.other") : t("question.answer")}</span>
-          <input
-            className="h-(--control-h-sm) rounded-item border border-border-strong bg-field px-2.5 text-body-sm text-fg outline-none placeholder:text-fg-dim focus-visible:border-border-field-focus"
-            data-ask-id={a.id}
-            value={typed}
-            placeholder={t("question.placeholder")}
-            aria-label={t("question.answer")}
-            onChange={(e) => edit({ picked: e.target.value ? null : picked, typed: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), send())}
-          />
-        </label>
-      </div>
-      <div className="flex items-center gap-1.5 border-t border-border px-3 py-2">
-        {onOpenChat && <Button variant="ghost" size="sm" onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
+    <ApCard look={list ? "list" : "card"} role="region" aria-label={t("question.label", { agent: ctx.name })}>
+      {onOpenChat && (
+        <ApCard.Head>
+          {face && ctx.face}
+          <ApCard.Who>
+            <ApCard.Title>{ctx.name}</ApCard.Title>
+            <ApCard.Meta>{ctx.context}</ApCard.Meta>
+          </ApCard.Who>
+        </ApCard.Head>
+      )}
+      {/* ap-ask-question: kept as the hook the chat test finds the question by. */}
+      <p className="ap-ask-question m-0 text-lead leading-lead font-semibold text-fg">{a.summary}</p>
+      {options.length > 0 && (
+        // Real radios, one group per question: one Tab stop, the arrows move the choice. The input is invisible; its mark is drawn beside it.
+        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-item border border-border" role="radiogroup" aria-label={a.summary}>
+          {options.map((o) => (
+            <label key={o} className="relative flex min-h-(--control-h) cursor-default items-center gap-2.5 px-3 py-1.5 text-left text-body-sm text-fg hover:bg-hover has-checked:bg-accent-faint">
+              <input type="radio" className="peer absolute inset-0 m-0 size-full cursor-[inherit] opacity-0" name={`ask-${a.id}`} value={o} checked={picked === o} onChange={() => edit({ picked: o, typed: "" })} />
+              <span className="inline-flex size-4 flex-none items-center justify-center rounded-full border-2 border-fg-dim text-on-accent peer-checked:border-accent peer-checked:bg-accent" aria-hidden>{picked === o ? <Check size={16} /> : null}</span>
+              {o}
+            </label>
+          ))}
+        </div>
+      )}
+      <label className="flex flex-col gap-1.5 text-small text-fg-muted">
+        <span>{options.length > 0 ? t("question.other") : t("question.answer")}</span>
+        <input
+          className="h-(--control-h) rounded-item border border-border-strong bg-field px-3 text-body-sm text-fg outline-none placeholder:text-fg-dim focus-visible:border-border-field-focus"
+          data-ask-id={a.id}
+          value={typed}
+          placeholder={t("question.placeholder")}
+          aria-label={t("question.answer")}
+          onChange={(e) => edit({ picked: e.target.value ? null : picked, typed: e.target.value })}
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), send())}
+        />
+      </label>
+      <ApCard.Actions>
+        {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" onPress={() => onDecide(a.id, "denied")}>{t("question.skip")}</Button>
-        <Button variant="primary" size="sm" isDisabled={text === ""} onPress={send}>{t("question.send")}</Button>
-      </div>
-    </section>
+        <Button variant="ghost" size={size} onPress={() => onDecide(a.id, "denied")}>{t("question.skip")}</Button>
+        <Button variant="primary" size={size} isDisabled={text === ""} onPress={send}>{t("question.send")}</Button>
+      </ApCard.Actions>
+    </ApCard>
   )
 }
 
@@ -215,7 +223,7 @@ function ConnectActions({ size, onDecide }: { size: "xs" | "sm"; onDecide: (outc
 export function ApprovalCard({ approval: a, onDecide, onOpenChat, focus = true, face = true, draft, onDraft, list = false }: ApprovalCardProps) {
   const ctx = useCardContext(a)
   if (isAskMe(a)) return <AskCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} face={face} list={list} />
-  if (isQuestion(a)) return <QuestionCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} draft={draft} {...(onDraft ? { onDraft } : {})} />
+  if (isQuestion(a)) return <QuestionCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} draft={draft} {...(onDraft ? { onDraft } : {})} face={face} list={list} />
   const size = list ? "xs" : "sm"
   if (isConnect(a)) return <NeedCard a={a} name={a.summary} onOpenChat={onOpenChat} list={list}><ConnectActions size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
   if (isLoginRequest(a)) return <NeedCard a={a} name={siteName(a)} onOpenChat={onOpenChat} list={list}><LoginRequestActions approval={a} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>

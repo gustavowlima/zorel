@@ -6,9 +6,7 @@ import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop,
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { cx } from "@zorel/ui"
-import { engine } from "../../engine"
 import { platform } from "../../platform"
-import { useResource } from "../../state/resource"
 import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 import { applySavedAccent } from "./accent"
@@ -92,7 +90,6 @@ export default function Settings() {
     if (body.current) body.current.scrollTop = 0
   }, [pathname])
   const [reveal, setReveal] = useState<{ anchor: string; key: number } | null>(null)
-  const accounts = useResource(() => engine.settings.accounts(), [])
 
   useEffect(() => {
     applySavedAccent()
@@ -149,8 +146,7 @@ export default function Settings() {
     "aria-controls": "settings-found"
   })
 
-  const accountCount = accounts.state.kind === "ready" ? accounts.state.data.length : 0
-  const countOf = (id: string) => (searching ? count(found, id) : id === "providers" ? accountCount : 0)
+  const countOf = (id: string) => (searching ? count(found, id) : 0)
 
   return (
     <div className="zr-settings flex h-full min-h-0">

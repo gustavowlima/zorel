@@ -40,16 +40,16 @@ export default function Appearance() {
 
   return (
     <SetStack>
-      <SettingsGroup title={t("appearance.title")}>
+      <SettingsGroup>
         <SettingRow
           title={t("appearance.accent")}
           hint={t("appearance.accentHint")}
-          control={<div className="flex gap-2">{[null, ...PRESET_ACCENTS].map(swatch)}</div>}
-          actions={
-            <div className="flex flex-none items-center gap-2">
-              <Field label={t("appearance.accent")} hideLabel value={typed} onChange={setTyped} onBlur={() => typed.trim() !== (accent || DEFAULT_ACCENT) && choose(typed)} onKeyDown={(e) => e.key === "Enter" && choose(typed)} isInvalid={refusal !== null} />
-              <Button variant="ghost" size="sm" onPress={() => choose("")}>{t("appearance.accentReset")}</Button>
-            </div>
+          control={
+            <>
+              {accent !== "" && <Button variant="ghost" size="sm" onPress={() => choose("")}>{t("appearance.accentReset")}</Button>}
+              <div className="mr-1 flex gap-2">{[null, ...PRESET_ACCENTS].map(swatch)}</div>
+              <Field label={t("appearance.accent")} hideLabel size="sm" className="w-28" value={typed} onChange={setTyped} onBlur={() => typed.trim() !== (accent || DEFAULT_ACCENT) && choose(typed)} onKeyDown={(e) => e.key === "Enter" && choose(typed)} isInvalid={refusal !== null} />
+            </>
           }
         />
         {refusal && <Note tone="danger">{refusal === "contrast" ? t("appearance.accentContrast") : t("appearance.accentFormat")}</Note>}

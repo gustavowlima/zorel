@@ -27,7 +27,8 @@ export function useRoutineActions(reload: () => void) {
       try {
         await engine.routines.update(id, { enabled: on })
       } catch (e) {
-        setError((e as Error).message)
+        console.error("switching a routine failed", e)
+        setError(t("routines.saveFailed"))
       }
       reload()
     },
@@ -50,7 +51,8 @@ export function useRoutineActions(reload: () => void) {
       try {
         await engine.routines.remove(id)
       } catch (e) {
-        setError((e as Error).message)
+        console.error("deleting a routine failed", e)
+        setError(t("routines.deleteFailed"))
       }
       reload()
     },

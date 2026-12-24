@@ -324,7 +324,7 @@ function TasksBoard(p: BoardProps) {
         {groups
           .filter((g) => g.tasks.length > 0)
           .map((g) => (
-            <Group key={g.state} title={t(`tasks.group.${g.state}`)} count={g.tasks.length} note={g.state === "yours" ? t("tasks.yoursNote") : undefined}>
+            <Group key={g.state} state={g.state} title={t(`tasks.group.${g.state}`)} count={g.tasks.length} note={g.state === "yours" ? t("tasks.yoursNote") : undefined}>
               <ul className={ROW_LIST}>
                 {g.tasks.map(({ task, state }) => (
                   <TaskRow
@@ -343,7 +343,7 @@ function TasksBoard(p: BoardProps) {
             </Group>
           ))}
         {tab === "all" && closed.length > 0 && (
-          <Group title={t("tasks.group.done")} count={closed.length}>
+          <Group state="done" title={t("tasks.group.done")} count={closed.length}>
             <ul className={ROW_LIST}>
               {closed.map((task) => (
                 <TaskRow key={task.id} task={task} state="done" crew={crew} onOpen={p.onOpen} onMenu={p.onMenu} onAction={p.onAction} />

@@ -36,7 +36,7 @@ export function PagesView() {
   return (
     <div className="mem-pages">
       <nav className="mem-pages-list" aria-label={t("pages.pages")}>
-        <Button size="sm" onPress={() => navigate("/memory/pages/new")}>
+        <Button variant="primary" size="sm" onPress={() => navigate("/memory/pages/new")}>
           <Plus size={16} aria-hidden /> {t("pages.new")}
         </Button>
         <SearchField fill label={t("common.search")} value={query} onChange={setQuery} />

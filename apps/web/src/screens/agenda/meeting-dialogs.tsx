@@ -520,7 +520,7 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
             <strong className="font-medium">{t("agenda.google")}</strong>
             <span className="text-small text-fg-muted">{t("agenda.googleHint")}</span>
           </span>
-          <Button size="sm" onPress={() => { onClose(); onConnect() }}>
+          <Button variant="primary" size="sm" onPress={() => { onClose(); onConnect() }}>
             {t("agenda.connect")}
           </Button>
         </li>

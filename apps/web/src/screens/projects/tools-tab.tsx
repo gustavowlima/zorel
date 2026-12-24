@@ -3,12 +3,12 @@
 // would write) and Remove, asked first. The engine's list holds every server, so this project's are picked out here.
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, EmptyState, Segmented, Skeleton, Switch, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, EmptyState, Segmented, SettingRow, SettingsCard, Skeleton, Switch, cx } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { ConnectorDialog } from "./connector-dialog"
-import { Block, ErrorText, Failed, Muted, NameSub, Row, Rows } from "./parts"
+import { Block, ErrorText, Failed, Muted } from "./parts"
 import { address, hiddenInReadMode, MODES, type Mode } from "./rules"
 import type { McpServer, Project, ToolInfo } from "./types"
 
@@ -89,25 +89,26 @@ export function ToolsTab({ project }: { project: Project }) {
           <EmptyState scene="settings" title={t("mcp.empty")} hint={t("mcp.emptyHint")} action={add} />
         </div>
       ) : (
-        <Rows>
+        <SettingsCard>
           {mine.map((s) => (
-            <div key={s.id} className="flex flex-col gap-1 pb-2 not-first:border-t not-first:border-border" data-testid={`project-tool-${s.id}`}>
-              <Row>
-                <NameSub name={s.name} sub={address(s)} mono />
-                <Switch isSelected={s.enabled} onChange={(on) => void run(() => engine.projects.patchConnector(s.id, { enabled: on }), t("mcp.updateFailed", { name: s.name }))} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>
-              </Row>
-              <Row>
+            <div key={s.id} className="flex flex-col gap-2 pb-3" data-testid={`project-tool-${s.id}`}>
+              <SettingRow
+                title={s.name}
+                hint={<span className="font-[ui-monospace,SF_Mono,Menlo,monospace]">{address(s)}</span>}
+                control={<Switch isSelected={s.enabled} onChange={(on) => void run(() => engine.projects.patchConnector(s.id, { enabled: on }), t("mcp.updateFailed", { name: s.name }))} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>}
+              />
+              <div className="flex flex-wrap items-center gap-3">
                 <Segmented label={t("mcp.mode")} value={s.mode} onChange={(id) => void run(() => engine.projects.patchConnector(s.id, { mode: id as Mode }), t("mcp.updateFailed", { name: s.name }))} options={MODES.map((mode) => ({ id: mode, label: t(`mcp.modes.${mode}`) }))} />
                 <span className="min-w-0 flex-1" />
                 {s.auth === "oauth" && <Button variant="ghost" size="sm" onPress={() => void signIn(s.id)}>{t("providers.signInAction")}</Button>}
                 <Button variant="ghost" size="sm" onPress={() => void test(s.id)}>{t("mcp.test")}</Button>
                 <Button variant="ghost" size="sm" onPress={() => setRemoving(s)}>{t("common.remove")}</Button>
-              </Row>
-              <Muted className="px-3">{t(`mcp.modeHints.${s.mode}`)}</Muted>
+              </div>
+              <Muted>{t(`mcp.modeHints.${s.mode}`)}</Muted>
               <TestedView result={tested[s.id]} readOnly={s.mode === "read"} />
             </div>
           ))}
-        </Rows>
+        </SettingsCard>
       )}
       <ConnectorDialog isOpen={adding} projectId={project.id} onClose={() => setAdding(false)} onAdd={(body) => { setAdding(false); void run(() => engine.projects.addConnector(body), t("mcp.addFailed")) }} />
       <ConfirmDialog
@@ -133,7 +134,7 @@ function TestedView({ result, readOnly }: { result: Tested | undefined; readOnly
   if (result.kind === "checking") return <Muted>{t("common.checking")}</Muted>
   if (result.kind === "failed") return <ErrorText>{t("mcp.failed", { error: result.error })}</ErrorText>
   return (
-    <ul className="m-0 mx-3 mt-2 flex list-none flex-col gap-1 p-0">
+    <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
       {result.tools.map((tool) => {
         const hidden = hiddenInReadMode(readOnly, tool.cls)
         return (

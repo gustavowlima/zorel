@@ -18,9 +18,10 @@ import { m } from "./connector-messages"
 import { ScopePill, useConnectorScope } from "./connector-scope"
 import { ConnectorState, CustomDialog, CustomRow, KeysDialog, Mark, modeEntries, TestedView, TokenDialog } from "./connector-dialogs"
 import { useGoogleConnector } from "./google-accounts"
+import { isAdmin } from "./rules/team"
 import { shell } from "./shell"
 import type { McpServer } from "./types"
-import { Column, Group, Lede, failureText, Status, useConfirm } from "./ui"
+import { Actions, Column, Group, Lede, failureText, Status, useConfirm } from "./ui"
 
 export default function Connectors() {
   const servers = useResource(engine.settingsB.servers)
@@ -106,6 +107,10 @@ export default function Connectors() {
   // A key connector the person has not connected with their own key yet (each person connects with theirs).
   const needsOwnKey = (s: McpServer) => s.auth !== "oauth" && s.envKeys.length > 0 && signed.state.kind === "ready" && !signed.state.data.signedIn.includes(s.id)
   const custom = (servers.state.kind === "ready" ? customServers(servers.state.data) : []).filter((s) => scope.shows(s)).sort((a, b) => Number(a.ownerId === null) - Number(b.ownerId === null))
+  // Nothing at all yet, whatever the tab shows: the empty state is then the way in.
+  const nothing = servers.state.kind === "ready" && servers.state.data.length === 0 && !google.connected
+  // An admin's tab also says whose a new connector will be, so it stays with nothing to filter.
+  const picker = nothing && !isAdmin(scope.me?.role ?? "member") ? null : scope.picker
   const startConnecting = (c: CatalogEntry) => {
     closeStore()
     if (c.id === GOOGLE_ID) google.connect()
@@ -116,13 +121,17 @@ export default function Connectors() {
   return (
     <Column>
       <Lede className="max-w-135 leading-small">{t("connectors.intro")}</Lede>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {scope.picker ?? <span />}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom"><Plus size={16} aria-hidden />{m("addCustom")}</Button>
-          <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
+      {servers.state.kind !== "loading" && (picker || !nothing) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {picker ?? <span />}
+          {!nothing && (
+            <Actions>
+              <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom"><Plus size={16} aria-hidden />{m("addCustom")}</Button>
+              <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
+            </Actions>
+          )}
         </div>
-      </div>
+      )}
       {error && <Note tone="danger">{error}</Note>}
       {google.overlays}
       <Loaded resource={servers.state} reload={servers.reload}>
@@ -214,7 +223,12 @@ export default function Connectors() {
                   })}
                 </SettingsGroup>
               )}
-              {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={m("empty")} />}
+              {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={m("empty")} action={nothing && (
+                <Actions className="mt-2.5 justify-center">
+                  <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
+                  <Button variant="ghost" size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
+                </Actions>
+              )} />}
               {browsing && <Marketplace available={available} {...(params.get("app") ? { openId: params.get("app")! } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
             </>
           )

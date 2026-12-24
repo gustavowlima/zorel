@@ -2,7 +2,7 @@
 // box. Questions keep their own card; the tray is for yes-or-no asks. The caller maps its approvals to `Decision`.
 import { t } from "@zorel/i18n"
 import { Button, IconButton } from "@zorel/ui"
-import { ChevronLeft, ChevronRight, ErrorIcon } from "@zorel/icons"
+import { ChevronLeft, ChevronRight, ShieldAlert } from "@zorel/icons"
 import { useState } from "react"
 
 export interface Decision {
@@ -27,7 +27,7 @@ export function PendingTray({ decisions, onDecide, onSeeWhere }: { decisions: re
   return (
     <section className="flex flex-col gap-2.5 rounded-card border border-border-strong bg-surface px-4.5 py-4" aria-label={t("nav.needsYou")}>
       <div className="flex min-h-6.5 items-center gap-2">
-        <ErrorIcon size={16} aria-hidden className="text-warning" />
+        <ShieldAlert size={16} aria-hidden className="text-warning" />
         <span className="min-w-0 flex-1 truncate text-body-xs font-medium text-warning">{t("chat.tray.asks", { agent: d.agentName })}</span>
         {n > 1 && (
           <>
@@ -37,10 +37,9 @@ export function PendingTray({ decisions, onDecide, onSeeWhere }: { decisions: re
           </>
         )}
       </div>
-      <div className="text-lead leading-body font-semibold text-fg">{d.title}</div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-60 flex-1 text-lead leading-body font-semibold wrap-anywhere text-fg">{d.title}</span>
         {onSeeWhere && <Button variant="ghost" size="sm" onPress={() => onSeeWhere(d.id)}>{t("chat.tray.seeWhere")}</Button>}
-        <span className="flex-1" />
         {d.canAlways && <span title={t("approval.allowAlwaysHint")}><Button variant="ghost" size="sm" onPress={() => onDecide(d.id, "always")}>{t("approval.allowAlways")}</Button></span>}
         <Button size="sm" onPress={() => onDecide(d.id, "denied")}>{t("approval.deny")}</Button>
         <Button variant="primary" size="sm" onPress={() => onDecide(d.id, "approved")}>{t("chat.tray.approve")}</Button>

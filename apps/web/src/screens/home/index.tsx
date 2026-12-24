@@ -182,7 +182,7 @@ export default function Home() {
   return (
     <div className="@container flex flex-col items-center px-6 py-10 data-[first]:pt-[clamp(2rem,11vh,7rem)]" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
-      <div className={cx(COL, "flex flex-col gap-5")}>
+      <div className={cx(COL, "flex flex-col gap-7")}>
         <header className="flex items-center gap-4">
           {/* Its room is kept while the agents load, so the greeting doesn't move when the face arrives. */}
           {(members.length > 0 || !shell.loaded) && (
@@ -230,7 +230,7 @@ export default function Home() {
           </Section>
         )}
       </div>
-      <div className={cx(COL, "mt-10 grid grid-cols-1 gap-x-3.5 gap-y-6 *:min-w-0 @[640px]:grid-cols-2")}>
+      <div className={cx(COL, "mt-7 grid grid-cols-1 gap-x-3.5 gap-y-7 *:min-w-0 @[640px]:grid-cols-2")}>
         {shell.failed && <div className="col-span-full"><Failed onRetry={shell.reload} detail={shell.failed} /></div>}
         {needsShown && <div className="col-span-full"><NeedsYou shown={needsShown} approvals={needs} /></div>}
         {workingShown && <div className={half}><Working shown={workingShown} chats={working} /></div>}

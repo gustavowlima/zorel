@@ -147,7 +147,7 @@ export function ReplyRow({ index }: { index: number }) {
         <InfoButton index={index} details={details} />
         {continued ? <span className="text-small leading-small text-fg-dim">{time}</span> : null}
       </div>
-      {waits ? (
+      {waits && !last ? (
         <button type="button" className={LINK} onClick={ctx.actions.openPending}>
           {t("chat.tray.seeInPending")}
         </button>

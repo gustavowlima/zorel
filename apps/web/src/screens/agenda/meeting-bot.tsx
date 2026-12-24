@@ -530,7 +530,7 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
           {showTranscript && (
             <section className="flex min-h-0 min-w-0 flex-col gap-4 border-border p-4 not-first:border-t @min-[52rem]:p-6 @min-[52rem]:not-first:border-t-0 @min-[52rem]:not-first:border-l">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                <h3 className="m-0 text-title leading-title font-semibold">{mm("transcript")}</h3>
+                <h3 className="m-0 text-lead leading-lead font-semibold">{mm("transcript")}</h3>
                 {segments.length > 0 && (
                   <div className="flex items-center gap-1">
                     <IconButton icon={Search} label={mm("searchTranscript")} aria-pressed={searching} onPress={() => (setSearching(!searching), setQuery(""), setAt(0), setCited(undefined))} />

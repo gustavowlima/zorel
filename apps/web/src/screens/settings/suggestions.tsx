@@ -1,5 +1,5 @@
-// Settings › Suggestions (GPUI suggestions.rs, spec 030): one switch that makes the engine look at the person's own
-// connector accounts each weekday morning and leave ideas in Tasks › Today. The engine creates or pauses the routine.
+// Settings › Suggestions (GPUI suggestions.rs, spec 030): one switch that makes the engine read the person's own
+// Google Calendar every few minutes and leave ideas in Tasks › Today, before and after meetings.
 import { t } from "@zorel/i18n"
 import { Button, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useEffect, useState } from "react"
@@ -36,7 +36,6 @@ export default function Suggestions() {
       {failed && <Note tone="danger">{t("common.loadFailed")}</Note>}
       <SettingsGroup title={t("suggest.title")}>
         <SettingRow title={t("suggest.settings.toggle")} hint={t("suggest.settings.toggleHint")} control={<Switch aria-label={t("suggest.settings.toggle")} isSelected={on ?? false} isDisabled={on === null && !failed} onChange={set}>{""}</Switch>} />
-        <SettingRow title={t("suggest.settings.when")} hint={t("suggest.settings.whenHint")} />
       </SettingsGroup>
       <SettingsGroup title={t("suggest.settings.privacy")}>
         <SettingRow

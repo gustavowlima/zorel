@@ -97,7 +97,8 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
       setDeliverySaved(freshDelivery())
       setVersion(null)
       setRestored(!!keptOk)
-      setOpen(slot ? "agent1" : "trigger")
+      // The one thing it can't do without: what the agent should do. The trigger says itself in its own line.
+      setOpen((keptOk?.steps ?? start).nodes.find((n) => n.kind === "agent")?.id ?? null)
       return
     }
     const routine = routines.find((r) => r.id === id)

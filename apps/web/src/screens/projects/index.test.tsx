@@ -42,7 +42,13 @@ afterEach(() => {
 
 test("the list shows each project, and none says what projects are", async () => {
   await open("/projects")
-  expect(await screen.findByRole("link", { name: /Atlas/ })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: /^Atlas ?No chats yet · \/work\/atlas$/ })).toBeTruthy()
+  cleanup()
+  api.agents.mockResolvedValue([agent("ana")])
+  api.list.mockResolvedValue([project({ agentIds: ["ana"], path: null })])
+  api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Launch", createdAt: 1 }, { id: "c2", projectId: "p1", parentId: "c1", title: "A task", createdAt: 2 }])
+  await open("/projects")
+  expect(await screen.findByRole("button", { name: /^Atlas ?1 chat · 1 agent$/ })).toBeTruthy()
   cleanup()
   api.list.mockResolvedValue([])
   await open("/projects")
@@ -93,8 +99,7 @@ test("the chats are the project's own, newest first, and a live one says what it
   })
   await show()
   await screen.findByText("ana is working")
-  const first = screen.getAllByRole("button", { name: "New chat" })[1]!
-  const chats = [first, screen.getByRole("button", { name: "Older" })]
+  const chats = [screen.getByRole("button", { name: /^New chat ?ana is working$/ }), screen.getByRole("button", { name: /^Older/ })]
   expect(chats[0]!.compareDocumentPosition(chats[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByText("Elsewhere")).toBeNull()
   expect(screen.queryByText("A task")).toBeNull()

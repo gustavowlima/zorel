@@ -58,6 +58,9 @@ export function stateOf(provider: Provider, accounts: readonly Account[], keys: 
 
 export const isConnected = (s: ProviderState) => s.accounts.some((a) => a.loggedIn) || (s.key?.set ?? false) || s.running
 
+/** An agent CLI that is not on this computer: nothing to sign in to or list until it is installed. */
+export const isMissing = (p: Provider, s: ProviderState) => p.cli && !isConnected(s) && !s.accounts.some((a) => a.installed)
+
 /** One line under a provider's name: who is signed in, that a key is saved, or what is missing (a warning while a limit holds). */
 export function summary(provider: Provider, s: ProviderState, now = Date.now()): { text: string; warn: boolean } {
   const limited = s.accounts.find((a) => a.limitedUntil !== null)

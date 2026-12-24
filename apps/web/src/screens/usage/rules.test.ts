@@ -1,7 +1,7 @@
 import type { ProviderAccount } from "@zorel/client"
 import { expect, test } from "vitest"
 import { DAY, flagged, fullest, groupBy, headWindow, knownCost, modelName, dayOf, monthOf, owner, paceOf, periodPace, periodSpan, ranked, scoped, share, splitModel, startOf, subscriptionsInOrder, windowLabel, windowMinutes, windowParts, windowsOf , type UsageRow } from "./rules"
-import { daysChart } from "./model"
+import { agentRows, daysChart } from "./model"
 
 const account = (kind: "subscription" | "api-key", used: number, limited: number | null = null, over: Partial<ProviderAccount> = {}): ProviderAccount => ({
   createdAt: 1, id: "acc-1", identity: null, installed: true, isDefault: false, kind, label: "Work", limitedUntil: limited, loggedIn: true, loggingIn: false, provider: "claude-cli",
@@ -154,6 +154,14 @@ test("labels read the model and the window", () => {
   expect(windowLabel("model:opus")).toBe("opus")
   expect(windowParts("seven_day_opus")).toEqual(["Opus", "Weekly"])
   expect(windowParts("five_hour")).toEqual(["5-hour", ""])
+})
+
+test("an agent's row follows the metric: its cost and share of the cost, or its tokens and share of them", () => {
+  const rows = [{ ...reply("claude-cli/sonnet", 0, 3, 100), agentId: "ana" }, { ...reply("claude-cli/sonnet", 0, 1, 300), agentId: "bia" }, { ...reply("ollama/llama", 0, null, 100), agentId: "caio" }]
+  const lookup = { agents: [], models: [], projects: [] }
+  const of = (metric: "cost" | "tokens") => agentRows(rows, rows, metric, NOV_11_NOON, lookup).map((r) => [r.key, r.figure, r.small])
+  expect(of("cost")).toEqual([["ana", "$3.00", "75% of the cost"], ["bia", "$1.00", "25% of the cost"], ["caio", "—", "no price known"]])
+  expect(of("tokens")).toEqual([["bia", "300 tokens", "60% of the tokens"], ["ana", "100 tokens", "20% of the tokens"], ["caio", "100 tokens", "20% of the tokens"]])
 })
 
 test("at 11 at night today is still today: the day chart ends on this computer's date", () => {

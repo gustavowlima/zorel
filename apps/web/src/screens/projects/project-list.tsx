@@ -1,15 +1,24 @@
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, Page, Skeleton } from "@zorel/ui"
+import { Button, EmptyState, Page, SettingLink, SettingsCard, Skeleton } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
-import { Link, useNavigate } from "react-router"
+import { useNavigate } from "react-router"
 import { paths } from "../../shell/navigation"
 import { NewProjectDialog } from "../../shell/shell-dialogs"
 import type { Where } from "../../shell/project-form"
 import { TopBar } from "../../shell/top-bar"
 import { m } from "./messages"
 import { Failed, Muted } from "./parts"
-import { useProjectData } from "./use-project-data"
+import { projectCrew } from "./rules"
+import type { Project } from "./types"
+import { type ProjectData, useProjectData } from "./use-project-data"
+
+/** What a project holds, in a line: its chats, its agents, its folder. */
+function inside(p: Project, data: ProjectData): string {
+  const chats = data.chats.filter((c) => c.projectId === p.id && c.parentId === null).length
+  const agents = projectCrew(p.id, p.agentIds, data.agents, data.teams).filter((id) => data.agents.some((a) => a.id === id)).length
+  return [chats > 0 ? t("storage.chatsIn", { count: chats }) : t("project.noChats"), agents > 0 ? t("teams.count", { count: agents }) : "", p.path ?? ""].filter(Boolean).join(" · ")
+}
 
 export function ProjectList() {
   const { state, reload } = useProjectData()
@@ -50,16 +59,9 @@ export function ProjectList() {
       )}
       {adding !== null && <NewProjectDialog start={adding} onClose={() => setAdding(null)} onCreated={created} />}
       {state.kind === "ready" && state.data.projects.length > 0 && (
-        <ul className="m-0 flex list-none flex-col rounded-block border border-border bg-surface p-2">
-          {state.data.projects.map((p) => (
-            <li key={p.id}>
-              <Link to={p.id} className="flex items-baseline gap-3 rounded-item px-3 py-2.5 text-inherit no-underline hover:bg-hover">
-                <span className="font-medium">{p.name}</span>
-                <span className="truncate text-fg-muted">{p.path ?? ""}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <SettingsCard>
+          {state.data.projects.map((p) => <SettingLink key={p.id} title={p.name} hint={inside(p, state.data)} onPress={() => navigate(paths.project(p.id))} />)}
+        </SettingsCard>
       )}
     </Page>
   )

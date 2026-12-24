@@ -287,7 +287,7 @@ function ChatComposer(props: ComposerProps) {
         onRemove={(n) => save(queueRef.current.filter((_, i) => i !== n))}
       />
       {note && <p className="m-0 px-3 text-small text-fg-dim" role="status">{note}</p>}
-      {noAi && <SetupNotice missing="ai" />}
+      {noAi && <div className="mb-2"><SetupNotice missing="ai" /></div>}
       <MessageBox
         ref={box}
         placeholder={placeholder}

@@ -1,14 +1,14 @@
 // The Overview tab: the crew's faces, the project's chats, who belongs (team servers), and the project's name, folder and brief.
 import { EngineError } from "@zorel/client"
 import { formatAge, formatCompact, formatCost, t } from "@zorel/i18n"
-import { AgentFace, Button, Field, cx, buttonStyles } from "@zorel/ui"
+import { AgentFace, Button, Field, Note, SettingLink, SettingsCard, cx } from "@zorel/ui"
 import { CommentIcon } from "@zorel/icons"
 import { useEffect, useState } from "react"
-import { Link, useNavigate } from "react-router"
+import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { People } from "./people"
-import { Block, Body, ErrorText, Muted, Row, Rows } from "./parts"
+import { Block, Body, ErrorText, Muted } from "./parts"
 import { m } from "./messages"
 import { folderRefusalKey, groupChats, projectCrew, statusKey, TEAM_SHOWN, untitled, usageOf } from "./rules"
 import type { Agent, Chat, ChatStatus, Project } from "./types"
@@ -54,23 +54,25 @@ export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { p
       )}
 
       <Block title={t("project.chats")}>
-        {chats.length === 0 && <Rows><Muted className="px-3 py-2.5">{t("project.noChats")} {m("firstBatch")}</Muted></Rows>}
+        {chats.length === 0 && <SettingsCard><Note>{t("project.noChats")} {m("firstBatch")}</Note></SettingsCard>}
         {groups.map(({ group, chats: list }) => (
           <div key={group} className="flex flex-col gap-1.5">
-            {groups.length > 1 && <h3 className="m-0 flex items-center gap-1.5 text-small font-medium text-fg-muted">{m(group)} <span className="rounded-tag bg-control px-1.5 text-label tabular-nums">{list.length}</span></h3>}
-            <Rows>
+            {groups.length > 1 && <h3 className="m-0 flex items-center gap-1.5 text-small font-semibold text-fg-secondary">{m(group)} <span className="rounded-tag bg-control px-1.5 text-label tabular-nums">{list.length}</span></h3>}
+            <SettingsCard>
               {list.map((c) => {
                 const status = statuses[c.id]
                 const live = status && status.state !== "idle" ? status : undefined
                 return (
-                  <Row as="button" key={c.id} type="button" aria-label={chatTitle(c)} onClick={() => navigate(`/chat/${c.id}`)}>
-                    {live ? <span className={cx("m-[3px] size-2.5 flex-none rounded-full", LIVE_DOT[live.state])} aria-hidden /> : <CommentIcon size={16} aria-hidden className="text-fg-muted" />}
-                    <span className="min-w-0 flex-1">{chatTitle(c)}</span>
-                    <span className={live ? LIVE_TEXT[live.state] : "text-fg-muted"}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>
-                  </Row>
+                  <SettingLink
+                    key={c.id}
+                    lead={live ? <span className={cx("m-[3px] size-2.5 rounded-full", LIVE_DOT[live.state])} aria-hidden /> : <CommentIcon size={16} aria-hidden />}
+                    title={chatTitle(c)}
+                    end={<span className={cx("max-w-1/2 truncate text-small", live ? LIVE_TEXT[live.state] : "text-fg-muted")}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>}
+                    onPress={() => navigate(`/chat/${c.id}`)}
+                  />
                 )
               })}
-            </Rows>
+            </SettingsCard>
           </div>
         ))}
       </Block>
@@ -84,19 +86,16 @@ export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { p
 
 /** The project's use over the last 30 days, from the usage the engine counts; the Usage screen has the rest. */
 function Usage({ project }: { project: Project }) {
+  const navigate = useNavigate()
   const { state } = useResource(() => engine.usage.days(), ["chats"])
   if (state.kind !== "ready") return null
   const use = usageOf(state.data, project.id, Date.now())
+  const figures = use.turns === 0 ? m("usageNone") : [m("usageReplies", { n: use.turns }), m("usageTokens", { n: formatCompact(use.tokens) }), ...(use.cost === null ? [] : [formatCost(use.cost)])].join(" · ")
   return (
     <Block title={m("usageHead")}>
-      <Rows>
-        {use.turns === 0 ? (
-          <Muted className="px-3 py-2.5">{m("usageNone")}</Muted>
-        ) : (
-          <p className="m-0 px-3 py-2.5">{[m("usageReplies", { n: use.turns }), m("usageTokens", { n: formatCompact(use.tokens) }), ...(use.cost === null ? [] : [formatCost(use.cost)])].join(" · ")}</p>
-        )}
-      </Rows>
-      <Link to="/usage" className={buttonStyles({ variant: "link", size: "sm" })}>{m("usageOpen")}</Link>
+      <SettingsCard>
+        <SettingLink title={figures} end={<span className="text-small text-fg-muted">{m("usageOpen")}</span>} onPress={() => navigate("/usage")} />
+      </SettingsCard>
     </Block>
   )
 }

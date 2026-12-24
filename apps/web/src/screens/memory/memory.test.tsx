@@ -101,7 +101,7 @@ describe("facts", () => {
   test("the tabs and the owner filter list the right facts", async () => {
     engine.memory.list.mockResolvedValue([
       fact("you", "user", "manual", "active"),
-      ...["a", "b", "c", "d"].map((id) => fact(`p1${id}`, "project:p1", "manual", "active")),
+      ...["a", "b", "c", "d", "e"].map((id) => fact(`p1${id}`, "project:p1", "manual", "active")),
       fact("gone", "user", "manual", "forgotten")
     ])
     open()
@@ -109,7 +109,7 @@ describe("facts", () => {
     expect(screen.getByText("Zorel")).toBeTruthy() // the project's group, named
     expect(screen.queryByText("fact p1d")).toBeNull() // a group shows three
     expect(screen.queryByText("fact gone")).toBeNull() // All lists no forgotten fact
-    press(t("memory.seeAll", { count: 4 }))
+    press(t("memory.seeAll", { count: 5 }))
     expect(await screen.findByText("fact p1d")).toBeTruthy()
     expect(screen.queryByText("fact you")).toBeNull()
     fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${t("memory.tab.personal")}`) }))

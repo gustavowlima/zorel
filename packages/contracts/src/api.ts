@@ -465,6 +465,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.post("installCli", "/api/cli/:id/install", { params: { id: CliIdSchema }, error: CliInstallFailed }))
       // The CLIs' versions against the latest (read at most every few hours; `fresh` reads the sources now).
       .add(HttpApiEndpoint.get("cliStatus", "/api/cli", { query: { fresh: Schema.optionalKey(Schema.Literals(["1"])) }, success: Schema.Array(CliState) }))
+      // The installs under way: how much of each download arrived (0 to 1; 1: being checked and put in place).
+      .add(HttpApiEndpoint.get("cliInstalling", "/api/cli/installing", { success: Schema.Record(Schema.String, Schema.Number) }))
       // A hosted server's version against the latest release (admins).
       .add(HttpApiEndpoint.get("serverVersion", "/api/version", { success: ServerVersion }))
       .add(HttpApiEndpoint.post("desktopGuide", "/api/desktop/guide"))

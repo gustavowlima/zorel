@@ -16999,6 +16999,24 @@
         "$ref": "#/$defs/CliState"
       }
     },
+    "SettingsCliInstallingSuccess": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ]
+          }
+        ]
+      }
+    },
     "ServerVersion": {
       "type": "object",
       "properties": {

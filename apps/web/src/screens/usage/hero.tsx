@@ -34,6 +34,8 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, na
   const title = agent ? t("usage.chart.agent", { metric: metricName, agent: agent.name }) : split === "model" ? t("usage.chart.byModel", { metric: metricName }) : t("usage.chart.byAgent", { metric: metricName })
   const byModel = split === "model" || agent !== undefined
   const days = daysChart(rows, since, now, byModel, metric, lookup)
+  // The shared chart names its lines from two up; a single one needs its name too.
+  const only = days.series.length === 1 ? days.series[0] : undefined
   // The cost's hint: a subscription's cost is what the same use would cost by API, not a charge (a native title; the text
   // also describes the number to assistive tech).
   const hint = metric === "cost" ? t("usage.costHint") : undefined
@@ -72,6 +74,7 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, na
         <div className="zr-usage-chart">
           <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />
         </div>
+        {only && <div className="ms-13 flex items-center gap-1.5 text-small text-fg-secondary"><span className="zr-usage-dot" style={{ background: only.color }} aria-hidden />{only.name}</div>}
       </div>
     </section>
   )

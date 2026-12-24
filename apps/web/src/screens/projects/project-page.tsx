@@ -18,7 +18,7 @@ import { MemoryTab } from "./memory-tab"
 import { ToolsTab } from "./tools-tab"
 import { useChatStatuses, useProjectData } from "./use-project-data"
 
-const TITLE = "m-0 text-title leading-title font-semibold"
+const TITLE = "m-0 text-metric leading-tight font-semibold [overflow-wrap:anywhere]"
 
 type Tab = "overview" | "agents" | "tools" | "memory"
 

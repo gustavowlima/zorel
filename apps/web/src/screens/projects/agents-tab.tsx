@@ -7,8 +7,9 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { NewAgentMenu } from "../agents/new-agent-menu"
+import { List, Row } from "../agents/rows"
 import { m } from "./messages"
-import { Block, ErrorText, NameSub, Row, Rows } from "./parts"
+import { Block, ErrorText } from "./parts"
 import { addable, liveAddedIds, PROJECT_AGENTS_MAX, withProjectAgent, withoutProjectAgent } from "./rules"
 import type { Agent, Project } from "./types"
 import type { ProjectData } from "./use-project-data"
@@ -33,13 +34,18 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
     }
   }
   const row = (a: Agent) => (
-    <div key={a.id} className="flex items-center gap-2 pr-2">
-      <Row as="button" type="button" onClick={() => navigate(`/agents/${a.id}`)}>
-        <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={32} />
-        <NameSub name={a.name} sub={a.title} />
+    <List.Item key={a.id}>
+      <Row>
+        <Row.Main onClick={() => navigate(`/agents/${a.id}`)}>
+          <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={28} />
+          <Row.Text>
+            <Row.Name>{a.name}</Row.Name>
+            {a.title && <Row.Line>{a.title}</Row.Line>}
+          </Row.Text>
+        </Row.Main>
+        <Menu trigger={<Button variant="ghost" size="sm" aria-label={t("agents.actions", { name: a.name })}>{t("common.more")}</Button>} items={[{ id: "remove", label: t("project.removeAgent"), danger: true }]} onAction={() => void save(withoutProjectAgent(addedIds, a.id))} />
       </Row>
-      <Menu trigger={<Button variant="ghost" size="sm" aria-label={t("agents.actions", { name: a.name })}>{t("common.more")}</Button>} items={[{ id: "remove", label: t("project.removeAgent"), danger: true }]} onAction={() => void save(withoutProjectAgent(addedIds, a.id))} />
-    </div>
+    </List.Item>
   )
   return (
     <Block
@@ -57,7 +63,7 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
       {added.length === 0 ? (
         <EmptyState scene="agents" title={t("project.ownAgentsEmpty")} hint={t("project.ownAgentsHint")} />
       ) : (
-        <Rows>{added.map(row)}</Rows>
+        <List>{added.map(row)}</List>
       )}
     </Block>
   )

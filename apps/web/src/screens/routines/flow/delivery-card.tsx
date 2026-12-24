@@ -85,7 +85,7 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
   if (ed.adding) return <AddDestination ed={ed} draft={ed.adding} />
   return (
     <Stack>
-      <Heading as="h4" className="mb-0">{t("deliver.section")}</Heading>
+      <h4 className="zr-field-label m-0">{t("deliver.section")}</h4>
       {d.connectors.length > 0 && <ul className="m-0 list-none p-0">
         {d.connectors.map((c, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: connectors have no id and the same tool can be added twice

@@ -13,6 +13,7 @@ import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { useMemoryData } from "./data"
+import { m } from "./messages"
 import { type Body, carryBodies, step, WARM } from "./force"
 import { connectOptions, isFact, kept, ownersOf, ownerName, scopeLabel } from "./rules"
 import type { MapData, Memory, Point } from "./types"
@@ -175,7 +176,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
   if (data.points.length === 0)
     return (
       <div className="mem-empty mem-empty-main">
-        <EmptyState scene="memory" title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} />
+        <EmptyState scene="memory" title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} action={<Button size="sm" onPress={() => navigate("/memory?owner=all")}>{m("seeFacts")}</Button>} />
       </div>
     )
 

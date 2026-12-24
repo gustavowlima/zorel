@@ -11,7 +11,7 @@ import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { CodeDialog, type Shown } from "./code-dialog"
 import { NewDeviceDialog, pairedHint } from "./phone"
-import { deviceHint } from "./rules/team"
+import { deviceHint, deviceName } from "./rules/team"
 import { shell } from "./shell"
 import { Actions, Column, Lede, Muted, Status, useConfirm } from "./ui"
 
@@ -69,7 +69,7 @@ export default function Devices() {
             <Laptop size={16} aria-hidden />
             {t("people.another")}
           </Button>
-          <Button variant="primary" size="sm" data-testid="device-phone" isDisabled={!ready} onPress={() => connect("phone")}>
+          <Button size="sm" data-testid="device-phone" isDisabled={!ready} onPress={() => connect("phone")}>
             <Smartphone size={16} aria-hidden />
             {t("people.phoneConnect")}
           </Button>
@@ -83,24 +83,25 @@ export default function Devices() {
               <SettingsGroup>
                 {devices.devices.map((d) => {
                   const here = d.id === thisDevice
+                  const name = deviceName(d.name)
                   const Icon = d.kind === "phone" ? Smartphone : Laptop
                   const owner = deviceHint(d, team, thisDevice, "") // whose it is, when not mine
                   return (
                     <SettingRow
                       key={d.id}
                       lead={<span className="inline-flex size-8.5 flex-none items-center justify-center rounded-item bg-control text-fg-secondary"><Icon size={20} aria-hidden /></span>}
-                      title={d.name}
+                      title={name}
                       hint={[owner, pairedHint(d, now)].filter(Boolean).join(" · ")}
                       control={
                         here ? (
-                          <Status tone="ok" icon={<Check size={16} aria-hidden />}>{t("people.thisComputer")}</Status>
+                          <Status tone="ok" icon={<Check size={16} aria-hidden />}>{t("people.thisDevice")}</Status>
                         ) : (
                           <Button
                             variant="danger"
                             size="sm"
-                            aria-label={t("people.revokeName", { name: d.name })}
+                            aria-label={t("people.revokeName", { name })}
                             data-testid={`device-revoke-${d.id}`}
-                            onPress={() => ask({ title: t("people.revokeTitle", { name: d.name }), body: t("people.revokeBody"), action: t("people.revoke"), onConfirm: () => void write(() => engine.settingsB.revokeDevice(d.id, false)) })}
+                            onPress={() => ask({ title: t("people.revokeTitle", { name }), body: t("people.revokeBody"), action: t("people.revoke"), onConfirm: () => void write(() => engine.settingsB.revokeDevice(d.id, false)) })}
                           >
                             {t("people.revoke")}
                           </Button>
