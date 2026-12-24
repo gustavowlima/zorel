@@ -22,3 +22,10 @@ e85606cbcb96e98f646970368c231d035b871a73:apps/server/src/approval-words.test.ts:
 7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:47
 7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:50
 7c2e9c5aff5af821ee3754d3d3ada212dcb681c0:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:57
+
+# The same fake keys after the 2026-12-24 history rewrite (same commits, new ids; the old ones stay reachable from v0.8.0).
+3765e72abd540d870fdf3104e031d417dfd0b445:apps/web/src/screens/auth/password-strength.test.tsx:generic-api-key:25
+3765e72abd540d870fdf3104e031d417dfd0b445:apps/web/src/screens/auth/auth.test.tsx:generic-api-key:89
+3765e72abd540d870fdf3104e031d417dfd0b445:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:47
+3765e72abd540d870fdf3104e031d417dfd0b445:apps/web/src/screens/settings/change-password.test.tsx:generic-api-key:57
+762c210d2c419a5eccb919425947de3bfff092db:apps/server/src/approval-words.test.ts:curl-auth-header:117
