@@ -11,12 +11,17 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { TabChip, TabLabel } from "../chat/panels/ui"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
+import { m as text } from "./messages"
 
 const IDLE_MS = 3000
 const PREVIEW_MS = 4000
 const YOU = "you"
 
 const BLANK = "about:blank"
+/** What asks for a page: with no tab yet, each starts the browser, which can take a while (its first use may download one). */
+const OPENS = new Set(["nav", "open", "newtab"])
+/** Past this, starting is slow enough to say why. */
+const SLOW_START_MS = 4000
 /** What a tab is called: a page not opened yet has no title, only the browser's own address for it. */
 const tabName = (tab: Tab | undefined) => [tab?.title, tab?.url].find((name) => name && name !== BLANK) ?? t("browser.newTab")
 
@@ -89,6 +94,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const [address, setAddress] = useState("")
   const [full, setFull] = useState(false)
   const [want, setWant] = useState<string | null>(null)
+  const [starting, setStarting] = useState<"now" | "slow" | null>(null)
   const typing = useRef(false)
   const page = useRef<HTMLDivElement>(null)
   const latest = useRef({ tabs, mayControl, cards })
@@ -98,6 +104,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     setError(null)
     // A watch-only person only looks: they may switch a view and ask for previews.
     if (!latest.current.mayControl && frame.t !== "view" && frame.t !== "previews") return
+    if (OPENS.has(frame.t) && latest.current.tabs.length === 0) setStarting((now) => now ?? "now")
     connection.current?.send(frame)
   }
 
@@ -113,6 +120,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       },
       onClosed: () => {
         setSavingAccount(false)
+        setStarting(null)
         setFrame(null)
         setTabs([])
         setError((current) => current ?? accountEvents.current?.errorText("closed") ?? t("browser.empty"))
@@ -127,7 +135,8 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         } else if (m.t === "state") {
           const list = (m.tabs as Tab[]) ?? []
           setTabs(list)
-          if (!list.length) setFrame(null) // the last tab's picture goes with it
+          if (list.length) setStarting(null)
+          else setFrame(null) // the last tab's picture goes with it
           setHeld(m.userControl === true)
           setYours(m.yours !== false)
           setMasked(m.masked === true)
@@ -136,8 +145,10 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           if (!typing.current) setAddress(url === BLANK ? "" : url)
         } else if (m.t === "previews") {
           setPreviews((old) => ({ ...old, ...Object.fromEntries(Object.entries((m.previews as Record<string, string>) ?? {}).map(([owner, b64]) => [owner, `data:image/jpeg;base64,${b64}`])) }))
-        } else if (m.t === "error") setError(typeof m.message === "string" ? m.message : null)
-        else if (m.t === "act") {
+        } else if (m.t === "error") {
+          setStarting(null)
+          setError(typeof m.message === "string" ? m.message : null)
+        } else if (m.t === "act") {
           const next: Act = { agentId: (m.agentId as string | null) ?? null, tool: String(m.tool ?? ""), target: m.target as string | undefined, x: m.x as number | undefined, y: m.y as number | undefined, done: m.done === true }
           setAct(next)
           clearTimeout(idle)
@@ -163,6 +174,12 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       if (shown) URL.revokeObjectURL(shown)
     }
   }, [chatId, signingIn])
+
+  useEffect(() => {
+    if (starting !== "now") return
+    const timer = setTimeout(() => setStarting("slow"), SLOW_START_MS)
+    return () => clearTimeout(timer)
+  }, [starting])
 
   const owners = useMemo(() => [...new Set(tabs.map((tab) => tab.owner))], [tabs])
   const showingCards = cards && owners.length > 1
@@ -242,6 +259,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   // ---------- one browser, live ----------
   // A blank tab is drawn as the empty state too: its picture is only a white box.
   const noPage = own.length === 0 || activeTab?.url === BLANK
+  const opening = starting !== null || (noPage && activeTab?.loading === true)
   const doing = act ? t(doingKey(act.tool) as MessageKey, { name: agentName(act.agentId) }) + (act.target ? ` “${act.target}”` : "") : null
   const status =
     held && yours ? (
@@ -325,6 +343,12 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         {signingIn && !frame ? (
           <div className="grid h-full w-full place-items-center">
             {!error && <Spinner label={t("common.loading")} />}
+          </div>
+        ) : opening ? (
+          <div className="m-auto flex max-w-80 flex-col items-center gap-3 text-center" role="status">
+            <Spinner label={t("common.loading")} />
+            <p className="m-0 text-body font-semibold">{text("opening")}</p>
+            {starting === "slow" && <p className={MUTED}>{text("openingSlow")}</p>}
           </div>
         ) : noPage ? (
           <EmptyState scene="browser" compact className="m-auto" title={t("browser.empty")} hint={t("browser.emptyHint")} />

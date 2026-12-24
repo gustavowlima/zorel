@@ -40,6 +40,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
   ["POST", "/api/tasks", "work"], // a task by hand, the person's own work in a chat they see (spec 030)
   ["POST", "/api/tasks/:id/start", "work"],
+  ["DELETE", "/api/tasks/:id", "work"], // like closing one: it stops the task's turns, and its conversations stay
   ["PATCH", "/api/tasks/:id", "work"], // closing or reopening a task is the person's own choice; no turn stops (spec 027)
   ["POST", "/api/suggestions/:id/start", "work"], // one's own suggestion becomes a private channel and a task (spec 030)
   ["POST", "/api/suggestions/:id/hide", "work"],

@@ -4,6 +4,7 @@
 // are folded ("sao" finds "São"), a title ranks above a description and a word's start above its middle.
 import { t, type MessageKey } from "@zorel/i18n"
 import { PROVIDER_IDS } from "./provider-data"
+import { m as reset } from "./reset-messages"
 
 export interface Range {
   start: number
@@ -87,12 +88,18 @@ export type SectionId = "general" | "profile" | "notifications" | "team" | "devi
 /** The prototype's order of the sections in the nav. */
 export const SECTION_ORDER: readonly SectionId[] = ["general", "profile", "notifications", "team", "devices", "phone", "providers", "connectors", "meetings", "vault", "suggestions", "skills", "processes", "storage", "audit"]
 
+/** A catalog key, or a screen's own text (its `messages.ts`), read when searching: the language may change. */
+type Words = MessageKey | (() => string)
+const say = (words: Words) => (typeof words === "function" ? words() : t(words))
+
 interface Spot {
   section: SectionId
-  title: MessageKey
-  hint?: MessageKey
+  title: Words
+  hint?: Words
+  /** Only on this computer's own Zorel: a team server doesn't have it. */
+  local?: true
   /** The title drawn on the page that a search scrolls to (its own, or its group's when the row shows only in some states). */
-  anchor?: MessageKey
+  anchor?: Words
 }
 
 const SPOTS: readonly Spot[] = [
@@ -143,7 +150,8 @@ const SPOTS: readonly Spot[] = [
   { section: "storage", title: "storage.cleanups.orphans", hint: "storage.cleanups.orphansHint" },
   { section: "storage", title: "storage.move.title" },
   { section: "storage", title: "storage.move.export", hint: "storage.move.exportHint" },
-  { section: "storage", title: "storage.move.import", hint: "storage.move.importHint" }
+  { section: "storage", title: "storage.move.import", hint: "storage.move.importHint" },
+  { section: "storage", title: () => reset("title"), hint: () => reset("hint"), local: true }
 ]
 
 /** A setting `find` found: where it is, and where the typed text sits in its title and hint. */
@@ -177,7 +185,7 @@ export function find(query: string, { sections, team }: FindOptions): Found[] {
     if (match) found.push({ section, title, hint, anchor, provider, ...match })
   }
   for (const section of sections) add(section.id as SectionId, section.name, "", null, null)
-  for (const spot of SPOTS) add(spot.section, t(spot.title), spot.hint ? t(spot.hint) : "", t(spot.anchor ?? spot.title), null)
+  for (const spot of SPOTS) if (!spot.local || !team) add(spot.section, say(spot.title), spot.hint ? say(spot.hint) : "", say(spot.anchor ?? spot.title), null)
   for (const id of PROVIDER_IDS) add("providers", t(`providers.names.${id}`), "", null, id)
   const order = (s: SectionId) => Math.max(0, SECTION_ORDER.indexOf(s))
   const best = new Map<SectionId, number>()

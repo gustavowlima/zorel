@@ -19,6 +19,8 @@ export const tasksApi = (client: Client) => ({
   closed: (limit = 100) => client.get(`/api/tasks?open=0&limit=${limit}`, Schema.Array(Task)),
   /** Closing or reopening is the person's choice: the agent's turn is not stopped. */
   close: (id: string, closed: TaskClosed) => client.patch(`/api/tasks/${encodeURIComponent(id)}`, { closed }, Task),
+  /** Deletes a task and the ones its own chat gave: their work stops, the conversations stay. */
+  remove: (id: string) => client.remove(`/api/tasks/${encodeURIComponent(id)}`),
   /** A task made by hand: started (its chat, its message, its turn) or planned (`start: false`). */
   create: (body: NewTask) => client.post("/api/tasks", body, Task),
   /** Starts a planned task; starting one already started answers it as it is. */

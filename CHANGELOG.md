@@ -6,6 +6,37 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
+Fixes from the first real use of 0.8.0 on a Mac.
+
+### Added
+
+- **Quit asks first on macOS:** ⌘Q opens a confirmation; hold it for a second, or press it again, to quit at once.
+- **Reset Zorel** (Settings › Storage): erases this computer's workspace after you type the word, and opens a new one.
+- **Delete a task**, from its row or a right-click. Its work stops and its subtasks go with it; the conversations stay.
+- Right-click shows Zorel's own menu instead of the web view's.
+- Settings › About shows the command that updates Zorel, with a copy button, when the build can't update itself.
+
+### Changed
+
+- **A new look, from zorel.dev:** its palette across the app, redrawn illustrations for the empty screens, and the pages a sign-in returns to.
+- **Home:** greets you by name, says what to do next and who answers, and each suggestion explains itself.
+- **Memory:** a corrected fact marks only the words that changed. "Move…" opens one searchable list of owners instead of a menu row per agent, and what an agent learns is filed by who needs it.
+- **Connectors:** each account is one row with its state, a Manage menu and a switch. The "Who answers" panel uses the same menus as the rest of the app.
+
+### Fixed
+
+- **Home was blank** when a list failed to load at start; it now shows what failed, with a retry, as do Notifications and the sidebar. The desktop app waits until the engine's routes are up.
+- An account that was signed in could show as "not connected" and make the agent switch to another; the same account is checked and tried again first.
+- Agenda showed the connector's raw error and kept it for five minutes; it now says it in one sentence, with a retry, and Notion without a calendar offers to connect one.
+- Teaching a sentence already held in other words (case, accents, punctuation) failed; it now returns the fact there is.
+- Double-click on the window's top bar zooms it, and the three dots in the sidebar's rows answer to the click.
+- The browser panel stayed empty while the browser started or was downloaded for the first time; it now says so, and a browser that doesn't start in 30 seconds shows an error.
+- An account signed out with only "Not logged in" is recognised as signed out.
+- The trace of a reply: long reasons no longer cover the rows beside them, and the bars match the time scale.
+- Routines, agents and artifact folders have the standard back button.
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

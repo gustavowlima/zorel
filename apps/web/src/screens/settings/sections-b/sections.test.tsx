@@ -381,7 +381,9 @@ test("Connectors on a team, as a member: each row says whose it is, the team's c
   expect(await screen.findByTestId("conn-context7")).toBeTruthy()
   expect(screen.queryByTestId("mcp-p1")).toBeNull()
   click(await screen.findByRole("tab", { name: "All" }))
-  expect(within(await screen.findByTestId("mcp-p1")).getByTestId("mcp-rm-p1")).toBeTruthy() // her own: removable
+  click(within(await screen.findByTestId("mcp-p1")).getByTestId("mcp-gear-p1"))
+  expect(await screen.findByRole("menuitem", { name: "Remove" })).toBeTruthy() // her own: removable
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
 
   click(within(await screen.findByTestId("conn-context7")).getByTestId("conn-gear-context7"))
   expect(await screen.findByRole("menuitem", { name: "Test connection" })).toBeTruthy()
@@ -404,6 +406,23 @@ test("Connectors on a team: a custom connector that needs a key asks each person
   fireEvent.change(field, { target: { value: "Bearer mine" } })
   click(await screen.findByTestId("keys-go-k1"))
   await waitFor(() => expect(called("connectServer")[0]).toEqual(["k1", { Authorization: "Bearer mine" }]))
+})
+
+test("Connectors: a custom one is a row like the others: its state, one Manage menu for access, test and remove, and a switch", async () => {
+  fake.answer.team = teamOf("admin")
+  fake.answer.signedIn = { signedIn: ["c1"], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [teamServer("c1", null, { name: "Doop", url: "https://doop.test/mcp", command: "", args: [], auth: "oauth", mode: "auto" }), teamServer("c2", null, { name: "Other", url: "https://other.test/mcp", command: "", args: [], auth: "oauth" })]
+  fake.answer.patchServer = null
+  view(<Connectors />)
+  const row = within(await screen.findByTestId("mcp-c1"))
+  expect(row.getByText(t("connectors.connected"))).toBeTruthy()
+  expect(row.queryByTestId("mcp-sign-c1")).toBeNull()
+  expect(row.getByText(t("mcp.modeHints.auto"))).toBeTruthy()
+  expect(within(screen.getByTestId("mcp-c2")).getByTestId("mcp-sign-c2")).toBeTruthy() // never signed in: the way in is on the row
+  click(row.getByTestId("mcp-gear-c1"))
+  click(await screen.findByRole("menuitem", { name: t("mcp.modes.read") }))
+  await waitFor(() => expect(called("patchServer")[0]).toEqual(["c1", { mode: "read" }]))
 })
 
 test("Connectors on a team, as an admin: new connectors are theirs until they choose the team's", async () => {

@@ -7,9 +7,7 @@ import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } 
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { join } from "node:path"
-import authTheme from "../../../../packages/ui/src/auth-theme.css" with { type: "text" }
 import designTokens from "../../../../packages/ui/src/tokens.css" with { type: "text" }
-import calendarArtFile from "./calendar-connection.webp" with { type: "file" }
 import { DataDir, DbPath } from "../chat"
 import { Store } from "../db"
 import { Secrets } from "../secrets"
@@ -120,43 +118,88 @@ const standaloneTokens = designTokens.replace(/@theme\s*\{[^}]*\}/, "").replace(
 
 const PAGE_STYLE = `
 ${standaloneTokens}
-${authTheme}
-  body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background-color:var(--color-bg-frame);color:var(--color-text);font:400 var(--text-body)/var(--leading-body) system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-  main{box-sizing:border-box;width:min(var(--dialog-w-md),calc(100% - 2rem));margin:1rem 0;padding:clamp(1.25rem,5vw,2rem);border:1px solid var(--color-border);border-radius:var(--radius-card);background:var(--color-bg-surface);overflow-wrap:anywhere;text-align:center}
-  h1{margin:.65rem auto .85rem;max-width:23ch;font-size:var(--text-headline);line-height:var(--leading-headline);font-weight:600;letter-spacing:-.025em;text-wrap:balance}
-  p{margin:0 auto;max-width:44ch;color:var(--color-text-muted)}
-  small{font-size:var(--text-label);font-weight:600;color:var(--color-accent-text)}
-  .illustration{display:block;width:min(100%,19rem);height:8rem;margin:0 auto 1.15rem;object-fit:contain}
-  .status{display:grid;place-items:center;width:3.25rem;height:3.25rem;margin:0 auto 1.15rem;border-radius:50%;font-size:var(--text-metric);font-weight:600}
-  .connected{color:var(--color-success);background:var(--color-success-soft)}
-  .failed{color:var(--color-danger);background:var(--color-danger-soft)}
-  .note{margin-top:.85rem;font-size:var(--text-small);line-height:var(--leading-small)}
-  button{box-sizing:border-box;width:100%;margin-top:1.35rem;min-height:var(--control-h-lg);font:inherit;font-weight:500;padding:.65rem 1rem;border:0;border-radius:var(--radius-control);background:var(--color-accent);color:var(--color-on-accent);cursor:pointer;transition:background-color var(--dur-fast) ease-out}
-  button:hover{background:var(--color-accent-hover)}
-  button:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:3px}
-  @media (prefers-reduced-motion: reduce){button{transition:none}}
+  *{box-sizing:border-box;cursor:default}
+  html{color-scheme:dark;background:var(--color-bg-frame)}
+  body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:clamp(1.5rem,5vw,4rem) 1.25rem;color:var(--color-text);background:radial-gradient(ellipse 42rem 24rem at 50% 43%,var(--color-accent-faint),transparent);font:400 1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  main{width:min(100%,42rem);margin:auto;text-align:center;overflow-wrap:anywhere}
+  .art{display:block;width:min(100%,27rem);height:auto;margin:0 auto clamp(1.25rem,3vh,2rem)}
+  .brand{display:flex;align-items:center;justify-content:center;gap:.45rem;font-size:1.05rem;font-weight:600;letter-spacing:-.035em;color:var(--color-text-secondary)}
+  .brand svg{width:1.65rem;height:1.65rem}
+  h1{margin:.8rem auto 1rem;max-width:26ch;font-size:clamp(1.8rem,4.2vw,2.75rem);line-height:1.12;font-weight:600;letter-spacing:-.045em;text-wrap:balance}
+  p{margin:0 auto;max-width:46ch;color:var(--color-text-secondary);text-wrap:pretty}
+  .note{margin-top:1rem;font-size:var(--text-body);line-height:var(--leading-body);color:var(--color-text-muted)}
+  button{display:block;width:min(100%,21rem);margin:1.75rem auto 0;min-height:var(--control-h-lg);font:inherit;font-weight:600;padding:.75rem 1.25rem;border:1px solid transparent;border-radius:var(--radius-menu);background:var(--color-brand-soft);color:var(--color-eye);transition:background-color var(--dur-fast) ease-out}
+  button:hover{background:var(--color-on-accent)}
+  button:focus-visible{outline:3px solid var(--color-accent-text);outline-offset:4px}
+  @media (max-height:520px){.art{width:min(100%,18rem);margin-bottom:.75rem}body{padding-block:1.25rem}}
+  @media (prefers-reduced-motion:reduce){button{transition:none}}
 `
-
-// The bundled file also works in the standalone server, without a web build.
-const calendarArt = Bun.file(calendarArtFile).arrayBuffer().then((bytes) => `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`)
 
 type PageState =
   | { kind: "plain" }
-  | { kind: "confirm"; action: string; note: string; illustration?: string }
-  | { kind: "connected" | "failed" }
+  | { kind: "confirm"; action: string; note: string; service: "calendar" | "plug" }
+  | { kind: "connected" | "failed"; service: "calendar" | "plug" }
+
+const hexagon = (x: number, y: number, radius: number, color: string) =>
+  `<path transform="translate(${x} ${y}) scale(${radius / 10})" d="M0-10 8.66-5V5L0 10-8.66 5V-5Z" fill="var(--color-${color})"/>`
+
+const zorelMark = [24, 50, 76].map((x) =>
+  hexagon(x, 27.5, 13.4, "accent-text") + hexagon(x, 72.5, 13.4, "brand-blue")
+).join("") + hexagon(63, 50, 13.4, "on-accent")
+
+const serviceArt = {
+  calendar: `<rect x="14" y="20" width="72" height="65" rx="13" fill="var(--color-illus-3)" stroke="var(--color-illus-line-2)" stroke-width="2"/>
+    <path d="M15 42V33Q15 21 27 21H73Q85 21 85 33V42Z" fill="var(--color-brand-blue)"/>
+    <path d="M32 14V28M68 14V28" stroke="var(--color-brand-soft)" stroke-width="6" stroke-linecap="round"/>
+    <path d="M29 54H34M47 54H52M65 54H70M29 70H34M65 70H70" stroke="var(--color-illus-sheet)" stroke-width="6" stroke-linecap="round"/>
+    ${hexagon(50, 70, 7, "brand-soft")}`,
+  plug: `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M50 68V77Q50 86 61 86H76" stroke="var(--color-illus-sheet)" stroke-width="7"/>
+    <path d="M36 17V37M64 17V37" stroke="var(--color-brand-soft)" stroke-width="8"/>
+    <path d="M24 37H76V45A26 26 0 0 1 24 45Z" fill="var(--color-illus-3)" stroke="var(--color-illus-sheet)" stroke-width="3"/>
+    <path d="M21 37H79" stroke="var(--color-brand-blue)" stroke-width="8"/>
+    </g>`
+}
+
+const artTile = (x: number, art: string) =>
+  `<g transform="translate(${x} 39)">
+    <rect y="6" width="100" height="100" rx="26" fill="var(--color-eye)" opacity=".6"/>
+    <rect width="100" height="100" rx="26" fill="var(--color-bg-raised)" stroke="var(--color-illus-line-1)" stroke-width="1.5"/>
+    <path d="M2 25Q2 2 26 2H74" fill="none" stroke="var(--color-illus-sheet)" opacity=".32" stroke-width="2"/>
+    ${art}
+  </g>`
+
+function pageArt(state: PageState) {
+  const wave = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16
+    if (state.kind === "failed" && i >= 6 && i <= 10) return ""
+    if (state.kind === "confirm" && i >= 7 && i <= 9) return ""
+    const x = 132 + i * 9
+    return [-2, -1, 0, 1, 2].map((row) => {
+      const y = 89 + Math.sin(t * Math.PI * 2) * 12 + row * (4 + 5 * Math.sin(t * Math.PI))
+      const color = i < 6 ? "brand-violet" : i < 11 ? "brand-soft" : "brand-blue"
+      return `<g opacity="${0.95 - Math.abs(row) * 0.3}">${hexagon(x, y, 3.3 - Math.abs(row) * 0.55, color)}</g>`
+    }).join("")
+  }).join("")
+  const gap = state.kind === "failed"
+    ? `<path d="M194 72L185 61M214 106L223 117M203 78L199 100" fill="none" stroke="var(--color-danger)" stroke-width="4" stroke-linecap="round"/>`
+    : ""
+  const art = state.kind === "plain"
+    ? artTile(154, zorelMark)
+    : wave + gap + artTile(26, zorelMark) + artTile(282, serviceArt[state.service])
+  return `<svg class="art" viewBox="0 0 408 178" aria-hidden="true">${art}</svg>`
+}
 
 function page(title: string, message: string, status = 200, language: CallbackLanguage = "en", state: PageState = { kind: "plain" }) {
-  const visual = state.kind === "confirm" && state.illustration
-    ? `<img class="illustration" src="${state.illustration}" alt="" width="304" height="128">`
-    : state.kind === "connected" || state.kind === "failed"
-      ? `<span class="status ${state.kind}" aria-hidden="true">${state.kind === "connected" ? "✓" : "!"}</span>`
-      : ""
-  const heading = `${visual}<small>Zorel</small><h1>${Bun.escapeHTML(title)}</h1><p>${Bun.escapeHTML(message.slice(0, 300))}</p>`
+  const brand = state.kind === "plain"
+    ? `<div class="brand">Zorel</div>`
+    : `<div class="brand"><svg viewBox="0 0 100 100" aria-hidden="true">${zorelMark}</svg>Zorel</div>`
+  const heading = `${pageArt(state)}${brand}<h1>${Bun.escapeHTML(title)}</h1><p>${Bun.escapeHTML(message.slice(0, 300))}</p>`
   const content = state.kind === "confirm"
     ? `<form method="post">${heading}<button type="submit">${Bun.escapeHTML(state.action)}</button><p class="note">${Bun.escapeHTML(state.note)}</p></form>`
     : heading
   return HttpServerResponse.text(
-    `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)} · Zorel</title><style>${PAGE_STYLE}</style></head><body class="zr-auth zr-screen-canvas"><main>${content}</main></body></html>`,
+    `<!doctype html><html lang="${Bun.escapeHTML(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)} · Zorel</title><style>${PAGE_STYLE}</style></head><body><main>${content}</main></body></html>`,
     { status, contentType: "text/html; charset=utf-8", headers: {
       "content-security-policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
       "x-frame-options": "DENY",
@@ -181,7 +224,8 @@ export const callbackPage = <R, R2>(path: `/${string}`, service: string, started
       const language = callbackLanguage(req.headers["accept-language"])
       const copy = CALLBACK_COPY[language]
       const google = path === GOOGLE_CALLBACK
-      const failedPage = () => page(copy.failed, copy.retry, 400, language, { kind: "failed" })
+      const serviceIcon = google ? "calendar" : "plug"
+      const failedPage = () => page(copy.failed, copy.retry, 400, language, { kind: "failed", service: serviceIcon })
       if (!code || !state) return failedPage()
       const person = yield* startedBy(state)
       if (person && !(yield* People).exists(person)) return failedPage()
@@ -191,11 +235,11 @@ export const callbackPage = <R, R2>(path: `/${string}`, service: string, started
           kind: "confirm",
           note: copy.cancel,
           action: google ? copy.googleConfirm : copy.confirm,
-          ...(google && { illustration: yield* Effect.promise(() => calendarArt) })
+          service: serviceIcon
         })
       }
       return yield* run(state, code).pipe(
-        Effect.map(() => page(google ? copy.googleConnected : copy.connected, google ? copy.googleReturn : copy.return, 200, language, { kind: "connected" })),
+        Effect.map(() => page(google ? copy.googleConnected : copy.connected, google ? copy.googleReturn : copy.return, 200, language, { kind: "connected", service: serviceIcon })),
         Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(failedPage())))
       )
     })

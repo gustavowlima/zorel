@@ -16,6 +16,7 @@ type Learn = "confirm" | "refuse" | "restore" | "insert"
 const LEARN_ON_SAID: Partial<Record<Memory["state"], (origin: Memory["origin"]) => Learn>> = {
   active: () => "confirm",
   forgotten: (origin) => (origin === "auto" ? "refuse" : "restore"),
+  pending: (origin) => (origin === "auto" ? "insert" : "restore"), // said by the person: no review left to wait for
 }
 
 export const core = (db: Db, pagesDir?: string) => {
@@ -195,13 +196,13 @@ export const core = (db: Db, pagesDir?: string) => {
       // Said again in other small words: the fact of the same scope and owner that holds the text answers (LEARN_ON_SAID).
       // Taught again by the person ("Ensinar"), a forgotten one comes back as it was, the same as "Restaurar": its row
       // holds the text (unique per scope), so a second row could not be inserted anyway.
-      // ponytail: scans the scope's active and forgotten facts (forgotten ones are never purged, so it grows with them); add an indexed canonical column past ~10k per scope.
+      // ponytail: scans the scope's facts (forgotten ones are never purged, so it grows with them); add an indexed canonical column past ~10k per scope.
       if (m.kind === "fact") {
         const key = canonical(m.text)
-        const rows = yield* db.select({ id: memories.id, text: memories.text, state: memories.state }).from(memories).where(and(eq(memories.scope, m.scope), eq(memories.owner, owner), eq(memories.kind, "fact"), inArray(memories.state, ["active", "forgotten"])))
-        // Legacy data could hold an active and a forgotten row with the same canonical text: the active one answers first.
+        const rows = yield* db.select({ id: memories.id, text: memories.text, state: memories.state }).from(memories).where(and(eq(memories.scope, m.scope), eq(memories.owner, owner), eq(memories.kind, "fact")))
+        // Legacy data could hold rows in different states with the same canonical text: the active one answers first, then the forgotten.
         const matches = rows.filter((r) => canonical(r.text) === key)
-        const held = matches.find((r) => r.state === "active") ?? matches[0]
+        const held = matches.find((r) => r.state === "active") ?? matches.find((r) => r.state === "forgotten") ?? matches[0]
         const learn: Learn = held ? (LEARN_ON_SAID[held.state]?.(m.origin) ?? "insert") : "insert"
         if (held && learn === "confirm") {
           yield* db.update(memories).set({ confirmedAt: at }).where(eq(memories.id, held.id))

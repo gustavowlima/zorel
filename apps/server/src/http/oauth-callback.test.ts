@@ -25,7 +25,7 @@ test("the callback describes the connection in Portuguese and waits for confirma
     expect(html).toContain("Ana &lt;teste&gt;")
     expect(html).toContain("Conclua a conexão com o Google Calendar")
     expect(html).toContain("Conectar Google Calendar")
-    expect(html).toContain('src="data:image/webp;base64,')
+    expect(html).toContain('<svg class="art"')
     expect(finished).toBe(false)
 
     const result = await handler(new Request(address, { method: "POST", headers: { "accept-language": "pt-BR" } }))

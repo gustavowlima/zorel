@@ -99,6 +99,23 @@ test("does not offer Show more when the open chat already reveals every chat", (
   expect(within(lists).queryByRole("treeitem", { name: /Show 0 more/ })).toBeNull()
 })
 
+test("it says there is nothing only when the lists really came empty", () => {
+  const none = { chats: [], projects: [], statuses: new Map() }
+  const empty = () => [screen.queryByText("No projects"), screen.queryByText("No channels yet")].filter(Boolean).length
+  show(data({ ...none, loaded: false }))
+  expect(empty()).toBe(0)
+  expect(screen.queryByRole("alert")).toBeNull()
+  cleanup()
+  const reload = vi.fn()
+  show(data({ ...none, loaded: false, failed: "503 Service Unavailable", reload }))
+  expect(empty()).toBe(0)
+  fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" }))
+  expect(reload).toHaveBeenCalledOnce()
+  cleanup()
+  show(data(none))
+  expect(empty()).toBe(2)
+})
+
 test("a closed section stays closed, and says how many chats wait for you", () => {
   updatePrefs(() => ({ collapsedSections: ["chats"] }))
   show()
@@ -134,6 +151,16 @@ test("Delete asks first; deleting the open chat goes home", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Delete" }))
   await waitFor(() => expect(engine.workspaces.removeChat).toHaveBeenCalledWith("old"))
   expect(screen.getByTestId("where").textContent).toBe("/")
+})
+
+// jsdom has no layout, so this pins the class: faded out, the age or count is painted over the dots and took their clicks.
+test("a row's age and count never take the pointer from its actions", () => {
+  show(data({ chats: [chat("old", "Old plan", { lastAt: Date.now() - 7_200_000 })] }))
+  for (const name of ["More actions for Old plan", "More actions for Atlas"]) {
+    const rest = screen.getByRole("button", { name }).parentElement!.previousElementSibling!
+    expect(rest.textContent).not.toBe("")
+    expect(rest.classList.contains("pointer-events-none")).toBe(true)
+  }
 })
 
 test("a project menu: overview, new chat in it, delete after asking", async () => {

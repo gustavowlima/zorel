@@ -8,7 +8,7 @@ import type { ChatStatus } from "./types"
 const e = vi.hoisted(() => {
   const fn = () => vi.fn()
   return {
-    open: fn(), closed: fn(), chats: fn(), projects: fn(), routines: fn(), approvals: fn(), suggestions: fn(), close: fn(), create: fn(), start: fn(),
+    open: fn(), closed: fn(), chats: fn(), projects: fn(), routines: fn(), approvals: fn(), suggestions: fn(), close: fn(), remove: fn(), create: fn(), start: fn(),
     startSuggestion: fn(), hideSuggestion: fn(), setting: fn(), setSetting: fn(), agents: fn(), push: { current: undefined as undefined | ((s: ChatStatus) => void) }
   }
 })
@@ -20,7 +20,7 @@ vi.mock("../../engine", () => ({
     settings: { suggestions: e.setting, setSuggestions: e.setSetting },
     tasks: {
       open: e.open, closed: e.closed, chats: e.chats, projects: e.projects, routines: e.routines, approvals: e.approvals, suggestions: e.suggestions,
-      close: e.close, create: e.create, start: e.start, startSuggestion: e.startSuggestion, hideSuggestion: e.hideSuggestion,
+      close: e.close, remove: e.remove, create: e.create, start: e.start, startSuggestion: e.startSuggestion, hideSuggestion: e.hideSuggestion,
       statuses: (cb: (s: ChatStatus) => void) => {
         e.push.current = cb
         return () => {}
@@ -46,6 +46,7 @@ beforeEach(() => {
   e.agents.mockResolvedValue([agent("a1"), agent("a2")])
   e.close.mockResolvedValue(task())
   e.start.mockResolvedValue(task())
+  e.remove.mockResolvedValue(undefined)
   e.hideSuggestion.mockResolvedValue(undefined)
 })
 afterEach(() => {
@@ -194,6 +195,54 @@ test("an empty column says so, and the card has a keyboard way to close", async 
   expect(within(screen.getByTestId("tasks-col-blocked")).getByText("No tasks")).toBeTruthy()
   fireEvent.click(within(screen.getByTestId("task-card-t1")).getByRole("button", { name: "Mark as done" }))
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
+})
+
+// ---- the task's menu ----
+
+const names = async () => (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+
+test("right-click anywhere on a row opens the app's menu with what the task allows; the menu key opens the same", async () => {
+  e.open.mockResolvedValue([task({ id: "plan", title: "Plan it", taskChatId: null }), task({ id: "t1" })])
+  show()
+  const row = await screen.findByTestId("task-row-plan")
+  expect(fireEvent.contextMenu(within(row).getByRole("status"))).toBe(false) // the browser's own menu stays away
+  expect(await names()).toEqual(["Open chat", "Start", "Mark as done", "Delete"])
+  fireEvent.click(screen.getByRole("menuitem", { name: "Start" }))
+  await waitFor(() => expect(e.start).toHaveBeenCalledWith("plan"))
+  expect(screen.queryByRole("menu")).toBeNull()
+
+  const main = screen.getByText("Do it").closest("button")!
+  fireEvent.keyDown(main, { key: "F10", shiftKey: true })
+  expect(await names()).toEqual(["Open chat", "Mark as done", "Delete"]) // already started
+  fireEvent.click(screen.getByRole("menuitem", { name: "Open chat" }))
+  expect(await screen.findByText("chat opened")).toBeTruthy()
+})
+
+test("the row's ... button deletes only after the person confirms", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  show()
+  const remove = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "More actions for Do it" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }))
+    return screen.findByRole("dialog", { name: "Delete this task?" })
+  }
+  fireEvent.click(within(await remove()).getByRole("button", { name: "Cancel" }))
+  expect(e.remove).not.toHaveBeenCalled()
+  const reads = e.open.mock.calls.length
+  fireEvent.click(within(await remove()).getByRole("button", { name: "Delete" }))
+  await waitFor(() => expect(e.remove).toHaveBeenCalledWith("t1"))
+  await waitFor(() => expect(e.open.mock.calls.length).toBeGreaterThan(reads))
+})
+
+test("a board card has the same menu, and a closed one reopens from it", async () => {
+  e.closed.mockResolvedValue([task({ id: "d", closed: "done", closedAt: Date.now() - 1000 })])
+  await board()
+  const card = screen.getByTestId("task-card-d")
+  fireEvent.contextMenu(within(card).getByText("Do it"))
+  expect(await names()).toEqual(["Open chat", "Reopen", "Delete"])
+  fireEvent.click(screen.getByRole("menuitem", { name: "Reopen" }))
+  await waitFor(() => expect(e.close).toHaveBeenCalledWith("d", null))
+  expect(within(card).getByRole("button", { name: "More actions for Do it" })).toBeTruthy()
 })
 
 // ---- suggestions ----

@@ -52,13 +52,29 @@ function remember(key: string, data: unknown) {
   }
 }
 
-function read<T>(load: () => Promise<T>, key: string | undefined, reusePending: boolean): Promise<T> {
-  if (key === undefined) {
-    try { return load() } catch (error) { return Promise.reject(error) }
+/** The engine (or the proxy in front of it) is not answering for now: still starting, restarting, or the socket dropped.
+ * The desktop shell and the browser word it differently. */
+export const isUnavailable = (message: string): boolean => /^50[234] |^service unavailable$|^lost the connection to the engine$/i.test(message)
+
+/** What the engine's own `retry-after` asks for while it starts. */
+const RETRY_MS = 1000
+
+/** A read that found the engine unavailable is asked once more, a moment later. */
+async function patient<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load()
+  } catch (error) {
+    if (!(error instanceof Error && isUnavailable(error.message))) throw error
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    return load()
   }
+}
+
+function read<T>(load: () => Promise<T>, key: string | undefined, reusePending: boolean): Promise<T> {
+  if (key === undefined) return patient(load)
   const running = pending.get(key)
   if (reusePending && running) return running as Promise<T>
-  const request = Promise.resolve().then(load).then(
+  const request = Promise.resolve().then(() => patient(load)).then(
     (data) => {
       if (pending.get(key) === request) {
         pending.delete(key)

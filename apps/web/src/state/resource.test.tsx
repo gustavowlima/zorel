@@ -35,6 +35,35 @@ test("a failed read says so", async () => {
   await waitFor(() => expect(result.current.state).toEqual({ kind: "failed", message: "down" }))
 })
 
+test.each(["503 Service Unavailable: service unavailable", "service unavailable", "lost the connection to the engine"])("an engine still starting (%s) is asked once more", async (message) => {
+  vi.useFakeTimers()
+  try {
+    const load = vi.fn(async () => "up").mockRejectedValueOnce(new Error(message))
+    const { result } = renderHook(() => useResource(load))
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(result.current.state.kind).toBe("loading")
+    await act(() => vi.advanceTimersByTimeAsync(600))
+    expect(result.current.state).toEqual({ kind: "ready", data: "up", reloading: false })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("an engine that stays down fails after that one retry, and a refusal is never asked again", async () => {
+  vi.useFakeTimers()
+  try {
+    const down = vi.fn(async () => Promise.reject(new Error("503 Service Unavailable: service unavailable")))
+    const refused = vi.fn(async () => Promise.reject(new Error('{"_tag":"Forbidden"}')))
+    const first = renderHook(() => useResource(down))
+    const second = renderHook(() => useResource(refused))
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect([first.result.current.state.kind, down.mock.calls.length]).toEqual(["failed", 2])
+    expect([second.result.current.state.kind, refused.mock.calls.length]).toEqual(["failed", 1])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("returning to a screen shows its cached data while a fresh read runs", async () => {
   const load = vi.fn(async () => "first result")
   const first = renderHook(() => useResource(load, [], "test.return"))

@@ -17,12 +17,19 @@ vi.mock("../../../engine", () => ({
   engine: { comments: { setOrphaned }, panels: { team: async () => undefined, agents: async () => [] } }
 }))
 
+// A living editor reads the DOM up to 20 ms after a change: left open, it does so after jsdom is gone and fails the run.
+const open: Array<Editor> = []
 afterEach(() => {
   cleanup()
+  for (const editor of open.splice(0)) editor.destroy()
   vi.clearAllMocks()
 })
 
-const bare = (room: ReturnType<typeof testRooms>[number]) => new Editor({ extensions: [...createExtensions(undefined, { rich: true }).map((e) => (e.name === "starterKit" ? e.configure({ undoRedo: false }) : e)), Collaboration.configure({ document: room.doc, field: "default" })] })
+const bare = (room: ReturnType<typeof testRooms>[number]) => {
+  const editor = new Editor({ extensions: [...createExtensions(undefined, { rich: true }).map((e) => (e.name === "starterKit" ? e.configure({ undoRedo: false }) : e)), Collaboration.configure({ document: room.doc, field: "default" })] })
+  open.push(editor)
+  return editor
+}
 const text = (room: ReturnType<typeof testRooms>[number], content: string) => {
   const editor = bare(room)
   editor.commands.setContent(`<p>${content}</p>`)

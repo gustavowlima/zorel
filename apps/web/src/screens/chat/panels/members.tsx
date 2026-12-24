@@ -4,9 +4,9 @@
 // here yet, up to 8 in all; what didn't fit is said). The chat-core header renders <MemberPicker>.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Pill, Popover, SearchField, cx } from "@zorel/ui"
+import { AgentFace, Button, IconButton, MenuList, MenuRow, MenuSearch, MenuSection, MenuSeparator, Pill, Popover } from "@zorel/ui"
 import { Plus, People, Close } from "@zorel/icons"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Button as AriaButton } from "react-aria-components"
 import { useOpenNewAgent } from "../../agents/new-agent/new-agent-host"
 import { useAction } from "./action"
@@ -14,9 +14,8 @@ import type { ChatContext } from "./context"
 import { Text } from "./ui"
 import { callable, CHAT_MEMBERS_MAX, crewOf, handleOf, matches, teamsIn, withLead, withTeam } from "./rules"
 
-const MEMBER_OPEN = "flex min-w-0 flex-1 items-center gap-2.5 rounded-inset bg-transparent px-2 py-1.5 text-left text-fg [font:inherit] data-[disabled]:opacity-45"
-const HEADING = "m-0 px-2 pt-1.5 pb-0.5 text-left text-small leading-small font-medium text-fg-muted"
-const NAMES = "flex min-w-0 flex-1 flex-col gap-0.5"
+/** A member's name, laid out as a MenuRow: its row also holds buttons, so it can't be one. */
+const MEMBER_OPEN = "flex min-h-(--menu-row-h) min-w-0 flex-1 cursor-default items-center gap-2 rounded-inset border-0 bg-transparent px-2 py-1 text-left text-small leading-small text-fg outline-none [font-family:inherit]"
 
 /** Past this many candidates the list gets a search field. */
 const SEARCH_AT = 8
@@ -54,7 +53,8 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
     <Popover
       label={t("team.title")}
       placement="bottom end"
-      className="max-h-120 w-80 gap-0.5 [&>h3~h3]:mt-1.5"
+      body="menu"
+      className="w-80"
       isOpen={open}
       onOpenChange={setOpen}
       trigger={
@@ -73,83 +73,73 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
         </AriaButton>
       }
     >
-            <>
-              <h3 className={HEADING}>{t("team.title")}</h3>
-              {members.map((a, i) => (
-                <div key={a.id} className="flex items-center gap-1 rounded-inset pr-1.5 focus-within:bg-hover hover:bg-hover">
-                  <AriaButton
-                    className={MEMBER_OPEN}
-                    aria-label={`${t("team.session")} · ${a.name}`}
-                    onPress={() => {
-                      setOpen(false)
-                      onSession(a.id)
-                    }}
-                  >
-                    <AgentFace name={a.name} color={a.color} position={position(a.id)} size={24} />
-                    <span className={NAMES}>
-                      <span className="min-w-0 truncate">{a.name}</span>
-                      <Text as="span" className="min-w-0 truncate">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</Text>
-                    </span>
-                  </AriaButton>
-                  {i === 0 ? (
-                    <Pill tone="accent">{t("team.lead")}</Pill>
-                  ) : (
-                    // The lead's model drives the chat, so it follows the new lead.
-                    <Button size="sm" variant="ghost" onPress={() => void apply(withLead(chat.agentIds, a.id), { model: a.model })}>
-                      {t("team.makeLead")}
-                    </Button>
-                  )}
-                  {/* A chat always keeps one agent: the last one can't be removed, only swapped for another. */}
-                  {members.length > 1 && <IconButton icon={Close} label={t("team.removeMember", { name: a.name })} onPress={() => void apply(chat.agentIds.filter((id) => id !== a.id))} />}
-                </div>
-              ))}
-              {shown.length > 0 || candidates.length > 0 ? <h3 className={HEADING}>{t("team.add")}</h3> : null}
-              {candidates.length > SEARCH_AT && <SearchField fill label={t("agents.search")} value={query} onChange={setQuery} />}
-              {candidates.length > 0 && shown.length === 0 && <Text>{t("agents.noMatch")}</Text>}
-              {shown.map((a) => (
-                <AriaButton
-                  key={a.id}
-                  className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")}
-                  aria-label={a.name}
-                  isDisabled={chat.agentIds.length >= CHAT_MEMBERS_MAX}
-                  // The first one in also brings the chat its model.
-                  onPress={() => void apply([...chat.agentIds, a.id], first ? { model: a.model, unpin: true } : {})}
-                >
-                  <AgentFace name={a.name} color={a.color} position={position(a.id)} size={24} />
-                  <span className={NAMES}>
-                    <span className="min-w-0 truncate">{a.name}</span>
-                    {a.title && <Text as="span" className="min-w-0 truncate">{a.title}</Text>}
-                  </span>
-                  <Plus size={16} aria-hidden />
-                </AriaButton>
-              ))}
-              {/* Spec 042: a new agent made from here joins this channel (or this chat's project). */}
-              <AriaButton
-                className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")}
-                onPress={() => (setOpen(false), openNewAgent(chat.projectId ? { kind: "project", id: chat.projectId } : { kind: "chat", id: chatId }))}
-              >
-                <span className="min-w-0 flex-1">{t("newAgent.create")}</span>
-                <Plus size={16} aria-hidden />
-              </AriaButton>
-              <TeamRows chatId={chatId} ctx={ctx} onAdd={(ids, model, spill) => (setOverflow(spill), apply(ids, model ? { model, unpin: first } : {}))} />
-              {overflow > 0 && <Text>{t("teams.overflow", { count: overflow })}</Text>}
-              {members.length === 0 && candidates.length === 0 && (
-                <Text>
-                  {t("team.noAgents")} {t("team.noAgentsHint")}
-                </Text>
-              )}
-              {members.length > 1 && <Text>{t("team.mentionHint")}</Text>}
-              {action.error && (
-                <Text tone="error" role="alert">
-                  {action.error}
-                </Text>
-              )}
-            </>
+      <MenuList label={t("team.title")} role="group" className="max-h-[min(26rem,70vh)]">
+        {members.length > 0 && <MenuSection>{t("team.title")}</MenuSection>}
+        {members.map((a, i) => (
+          <li key={a.id} className="flex items-center gap-1 rounded-inset pr-1.5 focus-within:bg-hover hover:bg-hover">
+            <AriaButton
+              className={MEMBER_OPEN}
+              aria-label={`${t("team.session")} · ${a.name}`}
+              onPress={() => {
+                setOpen(false)
+                onSession(a.id)
+              }}
+            >
+              <AgentFace name={a.name} color={a.color} position={position(a.id)} size={20} />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {a.name}
+                <span className="block text-label leading-label text-fg-muted">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</span>
+              </span>
+            </AriaButton>
+            {i === 0 ? (
+              <Pill tone="accent">{t("team.lead")}</Pill>
+            ) : (
+              // The lead's model drives the chat, so it follows the new lead.
+              <Button size="xs" variant="ghost" onPress={() => void apply(withLead(chat.agentIds, a.id), { model: a.model })}>
+                {t("team.makeLead")}
+              </Button>
+            )}
+            {/* A chat always keeps one agent: the last one can't be removed, only swapped for another. */}
+            {members.length > 1 && <IconButton icon={Close} label={t("team.removeMember", { name: a.name })} onPress={() => void apply(chat.agentIds.filter((id) => id !== a.id))} />}
+          </li>
+        ))}
+        {members.length > 1 && <PanelNote>{t("team.mentionHint")}</PanelNote>}
+        {candidates.length > 0 && <MenuSection>{t("team.add")}</MenuSection>}
+        {candidates.length > SEARCH_AT && <MenuSearch label={t("agents.search")} value={query} onChange={setQuery} />}
+        {candidates.length > 0 && shown.length === 0 && <PanelNote>{t("agents.noMatch")}</PanelNote>}
+        {shown.map((a) => (
+          <MenuRow
+            key={a.id}
+            mark={<AgentFace name={a.name} color={a.color} position={position(a.id)} size={20} />}
+            label={a.name}
+            {...(a.title ? { description: a.title } : {})}
+            trailing={<Plus size={16} aria-hidden />}
+            disabled={chat.agentIds.length >= CHAT_MEMBERS_MAX}
+            // The first one in also brings the chat its model.
+            onPress={() => void apply([...chat.agentIds, a.id], first ? { model: a.model, unpin: true } : {})}
+          />
+        ))}
+        <TeamRows ctx={ctx} onAdd={(ids, model, spill) => (setOverflow(spill), apply(ids, model ? { model, unpin: first } : {}))} />
+        {overflow > 0 && <PanelNote>{t("teams.overflow", { count: overflow })}</PanelNote>}
+        {members.length === 0 && candidates.length === 0 && (
+          <PanelNote>
+            {t("team.noAgents")} {t("team.noAgentsHint")}
+          </PanelNote>
+        )}
+        <MenuSeparator />
+        {/* Spec 042: a new agent made from here joins this channel (or this chat's project). */}
+        <MenuRow icon={Plus} label={t("newAgent.create")} onPress={() => (setOpen(false), openNewAgent(chat.projectId ? { kind: "project", id: chat.projectId } : { kind: "chat", id: chatId }))} />
+        {action.error && (
+          <li className="px-2 py-1">
+            <Text tone="error" role="alert">{action.error}</Text>
+          </li>
+        )}
+      </MenuList>
     </Popover>
   )
 }
 
-function TeamRows({ ctx, onAdd }: { chatId: string; ctx: ChatContext; onAdd: (ids: string[], model: string | undefined, overflow: number) => void }) {
+function TeamRows({ ctx, onAdd }: { ctx: ChatContext; onAdd: (ids: string[], model: string | undefined, overflow: number) => void }) {
   const chat = ctx.chat
   if (!chat) return null
   const reach = callable(ctx.agents, crewOf(ctx)).map((a) => a.id)
@@ -157,23 +147,27 @@ function TeamRows({ ctx, onAdd }: { chatId: string; ctx: ChatContext; onAdd: (id
   if (teams.length === 0) return null
   return (
     <>
-      <h3 className={HEADING}>{t("teams.addTeam")}</h3>
+      <MenuSection>{t("teams.addTeam")}</MenuSection>
       {teams.map((team) => {
         const add = withTeam(team.agentIds, reach, chat.agentIds)
         const done = add.added.length === 0
         const nameOf = (id: string) => ctx.agents.find((a) => a.id === id)?.name ?? id
         const model = chat.agentIds.length === 0 ? ctx.agents.find((a) => a.id === add.added[0])?.model : undefined
         return (
-          <AriaButton key={team.id} className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")} aria-label={team.name} isDisabled={done} onPress={() => onAdd(add.ids, model, add.overflow)}>
-            <People size={20} aria-hidden />
-            <span className={NAMES}>
-              <span className="min-w-0 truncate">{team.name}</span>
-              <Text as="span" className="min-w-0 truncate">{done ? t("teams.allIn") : t("teams.added", { names: add.added.map(nameOf).join(", ") })}</Text>
-            </span>
-            <Plus size={16} aria-hidden />
-          </AriaButton>
+          <MenuRow
+            key={team.id}
+            mark={<People size={20} aria-hidden />}
+            label={team.name}
+            description={done ? t("teams.allIn") : t("teams.added", { names: add.added.map(nameOf).join(", ") })}
+            trailing={<Plus size={16} aria-hidden />}
+            disabled={done}
+            onPress={() => onAdd(add.ids, model, add.overflow)}
+          />
         )
       })}
     </>
   )
 }
+
+/** A line of help among the rows, on their text margin. */
+const PanelNote = ({ children }: { children: ReactNode }) => <li className="px-2 py-1 text-label leading-label text-fg-muted">{children}</li>

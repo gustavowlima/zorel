@@ -13,7 +13,7 @@ const settings = vi.hoisted(() => ({
 // The team section reads its members from settingsB.team; this file only checks where the route lands, so that read stays pending.
 vi.mock("../../engine", () => ({ engine: { settings, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
 const shellMock = vi.hoisted(() => ({
-  appVersion: vi.fn(async () => "1.2.3"), checkUpdates: vi.fn(async () => "latest"), opensAtLogin: vi.fn(async () => false), setOpensAtLogin: vi.fn(async (on: boolean) => on),
+  appVersion: vi.fn(async () => "1.2.3"), checkUpdates: vi.fn(async () => "latest"), updateSource: vi.fn(async () => "ready"), opensAtLogin: vi.fn(async () => false), setOpensAtLogin: vi.fn(async (on: boolean) => on),
   setKeepAwake: vi.fn(async () => {}), notifyPrefs: vi.fn(async () => ({ enabled: true, sound: false })), setNotifyPrefs: vi.fn(async () => {}), sendTestNotice: vi.fn(async () => {}),
   playChime: vi.fn(async () => {}), hasNotifySettings: vi.fn(async () => false), openNotifySettings: vi.fn(async () => {}), openExternal: vi.fn(async () => {}),
   pickFolder: vi.fn(async (): Promise<string | null> => null), exportWorkspace: vi.fn(async () => true), importWorkspace: vi.fn(), appIcon: vi.fn(async () => null), isTeamServer: vi.fn(async () => false)
@@ -239,8 +239,23 @@ test("the update check shows what the shell answered and waits while it runs", a
   await screen.findByText("Version 1.2.3")
   fireEvent.click(screen.getByRole("button", { name: "Check now" }))
   await waitFor(() => expect((screen.getByRole("button", { name: "Check now" }) as HTMLButtonElement).disabled).toBe(true))
-  answer("noFeed")
+  answer("latest")
+  expect(await screen.findByText("Up to date")).toBeTruthy()
+})
+
+test("a build that can't update itself offers the install command, and no check", async () => {
+  shellMock.updateSource.mockResolvedValueOnce("noFeed")
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+  render(<AboutGroup />)
   expect(await screen.findByText(/can't update itself/)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Copy command" }))
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy()
+  expect(writeText).toHaveBeenCalledWith("curl -fsSL https://zorel.dev/install | sh")
+  fireEvent.click(screen.getByRole("button", { name: "Open zorel.dev" }))
+  expect(shellMock.openExternal).toHaveBeenCalledWith("https://zorel.dev")
+  expect(shellMock.checkUpdates).not.toHaveBeenCalled()
 })
 
 test("the settings search opens what it found, and Team is hidden off a team server", async () => {

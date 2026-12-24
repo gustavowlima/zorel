@@ -17,6 +17,8 @@ import type { Memory } from "./types"
 
 /** A fact row's height before it is measured. */
 const FACT_ROW_PX = 72
+/** The longest sentence the engine keeps (`NewMemory.text`). */
+const TEACH_MAX = 4000
 
 export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: string) => void; query: string }) {
   const { memories, loading, failed, reload, owners } = useMemoryData()
@@ -296,16 +298,16 @@ function ReviewCard(props: {
 }
 
 // Teach: one line with a + before it; its button turns primary once there is something to teach. Enter teaches.
-function Teach({ tab, onTeach }: { tab: string; onTeach: (scope: string, text: string) => Promise<boolean> }) {
+function Teach({ tab, onTeach }: { tab: string; onTeach: (scope: string, text: string) => Promise<string | null> }) {
   const { owners } = useMemoryData()
   const [text, setText] = useState("")
-  const [refused, setRefused] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const ready = text.trim() !== ""
   const submit = async () => {
     if (!ready) return
-    const ok = await onTeach(teachScope(tab), text.trim())
-    setRefused(!ok)
-    if (ok) setText("")
+    const why = await onTeach(teachScope(tab), text.trim())
+    setRefused(why)
+    if (why === null) setText("")
   }
   return (
     <div className="mem-teach-wrap">
@@ -317,14 +319,14 @@ function Teach({ tab, onTeach }: { tab: string; onTeach: (scope: string, text: s
         }}
       >
         <Plus size={16} aria-hidden />
-        <input className="mem-teach-input" aria-label={t("memory.teachLabel")} placeholder={teachHint(tab, owners)} value={text} onChange={(event) => setText(event.target.value)} />
+        <input className="mem-teach-input" maxLength={TEACH_MAX} aria-label={t("memory.teachLabel")} placeholder={teachHint(tab, owners)} value={text} onChange={(event) => setText(event.target.value)} />
         <Button type="submit" size="sm" variant={ready ? "primary" : "secondary"} isDisabled={!ready}>
           {t("memory.teachAction")}
         </Button>
       </form>
       {refused && (
         <div className="mem-note" role="alert">
-          {m("failed")}
+          {refused}
         </div>
       )}
     </div>

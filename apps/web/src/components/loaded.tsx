@@ -3,7 +3,7 @@ import { t } from "@zorel/i18n"
 import { isStatusLine } from "@zorel/client"
 import { Button, EmptyState, Spinner, cx } from "@zorel/ui"
 import { type ReactNode, useEffect, useState } from "react"
-import type { Resource } from "../state/resource"
+import { isUnavailable, type Resource } from "../state/resource"
 
 /** Fast loads keep the layout quiet. Show a short status only when the wait is noticeable. */
 export function Loading({ label = t("common.loading"), children, compact = false }: { label?: string; children?: ReactNode; compact?: boolean }) {
@@ -21,9 +21,9 @@ export function Loading({ label = t("common.loading"), children, compact = false
 }
 
 /** The read failed: the offline scene, what happened (`text`), a quiet `detail`
- * (the engine's reason; a bare HTTP status line is left out), and a way to ask again. */
+ * (the engine's reason; a bare HTTP status line or a transport's own words are left out), and a way to ask again. */
 export function Failed({ onRetry, text = t("common.loadFailed"), detail }: { onRetry?: () => void; text?: string; detail?: string }) {
-  const reason = detail && !isStatusLine(detail) ? detail : undefined
+  const reason = detail && !isStatusLine(detail) && !isUnavailable(detail) ? detail : undefined
   return (
     <div className="zr-load-failed" role="alert">
       <EmptyState

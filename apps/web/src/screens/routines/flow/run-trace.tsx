@@ -52,7 +52,7 @@ export function RunTrace() {
   }, [load])
 
   const bar = (
-    <TopBar title={`${t("routines.title")} / ${t("flows.run.title")}`} crumbs={<Crumbs><Crumbs.Link onPress={() => go("/routines")}>{t("routines.title")}</Crumbs.Link><Crumbs.Current>{t("flows.run.title")}</Crumbs.Current></Crumbs>}>
+    <TopBar title={`${t("routines.title")} / ${t("flows.run.title")}`} back={{ label: t("flows.run.back"), onPress: () => go("/routines") }} crumbs={<Crumbs><Crumbs.Link onPress={() => go("/routines")}>{t("routines.title")}</Crumbs.Link><Crumbs.Current>{t("flows.run.title")}</Crumbs.Current></Crumbs>}>
       <Button variant="secondary" onPress={() => go(`/routines/${id}`)}>{t("flows.edit")}</Button>
     </TopBar>
   )

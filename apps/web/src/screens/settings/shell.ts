@@ -14,6 +14,10 @@ type ImportAnswer = { status: "staged"; projects: number; chats: number } | { st
 export const shell = {
   appVersion: () => invoke<string>("app_version"),
   checkUpdates: () => invoke<UpdateAnswer>("check_updates"),
+  /** Whether this build has a feed to update from ("ready"), known without asking it. */
+  updateSource: () => invoke<"ready" | "unsupported" | "noFeed">("check_updates", { ask: false }),
+  /** Closes Zorel, its engine too, and opens it again. */
+  reopen: () => invoke<void>("quit_now", { again: true }),
   /** Whether Zorel opens at login (the system's login item). */
   opensAtLogin: () => invoke<boolean>("open_at_login_get"),
   /** Returns the state the system ended up in (false when it refused). */

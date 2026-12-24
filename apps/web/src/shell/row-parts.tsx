@@ -26,11 +26,12 @@ export function RowDetail({ tone, className, ...props }: ComponentProps<"span"> 
 const ACTING = "group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-focus-visible/row:opacity-100 group-has-[[aria-expanded=true]]/row:opacity-100 [@media(hover:none)]:opacity-100"
 const RESTING = "group-hover/row:opacity-0 group-focus-within/row:opacity-0 group-focus-visible/row:opacity-0 group-has-[[aria-expanded=true]]/row:opacity-0 [@media(hover:none)]:opacity-0"
 
-/** The end of a row: what it says at rest (an age, a count), and in the same place, when the row is hovered or focused, its actions. */
+/** The end of a row: what it says at rest (an age, a count), and in the same place, when the row is hovered or focused, its actions.
+ *  The rest never takes the pointer: faded out (opacity 0) it is painted over the actions, and would take their clicks. */
 export function RowEnd({ rest, children }: { rest: ReactNode; children: ReactNode }) {
   return (
     <span className="grid flex-none items-center justify-items-end">
-      <span className={cx("col-start-1 row-start-1 flex items-center pr-2 text-small font-normal text-fg-muted tabular-nums transition-opacity duration-(--dur-fast)", RESTING)}>{rest}</span>
+      <span className={cx("pointer-events-none col-start-1 row-start-1 flex items-center pr-2 text-small font-normal text-fg-muted tabular-nums transition-opacity duration-(--dur-fast)", RESTING)}>{rest}</span>
       <span className={cx("col-start-1 row-start-1 flex items-center opacity-0 transition-opacity duration-(--dur-fast)", ACTING)}>{children}</span>
     </span>
   )

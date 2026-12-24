@@ -5,22 +5,22 @@
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
 import { Button, EmptyState, Menu, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { Warning, Check, Clock, Plus } from "@zorel/icons"
+import { Check, Plus } from "@zorel/icons"
 import { useCallback, useState } from "react"
 import { useSearchParams } from "react-router"
 import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
-import { CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, connectedOf, connectorBody, customServers, MODES, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
+import { CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, connectedOf, connectorBody, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
 import { about, Marketplace } from "./connector-marketplace"
 import { m } from "./connector-messages"
 import { ScopePill, useConnectorScope } from "./connector-scope"
-import { CustomDialog, CustomRow, KeysDialog, Mark, TestedView, TokenDialog } from "./connector-dialogs"
+import { ConnectorState, CustomDialog, CustomRow, KeysDialog, Mark, modeEntries, TestedView, TokenDialog } from "./connector-dialogs"
 import { useGoogleConnector } from "./google-accounts"
 import { shell } from "./shell"
 import type { McpServer } from "./types"
-import { Column, FieldBlock, Group, Lede, Muted, failureText, Status, useConfirm } from "./ui"
+import { Column, Group, Lede, failureText, Status, useConfirm } from "./ui"
 
 export default function Connectors() {
   const servers = useResource(engine.settingsB.servers)
@@ -102,6 +102,7 @@ export default function Connectors() {
     }
     reloadAll()
   }
+  const sign = signed.state.kind === "ready" ? signed.state.data : { signedIn: [], refused: [], accounts: {} as Record<string, string> }
   // A key connector the person has not connected with their own key yet (each person connects with theirs).
   const needsOwnKey = (s: McpServer) => s.auth !== "oauth" && s.envKeys.length > 0 && signed.state.kind === "ready" && !signed.state.data.signedIn.includes(s.id)
   const custom = (servers.state.kind === "ready" ? customServers(servers.state.data) : []).filter((s) => scope.shows(s)).sort((a, b) => Number(a.ownerId === null) - Number(b.ownerId === null))
@@ -126,7 +127,6 @@ export default function Connectors() {
       {google.overlays}
       <Loaded resource={servers.state} reload={servers.reload}>
         {(list) => {
-          const sign = signed.state.kind === "ready" ? signed.state.data : { signedIn: [], refused: [], accounts: {} as Record<string, string> }
           const connected = CATALOG.flatMap((c) => {
             const s = connectedOf(list, c)
             return s ? [{ c, s }] : []
@@ -164,7 +164,7 @@ export default function Connectors() {
                     // Another person's call (the team's connector, for a member): they may test and sign in, not change or remove it.
                     const manage = !scope.me || mayManageConnector(s, scope.me)
                     const entries = [
-                      ...(manage ? [...MODES.map((m) => ({ id: `mode:${m}`, label: t(`mcp.modes.${m}` as const), checked: m === s.mode })), { type: "separator" as const }] : []),
+                      ...(manage ? [...modeEntries(s.mode), { type: "separator" as const }] : []),
                       { id: "test", label: t("connectors.test") },
                       ...(c.auth !== "none" ? [{ id: "reconnect", label: t("connectors.reconnect") }] : []),
                       ...(manage ? [{ id: "disconnect", label: t("connectors.disconnect"), danger: true }] : [])
@@ -178,12 +178,7 @@ export default function Connectors() {
                           hint={t(`connectors.about.${c.id}` as never)}
                           control={
                             <>
-                              <FieldBlock className="items-end gap-0">
-                                {state === "waiting" && <Status tone="wait" icon={<Clock size={16} aria-hidden />}>{t("connectors.waiting")}</Status>}
-                                {attention && <Status tone="warn" icon={<Warning size={16} aria-hidden />}>{state === "attention" ? t("connectors.attention") : t("connectors.notSignedIn")}</Status>}
-                                {state === "connected" && <Status tone="ok" icon={<Check size={16} aria-hidden />}>{sign.accounts[s.id] ?? t("connectors.connected")}</Status>}
-                                <Muted>{t(`mcp.modes.${s.mode}` as const)}</Muted>
-                              </FieldBlock>
+                              <ConnectorState state={state} account={sign.accounts[s.id]} mode={s.mode} />
                               {(state === "waiting" || (attention && manage)) && (
                                 <Button
                                   variant="ghost"
@@ -233,11 +228,13 @@ export default function Connectors() {
                     <CustomRow
                       key={s.id}
                       server={s}
+                      state={rowState(s, sign, waiting)}
                       tested={tested[s.id]}
                       badge={scope.onTeam ? <ScopePill s={s} /> : undefined}
                       {...(needsOwnKey(s) ? { onConnectKey: () => setKeysFor(s) } : {})}
                       {...(!scope.me || mayManageConnector(s, scope.me) ? { onPatch: (change: { enabled?: boolean; mode?: Mode }) => patch(s, change), onRemove: () => askRemove(s, t("mcp.removeTitle", { name: s.name }), t("mcp.removeBody"), t("common.remove")) } : {})}
                       onTest={() => test(s.id)}
+                      onCancel={() => setWaiting(undefined)}
                       onSignIn={() => void signIn(s.id).catch(fail("connectors.failed"))}
                     />
                   ))}

@@ -312,6 +312,13 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         const routes = rt.routesOf(row, agent, parseFailover(yield* store.preference(FAILOVER_KEY)))
         const tried: string[] = []
         let actedAny = false
+        // Nothing was acted on: the next attempt starts the reply over.
+        const startOver = Effect.suspend(() => {
+          acc.text = ""
+          acc.steps.length = 0
+          timing.reset()
+          return store.savePartial(row.id, "")
+        })
         for (let i = 0; i < routes.length; i++) {
           const r = routes[i]!
           const account = yield* accounts.resolve(r.model, r.accountId)
@@ -330,14 +337,23 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           route.accountId = account?.id ?? r.accountId
           acc.error = undefined
           let result = yield* attempt(r.model, account)
+          // "Not signed in" is believed at once only when the account's CLI says so too. Its login may not have been
+          // readable for a moment (a slow keychain at start, a token being renewed): then it's tried once more, afresh.
+          if (acc.error && account && result.failure?.reason === "auth" && !result.acted) {
+            const signedOut = yield* accounts.signedOut(account.id)
+            yield* Effect.logInfo("sign-in refused", { model: r.model, accountId: account.id, signedOut })
+            if (!signedOut) {
+              yield* rt.closeSession(rt.sessionKey({ ...row, model: r.model, accountId: account.id }))
+              yield* startOver
+              acc.error = undefined
+              result = yield* attempt(r.model, account)
+            }
+          }
           // The last route failed in passing and nothing was acted on: wait and try it again, the reply started over each time.
           // The session can go on where the reply stopped (spec 046): the continuation below, not a restart, handles it.
           for (let n = 0; last && acc.error && result.failure && !result.acted && !canContinue(r.model, account, last, result) && worthRetrying(result.failure.reason) && n < RETRY.max; n++) {
             yield* Effect.logInfo("retrying", { model: r.model, reason: result.failure.reason, attempt: n + 1 })
-            acc.text = ""
-            acc.steps.length = 0
-            timing.reset()
-            yield* store.savePartial(row.id, "")
+            yield* startOver
             yield* Effect.sleep(retryDelayMs(n))
             acc.error = undefined
             result = yield* attempt(r.model, account)
@@ -360,10 +376,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           switches.push(sw)
           yield* rt.publish(chatId, ev("failover", { turnId: row.id, switch: sw }))
           yield* Effect.logInfo("failover", { from: r.model, to: next.model, reason: f.reason })
-          acc.text = "" // nothing was acted on: the next route starts the reply over
-          acc.steps.length = 0
-          timing.reset()
-          yield* store.savePartial(row.id, "")
+          yield* startOver
         }
         // Several routes tried and all failed: say what happened on each.
         if (acc.error && tried.length > 1) acc.error = `${acc.error}\n\n${tried.join("\n")}`

@@ -236,6 +236,8 @@ export const Api = HttpApi.make("zorel")
       // one already started answers it as it is.
       .add(HttpApiEndpoint.post("create", "/api/tasks", { payload: NewTask, success: Task.pipe(HttpApiSchema.status(201)), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       .add(HttpApiEndpoint.post("start", "/api/tasks/:id/start", { params: idParam, success: Task, error: HttpApiError.NotFound }))
+      // Deletes a task with the ones its own chat gave. Their work stops; the conversations stay.
+      .add(HttpApiEndpoint.delete("remove", "/api/tasks/:id", { params: idParam, error: HttpApiError.NotFound }))
   )
   // Spec 030 (D11): the person's own suggestions.
   .add(
@@ -372,7 +374,7 @@ export const Api = HttpApi.make("zorel")
       // A bridge between two maps ("related to"): recall in either crosses it, to that point and its own facts only.
       .add(HttpApiEndpoint.post("connect", "/api/memories/map/links", { payload: Schema.Struct({ a: Id, b: Id }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       .add(HttpApiEndpoint.post("disconnect", "/api/memories/map/links/remove", { payload: Schema.Struct({ a: Id, b: Id }), error: HttpApiError.NotFound }))
-      .add(HttpApiEndpoint.post("create", "/api/memories", { payload: NewMemory, success: Memory, error: HttpApiError.BadRequest }))
+      .add(HttpApiEndpoint.post("create", "/api/memories", { payload: NewMemory, success: Memory, error: [HttpApiError.BadRequest, HttpApiError.Conflict] }))
       .add(HttpApiEndpoint.patch("update", "/api/memories/:id", { params: idParam, payload: MemoryPatch, success: Memory, error: [HttpApiError.NotFound, HttpApiError.BadRequest, HttpApiError.Conflict] }))
       // Delete for good: only a forgotten one (the record that kept it from being learned again goes too).
       .add(HttpApiEndpoint.delete("remove", "/api/memories/:id", { params: idParam, error: [HttpApiError.NotFound, HttpApiError.Conflict] }))

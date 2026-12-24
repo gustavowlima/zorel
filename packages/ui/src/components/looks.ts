@@ -71,7 +71,7 @@ export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items
 /** The closed select: a field-style control (the input's fill and border), not a grey button, so it sits with inputs, segments and tabs.
  *  It goes after `buttonStyles` in `cx`, so these utilities replace the button's. `toolbar` is quiet like a ToolButton (no fill or border at rest). */
 export const selectTriggerStyles = cva(
-  "zr-select-trigger rounded-item max-w-full justify-between gap-2 outline-none transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[pressed]:scale-100 [&_[data-placeholder]]:text-fg-muted [&_.zr-select-hint]:hidden [&_.zr-menu-check]:hidden aria-expanded:[&_.zr-select-chevron]:rotate-180",
+  "zr-select-trigger rounded-item max-w-full justify-between gap-2 outline-none transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[pressed]:scale-100 [&_[data-placeholder]]:text-fg-muted [&_.zr-select-hint]:hidden [&_.zr-select-value>span:empty]:hidden [&_.zr-menu-check]:hidden aria-expanded:[&_.zr-select-chevron]:rotate-180",
   {
     variants: {
       variant: {

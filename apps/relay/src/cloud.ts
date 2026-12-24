@@ -155,7 +155,51 @@ export async function calendarNotice(request: Request, keys: readonly string[], 
 }
 
 const page = (message: string, status: number) =>
-  HttpServerResponse.text(`<!doctype html><meta charset="utf-8"><title>Zorel</title><p>${message}</p>`, { status, contentType: "text/html; charset=utf-8", headers: { "cache-control": "no-store" } })
+  HttpServerResponse.text(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connection incomplete · Zorel</title>
+    <style>
+      *{box-sizing:border-box;cursor:default}
+      html{color-scheme:dark;background:#0b0c0e}
+      body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:2rem 1.25rem;background:radial-gradient(ellipse 42rem 24rem at 50% 43%,#101b2c,transparent);color:#f3f4f6;font:400 1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+      main{width:min(100%,40rem);margin:auto;text-align:center;overflow-wrap:anywhere}
+      svg{display:block;width:min(100%,22rem);height:auto;margin:0 auto 1.25rem}
+      strong{color:#d9dfea;font-size:1.05rem;letter-spacing:-.035em}
+      h1{margin:.8rem auto 1rem;font-size:clamp(1.8rem,4.2vw,2.75rem);font-weight:600;letter-spacing:-.045em;line-height:1.12;text-wrap:balance}
+      p{max-width:46ch;margin:auto;color:#c4cbd7;text-wrap:pretty}
+    </style></head><body><main>
+    <svg viewBox="0 0 340 142" aria-hidden="true">
+      <g fill="#191c22" stroke="#39404b" stroke-width="1.5">
+        <rect x="18" y="22" width="98" height="98" rx="25"/>
+        <rect x="224" y="22" width="98" height="98" rx="25"/>
+      </g>
+      <g transform="translate(27 31) scale(.8)">
+        <path fill="#5fb0ff" d="M24 14L35.5 21V34L24 41 12.5 34V21ZM50 14L61.5 21V34L50 41 38.5 34V21ZM76 14L87.5 21V34L76 41 64.5 34V21Z"/>
+        <path fill="#fff" d="M63 37L74.5 43.5V56.5L63 63 51.5 56.5V43.5Z"/>
+        <path fill="#0a84ff" d="M24 59L35.5 66V79L24 86 12.5 79V66ZM50 59L61.5 66V79L50 86 38.5 79V66ZM76 59L87.5 66V79L76 86 64.5 79V66Z"/>
+      </g>
+      <g fill="none" stroke-linecap="round">
+        <path d="M122 71Q138 53 151 65" stroke="#9479f4" stroke-width="5" stroke-dasharray="1 9"/>
+        <path d="M189 77Q203 89 218 71" stroke="#479cff" stroke-width="5" stroke-dasharray="1 9"/>
+        <path d="M162 54L156 46M178 88L184 96M174 60L166 82" stroke="#ef8985" stroke-width="4"/>
+        <rect x="244" y="47" width="58" height="53" rx="10" stroke="#aab7cd" stroke-width="3"/>
+        <path d="M245 63H301" stroke="#479cff" stroke-width="6"/>
+        <path d="M258 40V52M288 40V52" stroke="#c4d8ff" stroke-width="5"/>
+        <path d="M256 76H260M271 76H275M286 76H290M256 88H260M271 88H275M286 88H290" stroke="#aab7cd" stroke-width="5"/>
+      </g>
+    </svg>
+    <strong>Zorel</strong><h1>Connection incomplete</h1>
+    <p>${message.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")}</p>
+    </main></body></html>`, {
+    status,
+    contentType: "text/html; charset=utf-8",
+    headers: {
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer"
+    }
+  })
 
 export const GoogleGroup = HttpApiBuilder.group(CloudApi, "google", (h) =>
   Effect.succeed(

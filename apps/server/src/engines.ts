@@ -152,7 +152,7 @@ export function classifyMessage(message: string): EngineFailure | undefined {
   if (/usage limit|limit reached|hit your limit|quota exceeded|out of credits/.test(m)) return { reason: "limit" }
   if (/\b402\b|billing|payment|insufficient[ _](credit|balance|funds|quota)/.test(m)) return { reason: "billing" }
   if (/\b429\b|rate.?limit|too many requests/.test(m)) return { reason: "rate_limit" }
-  if (/\b40[13]\b|unauthori[sz]ed|forbidden|invalid api key|authentication|not logged in|log ?in|login/.test(m)) return { reason: "auth" }
+  if (/\b40[13]\b|unauthori[sz]ed|forbidden|invalid api key|authentication|not logged in|\blog ?in\b/.test(m)) return { reason: "auth" }
   if (/timed? ?out|timeout/.test(m)) return { reason: "timeout" }
   if (/econn|enotfound|network|fetch failed|socket|connection (reset|refused|closed)/.test(m)) return { reason: "network" }
   if (/\b5\d\d\b|overloaded|unavailable|server error|not installed|exited|saiu|encerrou/.test(m)) return { reason: "unavailable" }
@@ -161,7 +161,8 @@ export function classifyMessage(message: string): EngineFailure | undefined {
 
 // Claude SDK assistant-message error codes → failover reasons (content/request errors don't switch).
 const CLAUDE_ERRORS: Record<string, FailureReason | undefined> = {
-  authentication_failed: "auth", oauth_org_not_allowed: "auth", account_on_hold: "auth", verification_required: "auth", cloud_credential_error: "auth",
+  authentication_failed: "auth", cloud_credential_error: "auth",
+  oauth_org_not_allowed: "unavailable", account_on_hold: "unavailable", verification_required: "unavailable", // signed in, but refused
   billing_error: "billing", rate_limit: "rate_limit", overloaded: "unavailable", server_error: "unavailable"
 }
 

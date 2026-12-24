@@ -4,7 +4,7 @@
 // only the e-mail field of the login file agy wrote (agy has no status command).
 import type { AccountProvider, AccountUsage, AccountWindow, ProviderAccount } from "@zorel/contracts"
 import { BunServices } from "@effect/platform-bun"
-import { Cache, Context, Deferred, Effect, Layer, Result, Semaphore } from "effect"
+import { Cache, Context, Deferred, Effect, Exit, Layer, Result, Semaphore } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
@@ -39,6 +39,7 @@ interface Status {
   readonly identity: string | null
 }
 const SIGNED_OUT: Status = { loggedIn: false, identity: null }
+const NOT_INSTALLED = 127 // the shell's own code for a command that isn't there
 
 const processEnv = () => {
   const env: Record<string, string> = {}
@@ -52,18 +53,18 @@ type Unread = { readonly message: string } // why a CLI gave no reading
 interface Cli {
   readonly bin: string
   readonly env: (a: Pick<AccountRow, "home">) => Record<string, string>
-  readonly status: (a: AccountRow) => Effect.Effect<Status, never, ChildProcessSpawner.ChildProcessSpawner>
+  readonly status: (a: AccountRow) => Effect.Effect<Status | undefined, never, ChildProcessSpawner.ChildProcessSpawner> // undefined: it gave no answer, which isn't a sign-out
   readonly login: (a: Pick<AccountRow, "home">) => string[]
   readonly logout: string[] | null // null: deleting the account's folder signs it out
   readonly pastesCode?: true // the sign-in always waits for a code pasted back (on a desktop too)
   readonly limits?: (a: AccountRow) => Effect.Effect<ReadonlyArray<AccountWindow>, Unread, ChildProcessSpawner.ChildProcessSpawner> // absent: the CLI reports no limits
 }
 
-// One of its CLI's commands, run to the end (30 s at most): what it printed, and -1 when it isn't installed or gave no answer.
+// One of its CLI's commands, run to the end (30 s at most): what it printed, and -1 when it gave no answer.
 const run = Effect.fnUntraced(function* (a: AccountRow, args: ReadonlyArray<string>) {
   const cli = CLIS[a.provider as AccountProvider]
   const bin = which(cli.bin)
-  if (!bin) return { code: -1, out: "" }
+  if (!bin) return { code: NOT_INSTALLED, out: "" }
   if (a.home) mkdirSync(a.home, { recursive: true })
   return yield* runToEnd(ChildProcess.make(bin, args, { stdin: "ignore", env: cli.env(a), forceKillAfter: "1 second" })).pipe(
     Effect.timeout("30 seconds"),
@@ -90,12 +91,12 @@ const CLIS: Record<AccountProvider, Cli> = {
     bin: "claude",
     env: (a) => ({ ...processEnv(), ...(a.home && { CLAUDE_CONFIG_DIR: a.home }) }),
     status: (a) =>
-      Effect.map(run(a, ["auth", "status", "--json"]), ({ out }) => {
+      Effect.map(run(a, ["auth", "status", "--json"]), ({ code, out }) => {
         try {
           const s = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1))
           return { loggedIn: !!s.loggedIn, identity: [s.email, s.subscriptionType].filter(Boolean).join(" · ") || null }
         } catch {
-          return SIGNED_OUT
+          return code === NOT_INSTALLED ? SIGNED_OUT : undefined
         }
       }),
     login: () => ["auth", "login", "--claudeai"],
@@ -108,7 +109,8 @@ const CLIS: Record<AccountProvider, Cli> = {
     status: (a) =>
       Effect.map(run(a, ["login", "status"]), ({ code, out }) => {
         const loggedIn = code === 0 && /logged in/i.test(out) && !/not logged in/i.test(out)
-        return { loggedIn, identity: loggedIn ? (/using (\w+)/i.exec(out)?.[1] ?? null) : null }
+        if (!loggedIn) return code === NOT_INSTALLED || /not logged in/i.test(out) ? SIGNED_OUT : undefined
+        return { loggedIn, identity: /using (\w+)/i.exec(out)?.[1] ?? null }
       }),
     login: () => ["login", ...(SERVER ? ["--device-auth"] : [])],
     logout: ["logout"],
@@ -119,7 +121,7 @@ const CLIS: Record<AccountProvider, Cli> = {
   antigravity: {
     bin: "agy",
     env: (a) => ({ ...processEnv(), ...(a.home && ANTIGRAVITY_FILE_LOGIN) }),
-    status: (a) => (a.home ? Effect.sync(() => antigravityFileStatus(antigravityGeminiDir(a.home!))) : Effect.map(run(a, ["models"]), ({ out }) => ({ loggedIn: parseAntigravityModels(out).length > 0, identity: null }))),
+    status: (a) => (a.home ? Effect.sync(() => antigravityFileStatus(antigravityGeminiDir(a.home!))) : Effect.map(run(a, ["models"]), ({ code, out }) => (code === -1 ? undefined : { loggedIn: parseAntigravityModels(out).length > 0, identity: null }))),
     login: (a) => ["acp", "--disable-telemetry", "--gemini-dir", antigravityDir(a.home ? antigravityGeminiDir(a.home) : undefined), "--login"],
     logout: null,
     pastesCode: true,
@@ -147,6 +149,10 @@ interface AccountsService {
   readonly answer: (id: string, code: string) => Effect.Effect<boolean>
   // The account a turn runs on: the chosen one if it serves this model, otherwise the provider's default.
   readonly resolve: (model: string, accountId: string | null) => Effect.Effect<AccountRow | undefined>
+  // Asks its CLI now whether nobody is signed in. False when it says someone is, and when it gives no answer.
+  readonly signedOut: (id: string) => Effect.Effect<boolean>
+  // When someone last signed in through Zorel since it started; a failure older than that says nothing about the account.
+  readonly signedInAt: (id: string) => number | undefined
   // Failover (§6.1): a subscription that hit its limit waits until `until`; the last limit reading is kept.
   readonly hold: (id: string, until: number) => Effect.Effect<void>
   // A reading from a running session: its windows replace the ones with the same id.
@@ -192,17 +198,19 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
       // When every window was last read. Not the saved `readAt`: a turn's notice moves it too, and brings a single window.
       const readAll = new Map<string, number>()
       const signingIn = new Map<string, SigningIn>()
-      // Who each account is signed in as, asked of its CLI at most every 30 s.
-      const statuses = yield* Cache.make({
-        capacity: 1000,
-        timeToLive: "30 seconds",
-        lookup: (id: string) => Effect.flatMap(store.account(id), (a): Effect.Effect<Status, never, ChildProcessSpawner.ChildProcessSpawner> => (a ? CLIS[a.provider as AccountProvider].status(a) : Effect.succeed(SIGNED_OUT)))
-      })
+      const signIns = new Map<string, number>() // account → when its last sign-in here ended well
+      // Who each account is signed in as, asked of its CLI at most every 30 s (5 s when it gave no answer).
+      const statuses = yield* Cache.makeWith(
+        (id: string) => Effect.flatMap(store.account(id), (a): Effect.Effect<Status | undefined, never, ChildProcessSpawner.ChildProcessSpawner> => (a ? CLIS[a.provider as AccountProvider].status(a) : Effect.succeed(SIGNED_OUT))),
+        { capacity: 1000, timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value ? "30 seconds" : "5 seconds") }
+      )
       const status = (id: string) => Effect.provide(Cache.get(statuses, id), platform)
       const toPublic = (a: AccountRow) =>
         Effect.map(status(a.id), (s): ProviderAccount => ({
           id: a.id, label: a.label, kind: a.kind, provider: a.provider, isDefault: a.id === defaultId(a.provider as AccountProvider),
-          installed: !!which(CLIS[a.provider as AccountProvider].bin), loggedIn: s.loggedIn, identity: s.identity ?? a.identity, loggingIn: signingIn.has(a.id),
+          installed: !!which(CLIS[a.provider as AccountProvider].bin),
+          loggedIn: s ? s.loggedIn : !!a.identity, // no answer: as signed in as it has ever been
+          identity: s?.identity ?? a.identity, loggingIn: signingIn.has(a.id),
           limitedUntil: a.limitedUntil && a.limitedUntil > Date.now() ? a.limitedUntil : null, usage: usageOf(a), createdAt: a.createdAt
         }))
       // Only folders Zorel created can be deleted.
@@ -246,7 +254,8 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             return Effect.andThen(Cache.invalidate(statuses, a.id), Deferred.succeed(link, null))
           })),
           Effect.andThen(status(a.id)),
-          Effect.flatMap((s) => (s.identity ? Effect.asVoid(store.updateAccount(a.id, { identity: s.identity })) : Effect.void))
+          Effect.tap((s) => Effect.sync(() => s?.loggedIn && signIns.set(a.id, Date.now()))),
+          Effect.flatMap((s) => (s?.identity ? Effect.asVoid(store.updateAccount(a.id, { identity: s.identity })) : Effect.void))
         )
       }
 
@@ -330,6 +339,8 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             const chosen = accountId ? yield* store.account(accountId) : undefined
             return chosen?.provider === provider ? chosen : yield* store.account(defaultId(provider))
           }),
+        signedOut: (id) => Effect.andThen(Cache.invalidate(statuses, id), Effect.map(status(id), (s) => s?.loggedIn === false)),
+        signedInAt: (id) => signIns.get(id),
         hold: (id, until) => Effect.asVoid(store.updateAccount(id, { limitedUntil: until })),
         observe: (id, windows) =>
           Effect.gen(function* () {

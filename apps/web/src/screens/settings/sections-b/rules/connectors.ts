@@ -177,7 +177,7 @@ export const hiddenInReadMode = (readOnly: boolean, cls: ToolInfo["cls"]): boole
 export type Tested = { kind: "checking" } | { kind: "failed"; error: string } | { kind: "tools"; tools: readonly ToolInfo[] }
 
 /** What a connected catalog row says about its state (an icon and a word, never colour alone). */
-type RowState = "waiting" | "attention" | "notSignedIn" | "connected"
+export type RowState = "waiting" | "attention" | "notSignedIn" | "connected"
 
 export function rowState(s: Pick<McpServer, "id" | "auth"> & { envKeys?: readonly string[] }, signed: Pick<SignedIn, "signedIn" | "refused">, waitingId: string | undefined): RowState {
   if (waitingId === s.id) return "waiting"

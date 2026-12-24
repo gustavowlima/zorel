@@ -2,46 +2,46 @@
 name: Zorel
 description: An AI agent workspace for code, dark, compact and quiet.
 colors:
-  frame: "#0e0e0f"
-  canvas: "#19191a"
-  sidebar: "#000000"
-  surface: "#202021"
-  raised: "#252526"
-  float: "#161617"
-  field: "rgb(0 0 0 / 14%)"
-  border-field: "rgb(255 255 255 / 8%)"
-  dialog: "#1e1e1f"
-  border-floating: "rgb(255 255 255 / 11%)"
-  border-field-focus: "rgb(255 255 255 / 23%)"
-  border-focus: "#a0a0a2"
-  control: "rgba(255, 255, 255, 0.10)"
-  control-hover: "rgba(255, 255, 255, 0.15)"
-  control-active: "rgba(255, 255, 255, 0.20)"
-  code: "#0e1014"
+  frame: "#08090b"
+  canvas: "#0b0d0f"
+  sidebar: "#08090b"
+  surface: "#14161a"
+  raised: "#1c1f25"
+  float: "#272b33"
+  field: "rgb(0 0 0 / 18%)"
+  border-field: "rgb(201 222 240 / 20%)"
+  dialog: "#22262d"
+  border-floating: "rgb(201 222 240 / 16%)"
+  border-field-focus: "rgb(146 187 255 / 60%)"
+  border-focus: "#92bbff"
+  control: "rgb(255 255 255 / 8%)"
+  control-hover: "rgb(255 255 255 / 13%)"
+  control-active: "rgb(255 255 255 / 17%)"
+  code: "rgb(255 255 255 / 5%)"
   provider-anthropic: "#d97757"
-  border-subtle: "rgb(255 255 255 / 4%)"
-  border-strong: "rgb(255 255 255 / 5.5%)"
-  text: "#ffffff"
-  text-secondary: "#dadadb"
-  text-muted: "#9b9b9d"
-  text-dim: "#949496"
-  signal-blue: "#0a84ff"
-  signal-blue-hover: "#0070e0"
-  signal-blue-text: "#7aa9ff"
-  signal-blue-soft: "rgba(42, 106, 240, 0.16)"
-  signal-blue-faint: "rgba(42, 106, 240, 0.08)"
-  signal-blue-line: "rgba(42, 106, 240, 0.35)"
-  success: "#30d158"
-  success-faint: "rgba(98, 207, 155, 0.07)"
+  border-subtle: "rgb(255 255 255 / 7%)"
+  border-strong: "rgb(255 255 255 / 14%)"
+  text: "#f3f4f6"
+  text-secondary: "#d3dae7"
+  text-muted: "#afb4bf"
+  text-dim: "#a0a6b2"
+  signal-blue: "rgba(47, 106, 214, 1)"
+  signal-blue-hover: "rgba(38, 90, 190, 1)"
+  signal-blue-text: "#92bbff"
+  signal-blue-soft: "rgb(0 124 247 / 16%)"
+  signal-blue-faint: "rgb(0 124 247 / 8%)"
+  signal-blue-line: "rgb(0 124 247 / 40%)"
+  success: "rgba(78, 190, 126, 1)"
+  success-faint: "rgba(78, 190, 126, 0.07)"
   success-line: "rgba(98, 207, 155, 0.3)"
-  warning: "#ff9f0a"
-  danger: "#ff453a"
-  danger-soft: "rgba(255, 69, 58, 0.22)"
-  success-soft: "rgba(48, 209, 88, 0.22)"
+  warning: "rgba(229, 160, 75, 1)"
+  danger: "#ff8983"
+  danger-soft: "rgb(255 137 131 / 14%)"
+  success-soft: "rgba(78, 190, 126, 0.16)"
   on-accent: "#ffffff"
-  overlay: "rgb(0 0 0 / 12%)"
-  diff-add: "rgba(49, 207, 118, 0.1)"
-  diff-del: "rgba(255, 107, 115, 0.1)"
+  overlay: "rgb(0 2 6 / 42%)"
+  diff-add: "rgba(78, 190, 126, 0.1)"
+  diff-del: "rgb(255 137 131 / 10%)"
   agent-lavender: "#9d6bf5"
   agent-aqua: "#14b8a6"
   agent-rose: "#f0479a"
@@ -50,6 +50,10 @@ colors:
   agent-coral: "#eb9a75"
   on-agent: "#0b0c10"
   eye: "#0b0c10"
+  brand-blue: "#007cf7"
+  brand-violet: "#795cf6"
+  brand-soft: "#bcd4ff"
+  brand-glow: "rgb(0 124 247 / 14%)"
 typography:
   display:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
@@ -221,6 +225,8 @@ under them, written for the older palette, is the record where it names other nu
   the selection wash with a hairline. A screen's search is a 280×34 capsule in the top bar with its ⌘F hint.
 - **Settings choices** use the compact field variant of `Select`. Agents are faces; Zorel's is the
   first (lavender) one, never a logo tile.
+- **Palette from the site** (2026-12-24): the app wears the palette of zorel.dev's app window: near-black cool surfaces, blue-grey text. The site's look stops there: Home is a work screen, so no serif, wave, glow or cards for ideas.
+- **Home, left-aligned** (2026-12-24; replaces the centring, the 72px face and the idea chips of the next entry): the face of who answers (48px) beside a greeting by name (the question when no name was given) and one line that says what to do now, the chat's own `MessageBox` with nothing restyled, its pickers under it (`Select variant="toolbar"`), and the suggestions in the same list rows as the rest of the page, each with a line on what to say or expect.
 - **Home** (2026-12-16): one centre, continuing the first run. The face of who answers (72px, its room kept while loading),
   the question, the message box, then its pickers (who, project, model) **outside the box, right under it**, quiet (no border
   or fill at rest) so they don't read as ideas, then the ideas. Below, only what exists: needs you, working now, the brief,
@@ -248,6 +254,7 @@ Normative for everything below; where an older section disagrees, this one wins 
 - **Decision (2026-12-05): hexagon identity.** Replaces the Visor robot face, the old mark and the card+face scenes below (those bullets are history).
   - **Avatar** (`AgentFace`, `packages/ui/src/components/agent-face.tsx`, drawing in `packages/contracts/src/agent-rings.ts`, shared with the mobile app): three concentric pointy-top hexagon rings with round caps, some edges open, inside a flush hexagon of the agent's hue (20% tint over the canvas). The agent's NAME decides the openings and the ring tones (a=1…z=26, first word → open edges, other words → ring tones, all tints and shades of the agent's hue and never white, digits shift them; not mirrored: mirroring made Zorel's own avatar read as a smiley), so every call site passes `name`. Below 28px two thicker rings. Two states only: idle (still) and `working` (the lines retract and draw again, outer ring first; still under reduced motion).
   - **Logo**: a Z of seven pointy-top honeycomb cells (top row light blue, bottom row brand blue, the middle cell white) on a dark rounded tile; app icons in `apps/desktop/src-tauri/icons`, `apps/mobile/assets`, `apps/web/public/brand/favicon.svg`.
+  - **Scenes since 2026-12-24** (replaces the next entry): thirteen objects with layered dark surfaces, a light edge and blue and violet details; the brand's hexagon only where it means something. Tokens only, no ids, no motion. The pages a sign-in returns to (`apps/server/src/http/routes.ts`) use the same language: Zorel and the service joined by the wave, open while it waits, broken when it failed.
   - **Scenes** (`EmptyState scene=…`, `packages/ui/src/components/empty-scenes.tsx`): twelve drawn objects, no faces and no drawn text: chat, agents, memory, agenda, tasks, inbox, projects, usage, offline, browser, terminal, settings. The app's own flat neutrals (the `--color-illus-*` scale in tokens.css plus its other tokens; no colour literal in the scene code) with the accent for the one live detail, a flat offset shadow and hairline borders on cards, no gradients, on a glow of white hexagon cells (1.8–5.8% opacity, dense behind the art, scattered outwards, 12% twinkle). The markup has no ids or filters and is built once per scene. Motion is opacity only. The old kinds below (allClear, resting, …) are gone.
 - **Illustrations** (`Scene` in ui/face.tsx): restrained, never cartoonish. A raised card holding the moment's
   icon (neutral, stroke 1.6), a second card peeking behind, and one agent face in the action blue docked on the

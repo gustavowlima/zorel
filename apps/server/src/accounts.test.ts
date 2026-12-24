@@ -29,7 +29,7 @@ const withClis = async <A, E>(test: (o: { dir: string; accounts: Accounts["Servi
     chmodSync(join(bin, name), 0o755)
   }
   program("claude", `case "$*" in
-"auth status --json") echo asked >> asked; if [ -f claude-in ]; then echo '{"loggedIn":true,"email":"ana@example.com","subscriptionType":"max"}'; else echo '{"loggedIn":false}'; fi ;;
+"auth status --json") echo asked >> asked; if [ -f claude-mute ]; then echo "keychain timed out" >&2; exit 1; elif [ -f claude-in ]; then echo '{"loggedIn":true,"email":"ana@example.com","subscriptionType":"max"}'; else echo '{"loggedIn":false}'; fi ;;
 "auth login --claudeai") echo "Open https://claude.example/sign-in"; echo $$ > claude-pid; while [ ! -f claude-go ]; do sleep 0.05; done; touch claude-in ;;
 esac`)
   program("agy", `case "$1" in
@@ -117,6 +117,21 @@ test.skipIf(process.platform === "win32")("a turn's notice of one window doesn't
       // Read in full a moment ago: the next look keeps it, with what a turn said since.
       yield* accounts.observe(id, [{ id: "seven_day", usedPercent: 96, resetsAt: null }])
       expect(windows(yield* accounts.refreshLimits(id))).toEqual(["10080m:Gemini", "seven_day"])
+    })
+  )
+)
+
+test.skipIf(process.platform === "win32")("a status check with no answer is not a sign-out: only the CLI saying so is", () =>
+  withClis(({ dir, accounts }) =>
+    Effect.gen(function* () {
+      expect(yield* accounts.signedOut("claude-default")).toBe(true) // it says so
+      writeFileSync(join(dir, "claude-go"), "")
+      yield* accounts.login("claude-default")
+      for (let i = 0; !(yield* named(accounts, "claude-default")).identity && i < 200; i++) yield* Effect.sleep("25 millis")
+      expect(accounts.signedInAt("claude-default")).toBeGreaterThan(0)
+      writeFileSync(join(dir, "claude-mute"), "")
+      expect(yield* accounts.signedOut("claude-default")).toBe(false)
+      expect((yield* named(accounts, "claude-default")).loggedIn).toBe(true) // the list neither
     })
   )
 )

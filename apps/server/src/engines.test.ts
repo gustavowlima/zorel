@@ -247,6 +247,7 @@ test("claude: assistant error codes map to reasons; request errors don't switch"
   }
   expect(run("overloaded")).toMatchObject({ failure: { reason: "unavailable" } })
   expect(run("authentication_failed")).toMatchObject({ failure: { reason: "auth" } })
+  for (const refused of ["account_on_hold", "oauth_org_not_allowed", "verification_required"]) expect(run(refused)).toMatchObject({ failure: { reason: "unavailable" } }) // signed in: not "not connected"
   expect(run("invalid_request")).toMatchObject({ failure: undefined })
 })
 
@@ -267,6 +268,8 @@ test("message heuristics for engines without structured errors", () => {
   expect(classifyMessage("fetch failed: ECONNREFUSED")).toEqual({ reason: "network" })
   expect(classifyMessage("503 Service Unavailable")).toEqual({ reason: "unavailable" })
   expect(classifyMessage("prompt is too long")).toBeUndefined()
+  for (const text of ["Not logged in", "Not logged in · Please run /login", "Please log in again"]) expect(classifyMessage(text)).toEqual({ reason: "auth" })
+  expect(classifyMessage("Claude Code failed: plugin catalog index is not valid JSON")).toBeUndefined() // "catalog in"
 })
 
 test("skills by $handle: the title becomes the handle; only the exact handle calls the skill", () => {

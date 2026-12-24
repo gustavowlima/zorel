@@ -6,9 +6,9 @@ import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { Accounts } from "./accounts"
 import { Audit } from "./audit"
 import { BrowserService } from "./browser"
@@ -989,6 +989,87 @@ test("failover: the agent's own list first, else the default list in Settings, e
     yield* sendAndWait(mine.id, "hi")
     expect(calls.at(-1)).toBe("o/m")
   }))
+})
+
+// An extra Claude account and the default one as its backup. The `claude` on the PATH is a stand-in: `status` is what its
+// `auth status` prints, and signing in works.
+const twoClaudes = async (status: string, script: Script, use: (o: { calls: string[]; chatId: string }) => Effect.Effect<void, unknown, Runtime | Store | Accounts>) => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-two-claudes-"))
+  writeFileSync(join(dir, "claude"), `#!/bin/sh\ncase "$*" in\n"auth status --json") if [ -f "${dir}/in" ]; then echo '{"loggedIn":true}'; else echo '${status}'; fi ;;\n"auth login --claudeai") touch "${dir}/in" ;;\nesac\n`)
+  chmodSync(join(dir, "claude"), 0o755)
+  const path = process.env.PATH
+  process.env.PATH = [dir, path].join(delimiter)
+  const calls: string[] = []
+  try {
+    await runWith(":memory:", scripted(script, calls), Effect.gen(function* () {
+      const store = yield* Store
+      yield* store.ensureAccount({ id: "extra", label: "Extra", kind: "subscription", provider: "claude", home: join(dir, "extra"), secret: null, baseUrl: null, identity: null })
+      yield* store.setPreference("failover", JSON.stringify([{ model: "claude-cli/opus", accountId: "claude-default" }]))
+      const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/opus", modelPinned: true, accountId: "extra" })
+      yield* use({ calls, chatId: chat.id })
+    }) as Effect.Effect<void, unknown, Runtime | Store>)
+  } finally {
+    process.env.PATH = path
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+const NOT_SIGNED_IN = { message: "Not logged in · Please run /login", failure: { reason: "auth" as const } }
+const lastReply = (chatId: string) => Effect.flatMap(Store, (store) => Effect.map(store.messages(chatId), (all) => all.at(-1)!))
+
+test.skipIf(process.platform === "win32")("failover: a sign-in refused once, with the account signed in or its check unanswered, is tried again on the same account", async () => {
+  for (const status of ['{"loggedIn":true}', "keychain timed out"])
+    await twoClaudes(status, { "claude-cli/opus": [NOT_SIGNED_IN] }, ({ calls, chatId }) =>
+      Effect.gen(function* () {
+        yield* sendAndWait(chatId, "hi")
+        expect(calls).toHaveLength(2)
+        expect(yield* lastReply(chatId)).toMatchObject({ accountId: "extra", text: "from claude-cli/opus", error: null, switches: [] })
+      })
+    )
+})
+
+test.skipIf(process.platform === "win32")("failover: a real sign-out moves on at once and is skipped, until the person signs in again", () =>
+  twoClaudes('{"loggedIn":false}', { "claude-cli/opus": [NOT_SIGNED_IN] }, ({ calls, chatId }) =>
+    Effect.gen(function* () {
+      yield* sendAndWait(chatId, "one")
+      expect(calls).toHaveLength(2) // the refused one and the backup: no second try
+      expect(yield* lastReply(chatId)).toMatchObject({ accountId: "claude-default", switches: [{ fromAccountId: "extra", reason: "auth", until: null }] })
+      yield* sendAndWait(chatId, "two")
+      expect(calls).toHaveLength(3)
+      expect(yield* lastReply(chatId)).toMatchObject({ accountId: "claude-default", switches: [{ reason: "auth" }] })
+
+      const accounts = yield* Accounts
+      yield* accounts.login("extra")
+      for (let i = 0; !accounts.signedInAt("extra") && i < 200; i++) yield* Effect.sleep("25 millis")
+      yield* sendAndWait(chatId, "three")
+      expect(yield* lastReply(chatId)).toMatchObject({ accountId: "extra", switches: [] })
+    })
+  )
+)
+
+test.skipIf(process.platform === "win32")("failover: a sign-in the provider keeps refusing falls back after the second try", () =>
+  twoClaudes('{"loggedIn":true}', { "claude-cli/opus": [NOT_SIGNED_IN, NOT_SIGNED_IN] }, ({ calls, chatId }) =>
+    Effect.gen(function* () {
+      yield* sendAndWait(chatId, "hi")
+      expect(calls).toHaveLength(3)
+      expect(yield* lastReply(chatId)).toMatchObject({ accountId: "claude-default", switches: [{ fromAccountId: "extra", reason: "auth" }] })
+    })
+  )
+)
+
+test("failover: \"not connected\" from before a restart (an update) isn't repeated without trying the account", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-aside-auth-"))
+  const db = join(dir, "zorel.db")
+  const calls: string[] = []
+  await runWith(db, scripted({}, calls), Effect.flatMap(Store, (store) => store.setPreference("setAsideRoutes", JSON.stringify({ "account:claude-default": { until: Date.now() + 9 * 60_000, reason: "auth" } }))))
+  await runWith(db, scripted({}, calls), Effect.gen(function* () {
+    const store = yield* Store
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/opus", modelPinned: true })
+    yield* sendAndWait(chat.id, "hi")
+    expect(calls).toEqual(["claude-cli/opus"])
+    expect(yield* lastReply(chat.id)).toMatchObject({ switches: [] })
+  }))
+  rmSync(dir, { recursive: true, force: true })
 })
 
 test("failover: the default list as stored: unreadable or malformed reads as none", () => {

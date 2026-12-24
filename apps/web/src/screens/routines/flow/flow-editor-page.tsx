@@ -86,7 +86,7 @@ export function FlowEditorPage() {
   const keycap = useShortcutLabel()
   const pickView = (v: string) => { setFlowView(v === "flow"); write(VIEW, v === "flow" ? "1" : "0") }
   const bar = (name: string, actions?: ReactNode) => (
-    <TopBar title={`${t("routines.title")} / ${name}`} crumbs={<Crumbs><Crumbs.Link onPress={() => go("/routines")}>{t("routines.title")}</Crumbs.Link><Crumbs.Current>{name}</Crumbs.Current></Crumbs>}>{actions}</TopBar>
+    <TopBar title={`${t("routines.title")} / ${name}`} back={{ label: t("flows.back"), onPress: () => go("/routines") }} crumbs={<Crumbs><Crumbs.Link onPress={() => go("/routines")}>{t("routines.title")}</Crumbs.Link><Crumbs.Current>{name}</Crumbs.Current></Crumbs>}>{actions}</TopBar>
   )
   const untitled = bar(id ? t("flows.title") : t("routines.new"))
 

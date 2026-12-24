@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ArtifactRef, ResolvedRef } from "@zorel/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
@@ -20,7 +20,7 @@ test("ok: a labelled group with title, kind meta, and the preview image", async 
   expect(screen.getByRole("group", { name: "Embedded Plano" })).toBeTruthy()
   expect(screen.getByText("Plano")).toBeTruthy()
   expect(screen.getByText("Updated 2 hours ago")).toBeTruthy()
-  expect(await screen.findByRole("group").then((g) => g.querySelector("img"))).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole("group").querySelector("img")).toBeTruthy()) // it arrives after the download
 })
 
 test("ok: Open source goes to the route with the target; Copy link writes the shareable link; Unlink calls back", async () => {

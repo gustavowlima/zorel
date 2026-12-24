@@ -39,6 +39,7 @@ const CHANNELS = ["chrome", "msedge", undefined] as const
 const IDLE_MS = 15 * 60_000 // a browser nobody used or watched this long closes (logins are saved); reopens on use
 export const ACTION_MS = 15_000
 export const NAV_MS = 30_000
+const START_MS = 30_000 // an installed browser that takes longer won't start: the next one is tried (Playwright's own wait is 3 minutes)
 export const VIEWPORT = { width: 1280, height: 800 }
 // The page as a phone draws it, while the person who holds control chose that (their view, not the agent's: takeViewport).
 const PHONE_VIEWPORT = { width: 390, height: 844 }
@@ -144,7 +145,7 @@ export const installChromium = Effect.gen(function* () {
 // Behind a proxy nothing goes around it: loopback too (Playwright's default), and no UDP from WebRTC.
 const launch = (proxy?: string) => {
   const start = (channel: (typeof CHANNELS)[number]) =>
-    use(() => playwright().chromium.launch({ headless: true, ...(channel && { channel }), ...(proxy && { proxy: { server: proxy }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }) }))
+    use(() => playwright().chromium.launch({ headless: true, timeout: START_MS, ...(channel && { channel }), ...(proxy && { proxy: { server: proxy }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }) }))
   const first = Effect.firstSuccessOf(CHANNELS.map(start))
   return Effect.catch(first, () =>
     Effect.andThen(installChromium, Effect.mapError(first, (e) => new BrowserError({ message: `No browser to run: install Google Chrome. (${e.message})` })))

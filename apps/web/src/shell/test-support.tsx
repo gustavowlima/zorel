@@ -32,6 +32,7 @@ export function shellData(over: Partial<ShellData> = {}): ShellData {
     needsYou,
     tasks: [],
     pending: needsYou.length,
+    reload: () => {},
     reloadChats: () => {},
     reloadProjects: () => {},
     reloadApprovals: () => {},

@@ -13,14 +13,12 @@ test("the thirteen scenes are all drawn", () => {
   for (const scene of EMPTY_SCENES) expect(sceneMarkup(scene).length).toBeGreaterThan(150)
 })
 
-test("the markup is clean: no holes, no raw colours, every url(#x) has its id", () => {
+test("every scene uses static, token-coloured, self-contained markup", () => {
   for (const scene of EMPTY_SCENES) {
     const markup = sceneMarkup(scene)
-    expect(markup).not.toContain("undefined")
-    expect(markup).not.toContain("NaN")
-    expect(markup).not.toMatch(/(fill|stroke)="#/)
-    const ids = new Set([...markup.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]))
-    for (const [, ref] of markup.matchAll(/url\(#([^)]+)\)/g)) expect(ids.has(ref!)).toBe(true)
+    expect(markup).not.toMatch(/undefined|NaN|Infinity/)
+    expect(markup).not.toMatch(/(?:fill|stroke)="(?!none"|var\(--color-[\w-]+\)")/)
+    expect(markup).not.toMatch(/\bid\s*=|url\s*\(|\bhref\s*=|<image\b|<script\b|\son\w+\s*=/i)
   }
 })
 
@@ -31,11 +29,14 @@ test("a scene has no ids or filters, so two copies on one page never share one",
   expect(html).not.toContain("undefined")
 })
 
-test("a scene is clean: no hexagon background, no animation classes", () => {
+test("the scenes stay still and contain no embedded text", () => {
   for (const scene of EMPTY_SCENES) {
-    expect(sceneMarkup(scene)).not.toContain("<polygon")
-    expect(sceneMarkup(scene)).not.toContain("class=")
+    expect(sceneMarkup(scene)).not.toMatch(/<(?:animate\w*|set|style|text|foreignObject)\b|\b(?:class|style)=/i)
   }
+})
+
+test("each scene has distinct artwork", () => {
+  expect(new Set(EMPTY_SCENES.map(sceneMarkup)).size).toBe(EMPTY_SCENES.length)
 })
 
 test("the markup is built once per scene", () => {

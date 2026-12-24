@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { reasonOf } from "./command"
 import { registerSecret } from "./observability"
 import { Context, Effect, Layer } from "effect"
-import { Store } from "./db"
+import { type Repository, Store } from "./db"
 import { LOCAL_ACTOR } from "./access"
 import { MEETING_ACCOUNT_KEY } from "./meetings/account"
 
@@ -19,6 +19,21 @@ export const ARTIFACTS_S3_KEY = "artifacts-s3-credentials" // the admin's S3 cre
 export const googleKey = (personId: string) => `google-calendar:${personId}` // a person's Google tokens (google.ts)
 export const GOOGLE_CLIENT_KEY = "google-client" // the Google client pasted in the app, one per Zorel
 export const BROWSER_KEY = "browser-state-key" // the key the agents' saved browser logins are sealed with (browser.ts)
+
+// Every name this workspace may have in the keychain. The ones made from an id are this data folder's alone; the others
+// (`isShared`) are one per computer: another data folder of the same person reads the same entry.
+const keptNames = Effect.fnUntraced(function* (store: Repository) {
+  const servers = yield* store.unscopedMcpServers()
+  const logins = yield* store.vaultIds()
+  return [...API_KEYS, ...logins.map(vaultKey), BROWSER_KEY, MEETING_ACCOUNT_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
+})
+export const isShared = (name: string) => !/^(vault|mcp|mcp-oauth):/.test(name)
+/** What a reset takes out of the keychain (reset.ts): every name above and whatever was kept since the start. */
+export const namesToForget = (store: Repository, secrets: SecretStore) => Effect.map(keptNames(store), (names) => [...new Set([...names, ...secrets.names()])])
+/** Takes one entry out of the real keychain, the copy from before the rename too (it would be read again). Tests pass a fake in its place. */
+export const forgetInKeychain = async (name: string) => {
+  for (const service of [SERVICE, LEGACY_SERVICE]) await Bun.secrets.delete({ service, name })
+}
 
 export interface SecretStore {
   readonly get: (name: string) => string | undefined // synchronous: read from the cache loaded at startup
@@ -33,9 +48,7 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Secrets,
     Effect.gen(function* () {
       const store = yield* Store
-      const servers = yield* store.unscopedMcpServers()
-      const logins = yield* store.vaultIds()
-      const names = [...API_KEYS, ...logins.map(vaultKey), BROWSER_KEY, MEETING_ACCOUNT_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
+      const names = yield* keptNames(store)
       const cache = new Map<string, string>()
       const failed: string[] = []
       const read = (service: string, name: string) =>

@@ -3,7 +3,7 @@
 // code, each device with its own key asking for signed sessions. No passwords, no browser pages.
 import { issueCode } from "./pairing"
 import { afterAll, beforeAll, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
+import { existsSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
@@ -105,6 +105,11 @@ test("the first owner: `zorel-server pair`'s code and their name, no password; s
   expect(team.me.role).toBe("owner")
   expect(team.members).toEqual([expect.objectContaining({ name: "Owner" })])
   expect(team.members[0]).not.toHaveProperty("email")
+})
+
+test("a team's server can't be reset, not even by its owner (reset.ts)", async () => {
+  for (const method of ["GET", "POST"]) expect((await fetch(`${base}/api/workspace/reset`, { method, headers: owner })).status).toBe(404)
+  expect(existsSync(join(dir, "reset-pending.json"))).toBe(false)
 })
 
 test("team (M2): invite by code once, a member is refused admin routes, the last owner stays, removal cuts access at once", async () => {
@@ -240,6 +245,9 @@ test("a task by hand (spec 030): another person's chat and its planned task answ
   expect(planned.taskChatId).toBeNull()
   expect((await post("/api/tasks", { title: "Mine now", agentId, chatId: chat.id, start: false }, bia)).status).toBe(404)
   expect((await post(`/api/tasks/${planned.id}/start`, {}, bia)).status).toBe(404)
+  const remove = (headers: Record<string, string>) => fetch(`${base}/api/tasks/${planned.id}`, { method: "DELETE", headers })
+  expect((await remove(bia)).status).toBe(404)
+  expect((await remove(owner)).status).toBe(204)
 })
 
 test("the chat socket (M3): a person sends to their own chat; another person's chat answers as missing", async () => {

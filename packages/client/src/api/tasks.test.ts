@@ -30,6 +30,11 @@ test("closing and reopening send the person's choice", async () => {
   expect(sent.at(-1)?.body).toEqual({ closed: null })
 })
 
+test("deleting a task sends its id, escaped", async () => {
+  await createEngine(fake({})).tasks.remove("t 1")
+  expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: "/api/tasks/t%201" })
+})
+
 test("a suggestion starts with an agent, optionally in a project", async () => {
   const engine = createEngine(fake({ "POST /api/suggestions/s1/start": { chatId: "c", taskId: "t" } }))
   expect(await engine.tasks.startSuggestion("s1", "a1")).toEqual({ chatId: "c", taskId: "t" })

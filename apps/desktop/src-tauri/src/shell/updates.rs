@@ -85,9 +85,17 @@ async fn check(app: &AppHandle) -> Answer {
     }
 }
 
-/// "latest" | "found" | "failed" | "unsupported" | "noFeed"
+/// "latest" | "found" | "failed" | "unsupported" | "noFeed". With `ask` false nothing is fetched: "unsupported" or
+/// "noFeed" when this build can't update itself, "ready" when there is a feed to ask.
 #[tauri::command]
-pub async fn check_updates(app: AppHandle) -> Result<String, String> {
+pub async fn check_updates(app: AppHandle, ask: Option<bool>) -> Result<String, String> {
+    if ask == Some(false) {
+        return Ok(match feed(FEED, PUBKEY) {
+            Some(_) => "ready",
+            None => answer_without_feed(cfg!(debug_assertions)).as_str(),
+        }
+        .to_string());
+    }
     Ok(check(&app).await.as_str().to_string())
 }
 
