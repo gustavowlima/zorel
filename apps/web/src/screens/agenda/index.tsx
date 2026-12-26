@@ -254,7 +254,7 @@ export default function Agenda() {
   )
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-5.5 pt-4.5 pb-4">
+    <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-(--page-pad) pt-6 pb-4">
       <TopBar title={t("agenda.title")}>
         {authenticate}
         <Segmented
@@ -321,7 +321,7 @@ export default function Agenda() {
           <span className="flex min-w-0 items-start gap-1.5 wrap-anywhere" role="alert"><Warning size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden />{m("accountFailed", { name: account.connector })}</span>
           <span className="flex flex-none gap-1.5">
             <Button size="xs" isDisabled={state.kind === "loading" || (state.kind === "ready" && state.reloading)} onPress={reload}>{t("common.retry")}</Button>
-            {googleCalendar && <Button variant="ghost" size="xs" isDisabled={google.busy} onPress={() => void google.start(true)}>{m("reconnect")}</Button>}
+            {googleCalendar && <Button size="xs" isDisabled={google.busy} onPress={() => void google.start(true)}>{m("reconnect")}</Button>}
           </span>
         </div>
       )}

@@ -2,7 +2,7 @@ import { t } from "@zorel/i18n"
 import { meetingNotesModel } from "@zorel/client"
 import type { MeetingSpeechModelId } from "@zorel/client"
 import { Download, Trash } from "@zorel/icons"
-import { Button, Dialog, DialogActions, DialogForm, Field, ProgressMeter, Select, SettingRow, SettingsGroup, Skeleton, Switch } from "@zorel/ui"
+import { Button, Dialog, DialogActions, DialogForm, Field, ProgressMeter, Select, SettingRow, SettingsGroup, Skeleton, Switch, cx } from "@zorel/ui"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { defineMessages } from "../../state/messages"
@@ -32,22 +32,21 @@ export const meetingsText = defineMessages({
     checkFailed: "Couldn't check the meeting bot browser.",
     models: "Models",
     speech: "Transcription model",
-    speechHint: "Runs on this server: the audio never leaves it. Choose one, download it, and delete the ones you don't use.",
+    speechHint: "The audio never leaves this server.",
     "model.parakeet-v3": "Parakeet v3",
     "model.parakeet-v3.hint": "Best accuracy. 25 languages, including Portuguese and English.",
-    "model.parakeet-v3.needs": "Needs about 1.5 GB of memory. Keeps up with the call on 2 CPU cores.",
+    "model.parakeet-v3.needs": "uses 1.5 GB of memory",
     "model.whisper-turbo": "Whisper Turbo",
-    "model.whisper-turbo.hint": "Whisper's most accurate model, multilingual. A 1 GB download, and slower than Parakeet on a CPU.",
-    "model.whisper-turbo.needs": "Needs about 3 GB of memory. On 2 CPU cores it may fall behind a long call: better with 4 or more.",
+    "model.whisper-turbo.hint": "Whisper's most accurate, multilingual. Slower: best with 4 CPU cores or more.",
+    "model.whisper-turbo.needs": "uses 3 GB of memory",
     "model.whisper-small": "Whisper Small",
     "model.whisper-small.hint": "A middle step: more accurate than Base, lighter than Turbo. Multilingual.",
-    "model.whisper-small.needs": "Needs about 1 GB of memory. Keeps up with the call on 2 CPU cores.",
+    "model.whisper-small.needs": "uses 1 GB of memory",
     "model.whisper-base": "Whisper Base",
     "model.whisper-base.hint": "Smaller and faster, for modest machines. Multilingual, less accurate.",
-    "model.whisper-base.needs": "Needs about 0.5 GB of memory. Fast on any machine.",
+    "model.whisper-base.needs": "uses 0.5 GB of memory",
     "model.openrouter": "OpenRouter (cloud)",
-    "model.openrouter.hint": "No download and fast, but each piece of meeting audio is sent to OpenRouter to be transcribed. It uses your OpenRouter key.",
-    "model.openrouter.needs": "Uses no memory here: it needs the internet.",
+    "model.openrouter.hint": "No download, but the meeting audio is sent to OpenRouter to be transcribed, with your OpenRouter key.",
     cloud: "Cloud",
     needModel: "Choose a model to transcribe with.",
     openRouterModel: "OpenRouter model",
@@ -76,7 +75,7 @@ export const meetingsText = defineMessages({
     removeFailed: "Couldn't delete the model.",
     modelFailed: "Couldn't change the model.",
     summary: "Summary model",
-    summaryHint: "The AI model that writes the notes and points when a meeting ends, and that Revise with AI starts with. The transcript is sent to it. Automatic uses the first one available (Claude Sonnet, then Codex). You can still pick another there.",
+    summaryHint: "The transcript is sent to it to write and revise the notes. Automatic: Claude Sonnet or, without it, Codex.",
     summaryAuto: "Automatic",
     summaryAutoHint: "The first available: Claude Sonnet, then Codex",
     autoNotes: "Write notes when the meeting ends",
@@ -99,22 +98,21 @@ export const meetingsText = defineMessages({
     checkFailed: "Não foi possível verificar o navegador do bot.",
     models: "Modelos",
     speech: "Modelo de transcrição",
-    speechHint: "Roda neste servidor: o áudio não sai dele. Escolha um, baixe e exclua os que não usa.",
+    speechHint: "O áudio não sai deste servidor.",
     "model.parakeet-v3": "Parakeet v3",
     "model.parakeet-v3.hint": "Maior precisão. 25 idiomas, incluindo português e inglês.",
-    "model.parakeet-v3.needs": "Usa cerca de 1,5 GB de memória. Acompanha a chamada com 2 núcleos de CPU.",
+    "model.parakeet-v3.needs": "usa 1,5 GB de memória",
     "model.whisper-turbo": "Whisper Turbo",
-    "model.whisper-turbo.hint": "O modelo mais preciso do Whisper, multilíngue. Download de 1 GB e mais lento que o Parakeet na CPU.",
-    "model.whisper-turbo.needs": "Usa cerca de 3 GB de memória. Com 2 núcleos pode ficar atrás numa chamada longa: melhor com 4 ou mais.",
+    "model.whisper-turbo.hint": "O mais preciso do Whisper, multilíngue. Mais lento: melhor com 4 núcleos de CPU ou mais.",
+    "model.whisper-turbo.needs": "usa 3 GB de memória",
     "model.whisper-small": "Whisper Small",
     "model.whisper-small.hint": "Um meio-termo: mais preciso que o Base e mais leve que o Turbo. Multilíngue.",
-    "model.whisper-small.needs": "Usa cerca de 1 GB de memória. Acompanha a chamada com 2 núcleos de CPU.",
+    "model.whisper-small.needs": "usa 1 GB de memória",
     "model.whisper-base": "Whisper Base",
     "model.whisper-base.hint": "Menor e mais rápido, para máquinas modestas. Multilíngue, menos preciso.",
-    "model.whisper-base.needs": "Usa cerca de 0,5 GB de memória. Rápido em qualquer máquina.",
+    "model.whisper-base.needs": "usa 0,5 GB de memória",
     "model.openrouter": "OpenRouter (nuvem)",
-    "model.openrouter.hint": "Sem download e rápido, mas cada trecho de áudio da reunião é enviado ao OpenRouter para ser transcrito. Usa a sua chave do OpenRouter.",
-    "model.openrouter.needs": "Não usa memória aqui: precisa de internet.",
+    "model.openrouter.hint": "Sem download, mas o áudio da reunião é enviado ao OpenRouter para ser transcrito, com a sua chave do OpenRouter.",
     cloud: "Nuvem",
     needModel: "Escolha um modelo para transcrever.",
     openRouterModel: "Modelo no OpenRouter",
@@ -143,7 +141,7 @@ export const meetingsText = defineMessages({
     removeFailed: "Não foi possível excluir o modelo.",
     modelFailed: "Não foi possível trocar o modelo.",
     summary: "Modelo de resumo",
-    summaryHint: "O modelo de IA que escreve as notas e os pontos quando a reunião termina, e com que a revisão com IA começa. A transcrição é enviada a ele. Automático usa o primeiro disponível (Claude Sonnet, depois Codex). Você ainda pode escolher outro lá.",
+    summaryHint: "A transcrição é enviada a ele para escrever e revisar as notas. Automático: Claude Sonnet ou, sem ele, Codex.",
     summaryAuto: "Automático",
     summaryAutoHint: "O primeiro disponível: Claude Sonnet, depois Codex",
     autoNotes: "Escrever as notas ao fim da reunião",
@@ -172,7 +170,7 @@ function OpenRouterKeyDialog({ onClose, onSaved }: { onClose: () => void; onSave
         <Field label={t("providers.pasteKey", { name: "OpenRouter" })} description={meetingsText("openRouterHint")} type="password" autoComplete="off"
           placeholder={t("keys.paste")} value={value} onChange={setValue} autoFocus validationBehavior="aria" {...(error !== undefined && { error })} />
         <DialogActions>
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={!value.trim()}>{t("common.save")}</Button>
         </DialogActions>
       </DialogForm>
@@ -180,6 +178,7 @@ function OpenRouterKeyDialog({ onClose, onSaved }: { onClose: () => void; onSave
   )
 }
 
+type LocalSpeechModelId = Exclude<MeetingSpeechModelId, "openrouter">
 type Change = (run: () => Promise<unknown>, message?: string, failure?: "modelFailed" | "removeFailed" | "downloadFailed") => Promise<void>
 
 /** The transcription model: a selector, and beside it what the chosen one needs (download, its progress, or delete). */
@@ -196,14 +195,14 @@ function SpeechModelRow({ settings, onChange }: { settings: Settings; onChange: 
     label: meetingsText(`model.${model.id}`),
     hint: model.cloud
       ? `${meetingsText("cloud")} · ${meetingsText(!model.installed ? "noKey" : settings.openRouterModel ? "cloudReady" : "needModel")}`
-      : `${meetingsText("size", { size: model.sizeMb })} · ${meetingsText(model.installed ? "installed" : "missing")}`
+      : `${meetingsText("size", { size: model.sizeMb })} · ${meetingsText(`model.${model.id as LocalSpeechModelId}.needs`)} · ${meetingsText(model.installed ? "installed" : "missing")}`
   }))
   const noKey = chosen.cloud && !chosen.installed
   const failed = (chosen.failed && !chosen.installed) || noKey
   return (
     <>
     <SettingRow title={meetingsText("speech")} tone={failed ? "warning" : undefined}
-      hint={noKey ? meetingsText("noKey") : failed ? meetingsText("downloadFailed") : `${meetingsText(`model.${id}.hint`)} ${meetingsText(`model.${id}.needs`)} ${meetingsText("speechHint")}`}
+      hint={noKey ? meetingsText("noKey") : failed ? meetingsText("downloadFailed") : chosen.cloud ? meetingsText(`model.${id}.hint`) : `${meetingsText("speechHint")} ${meetingsText(`model.${id}.hint`)}`}
       control={
         <>
           <Select size="sm" label={meetingsText("speech")} value={chosen.id} options={options}
@@ -259,15 +258,21 @@ function OpenRouterModelRow({ value, onChange }: { value: string | null; onChang
   )
 }
 
+/** The picker's quiet trigger drawn as the Select field the other rows have. */
+const FIELD_TRIGGER = cx(
+  "[&_.zr-model-trigger]:min-w-40 [&_.zr-model-trigger]:rounded-item [&_.zr-model-trigger]:border-border-field [&_.zr-model-trigger]:bg-field [&_.zr-model-trigger]:pr-2.5 [&_.zr-model-trigger]:pl-3 [&_.zr-model-trigger]:text-fg",
+  "[&_.zr-model-trigger:hover]:border-border-field-hover [&_.zr-model-trigger[aria-expanded=true]]:border-border-field-focus [&_.zr-model-trigger>svg:last-child]:ml-auto"
+)
+
 /** The model Revise with AI starts with: the app's model picker, with each account's usage, narrowed to the models notes can use. */
 function SummaryModelRow({ summaryModel, onChange }: { summaryModel: string | null; onChange: Change }) {
   return (
     <SettingRow title={meetingsText("summary")} hint={meetingsText("summaryHint")} control={
-      <>
+      <div className={cx("max-w-full", FIELD_TRIGGER)}>
         <ModelPicker value={{ ...defaultChoice(), model: summaryModel ?? "", pinned: summaryModel !== null }} automatic automaticHint={meetingsText("summaryAutoHint")} showEffort={false} above={false}
           accept={(model) => model.available && meetingNotesModel(model) && !model.id.endsWith("…")}
           onChange={(choice) => void onChange(() => engine.meetings.setSummaryModel(choice.pinned ? choice.model : null))} />
-      </>
+      </div>
     } />
   )
 }

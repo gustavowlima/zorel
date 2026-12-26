@@ -1,10 +1,10 @@
 // Team servers only: who belongs to this project (admins switch each member) and whether the agents' browser sign-ins are
 // shared. A local engine has no team (GET /api/team answers 404), so the section does not show.
 import { t } from "@zorel/i18n"
-import { Switch } from "@zorel/ui"
+import { SettingRow, SettingsCard, Switch } from "@zorel/ui"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
-import { Block, ErrorText, Muted, NameSub, Rows, Row } from "./parts"
+import { Block, ErrorText, Muted } from "./parts"
 import type { Project, Team } from "./types"
 
 interface Loaded {
@@ -43,34 +43,41 @@ export function People({ project }: { project: Project }) {
   return (
     <Block title={t("project.people")}>
       <Muted>{t("project.peopleHint")}</Muted>
-      <Rows>
+      <SettingsCard>
         {loaded.team.members.map((member) => (
-          <Row key={member.userId}>
-            <NameSub name={member.name} sub={t(`people.roles.${member.role}` as "people.roles.member")} />
-            {member.role !== "member" ? (
-              <span className="text-fg-muted">{t("project.seesAll")}</span>
-            ) : admin ? (
-              <Switch isSelected={loaded.members.includes(member.userId)} onChange={(on) => void setMember(member.userId, on)} aria-label={member.name}>{""}</Switch>
-            ) : (
-              <span className="text-fg-muted">{loaded.members.includes(member.userId) ? t("project.inProject") : t("project.notInProject")}</span>
-            )}
-          </Row>
+          <SettingRow
+            key={member.userId}
+            title={member.name}
+            hint={t(`people.roles.${member.role}` as "people.roles.member")}
+            control={
+              member.role !== "member" ? (
+                <span className="text-fg-muted">{t("project.seesAll")}</span>
+              ) : admin ? (
+                <Switch isSelected={loaded.members.includes(member.userId)} onChange={(on) => void setMember(member.userId, on)} aria-label={member.name}>{""}</Switch>
+              ) : (
+                <span className="text-fg-muted">{loaded.members.includes(member.userId) ? t("project.inProject") : t("project.notInProject")}</span>
+              )
+            }
+          />
         ))}
-      </Rows>
-      <Rows>
-        <Row>
-          <NameSub name={t("project.sharedBrowser")} sub={t("project.sharedBrowserHint")} />
-          {admin ? (
-            <Switch
-              isSelected={project.sharedBrowser}
-              onChange={(on) => void engine.projects.update(project.id, { sharedBrowser: on }).catch((failure: unknown) => { console.error("shared browser:", failure); setError(true) })}
-              aria-label={t("project.sharedBrowserOn")}
-            >{""}</Switch>
-          ) : (
-            <span className="text-fg-muted">{project.sharedBrowser ? t("project.sharedYes") : t("project.sharedNo")}</span>
-          )}
-        </Row>
-      </Rows>
+      </SettingsCard>
+      <SettingsCard>
+        <SettingRow
+          title={t("project.sharedBrowser")}
+          hint={t("project.sharedBrowserHint")}
+          control={
+            admin ? (
+              <Switch
+                isSelected={project.sharedBrowser}
+                onChange={(on) => void engine.projects.update(project.id, { sharedBrowser: on }).catch((failure: unknown) => { console.error("shared browser:", failure); setError(true) })}
+                aria-label={t("project.sharedBrowser")}
+              >{""}</Switch>
+            ) : (
+              <span className="text-fg-muted">{project.sharedBrowser ? t("project.sharedYes") : t("project.sharedNo")}</span>
+            )
+          }
+        />
+      </SettingsCard>
       {error && <ErrorText>{t("knowledge.saveFailed")}</ErrorText>}
     </Block>
   )

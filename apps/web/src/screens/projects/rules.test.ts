@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest"
-import { MODES, PROJECT_AGENTS_MAX, addable, address, connectorBody, envLines, folderRefusalKey, groupChats, hiddenInReadMode, liveAddedIds, parsePasted, projectCrew, statusKey, untitled, usageOf, withProjectAgent, withoutProjectAgent } from "./rules"
+import { MODES, addable, address, connectorBody, envLines, folderRefusalKey, groupChats, hiddenInReadMode, liveAddedIds, parsePasted, projectCrew, statusKey, untitled, usageOf, withoutProjectAgent } from "./rules"
 import type { Agent, AgentTeam, ChatStatus } from "./types"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent =>
@@ -12,11 +12,7 @@ test("a project's crew is the ones it adds, then its teams' members, once each (
   expect(projectCrew("p", ["g", "a", "old", "zorel", "gone"], agents, [team("tm", "p", ["t", "g"]), team("elsewhere", "q", ["x"])])).toEqual(["g", "a", "t"])
 })
 
-test("an agent is added once, never past eight, and taken out by its id", () => {
-  expect(withProjectAgent(["a", "b"], "c")).toEqual(["a", "b", "c"])
-  expect(withProjectAgent(["a", "b"], "a")).toBeNull()
-  const full = Array.from({ length: PROJECT_AGENTS_MAX }, (_, i) => `x${i}`)
-  expect(withProjectAgent(full, "new")).toBeNull()
+test("an agent is taken out by its id", () => {
   expect(withoutProjectAgent(["a", "b"], "a")).toEqual(["b"])
 })
 

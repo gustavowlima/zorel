@@ -1,21 +1,22 @@
 import { expect, test } from "vitest"
-import { factsOf, overrideOf, overridesOf } from "./builder"
+import { factsOf, fieldsOfProposal, overrideOf, type ProposedAgent } from "./builder"
 
-const perms = { web: true, browser: false, grants: { files: "read" }, always: [] } as never
-const draft = { model: "claude-cli/sonnet", access: "workspace", permissions: perms } as const
+const draft: ProposedAgent = { name: "Rex", title: "Reviewer", description: "Reviews code", instructions: "Review it.", model: "claude-cli/sonnet", access: "workspace", permissions: { web: true, browser: false, grants: { files: "write" }, always: ["x"] }, reason: "" }
+const fields = fieldsOfProposal(draft)
 
-test("an unedited agent sends an empty override, an edited one only what changed", () => {
-  expect(overrideOf(undefined)).toEqual({})
-  expect(overrideOf({ access: "full" })).toEqual({ access: "full" })
-  expect(overrideOf({ model: { model: "claude-cli/opus", accountId: "acc", effort: "high", pinned: true } })).toEqual({ model: "claude-cli/opus", accountId: "acc", effort: "high" })
+test("an agent left as proposed sends an empty override, an edited one only what changed", () => {
+  expect(overrideOf(draft, undefined)).toEqual({})
+  expect(overrideOf(draft, fields)).toEqual({}) // opened and closed, or put back as it was
+  expect(overrideOf(draft, { ...fields, name: " Rita ", access: "full" })).toEqual({ name: "Rita", access: "full" })
+  expect(overrideOf(draft, { ...fields, model: "claude-cli/opus", effort: "high" })).toEqual({ model: "claude-cli/opus", effort: "high" })
 })
 
-test("Create sends one override per proposed agent, in order", () => {
-  expect(overridesOf(3, [undefined, { access: "ask" }])).toEqual([{}, { access: "ask" }, {}])
+test("edited tools go with the grants and the always-allowed ones the proposal had", () => {
+  expect(overrideOf(draft, { ...fields, browser: true })).toEqual({ permissions: { web: true, browser: true, grants: { files: "write" }, always: ["x"] } })
 })
 
-test("the card counts what an edit left: the permissions, else the proposal's", () => {
-  expect(factsOf(draft, undefined, []).powers).toBe(2)
-  expect(factsOf(draft, { permissions: { web: false, browser: false, grants: {}, always: [] } as never }, []).powers).toBe(0)
-  expect(factsOf(draft, { access: "full" }, []).access).toBe("full")
+test("the card counts the permissions its fields leave", () => {
+  expect(factsOf(draft, fields, []).powers).toBe(2)
+  expect(factsOf(draft, { ...fields, web: false, grants: {} }, []).powers).toBe(0)
+  expect(factsOf(draft, { ...fields, access: "full" }, []).access).toBe("full")
 })

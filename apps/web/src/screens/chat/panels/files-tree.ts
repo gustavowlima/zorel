@@ -1,4 +1,4 @@
-// The Files tab's rules (apps/desktop/src/screens/chat/files.rs, find.rs): the tree, what a search keeps, the rows the
+// The Files tab's rules (apps/desktop/src/screens/chat/files.rs, find.rs): the tree, what a search names, the rows the
 // keys walk, where a renamed path's open tab goes, and a match's place in a file's text.
 import type { FileStatus, WorkspaceFile } from "./types"
 
@@ -38,14 +38,20 @@ export function treeOf(files: readonly WorkspaceFile[]): Node[] {
   return top
 }
 
-/** What a search keeps: matching files and folders (a matching folder keeps all it holds) and the folders on the way. */
-export function matching(nodes: readonly Node[], query: string): Node[] {
-  const q = query.toLowerCase()
-  return nodes.flatMap((node) => {
-    if (node.name.toLowerCase().includes(q)) return [node]
-    const kids = node.children ? matching(node.children, q) : []
-    return kids.length > 0 ? [{ ...node, children: kids }] : []
-  })
+/** The files a search names, best first: the name starts with it, the name has it, the path has it. */
+export function filesNamed(files: readonly WorkspaceFile[], query: string): WorkspaceFile[] {
+  const q = query.trim().toLowerCase()
+  if (q === "") return []
+  const rank = ({ path }: WorkspaceFile) => {
+    const at = path.toLowerCase().lastIndexOf(q)
+    const name = path.lastIndexOf("/") + 1
+    return at < 0 ? 3 : at === name ? 0 : at > name ? 1 : 2
+  }
+  return files
+    .map((file) => ({ file, rank: rank(file) }))
+    .filter((each) => each.rank < 3)
+    .sort((a, b) => a.rank - b.rank || a.file.path.length - b.file.path.length || (a.file.path < b.file.path ? -1 : 1))
+    .map((each) => each.file)
 }
 
 /** The folder's default open rows: the top folders that hold changes. */
@@ -58,11 +64,11 @@ export interface Row {
   depth: number
 }
 
-/** The rows the tree shows, top to bottom (a search shows every match open). */
-export function visibleRows(nodes: readonly Node[], expanded: ReadonlySet<string>, searching: boolean, depth = 0): Row[] {
+/** The rows the tree shows, top to bottom. */
+export function visibleRows(nodes: readonly Node[], expanded: ReadonlySet<string>, depth = 0): Row[] {
   return nodes.flatMap((node) => [
     { path: node.path, folder: node.children !== null, node, depth },
-    ...(node.children && (searching || expanded.has(node.path)) ? visibleRows(node.children, expanded, searching, depth + 1) : [])
+    ...(node.children && expanded.has(node.path) ? visibleRows(node.children, expanded, depth + 1) : [])
   ])
 }
 

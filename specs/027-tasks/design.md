@@ -56,7 +56,8 @@ What is stored vs. derived (so nothing goes stale):
 Closing: a `done` report moves a hand-off task to **Sua vez**; it stays open until the person marks it done (row menu,
 or the "Marcar como concluída" action on the row). This keeps the review step visible instead of closing the task
 silently. `partial` and `blocked` keep it open as before. Planned tasks close with `zorel_task close` or the same row
-action. "Descartar" closes without outcome (`dropped`, hidden from Concluídas).
+action. "Descartar" closes without outcome (`dropped`, hidden from Concluídas). Since spec 058 a hand-off given for an agent's goal also closes
+when that goal does.
 
 A running agent turn with **no** task (plain @mention work) still shows: as an unnamed row "{agent} · sem tarefa
 registrada" under Working, so the list never hides live work. It disappears when the turn ends.

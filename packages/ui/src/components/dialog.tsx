@@ -17,6 +17,8 @@ export interface DialogProps {
   className?: string
   /** Layout for a dialog whose content owns its available height. */
   contentClassName?: string
+  /** Names the X at the top right: for a dialog with nothing to decide (it shows, or saves as you go). One that decides ends in Cancel and its action instead. */
+  closeLabel?: string
   /** Lays out the header around the title (Back, a hint, Close); the title stays the dialog's accessible name. */
   header?: (title: ReactNode) => ReactNode
 }
@@ -45,13 +47,14 @@ function FitHeight({ children }: { children: ReactNode }) {
 const TITLE = "zr-dialog-title m-0 min-w-0 [overflow-wrap:anywhere] text-title leading-title font-semibold text-fg"
 const WIDTH = { sm: "var(--dialog-w-sm)", md: "var(--dialog-w-md)", lg: "var(--dialog-w-lg)" }
 
-export function Dialog({ title, isOpen, onClose, children, size = "md", width, className, contentClassName, header }: DialogProps) {
+export function Dialog({ title, isOpen, onClose, children, size = "md", width, className, contentClassName, closeLabel, header }: DialogProps) {
+  const heading = <Heading slot="title" className={TITLE}>{title}</Heading>
   return (
     <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay fixed inset-0 z-100 flex items-center justify-center p-3 bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
       <Modal className={cx("zr-modal min-w-0 w-full rounded-dialog border border-border-floating bg-dialog shadow-float data-[entering]:animate-pop-in data-[exiting]:animate-modal-out", className)} style={{ maxWidth: width ?? WIDTH[size] }}>
         <FitHeight>
-          <AriaDialog className={cx("zr-dialog flex flex-col gap-4 px-(--dialog-pad-x) py-(--dialog-pad-y) outline-none [@media(max-height:540px)]:py-4 [@media(max-height:540px)]:[&_.zr-empty]:py-0 [@media(max-height:540px)]:[&_.zr-empty-art]:mb-0 [@media(max-height:540px)]:[&_.zr-empty-art]:max-w-[min(100%,32dvh)]", contentClassName)}>
-            {header ? header(<Heading slot="title" className={TITLE}>{title}</Heading>) : <Heading slot="title" className={TITLE}>{title}</Heading>}
+          <AriaDialog className={cx("zr-dialog flex flex-col gap-4 px-(--dialog-pad-x) py-(--dialog-pad-y) outline-none [@media(max-height:540px)]:[--dialog-pad-y:16px] [@media(max-height:540px)]:[&_.zr-empty]:py-0 [@media(max-height:540px)]:[&_.zr-empty-art]:mb-0 [@media(max-height:540px)]:[&_.zr-empty-art]:max-w-[min(100%,32dvh)]", contentClassName)}>
+            {header ? header(heading) : closeLabel ? <DialogHeader title={heading} closeLabel={closeLabel} onClose={onClose} /> : heading}
             {children}
           </AriaDialog>
         </FitHeight>
@@ -65,9 +68,9 @@ export function DialogBody({ className, ...props }: HTMLAttributes<HTMLParagraph
   return <p {...props} className={cx("zr-dialog-body m-0 text-small leading-small text-fg-secondary", className)} />
 }
 
-/** The buttons of a dialog, on its right: the quiet one first, the action last. */
+/** The foot of a dialog, its last part: its buttons at the right, all with a fill, Cancel (secondary) first and the action last. */
 export function DialogActions({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={cx("zr-dialog-actions mt-1 flex flex-wrap items-center justify-end gap-2", className)} />
+  return <div {...props} className={cx("zr-dialog-actions", className)} />
 }
 
 /** A form inside a dialog: its fields, then `DialogActions`. */

@@ -5,6 +5,7 @@ import { t, type MessageKey } from "@zorel/i18n"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
+import { modelName } from "../../shell/labels"
 import type { ModelInfo, ProviderAccount } from "./types"
 
 export type { ChatStatus }
@@ -58,7 +59,7 @@ export const providerLabel = (id: string): string => {
 }
 
 /** "Claude Code · Sonnet": what a model is called in a list. */
-export const modelLabel = (id: string, models: readonly ModelInfo[]): string => `${providerLabel(id)} · ${models.find((m) => m.id === id)?.name ?? id.split("/").slice(1).join("/")}`
+export const modelLabel = (id: string, models: readonly ModelInfo[]): string => `${providerLabel(id)} · ${modelName(id, models)}`
 
 /** Puts an agent in a project's crew (spec 041: an agent works only where it was added), after the ones there. */
 export async function placeInProject(projectId: string, agentId: string): Promise<boolean> {

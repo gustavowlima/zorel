@@ -72,7 +72,7 @@ export function ArtifactList({ items, folderFacts, mode, selectedId, whoOf, plac
   }
   const draw = <T extends Entry>(table: { readonly [K in Entry["type"]]: (e: Extract<Entry, { type: K }>) => React.ReactNode }, e: T) => (table[e.type] as (e: Entry) => React.ReactNode)(e)
   const heading = (key: DateGroupKey, count: number) => (
-    <h2 className="m-0 text-small leading-small font-medium text-fg-muted">
+    <h2 className="m-0 text-small leading-small font-semibold text-fg-secondary">
       {m(GROUP[key])} <span className="ml-1 font-normal text-fg-dim">{count}</span>
     </h2>
   )

@@ -1,9 +1,10 @@
 // Database schema (Drizzle). Mirrors the tables the MVP created with hand-written SQL, column by column,
 // so the existing database is adopted without copying (see migrate.ts). Changed something here? `bun run db:generate`.
-import type { AccountUsage, AgentPermissions, AgentWorktree, FailoverTarget, FileChange, FlowGraph, RoutineDelivery, RoutineSchedule, RoutineWatch, Switch } from "@zorel/contracts"
+import type { AccountUsage, AgentPermissions, AgentWorktree, FailoverTarget, FileChange, FlowGraph, RoutineDelivery, RoutineSchedule, RoutineWatch, Switch, TaskCheck } from "@zorel/contracts"
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import { sql } from "drizzle-orm"
+import type { TaskQuestion } from "./tasks"
 import { type AnySQLiteColumn, check, index, integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core"
 
 // Provider accounts (ARCHITECTURE §6.1). Subscription logins live in `home` (a CLI config folder);
@@ -125,6 +126,12 @@ export const chats = sqliteTable("chats", {
   // the agent that asked (null: the chat's assistant).
   taskOf: text("task_of").references((): AnySQLiteColumn => chats.id, { onDelete: "set null" }),
   taskBy: text("task_by"),
+  // The last question this task's agent sent to the agent that gave it (spec 055): the asker's turn that answers it
+  // (null: none pending) and how many went that way. null: none yet.
+  taskQuestion: text("task_question", { mode: "json" }).$type<TaskQuestion>(),
+  // Spec 058: the turn that started this task (tasks of one turn report back together) and the message its report is.
+  taskTurn: text("task_turn"),
+  taskReport: text("task_report"),
   // The chat a task came from, for good (taskOf clears when the result goes back): the task lives under it (its
   // drawer), not as a chat of its own in the list.
   parentId: text("parent_id").references((): AnySQLiteColumn => chats.id, { onDelete: "set null" }),
@@ -333,7 +340,9 @@ export const turns = sqliteTable(
     // A routine run's turn: a reply that is exactly NOTHING_TO_REPORT ends it quiet (no message), and then its prompt
     // (promptId, the message that started it) is hidden from the chat.
     quiet: integer({ mode: "boolean" }).notNull().default(false),
-    promptId: text("prompt_id"),
+    promptId: text("prompt_id"), // also: what a teammate sent back that this turn answers (spec 055)
+    // Spec 058: nobody was at work and a goal was still open, so the server called the agent that owns it to go on.
+    followUp: integer("follow_up", { mode: "boolean" }).notNull().default(false),
     // Started by an automatic routine run (webhook, watch, schedule, day start, or a flow step of one; not "Run now", not a
     // person): counted against its agent's hourly cap (routines.ts overAutomaticCap).
     automatic: integer({ mode: "boolean" }).notNull().default(false),
@@ -513,6 +522,7 @@ export const routines = sqliteTable("routines", {
   urgent: integer({ mode: "boolean" }).notNull().default(false), // a "needs you" pings even in quiet hours
   version: integer(), // spec 013: its flow's current version (routine_versions.n); null: a spec 012 routine
   schedule: text({ mode: "json" }).$type<RoutineSchedule>(), // spec 013: once or monthly; null: cron (or no clock)
+  timezone: text(), // whose clock `cron` and `schedule` are read in: the zone of whoever set them; null (older routines): the zone in Settings
   watchEvery: integer("watch_every").notNull().default(5), // minutes between a watch's checks: 1, 5, 15 or 60
   // Where each run happens: its own chat ("own"), a chat the person picked ("chat", run_chat_id; its agent joins it),
   // or a new chat per run ("new"). A picked chat deleted later falls back to its own.
@@ -678,6 +688,8 @@ export const tasks = sqliteTable(
     verdict: text({ enum: ["approved", "changes_requested", "blocked"] }), // a review's last "Verdict:" line (null: none read: not approved)
     round: integer().notNull().default(1), // a review's turn at it: 1, 2, 3 (MAX_REVIEW_ROUNDS)
     subjectHash: text("subject_hash"), // SHA-256 of what the review was asked about
+    tree: text(), // the project's files when the review was asked (a checkpoint's tree; null: no folder)
+    checks: text({ mode: "json" }).$type<ReadonlyArray<TaskCheck>>().notNull().default([]), // what counts as done (spec 058)
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     closedAt: integer("closed_at")

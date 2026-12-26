@@ -652,6 +652,23 @@ test("approvals: a proposal to create agents is kept as data and read back with 
     })
   ))
 
+test("the answers given in a chat come back with it: what, how and by whom, not the open ones nor questions", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+      const ask = (kind: "command" | "question", args: string) => r.addApproval({ chatId: c.id, turnId: turn.id, stepId: null, agentId: null, kind, tool: "Bash", summary: "s", args, cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000 })
+      const [yes, late, asked] = [yield* ask("command", "x".repeat(3000)), yield* ask("command", "b"), yield* ask("question", "c")]
+      yield* ask("command", "still open")
+      yield* r.resolveApproval(yes.id, "approved", "go", "user")
+      yield* r.setApprovalDecider(yes.id, "bia")
+      yield* r.resolveApproval(asked.id, "approved", "8080", "user")
+      expect(yield* r.decidedApprovals(c.id)).toMatchObject([{ approval: { id: yes.id, args: "x".repeat(2000) }, outcome: "approved", reason: "go", personId: "bia" }])
+      yield* r.resolveApproval(late.id, "expired", null, "expiry")
+      expect((yield* r.decidedApprovals(c.id)).map((d) => d.outcome).sort()).toEqual(["approved", "expired"])
+    })
+  ))
+
 test("a person's live turns are the queued or running ones they started (a person leaving ends them)", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {

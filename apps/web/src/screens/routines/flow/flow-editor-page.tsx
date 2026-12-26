@@ -1,9 +1,9 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, DialogActions, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
+import { Button, Dialog, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { ErrorIcon, Clock, Sliders } from "@zorel/icons"
+import { ErrorIcon, Sliders } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { Crumbs } from "../../../shell/crumbs"
@@ -12,8 +12,8 @@ import { TopBar } from "../../../shell/top-bar"
 import { useAround } from "../data"
 import { CanvasView } from "./canvas-view"
 import { DeliveryCard } from "./delivery-card"
-import { detail, missing, title } from "./kinds"
-import { node as nodeOf, trigger } from "./model"
+import { missing, title } from "./kinds"
+import { node as nodeOf } from "./model"
 import { StepList } from "./step-list"
 import type { Todo } from "./draft"
 import { useFlowEditor, type FlowEditorState } from "./use-flow-editor"
@@ -101,8 +101,6 @@ export function FlowEditorPage() {
   const ready = ed.todo === undefined && !ed.busy
   const status = ed.dirty ? t("flows.unsaved") : ed.version !== null ? t("flows.savedVersion", { n: ed.version }) : t("flows.notSaved")
   const touched = ed.tried || (ed.isNew && (ed.name !== "" || ed.dirty || ed.restored))
-  const trig = trigger(g)
-  const summary = [trig ? detail(trig, ed.servers) : "", ed.delivery?.connectors.length ? t("newRoutine.summary.posts", { tools: ed.delivery.connectors.map((c) => c.tool).join(", ") }) : ""].filter(Boolean).join(" ")
 
   return (
     <RoutinePage className="gap-0 overflow-hidden p-0">
@@ -113,12 +111,12 @@ export function FlowEditorPage() {
           {flowView && <Button variant="secondary" aria-label={t("flows.settings")} onPress={() => setSettings(true)}><Sliders size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{t("flows.settings")}</span></Button>}
           {ed.isNew ? (
             <>
-              <Button variant="ghost" onPress={() => go("/routines")}>{t("common.cancel")}</Button>
+              <Button onPress={() => go("/routines")}>{t("common.cancel")}</Button>
               <Button variant="primary" isDisabled={ed.busy || ed.name.trim() === "" || !ed.agent} onPress={() => void create()}>{t("routines.create")}</Button>
             </>
           ) : (
             <>
-              {ed.dirty && <Button variant="ghost" onPress={ed.discard}>{t("flows.discard")}</Button>}
+              {ed.dirty && <Button onPress={ed.discard}>{t("flows.discard")}</Button>}
               <Button variant="primary" isDisabled={problem} onPress={() => void ed.save()}>{t("common.save")}</Button>
             </>
           )}
@@ -127,7 +125,7 @@ export function FlowEditorPage() {
       {ed.restored && (
         <div className={NOTICE} role="status">
           <span className="flex-1">{ed.isNew ? t("newRoutine.restored") : t("flows.restored")}</span>
-          <Button variant="secondary" size="sm" onPress={ed.isNew ? ed.startOver : ed.discard}>{ed.isNew ? t("newRoutine.startOver") : t("flows.discard")}</Button>
+          <Button variant="secondary" onPress={ed.isNew ? ed.startOver : ed.discard}>{ed.isNew ? t("newRoutine.startOver") : t("flows.discard")}</Button>
         </div>
       )}
       {ed.failure && !ed.failure.node && (
@@ -145,20 +143,18 @@ export function FlowEditorPage() {
           </Page>
         )}
       </div>
-      {ed.isNew && (
+      {ed.isNew && (ready || (ed.todo && touched)) && (
         <footer className="flex flex-none items-center justify-between gap-3 border-t border-border px-(--page-pad) py-3 text-small">
           {ed.todo && touched ? (
             <button type="button" className="inline-flex items-center gap-2 border-0 bg-transparent text-warning [font:inherit]" onClick={() => { if (ed.todo?.kind === "step") ed.setOpen(ed.todo.node); else if (flowView) setSettings(true) }}>
               <ErrorIcon size={16} aria-hidden /> {todoText(ed, ed.todo)}
             </button>
-          ) : <span className="inline-flex items-center gap-2 text-fg-muted"><Clock size={16} aria-hidden className="flex-none" /> {summary}</span>}
-          {ready && <span className="text-fg-dim">{keycap("submit")}</span>}
+          ) : <span className="ms-auto text-fg-dim">{keycap("submit")}</span>}
         </footer>
       )}
-      <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)}>
+      <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)} closeLabel={t("common.close")}>
         {ed.isNew && <DraftCard ed={ed} fixed={query.get("agent") !== null} bare />}
         <DeliveryCard ed={ed} bare />
-        <DialogActions><Button variant="secondary" onPress={() => setSettings(false)}>{t("common.close")}</Button></DialogActions>
       </Dialog>
     </RoutinePage>
   )

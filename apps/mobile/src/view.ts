@@ -5,7 +5,7 @@ import type { TeamMember } from "@zorel/contracts/routes"
 import { type Approval, type ChainStop, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
 import type { Note } from "@zorel/contracts/chat-state"
 import { PICTURE_TYPES, pictureTypeOf } from "@zorel/contracts/files"
-import { formatDuration, formatTime, locale, type MessageKey, t } from "@zorel/i18n"
+import { formatDuration, formatTime, locale, type MessageKey, phraseParams, t } from "@zorel/i18n"
 
 // A file a message names: from the server it has a mime; a file still going out has only its name and local uri.
 export type FileLike = { readonly name: string; readonly mime?: string | undefined }
@@ -132,7 +132,7 @@ export function waitingItems(approvals: ReadonlyArray<Approval>, yourTurn: Reado
 // The server's words for a card, in the person's language; none when the catalog doesn't know the key (an older app).
 export function phrase(p: Phrase | undefined): string | undefined {
   if (!p) return undefined
-  const text = t(p.key as MessageKey, p.params)
+  const text = t(p.key as MessageKey, phraseParams(p.params))
   return text === p.key ? undefined : text
 }
 

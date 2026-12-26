@@ -51,9 +51,9 @@ export function ConnectorDialog({ isOpen, projectId, onClose, onAdd }: { isOpen:
         {(form.kind === "local" || form.kind === "key") && <Field label={form.kind === "local" ? t("mcp.env") : t("mcp.headers")} description={form.kind === "local" ? t("mcp.envHint") : t("mcp.headersHint")} multiline value={form.env} onChange={(env) => set({ env })} />}
         {note && (note.ok ? <Muted>{note.text}</Muted> : <ErrorText>{note.text}</ErrorText>)}
         <div className="zr-dialog-actions">
-          <Button variant="ghost" onPress={() => void paste()}>{t("mcp.pasteJson")}</Button>
+          <Button onPress={() => void paste()}>{t("mcp.pasteJson")}</Button>
           <span className="min-w-0 flex-1" />
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={!ready}>{t("mcp.add")}</Button>
         </div>
       </form>

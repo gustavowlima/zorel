@@ -29,7 +29,7 @@ export function PageCard({ approval, onSave, onIgnore }: { approval: Approval; o
         </div>
       </div>
       <div className="flex justify-end gap-1.5">
-        <Button variant="ghost" size="sm" onPress={onIgnore}>{t("chat.connect.ignore")}</Button>
+        <Button size="sm" onPress={onIgnore}>{t("chat.connect.ignore")}</Button>
         <Button variant="secondary" size="sm" onPress={onSave}>{t("chat.page.save")}</Button>
       </div>
     </RowCard>

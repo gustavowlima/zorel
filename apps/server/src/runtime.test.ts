@@ -310,7 +310,7 @@ test("crash resume: text and finished steps resume, the engine is told what ran 
   const prompt = r.seen[0]!
   expect(prompt.filter((m) => m.includes("refactor the parser"))).toHaveLength(1) // history only
   const last = prompt.at(-1)!
-  expect(last).toContain("The server restarted")
+  expect(last).toContain("You were cut off")
   expect(last).toContain("- read: src/parser.ts -> ok: file body")
   expect(last).toContain("- edit: src/parser.ts -> ok: edited")
   expect(last).not.toContain("lexer")
@@ -1367,7 +1367,7 @@ const Delegating = Layer.succeed(Engines, {
         let text = "thanks, got it"
         if (last.startsWith("Task from")) {
           await new Promise((r) => setTimeout(r, 100)) // long enough for the asking chat to show it waits
-          text = "the answer is 42"
+          text = "Status: done. The answer is 42"
         } else if (last === "delegate") {
           const r = await t.tools!.call("zorel_start_task", { agent: "@helper", task: "work out the answer" })
           text = r.isError ? `refused: ${JSON.stringify(r.content)}` : "started"
@@ -1393,7 +1393,7 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
       yield* Effect.sleep("10 millis")
       msgs = yield* store.messages(chat.id)
     }
-    expect(msgs.map((m) => m.text.split("\n")[0])).toEqual(["delegate", "started", "the answer is 42", "thanks, got it"])
+    expect(msgs.map((m) => m.text.split("\n")[0])).toEqual(["delegate", "started", "Status: done. The answer is 42", "thanks, got it"])
     expect(msgs[2]!.text).toContain("[Open the task](#/chat/")
     expect(yield* store.openTasks()).toEqual([]) // reported once
     // While the task ran, the chat said the lead waits for the helper; once it reported back, nobody waits.
@@ -1486,7 +1486,7 @@ test("review: after 3 rounds without approval it stops asking and sends the agen
     let n = 0
     for (const text of ["review a", "review b", "review c", "review d"]) {
       yield* runtime.send({ chatId: chat.id, clientId: text, text })
-      n += 4
+      n += text === "review d" ? 2 : 4 // the fourth is refused: no verdict comes back
       yield* waitMessages(chat.id, n)
     }
     expect(r.asked.slice(0, 3)).toEqual(["asked", "asked", "asked"])
@@ -1584,7 +1584,7 @@ test("zorel_task: the agent keeps its plan in its own chat, and is refused for a
     yield* runtime.send({ chatId: chat.id, clientId: "plan-1", text: "plan" })
     yield* waitFor(() => Effect.map(store.messages(chat.id), (ms) => ms.some((m) => m.text === "retitled closed refused")))
     const [mine] = yield* store.tasks({ open: false, chatId: chat.id, limit: 50 })
-    expect(mine).toMatchObject({ chatId: chat.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "Write the spec for 027", closed: "done" })
+    expect(mine).toMatchObject({ chatId: chat.id, taskChatId: null, agentId: lead.id, byAgentId: lead.id, title: "Write the spec for 027", closed: "done" })
     expect(yield* store.task(foreignTask)).toMatchObject({ closed: null, title: "Not here" })
   })))
 
@@ -2203,7 +2203,7 @@ test("model calls: one row per request the engine reports; none reported, one es
   })))
 
 let routerSaw = ""
-// A message naming no one in a team: the router's pick answers it (here the helper), with a note saying so.
+// A message naming no one is the lead's (spec 058); one calling a team goes to the router's pick (here the helper), with a note saying so.
 const Routed = Layer.succeed(Engines, {
   run: (t) => {
     const last = t.messages.at(-1)!.text
@@ -2214,22 +2214,27 @@ const Routed = Layer.succeed(Engines, {
   }
 })
 
-test("router: a message naming no one goes to the teammate the router picks", () =>
+test("router: a message naming no one is the lead's; an @team call goes to the teammate the router picks", () =>
   runWith(":memory:", Routed, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
     const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
     const helper = yield* store.createAgent({ name: "Helper", title: "Writes tests", instructions: "Helps.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* store.createTeam({ name: "Squad", projectId: null, agentIds: [lead.id, helper.id] })
+    const plain = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: "r-0", text: "we need tests for sum" })
+    yield* plain.done
+    expect([(yield* store.messages(chat.id)).at(-1)!.text, routerSaw]).toEqual(["Lead: on it", ""])
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
-    yield* runtime.send({ chatId: chat.id, clientId: "r-1", text: "we need tests for sum" })
+    yield* runtime.send({ chatId: chat.id, clientId: "r-1", text: "@squad we need tests for sum" })
     yield* c.done
     const note = c.events.find((e) => e._tag === "handoff")
-    expect(note?._tag === "handoff" && [note.via, note.to, note.reason]).toEqual(["route", [helper.id], "its remit"])
+    expect(note?._tag === "handoff" && [note.via, note.to, note.reason]).toEqual(["route", [helper.id], "Squad · its remit"])
     expect((yield* store.messages(chat.id)).at(-1)!.text).toBe("Helper: on it")
     // Spec 035 FR-1.4: the router sees what each agent can use, and the pick is kept on the turn.
     expect(routerSaw).toContain("@helper: Writes tests · uses: web, browser")
-    expect((yield* store.turnRow(note?._tag === "handoff" ? note.turnId : ""))!.routeNote).toBe("its remit")
+    expect((yield* store.turnRow(note?._tag === "handoff" ? note.turnId : ""))!.routeNote).toBe("Squad · its remit")
   })))
 
 // Settings › General › "Agents working at once": over the limit a chat keeps its turn queued and waits in line; when a
@@ -2569,6 +2574,38 @@ test("Stop refuses the approval a native call of the turn still waits on, and cl
     yield* waitFor(() => Effect.sync(() => answers.length === 1))
     expect(answers).toEqual([false])
     expect(yield* store.openApprovals(chat.id)).toEqual([])
+  }))
+})
+
+test("full access given while a reply runs counts at once: its next native call goes on without a card", () => {
+  const answers: boolean[] = []
+  let ask: () => void = () => {}
+  const asking = Layer.succeed(Engines, {
+    run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
+    hasSession: () => true,
+    open: (o) => Effect.succeed({
+      alive: () => true,
+      close: Effect.void,
+      turn: () => {
+        ask = () => void Effect.runFork(Effect.map(o.approve({ kind: "command", tool: "shell", summary: "Run x", args: "x", cwd: null }), (ok) => answers.push(ok)))
+        ask()
+        return Stream.never
+      }
+    })
+  })
+  return runWith(":memory:", asking, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const agent = yield* plainAgent(store)
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "codex-cli/default" })
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "go" })
+    yield* waitFor(() => Effect.map(store.openApprovals(chat.id), (open) => open.length === 1)) // not full yet: it asks
+    yield* store.updateAgent(agent.id, { access: "full" })
+    ask()
+    yield* waitFor(() => Effect.sync(() => answers.length === 1))
+    expect(answers).toEqual([true])
+    expect((yield* store.openApprovals(chat.id)).length).toBe(1) // only the first card, still the person's to answer
+    yield* runtime.interrupt(chat.id)
   }))
 })
 

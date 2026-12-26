@@ -3,6 +3,17 @@ import { defineMessages } from "../../state/messages"
 
 export const m = defineMessages({
   en: {
+    state: "Status",
+    assignee: "Agent",
+    from: "From",
+    created: "Created",
+    closedAt: "Completed",
+    doneWhen: "Done when",
+    noProof: "No proof yet",
+    proven: "{done} of {total} proven",
+    resize: "Resize the task",
+    planned: "Not started yet. Once it starts, its work shows here.",
+    elsewhere: "The work on this task is in the chat it came from.",
     reopen: "Reopen",
     openChat: "Open chat",
     menuLabel: "Task actions",
@@ -16,6 +27,17 @@ export const m = defineMessages({
     reopenHint: "Drag to any open column to reopen the task."
   },
   "pt-BR": {
+    state: "Situação",
+    assignee: "Agente",
+    from: "Origem",
+    created: "Criada",
+    closedAt: "Concluída",
+    doneWhen: "Pronto quando",
+    noProof: "Ainda sem comprovação",
+    proven: "{done} de {total} comprovados",
+    resize: "Redimensionar a tarefa",
+    planned: "Ainda não começou. Ao iniciar, o trabalho aparece aqui.",
+    elsewhere: "O trabalho desta tarefa está na conversa de origem.",
     reopen: "Reabrir",
     openChat: "Abrir conversa",
     menuLabel: "Ações da tarefa",

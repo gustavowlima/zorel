@@ -12,7 +12,7 @@ import { useResource } from "../../../state/resource"
 import { agentName } from "../../../shell/labels"
 import { chatTitle } from "../../../shell/labels"
 import { Loaded } from "../../../components/loaded"
-import { time } from "./format"
+import { clock } from "./format"
 import { daySamples, HISTORY_EVERY_MS, LIST_EVERY_MS, PART_SERIES, processLines, usageSplit, type LineAction, type OpenTarget, type ProcessLine, webLink } from "./rules/processes"
 import { shell } from "./shell"
 import { Actions, Column, Dot, Group, Muted, Panel, RowHint, RowTitle } from "./ui"
@@ -85,7 +85,7 @@ export default function Processes() {
               <Day list={l} samples={history.state.kind === "ready" ? history.state.data : []} />
               <Split usage={l.usage} />
               {lines.length === 0 ? (
-                <EmptyState scene="terminal" title={t("processes.empty")} hint={t("processes.emptyHint")} />
+                <EmptyState compact scene="terminal" title={t("processes.empty")} hint={t("processes.emptyHint")} />
               ) : (
                 <SettingsGroup title={`${t("processes.usage.runningNow")} · ${lines.length}`}>
                   {lines.map((line) => (
@@ -136,7 +136,7 @@ function Now({ usage, running }: { usage: ProcessList["usage"]; running: number 
   )
   return (
     <Group title={t("processes.usage.nowTitle")} aside={<span className="inline-flex items-center gap-1.5 text-small text-success"><Dot color="var(--color-success)" />{t("processes.usage.live")}</span>}>
-      <Panel className="flex px-4.5 py-3.5 [&>*+*]:border-l [&>*+*]:border-border [&>*+*]:pl-5">
+      <Panel className="flex px-4.5 py-3.5 [&>*+*]:border-l [&>*+*]:border-border [&>*]:pr-4 [&>*+*]:pl-5">
         {stat(t("processes.usage.memory"), formatBytes(usage.memory), t("processes.usage.ofMemory", { total: formatBytes(usage.totalMemory) }))}
         {stat(t("processes.usage.cpu"), `${Math.round(usage.cpu)}%`, t("processes.usage.cores", { count: usage.cores }))}
         {stat(t("processes.usage.processes"), String(running), t("processes.usage.processesHint"))}
@@ -148,7 +148,7 @@ function Now({ usage, running }: { usage: ProcessList["usage"]; running: number 
 /** The last 24 hours: memory as a line over the day, its peak, and when. */
 function Day({ list, samples }: { list: ProcessList; samples: readonly UsageSample[] }) {
   const { points, peak, top } = daySamples(samples, list.usage, Date.now())
-  const labels = points.map((p, i) => (i + 1 === points.length ? t("processes.usage.now") : time(p.at)))
+  const labels = points.map((p, i) => (i + 1 === points.length ? t("processes.usage.now") : clock(p.at)))
   return (
     <Panel className="flex flex-col gap-3">
       <Actions className="justify-between">
@@ -172,14 +172,17 @@ function Day({ list, samples }: { list: ProcessList; samples: readonly UsageSamp
 function Split({ usage }: { usage: ProcessList["usage"] }) {
   const split = usageSplit(usage)
   if (!split) return null
+  const several = split.parts.length > 1 // one part is the whole: a full bar says nothing
   const color = (id: keyof typeof PART_SERIES) => `var(--color-series-${PART_SERIES[id]})`
   return (
     <Group title={t("processes.usage.split")}>
       <Panel className="flex flex-col gap-3">
-        <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={split.parts.map((p) => `${t(`processes.usage.parts.${p.id}` as const)} ${formatPercent(p.share)}`).join(", ")}>
-          {split.parts.map((p) => <span key={p.id} style={{ flexBasis: `${p.share * 100}%`, background: color(p.id) }} />)}
-        </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-2 max-[640px]:grid-cols-1">
+        {several && (
+          <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={split.parts.map((p) => `${t(`processes.usage.parts.${p.id}` as const)} ${formatPercent(p.share)}`).join(", ")}>
+            {split.parts.map((p) => <span key={p.id} style={{ flexBasis: `${p.share * 100}%`, background: color(p.id) }} />)}
+          </div>
+        )}
+        <div className={cx("grid gap-x-6 gap-y-2", several && "grid-cols-2 max-[640px]:grid-cols-1")}>
           {split.parts.map((p) => (
             <span key={p.id} className="flex items-center gap-2 text-fg-secondary">
               <Dot color={color(p.id)} />

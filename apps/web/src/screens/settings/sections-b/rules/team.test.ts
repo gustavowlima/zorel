@@ -1,5 +1,6 @@
+import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import { deviceHint, isAdmin, mayManage, roleOf, rolesFor } from "./team"
+import { deviceHint, deviceName, isAdmin, mayManage, roleOf, rolesFor } from "./team"
 
 test("an admin manages people, and an owner only an owner", () => {
   const ana = { userId: "ana", role: "member" }
@@ -27,4 +28,15 @@ test("a device says whose it is, and which one is this computer", () => {
   expect(deviceHint({ id: "d1", personId: "ana", name: "PC" }, team, "d9", "this computer")).toBe("Ana")
   expect(deviceHint({ id: "d9", personId: "me", name: "Mac" }, team, "d9", "this computer")).toBe("this computer")
   expect(deviceHint({ id: "d2", personId: "me", name: "Phone" }, team, "d9", "this computer")).toBe("")
+})
+
+test("a browser's made-up name reads in the person's language; a name someone typed stays", () => {
+  setLocale("pt-BR")
+  try {
+    expect(deviceName("Chrome on Linux")).toBe("Chrome no Linux")
+    expect(deviceName("Browser")).toBe("Navegador")
+    expect(deviceName("Bia on Linux")).toBe("Bia on Linux")
+  } finally {
+    setLocale("en")
+  }
 })

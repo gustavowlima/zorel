@@ -367,6 +367,7 @@ export const Routine = Schema.Struct({
   urgent: Schema.Boolean,
   version: Schema.optional(Schema.NullOr(Schema.Number)), // spec 013: its flow's current version; null: a spec 012 routine
   schedule: Schema.optional(Schema.NullOr(RoutineSchedule)), // spec 013: once or monthly (cron stays for weekly)
+  timezone: Schema.optional(Schema.NullOr(Schema.String)), // the zone its hours are in; null: the one in Settings
   watchEvery: Schema.optional(Schema.Number), // minutes between a watch's checks (1, 5, 15 or 60)
   runIn: Schema.optional(RoutineRunIn),
   runChatId: Schema.optional(Schema.NullOr(Id)) // the picked chat when runIn is "chat"

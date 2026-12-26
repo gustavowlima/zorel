@@ -14,6 +14,8 @@ export interface ViewerSource {
   text?: () => Promise<string | null>
   /** csv / xlsx: the server's parsed rows. */
   sheet?: () => Promise<SheetPreview>
+  /** A drawing made for a white page: shown on one, or its black lines vanish on the dark canvas. */
+  paper?: boolean
   /** Only where the file lives on this computer. */
   openInApp?: () => void
 }

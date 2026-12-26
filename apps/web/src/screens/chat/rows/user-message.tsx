@@ -3,13 +3,16 @@
 // message is a byline (their initials in a round avatar, their name, the time) over the text on the left, behind a thin rule.
 import { formatTime, t } from "@zorel/i18n"
 import { Check, Copy, Pencil } from "@zorel/icons"
+import { cx } from "@zorel/ui"
 import { useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
+import { readQuote } from "../model/quote"
 import { foreignAuthor, initials } from "../people"
 import type { Message } from "../types"
 import { chatIconButton } from "../ui"
 import { Attachments } from "./attachments"
 import { ROW_ACTIONS } from "./parts"
+import { QuoteCard, ReplyButton } from "./quote-card"
 
 /** A person's round avatar: their initials (a person never gets an agent's face). */
 function Avatar({ name }: { name: string }) {
@@ -17,17 +20,20 @@ function Avatar({ name }: { name: string }) {
 }
 
 function ForeignMessage({ message, name }: { message: Message; name: string }) {
+  const { quote, text } = readQuote(message.text)
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="group/row flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
         <Avatar name={name} />
         <strong className="font-medium">{name}</strong>
         <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
+        <span className={cx(ROW_ACTIONS, "mb-0")}><ReplyButton message={message} /></span>
       </div>
       <div className="flex gap-3">
         <span className="w-0.5 flex-none rounded-full bg-border-strong" aria-hidden />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <Markdown text={message.text} />
+          {quote ? <QuoteCard quote={quote} messageId={message.id} className="mb-0 bg-surface" /> : null}
+          <Markdown text={text} />
           <Attachments attachments={message.attachments} />
         </div>
       </div>
@@ -40,14 +46,17 @@ export function UserMessage({ message }: { message: Message }) {
   const author = foreignAuthor(message, ctx.record, ctx.me, ctx.people)
   if (author !== undefined) return <ForeignMessage message={message} name={author} />
   const copied = ctx.copied === message.id
+  const { quote, text } = readQuote(message.text)
   return (
-    <div className="group/row flex flex-col items-end gap-1.5">
+    <div className="group/row flex flex-col items-end gap-0.5">
       <div className="max-w-[min(calc(var(--spacing)*170),80%)] rounded-bubble rounded-br-[4px] bg-accent px-3.5 py-2.5 text-body leading-body text-on-accent [&_a]:text-inherit [&_code]:text-inherit" data-bubble>
-        <Markdown text={message.text} />
+        {quote ? <QuoteCard quote={quote} messageId={message.id} className="bg-on-accent/12" /> : null}
+        <Markdown text={text} />
       </div>
       <Attachments attachments={message.attachments} />
       <div className={ROW_ACTIONS}>
         <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
+        <ReplyButton message={message} />
         <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
           {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
         </button>

@@ -1,4 +1,4 @@
-// One agent as a row of the list's table: its face and name, role, where it works (where-menu.tsx), its model, what it does now (Watch takes you to the chat it works in) and its ⋯ (Export, Archive or
+// One agent as a row of the list's table: its face and name, role (under the name where its column has no room), where it works (where-menu.tsx), its model, what it does now (Watch takes you to the chat it works in) and its ⋯ (Export, Archive or
 // Restore, Delete: never on the only teammate, which every chat needs).
 import { t } from "@zorel/i18n"
 import { AgentFace, IconButton, Menu, type MenuEntry } from "@zorel/ui"
@@ -46,7 +46,10 @@ export function AgentRow({ agent, position, status, models, where, only, onArchi
       <Table.Cell>
         <Row.Main to={`/agents/${agent.id}`} aria-label={agent.name}>
           <AgentFace name={agent.name} color={agent.color} position={position} size={32} working={status?.state === "running"} />
-          <Row.Name>{agent.name}</Row.Name>
+          <Row.Text>
+            <Row.Name>{agent.name}</Row.Name>
+            {agent.title && <Row.Line className="hidden @max-[720px]:block">{agent.title}</Row.Line>}
+          </Row.Text>
         </Row.Main>
       </Table.Cell>
       <Table.Cell hide="s" className="line-clamp-2 text-body leading-body wrap-anywhere text-fg-secondary" title={agent.title}>{agent.title || "—"}</Table.Cell>

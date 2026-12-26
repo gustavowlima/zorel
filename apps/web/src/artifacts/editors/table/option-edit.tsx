@@ -50,7 +50,7 @@ export function OptionEdit({ option, options, onBack }: { option: Option; option
         <div className="flex flex-col gap-2 rounded-inset bg-danger-soft p-2 text-small">
           <p className="m-0">{used ? m("optionDeleteBody", { n: used }) : m("optionDeleteUnused")}</p>
           <PanelActions>
-            <Button variant="ghost" size="sm" onPress={() => setAsking(false)}>{m("cancel")}</Button>
+            <Button size="sm" onPress={() => setAsking(false)}>{m("cancel")}</Button>
             <Button variant="danger" size="sm" onPress={() => { options.remove(option.id); onBack() }}>{m("deleteAction")}</Button>
           </PanelActions>
         </div>

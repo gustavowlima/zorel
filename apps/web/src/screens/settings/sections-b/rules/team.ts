@@ -1,4 +1,5 @@
 // Settings › Team: who may do what (the server checks every rule again: team-routes.ts, devices.ts). Ported from team.rs.
+import { t } from "@zorel/i18n"
 import type { DeviceRow, TeamView } from "../types"
 
 const ROLES = ["member", "admin", "owner"] as const
@@ -16,6 +17,13 @@ export const rolesFor = (myRole: string): Role[] => ROLES.filter((r) => r !== "o
 /** Whether I may change or remove this member: an admin, not myself, and an owner's only by an owner. */
 export const mayManage = (myRole: string, me: string, member: { userId: string; role: string }): boolean =>
   isAdmin(myRole) && member.userId !== me && (roleOf(member.role) !== "owner" || myRole === "owner")
+
+/** A browser's name as the server makes it from the User-Agent ("Chrome on Linux", or "Browser"), in the person's language; a name someone typed stays as it is. */
+export function deviceName(name: string): string {
+  if (name === "Browser") return t("people.browser")
+  const made = /^(Edge|Opera|Firefox|Chrome|Safari) on (Android|iOS|Windows|macOS|Linux)$/.exec(name)
+  return made ? t("people.browserOn", { app: made[1]!, os: made[2]! }) : name
+}
 
 /** A device's hint: whose it is when not mine, and "this computer" for this one. */
 export function deviceHint(device: DeviceRow, team: Pick<TeamView, "me" | "members">, thisDevice: string | null, thisComputer: string): string {

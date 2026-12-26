@@ -9,7 +9,7 @@ import { useState } from "react"
 import { BackupsGroup } from "./sections-b/index"
 import { AboutGroup } from "./about"
 import { MemoryGroup } from "./memory"
-import { StartupRows } from "./startup"
+import { StartupGroup } from "./startup"
 import { YourDay, ZoneRow } from "./your-day"
 import { Failed } from "../../components/loaded"
 import { usePreferences } from "./prefs"
@@ -67,9 +67,7 @@ export default function General() {
         <SettingRow title={t("settings.general.language.title")} hint={t("settings.general.language.hint")} control={<LanguageSelect label={t("settings.general.language.title")} />} />
         <ZoneRow profile={prefs.timeProfile} put={put} />
       </SettingsGroup>
-      <SettingsGroup title={t("settings.general.startup.group")}>
-        <StartupRows />
-      </SettingsGroup>
+      <StartupGroup />
       <SettingsGroup title={t("agentsLimit.title")}>
         <SettingRow
           title={t("agentsLimit.atOnce")}

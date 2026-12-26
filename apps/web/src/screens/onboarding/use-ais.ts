@@ -26,6 +26,7 @@ export function useAis(onError: (message: string | null) => void) {
   const [installing, setInstalling] = useState<ReadonlySet<CliId>>(new Set())
   /** Each provider's sign-in page, as the engine gave it when the sign-in began (open again while it waits). */
   const [links, setLinks] = useState<Readonly<Record<string, string>>>({})
+  const [signingIn, setSigningIn] = useState<{ provider: "claude" | "codex"; accountId: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const { data: scan, loaded, failed, reload } = useScan(installing.size > 0)
 
@@ -45,8 +46,10 @@ export function useAis(onError: (message: string | null) => void) {
   const signIn = async (provider: "claude" | "codex", accountId: string) => {
     onError(null)
     try {
-      const { url } = await engine.onboarding.signIn(accountId)
-      if (url) {
+      const { url, output } = await engine.onboarding.signIn(accountId)
+      // On a server the CLI waits for a code: its window shows what to do (asking again there returns this same sign-in).
+      if (output !== undefined) setSigningIn({ provider, accountId })
+      else if (url) {
         setLinks((old) => ({ ...old, [provider]: url }))
         openUrl(url)
       }
@@ -68,5 +71,5 @@ export function useAis(onError: (message: string | null) => void) {
     setTimeout(() => setCopied(false), COPIED_MS)
   }
 
-  return { scan, scanned: loaded || failed, failed, reload, installing, links, copied, install, signIn, copyAgy }
+  return { scan, scanned: loaded || failed, failed, reload, installing, links, copied, install, signIn, signingIn, closeSignIn: () => setSigningIn(null), copyAgy }
 }

@@ -95,15 +95,15 @@ export const TEAM_TOOLS = [
 export const TASK_TOOL = {
   name: "zorel_start_task",
   description:
-    "Hand work to a teammate who is in this chat (inChat true in zorel_list_agents) when it's in their remit or can run in parallel. You can also pass the work to yourself (your own handle) to take long work to its own chat while this conversation stays free. An agent outside this chat is refused: suggest the user add it here, or do the work yourself. It runs in its own chat; its answer comes back here as a message and you continue then, so don't wait or check on it. agent: an id or @handle. task: what to do and the context it needs (it doesn't see this chat). reply: false to hand it over without hearing back. A task can't pass work to itself again.",
-  inputSchema: { properties: { agent: { type: "string" }, task: { type: "string" }, reply: { type: "boolean" } }, required: ["agent", "task"] },
+    "Hand work to a teammate who is in this chat (inChat true in zorel_list_agents) when it's in their remit or can run in parallel. You can also pass the work to yourself (your own handle) to take long work to its own chat while this conversation stays free. An agent outside this chat is refused: suggest the user add it here, or do the work yourself. It runs in its own chat; its answer comes back here as a message and you continue then, so don't wait or check on it. agent: an id or @handle. task: what to do and the context it needs (it doesn't see this chat). done_when: what counts as done, 1 to 8 short items (in the user's language) it can prove one by one; it marks each with its proof, and you're told which are missing. reply: false to hand it over without hearing back. continues: the id of an earlier task you gave this same agent here, to go on in its own chat with everything it already knows (a correction, a follow-up) instead of starting over; its answer comes back again. A task can't pass work to itself again.",
+  inputSchema: { properties: { agent: { type: "string" }, task: { type: "string" }, done_when: { type: "array", items: { type: "string" } }, reply: { type: "boolean" }, continues: { type: "string" } }, required: ["agent", "task"] },
   writes: false
 } as const
 // Spec 053: ask a teammate to review work. The verdict is read by the server from the reviewer's report.
 export const REVIEW_TOOL = {
   name: "zorel_request_review",
   description:
-    "Ask a teammate in this chat (not yourself) to review your work before you call it done: code, a plan, a text. Put the work itself in subject (the diff, the file contents, the text; up to 8000 characters) and say what to check in focus. The reviewer answers with a verdict the server reads: approved, changes_requested or blocked. On changes_requested, fix what it found and ask again (at most 3 rounds in a row; then ask the person). Never tell the person it was approved unless the verdict says approved.",
+    "Ask a teammate in this chat (not yourself) to review your work before you call it done: code, a plan, a text. Put the work itself in subject (the diff, the file contents, the text; up to 8000 characters) and say what to check in focus. The reviewer answers with a verdict the server reads: approved, changes_requested or blocked. On changes_requested, fix what it found and ask again (at most 3 rounds in a row; then ask the person). Finish your own checks first (a page: look at it on screen): when the project's files change after an approval, the goal needs a new review to close. Never tell the person it was approved unless the verdict says approved.",
   inputSchema: { properties: { agent: { type: "string" }, subject: { type: "string" }, focus: { type: "string" } }, required: ["agent", "subject"] },
   writes: false
 } as const
@@ -113,20 +113,24 @@ export const REVIEW_TOOL = {
 export const PASS_TOOL = {
   name: PASS_TOOL_NAME,
   description:
-    "A teammate's message woke you but asks nothing of you (it only thanks or mentions you, or someone already did the work). Call this and end your turn without writing anything: no reply is shown. Never use it when you were asked to do or answer something.",
+    "A teammate's message woke you but asks nothing of you (it only thanks or mentions you, or someone already did the work). Call this and end your turn without writing anything: no reply is shown. Never use it when you were asked to do or answer something, with one exception: a teammate's question about a task you gave it, when only the person can answer. Then this passes the question on to the person.",
   inputSchema: { properties: { reason: { type: "string" } } },
   writes: false
 } as const
 // The agent's plan on the board of its chat (spec 027): the items it names are tasks, created, retitled or closed here.
-// Only tasks of this chat; a hand-off's task closes by its report, not by this tool.
+// Only tasks of this chat (and an item of the task an agent is working on); a hand-off's task closes with its goal.
 export const TASK_BOARD_TOOL = {
   name: "zorel_task",
   description:
-    "Keep your plan on this chat's task board (instead of a status table in your reply). action 'create': a task with a title, for you or for an agent (agent: an id or @handle). action 'update': a new title for a task of this chat (task: its id). action 'close': the task is done (task: its id). A hand-off you started with zorel_start_task is a task already: its report closes it.",
+    "Keep your plan on this chat's task board (instead of a status table in your reply). action 'list': what is open, who has it and how it stands. action 'create': a task with a title, for you (a goal you answer for) or for an agent (agent: an id or @handle), and done_when: 1 to 8 short items that must be true for it to be done, each something you can prove, in the user's language (they read the list). action 'check': an item is proven (task: its id; item: its number; proof: the test that passed, the file, the link). action 'update': for a task of this chat (task: its id), a new title, more done_when items, or its status: 'waiting' when only the user can move it, 'open' when it goes on. action 'close': the task is done (task: its id): every item has its proof, and a goal with several parts was approved by a teammate; the parts you handed out for it close with it. A hand-off you started with zorel_start_task is a task already: its report says how it stands.",
   inputSchema: {
     properties: {
-      action: { type: "string", enum: ["create", "update", "close"] },
+      action: { type: "string", enum: ["list", "create", "check", "update", "close"] },
       title: { type: "string" },
+      done_when: { type: "array", items: { type: "string" } },
+      item: { type: "integer" },
+      proof: { type: "string" },
+      status: { type: "string", enum: ["open", "waiting"] },
       agent: { type: "string" },
       task: { type: "string" }
     },
@@ -138,7 +142,7 @@ export const TASK_BOARD_TOOL = {
 export const ASK_TOOL = {
   name: ASK_TOOL_NAME,
   description:
-    "Ask the user a question and wait for the answer, when you can't go on well without it (a choice only they can make, missing information). question: one short question. options: up to 6 short answers they can pick with one click; they can also type their own. Don't use it for approval of an action (actions ask by themselves), for things you can find out, or when you need a service or access you don't have (Notion, Gmail, the web…): call zorel_request_access instead, which shows the user a Connect or permission card.",
+    "Ask the user a question and wait for the answer, when you can't go on well without it (a choice only they can make, missing information). question: one short question. options: up to 6 short answers they can pick with one click; they can also type their own. On a task another agent gave you, it goes to that agent first, and to the person when it can't answer. Don't use it for approval of an action (actions ask by themselves), for things you can find out, or when you need a service or access you don't have (Notion, Gmail, the web…): call zorel_request_access instead, which shows the user a Connect or permission card.",
   inputSchema: { properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" }, maxItems: 6 } }, required: ["question"] },
   writes: false
 } as const
@@ -448,19 +452,10 @@ export function createInputs(args: Record<string, unknown>, caller: { model: str
   return out
 }
 
-// What the person set on a proposed agent before approving it (its AI, its powers), over what was proposed. The
-// person may set any level here, as on the agent's page; the caller's cap holds only for what an agent proposes.
-export const withOverride = (input: NewAgentInput, o: AgentOverride | undefined): NewAgentInput =>
-  o
-    ? {
-        ...input,
-        model: o.model ?? input.model,
-        access: o.access ?? input.access,
-        permissions: o.permissions ?? input.permissions,
-        ...(o.accountId !== undefined && { accountId: o.accountId }),
-        ...(o.effort !== undefined && { effort: o.effort })
-      }
-    : input
+// What the person set on a proposed agent before approving it, over what was proposed. The person may set any level
+// here, as on the agent's page; the caller's cap holds only for what an agent proposes.
+export const withOverride = (input: NewAgentInput, o: AgentOverride | undefined): NewAgentInput => 
+  o ? { ...input, ...(Object.fromEntries(Object.entries(o).filter(([, value]) => value !== undefined)) as Partial<NewAgentInput>) } : input
 
 type AgentChanges = Partial<Pick<Agent, "name" | "title" | "description" | "instructions" | "model" | "effort" | "access">>
 
@@ -504,7 +499,7 @@ export const proposalText = (fields: Record<string, unknown>) =>
 export const ROUTINES_TOOL = {
   name: "zorel_routines",
   description:
-    "Recurring work. action 'list': the routines of the agents here. action 'create': propose one (name, prompt = what the agent should do each run, cron = 5-field pattern like '0 9 * * 1-5', agent = who runs it, default you); the user approves it first. action 'cancel': propose removing one (routine = its id). action 'remind': a reminder for the user, no agent work: text = what to remind, date = YYYY-MM-DD, time = HH:MM in their time zone; at that time a card asks them and they answer when it is done. The user approves it first.",
+    "Recurring work. action 'list': the routines of the agents here. action 'create': propose one (name, prompt = what the agent should do each run, cron = 5-field pattern like '0 9 * * 1-5' with the hours in the user's own time zone, as they said them: never convert, agent = who runs it, default you); the user approves it first. action 'cancel': propose removing one (routine = its id). action 'remind': a reminder for the user, no agent work: text = what to remind, date = YYYY-MM-DD, time = HH:MM in their time zone; at that time a card asks them and they answer when it is done. The user approves it first.",
   inputSchema: {
     properties: {
       action: { type: "string", enum: ["list", "create", "cancel", "remind"] },

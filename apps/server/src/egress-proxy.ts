@@ -1,6 +1,7 @@
 // The only way out of a team server's browser: a SOCKS5 proxy on loopback that resolves each name once, refuses what is
 // not public (browser-guard.ts) and connects to the address it checked. Chromium sends it every connection, so a
 // redirect, a WebSocket or a name that answers something else the second time is judged like the first request.
+// One exception, given by whoever starts it: this machine's own ports that `local` answers for (a preview Zorel started).
 // Nothing here reads what passes: one connection, one destination, bytes both ways.
 import type { Socket } from "bun"
 import { Effect } from "effect"
@@ -90,9 +91,15 @@ export const dial: Dial = (address, port, browser) =>
     return end
   }).pipe(Effect.timeout(DIAL_MS))
 
-const connect = (browser: End, to: { host: string; port: number; rest: Uint8Array }, resolve: Resolve | undefined, dialer: Dial) =>
+/** Whether a port of this machine may be reached. */
+export type LocalPort = (port: number) => Effect.Effect<boolean>
+// Said by name or address, never a name that resolves here. A dev server may listen on either.
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "0:0:0:0:0:0:0:1"])
+
+const connect = (browser: End, to: { host: string; port: number; rest: Uint8Array }, resolve: Resolve | undefined, dialer: Dial, local: LocalPort | undefined) =>
   Effect.gen(function* () {
-    const addresses = yield* publicAddresses(to.host, resolve)
+    const own = local && LOOPBACK.has(to.host) && (yield* local(to.port))
+    const addresses = own ? ["127.0.0.1", "::1"] : yield* publicAddresses(to.host, resolve)
     const site = yield* Effect.firstSuccessOf(addresses.map((a) => dialer(a, to.port, browser)))
     if (browser.ending) return finish(site) // the browser left while it was dialled
     browser.other = site
@@ -110,7 +117,7 @@ const connect = (browser: End, to: { host: string; port: number; rest: Uint8Arra
   )
 
 /** The proxy, for as long as its scope lives: the address to give Chromium. `resolve` and `dialer` are replaced in tests. */
-export const egressProxy = (resolve?: Resolve, dialer: Dial = dial, allowsHost?: (host: string) => boolean) =>
+export const egressProxy = (resolve?: Resolve, dialer: Dial = dial, allowsHost?: (host: string) => boolean, local?: LocalPort) =>
   Effect.gen(function* () {
     const run = yield* scopedFork
     const server = yield* Effect.acquireRelease(
@@ -135,7 +142,7 @@ export const egressProxy = (resolve?: Resolve, dialer: Dial = dial, allowsHost?:
               if (typeof request === "string") return finish(browser)
               browser.head = undefined
               socket.pause() // what follows waits for the other end
-              run(connect(browser, { ...request, rest: Uint8Array.from(request.rest) }, resolve, dialer))
+              run(connect(browser, { ...request, rest: Uint8Array.from(request.rest) }, resolve, dialer, local))
             },
             close(socket) {
               socket.data.ending = true

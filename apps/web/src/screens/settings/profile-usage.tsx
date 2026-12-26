@@ -20,6 +20,8 @@ export function ProfileUsage({ usage }: { usage: WebProfile["usage"] }) {
     <section data-anchor={t("settings.profile.usage")} className="flex flex-col gap-4">
       <StatStrip
         label={t("settings.profile.usage")}
+        // A name that wraps to two lines must not lift its figure off the others' line.
+        className="[&>.zr-stat]:justify-end"
         items={[
           { label: t("settings.profile.statTokens"), value: formatCompact(usage.tokens) },
           { label: t("settings.profile.statPeak"), value: formatCompact(usage.peakTokens ?? 0) },

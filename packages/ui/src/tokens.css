@@ -12,10 +12,10 @@
 :root { color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */ }
 @theme static {
   --color-eye: rgba(11, 12, 16, 1);
-  /* Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
-  --color-bg-frame: #08090b;
-  --color-bg-glass: #08090b;
-  --color-bg-canvas: #0b0d0f;
+  /* Neutral greys, no hue: blue is kept for actions and focus. Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
+  --color-bg-frame: #090909;
+  --color-bg-glass: #090909;
+  --color-bg-canvas: #121212;
   --color-series-1: rgba(91, 148, 220, 1);
   --color-series-2: rgba(214, 120, 84, 1);
   --color-series-3: rgba(72, 170, 132, 1);
@@ -23,8 +23,8 @@
   --color-series-5: rgba(210, 110, 148, 1);
   --color-series-6: rgba(150, 166, 84, 1);
   --color-series-7: rgba(152, 143, 222, 1);
-  --color-bg-surface: #14161a;
-  --color-bg-raised: #1c1f25;
+  --color-bg-surface: #1c1c1c;
+  --color-bg-raised: #252525;
   --color-bg-control: rgb(255 255 255 / 8%);
   /* The light tile a brand logo sits on (most marks are black-on-transparent). */
   --color-bg-logo-tile: rgba(255, 255, 255, 1);
@@ -33,17 +33,19 @@
   --color-bg-hover: rgb(255 255 255 / 4%);
   --color-bg-field: rgb(0 0 0 / 18%);
   --color-bg-code: rgb(255 255 255 / 5%);
-  --color-border: rgb(255 255 255 / 7%);
+  --color-border: rgb(255 255 255 / 9%);
   --color-border-strong: rgb(255 255 255 / 14%);
-  --color-border-field: rgb(201 222 240 / 20%);
+  /* A field's edge: the quiet hairline of the app, a step over a card's (the darker fill says it is a field), brighter under the pointer. Owner decision, 2026-12-24. */
+  --color-border-field: rgb(255 255 255 / 14%);
+  --color-border-field-hover: rgb(255 255 255 / 26%);
   /* Scrollbar thumb: faint at rest, a step brighter while its scroll area is hovered (styles.css). */
   --color-scrollbar: rgba(255, 255, 255, 0.12);
   --color-scrollbar-hover: rgba(255, 255, 255, 0.26);
   --color-select: rgb(255 255 255 / 8%); /* what is open or chosen in a list, a menu or a tab group: twice a hover, and never a border */
-  --color-text: #f3f4f6;
-  --color-text-secondary: #d3dae7;
-  --color-text-muted: #afb4bf;
-  --color-text-dim: #a0a6b2;
+  --color-text: #f2f2f2;
+  --color-text-secondary: #d6d6d6;
+  --color-text-muted: #a8a8a8;
+  --color-text-dim: #989898;
   --color-brand-blue: #007cf7;
   --color-brand-violet: #795cf6;
   --color-brand-soft: #bcd4ff;
@@ -63,30 +65,30 @@
   --color-danger: #ff8983;
   --color-danger-soft: rgb(255 137 131 / 14%);
   --color-success-soft: rgba(78, 190, 126, 0.16);
-  --color-diff-add: rgba(78, 190, 126, 0.1);
-  --color-diff-del: rgb(255 137 131 / 10%);
+  --color-diff-add: rgb(46 204 113 / 12%);
+  --color-diff-del: rgb(255 77 77 / 13%);
   --color-on-accent: rgba(255, 255, 255, 1);
   /* Illustration scale (the EmptyState scenes, empty-scenes.tsx): flat surfaces and strokes a step apart, and the light tones of a paper sheet. */
-  --color-illus-1: #171a20;
-  --color-illus-2: #20242c;
-  --color-illus-3: #2a303a;
-  --color-illus-line-1: #3c4452;
-  --color-illus-line-2: #566174;
-  --color-illus-sheet: #b2bccd;
-  --color-illus-sheet-1: #737f93;
-  --color-illus-sheet-2: #939fb3;
-  --color-illus-prong: #a6b1c3;
-  --color-dialog: #22262d;
-  --color-border-floating: rgb(201 222 240 / 16%);
+  --color-illus-1: #1a1a1a;
+  --color-illus-2: #242424;
+  --color-illus-3: #303030;
+  --color-illus-line-1: #444444;
+  --color-illus-line-2: #616161;
+  --color-illus-sheet: #bcbcbc;
+  --color-illus-sheet-1: #7f7f7f;
+  --color-illus-sheet-2: #9f9f9f;
+  --color-illus-prong: #b1b1b1;
+  --color-dialog: #232323;
+  --color-border-floating: rgb(255 255 255 / 15%);
   --color-border-field-focus: rgb(146 187 255 / 60%);
   --color-border-focus: #92bbff;
-  --color-bg-float: #272b33;
+  --color-bg-float: #292929;
   /* A card inside a floating layer (dialog, popover): a step over the layer, as a card on a page is over the page (components.css). */
-  --color-float-surface: #2c3039;
-  --color-float-raised: #323640;
+  --color-float-surface: #303030;
+  --color-float-raised: #383838;
   --color-highlight: rgba(255, 255, 255, 0);
   --color-top-light: rgba(255, 255, 255, 0);
-  --color-overlay: rgb(0 2 6 / 42%);
+  --color-overlay: rgb(0 0 0 / 50%);
   --color-provider-anthropic: rgba(217, 119, 87, 1);
   --color-agent-1: rgba(157, 107, 245, 1);
   --color-agent-2: rgba(20, 184, 166, 1);
@@ -116,6 +118,7 @@
   --leading-body: 21px;
   --leading-lead: 23px;
   --leading-title: 24px;
+  --leading-metric: 28px;
   --leading-headline: 35px;
   --leading-display: 40px;
   --control-h: 36px; /* md: buttons, inputs, selects, search (forms, dialogs) */
@@ -141,9 +144,10 @@
   --radius-item: 9px;
   --radius-bubble: 16px; /* your own message in a chat */
   --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
-  --radius-block: 18px;
-  --radius-card: 20px;
-  --radius-sheet: 22px;
+  /* A box on a page has one corner, whatever it is called. */
+  --radius-block: 16px;
+  --radius-card: 16px;
+  --radius-sheet: 16px;
   --radius-dialog: 16px;
   --radius-panel: 24px;
   --radius-row: var(--radius-item); /* a list or navigation row: the same corner everywhere */

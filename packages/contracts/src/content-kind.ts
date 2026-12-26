@@ -2,7 +2,7 @@
 // types it serves and their caps), the Files panel, the attachment dialog and the phone (spec 043 §1). Pure.
 import { PICTURE_TYPES } from "./files"
 
-export type ContentKind = "text" | "code" | "markdown" | "image" | "audio" | "video" | "pdf" | "csv" | "sheet" | "html" | "mermaid" | "math" | "unsupported"
+export type ContentKind = "text" | "code" | "markdown" | "image" | "audio" | "video" | "pdf" | "csv" | "sheet" | "html" | "svg" | "mermaid" | "math" | "unsupported"
 export interface KindRule { readonly kind: ContentKind; readonly mime: string; readonly maxBytes: number }
 
 const MB = 1024 * 1024
@@ -10,13 +10,13 @@ const MB = 1024 * 1024
 export const KIND_CAPS = { text: 1 * MB, image: 20 * MB, media: 200 * MB, pdf: 50 * MB, sheet: 20 * MB, html: 1 * MB } as const
 
 const rule = (kind: ContentKind, mime: string, maxBytes: number): KindRule => ({ kind, mime, maxBytes })
-const text = (kind: "text" | "code" | "markdown" | "csv" | "html", mime: string) => rule(kind, mime, kind === "csv" ? KIND_CAPS.sheet : KIND_CAPS.text)
+const text = (kind: "text" | "code" | "markdown" | "csv" | "html" | "svg", mime: string) => rule(kind, mime, kind === "csv" ? KIND_CAPS.sheet : KIND_CAPS.text)
 const code = (mime = "text/plain") => text("code", mime)
 
 const IMAGES = Object.fromEntries(Object.entries(PICTURE_TYPES).map(([ext, mime]) => [ext, rule("image", mime, KIND_CAPS.image)]))
 const CODE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".yaml", ".yml", ".toml", ".rs", ".py", ".go", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".hpp", ".cs", ".rb", ".php", ".sh", ".sql", ".css", ".scss", ".xml", ".lua"]
 
-/** By extension, lower case with the dot. SVG is `unsupported` (it can run script) until a sandboxed viewer exists. */
+/** By extension, lower case with the dot. An SVG can run script, so it travels as text, never as its own bytes, and is drawn only as an <img>. */
 export const BY_EXTENSION: Readonly<Record<string, KindRule>> = {
   ...IMAGES,
   ...Object.fromEntries(CODE_EXTENSIONS.map((ext) => [ext, code()])),
@@ -36,7 +36,7 @@ export const BY_EXTENSION: Readonly<Record<string, KindRule>> = {
   ".mp4": rule("video", "video/mp4", KIND_CAPS.media),
   ".webm": rule("video", "video/webm", KIND_CAPS.media),
   ".mov": rule("video", "video/quicktime", KIND_CAPS.media),
-  ".svg": rule("unsupported", "image/svg+xml", 0)
+  ".svg": text("svg", "image/svg+xml")
 }
 
 /** The fallback when the extension is unknown: the server's mime, exact. */
@@ -52,7 +52,7 @@ export const BY_MIME: Readonly<Record<string, ContentKind>> = {
 }
 
 /** The language word after a code fence's backticks. */
-export const BY_FENCE: Readonly<Record<string, ContentKind>> = { mermaid: "mermaid", math: "math", latex: "math", csv: "csv", html: "html" }
+export const BY_FENCE: Readonly<Record<string, ContentKind>> = { mermaid: "mermaid", math: "math", latex: "math", csv: "csv", html: "html", svg: "svg" }
 
 const UNSUPPORTED = rule("unsupported", "application/octet-stream", 0)
 const MIME_RULES: Readonly<Partial<Record<ContentKind, KindRule>>> = Object.fromEntries(Object.values(BY_EXTENSION).map((r) => [r.kind, r]))

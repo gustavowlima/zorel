@@ -69,12 +69,12 @@ export function groupByDay(entries: readonly AuditEntry[], now: number): Array<{
 }
 
 type AuditTone = "danger" | "success" | "neutral"
-export type AuditGlyph = "agent" | "project" | "connector" | "undo" | "approval" | "key"
+export type AuditGlyph = "agent" | "team" | "project" | "connector" | "undo" | "approval" | "key"
 
 /** The icon of what was touched, and the tone of what happened to it (never colour alone: the outcome has its own mark and word). */
 export function look(entry: Pick<AuditEntry, "action" | "outcome">): { glyph: AuditGlyph; tone: AuditTone } {
   const [resource, verb = ""] = entry.action.split(".")
-  const glyph: AuditGlyph = ({ agent: "agent", project: "project", mcp_server: "connector", turn: "undo", approval: "approval" } as const)[resource as "agent"] ?? "key"
+  const glyph: AuditGlyph = ({ agent: "agent", team: "team", project: "project", mcp_server: "connector", turn: "undo", approval: "approval" } as const)[resource as "agent"] ?? "key"
   const failed = entry.outcome !== "success"
   const tone: AuditTone = failed || ["deleted", "removed", "denied", "cleared"].includes(verb) ? "danger" : ["created", "added", "approved", "set"].includes(verb) ? "success" : "neutral"
   return { glyph, tone }

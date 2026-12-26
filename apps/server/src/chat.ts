@@ -9,6 +9,7 @@ import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
 } from "./context"
 import { hasCredential, redact } from "./observability"
+import { boardText } from "./tasks"
 import { normalize, Store, type Repository } from "./db"
 import { LOCAL_ACTOR } from "./access"
 import { ownedStore } from "./visibility"
@@ -162,7 +163,7 @@ export const knownNames = (store: Repository, chat: Pick<Chat, "projectId" | "ag
 // ---------- context ----------
 
 // `cwd`: where the agent works (the project folder, or the chat's empty Zorel folder; see Workspace).
-export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined, model: string, dataDir: string, tools: TurnTools | undefined, cwd = join(dataDir, "runs", chat.id)) =>
+export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined, model: string, dataDir: string, tools: TurnTools | undefined, cwd = join(dataDir, "runs", chat.id), followUp = false, zone?: string) =>
   Effect.gen(function* () {
     const scopes = scopesOf(chat, agent?.id ?? null)
     const who = agent?.id ?? null // the skills restricted to other agents stay out of its prompt
@@ -179,13 +180,20 @@ export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined,
     // Facts and what was said in the project's other chats (this chat's window is already in the turn).
     const recalled = yield* recall(store, scopes, query, fixed.map((m) => m.id), { projectId: chat.projectId, chatId: chat.id, after: chat.summaryUntil })
     const project = chat.projectId ? yield* store.project(chat.projectId) : undefined
+    const team = yield* members(store, chat)
+    // The one who answers for the goals sees how the work stands; a follow-up's agent does too, lead or not.
+    const seesBoard = team.length > 1 && (followUp || team[0]?.id === agent?.id)
+    const board = seesBoard ? boardText(yield* store.tasks({ open: true, chatId: chat.id, limit: 50 }), (id) => team.find((a) => a.id === id)?.name ?? "someone no longer here", Date.now(), new Set((yield* store.openApprovals()).map((a) => a.chatId))) : ""
     return buildTurn({
       chat,
+      board,
+      followUp: !followUp ? undefined : (yield* store.openTasks({ id: chat.id })).length ? "report" : (yield* store.openTasks({ chatId: chat.id })).length ? "held" : "goal",
       model,
       project: projectFor(chat, project, agent?.id), // the agent's own copy, else the chat's worktree, else the project folder
+      zone,
       ownCopy: agent ? chat.agentWorktrees[agent.id] : undefined,
       agent,
-      members: yield* members(store, chat),
+      members: team,
       pinned: fixed,
       activeIds: active.map((m) => m.id),
       retrieved: recalled.facts,

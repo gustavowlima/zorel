@@ -11,7 +11,7 @@ const fake = (answers: Record<string, unknown>): Transport => ({
   stream: () => () => {}
 })
 
-const task = { id: "t", chatId: "c", taskChatId: null, agentId: "a", byAgentId: "a2", title: "Revisar", detail: null, closed: null, outcome: "blocked", projectId: null, chatTitle: "Zorel", createdAt: 1, updatedAt: 1, closedAt: null }
+const task = { id: "t", chatId: "c", taskChatId: null, agentId: "a", byAgentId: "a2", title: "Revisar", detail: "O texto", closed: null, outcome: "blocked", projectId: null, chatTitle: "Zorel", createdAt: 1, updatedAt: 1, closedAt: null }
 
 // One task the wire type rejects would empty the whole list: a hand-off by mention (no task chat, a blocked outcome, an
 // extra `detail` key) must decode.
@@ -20,6 +20,7 @@ test("the open list decodes a task handed over by mention", async () => {
   const [got] = await engine.tasks.open()
   expect(got?.taskChatId).toBeNull()
   expect(got?.outcome).toBe("blocked")
+  expect(got?.detail).toBe("O texto")
 })
 
 test("closing and reopening send the person's choice", async () => {

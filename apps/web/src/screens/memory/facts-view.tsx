@@ -8,6 +8,7 @@ import { Button, Dialog, EmptyState, Menu, Page, Segmented } from "@zorel/ui"
 import { ChevronDown, Clock, Plus, Trash } from "@zorel/icons"
 import { useMemo, useState } from "react"
 import { VirtualRows } from "../../components/virtual-rows"
+import { PageControls } from "../../shell/top-bar"
 import { useFactActions } from "./actions"
 import { useMemoryData } from "./data"
 import { FactEditor, FactRow, OriginLine, type FactHandlers } from "./fact-row"
@@ -72,19 +73,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
   return (
     <Page className="mem-page">
       <div className="mem-head">
-        <div className="mem-tabs-row">
-          {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
-          <Segmented role="tabs"
-            label={t("memory.title")}
-            options={[
-              { id: "all", label: t("memory.tab.all"), count: kept(facts, "all") },
-              { id: "user", label: t("memory.tab.personal"), count: kept(facts, "user") }
-            ]}
-            value={tab === "all" || tab === "user" ? tab : onForgotten ? null : "all"}
-            onChange={openTab}
-          />
-          {!onForgotten && tab !== "user" && <OwnerFilter tab={tab} facts={facts} onPick={openTab} />}
-        </div>
+        <OwnerControls tab={tab} facts={facts} onPick={openTab} />
         <div className="mem-audience" id="memory-audience">
           {audience(tab, owners)}
         </div>
@@ -193,7 +182,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
       <Dialog title={t("memory.deleteTitle")} isOpen={deleting !== null} onClose={() => setDeleting(null)}>
         <p className="mem-meta">{t("memory.deleteBody")}</p>
         <div className="mem-dialog-actions">
-          <Button variant="ghost" onPress={() => setDeleting(null)}>
+          <Button onPress={() => setDeleting(null)}>
             {t("common.cancel")}
           </Button>
           <Button
@@ -222,6 +211,26 @@ function FactsSkeleton() {
   )
 }
 
+/** Whose facts are shown, in the top bar: everyone's or yours, and one project's or agent's. The list and the map share it. */
+export function OwnerControls({ tab, facts, onPick }: { tab: string; facts: readonly Memory[]; onPick: (tab: string) => void }) {
+  const onForgotten = tab === "forgotten"
+  return (
+    <PageControls>
+      {!onForgotten && tab !== "user" && <OwnerFilter tab={tab} facts={facts} onPick={onPick} />}
+      {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
+      <Segmented role="tabs"
+        label={t("memory.title")}
+        options={[
+          { id: "all", label: t("memory.tab.all"), count: kept(facts, "all") },
+          { id: "user", label: t("memory.tab.personal"), count: kept(facts, "user") }
+        ]}
+        value={tab === "all" || tab === "user" ? tab : onForgotten ? null : "all"}
+        onChange={onPick}
+      />
+    </PageControls>
+  )
+}
+
 /** The owner filter (on All): a menu of All, then Projects and Agents with each owner that holds facts and its count. */
 function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memory[]; onPick: (tab: string) => void }) {
   const { owners } = useMemoryData()
@@ -233,7 +242,7 @@ function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memo
   return (
     <Menu
       trigger={
-        <Button size="sm" variant={filter ? "primary" : "secondary"} className="mem-owner-filter" aria-label={t("memory.owners")}>
+        <Button variant="secondary" className="mem-owner-filter" aria-label={t("memory.owners")}>
           {filter ? ownerName(filter, owners) : t("memory.owners")}
           <ChevronDown size={16} aria-hidden />
         </Button>

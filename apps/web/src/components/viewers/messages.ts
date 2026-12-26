@@ -26,7 +26,14 @@ export const m = defineMessages({
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     zoomLevel: "Zoom {percent}%",
-    imageInfo: "{width} × {height} px"
+    imageInfo: "{width} × {height} px",
+    drawingPreview: "Preview",
+    drawingCode: "Code",
+    drawingView: "How to show it",
+    drawing: "Drawing",
+    diagram: "Diagram",
+    expand: "Expand",
+    cantDraw: "This couldn't be drawn. Here is its code."
   },
   "pt-BR": {
     cantShow: "Não dá para mostrar isto aqui",
@@ -52,6 +59,13 @@ export const m = defineMessages({
     zoomOut: "Diminuir zoom",
     zoomIn: "Aumentar zoom",
     zoomLevel: "Zoom {percent}%",
-    imageInfo: "{width} × {height} px"
+    imageInfo: "{width} × {height} px",
+    drawingPreview: "Prévia",
+    drawingCode: "Código",
+    drawingView: "Como mostrar",
+    drawing: "Desenho",
+    diagram: "Diagrama",
+    expand: "Expandir",
+    cantDraw: "Não deu para desenhar. Este é o código."
   }
 })

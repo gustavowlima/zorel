@@ -20,7 +20,7 @@ import type { Agent } from "./types"
 import { Confirm, ErrorText, Lead, refusal } from "./ui"
 import { Loaded } from "../../components/loaded"
 import { useScreenSearch } from "../../shell/screen-search"
-import { TopBar } from "../../shell/top-bar"
+import { PageControls, TopBar } from "../../shell/top-bar"
 
 type Tab = "agents" | "teams" | "archived"
 type Filter = "working" | "waiting"
@@ -104,7 +104,15 @@ export function AgentsList() {
           )
           return (
             <>
-              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">
+              <PageControls>
+                {tab === "agents" && filters.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    {filters.map(({ id, total }) => (
+                      <FilterChip key={id} label={id === "working" ? t("agents.workingNow") : t("agents.waitingYou")}
+                        count={total} selected={filter === id} onPress={() => setFilter(filter === id ? null : id)} />
+                    ))}
+                  </div>
+                )}
                 {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
                 <Segmented role="tabs" label={t("agents.tabsLabel")} value={tab} onChange={pick}
                   options={[
@@ -113,15 +121,7 @@ export function AgentsList() {
                     ...(archived.length > 0 ? [{ id: "archived", label: t("agents.archived"), count: archived.length }] : [])
                   ]}
                 />
-                {tab === "agents" && filters.length > 0 && (
-                  <div className="ml-auto flex flex-wrap items-center gap-2">
-                    {filters.map(({ id, total }) => (
-                      <FilterChip key={id} label={id === "working" ? t("agents.workingNow") : t("agents.waitingYou")}
-                        count={total} selected={filter === id} onPress={() => setFilter(filter === id ? null : id)} />
-                    ))}
-                  </div>
-                )}
-              </div>
+              </PageControls>
               {tab === "agents" && (
                 team.length === 0 ? (
                   <div id="agents-empty"><EmptyState scene="agents" title={t("agents.empty")} hint={t("agents.emptyHint")} /></div>

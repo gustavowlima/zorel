@@ -109,19 +109,20 @@ export function todayOf<R extends RunLike>(runs: ReadonlyArray<R>, from: number)
 }
 
 // ---------- the week ----------
-type Planned = { readonly id: string; readonly enabled: boolean; readonly cron: string | null; readonly onDayStart: boolean; readonly schedule?: RoutineSchedule | null }
+type Planned = { readonly id: string; readonly enabled: boolean; readonly cron: string | null; readonly onDayStart: boolean; readonly schedule?: RoutineSchedule | null; readonly timezone?: string | null }
 const PLANNED_MAX = 200
-// The runs coming in [from, to): each cron in the person's zone, and day-start routines at the usual start.
+// The runs coming in [from, to): each clock in its routine's zone (none: the person's), and day-start routines at the usual start.
 export function plannedRuns(routines: ReadonlyArray<Planned>, zone: string, start: number, from: number, to: number, cap = PLANNED_MAX): Array<{ routineId: string; at: number }> {
   const out: Array<{ routineId: string; at: number }> = []
   for (const r of routines) {
     if (!r.enabled) continue
+    const own = r.timezone ?? zone
     if (r.cron) {
-      const job = new Cron(r.cron, { paused: true, timezone: zone })
+      const job = new Cron(r.cron, { paused: true, timezone: own })
       for (let next = job.nextRun(new Date(from - 1)); next && next.getTime() < to && out.length < cap; next = job.nextRun(next)) out.push({ routineId: r.id, at: next.getTime() })
     }
     if (r.schedule)
-      for (let next = nextScheduled(r.schedule, zone, from - 1); next !== null && next < to && out.length < cap; next = nextScheduled(r.schedule, zone, next)) out.push({ routineId: r.id, at: next })
+      for (let next = nextScheduled(r.schedule, own, from - 1); next !== null && next < to && out.length < cap; next = nextScheduled(r.schedule, own, next)) out.push({ routineId: r.id, at: next })
     if (r.onDayStart)
       for (let day = from; day < to && out.length < cap; day += 24 * 60 * 60_000) {
         const at = zonedTime(localDate(day, zone), start, zone)

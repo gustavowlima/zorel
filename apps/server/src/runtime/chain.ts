@@ -4,7 +4,7 @@ import type { Agent, Chat } from "@zorel/contracts"
 import type { ChainStop } from "@zorel/contracts/events"
 import { Effect } from "effect"
 import { activeMembers, teamsIn } from "../agent-teams"
-import { closeRoundPlan, MAX_MENTIONS, planChain, SAME_STOP } from "../chain"
+import { closeRoundPlan, followUpPlan, MAX_CHAIN_TURNS, MAX_MENTIONS, planChain, SAME_STOP } from "../chain"
 import { tasksChanged } from "../changes"
 import { answerSetting } from "../chat-model"
 import { members } from "../chat"
@@ -12,9 +12,10 @@ import { afterMention, mentioned, mentionedTeams } from "../context"
 import type { TurnRow } from "../db"
 import { notifyPerson } from "../push"
 import { Actions } from "../audit"
-import { MAX_REVIEW_ROUNDS, REVIEW_SHAPE, reportOutcome, reviewVerdict, TASK_SHAPE, taskTitle } from "../tasks"
+import { addChecks, asksAsker, checksText, MAX_REVIEW_ROUNDS, MAX_TASK_QUESTIONS, REVIEW_SHAPE, reportOutcome, reviewVerdict, TASK_SHAPE, taskTitle, unproven } from "../tasks"
+import { HELD } from "./approvals"
 import type { RuntimeCore } from "./core"
-import { ev } from "./policy"
+import { ev, NOTHING_TO_REPORT } from "./policy"
 
 // The line the server puts before a review's report: the verdict it read (not the reviewer's word for it), and what comes next.
 const verdictLine = (review: { round: number } | undefined, text: string) => {
@@ -69,6 +70,7 @@ export const makeChaining = (rt: RuntimeCore) => {
   // failed ones too: a hand-off waiting on it must not wait forever.
   const chain = (row: TurnRow, done: { text: string; agent: Agent | undefined; team: Agent[]; passed: boolean } | undefined) =>
     Effect.gen(function* () {
+      const answered = yield* answerQuestion(row.id, done && !done.passed && done.text.trim() ? { text: done.text.trim(), agent: done.agent } : undefined)
       const chat = yield* store.chat(row.chatId)
       if (!chat) return
       const closedTask = row.taskId && done && (done.passed || done.text.trim()) ? yield* settleTask(row.taskId, done) : false
@@ -77,8 +79,9 @@ export const makeChaining = (rt: RuntimeCore) => {
       const parent = row.roundOf ? yield* store.turnRow(row.roundOf) : undefined
       const round = parent && (parent.roundState === "open" || parent.roundState === "covered") ? parent : undefined
       // A teammate already given this work as a task (zorel_start_task) in this turn isn't called again by a mention
-      // of it in the reply ("I've handed it to @tester"): one piece of work, one hand-off.
-      const handed = tasked.get(row.id) ?? new Set<string>()
+      // of it in the reply ("I've handed it to @tester"): one piece of work, one hand-off. Nor is the teammate whose
+      // question this turn answered: the answer went to its task.
+      const handed = new Set([...(tasked.get(row.id) ?? []), ...(answered ? [answered] : [])])
       tasked.delete(row.id)
       const from = done?.agent
       const text = done?.text ?? ""
@@ -139,28 +142,118 @@ export const makeChaining = (rt: RuntimeCore) => {
       const from = yield* store.chatAccess(origin.id)
       return yield* store.createChat({
         // The task runs at the target's own access (no chat level to inherit: see effectiveAccess).
-        projectId: origin.projectId, agentIds: [target.id], model: target.model, accountId: target.accountId, effort: target.effort, access: null,
+        projectId: origin.projectId, agentIds: [target.id], access: null,
+        // A chat with one model for everyone gives it to its tasks too (spec 058); else the target's own.
+        ...(origin.modelPinned ? { model: origin.model, modelPinned: true, accountId: origin.accountId, effort: origin.effort } : { model: target.model, accountId: target.accountId, effort: target.effort }),
         title: `${target.name}: ${label.replace(/\s+/g, " ").slice(0, 60)}`, taskOf: reply ? origin.id : null, taskBy: by?.id ?? null, parentId: origin.id,
         ownerId: from?.ownerId ?? null, // a task is seen by whoever sees the chat it came from
         people: from?.visibility === "shared" ? from.people : undefined // spec 030: a shared channel's task, with its people
       })
     })
-  const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false, review?: { readonly round: number; readonly hash: string }) =>
+  // context: what surrounds the task (spec 055), already quoted and bounded. continues: the earlier task that goes on in
+  // its own chat instead of a new one.
+  // turnId: the caller's turn, whose tasks report back together. planned: the board's own entry for this work, which
+  // becomes the hand-off instead of a second one (spec 058). checks: what counts as done, added to what it already had.
+  const startTask: RuntimeCore["startTask"] = (origin, by, target, task, { reply, outside = false, review, context, continues, turnId, planned, checks = [] }) =>
     Effect.gen(function* () {
-      const c = yield* taskChat(origin, by, target, review ? `Review: ${task}` : task, reply)
+      const c = continues?.chat ?? (yield* taskChat(origin, by, target, review ? `Review: ${task}` : task, reply))
       // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
-      yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(review ? `Review: ${task}` : task), ...(review && { kind: "review" as const, round: review.round, subjectHash: review.hash }) })
+      const id = continues?.id ?? planned ?? (yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(review ? `Review: ${task}` : task), ...(review && { kind: "review" as const, round: review.round, subjectHash: review.hash, tree: review.tree }) })).id
+      if (continues) yield* store.reopenTask(id, c.id, reply ? origin.id : null)
+      else if (planned) yield* store.setTaskChat(planned, c.id)
+      const list = yield* store.editChecks(id, (had) => addChecks(had, checks))
+      yield* store.setTaskTurn(c.id, turnId)
+      yield* store.chainProgress(origin.id)
       yield* tasksChanged
       const back = review ? `You are reviewing ${nameOf(by)}'s work (round ${review.round} of ${MAX_REVIEW_ROUNDS}). Your final answer goes back to ${nameOf(by)}. ${REVIEW_SHAPE}` : reply ? `Your final answer goes back to ${nameOf(by)}. ${TASK_SHAPE}` : "Nobody waits on the answer; just do the work."
-      yield* rt.addUserMessage(c.id, `Task from ${nameOf(by)}, in "${origin.title}":\n\n${task}\n\n${back}`, undefined, outside)
+      const heading = `Task from ${nameOf(by)}, in "${origin.title}"${continues ? ", going on from the work above" : ""}:`
+      yield* rt.addUserMessage(c.id, [heading, task, checksText(id, list), context, back].filter(Boolean).join("\n\n"), undefined, outside)
       yield* rt.enqueueFor(c, task, null, outside)
-      return c.id
+      return { id, chatId: c.id }
+    })
+
+  // Who hears from a task in the chat that asked: the asking agent, or the chat's lead if it left. The model is the chat's
+  // for the lead and in a chat with one model for everyone, else the agent's own.
+  const listener = (origin: Chat, team: ReadonlyArray<Agent>, by: string | null) => {
+    const asker = team.find((a) => a.id === by)
+    const chats = origin.modelPinned || !asker || asker.id === team[0]?.id
+    return { who: asker ?? team[0], model: chats ? origin.model : asker.model, accountId: chats ? origin.accountId : asker.accountId }
+  }
+
+  // ---------- a task's question goes to its asker first (spec 055) ----------
+  // Sends it to the chat that asked, as a message from the teammate, and gives the asker the next turn there: its reply is
+  // the answer. Nobody holds a turn meanwhile. Answers the asker, or nothing when the person should be asked instead: no
+  // agent waits for this task, it left, the person started this turn, or the question had its one trip.
+  const askAsker = (chat: Chat, row: TurnRow, agent: Agent | undefined, question: string, options: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const [open] = yield* store.openTasks({ id: chat.id })
+      if (!open?.taskOf || !open.taskBy || !asksAsker(open.question, question)) return undefined
+      const last = (yield* store.messagesWindow(chat.id, 0, row.createdAt, 50)).filter((m) => m.role === "user").at(-1)
+      if (last?.authorPersonId) return undefined // the person wrote here: they are the one to ask
+      if ((yield* store.pendingQuestions(row.id)).length) return undefined // this turn answers another task's question: it doesn't travel further up
+      const task = yield* store.taskOfChat(chat.id)
+      if (task?.kind !== "work" || task.agentId !== agent?.id) return undefined
+      const origin = yield* store.chat(open.taskOf)
+      const team = origin ? yield* members(store, origin) : []
+      const asker = team.find((a) => a.id === open.taskBy)
+      // Zorel's meetings agent lends work outside its chat, each time on the person's card: its words don't go out without one.
+      if (!origin || !asker || asker.builtin) return undefined
+      const outside = row.outside || (yield* store.outsideIds(chat.id)).size > 0
+      const text = [`Question about "${task.title}":`, question, options.map((o) => `- ${o}`).join("\n"), `[Open the task](#/chat/${chat.id})`].filter(Boolean).join("\n\n")
+      const { model, accountId } = listener(origin, team, asker.id)
+      // The message, the asker's turn and the link between them land together: a restart never finds half of it.
+      const sent = yield* store.atomically(
+        Effect.gen(function* () {
+          const message = yield* store.addMessage({ chatId: origin.id, role: "assistant", agentId: agent.id, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, outside })
+          const turn = yield* store.enqueueTurn({ chatId: origin.id, agentId: asker.id, model, accountId, personId: rt.speaker.get(origin.id) ?? null, clientId: null, promptId: message.id, depth: 1, outside })
+          yield* store.setTaskQuestion(chat.id, { text: question, turnId: turn.id, asked: (open.question?.asked ?? 0) + 1 })
+          return { message, turn }
+        })
+      )
+      yield* rt.publish(origin.id, ev("message", { message: sent.message }))
+      yield* rt.publish(origin.id, ev("queued", { turn: store.toTurn(sent.turn) }))
+      yield* rt.ensureWorker(origin.id)
+      return asker
+    })
+  // The asker's turn is over (or never ran: no answer). The task's agent goes on in its own chat with the answer, or is
+  // told to ask the person. Once per question. Answers the task's agent, when the turn did answer it.
+  const answerQuestion = (turnId: string, answer: { text: string; agent: Agent | undefined } | undefined) =>
+    Effect.gen(function* () {
+      const [q] = yield* store.pendingQuestions(turnId)
+      if (!q) return undefined
+      yield* store.setTaskQuestion(q.chatId, { ...q.question, turnId: null, ...(!answer && { asked: MAX_TASK_QUESTIONS }) })
+      const self = yield* store.chat(q.chatId)
+      if (!self) return undefined
+      const task = yield* store.taskOfChat(self.id)
+      const team = yield* members(store, self)
+      const who = team.find((a) => a.id === task?.agentId) ?? team[0]
+      // Its agent left meanwhile: nobody goes on, and the asker hears so.
+      if (!who) return yield* Effect.as(reportTask(self.id, undefined), undefined)
+      const outside = q.outside === true || (yield* store.outsideIds(self.id)).size > 0
+      const text = answer
+        ? `Answer from ${nameOf(answer.agent)} to "${q.question.text}":\n\n${answer.text}\n\nGo on with the task. If this doesn't settle it, ask the same question again with zorel_ask_user: it goes to the person then.`
+        : `"${q.question.text}" got no answer from the agent that gave you this task. If you still need it, ask again with zorel_ask_user: it goes to the person now. Else go on with your best judgment and say what you assumed.`
+      const promptId = yield* rt.addUserMessage(self.id, text, undefined, outside)
+      yield* rt.queueTurn(self, { who, clientId: null, promptId, depth: 0, outside })
+      return answer ? who.id : undefined
+    })
+  // Questions whose asker's turn can't answer any more: gone with its chat, or (at boot) over without the hand-back.
+  const dropLostQuestions = (atBoot: boolean) =>
+    Effect.gen(function* () {
+      for (const q of yield* store.pendingQuestions()) if (q.state === null || (atBoot && q.state !== "queued" && q.state !== "running")) yield* answerQuestion(q.question.turnId!, undefined)
     })
 
   // A task's queue drained: its last answer goes back to the chat that asked, as a message from the teammate, and
   // the asking agent takes the next turn there (or the chat's lead, if it left). Once per task.
-  const reportTask = (chatId: string, done: { text: string; agent: Agent | undefined } | undefined) =>
+  const reportTask: RuntimeCore["reportTask"] = (chatId, done) =>
     Effect.gen(function* () {
+      const [task] = yield* store.openTasks({ id: chatId })
+      // Its agent ended its turn to wait for the asker's answer (spec 055): not a report. One that failed or was stopped
+      // waits no more, and reports as any other.
+      if (task?.question?.turnId) {
+        if (done) return
+        yield* store.setTaskQuestion(chatId, { ...task.question, turnId: null })
+      }
       // The task's outcome (spec 027): "Status: done" closes it, partial and blocked keep it open.
       // Spec 053: a review's verdict is read here, by the server, from the reviewer's last "Verdict:" line. Without a
       // readable one it stays null and counts as not approved. approved and changes_requested finish the review (nobody
@@ -173,29 +266,90 @@ export const makeChaining = (rt: RuntimeCore) => {
         yield* rt.audit.record(Actions.reviewVerdict, { target: { id: reviewed.agentId, name: reviewed.agentId }, after: { verdict: v ?? "none", round: reviewed.round, chatId: reviewed.chatId, by: reviewed.byAgentId }, actor: { type: "agent" as const, id: reviewed.agentId } })
         yield* tasksChanged
       }
-      const outcome = reviewed ? null : reportOutcome(done?.text ?? "")
+      // Spec 058: done is done once every item of its list has its proof; without one it's partial, and the asker hears which.
+      const own = reviewed ? undefined : yield* store.taskOfChat(chatId)
+      const missing = own && !own.closed ? unproven(own.checks) : ""
+      const said = reviewed ? null : reportOutcome(done?.text ?? "")
+      // An answer without its Status line is often a word on the way, not the result: its agent is asked once to hand it in.
+      if (task && own && !own.closed && !said && done?.agent && done.text.trim() && !done.followUp) {
+        const chat = yield* store.chat(chatId)
+        if (chat && (yield* store.chainOf(chatId)).spent < MAX_CHAIN_TURNS) return yield* callBack(chat, done.agent, { model: chat.model, accountId: chat.accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, own.id)
+      }
+      const outcome = said === "done" && missing ? "partial" : said
       if (outcome) {
         const asked = yield* store.reportTask(chatId, outcome)
         if (outcome === "done") yield* Effect.forEach(asked, (c) => notifyPerson(store, c, "your-turn"))
         yield* tasksChanged
       }
-      const [task] = yield* store.openTasks({ id: chatId })
       if (!task?.taskOf) return
-      yield* store.closeTask(chatId)
       const [origin, self] = [yield* store.chat(task.taskOf), yield* store.chat(chatId)]
-      if (!origin || !self) return
+      if (!origin || !self) return void (yield* store.closeTask(chatId))
       const link = `[Open the task](#/chat/${chatId})`
-      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
+      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${missing && `Without proof yet (read by the server): ${missing}. Check it yourself and mark it (zorel_task check, task ${own!.id}), or send it back with continues.\n\n`}${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
       const outside = (yield* store.outsideIds(chatId)).size > 0 // a task started from outside text reports back as such (spec 011)
-      const message = yield* store.addMessage({ chatId: origin.id, role: "assistant", agentId: done?.agent?.id ?? self.agentIds[0] ?? null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, outside })
+      const { message, left } = yield* store.atomically(
+        Effect.gen(function* () {
+          const message = yield* store.addMessage({ chatId: origin.id, role: "assistant", agentId: done?.agent?.id ?? self.agentIds[0] ?? null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, outside })
+          return { message, left: yield* store.closeTask(chatId, message.id) }
+        })
+      )
       yield* rt.publish(origin.id, ev("message", { message }))
-      const team = yield* members(store, origin)
-      const asker = team.find((a) => a.id === task.taskBy)
-      const isLead = !asker || asker.id === team[0]?.id
-      // The asker's own model (or the chat's for the lead), whatever the pin says.
-      const who = asker ?? team[0]
-      yield* rt.queueTurn(origin, { who, model: isLead ? origin.model : asker.model, accountId: isLead ? origin.accountId : asker.accountId, clientId: null, depth: 1, outside })
+      // Tasks given in one turn wake their asker once, when the last one is in (spec 058): each result is on screen
+      // already. One that failed or is blocked wakes it at once: there is something to decide.
+      const stuck = !done?.text.trim() || outcome === "blocked" || (reviewed !== undefined && reviewVerdict(done.text) === "blocked")
+      if (!stuck && (yield* stillAtWork(left)) > 0) return
+      const { who, model, accountId } = listener(origin, yield* members(store, origin), task.taskBy)
+      if (who) yield* callBack(origin, who, { model, accountId, promptId: message.id, outside }, task.turn ?? message.id)
     })
-  return { teamCalls, chain, taskChat, startTask, reportTask }
+
+  // Of these task chats, how many work on. One whose card has waited too long doesn't count: its asker goes on without it.
+  const stillAtWork = (ids: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      if (!ids.length) return 0
+      const held = new Set((yield* store.openApprovals()).filter((a) => a.createdAt <= Date.now() - HELD.ms).map((a) => a.chatId))
+      return ids.filter((id) => !held.has(id)).length
+    })
+
+  // A card in a task has had no answer for a while (spec 058): the agent waiting for that task gets a turn, for what doesn't
+  // depend on it. The card stays as it is, the person's to decide.
+  const heldUp: RuntimeCore["heldUp"] = (taskChatId) =>
+    Effect.gen(function* () {
+      const [task] = yield* store.openTasks({ id: taskChatId })
+      const origin = task?.taskOf && task.taskBy ? yield* store.chat(task.taskOf) : undefined
+      if (!task || !origin) return
+      const { who, model, accountId } = listener(origin, yield* members(store, origin), task.taskBy)
+      if (!who || who.builtin) return
+      const promptId = task.turn ? (yield* store.unreadReports({ turnId: task.turn }, who.id)).at(-1) : undefined // the other parts' results, not lost to a reply under way
+      yield* callBack(origin, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(origin.id)).size > 0, followUp: true }, task.turn ?? taskChatId)
+    })
+
+  // An agent goes on by itself (a result came back, a goal is still open): within the chain's budget, as any turn no person
+  // asked for (spec 058). Past it the chat says so, with Continue.
+  const callBack = (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean }, turnId: string) =>
+    Effect.gen(function* () {
+      if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* rt.publish(chat.id, ev("handoff", { turnId, from: null, to: [who.id], via: "limit", stop: "budget" }))
+      const turn = yield* store.enqueueChained({ chatId: chat.id, agentId: who.id, depth: 1, personId: rt.speaker.get(chat.id) ?? null, ...input })
+      yield* rt.publish(chat.id, ev("queued", { turn: store.toTurn(turn) }))
+      yield* rt.ensureWorker(chat.id)
+    })
+
+  // A team's chat went quiet (spec 058): nobody works in it or on a task it waits for. A goal still open on its board calls
+  // the agent that wrote it, so work doesn't stop halfway. last: the reply it ended with.
+  const followUp: RuntimeCore["followUp"] = (chatId, last) =>
+    Effect.gen(function* () {
+      if (last.trim() === NOTHING_TO_REPORT) return
+      const chat = yield* store.chat(chatId)
+      if (!chat || chat.agentIds.length < 2 || (yield* store.openTasks({ chatId })).length) return
+      const goals = (yield* store.plannedTasks(chatId)).filter((t) => t.outcome !== "blocked") // blocked: it waits for the person
+      const goal = goals[0]
+      if (!goal) return
+      const plan = followUpPlan(yield* store.chainOf(chatId))
+      const { who, model, accountId } = listener(chat, yield* members(store, chat), goal.byAgentId)
+      if (!who) return
+      if (plan === "stall") return yield* rt.publish(chatId, ev("handoff", { turnId: goal.id, from: null, to: [who.id], via: "limit", stop: "stall" }))
+      yield* store.chainRoundClosed(chatId, false) // counts toward the stall until something moves
+      yield* callBack(chat, who, { model, accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, goal.id)
+    })
+  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, heldUp, askAsker, answerQuestion, dropLostQuestions }
 }
 export type Chaining = ReturnType<typeof makeChaining>

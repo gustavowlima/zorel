@@ -203,6 +203,7 @@ test("a failed or destructive entry is danger, a creation success, and the icon 
   expect(look(entry({ action: "agent.deleted" }))).toEqual({ glyph: "agent", tone: "danger" })
   expect(look(entry({ action: "mcp_server.added" }))).toEqual({ glyph: "connector", tone: "success" })
   expect(look(entry({ action: "api_key.set" })).glyph).toBe("key")
+  expect(look(entry({ action: "team.created" })).glyph).toBe("team")
   expect(look(entry({ action: "agent.updated" })).tone).toBe("neutral")
 })
 

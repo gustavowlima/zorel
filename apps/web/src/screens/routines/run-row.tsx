@@ -1,6 +1,7 @@
 // One run as a row: its outcome, summary, when and how it started (apps/desktop routines/runs.rs run_row).
 import { formatCost, formatTime, t } from "@zorel/i18n"
 import { ChevronRight } from "@zorel/icons"
+import { runBroke } from "../../shell/rules"
 import { tk } from "./i18n"
 import { cx } from "@zorel/ui"
 import { Dot, Lines } from "./parts"
@@ -10,7 +11,8 @@ import type { Run } from "./data"
 /** The run's title and its meta line: what it says, and when, how and at what cost it ran. */
 function runWords(run: Run, now: number): { title: string; meta: string } {
   const state = run.state === "queued" ? t("routines.runs.queued") : run.state === "running" ? t("routines.runs.running") : undefined
-  const title = run.summary || (run.outcome ? tk(`routines.runs.outcome.${run.outcome}`) : state) || ""
+  const broke = runBroke(run.summary)
+  const title = broke ? [t(`routines.runs.${broke.how}`), broke.detail].filter(Boolean).join(": ") : run.summary || (run.outcome ? tk(`routines.runs.outcome.${run.outcome}`) : state) || ""
   const told = toldOf(run)
   const toldWords = told.kind === "refused" ? t("routines.runs.refused") : told.kind === "note" ? told.note : told.kind === "held" ? t("routines.runs.held") : told.kind === "told" ? t("routines.runs.told") : undefined
   const meta = [

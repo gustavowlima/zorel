@@ -5,7 +5,7 @@
 import { AgentTeam, Chat, FolderListing, ModelInfo, Preferences, Project, Routine, SearchHit, Today } from "@zorel/contracts"
 import { ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
-import type { Client, EngineError } from "../client"
+import { ownZone, type Client, type EngineError } from "../client"
 
 interface NewChannel {
   projectId: string | null
@@ -89,5 +89,5 @@ export const workspacesApi = (client: Client) => ({
   today: () => client.get("/api/today", Today),
   markRunsRead: (runIds: readonly string[]) => client.post("/api/today/read", { runIds }, Schema.Unknown).then(() => undefined),
   /** The person is here (their day starts at their first activity). */
-  activity: () => client.post("/api/activity", {}, Schema.Unknown).then(() => undefined)
+  activity: () => client.post("/api/activity", { timeZone: ownZone() }, Schema.Unknown).then(() => undefined)
 })

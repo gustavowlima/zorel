@@ -33,7 +33,7 @@ export function RewindDialog({ chatId, messageId, hasChanges, onDone, onClose }:
       {hasChanges ? <Switch isSelected={files} onChange={setFiles}>{t("chat.rewindFiles")}</Switch> : null}
       {error ? <p className={TONE.danger} role="alert">{error}</p> : null}
       <div className="zr-dialog-actions">
-        <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+        <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={busy} onPress={rewind}>{t("chat.rewindAction")}</Button>
       </div>
     </Dialog>
@@ -46,7 +46,7 @@ export function UndoDialog({ onConfirm, onClose }: { onConfirm: () => void; onCl
     <Dialog title={t("workspace.undoTitle")} isOpen onClose={onClose} size="md">
       <p className="zr-dialog-body">{t("workspace.undoBody")}</p>
       <div className="zr-dialog-actions">
-        <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+        <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="danger" onPress={() => (onClose(), onConfirm())}>{t("workspace.undo")}</Button>
       </div>
     </Dialog>

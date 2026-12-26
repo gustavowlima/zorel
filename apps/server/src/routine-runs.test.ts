@@ -72,6 +72,9 @@ test("plannedRuns: a cron in the person's zone, day-start at the usual start, th
   const days = plannedRuns([{ id: "brief", enabled: true, cron: null, onDayStart: true }], zone, 552, from, to)
   expect(days).toHaveLength(7)
   expect(localMinutes(days[0]!.at, zone)).toBe(552)
+  const own = plannedRuns([{ id: "tokyo", enabled: true, cron: "0 7 * * *", onDayStart: false, timezone: "Asia/Tokyo" }], zone, 540, from, to)
+  expect(own.length).toBeGreaterThan(1)
+  expect(own.every((r) => new Date(r.at).getUTCHours() === 22)).toBe(true) // 7:00 in Tokyo, whatever the person's zone
   expect(plannedRuns([{ id: "off", enabled: false, cron: "* * * * *", onDayStart: true }], zone, 540, from, to)).toEqual([])
   expect(plannedRuns([{ id: "busy", enabled: true, cron: "* * * * *", onDayStart: false }], zone, 540, from, to)).toHaveLength(200)
 })

@@ -7,6 +7,9 @@ type AgendaChanged = ListChanged & { list: "agenda"; personId: string }
 
 export const changes = Effect.runSync(PubSub.sliding<ListChanged | ThreadsChanged | AgendaChanged>(64))
 
+// What a turn or a decision writes passes no HTTP middleware, so it says itself which lists to read again.
+export const listsChanged = (...lists: ReadonlyArray<ListChanged["list"]>): Effect.Effect<void> => Effect.forEach(lists, (list) => PubSub.publish(changes, { list }), { discard: true })
+
 // The tasks changed (one opened or reported by a turn): clients read the tasks again.
 const TASKS: ListChanged = { list: "tasks" }
 export const tasksChanged: Effect.Effect<void> = PubSub.publish(changes, TASKS).pipe(Effect.asVoid)

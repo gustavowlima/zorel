@@ -32,7 +32,7 @@ export function PromptDialog({ title, label, initial = "", error, confirm, cance
       >
         <Field label={label} value={text} onChange={setText} autoFocus validationBehavior="aria" {...(error !== undefined && { error })} />
         <DialogActions>
-          <Button variant="ghost" onPress={onCancel}>{cancel}</Button>
+          <Button onPress={onCancel}>{cancel}</Button>
           <Button variant="primary" type="submit">{confirm}</Button>
         </DialogActions>
       </DialogForm>

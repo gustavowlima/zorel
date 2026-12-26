@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "vitest"
-import { dropShellPin, resetMemory, restore, setLayout, shellPinned, sidePinned, toggleShellPin, toggleSidePin, updateMemory, type Workspace } from "./memory"
+import { dropShellPin, resetMemory, restore, setLayout, setSideTabs, shellPinned, sidePinned, toggleShellPin, toggleSidePin, updateMemory, type Workspace } from "./memory"
 
-const none = (): Workspace => ({ sidePins: [], shellPins: {}, layouts: {} })
+const none = (): Workspace => ({ sidePins: [], shellPins: {}, layouts: {}, sideTabs: {} })
 
 test("side pins toggle in pin order", () => {
   let w = toggleSidePin(toggleSidePin(none(), "git"), "files")
@@ -36,6 +36,12 @@ test("a remembered layout keeps only the shells still alive, each once", () => {
 
 test("an empty layout forgets the chat", () => {
   expect(setLayout(setLayout(none(), "a", [{ split: "row", sessions: ["x"] }]), "a", []).layouts).toEqual({})
+})
+
+test("a chat with no side tab open is forgotten", () => {
+  const w = setSideTabs(none(), "a", { open: ["files", "git"], current: "git" })
+  expect(w.sideTabs.a?.current).toBe("git")
+  expect(setSideTabs(w, "a", { open: [], current: undefined }).sideTabs).toEqual({})
 })
 
 beforeEach(() => {

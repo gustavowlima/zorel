@@ -36,7 +36,7 @@ export function PagesView() {
   return (
     <div className="mem-pages">
       <nav className="mem-pages-list" aria-label={t("pages.pages")}>
-        <Button size="sm" onPress={() => navigate("/memory/pages/new")}>
+        <Button variant="primary" size="sm" onPress={() => navigate("/memory/pages/new")}>
           <Plus size={16} aria-hidden /> {t("pages.new")}
         </Button>
         <SearchField fill label={t("common.search")} value={query} onChange={setQuery} />
@@ -140,7 +140,7 @@ function NewPage({ owners, onCreated, onCancel }: { owners: Owners; onCreated: (
         <Button variant="primary" size="sm" isDisabled={title.trim() === ""} onPress={() => void create()}>
           {t("common.create")}
         </Button>
-        <Button variant="ghost" size="sm" onPress={onCancel}>
+        <Button size="sm" onPress={onCancel}>
           {t("common.cancel")}
         </Button>
       </div>
@@ -198,18 +198,18 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
           <Button variant="primary" size="sm" isDisabled={title.trim() === ""} onPress={() => void save()}>
             {t("common.save")}
           </Button>
-          <Button variant="ghost" size="sm" onPress={() => { setEditing(false); setFailed(false) }}>
+          <Button size="sm" onPress={() => { setEditing(false); setFailed(false) }}>
             {t("common.cancel")}
           </Button>
           <span className="mem-grow" />
-          <Button variant="ghost" size="sm" onPress={() => setDeleting(true)}>
+          <Button size="sm" onPress={() => setDeleting(true)}>
             <Trash size={16} aria-hidden /> {t("common.delete")}
           </Button>
         </div>
         <Dialog title={t("pages.deleteTitle", { title: page.title })} isOpen={deleting} onClose={() => setDeleting(false)}>
           <p className="mem-meta">{t("pages.deleteBody")}</p>
           <div className="mem-dialog-actions">
-            <Button variant="ghost" onPress={() => setDeleting(false)}>
+            <Button onPress={() => setDeleting(false)}>
               {t("common.cancel")}
             </Button>
             <Button
@@ -242,7 +242,7 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
             </div>
           )}
         </div>
-        <Button variant="ghost" size="sm" onPress={() => void run(() => engine.memory.updatePage(page.id, { pinned: !page.pinned }))}>
+        <Button size="sm" onPress={() => void run(() => engine.memory.updatePage(page.id, { pinned: !page.pinned }))}>
           {page.pinned ? <PinOff size={16} aria-hidden /> : <Pin size={16} aria-hidden />} {page.pinned ? t("pages.unpin") : t("pages.pin")}
         </Button>
         <Button size="sm" onPress={() => { setTitle(page.title); body.current = page.body; setEditing(true) }}>

@@ -101,6 +101,7 @@ test("zoom math steps by a quarter, clamps, and fits without enlarging", () => {
   expect(percent(0.333)).toBe(33)
   expect(fitScale({ width: 2000, height: 1000 }, { width: 500, height: 500 })).toBe(0.25)
   expect(fitScale({ width: 100, height: 100 }, { width: 500, height: 500 })).toBe(1)
+  expect(fitScale({ width: 100, height: 100 }, { width: 300, height: 500 }, 4)).toBe(3)
 })
 
 test("the image toolbar and keys zoom; 100% and Fit are one press away", async () => {

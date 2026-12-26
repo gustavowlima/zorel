@@ -5,14 +5,14 @@ import { t } from "@zorel/i18n"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
-import { Loading } from "../../components/loaded"
+import { Failed, Loading } from "../../components/loaded"
 import { engine } from "../../engine"
 import { TopBar } from "../../shell/top-bar"
 import { AgendaList } from "./agenda-list"
 import { DeleteDialog, PauseToast, useRoutineActions } from "./actions"
 import { useAround, type Routine } from "./data"
 import { RoutineSheet } from "./routine-sheet"
-import { Empty, RoutinePage } from "./parts"
+import { RoutinePage } from "./parts"
 import { WeekView } from "./week-view"
 
 const VIEW = "zorel.routines.list"
@@ -35,7 +35,7 @@ export function RoutinesHome() {
   )
   if (state.kind === "loading") return <RoutinePage>{header}<Loading /></RoutinePage>
   if (state.kind === "failed") {
-    return <RoutinePage>{header}<Empty role="alert"><h2>{t("common.loadFailed")}</h2><p className="text-fg-muted">{t("common.loadFailedHint")}</p><Button variant="secondary" onPress={reload}>{t("common.retry")}</Button></Empty></RoutinePage>
+    return <RoutinePage>{header}<Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} /></RoutinePage>
   }
   const around = state.data
   return (

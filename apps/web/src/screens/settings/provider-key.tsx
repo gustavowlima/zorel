@@ -1,6 +1,6 @@
 // Settings › Providers › a provider's API key: kept in the system keychain by the engine; add, replace or remove it.
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Note, SettingRow, SettingsGroup , SkeletonRows } from "@zorel/ui"
+import { Button, ConfirmDialog, Field, Note, SettingRow, SettingsGroup, SkeletonRows } from "@zorel/ui"
 import { ExternalLink } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
@@ -54,17 +54,16 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
                   {!info?.fromEnv && (
                     <Button variant="secondary" size="sm" onPress={() => setEditing(true)}>{info?.set ? t("providers.replaceKey") : t("providers.addKey")}</Button>
                   )}
-                  {info?.set && !info.fromEnv && <Button variant="ghost" size="sm" onPress={() => setClearing(true)}>{t("common.remove")}</Button>}
+                  {info?.set && !info.fromEnv && <Button size="sm" onPress={() => setClearing(true)}>{t("common.remove")}</Button>}
                 </>
               }
             />
             {editing && (
               <div className="flex flex-col gap-2 py-3">
-                <label className="zr-field-label" htmlFor={`key-${keyName}`}>{t("providers.pasteKey", { name })}</label>
                 {/* biome-ignore lint/a11y/noAutofocus: the field only mounts after the user chose to paste a key, so focus follows that intent */}
-                <input id={`key-${keyName}`} autoFocus className="zr-input" type="password" autoComplete="off" spellCheck={false} placeholder={t("keys.paste")} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && value.trim() && void save(value.trim())} />
+                <Field label={t("providers.pasteKey", { name })} autoFocus type="password" autoComplete="off" spellCheck="false" placeholder={t("keys.paste")} value={value} onChange={setValue} onKeyDown={(e) => e.key === "Enter" && value.trim() && void save(value.trim())} />
                 <div className="flex flex-none items-center gap-2">
-                  <Button variant="ghost" size="sm" onPress={() => { setEditing(false); setValue("") }}>{t("common.cancel")}</Button>
+                  <Button size="sm" onPress={() => { setEditing(false); setValue("") }}>{t("common.cancel")}</Button>
                   <Button variant="primary" size="sm" isDisabled={value.trim() === ""} onPress={() => void save(value.trim())}>{t("common.save")}</Button>
                 </div>
               </div>

@@ -18,7 +18,7 @@ import { MemoryTab } from "./memory-tab"
 import { ToolsTab } from "./tools-tab"
 import { useChatStatuses, useProjectData } from "./use-project-data"
 
-const TITLE = "m-0 text-title leading-title font-semibold"
+const TITLE = "m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere]"
 
 type Tab = "overview" | "agents" | "tools" | "memory"
 
@@ -59,20 +59,20 @@ export function ProjectPage() {
   return (
     <Page className="gap-6" aria-label={project.name}>
       <TopBar title={`${t("nav.projects")} / ${project.name}`} crumbs={<Crumbs><Crumbs.Link onPress={() => navigate("/projects")}>{t("nav.projects")}</Crumbs.Link><Crumbs.Current as="span">{project.name}</Crumbs.Current></Crumbs>}>
+        {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
+        <Segmented
+          role="tabs"
+          label={t("project.overview")}
+          value={tab}
+          onChange={(id) => setTab(id as Tab)}
+          options={[{ id: "overview", label: t("project.overview") }, { id: "agents", label: t("project.agents") }, { id: "tools", label: t("project.tools") }, { id: "memory", label: m("memoryTab") }]}
+        />
         <Button variant="primary" onPress={() => navigate(`/?project=${encodeURIComponent(project.id)}`)}>{t("nav.newChat")}</Button>
       </TopBar>
       <header className="flex items-center gap-2">
         <h1 className={TITLE}>{project.name}</h1>
         {waiting > 0 && <span className="inline-flex items-center gap-1.5 text-small text-fg-muted before:size-2 before:rounded-full before:bg-accent before:content-['']" role="status">{m("needsDot", { count: waiting })}</span>}
       </header>
-      {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
-      <Segmented
-        role="tabs"
-        label={t("project.overview")}
-        value={tab}
-        onChange={(id) => setTab(id as Tab)}
-        options={[{ id: "overview", label: t("project.overview") }, { id: "agents", label: t("project.agents") }, { id: "tools", label: t("project.tools") }, { id: "memory", label: m("memoryTab") }]}
-      />
       {tab === "overview" && <Overview project={project} data={data} statuses={shown} onSaved={reload} onMoreAgents={() => setTab("agents")} />}
       {tab === "agents" && <AgentsTab project={project} data={data} onChanged={reload} />}
       {tab === "tools" && <ToolsTab project={project} />}

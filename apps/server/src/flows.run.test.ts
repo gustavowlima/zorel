@@ -288,6 +288,16 @@ test("a one-time routine runs once, then turns itself off", async () => {
   expect((await settled(r.id)).state).toBe("done")
 })
 
+test("after a run, the next time is in the routine's own zone", async () => {
+  const r = await routineWith(chain(trigger(), { id: "fin", kind: "end", ...at, config: {} }))
+  await go(withStore((s) => s.updateRoutine(r.id, { cron: "0 7 * * *", timezone: "Asia/Tokyo", nextRunAt: Date.now() - 1000 })))
+  await go(tick)
+  const next = (await go(withStore((s) => s.routine(r.id))))!.nextRunAt!
+  expect(next).toBeGreaterThan(Date.now())
+  expect(new Date(next).getUTCHours()).toBe(22) // 7:00 in Tokyo
+  await settled(r.id)
+})
+
 const waitFor = async (check: () => Promise<boolean>) => {
   for (let i = 0; i < 300 && !(await check()); i++) await Bun.sleep(10)
 }

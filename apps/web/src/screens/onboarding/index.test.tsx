@@ -9,7 +9,7 @@ const model = { id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscrip
 const made = (over: Record<string, unknown> = {}) => ({ id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, color: "coral", ...over })
 
 const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createAgent: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { onboarding: api, agents: { list: async () => [] }, changes: () => () => {} } }))
+vi.mock("../../engine", () => ({ engine: { onboarding: api, settings: { signIn: api.signIn }, agents: { list: async () => [] }, changes: () => () => {} } }))
 
 import { platform } from "../../platform"
 const Where = () => <p data-testid="where">{useLocation().pathname}{useLocation().search}</p>
@@ -154,6 +154,17 @@ test("a sign-in that waits offers its page again, and a failed install says the 
   const { installFailed } = await import("./use-ais")
   expect(installFailed(new EngineError("x", { message: "Couldn't install Claude Code: npm is missing." }), "Claude Code")).toBe("Couldn't install Claude Code: npm is missing.")
   expect(installFailed(new Error("x"), "Claude Code")).toBe("Couldn't install Claude Code.")
+})
+
+test("on a server, where the sign-in waits for a code, its window shows what to do", async () => {
+  api.accounts.mockResolvedValue([account({ loggedIn: false })])
+  api.signIn.mockResolvedValue({ url: "https://example.test/login", output: "Enter ABCD-1234 on the page" })
+  const open = vi.spyOn(window, "open").mockReturnValue(null)
+  open.mockClear()
+  await toAis()
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in" }))
+  expect(await screen.findByText("ABCD-1234")).toBeTruthy()
+  expect(open).not.toHaveBeenCalled()
 })
 
 test("'Use an API key' leads to the providers' settings", async () => {

@@ -16,9 +16,9 @@ const KINDS = {
   // Square in the folded rail.
   place: "group-data-[folded]/side:w-8 group-data-[folded]/side:justify-center group-data-[folded]/side:p-0",
   project: "",
-  // Inside a project a chat's face sits under the project's name.
-  chat: "py-0.5 aria-[level=3]:pl-10",
-  more: "pl-10 text-small font-normal text-fg-muted aria-[level=3]:pl-17.5",
+  // Inside a project too: its face under the chevron, its name under the project's (one column of names, and room for them).
+  chat: "py-0.5",
+  more: "pl-10 text-small font-normal text-fg-muted",
   // A heading that folds: quiet, and no background of its own.
   section: "text-small text-fg-muted hover:bg-transparent hover:text-fg-secondary"
 } as const

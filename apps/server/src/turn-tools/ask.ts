@@ -1,15 +1,21 @@
 // zorel_ask_user (a question card; the answer comes back as the tool's result) and zorel_pass (nothing to add).
 import { Effect } from "effect"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
-import { ASK_TOOL, PASS_TOOL } from "../team"
+import { ASK_TOOL, PASS_TOOL, TASK_TOOL } from "../team"
 import { textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const askCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish, keep }: TurnToolCtx, args: Record<string, unknown>) {
-  const { waitFor } = rt
+  const { waitFor, askAsker } = rt
   const question = typeof args.question === "string" ? args.question.trim().slice(0, 1000) : ""
   if (!question) return textResult("question: what you need to know, in one short question.", true)
   const options = (Array.isArray(args.options) ? args.options : []).flatMap((o) => (typeof o === "string" && o.trim() ? [o.trim().slice(0, 100)] : [])).slice(0, 6)
+  // On a task another agent gave, it goes to that agent first (spec 055): this turn ends, and the answer starts the next.
+  const asker = yield* askAsker(chat, row, agent, question, options)
+  if (asker) {
+    yield* finish(yield* step(`Question for ${asker.name}`, TASK_TOOL.name, question), "ok")
+    return textResult(`Asked ${asker.id === agent?.id ? "yourself, in the chat that gave you this task" : `${asker.name}, who gave you this task`}. End your turn now, without a result: the answer arrives here as a message, and you go on then.`)
+  }
   const s = yield* step(question, ASK_TOOL.name)
   const { outcome, reason: answer } = yield* waitFor(chat, row, agent, s, { kind: "question", tool: ASK_TOOL.name, summary: question, args: JSON.stringify({ options }), cwd: null }, null, "answer")
   // The question and its answer stay on the reply: the chat shows them as part of the conversation, also after a reload.

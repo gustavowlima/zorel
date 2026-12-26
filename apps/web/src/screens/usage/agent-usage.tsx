@@ -56,7 +56,7 @@ export function AgentUsage({ agentId }: { agentId: string }) {
       <div className="zr-usage-strip zr-usage-strip-end">
         <Segmented label={t("usage.metric")} value={metric} onChange={(id) => setMetric(id as Metric)} options={[{ id: "cost", label: t("usage.metricCost") }, { id: "tokens", label: t("usage.metricTokens") }]} />
         {narrow ? (
-          <Select size="sm" label={t("usage.range")} value={range} onChange={(id) => setRange(id as Range)} options={rangeOptions} />
+          <Select variant="filter" label={t("usage.range")} value={range} onChange={(id) => setRange(id as Range)} options={rangeOptions} />
         ) : (
           <Segmented label={t("usage.range")} value={range} onChange={(id) => setRange(id as Range)} options={rangeOptions} />
         )}

@@ -36,7 +36,7 @@ export const GROUP_TITLE = "m-0 text-lead leading-lead font-semibold text-fg"
 export function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex min-h-(--control-h-sm) items-center justify-between gap-3">
+      <div className="flex min-h-(--leading-lead) items-center justify-between gap-3">
         <h2 className={GROUP_TITLE}>{title}</h2>
         {aside}
       </div>
@@ -50,9 +50,9 @@ export function Dot({ color }: { color: string }) {
   return <span className="size-2 flex-none rounded-full" style={{ background: color }} aria-hidden />
 }
 
-/** A paragraph that introduces a section. */
+/** A paragraph that introduces a section. First in its page it belongs to the title: 8px under it, not a section's gap (Column's 28px). */
 export function Lede({ className, ...props }: ComponentProps<"p">) {
-  return <p {...props} className={cx("m-0 text-body-xs text-fg-muted", className)} />
+  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted first:-mt-5", className)} />
 }
 
 /** The words of a refusal or failure next to the control that caused it. */

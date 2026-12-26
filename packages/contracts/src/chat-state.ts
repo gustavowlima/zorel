@@ -22,6 +22,7 @@ export interface LiveTurn {
   readonly stepAt: Readonly<Record<string, number>>
   readonly startedAt: number
   readonly thinking: Thinking
+  readonly paused?: boolean // cut by "Pause all agents": it goes on from here at Resume
 }
 const quiet: Thinking = { text: "", now: false, since: 0, took: 0 }
 // Things that happen between messages and aren't stored as messages (this session only).
@@ -39,6 +40,8 @@ export interface Receipt {
   readonly approval: Approval
   readonly outcome: ApprovalOutcome
   readonly reason?: string | null // what the person said with it (a change asked of a proposal)
+  readonly at?: number
+  readonly personId?: string | null // who decided, when known
 }
 export interface ChatState {
   readonly ready: boolean
@@ -84,8 +87,9 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
         ...(snap.hasOlder && { hasOlder: true }),
         pending: snap.turns.length,
         lives: snap.turns
-          .filter((x) => x.state === "running")
+          .filter((x) => x.state === "running" || snap.partial.some((p) => p.turnId === x.id))
           .map((running) => ({
+            ...(running.state === "queued" && { paused: true }),
             turnId: running.id,
             agentId: running.agentId,
             model: running.model,
@@ -96,7 +100,7 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
             thinking: quiet
           })),
         approvals: snap.approvals,
-        receipts: [],
+        receipts: snap.decided ?? [],
         notes: [],
         status: snap.status
       }
@@ -104,8 +108,10 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
     case "message":
       return s.messages.some((m) => m.id === e.message.id) ? s : { ...s, messages: [...s.messages, e.message] }
     case "queued":
+      if (s.lives.some((l) => l.turnId === e.turn.id)) return onLive(s, e.turn.id, (l) => ({ ...doneThinking(l, now()), paused: true, steps: l.steps.filter((x) => x.status !== "running" && x.status !== "waiting") }))
       return { ...s, pending: s.pending + 1 }
     case "turn-started":
+      if (s.lives.some((l) => l.turnId === e.turn.id && l.paused)) return onLive(s, e.turn.id, (l) => ({ ...l, paused: false, startedAt: e.turn.startedAt ?? now() }))
       return { ...s, lives: [...s.lives.filter((l) => l.turnId !== e.turn.id), { turnId: e.turn.id, agentId: e.turn.agentId, model: e.turn.model, text: "", steps: [], stepAt: {}, startedAt: e.turn.startedAt ?? now(), thinking: quiet }] }
     case "reasoning":
       // Words keep the thinking going; the first one since the last text or step starts a new stretch.
@@ -119,7 +125,7 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
       return { ...s, approvals: [...s.approvals.filter((a) => a.id !== e.approval.id), e.approval] }
     case "approval-resolved": {
       const approval = s.approvals.find((a) => a.id === e.approvalId)
-      return { ...s, approvals: s.approvals.filter((a) => a.id !== e.approvalId), receipts: approval ? [...s.receipts, { approval, outcome: e.outcome, reason: e.reason }] : s.receipts }
+      return { ...s, approvals: s.approvals.filter((a) => a.id !== e.approvalId), receipts: approval ? [...s.receipts, { approval, outcome: e.outcome, reason: e.reason, at: now() }] : s.receipts }
     }
     case "handoff":
       return { ...s, notes: [...s.notes, { at: now(), kind: "handoff", from: e.from, to: e.to, via: e.via, reason: e.reason, stop: e.stop }] }

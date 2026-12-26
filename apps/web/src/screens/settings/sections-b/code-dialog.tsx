@@ -38,7 +38,7 @@ export function CodeDialog({ shown, onClose }: { shown: Shown; onClose: () => vo
         <span className={cx(MONO, "text-title")}>{shown.code}</span>
       </FieldBlock>
       <Actions className="justify-end">
-        <Button variant="ghost" onPress={() => void copy(shown.code)} data-testid="code-copy">{t("people.copyCode")}</Button>
+        <Button onPress={() => void copy(shown.code)} data-testid="code-copy">{t("people.copyCode")}</Button>
         {shown.link && (
           <Button variant={shown.web ? "ghost" : "secondary"} onPress={() => void copy(shown.link!)} data-testid="code-copy-invite">
             {t(shown.web ? "people.copyAppInvite" : "people.copyInvite")}

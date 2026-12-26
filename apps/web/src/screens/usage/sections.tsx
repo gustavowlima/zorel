@@ -28,12 +28,12 @@ export function Section({ title, hint, action, children }: { title: string; hint
 /**
  * One card, a row per agent of the range: its face, name, harness, model and replies; its bar against its token budget
  * with the pace's light tone behind ("On pace, closes at 12% of its limit", or in amber "hits the limit on 21 Nov"); an
- * agent without a limit shows its share of the range. A row filters the page to that agent; pressed again, every agent.
+ * agent without a limit shows its share of the range, in cost or tokens as the page shows. A row filters the page to that agent; pressed again, every agent.
  */
 export function ByAgent({ rows, all, metric, now, lookup, chosen, onPick }: { rows: readonly UsageRow[]; all: readonly UsageRow[]; metric: Metric; now: number; lookup: Lookup; chosen: string | null; onPick: (id: string | null) => void }) {
   const list = agentRows(rows, all, metric, now, lookup)
   return (
-    <Section title={t("usage.agents")} hint={t("usage.agentsHint")}>
+    <Section title={t("usage.agents")} hint={t(list.some((row) => row.limit !== null) ? "usage.agentsHint" : "usage.agentsNoLimitHint")}>
       <Card className="zr-usage-list">
         {list.map((row) => <AgentLine key={row.key} row={row} lookup={lookup} chosen={row.pick !== null && row.pick === chosen} onPick={onPick} />)}
       </Card>

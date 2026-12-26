@@ -49,13 +49,12 @@ function Thumb({ attachment, onFail }: { attachment: Attachment; onFail: (error:
       <button type="button" className="flex h-28 max-w-60 min-w-28 cursor-default items-center justify-center overflow-hidden rounded-card border border-border bg-control p-0" aria-label={m("attachment", { name: attachment.name })} onClick={() => setViewing(true)}>
         {picture.state === "ready" ? <img src={picture.url} alt="" className="h-full object-cover" /> : <Spinner label={t("common.loading")} />}
       </button>
-      <Dialog title={attachment.name} isOpen={viewing} onClose={() => setViewing(false)} width={960}>
+      <Dialog title={attachment.name} isOpen={viewing} onClose={() => setViewing(false)} width={960} closeLabel={t("common.close")}>
         <div className="flex max-h-[70vh] items-center justify-center [&_img]:max-h-[70vh] [&_img]:max-w-full [&_img]:rounded-card [&_img]:object-contain">
           <ContentView source={attachmentSource(attachment, () => openAttachment(attachment).catch(onFail))} />
         </div>
         <div className="mt-3 flex justify-end gap-2">
           <Button size="sm" onPress={() => openAttachment(attachment).catch(onFail)}>{t("chat.openOriginal")}</Button>
-          <Button size="sm" onPress={() => setViewing(false)}>{t("common.close")}</Button>
         </div>
       </Dialog>
     </>

@@ -298,6 +298,8 @@ export interface Draft {
   teams: string[]
   access: Access
   permissions: AgentPermissions
+  /** Only a new agent's: a saved one's colour is written at once, outside the draft. */
+  color?: string
 }
 
 /** A new agent's blank profile, joining the team it was started from. */
@@ -347,7 +349,8 @@ export function draftPayload(d: Draft) {
     effort: d.effort,
     failover: d.backups.map((t) => ({ model: t.model, accountId: t.accountId })),
     access: d.access,
-    permissions: d.permissions
+    permissions: d.permissions,
+    ...(d.color !== undefined && { color: d.color })
   }
 }
 

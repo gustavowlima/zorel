@@ -14,12 +14,6 @@ export const addable = (a: Agent): boolean => takesPart(a)
 /** A project's crew: the shell's rule (shell/crew.ts), one copy. */
 export { projectCrew } from "../../shell/crew"
 
-/** The project's agentIds with one more agent added, or null when it is there already or the list is full. */
-export function withProjectAgent(current: readonly string[], id: string): string[] | null {
-  if (current.includes(id) || current.length >= PROJECT_AGENTS_MAX) return null
-  return [...current, id]
-}
-
 /** The project's agentIds without this agent. */
 export const withoutProjectAgent = (current: readonly string[], id: string): string[] => current.filter((c) => c !== id)
 

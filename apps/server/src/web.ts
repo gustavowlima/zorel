@@ -72,7 +72,7 @@ export function securityHeaders(mode: ServerMode): Record<string, string> {
   const origin = mode.publicUrl.origin
   const csp = [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'", // the code editor's colours are WebAssembly; JavaScript's own eval stays refused
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",

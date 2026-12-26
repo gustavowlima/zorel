@@ -62,8 +62,8 @@ export const makeQueue = (rt: RuntimeCore) => {
       const who = named.find((a) => a.id === answered?.agentId)
       return who && who.id !== team[0]?.id ? who : undefined
     })
-  // Who answers this text: the mentioned members, else the one a follow-up goes to, else the lead (the router picks
-  // when a team has no one named: `route`).
+  // Who answers this text: the mentioned members, else the one a follow-up goes to, else the lead, who hands work on
+  // (spec 058). Only an @team call is routed among its members.
   const recipientsOf = (chat: Chat, text: string) =>
     Effect.gen(function* () {
       const team = yield* members(store, chat)
@@ -72,15 +72,14 @@ export const makeQueue = (rt: RuntimeCore) => {
       const calls = (yield* rt.teamCalls(chat, team, text)).slice(0, MAX_MENTIONS - targets.length)
       const named = targets.length + calls.length > 0
       const follow = named ? undefined : yield* followUp(chat, team)
-      const route = !named && !follow && team.length > 1
       if (!named) targets.push(follow ?? lead)
-      return { lead, targets, route, calls }
+      return { lead, targets, calls }
     })
   // Queues a turn for each recipient, except `joined`: the agents whose running turns already took the message.
-  const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; route: boolean; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false, artifactContext?: SelectionContext, mark?: TurnMark) =>
+  const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false, artifactContext?: SelectionContext, mark?: TurnMark) =>
     Effect.gen(function* () {
       // your message: the chain's budget and stall count start again (outside text doesn't)
-      const people = plan.targets.filter((a) => !joined?.includes(a?.id ?? null)).map((a) => ({ who: a, route: plan.route }))
+      const people = plan.targets.filter((a) => !joined?.includes(a?.id ?? null)).map((a) => ({ who: a }))
       // Each @team: one turn the router gives to the member who fits (the first one on any failure).
       const calls = plan.calls.map((c) => ({ who: c.first as Agent | undefined, route: true, routeTeamId: c.teamId }))
       const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), ...(i === 0 && mark), depth: 0, outside })), { resetChain: !outside })

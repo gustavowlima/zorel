@@ -43,6 +43,28 @@ export function parseDiff(patch: string): DiffLine[] {
   return out
 }
 
+/** The lines as one whole patch of `path`: each part's counts are taken from its lines (a long diff arrives cut, with counts that no longer match). */
+export function patchOf(path: string, lines: readonly DiffLine[]): string {
+  const MARK = { added: "+", removed: "-", context: " " }
+  const parts: Array<{ from: number; to: number; tail: string; body: string[]; old: number; new: number }> = []
+  for (const line of lines) {
+    const part = parts.at(-1)
+    if (line.kind === "hunk") {
+      const [, from, to, tail] = /^@@ -(\d+)\S* \+(\d+)\S* @@(.*)$/.exec(line.text) ?? []
+      parts.push({ from: Number(from ?? 1), to: Number(to ?? 1), tail: tail ?? "", body: [], old: 0, new: 0 })
+    } else if (part) {
+      part.body.push(MARK[line.kind] + line.text)
+      if (line.kind !== "added") part.old++
+      if (line.kind !== "removed") part.new++
+    }
+  }
+  return [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, ...parts.flatMap((p) => [`@@ -${p.from},${p.old} +${p.to},${p.new} @@${p.tail}`, ...p.body]), ""].join("\n")
+}
+
+/** Where line `n` of the old or new file is in the diff (-1: not in it). */
+export const lineAt = (lines: readonly DiffLine[], n: number, side: "deletions" | "additions" | undefined) =>
+  lines.findIndex((line) => (side === "deletions" ? line.kind !== "added" && line.old === n : line.new === n))
+
 /**
  * The comment's paragraph for the message box: the file, the picked lines' numbers on the side the pick ends on (old for
  * a removed line, else new), and the text. `to` is the line the drag ended on. Null when the lines have no number there.

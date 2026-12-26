@@ -53,6 +53,7 @@ export const ICON_NAMES = [
   "copy",
   "corner-down-right",
   "corner-radius",
+  "corner-up-left",
   "cursor",
   "curve",
   "database",

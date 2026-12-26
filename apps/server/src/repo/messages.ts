@@ -1,7 +1,7 @@
 import type { Attachment, FileChange, Message, Switch } from "@zorel/contracts"
 import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { attachments, messages } from "../schema"
+import { attachments, chats, messages } from "../schema"
 import { now } from "./shared"
 import type { Core } from "./core"
 
@@ -33,6 +33,20 @@ export const messagesRepo = ({ db, first, withFiles }: Core) => ({
   // One page of a chat's history: the n messages in (after, before) closest to `before`, oldest first.
   messagesWindow: (chatId: string, after: number, before: number, n: number) =>
     Effect.map(withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, after), sql`${messages.at} < ${before}`, shown)).orderBy(desc(messages.at)).limit(n)), (rows) => rows.reverse()),
+  // The reports of one turn's tasks (spec 058) that `reader` hasn't started a turn since, oldest first: the turn's, or the
+  // others that came in with a report.
+  unreadReports: (of: { readonly turnId: string } | { readonly messageId: string }, reader: string) =>
+    Effect.orDie(
+      db
+        .select({ id: messages.id })
+        .from(messages)
+        .innerJoin(chats, eq(chats.taskReport, messages.id))
+        .where(sql`${"turnId" in of ? sql`${chats.taskTurn} = ${of.turnId}` : sql`${chats.taskTurn} = (select c.task_turn from chats c where c.task_report = ${of.messageId}) and ${messages.id} <> ${of.messageId}`} and not exists (select 1 from turns t where t.chat_id = ${messages.chatId} and t.agent_id = ${reader} and t.started_at > ${messages.at})`)
+        .orderBy(asc(messages.at))
+        .pipe(Effect.map((rows) => rows.map((r) => r.id)))
+    ),
+  // The message is read now: it moves to the end of its chat (spec 055).
+  bringMessage: (id: string) => Effect.orDie(db.update(messages).set({ at: now() }).where(eq(messages.id, id)).pipe(Effect.asVoid)),
   message: (id: string) => Effect.map(withFiles(db.select().from(messages).where(eq(messages.id, id)).limit(1)), first),
   messagesAfter: (chatId: string, at: number) =>
     withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, at), shown)).orderBy(asc(messages.at))),

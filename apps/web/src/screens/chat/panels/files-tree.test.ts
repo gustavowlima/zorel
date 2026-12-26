@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { between, followed, goneWith, lineRange, matching, movable, treeOf, visibleRows } from "./files-tree"
+import { between, filesNamed, followed, goneWith, lineRange, movable, treeOf, visibleRows } from "./files-tree"
 
 const f = (path: string, status: "added" | "modified" | "deleted" | null = null) => ({ path, status })
 
@@ -8,22 +8,22 @@ test("files become a tree with folders first and changes marked up", () => {
   expect(tree.map((n) => n.name)).toEqual(["src", "a.md", "b.ts"])
   expect(tree[0]?.status).toBe("modified") // holds a change
   expect(tree[0]?.children?.map((n) => n.path)).toEqual(["src/lib", "src/a.ts"])
-  expect(matching(tree, "x.ts")[0]?.children?.[0]?.children?.[0]?.path).toBe("src/lib/x.ts")
 })
 
-test("a matching folder keeps all it holds", () => {
-  const tree = treeOf([f("src/a.ts"), f("src/b.ts"), f("z.ts")])
-  expect(matching(tree, "SRC")[0]?.children).toHaveLength(2)
+test("a search names files by name first, then by folder", () => {
+  const files = [f("order/a.ts"), f("src/reorder.ts"), f("src/order.ts"), f("z.md")]
+  expect(filesNamed(files, " Order ").map((each) => each.path)).toEqual(["src/order.ts", "src/reorder.ts", "order/a.ts"])
+  expect(filesNamed(files, "src/ord").map((each) => each.path)).toEqual(["src/order.ts"])
+  expect(filesNamed(files, "  ")).toEqual([])
 })
 
 test("the keys walk the rows shown and a pick spans them", () => {
   const tree = treeOf([f("src/a.ts"), f("src/lib/x.ts"), f("z.md")])
-  expect(visibleRows(tree, new Set(), false).map((r) => r.path)).toEqual(["src", "z.md"])
-  const rows = visibleRows(tree, new Set(["src", "src/lib"]), false)
+  expect(visibleRows(tree, new Set()).map((r) => r.path)).toEqual(["src", "z.md"])
+  const rows = visibleRows(tree, new Set(["src", "src/lib"]))
   expect(rows.map((r) => r.path)).toEqual(["src", "src/lib", "src/lib/x.ts", "src/a.ts", "z.md"])
   expect(between(rows, "src/lib/x.ts", "z.md")).toEqual(["src/lib/x.ts", "src/a.ts", "z.md"])
   expect(between(rows, "z.md", "src")).toHaveLength(5)
-  expect(visibleRows(tree, new Set(), true)).toHaveLength(5)
 })
 
 test("a drop never moves a folder into itself or a row where it already is", () => {

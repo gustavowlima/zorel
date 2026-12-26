@@ -29,6 +29,8 @@ vi.mock("../../engine", () => ({
   }
 }))
 
+vi.mock("../chat/chat-screen", () => ({ ChatScreen: ({ chatId }: { chatId: string }) => <p>work of {chatId}</p> }))
+
 import Tasks from "./index"
 
 beforeEach(() => {
@@ -98,11 +100,35 @@ test("a planned task starts from its row, and Mark as done closes", async () => 
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
 })
 
-test("a click on a row opens the chat the work happens in", async () => {
+test("a task says what counts as done: how much is proven on its row, each item with its proof when open", async () => {
+  e.open.mockResolvedValue([task({ checks: [{ text: "Tests pass", proof: "14 pass" }, { text: "Page opens", proof: null }] })])
+  show()
+  fireEvent.click(await screen.findByRole("button", { name: /1 of 2 proven/ }))
+  const list = await screen.findByRole("region", { name: "Done when" })
+  expect(within(list).getAllByRole("listitem").map((i) => i.textContent)).toEqual(["Tests pass14 pass", "Page opensNo proof yet"])
+})
+
+test("a click on a row opens the task beside the list, with its own chat; Open chat leaves for it", async () => {
   e.open.mockResolvedValue([task({ id: "t1" })])
   show()
   fireEvent.click(await screen.findByText("Do it"))
+  const panel = await screen.findByRole("complementary", { name: "Task: Do it" })
+  expect(await within(panel).findByText("work of tc1")).toBeTruthy()
+  expect(screen.getByTestId("task-row-t1").querySelector("[aria-current]")).toBeTruthy()
+  fireEvent.click(within(panel).getByRole("button", { name: "Open chat" }))
   expect(await screen.findByText("chat opened")).toBeTruthy()
+})
+
+test("a planned task shows the text it will start with, and starts from there; Escape closes it", async () => {
+  e.open.mockResolvedValue([task({ id: "t1", taskChatId: null, detail: "Use the new price list" })])
+  show()
+  fireEvent.click(await screen.findByText("Do it"))
+  const panel = await screen.findByRole("complementary", { name: "Task: Do it" })
+  expect(within(panel).getByText("Use the new price list")).toBeTruthy()
+  fireEvent.click(within(panel).getByRole("button", { name: "Start" }))
+  expect(e.start).toHaveBeenCalledWith("t1")
+  fireEvent.keyDown(panel, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Task: Do it" })).toBeNull())
 })
 
 test("a status that arrives moves the task to Working", async () => {
@@ -305,8 +331,8 @@ test("the dialog posts the task from the channel's lead, planned, the title trim
   show()
   await screen.findByTestId("task-row-t1")
   // The Channel filter makes "# launch" the default place.
-  fireEvent.click(screen.getByRole("button", { name: /Channel/ }))
-  fireEvent.click(await screen.findByRole("option", { name: "# launch" }))
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "# launch" }))
   fireEvent.click(screen.getByRole("button", { name: "New task" }))
   const dialog = await screen.findByRole("dialog", { name: "New task" })
   fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "  Ship the release " } })
@@ -350,8 +376,8 @@ test("Mod+Enter sends the new task from its title field (Ctrl on Windows)", asyn
     e.create.mockResolvedValue(task({ id: "new", taskChatId: null }))
     show()
     await screen.findByTestId("task-row-t1")
-    fireEvent.click(screen.getByRole("button", { name: /Channel/ }))
-    fireEvent.click(await screen.findByRole("option", { name: "# launch" }))
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "# launch" }))
     fireEvent.click(screen.getByRole("button", { name: "New task" }))
     const title = within(await screen.findByRole("dialog", { name: "New task" })).getByLabelText("Title")
     fireEvent.change(title, { target: { value: "Ship the release" } })

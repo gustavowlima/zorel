@@ -71,7 +71,7 @@ function CellView({ record, field, model, grid, remote, uid, comments }: { recor
   )
 }
 
-const MORE = "absolute inset-0 m-auto hidden size-(--control-h-xs) cursor-default items-center justify-center rounded-control-sm bg-control p-0 text-fg-secondary group-hover/row:inline-flex group-has-[[data-cmark]]/gutter:ml-0.75 focus-visible:inline-flex"
+const MORE = "absolute inset-0 m-auto inline-flex opacity-0 size-(--control-h-xs) cursor-default items-center justify-center rounded-control-sm bg-control p-0 text-fg-secondary group-hover/row:opacity-100 group-has-[[data-cmark]]/gutter:ml-0.75 focus-visible:opacity-100"
 const MARK = "absolute inline-flex cursor-default items-center justify-center border-0 p-0"
 const MARK_ROW = "top-1/2 right-0.5 size-4 -translate-y-1/2 rounded-control-sm bg-transparent text-accent-text hover:bg-accent-soft data-[active]:bg-accent-soft"
 const MARK_CELL = "top-0 right-0 size-3 bg-accent opacity-75 [clip-path:polygon(0_0,100%_0,100%_100%)] hover:opacity-100 data-[active]:opacity-100"

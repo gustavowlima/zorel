@@ -15,7 +15,7 @@ import { Failed } from "../../components/loaded"
 import { ProviderMark, Subscriptions } from "./provider-accounts"
 import { BackButton } from "./sections-b/ui"
 import { KeySection } from "./provider-key"
-import { PROVIDERS, hasSubscriptionAndKey, isConnected, providerPage, stateOf, summary, type Provider, type ProviderState } from "./provider-data"
+import { PROVIDERS, hasSubscriptionAndKey, isConnected, isMissing, needsProgram, providerPage, stateOf, summary, type Provider, type ProviderState } from "./provider-data"
 import { dataOf, useProviderData, type ProviderData } from "./use-provider-data"
 
 export default function Providers() {
@@ -37,6 +37,12 @@ function cardLine(provider: Provider, state: ProviderState, behind: boolean): { 
   return { hint: behind ? `${base} · ${t("cli.updateShort")}` : base, warn: warn || behind }
 }
 
+/** How many agents run on a provider's models, with a subscription or a key: the list and the page say the same. */
+function agentsLine(provider: Provider, agents: readonly { model: string }[]): string {
+  const count = agents.filter((a) => provider.harnesses.includes(a.model.split("/")[0] ?? "")).length
+  return count > 0 ? t("providers.agentsUse", { count }) : t("providers.noAgentsUse")
+}
+
 function ProviderList({ data }: { data: ProviderData }) {
   const navigate = useNavigate()
   const open = (id: string) => navigate(`/settings/providers/${id}`)
@@ -47,42 +53,37 @@ function ProviderList({ data }: { data: ProviderData }) {
   const signed = (p: Provider, s: ProviderState) => hasSubscriptionAndKey(p) && s.accounts.some((a) => a.loggedIn)
   const subscriptions = states.filter(({ provider }) => hasSubscriptionAndKey(provider))
   const cards = states.filter(({ provider, state }) => !signed(provider, state))
+  const anySigned = subscriptions.some(({ state }) => state.accounts.some((a) => a.loggedIn))
   const keysFailed = data.keys.state.kind === "failed"
 
   return (
     <SetStack>
       {(keysFailed || data.cli.failed) && <Failed onRetry={data.reloadAll} text={t("providers.loadFailed")} />}
-      {subscriptions.some(({ state }) => state.accounts.some((a) => a.loggedIn)) && (
+      {anySigned && (
         <SettingsGroup title={t("providers.subscriptions")}>
-          {subscriptions.flatMap(({ provider, state }) =>
-            state.accounts.filter((a) => a.loggedIn).map((a) => {
-              const name = t(`providers.names.${provider.id}`)
-              const users = agents.filter((x) => x.accountId === a.id).length
-              return (
-                <SettingRow
-                  key={a.id}
-                  lead={<ProviderMark provider={provider} />}
-                  title={a.label === name || a.label === "" ? name : `${name} · ${a.label}`}
-                  hint={t("providers.usedBy", { count: users })}
-                  control={
-                    <>
-                      <InlineStatus tone="ok"><Check size={16} aria-hidden /> {t("providers.isConnected")}</InlineStatus>
-                      <Button variant="secondary" size="sm" onPress={() => open(provider.id)}>{t("providers.manage")}</Button>
-                    </>
-                  }
-                />
-              )
-            })
-          )}
+          {subscriptions.filter(({ provider, state }) => signed(provider, state)).map(({ provider, state }) => (
+            <SettingRow
+              key={provider.id}
+              lead={<ProviderMark provider={provider} />}
+              title={t(`providers.names.${provider.id}`)}
+              hint={`${t("providers.accountsConnected", { count: state.accounts.filter((a) => a.loggedIn).length })} · ${agentsLine(provider, agents).toLowerCase()}`}
+              control={
+                <>
+                  <InlineStatus tone="ok"><Check size={16} aria-hidden /> {t("providers.isConnected")}</InlineStatus>
+                  <Button variant="secondary" size="sm" onPress={() => open(provider.id)}>{t("providers.manage")}</Button>
+                </>
+              }
+            />
+          ))}
         </SettingsGroup>
       )}
       {cards.length > 0 && (
-        <SettingsGroup title={t("providers.others")}>
+        <SettingsGroup {...(anySigned && { title: t("providers.others") })}>
           {cards.map(({ provider, state }) => {
             const behind = provider.program !== null && cliUpdate(data.cli.clis, provider.program)
             const { hint, warn } = cardLine(provider, state, behind)
-            // The first action that applies: manage what is connected, else sign in, else add a key, else look again.
-            const actions = [[isConnected(state), t("providers.manage")], [provider.account !== null, t("providers.signInAction")], [provider.key !== null, t("providers.addKey")], [true, t("providers.checkAgain")]] as const
+            // The first action that applies: manage what is connected, else install, else sign in, else add a key, else look again (a local server).
+            const actions = [[isConnected(state), t("providers.manage")], [isMissing(provider, state), t("providers.install")], [provider.account !== null, t("providers.signInAction")], [provider.key !== null, t("providers.addKey")], [true, t("providers.checkAgain")]] as const
             const label = actions.find(([applies]) => applies)![1]
             return (
               <SettingRow key={provider.id} lead={<ProviderMark provider={provider} />}
@@ -100,10 +101,14 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
   const navigate = useNavigate()
   const state = statesOf(data).find((s) => s.provider.id === provider.id)!.state
   const agents = dataOf(data.agents.state) ?? []
-  const users = agents.filter((a) => provider.harnesses.includes(a.model.split("/")[0] ?? "")).length
   const connected = isConnected(state)
+  const missing = isMissing(provider, state)
   const name = t(`providers.names.${provider.id}`)
   const [error, setError] = useState<string | null>(null)
+  // Keyed: the program's section moves down once installed and keeps its "installed" line.
+  const subscriptions = provider.account && <Subscriptions key="subscriptions" provider={provider.account} name={name} state={state} data={data} setError={setError} />
+  const key = provider.key && <KeySection key="key" provider={provider} keyName={provider.key} state={state} data={data} />
+  const program = provider.program && <CliSection key="program" program={provider.program} model={data.cli} onInstalled={data.reloadAll} />
 
   return (
     <SetStack>
@@ -112,20 +117,18 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
         <ProviderMark provider={provider} size="lg" />
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="m-0 text-metric leading-tight font-semibold">{name}</h1>
-            <Pill tone={connected ? "success" : "neutral"}>{connected ? t("providers.isConnected") : t("providers.notConnected")}</Pill>
+            <h1 className="m-0 text-metric leading-metric font-semibold">{name}</h1>
+            <Pill tone={connected ? "success" : "neutral"}>{connected ? t("providers.isConnected") : t(missing ? "providers.notInstalled" : "providers.notConnected")}</Pill>
           </div>
-          <Hint>{users > 0 ? t("providers.agentsUse", { count: users }) : t("providers.noAgentsUse")}</Hint>
+          <Hint>{agentsLine(provider, agents)}</Hint>
         </div>
       </div>
       {error && <Note tone="danger">{error}</Note>}
-      {provider.account && <Subscriptions provider={provider.account} state={state} data={data} setError={setError} />}
-      {provider.key && <KeySection provider={provider} keyName={provider.key} state={state} data={data} />}
-      {provider.program && <CliSection program={provider.program} model={data.cli} onInstalled={data.reloadAll} />}
+      {needsProgram(provider, state) ? [program, key] : [subscriptions, key, program]}
       {provider.id === "gemini" && (
         <SettingsGroup title={t("providers.cli")}>
           <SettingRow
-            title={state.running ? t("providers.installed") : t("providers.notInstalled")}
+            title={state.running ? t("providers.installed") : name}
             hint={state.running ? t("providers.cliHints.gemini") : t("providers.cliInstallHints.gemini")}
             control={<Button variant="secondary" size="sm" onPress={data.models.reload}>{t("providers.checkAgain")}</Button>}
           />
@@ -136,7 +139,7 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
           <SettingRow title={state.running ? t("providers.running") : t("providers.notRunning")} control={<Button variant="secondary" size="sm" onPress={data.models.reload}>{t("providers.checkAgain")}</Button>} />
         </SettingsGroup>
       )}
-      {state.models.length > 0 && <ModelsOf state={state} />}
+      {!missing && state.models.length > 0 && <ModelsOf state={state} />}
     </SetStack>
   )
 }

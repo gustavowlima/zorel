@@ -42,7 +42,13 @@ afterEach(() => {
 
 test("the list shows each project, and none says what projects are", async () => {
   await open("/projects")
-  expect(await screen.findByRole("link", { name: /Atlas/ })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: /^Atlas ?No chats yet · \/work\/atlas$/ })).toBeTruthy()
+  cleanup()
+  api.agents.mockResolvedValue([agent("ana")])
+  api.list.mockResolvedValue([project({ agentIds: ["ana"], path: null })])
+  api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Launch", createdAt: 1 }, { id: "c2", projectId: "p1", parentId: "c1", title: "A task", createdAt: 2 }])
+  await open("/projects")
+  expect(await screen.findByRole("button", { name: /^Atlas ?1 chat · 1 agent$/ })).toBeTruthy()
   cleanup()
   api.list.mockResolvedValue([])
   await open("/projects")
@@ -93,8 +99,7 @@ test("the chats are the project's own, newest first, and a live one says what it
   })
   await show()
   await screen.findByText("ana is working")
-  const first = screen.getAllByRole("button", { name: "New chat" })[1]!
-  const chats = [first, screen.getByRole("button", { name: "Older" })]
+  const chats = [screen.getByRole("button", { name: /^New chat ?ana is working$/ }), screen.getByRole("button", { name: /^Older/ })]
   expect(chats[0]!.compareDocumentPosition(chats[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByText("Elsewhere")).toBeNull()
   expect(screen.queryByText("A task")).toBeNull()
@@ -131,6 +136,20 @@ test("an added global agent is listed on the Agents tab with its menu, and a del
   expect(await screen.findByRole("button", { name: /^g1/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Actions for g1" })).toBeTruthy()
   expect(screen.queryByText(/at most 8 added agents/)).toBeNull()
+})
+
+test("inviting agents adds the ticked ones to the project, together", async () => {
+  api.list.mockResolvedValue([project({ agentIds: ["g1"] })])
+  api.agents.mockResolvedValue(["g1", "ana", "rex", "bia"].map((id) => agent(id)))
+  await show()
+  fireEvent.click(await screen.findByRole("tab", { name: "Agents" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Invite agent" }))
+  expect(screen.queryByRole("checkbox", { name: /g1/ })).toBeNull() // already in it
+  fireEvent.click(await screen.findByRole("checkbox", { name: /ana/ }))
+  fireEvent.click(screen.getByRole("checkbox", { name: /bia/ }))
+  fireEvent.click(screen.getByRole("button", { name: "Invite" }))
+  await waitFor(() => expect(api.update).toHaveBeenCalledWith("p1", { agentIds: ["g1", "ana", "bia"] }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 
 test("a project that already adds eight agents says it is full", async () => {

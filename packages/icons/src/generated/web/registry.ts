@@ -53,6 +53,7 @@ import { Connector } from "./connector"
 import { Copy } from "./copy"
 import { CornerDownRight } from "./corner-down-right"
 import { CornerRadius } from "./corner-radius"
+import { CornerUpLeft } from "./corner-up-left"
 import { Cursor } from "./cursor"
 import { Curve } from "./curve"
 import { Database } from "./database"
@@ -248,6 +249,7 @@ export const ICONS: Readonly<Record<IconName, ZIcon>> = {
   "copy": Copy,
   "corner-down-right": CornerDownRight,
   "corner-radius": CornerRadius,
+  "corner-up-left": CornerUpLeft,
   "cursor": Cursor,
   "curve": Curve,
   "database": Database,

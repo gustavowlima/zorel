@@ -78,7 +78,7 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
             if (rows.length === 0) return null
             return (
               <section key={kind} className="mb-5 grid gap-2">
-                <h4 className="m-0 mb-1 text-label font-semibold tracking-wide text-fg-muted uppercase">{mm(`kind.${kind}`)}</h4>
+                <h4 className="m-0 mb-1 text-small font-semibold text-fg-secondary">{mm(`kind.${kind}`)}</h4>
                 {rows.map((item) => (
                   <div key={item.id} className="grid gap-2 rounded-card border border-border bg-surface p-3">
                     {/* The card says what will be done; the point as it was noted is one hover away. */}

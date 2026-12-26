@@ -62,9 +62,22 @@ test("the day chart keeps the last 24 hours and ends with the reading now", () =
     { at: now - 3_600_000, cpu: 2, memory: 300, parts: [] }
   ] as never
   const { points, peak, top } = daySamples(history, usage, now)
-  expect(points.map((p) => p.memory)).toEqual([300, 200]) // the reading older than a day is dropped
+  expect([points[0]!.memory, points.at(-1)!.memory]).toEqual([300, 200]) // the reading older than a day is dropped
   expect(peak).toBe(300)
   expect(top).toBe(64 * 1024 * 1024) // a scale never shorter than 64 MB
+})
+
+test("the day chart is spaced by time, not by reading, in fives so the axis lands on even times", () => {
+  const minute = 60_000
+  // Two readings together, then half an hour with the engine stopped.
+  const history = [{ at: 0, cpu: 0, memory: 100, parts: [] }, { at: 5 * minute, cpu: 0, memory: 400, parts: [] }] as never
+  const { points, peak } = daySamples(history, usage, 35 * minute)
+  expect(points).toHaveLength(11) // ten equal steps of 3.5 minutes
+  expect(points.map((p) => p.at / minute)).toEqual([0, 3.5, 7, 10.5, 14, 17.5, 21, 24.5, 28, 31.5, 35])
+  expect(points[1]!.memory).toBe(310) // on the line between the first two
+  expect(points.at(-1)!.memory).toBe(200)
+  expect(peak).toBe(400) // the highest reading, even between two columns
+  expect(daySamples([], usage, 0).points).toEqual([{ at: 0, memory: 200 }])
 })
 
 test("memory goes by part: only the parts that use some, with their shares", () => {

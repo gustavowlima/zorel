@@ -124,13 +124,13 @@ function Detail({ c, onConnect, onGoogleClient }: { c: CatalogEntry; onConnect: 
         <Mark name={c.name} id={c.id} size="lg" />
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="m-0 text-metric leading-tight font-semibold">{c.name}</h2>
+            <h2 className="m-0 text-metric leading-metric font-semibold">{c.name}</h2>
             <Pill tone="neutral">{m("notConnected")}</Pill>
           </div>
           <span className="text-body text-fg-muted">{about(c.id)}</span>
         </div>
         <div className="flex flex-none items-center gap-2">
-          {c.id === GOOGLE_ID && onGoogleClient && <Button variant="ghost" size="sm" onPress={onGoogleClient} data-testid="google-client">{m("googleClient")}</Button>}
+          {c.id === GOOGLE_ID && onGoogleClient && <Button size="sm" onPress={onGoogleClient} data-testid="google-client">{m("googleClient")}</Button>}
           <Button variant="secondary" size="sm" onPress={link.copy}><Link size={16} aria-hidden />{link.copied ? m("linkCopied") : m("copyLink")}</Button>
           <Button variant="primary" size="sm" onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`} aria-label={m("connectName", { name: c.name })}><Plus size={16} aria-hidden />{t("connectors.connect")}</Button>
         </div>

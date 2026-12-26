@@ -1,7 +1,7 @@
-// Agent page › Profile, in this order: who it is (its avatar with a live preview and its colour, saved at once; name, role,
+// Agent page › Profile, in this order: who it is (its avatar with a live preview and its colour, saved at once on an agent that exists; name, role,
 // description, the teams it belongs to), its instructions, its model and backup models, its token limits (free fields in their own
 // section, applied at once). The fields are a draft that Save (in the head) saves; a
-// new agent has no limits or colour yet. Zorel's profile is its model only: the engine refuses the rest.
+// new agent has no limits yet. Zorel's profile is its model only: the engine refuses the rest.
 import { BUDGET_PERIODS, type BudgetPeriod } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { AgentFace, Field, Section, Select, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
@@ -64,6 +64,11 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
   const [periodError, setPeriodError] = useState<string | null>(null)
   const periodOptions = BUDGET_PERIODS.map((p) => ({ id: p, label: t(PERIOD_LABEL[p]) }))
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
+  const color = agent ? agent.color : draft.color
+  const pickColor = (key: string) => {
+    if (!agent) return set({ color: key })
+    engine.agents.update(agent.id, { color: key }).then(() => setColorError(null), (e: unknown) => setColorError(refusal(e, t("agent.saveFailed"))))
+  }
   const model = (
     <ModelField
       label={t("agent.model")}
@@ -78,10 +83,8 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
       <SettingsGroup title={t("agent.identity")} action={agent && !changed ? <span className="inline-flex h-6 items-center gap-1 rounded-control bg-success-soft px-2.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("agent.saved")}</span> : undefined}>
         <div className="flex flex-col gap-4 py-4">
           <div className="flex flex-wrap items-center gap-4">
-            <AgentFace name={draft.name} color={agent?.color} position={position} size={56} />
-            {agent && (
-              <ColorField color={agent.color} position={position} onPick={(key) => engine.agents.update(agent.id, { color: key }).then(() => setColorError(null), (e: unknown) => setColorError(refusal(e, t("agent.saveFailed"))))} />
-            )}
+            <AgentFace name={draft.name} color={color} position={position} size={56} />
+            <ColorField color={color} position={position} onPick={pickColor} />
           </div>
           {colorError && <ErrorText role="alert">{colorError}</ErrorText>}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">

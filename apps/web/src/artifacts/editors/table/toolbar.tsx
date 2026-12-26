@@ -23,7 +23,7 @@ function SortChip({ model }: { model: TableModel }) {
   const Arrow = key.dir === "asc" ? ArrowUp : ArrowDown
   return (
     <span className="inline-flex h-(--control-h-xs) items-center gap-1.5 rounded-control bg-field pr-1.5 pl-2.5 text-label whitespace-nowrap text-fg-secondary">
-      <Arrow size={13} aria-hidden />
+      <Arrow size={14} aria-hidden />
       <span>{m("sortedBy", { name: field.name })}</span>
       {!model.readOnly && (
         <button type="button" className="inline-flex size-4.5 cursor-default items-center justify-center rounded-control p-0 text-fg-muted hover:bg-control hover:text-fg" aria-label={m("sortRemove")} onClick={() => model.actions.setSort([])}>

@@ -3,7 +3,7 @@ import { Effect, Fiber, Layer } from "effect"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
-import { Accounts, antigravityFileStatus } from "./accounts"
+import { signInLink, Accounts, antigravityFileStatus } from "./accounts"
 import { DataDir } from "./chat"
 import { Store } from "./db"
 import { antigravityLoginFile } from "./engines"
@@ -17,6 +17,13 @@ test("An extra Antigravity account is signed in when its folder holds agy's logi
   expect(antigravityFileStatus(dir)).toEqual({ loggedIn: true, identity: "someone@example.com" })
   writeFileSync(file, "not json")
   expect(antigravityFileStatus(dir)).toEqual({ loggedIn: false, identity: null })
+})
+
+test("the sign-in link is read without the terminal codes around it, and only once it is whole", () => {
+  expect(signInLink("Open this link\r\n   \x1b[94mhttps://auth.example/device\x1b[0m\r\n")).toBe("https://auth.example/device") // Codex: colored
+  for (const end of ["\x07", "\x1b\\"]) expect(signInLink(`visit:\r\n\x1b]8;;https://a.example/x?z-1${end}https://a.example/x?z-1\x1b]8;;${end}\r\nPaste code`)).toBe("https://a.example/x?z-1") // Claude Code: a hyperlink
+  expect(signInLink("visit https://a.exam")).toBeNull()
+  expect(signInLink("visit https://a.example/x", true)).toBe("https://a.example/x")
 })
 
 // Stand-ins for the CLIs, first on the PATH: each signs in when told to, and says so when asked.
@@ -34,7 +41,7 @@ const withClis = async <A, E>(test: (o: { dir: string; accounts: Accounts["Servi
 esac`)
   program("agy", `case "$1" in
 models) if [ -f agy-in ]; then printf 'gemini-x\tGemini X\n'; else echo "signed out"; exit 1; fi ;;
-acp) echo "Go to https://google.example/code"; read -r code; echo "$code" > agy-code; touch agy-in ;;
+acp) printf 'Go to \\033]8;;https://google.example/code\\007\\033[94mhttps://google.example/code\\033[0m\\033]8;;\\007\\n'; read -r code; echo "$code" > agy-code; touch agy-in ;;
 *) printf 'Gemini models\\tWeekly Limit Remaining\\t75%%\\t2027-01-01T00:00:00Z\\n' ;;
 esac`)
   const path = process.env.PATH

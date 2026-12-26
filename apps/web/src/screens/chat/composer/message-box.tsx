@@ -44,6 +44,10 @@ export interface MessageBoxProps {
   /** A reply runs and can be stopped: a Stop button shows beside Send. */
   onStop?: () => void
   onSubmit: (draft: Draft) => void
+  /** Inside the box, over the text (the message being answered). */
+  above?: ReactNode
+  /** Esc with no list open. */
+  onEscape?: (() => void) | undefined
   /** Inside the bottom bar, between + and send (Home: project, who answers, the model). */
   bar?: ReactNode
   /** Under the box (the chat's model and context). */
@@ -92,7 +96,7 @@ function chipStyle(mark: MenuOption["mark"]): React.CSSProperties {
   return { background: `color-mix(in srgb, ${hue} 18%, var(--color-bg-raised))`, color: hue }
 }
 
-export function MessageBox({ placeholder, large = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, bar, tools, initialText = "", onTextChange, autoFocus = false, ref }: MessageBoxProps) {
+export function MessageBox({ placeholder, large = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, initialText = "", onTextChange, autoFocus = false, ref }: MessageBoxProps) {
   const [text, setText] = useState(initialText)
   const [files, setFiles] = useState<Pending[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -234,6 +238,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         return
       }
     }
+    if (event.key === "Escape") onEscape?.()
     if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submit()
@@ -332,6 +337,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
         onDrop={onDrop}
       >
+        {above}
         {files.length > 0 && (
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 pb-2" aria-label={t("composer.attach")}>
             {files.map((p) => (

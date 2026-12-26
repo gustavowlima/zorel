@@ -1,6 +1,6 @@
 // Settings › Team: membership and invitations on a team server. Devices have their own section.
 import { formatDate, t } from "@zorel/i18n"
-import { Button, Field, IconButton, Note, PersonAvatar, Select, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Button, Field, IconButton, Note, PersonAvatar, Select, SelectField, SettingRow, SettingsGroup } from "@zorel/ui"
 import { Trash } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../../engine"
@@ -66,7 +66,7 @@ export default function Team() {
   }
 
   return (
-    <Column className="max-w-3xl">
+    <Column>
       <Loaded resource={data.state} reload={data.reload}>
         {(team) => {
           const me = team.me.id
@@ -108,25 +108,19 @@ export default function Team() {
               </SettingsGroup>
               {admin && (
                 <SettingsGroup title={t("people.invites")} hint={t("people.inviteCreateHint")}>
-                  <form className="flex flex-col gap-2 py-4" onSubmit={(event) => {
+                  <form className="flex flex-wrap items-start gap-x-3 gap-y-2 py-4" onSubmit={(event) => {
                     event.preventDefault()
                     void createInvite()
                   }}>
-                    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-                      <Field label={t("people.inviteEmail")} className="min-w-0 flex-[1_1_15rem]" size="sm" type="email"
-                        autoComplete="email" value={inviteEmail} onChange={setInviteEmail} isReadOnly={inviting}
-                        onBlur={() => setEmailVisited(true)}
-                        error={emailVisited && inviteEmail.trim() && !EMAIL.test(inviteEmail.trim()) ? t("people.inviteInvalidEmail") : undefined} />
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-small text-fg-muted" aria-hidden>{t("people.accessLevel")}</span>
-                        <Select label={t("people.accessLevel")} size="sm" options={roles} value={inviteRole}
-                          onChange={(value) => setInviteRole(value as Role)} />
-                      </div>
-                      <Button type="submit" variant="primary" size="sm" className="mt-6" data-testid="invite-make" isDisabled={inviting || !EMAIL.test(inviteEmail.trim())}>
-                        {t(inviting ? "auth.ui.working" : "people.createInvite")}
-                      </Button>
-                    </div>
-                    <p className="m-0 text-small leading-small text-fg-muted">{roleHint}</p>
+                    <Field label={t("people.inviteEmail")} className="min-w-0 flex-[1_1_15rem]" size="sm" type="email"
+                      autoComplete="email" value={inviteEmail} onChange={setInviteEmail} isReadOnly={inviting}
+                      onBlur={() => setEmailVisited(true)}
+                      error={emailVisited && inviteEmail.trim() && !EMAIL.test(inviteEmail.trim()) ? t("people.inviteInvalidEmail") : undefined} />
+                    <SelectField label={t("people.accessLevel")} description={roleHint} className="w-64 max-w-full" size="sm" options={roles} value={inviteRole}
+                      onChange={(value) => setInviteRole(value as Role)} />
+                    <Button type="submit" variant="primary" size="sm" className="mt-6" data-testid="invite-make" isDisabled={inviting || !EMAIL.test(inviteEmail.trim())}>
+                      {t(inviting ? "auth.ui.working" : "people.createInvite")}
+                    </Button>
                   </form>
                 </SettingsGroup>
               )}

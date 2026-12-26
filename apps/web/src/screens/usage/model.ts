@@ -105,7 +105,7 @@ export interface AgentRow {
   pick: string | null
   /** What a row without a limit says it is (harness, model, replies), else the pace's words. */
   sub: string
-  /** The figure on the right and the small line under it. */
+  /** The figure on the right and the small line under it: in the page's metric, or in tokens against a limit (limits are in tokens). */
   figure: string
   small: string
   warn: boolean
@@ -114,10 +114,11 @@ export interface AgentRow {
   meter: { kind: "limit"; used: number; pace: number } | { kind: "share"; share: number }
 }
 
-/** The agents of the range, biggest first, each with its budget period's pace against its token budget (an agent without one shows its share of the range). */
+/** The agents of the range, biggest first, each with its budget period's pace against its token budget (an agent without one shows its share of the range's cost or tokens). */
 export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], metric: Metric, now: number, lookup: Lookup): AgentRow[] {
   const groups = ranked(groupBy(rows, (r) => stackKey(r, false, lookup), (r) => metricValue(metric, r)))
-  const rangeTokens = rows.reduce((sum, r) => sum + tokensOf(r), 0)
+  const total = groups.reduce((sum, g) => sum + g.value, 0)
+  const inTokens = (n: number) => `${formatCompact(n)} ${t("usage.tokens").toLowerCase()}`
   return groups.map((g) => {
     const agent = agentOf(lookup.agents, g.key === "" ? null : g.key)
     const replies = rows.filter((r) => (r.agentId ?? "") === g.key).reduce((sum, r) => sum + r.turns, 0)
@@ -129,11 +130,12 @@ export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], m
       const span = periodSpan(period, now)
       const spent = scoped(all, span.start, g.key).reduce((sum, r) => sum + tokensOf(r), 0)
       const pace = periodPace(spent, limit, now, span)
-      return { ...base, sub: paceNote(pace, span.start, period), figure: formatCompact(spent), small: t("usage.ofLimit", { limit: formatCompact(limit), period: t(PERIOD_WORD[period]), share: formatPercent(pace.used) }), warn: paceOver(pace), meter: { kind: "limit" as const, used: pace.used, pace: pace.projected } }
+      return { ...base, sub: paceNote(pace, span.start, period), figure: inTokens(spent), small: t("usage.ofLimit", { limit: formatCompact(limit), period: t(PERIOD_WORD[period]), share: formatPercent(pace.used) }), warn: paceOver(pace), meter: { kind: "limit" as const, used: pace.used, pace: pace.projected } }
     }
-    const portion = share(g.tokens, rangeTokens)
+    const portion = share(g.value, total)
+    const priced = metric === "tokens" || g.cost !== null
     const detail = agent ? `${providerLabel(splitModel(agent.model)[0])} · ${modelName(agent.model, lookup.models)} · ${replyCount}` : replyCount
-    return { ...base, sub: detail, figure: `${formatCompact(g.tokens)} ${t("usage.tokens").toLowerCase()}`, small: t("usage.noLimitShare", { share: formatPercent(portion) }), warn: false, meter: { kind: "share" as const, share: portion } }
+    return { ...base, sub: detail, figure: metric === "cost" ? showOrUnpriced(metric, g.value, g.cost) : inTokens(g.tokens), small: priced ? t(metric === "cost" ? "usage.shareOfCost" : "usage.shareOfTokens", { share: formatPercent(portion) }) : t("usage.unpriced"), warn: false, meter: { kind: "share" as const, share: portion } }
   })
 }
 

@@ -22,6 +22,17 @@ export const profileOf = (store: Repository) =>
     const dayStart = json<DayStart>(d, { set: null, learned: [] })
     return { zone, quiet: json<QuietHours | null>(q, null), dayStart, start: dayStartMinutes(dayStart) }
   })
+
+// The zone one person's hours are in ("every day at 7"): the one picked in Settings, else what their browser or phone
+// last said, else the server's. A stored zone equal to the server's counts as not picked: saving the quiet hours stores it too.
+const SEEN_ZONE = "timeZone:"
+export const personZone = (store: Repository, personId: string) =>
+  Effect.map(Effect.all([profileOf(store), store.preference(SEEN_ZONE + personId)]), ([{ zone }, seen]) => (zone === serverZone() && seen && validZone(seen) ? seen : zone))
+export const noteZone = (store: Repository, personId: string, zone: string | undefined) =>
+  Effect.gen(function* () {
+    if (!zone || !validZone(zone) || (yield* store.preference(SEEN_ZONE + personId)) === zone) return
+    yield* store.setPreference(SEEN_ZONE + personId, zone)
+  })
 export const toContract = (p: Profile): TimeProfile => ({ timeZone: p.zone, quietHours: p.quiet, dayStartMinutes: p.start, dayStartSet: p.dayStart.set, learned: p.dayStart.learned.length })
 
 // Saves what the person set. The zone is checked here (the schema only bounds its length). Returns false when invalid.

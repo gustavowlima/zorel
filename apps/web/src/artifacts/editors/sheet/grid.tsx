@@ -21,7 +21,6 @@ import { ColumnFilter } from "./filter-menu"
 import type { Sheet, Target } from "./use-sheet"
 
 const FOOTER = 56 // the "add rows" button and its air
-const DOCK_ROOM = 72 // scroll end kept clear for the floating dock (its height, its gap to the edge and some air)
 const FALLBACK = { w: 900, h: 600 } // before the first measure (and in a test without layout)
 
 /** The controls inside cells, whose press the grid handles. */
@@ -310,7 +309,7 @@ export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridP
     >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the grid around it takes every key */}
       <div ref={scroller} data-part="scroller" className="absolute inset-0 overflow-auto overscroll-contain" onScroll={onScroll} onMouseDown={(e) => picking.current && e.preventDefault()} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onContextMenu={onContextMenu} onClick={onClick} onDoubleClick={onDoubleClick}>
-        <div className="relative" style={{ width: HEAD_W + columns.total, height: HEAD_H + lines.total + (readOnly ? 0 : FOOTER + DOCK_ROOM) }}>
+        <div className="relative" style={{ width: HEAD_W + columns.total, height: HEAD_H + lines.total + (readOnly ? 0 : FOOTER) }}>
           <ColumnHeaders span={colSpan} rect={rect} cols={columns} frozen={fc} {...headers("cols")} filter={(c) => <ColumnFilter sheet={sheet} c={c} open={sheet.filtering === c} onOpenChange={(open) => sheet.openFilter(open ? c : null)} />} />
           <RowHeaders span={rowSpan} rect={rect} rows={map} track={lines} frozen={fr} {...headers("rows")} />
           <div className="absolute z-1" style={{ left: HEAD_W, top: HEAD_H, width: columns.total, height: lines.total }}>

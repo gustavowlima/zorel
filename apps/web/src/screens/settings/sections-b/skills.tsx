@@ -5,7 +5,7 @@
 // Restore; a file's with where it comes from, its switch, who uses it and the file itself.
 import { EngineError } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Collapse, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow, SearchField, cx } from "@zorel/ui"
+import { Button, Collapse, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingLink, SettingRow, SearchField, cx } from "@zorel/ui"
 import { Archive, ChevronRight, Pencil, Plus, Undo } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import Markdown from "react-markdown"
@@ -13,16 +13,17 @@ import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
 import { type Resource, useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
+import { PageControls } from "../../../shell/top-bar"
 import { dayMonth } from "./format"
 import { fileCounts, lineDiff, scopeParts, SEARCH_FROM, skillLists, stripFrontMatter, titleOf } from "./rules/skills"
 import { shell } from "./shell"
 import type { Agent, FileSkill, Memory, MemoryVersion, Project } from "./types"
 import { MONO } from "../parts"
-import { Actions, Badge, Column, ErrorLine, FieldBlock, GROUP_TITLE, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
+import { Actions, Column, ErrorLine, FieldBlock, GROUP_TITLE, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
 import { UsedByBadge, UsedByField, useUsedBy } from "./used-by"
-import { BackButton, useConfirm } from "./ui"
+import { BackButton } from "./ui"
 import { Failed } from "../../../components/loaded"
-import { isTeammate } from "../../agents/rules"
+import { isTeammate, usedBy, usedByLabel } from "../../agents/rules"
 
 type Page = { kind: "list" } | { kind: "zorel"; id: string } | { kind: "file"; path: string }
 
@@ -123,19 +124,29 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
     )
   }
 
+  // Where it applies; a skill kept to some agents says who and where in one phrase, so the two never seem to disagree.
+  const reachOf = (m: Memory) => {
+    if (!m.agents?.length) return ctx.scopeLabel(m.scope)
+    const { key, vars } = usedByLabel(usedBy(m.agents, ctx.team))
+    const who = t(key, vars)
+    return scopeParts(m.scope).kind === "project" ? t("skills.onlyInProject", { who, name: ctx.scopeLabel(m.scope) }) : t("skills.onlyInChats", { who })
+  }
   const zorelRow = (m: Memory) => (
-    <button key={m.id} type="button" className={cx(OPEN_ROW, "cursor-default border-0 bg-transparent hover:bg-hover")} onClick={() => onOpen({ kind: "zorel", id: m.id })} data-testid={`skill-${m.id}`}>
-      <RowText>
-        <RowTitle>{titleOf(m)}</RowTitle>
-        <RowHint>{`${m.origin === "auto" ? t("skills.fromChat") : t("skills.added")} · ${ctx.scopeLabel(m.scope)}`}</RowHint>
-      </RowText>
-      <UsedByBadge ids={m.agents ?? []} team={ctx.team} />
-      <ChevronRight size={16} aria-hidden />
-    </button>
+    <SettingLink
+      key={m.id}
+      title={titleOf(m)}
+      hint={`${m.origin === "auto" ? t("skills.fromChat") : t("skills.added")} · ${reachOf(m)}`}
+      {...(m.agents?.length && usedBy(m.agents, ctx.team).kind === "none" && { tone: "warning" as const })}
+      onPress={() => onOpen({ kind: "zorel", id: m.id })}
+      data-testid={`skill-${m.id}`}
+    />
   )
 
   return (
     <>
+      <PageControls>
+        <Button variant="primary" onPress={() => setCreating(true)}><Plus size={16} aria-hidden />{t("skills.new")}</Button>
+      </PageControls>
       <SettingsGroup>
         <SettingRow
           title={t("skills.native")}
@@ -159,12 +170,6 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
       <SettingsGroup
         title={t("skills.zorelHead")}
         hint={t("skills.inUseCount", { n: lists.active.length })}
-        action={
-          <Button variant="ghost" size="sm" onPress={() => setCreating(true)}>
-            <Plus size={16} aria-hidden />
-            {t("skills.new")}
-          </Button>
-        }
       >
         {lists.active.length === 0 ? <Note>{t("skills.noneYetHint")}</Note> : lists.active.map(zorelRow)}
       </SettingsGroup>
@@ -310,7 +315,7 @@ function ZorelSkill({ memory: m, ctx, onBack, onChanged }: { memory: Memory; ctx
       {!editing && (
         <Actions>
           {!forgotten && <Button size="sm" onPress={() => setEditing(true)} data-testid="skill-edit"><Pencil size={16} aria-hidden />{t("common.edit")}</Button>}
-          {active && <Button variant="ghost" size="sm" onPress={() => setState("forgotten")}>{t("settings.archive")}</Button>}
+          {active && <Button size="sm" onPress={() => setState("forgotten")}>{t("settings.archive")}</Button>}
           {forgotten && <Button size="sm" onPress={() => setState("active")}>{t("knowledge.restore")}</Button>}
         </Actions>
       )}
@@ -343,7 +348,7 @@ function EditForm({ memory: m, limitable, team, onCancel, onSaved }: { memory: M
       {error && <ErrorLine>{error}</ErrorLine>}
       <Actions>
         <Button variant="primary" size="sm" isDisabled={!ready} onPress={save} data-testid="skill-save">{t("common.save")}</Button>
-        <Button variant="ghost" size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
+        <Button size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
       </Actions>
     </FieldBlock>
   )

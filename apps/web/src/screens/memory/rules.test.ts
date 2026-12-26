@@ -62,10 +62,11 @@ describe("the groups of a tab", () => {
   ]
 
   test("All: one group per owner, three facts at most, See all for the owner with more, no forgotten", () => {
-    const groups = buildGroups(facts, "all", "", NOW, owners)
+    const groups = buildGroups([...facts, fact("p1e", "project:p1", "manual", "active")], "all", "", NOW, owners)
     expect(groups.map((g) => g.key)).toEqual(["user", "project:p1", "agent:a1"])
     expect(groups[1]!.facts).toHaveLength(3)
-    expect(groups[1]!.more).toEqual({ scope: "project:p1", count: 4 })
+    expect(groups[1]!.more).toEqual({ scope: "project:p1", count: 5 })
+    expect(buildGroups(facts, "all", "", NOW, owners)[1]).toMatchObject({ facts: { length: 4 }, more: null }) // one more row than the limit is shown
     expect(groups.flatMap((g) => g.facts).some((f) => f.id === "gone")).toBe(false)
   })
 

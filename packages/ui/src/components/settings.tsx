@@ -1,3 +1,4 @@
+import { ChevronRight } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { Button } from "./button"
 import { Dialog, DialogActions, DialogBody } from "./dialog"
@@ -46,6 +47,13 @@ export function SettingsGroup({ title, hint, action, children, id, className }: 
 
 const hintStyles = cva("zr-set-hint max-w-[64ch] [overflow-wrap:anywhere] text-small leading-small", { variants: { tone: { default: "text-fg-muted", warning: "zr-set-warn text-warning" } }, defaultVariants: { tone: "default" } })
 
+// The wash is its own layer, as wide as the card (its px-4) and round where the card is, so the hairlines and the text stay where they are.
+const LINK_ROW = cx(
+  "group relative isolate flex min-h-(--row-h) w-full cursor-default items-center gap-3 border-0 bg-transparent py-3 text-left [font:inherit]",
+  "before:absolute before:-inset-x-4 before:inset-y-0 before:-z-1 before:bg-hover before:opacity-0 before:transition-opacity before:duration-(--dur-fast) hover:before:opacity-100 active:before:opacity-100 motion-reduce:before:transition-none",
+  "first:before:rounded-t-[calc(var(--radius-block)-1px)] last:before:rounded-b-[calc(var(--radius-block)-1px)]"
+)
+
 /** One setting: its title and hint on the left, its control on the right; `actions` sit on a quiet line under the hint. */
 export function SettingRow({ title, hint, control, actions, lead, tone, anchor, className }: { title: ReactNode; hint?: ReactNode; control?: ReactNode; actions?: ReactNode; lead?: ReactNode; tone?: "warning"; anchor?: string; className?: string }) {
   return (
@@ -58,8 +66,23 @@ export function SettingRow({ title, hint, control, actions, lead, tone, anchor, 
           {actions && <div className="zr-set-actions flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">{actions}</div>}
         </div>
       </div>
-      {control && <div className="zr-set-control ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full [&_.zr-select-value]:whitespace-normal [&_.zr-select-value]:text-left [&_.zr-select-trigger]:h-auto [&_.zr-select-trigger]:min-h-(--control-h-sm) [&_.zr-select-trigger]:py-1">{control}</div>}
+      {control && <div className="zr-set-control ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full [&_.zr-select-value]:whitespace-normal [&_.zr-select-value]:text-left [&_.zr-select-value]:leading-5 [&_.zr-select-trigger]:h-auto [&_.zr-select-trigger]:min-h-(--control-h-sm) [&_.zr-select-trigger]:py-1">{control}</div>}
     </div>
+  )
+}
+
+/** A row that opens something: the whole of it is the button, and its hover fills the card from edge to edge. `end`: what sits before the chevron. */
+export function SettingLink({ title, hint, lead, end, tone, onPress, ...props }: { title: ReactNode; hint?: ReactNode; lead?: ReactNode; end?: ReactNode; tone?: "warning"; onPress: () => void; "data-testid"?: string }) {
+  return (
+    <button {...props} type="button" onClick={onPress} className={LINK_ROW}>
+      {lead && <span className="inline-flex flex-none text-fg-muted">{lead}</span>}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-body leading-body font-medium text-fg">{title}</span>
+        {hint && <span className={cx(hintStyles({ tone: tone ?? "default" }), "max-w-none truncate")}>{hint}</span>}
+      </span>
+      {end}
+      <ChevronRight size={16} aria-hidden className="flex-none text-fg-dim transition-colors duration-(--dur-fast) group-hover:text-fg" />
+    </button>
   )
 }
 
@@ -67,8 +90,8 @@ export function SettingRow({ title, hint, control, actions, lead, tone, anchor, 
 export function Section({ title, note, action, children, className }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cx("zr-section flex flex-col gap-2", className)}>
-      <div className="zr-section-head grid min-h-(--control-h-sm) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-        <h2 className="zr-section-title m-0 text-body leading-body font-semibold text-fg-secondary">{title}</h2>
+      <div className="zr-section-head grid min-h-(--leading-lead) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+        <h2 className="zr-section-title m-0 text-lead leading-lead font-semibold text-fg">{title}</h2>
         {action && <div className="zr-section-action col-start-2 row-start-1">{action}</div>}
         {note ? <p className="zr-section-note col-span-full m-0 text-small leading-small text-fg-muted">{note}</p> : null}
       </div>
@@ -94,7 +117,7 @@ export function ConfirmDialog({ title, body, action, cancel, isOpen, onCancel, o
     <Dialog title={title} isOpen={isOpen} onClose={onCancel} size="sm">
       <DialogBody>{body}</DialogBody>
       <DialogActions>
-        <Button variant="ghost" onPress={onCancel}>{cancel}</Button>
+        <Button onPress={onCancel}>{cancel}</Button>
         <Button variant="danger" autoFocus onPress={onConfirm}>{action}</Button>
       </DialogActions>
     </Dialog>

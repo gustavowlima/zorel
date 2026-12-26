@@ -8,6 +8,7 @@ import { PASS_TOOL_NAME } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { type Deferred, Effect, type Fiber, type FileSystem } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
+import { People } from "../access"
 import { Accounts } from "../accounts"
 import { Audit } from "../audit"
 import { BrowserService } from "../browser"
@@ -50,6 +51,7 @@ export const makeBase = Effect.gen(function* () {
     dataDir,
     hub,
     gateway,
+    people: yield* People, // the team: a person's role, for what only an owner or admin may allow
     accounts: yield* Accounts,
     workspace: yield* Workspace,
     git: yield* Git,
@@ -70,6 +72,8 @@ export const makeBase = Effect.gen(function* () {
     artifactPorts: { current: undefined as ArtifactPorts | undefined }, // registered by the live core (live/service.ts) when it starts
     workers: new Map<string, { kicked: boolean; signal: Deferred.Deferred<void> }>(),
     running,
+    cut: new Set<string>(), // turns the pause is stopping: they go back to the queue and go on at Resume (worker.ts)
+    ending: new Set<string>(), // turns only saving their reply: the pause lets them finish
     runsOf: (chatId: string) => running.get(chatId) ?? running.set(chatId, new Map()).get(chatId)!,
     atWork: () => [...running.values()].reduce((n, m) => n + m.size, 0),
     tasked: new Map<string, Set<string>>(), // turn id → teammates it gave a task to (not chained again by mention)
@@ -87,8 +91,8 @@ export type RuntimeBase = Effect.Success<typeof makeBase>
 // The parts that call one another (a turn queues a turn, the worker runs one), typed here by hand: inferred, their
 // types would depend on each other. runtime.ts checks the parts against this (satisfies).
 export type QueueEntry = { readonly who: Agent | undefined } & Omit<Parameters<Repository["enqueueTurn"]>[0], "chatId" | "agentId" | "model" | "accountId"> & { readonly model?: string; readonly accountId?: string | null }
-export type Recipients = { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; route: boolean; calls: ReadonlyArray<{ first: Agent; teamId: string }> }
-export type TurnDone = { text: string; agent: Agent | undefined; team: Agent[]; passed: boolean }
+export type Recipients = { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; calls: ReadonlyArray<{ first: Agent; teamId: string }> }
+export type TurnDone = { text: string; agent: Agent | undefined; team: Agent[]; passed: boolean; followUp: boolean }
 export type OpenTools = (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished?: (s: WorkStep) => void, settled?: () => Promise<void>) => Effect.Effect<{ tools: TurnTools | undefined; close: () => void }>
 export interface Shared {
   // approvals.ts
@@ -109,8 +113,13 @@ export interface Shared {
   readonly teamCalls: (chat: Chat, team: ReadonlyArray<Agent>, text: string, from?: string) => Effect.Effect<Array<{ first: Agent; teamId: string }>>
   readonly chain: (row: TurnRow, done: TurnDone | undefined) => Effect.Effect<void>
   readonly taskChat: (origin: Chat, by: Agent | undefined, target: Agent, label: string, reply: boolean) => Effect.Effect<Chat>
-  readonly startTask: (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside?: boolean, review?: { readonly round: number; readonly hash: string }) => Effect.Effect<string>
-  readonly reportTask: (chatId: string, done: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<void>
+  readonly startTask: (origin: Chat, by: Agent | undefined, target: Agent, task: string, opts: { readonly reply: boolean; readonly outside?: boolean; readonly review?: { readonly round: number; readonly hash: string; readonly tree: string | null }; readonly checks?: ReadonlyArray<string>; readonly context?: string; readonly continues?: { readonly id: string; readonly chat: Chat } | undefined; readonly turnId: string; readonly planned?: string | undefined }) => Effect.Effect<{ readonly id: string; readonly chatId: string }>
+  readonly askAsker: (chat: Chat, row: TurnRow, agent: Agent | undefined, question: string, options: ReadonlyArray<string>) => Effect.Effect<Agent | undefined>
+  readonly answerQuestion: (turnId: string, answer: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<string | undefined>
+  readonly followUp: (chatId: string, last: string) => Effect.Effect<void>
+  readonly heldUp: (taskChatId: string) => Effect.Effect<void>
+  readonly dropLostQuestions: (atBoot: boolean) => Effect.Effect<void>
+  readonly reportTask: (chatId: string, done: { text: string; agent: Agent | undefined; followUp: boolean } | undefined) => Effect.Effect<void>
   // run-turn.ts
   readonly runTurn: (row: TurnRow) => Effect.Effect<TurnDone | undefined>
   // worker.ts

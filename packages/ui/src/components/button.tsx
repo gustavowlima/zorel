@@ -17,9 +17,9 @@ export const buttonStyles = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent text-on-accent data-[hovered]:bg-accent-hover data-[disabled]:bg-control data-[disabled]:text-fg-dim data-[disabled]:opacity-100",
-        secondary: "bg-control text-fg data-[hovered]:bg-bg-control-hover",
-        ghost: "bg-transparent text-fg-secondary data-[hovered]:bg-hover data-[hovered]:text-fg",
+        primary: "bg-accent text-on-accent data-[hovered]:bg-accent-hover data-[disabled]:opacity-45",
+        secondary: "bg-control text-fg data-[hovered]:bg-bg-control-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
+        ghost: "bg-transparent text-fg-secondary data-[hovered]:bg-hover data-[hovered]:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
         danger: "bg-danger-soft text-danger",
         link: "h-auto bg-transparent p-0 text-small font-normal text-accent-text data-[hovered]:underline"
       },
@@ -36,7 +36,7 @@ export const buttonStyles = cva(
 
 export interface ButtonProps extends AriaButtonProps {
   ref?: Ref<HTMLButtonElement>
-  /** `primary` is the one solid action of a place; `secondary` the default; `ghost` for quiet actions. */
+  /** `primary` is the one solid action of a place; `secondary` the default; `ghost` for a quiet action on its own, never in a row with filled ones. */
   variant?: "primary" | "secondary" | "ghost" | "danger" | "link"
   size?: "xs" | "sm" | "md" | "lg"
 }

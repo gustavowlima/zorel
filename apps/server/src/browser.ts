@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto"
 import { dirname, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { type BrowserAct, type BrowserTab, PanelFrame, type PanelViewport } from "@zorel/contracts/browser"
-import { Context, Data, Deferred, Effect, Fiber, FileSystem, Layer, Option, Queue, Schedule, Schema, Semaphore } from "effect"
+import { Context, Data, Deferred, Effect, Fiber, FileSystem, Layer, Option, Queue, Schedule, Schema, Scope, Semaphore } from "effect"
 import { ChildProcess } from "effect/process"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type * as Playwright from "playwright-core"
@@ -26,7 +26,7 @@ import { Actor } from "./access"
 import { runToEnd } from "./command"
 import { scopedFork, scopedRun } from "./scoped-run"
 import { openScheme } from "./browser-guard"
-import { egressProxy } from "./egress-proxy"
+import { egressProxy, type LocalPort } from "./egress-proxy"
 import { Actions, Audit } from "./audit"
 import { Store } from "./db"
 import { closeWhenEnded } from "./live-sessions"
@@ -159,12 +159,12 @@ const NO_HISTORY = { back: false, forward: false }
 
 /**
  * The server's browser, for as long as the scope lasts: what its pages' events start ends with it, and then the logins
- * are saved and it closes. `proxy`: a team server's, the only way out, which doesn't reach the host's own network
- * (egress-proxy.ts).
+ * are saved and it closes. `egress`: a team server's, the only way out, which doesn't reach the host's own network
+ * (egress-proxy.ts) but for the previews of the chats a browser has tabs in: so each profile has its own.
  */
-export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: Buffer, proxy?: string) {
+export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: Buffer, egress?: (local?: LocalPort) => Effect.Effect<string, never, Scope.Scope>) {
   const fs = yield* FileSystem.FileSystem
-  const start = Effect.provide(launch(proxy), yield* Effect.context<Effect.Services<ReturnType<typeof launch>>>())
+  const start = Effect.provide(launch(egress && (yield* egress())), yield* Effect.context<Effect.Services<ReturnType<typeof launch>>>())
   // Playwright's events are callbacks: what they start are fibers of this scope.
   const fork = yield* scopedFork
   // A downloaded Chromium lives with the data (the desktop app ships none); set before playwright first loads.
@@ -174,6 +174,16 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
   let lastUse = Date.now()
   const contexts = new Map<string, BrowserContext>()
   const chats = new Map<string, ChatBrowser>()
+  const ways = new Map<string, string>() // each profile's way out, kept while the server runs
+  const scope = yield* Effect.scope
+  let previewIn: (chatIds: ReadonlyArray<string>, port: number) => Effect.Effect<boolean> = () => Effect.succeed(false)
+  const wayOut = Effect.fnUntraced(function* (profile: string) {
+    if (!egress) return undefined
+    const mine = () => [...chats].flatMap(([id, c]) => ([...c.profiles.values()].includes(profile) ? [id] : []))
+    const server = ways.get(profile) ?? (yield* Effect.provideService(egress((port) => Effect.suspend(() => previewIn(mine(), port))), Scope.Scope, scope))
+    ways.set(profile, server)
+    return { server }
+  })
   const casts = new Map<string, { page: Page; cdp: CDPSession }>() // each watched chat's live view
   const opening = yield* Semaphore.make(1) // the browser and its contexts open, and close when idle, one at a time
 
@@ -222,7 +232,8 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
       const running = browser ?? (yield* start)
       browser = running
       const storageState = yield* savedLogins(profile)
-      const made = yield* use(() => running.newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(storageState && { storageState }) }))
+      const proxy = yield* wayOut(profile)
+      const made = yield* use(() => running.newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(proxy && { proxy }), ...(storageState && { storageState }) }))
       yield* use(() => made.exposeBinding("__zorelFocus", ({ page }, on: unknown) => focus(page, on === true)))
       yield* use(() => made.addInitScript(FOCUS_SCRIPT))
       // Where a request goes is the proxy's to decide; what never goes through it (file:) isn't asked for.
@@ -580,6 +591,10 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
         if (!c.tabs.has(tabId)) return Effect.fail(noTab(tabId))
         return c.profiles.get(tabId) === profile ? Effect.void : Effect.fail(new BrowserError({ message: "That tab isn't yours: it belongs to the user or another agent." }))
       }),
+    /** On a team server: which of this machine's ports are previews of these chats (runtime/previews.ts says). */
+    previewsBy: (asks: typeof previewIn) => { previewIn = asks },
+    /** It reaches no local site but those. */
+    fenced: egress !== undefined,
     held: (chatId: string) => chat(chatId).userControl,
     watched: (chatId: string) => chat(chatId).watchers.size > 0,
     /** A secret field has focus and this person doesn't hold the browser: no picture of it for them. */
@@ -623,8 +638,8 @@ export class BrowserService extends Context.Service<BrowserService, Browsers>()(
       // The key the saved logins are sealed with: made once, kept in the keychain.
       if (!secrets.get(BROWSER_KEY)) yield* secrets.set(BROWSER_KEY, randomBytes(32).toString("hex"))
       const key = Buffer.from(secrets.get(BROWSER_KEY)!, "hex")
-      const proxy = process.env.ZOREL_SERVER === "1" ? yield* egressProxy() : undefined
-      return yield* makeBrowsers(join(dataDir, "browser", "state"), key, proxy)
+      const egress = process.env.ZOREL_SERVER === "1" ? (local?: LocalPort) => egressProxy(undefined, undefined, undefined, local) : undefined
+      return yield* makeBrowsers(join(dataDir, "browser", "state"), key, egress)
     })
   ).pipe(Layer.provide(BunServices.layer))
 }

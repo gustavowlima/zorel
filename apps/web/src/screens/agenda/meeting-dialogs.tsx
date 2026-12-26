@@ -51,7 +51,7 @@ function MeetingRow({ icon: Icon, children }: { icon?: ZIcon; children: ReactNod
 }
 
 function MeetingFooter({ children }: { children: ReactNode }) {
-  return <DialogActions className="border-t border-border pt-3">{children}</DialogActions>
+  return <DialogActions>{children}</DialogActions>
 }
 
 const ROW_VALUE = "min-w-0 py-2 text-body leading-body wrap-anywhere"
@@ -495,7 +495,7 @@ export function MeetingForm({ item, slot, now, onClose, onSaved, googleCalendar 
         </div>
         {problem && <Note tone="danger" className="py-0">{problem}</Note>}
         <MeetingFooter>
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" isDisabled={busy}>{t(editing ? "common.save" : "common.create")}</Button>
         </MeetingFooter>
       </DialogForm>
@@ -520,7 +520,7 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
             <strong className="font-medium">{t("agenda.google")}</strong>
             <span className="text-small text-fg-muted">{t("agenda.googleHint")}</span>
           </span>
-          <Button size="sm" onPress={() => { onClose(); onConnect() }}>
+          <Button variant="primary" size="sm" onPress={() => { onClose(); onConnect() }}>
             {t("agenda.connect")}
           </Button>
         </li>
@@ -538,7 +538,7 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
         {t("agenda.onlyYours")}
       </p>
       <DialogActions>
-        <Button variant="ghost" onPress={onClose}>
+        <Button onPress={onClose}>
           {t("agenda.notNow")}
         </Button>
       </DialogActions>

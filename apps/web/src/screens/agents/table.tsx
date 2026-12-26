@@ -6,7 +6,7 @@ import type { ComponentProps } from "react"
 
 /** The column templates per table, wide to narrow (full class strings: Tailwind reads them as written). */
 const COLUMNS = {
-  agents: "[--cols:minmax(160px,1.1fr)_minmax(140px,1.65fr)_minmax(165px,1.25fr)_minmax(175px,1.2fr)_minmax(140px,1fr)_var(--control-h)] @max-[1000px]:[--cols:minmax(170px,1.6fr)_minmax(90px,1fr)_minmax(90px,1fr)_minmax(150px,1.2fr)_var(--control-h)] @max-[720px]:[--cols:minmax(0,1.4fr)_minmax(0,1fr)_var(--control-h)]",
+  agents: "[--cols:minmax(150px,1.2fr)_minmax(130px,1.4fr)_minmax(190px,1.5fr)_minmax(175px,1.3fr)_minmax(120px,1fr)_var(--control-h)] @max-[1000px]:[--cols:minmax(140px,1.3fr)_minmax(90px,1fr)_minmax(150px,1.3fr)_minmax(120px,1fr)_var(--control-h)] @max-[720px]:[--cols:minmax(0,1.4fr)_minmax(0,1fr)_var(--control-h)]",
   teams: "[--cols:minmax(190px,1.5fr)_minmax(120px,1fr)_minmax(90px,0.8fr)_minmax(190px,1.3fr)_var(--control-h)] @max-[1000px]:[--cols:minmax(170px,1.6fr)_minmax(90px,1fr)_minmax(110px,1fr)_var(--control-h)] @max-[720px]:[--cols:minmax(0,1.4fr)_minmax(0,1fr)_var(--control-h)]",
   runs: "[--cols:minmax(180px,1fr)_minmax(200px,2fr)_250px] @max-[720px]:[--cols:minmax(0,1fr)_230px]"
 } as const

@@ -1,17 +1,22 @@
-// Find in files (apps/desktop/src/screens/chat/find.rs): the chat's folder searched line by line. Each keystroke or
-// toggle waits 200 ms, then asks the engine; a newer search makes an older answer unwelcome. Results are grouped by
-// file (a click folds the group), one row per matching line with the match marked.
+// The Files tab's one search (find.rs): the files it names, at once, then the lines of code that have it, asked of the
+// engine 200 ms after the last key or toggle; a newer search makes an older answer unwelcome. Code is grouped by file (a
+// click folds the group), one row per matching line with the match marked. The arrows walk every result.
 import { engine } from "../../../engine"
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { IconButton, SearchField, cx } from "@zorel/ui"
+import { Button, Field, cx } from "@zorel/ui"
 import { MatchCase, ChevronDown, ChevronRight, Regex, Sliders, WholeWord } from "@zorel/icons"
-import { useEffect, useRef, useState } from "react"
-import { baseName, FileIcon, MONO, Text } from "./ui"
-import { Loading } from "../../../components/loaded"
-import type { FindResult } from "./types"
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react"
+import { ACTIVE_TOOL } from "../../../shell/top-bar"
+import { filesNamed } from "./files-tree"
+import { baseName, FileIcon, MONO, parentOf, StatusMark, Text, Tool } from "./ui"
+import type { FindResult, WorkspaceFile } from "./types"
 
 const DEBOUNCE_MS = 200
+/** File names shown before "Show all", so the code stays in sight. */
+const NAMES_SHOWN = 6
+// shortcut: names past this are not listed, window the rows when someone needs to scroll more of them.
+const NAMES_MAX = 200
 
 /** The engine refused the query itself (a regular expression that does not compile). */
 const badRequest = (error: unknown) => error instanceof EngineError && (error.body as { _tag?: string } | undefined)?._tag === "BadRequest"
@@ -24,25 +29,16 @@ export interface FindMatch {
   end: number
 }
 
-interface FindViewProps {
-  chatId: string
-  onOpen: (match: FindMatch) => void
-  /** Ctrl/⌘+Shift+F from the tab focuses the field: the tab bumps this number. */
-  focusSignal: number
-}
-
-export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
+/** The search's own state, kept by the tab: opening a file and coming back finds it as it was. */
+export function useFind(chatId: string) {
   const [text, setText] = useState("")
   const [flags, setFlags] = useState({ caseSensitive: false, wholeWord: false, regex: false })
   const [filters, setFilters] = useState(false)
   const [include, setInclude] = useState("")
   const [exclude, setExclude] = useState("")
   const [state, setState] = useState<{ kind: "idle" } | { kind: "loading" } | { kind: "ready"; result: FindResult } | { kind: "failed"; message: string }>({ kind: "idle" })
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const latest = useRef(0)
-  const field = useRef<HTMLInputElement>(null)
 
-  useEffect(() => field.current?.focus(), [focusSignal])
   useEffect(() => {
     const token = ++latest.current
     if (text.trim() === "") {
@@ -64,85 +60,151 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
     return () => clearTimeout(wait)
   }, [chatId, text, flags, filters, include, exclude])
 
-  const toggle = (key: keyof typeof flags, label: string, Icon: typeof Regex) => (
-    <IconButton className={ON} icon={Icon} label={label} aria-pressed={flags[key]} data-on={flags[key] || undefined} onPress={() => setFlags({ ...flags, [key]: !flags[key] })} />
+  return { text, setText, flags, setFlags, filters, setFilters, include, setInclude, exclude, setExclude, state }
+}
+
+/** Moves the focus among the results; false when there is none that way. */
+export function focusResult(list: HTMLElement | null, delta: 1 | -1): boolean {
+  const rows = [...(list?.querySelectorAll<HTMLElement>("[data-result]") ?? [])]
+  const next = rows[rows.indexOf(document.activeElement as HTMLElement) + delta]
+  next?.focus()
+  return next !== undefined
+}
+
+interface FindResultsProps {
+  ref: Ref<HTMLDivElement>
+  find: ReturnType<typeof useFind>
+  files: readonly WorkspaceFile[]
+  /** The file open beside the results. */
+  current: string | null
+  onOpen: (match: FindMatch) => void
+  onOpenFile: (path: string) => void
+  onFileMenu: (path: string, event: React.MouseEvent) => void
+  /** Up from the first result: back to the field. */
+  onLeave: () => void
+}
+
+export function FindResults({ ref, find, files, current, onOpen, onOpenFile, onFileMenu, onLeave }: FindResultsProps) {
+  const { text, flags, setFlags, filters, setFilters, state } = find
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const [allNames, setAllNames] = useState(false)
+  useEffect(() => setAllNames(false), [text])
+
+  const named = filesNamed(files, text)
+  const names = named.slice(0, allNames ? NAMES_MAX : NAMES_SHOWN)
+  const code = state.kind === "ready" ? state.result : null
+  const toggle = (key: keyof typeof flags, label: string, icon: typeof Regex) => (
+    <Tool icon={icon} label={label} className={ACTIVE_TOOL} aria-pressed={flags[key]} data-active={flags[key] || undefined} onPress={() => setFlags({ ...flags, [key]: !flags[key] })} />
   )
+  const fold = (path: string) => {
+    const next = new Set(folded)
+    if (!next.delete(path)) next.add(path)
+    setFolded(next)
+  }
+  const walk = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || !(event.target as HTMLElement).matches("[data-result]")) return
+    event.preventDefault()
+    if (!focusResult(event.currentTarget, event.key === "ArrowDown" ? 1 : -1) && event.key === "ArrowUp") onLeave()
+  }
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 px-3 py-2">
-        <SearchField fill inputRef={field} label={t("explorer.findPlaceholder")} value={text} onChange={setText} />
-        {toggle("caseSensitive", t("explorer.caseSensitive"), MatchCase)}
-        {toggle("wholeWord", t("explorer.wholeWord"), WholeWord)}
-        {toggle("regex", t("explorer.regex"), Regex)}
-        <IconButton className={ON} icon={Sliders} label={t("explorer.filters")} aria-pressed={filters} data-on={filters || undefined} onPress={() => setFilters(!filters)} />
-      </div>
-      {filters && (
-        <div className="flex flex-col gap-2">
-          <input className="zr-input" aria-label={t("explorer.include")} placeholder={t("explorer.include")} value={include} onChange={(e) => setInclude(e.target.value)} />
-          <input className="zr-input" aria-label={t("explorer.exclude")} placeholder={t("explorer.exclude")} value={exclude} onChange={(e) => setExclude(e.target.value)} />
-        </div>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the arrows move the focus among the buttons inside, which work without them.
+    <div ref={ref} className="flex-1 overflow-y-auto px-1.5 pb-3" onKeyDown={walk}>
+      {named.length > 0 && (
+        <section aria-label={t("workspace.files")}>
+          <Heading title={t("workspace.files")} count={named.length} />
+          {names.map((file) => (
+            <button type="button" key={file.path} data-result className={ROW} data-selected={file.path === current || undefined} title={file.path} onClick={() => onOpenFile(file.path)} onContextMenu={(event) => onFileMenu(file.path, event)}>
+              <FileIcon path={file.path} />
+              <Place path={file.path} />
+              {file.status && <StatusMark status={file.status} />}
+            </button>
+          ))}
+          {names.length < named.length && !allNames && (
+            <Button variant="link" size="xs" className="mx-2 my-1" onPress={() => setAllNames(true)}>
+              {t("activity.showAll")}
+            </Button>
+          )}
+        </section>
       )}
-      <div className="flex-1 overflow-y-auto" aria-live="polite">
-        {state.kind === "loading" && <Loading label={t("common.loading")} />}
-        {state.kind === "failed" && <Text tone="error" className="p-4">{state.message}</Text>}
-        {state.kind === "ready" && state.result.files.length === 0 && <Text className="p-4">{t("explorer.findNone")}</Text>}
-        {state.kind === "ready" && state.result.files.length > 0 && (
-          <>
-            <Text className="p-4">
-              {t("explorer.findResults", { count: state.result.matches })} {t("explorer.findInFiles", { count: state.result.files.length })}
-            </Text>
-            {state.result.truncated && <Text tone="warn" className="p-4">{t("explorer.findTruncated")}</Text>}
-            {state.result.files.map((file) => {
-              const closed = folded.has(file.path)
-              const count = file.lines.reduce((sum, line) => sum + line.ranges.length, 0)
-              return (
-                <div key={file.path}>
-                  <button
-                    type="button"
-                    className={FIND_ROW}
-                    aria-expanded={!closed}
-                    onClick={() => {
-                      const next = new Set(folded)
-                      if (closed) next.delete(file.path)
-                      else next.add(file.path)
-                      setFolded(next)
-                    }}
-                  >
-                    {closed ? <ChevronRight size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
-                    <FileIcon path={file.path} />
-                    <span className="min-w-0 truncate">{baseName(file.path)}</span>
-                    <Text as="span" className="min-w-0 flex-1 truncate">{file.path}</Text>
-                    <span className="text-small text-fg-muted">{count}</span>
-                  </button>
-                  {!closed &&
-                    file.lines.map((line) => {
-                      const first = line.ranges[0]
-                      return (
-                        <button
-                          type="button"
-                          key={line.line}
-                          className={cx(FIND_ROW, "pl-8 text-small")}
-                          onClick={() => first && onOpen({ path: file.path, line: line.line, start: line.offset + first.start, end: line.offset + first.end })}
-                        >
-                          <span className="w-9 flex-none pr-1.5 text-right text-fg-dim">{line.line}</span>
-                          <span className={cx("min-w-0 truncate text-small", MONO)}>
-                            <Marked preview={line.preview} ranges={line.ranges} />
-                          </span>
-                        </button>
-                      )
-                    })}
-                </div>
-              )
-            })}
-          </>
+      <section aria-label={t("explorer.inCode")}>
+        <Heading title={t("explorer.inCode")} count={code?.matches ?? null}>
+          {toggle("caseSensitive", t("explorer.caseSensitive"), MatchCase)}
+          {toggle("wholeWord", t("explorer.wholeWord"), WholeWord)}
+          {toggle("regex", t("explorer.regex"), Regex)}
+          <Tool icon={Sliders} label={t("explorer.filters")} className={ACTIVE_TOOL} aria-pressed={filters} data-active={filters || undefined} onPress={() => setFilters(!filters)} />
+        </Heading>
+        {filters && (
+          <div className="flex flex-col gap-1.5 px-2 pt-1 pb-2">
+            <Field label={t("explorer.include")} hideLabel placeholder={t("explorer.include")} value={find.include} onChange={find.setInclude} />
+            <Field label={t("explorer.exclude")} hideLabel placeholder={t("explorer.exclude")} value={find.exclude} onChange={find.setExclude} />
+          </div>
         )}
-      </div>
+        <div role="status">
+          {state.kind === "loading" && <Text className={NOTE}>{t("explorer.searching")}</Text>}
+          {code?.files.length === 0 && <Text className={NOTE}>{t("explorer.findNone")}</Text>}
+          {state.kind === "failed" && <Text tone="error" className={NOTE}>{state.message}</Text>}
+          {code?.truncated && <Text tone="warn" className={NOTE}>{t("explorer.findTruncated")}</Text>}
+        </div>
+        {code?.files.map((file) => {
+          const closed = folded.has(file.path)
+          const Chevron = closed ? ChevronRight : ChevronDown
+          return (
+            <div key={file.path}>
+              <button type="button" data-result className={ROW} aria-expanded={!closed} title={file.path} onClick={() => fold(file.path)}>
+                <Chevron size={14} aria-hidden className="flex-none text-fg-muted" />
+                <FileIcon path={file.path} />
+                <Place path={file.path} />
+                <Count>{file.lines.reduce((sum, line) => sum + line.ranges.length, 0)}</Count>
+              </button>
+              {!closed &&
+                file.lines.map((line) => {
+                  const first = line.ranges[0]
+                  return (
+                    <button
+                      type="button"
+                      key={line.line}
+                      data-result
+                      className={cx(ROW, "h-6.5 pl-3")}
+                      onClick={() => first && onOpen({ path: file.path, line: line.line, start: line.offset + first.start, end: line.offset + first.end })}
+                    >
+                      <span className="min-w-7 flex-none text-right text-label text-fg-dim tabular-nums">{line.line}</span>
+                      <span className={cx("min-w-0 truncate text-label", MONO)}>
+                        <Marked preview={line.preview} ranges={line.ranges} />
+                      </span>
+                    </button>
+                  )
+                })}
+            </div>
+          )
+        })}
+      </section>
     </div>
   )
 }
 
-const FIND_ROW = "flex min-h-(--control-h-sm) w-full items-center gap-1.5 bg-transparent px-3 py-1 text-left text-fg-secondary [font:inherit] hover:bg-hover"
-const ON = "data-[on]:bg-accent-soft data-[on]:text-accent-text"
+const ROW = "flex h-7 w-full cursor-default items-center gap-2 rounded-control-sm bg-transparent px-2 text-left text-small text-fg-secondary [font-family:inherit] hover:bg-hover focus-visible:bg-select focus-visible:text-fg data-[selected]:bg-select data-[selected]:text-fg"
+const NOTE = "px-2 py-1 text-small"
+
+function Heading({ title, count, children }: { title: string; count: number | null; children?: ReactNode }) {
+  return (
+    <div className="flex h-9 items-center gap-2 pl-2">
+      <span className="text-label font-medium text-fg-muted">{title}</span>
+      {count !== null && <Count>{count}</Count>}
+      <span className="flex-1" />
+      <span className="flex gap-0.5">{children}</span>
+    </div>
+  )
+}
+
+const Count = ({ children }: { children: ReactNode }) => <span className="flex-none text-label text-fg-dim tabular-nums">{children}</span>
+
+/** A file's name, then the folder it is in. */
+const Place = ({ path }: { path: string }) => (
+  <span className="flex min-w-0 flex-1 items-baseline gap-2">
+    <span className="min-w-0 flex-none truncate">{baseName(path)}</span>
+    <span className="min-w-0 truncate text-label text-fg-dim">{parentOf(path)}</span>
+  </span>
+)
 
 /** The line's preview with its matches marked; ranges are UTF-8 bytes of the preview. */
 function Marked({ preview, ranges }: { preview: string; ranges: ReadonlyArray<{ start: number; end: number }> }) {

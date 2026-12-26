@@ -296,12 +296,15 @@ interface Step {
 type Do = (s: Step) => Effect.Effect<string, BrowserError | PageFailed>
 const aimed = (s: Step) => Effect.flatMap(s.page, (page) => Effect.map(aim(s.b, s.chatId, page, str(s.args.ref), s.name), (target) => ({ page, target })))
 
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i
 // What each tool does on the page.
 const STEPS: Record<BrowserToolName, Do> = {
   browser_navigate: Effect.fnUntraced(function* (s) {
     const url = yield* webUrl(str(s.args.url))
     const page = yield* s.page
-    yield* use(() => page.goto(url, { timeout: NAV_MS, waitUntil: "domcontentloaded" }))
+    yield* use(() => page.goto(url, { timeout: NAV_MS, waitUntil: "domcontentloaded" })).pipe(
+      Effect.mapError((e) => (s.b.fenced && LOCAL.test(url) ? new BrowserError({ message: "On this server the browser opens a local site only when zorel_preview started it, in this chat or in a task of the same work. Start it with zorel_preview." }) : e))
+    )
     return `Opened ${yield* pageLine(page)}`
   }),
   browser_snapshot: Effect.fnUntraced(function* (s) {

@@ -110,16 +110,39 @@ export function processLines(list: ProcessList, names: Names): ProcessLine[] {
 interface DayPoint {
   at: number
   memory: number
-  cpu: number
 }
 
-/** The last 24 hours: the engine's readings, closed by the reading now so the line reaches "now"; the memory scale's
- *  top is the peak with 15% of air (64 MB at least). */
+/** How far apart the engine's readings are. */
+const READING_MS = 5 * 60 * 1000
+/** The columns come in fives, so the axis (six labels at most, both ends named) lands on even times. */
+const TICK_SPANS = 5
+
+/** The readings (oldest first) as columns evenly spaced in time, one per reading or so: the chart spaces its columns
+ *  evenly, and the readings are not (a stopped engine takes none). Between two readings, the straight line. */
+function evenly(readings: readonly DayPoint[]): DayPoint[] {
+  const first = readings[0]!
+  const last = readings.at(-1)!
+  const span = last.at - first.at
+  if (span <= READING_MS) return [...readings]
+  const steps = Math.ceil(span / READING_MS / TICK_SPANS) * TICK_SPANS
+  let next = 1
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const at = first.at + (span * i) / steps
+    while (next < readings.length - 1 && readings[next]!.at < at) next++
+    const a = readings[next - 1]!
+    const b = readings[next]!
+    const share = b.at > a.at ? (at - a.at) / (b.at - a.at) : 1
+    return { at, memory: a.memory + (b.memory - a.memory) * share }
+  })
+}
+
+/** The last 24 hours: the engine's readings, closed by the reading now so the line reaches "now", spaced by time; the
+ *  peak is the highest reading and the memory scale's top is it with 15% of air (64 MB at least). */
 export function daySamples(history: readonly UsageSample[], now: ProcessList["usage"], at: number): { points: DayPoint[]; peak: number; top: number } {
-  const points: DayPoint[] = history.filter((s) => at - s.at <= DAY_MS).map((s) => ({ at: s.at, memory: s.memory, cpu: s.cpu }))
-  points.push({ at, memory: now.memory, cpu: now.cpu })
-  const peak = points.reduce((m, p) => Math.max(m, p.memory), 0)
-  return { points, peak, top: Math.max(peak * 1.15, 64 * 1024 * 1024) }
+  const readings: DayPoint[] = history.filter((s) => at - s.at <= DAY_MS && s.at <= at).map((s) => ({ at: s.at, memory: s.memory }))
+  readings.push({ at, memory: now.memory })
+  const peak = readings.reduce((m, p) => Math.max(m, p.memory), 0)
+  return { points: evenly(readings), peak, top: Math.max(peak * 1.15, 64 * 1024 * 1024) }
 }
 
 type PartId = ProcessList["usage"]["parts"][number]["id"]

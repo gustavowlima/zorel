@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { Close, Info, Warning, type ZIcon } from "@zorel/icons"
 import { Button, IconButton } from "./button"
 import { cx } from "../cx"
@@ -19,6 +19,8 @@ export interface BannerProps {
   /** Says the subject; without it, the tone's icon. */
   icon?: ZIcon
   action?: string
+  /** The action's weight, when it is the one next step of the page. */
+  actionVariant?: ComponentProps<typeof Button>["variant"]
   onAction?: () => void
   dismissLabel?: string
   onDismiss?: () => void
@@ -27,18 +29,18 @@ export interface BannerProps {
 }
 
 /** A notice in its place, with one optional action ("You are viewing the version from…"). Not a toast: it stays until the state changes, or is dismissed where that is offered. */
-export function Banner({ children, card = false, title, icon, action, onAction, dismissLabel, onDismiss, tone = "info", className }: BannerProps) {
+export function Banner({ children, card = false, title, icon, action, actionVariant, onAction, dismissLabel, onDismiss, tone = "info", className }: BannerProps) {
   const Icon = icon ?? ICON[tone]
   return (
-    <div role="status" data-tone={tone} className={cx("zr-banner flex flex-none items-center bg-surface", card ? "gap-3.5 rounded-card border border-border p-3" : "gap-2.5 border-b border-border px-4 py-2", className)}>
-      <span className={cx("grid flex-none place-items-center", INK[tone], card && "size-10 rounded-item", card && TILE[tone])} aria-hidden><Icon size={card ? 20 : 16} /></span>
+    <div role="status" data-tone={tone} className={cx("zr-banner flex flex-none items-center bg-surface", card ? "gap-3 rounded-card border border-border px-3.5 py-3" : "gap-2.5 border-b border-border px-4 py-2", className)}>
+      <span className={cx("grid flex-none place-items-center", INK[tone], card && "size-7 rounded-tag", card && TILE[tone])} aria-hidden><Icon size={16} /></span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {title && <strong className="text-body-sm font-medium text-fg">{title}</strong>}
         <span className={cx("zr-banner-text text-small text-pretty", title ? "text-fg-muted" : "text-fg-secondary")}>{children}</span>
       </span>
       {(action || onDismiss) && (
         <span className="flex flex-none items-center gap-1">
-          {action && <Button variant={card ? "secondary" : "link"} size="sm" onPress={onAction}>{action}</Button>}
+          {action && <Button variant={actionVariant ?? (card ? "secondary" : "link")} size="sm" onPress={onAction}>{action}</Button>}
           {onDismiss && <IconButton icon={Close} label={dismissLabel ?? ""} className="text-fg-muted" onPress={onDismiss} />}
         </span>
       )}

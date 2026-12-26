@@ -6,7 +6,7 @@ import { STEPS } from "./rules"
 /** The one field of a step. */
 export const FIELD = "h-13 w-full rounded-item border border-border-strong bg-field px-4 text-center font-[inherit] text-title text-fg caret-accent outline-none transition-[border-color] duration-(--dur-fast) placeholder:text-fg-dim focus:border-border-field-focus"
 
-const CELL = { done: "fill-accent stroke-accent", now: "fill-fg stroke-fg", todo: "fill-transparent stroke-border-strong" } as const
+const CELL = { done: "fill-accent stroke-accent", now: "fill-fg stroke-fg", todo: "fill-transparent stroke-fg-dim" } as const
 
 export function Progress({ at }: { at: number }) {
   return (

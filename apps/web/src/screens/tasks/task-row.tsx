@@ -7,6 +7,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
 import { ROW_RULE } from "../row-list"
+import { m } from "./messages"
 import { workChat, type TaskState } from "./rules"
 import { canStart, menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
 import type { Agent, ChatStatus, Task } from "./types"
@@ -44,9 +45,13 @@ export function where(task: Task, { agents }: Crew): string {
   return `# ${task.chatTitle} · ${by}`
 }
 
-/** The line under a task's title: who does it, where, who asked, then what the state says about it. */
+/** How much of what counts as done has its proof; null once it is closed, or with nothing to prove. */
+const proven = (task: Task): string | null =>
+  task.checks?.length && !task.closed ? m("proven", { done: task.checks.filter((c) => c.proof).length, total: task.checks.length }) : null
+
+/** The line under a task's title: who does it, where, who asked, what is proven, then what the state says about it. */
 export function meta(task: Task, state: TaskState, crew: Crew, now = Date.now()): string {
-  return [agentName(crew.agents, task.agentId), where(task, crew), detail(task, state, crew, now)].filter(Boolean).join(" · ")
+  return [agentName(crew.agents, task.agentId), where(task, crew), proven(task), detail(task, state, crew, now)].filter(Boolean).join(" · ")
 }
 
 /** The colour a state is drawn in (its dot, its name, a board column's head): colour is never the only sign, the name travels with it. */
@@ -70,14 +75,9 @@ export function StateDot({ state }: { state: TaskState }) {
   return <span className={cx("inline-block size-1.75 flex-none rounded-full bg-current", DOT_LOOK[state])} aria-hidden />
 }
 
-/** The dot and the state's name; a screen reader hears it as a status (colour never carries the meaning alone). */
+/** The state's name for a screen reader, which hears it change; on screen the group's heading says it once for all its rows. */
 function StateMark({ state }: { state: TaskState }) {
-  return (
-    <span className={cx("ml-1.5 inline-flex items-center gap-1.5 text-small-sm font-medium whitespace-nowrap", STATE_TONE[state])} role="status">
-      <StateDot state={state} />
-      {t(`tasks.state.${state}`)}
-    </span>
-  )
+  return <span className="sr-only" role="status">{t(`tasks.state.${state}`)}</span>
 }
 
 /** The small count after a heading. */
@@ -85,12 +85,13 @@ export function Count({ className, ...props }: ComponentProps<"span">) {
   return <span {...props} className={cx("inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-hover px-1.25 text-label font-semibold text-fg-muted", className)} />
 }
 
-/** A group's heading: the small caps title, its count in a pill, an optional note after a dot. */
-export function Group({ title, count, note, children }: { title: string; count: number; note?: string; children: ReactNode }) {
+/** A group's heading: its state's dot, the title, its count in a pill, an optional note after a dot. */
+export function Group({ state, title, count, note, children }: { state?: TaskState; title: string; count: number; note?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
       <header className="flex items-center gap-2 px-1">
-        <span className="text-label font-semibold tracking-[0.04em] text-fg-muted">{title.toUpperCase()}</span>
+        {state && <span className={cx("inline-flex", STATE_TONE[state])}><StateDot state={state} /></span>}
+        <h2 className="m-0 text-small font-semibold text-fg-secondary">{title}</h2>
         <Count>{count}</Count>
         {note && <span className="text-label font-medium text-fg-dim">· {note}</span>}
       </header>
@@ -100,7 +101,7 @@ export function Group({ title, count, note, children }: { title: string; count: 
 }
 
 /** A row of the card: one row element with the hairline, the part that opens it (`Main`), its actions. */
-export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 transition-colors duration-(--dur-fast) hover:bg-hover motion-reduce:transition-none", ROW_RULE)
+export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none", ROW_RULE)
 
 /** The click target of a row: the face (or mark) and the text. */
 export const ROW_MAIN = "flex min-w-0 flex-1 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 text-left text-inherit [font:inherit]"
@@ -118,25 +119,28 @@ interface RowProps extends TaskMenuProps {
   task: Task
   state: TaskState
   crew: Crew
+  /** The task open beside the list. */
+  openId: string | null
+  onSee: (task: Task) => void
   onOpen: (chatId: string) => void
   /** Planned task: starts it. Absent: no Start button. */
   onStart?: (task: Task) => void
   onDone?: (task: Task) => void
 }
 
-/** A task's row: a click opens the chat its work happens in. Actions sit before the state's mark. */
-export function TaskRow({ task, state, crew, onOpen, onStart, onDone, onMenu, onAction }: RowProps) {
+/** A task's row: a click opens the task beside the list. Actions sit before the state's mark. */
+export function TaskRow({ task, state, crew, openId, onSee, onOpen, onStart, onDone, onMenu, onAction }: RowProps) {
   const chat = workChat(task)
   const menu = (x: number, y: number) => onMenu(task, state, { x, y })
   return (
     <li className={ROW} data-testid={`task-row-${task.id}`} onContextMenu={menuAnywhere(menu)}>
-      <button className={ROW_MAIN} {...itemEvents(() => onOpen(chat), menu)}>
+      <button className={ROW_MAIN} aria-current={openId === task.id || undefined} {...itemEvents(() => onSee(task), menu)}>
         <Face agents={crew.agents} id={task.agentId} />
         <RowText title={task.title} meta={meta(task, state, crew)} />
       </button>
       <span className="flex flex-none items-center gap-1.5">
         {state === "needs" && (
-          <Button variant="primary" size="xs" onPress={() => onOpen(chat)}>
+          <Button size="xs" onPress={() => onOpen(chat)}>
             {t("tasks.seeRequest")}
           </Button>
         )}

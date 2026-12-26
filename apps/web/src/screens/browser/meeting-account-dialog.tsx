@@ -1,6 +1,6 @@
 import { t } from "@zorel/i18n"
 import { Close, ExternalLink } from "@zorel/icons"
-import { Button, Dialog, DialogActions, DialogBody, IconButton, buttonStyles, cx } from "@zorel/ui"
+import { Dialog, DialogActions, DialogBody, IconButton, buttonStyles, cx } from "@zorel/ui"
 import { useState } from "react"
 import { defineMessages } from "../../state/messages"
 import { BrowserPanel } from "./browser-panel"
@@ -60,13 +60,12 @@ export function MeetingAccountDialog({ onClose, onSaved }: { onClose: () => void
   const [expanded, setExpanded] = useState(false)
   const [rejected, setRejected] = useState(false)
   if (rejected) return (
-    <Dialog title={meetingAccountText("browserRejected")} isOpen onClose={onClose}>
+    <Dialog title={meetingAccountText("browserRejected")} isOpen onClose={onClose} closeLabel={t("common.close")}>
       <DialogBody role="alert">{meetingAccountText("browserRejectedHint")}</DialogBody>
       <DialogActions>
-        <a className={buttonStyles({ variant: "ghost" })} href="https://support.google.com/accounts/answer/7675428" target="_blank" rel="noreferrer">
+        <a className={buttonStyles()} href="https://support.google.com/accounts/answer/7675428" target="_blank" rel="noreferrer">
           <ExternalLink size={16} aria-hidden />{meetingAccountText("browserHelp")}
         </a>
-        <Button onPress={onClose}>{t("common.close")}</Button>
       </DialogActions>
     </Dialog>
   )

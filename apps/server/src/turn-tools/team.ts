@@ -8,6 +8,7 @@ import { handleOf } from "../context"
 import { cardText, TOO_LARGE } from "../engines/policy"
 import { createInputs, findAgent, listText, narrower, proposalText, readText, TEAM_TOOLS, updateInput, withOverride } from "../team"
 import { textResult } from "../tools"
+import { listsChanged } from "../changes"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {
@@ -80,7 +81,7 @@ const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, ke
   const s = yield* step(proposal.title, name, proposal.names)
   const { outcome, reason: change, overrides } = yield* waitFor(chat, row, agent, s, { kind: "tool", tool: name, summary: proposal.title, args: card, cwd: null, params: { of: proposal.of, text: proposal.text }, proposal: proposal.of, about: { what: "zorel", tool: "agents" } }, null)
   if (outcome === "denied" || outcome === "expired") {
-    keep({ tool: name, args: "", status: "refused", result: "" })
+    keep({ tool: name, args: "", status: "refused", result: "", detail: proposal.names })
     yield* finish(s, "refused")
     // Declined with words: a change to make, so propose again.
     if (change) return textResult(`The user wants changes to this proposal: "${change}". Revise it accordingly and propose again with zorel_create_agent (a team if they ask for one). Don't ask first.`, true)
@@ -88,6 +89,8 @@ const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, ke
   }
   onWrite()
   const done = yield* proposal.apply(overrides)
+  // Every open screen learns of them now: the new names, their faces and mentions, and who is in this chat or project.
+  yield* listsChanged("agents", ...(name === "zorel_create_agent" ? [chat.projectId ? ("projects" as const) : ("chats" as const)] : []))
   // Recorded as the agent's change (the person approved it).
   const actor = { type: "agent" as const, id: agent?.id ?? "assistant" }
   for (const d of done)
@@ -98,7 +101,7 @@ const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, ke
     name === "zorel_create_agent"
       ? `Created ${done.map((d) => `${d.name} (@${handleOf(d)}, id ${d.id})`).join(", ")}. Mention them to give them work.`
       : `Updated ${done[0]!.name}.`
-  keep({ tool: name, args: "", status: "ok", result: out })
+  keep({ tool: name, args: "", status: "ok", result: out, detail: done.map((d) => d.name).join(", ") })
   yield* finish(s, "ok", out)
   return textResult(out)
 })

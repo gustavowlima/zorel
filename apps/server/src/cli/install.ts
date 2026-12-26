@@ -26,11 +26,11 @@ const unzip = Effect.fnUntraced(function* (archive: Uint8Array, into: string) {
 })
 
 // The checked download, unpacked: the program's path inside `work`.
-const fetchChecked = Effect.fnUntraced(function* (id: CliId, work: string) {
+const fetchChecked = Effect.fnUntraced(function* (id: CliId, work: string, onShare: (share: number) => void) {
   const fs = yield* FileSystem.FileSystem
   const source = SOURCES[id]
   const plan = yield* planFor(id)
-  const bytes = yield* fetchBytes(plan.url, "5 minutes")
+  const bytes = yield* fetchBytes(plan.url, "15 minutes", onShare)
   if (!matches(bytes, plan.hash)) return yield* failed(`The download didn't match ${source.name}'s published checksum, so it wasn't installed.`)
   const into = join(work, "out")
   yield* fs.makeDirectory(into)
@@ -60,7 +60,7 @@ export const swapIn = Effect.fnUntraced(function* (program: string, dest: string
 })
 
 const install = Effect.fn("cli.install")(
-  function* (id: CliId, latest: string | undefined) {
+  function* (id: CliId, latest: string | undefined, onShare: (share: number) => void) {
     const fs = yield* FileSystem.FileSystem
     const source = SOURCES[id]
     // Only what Zorel keeps: a copy that comes first on the PATH from elsewhere (Homebrew, npm) is updated where it came
@@ -68,7 +68,8 @@ const install = Effect.fn("cli.install")(
     const state = yield* cliState(id, latest)
     if (state.keeper === "you") return yield* failed(`${source.name} here comes from somewhere else (${state.version ?? "?"}): update it where you installed it.`)
     if (state.version && state.version !== "?" && !state.behind) return state.version
-    const got = yield* fetchChecked(id, yield* fs.makeTempDirectoryScoped({ prefix: `zorel-${id}-` }))
+    const got = yield* fetchChecked(id, yield* fs.makeTempDirectoryScoped({ prefix: `zorel-${id}-` }), onShare)
+    onShare(1)
     if (source.selfInstall) {
       // Claude Code puts itself in place (its versions folder and the launcher), as its own installer runs it.
       const { code, err } = yield* runToEnd(ChildProcess.make(got.program, ["install"], { stdin: "ignore", env: { HOME: home() }, extendEnv: true }))
@@ -89,7 +90,14 @@ const install = Effect.fn("cli.install")(
 export const makeClis = Effect.gen(function* () {
   // The latest version each source offers: kept 6 hours, a miss only 10 minutes. Checks that come while one is out wait for it.
   const latest = yield* Cache.makeWith(latestOf, { capacity: CLI_IDS.length, timeToLive: (read) => (Exit.isSuccess(read) && read.value ? "6 hours" : "10 minutes") })
-  const installOne = yield* sharedRun((id: CliId) => Effect.flatMap(Cache.get(latest, id), (last) => install(id, last)))
+  const shares = new Map<CliId, number>()
+  const installOne = yield* sharedRun((id: CliId) =>
+    Effect.suspend(() => {
+      const onShare = (share: number) => void shares.set(id, share)
+      onShare(0)
+      return Effect.flatMap(Cache.get(latest, id), (last) => install(id, last, onShare))
+    }).pipe(Effect.ensuring(Effect.sync(() => shares.delete(id))))
+  )
   const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | HttpClient.HttpClient>()
   return {
     /** `fresh`: reads the latest versions again now. */
@@ -99,6 +107,8 @@ export const makeClis = Effect.gen(function* () {
         (id) => Effect.flatMap(fresh ? Cache.refresh(latest, id) : Cache.get(latest, id), (last) => cliState(id, last)),
         { concurrency: "unbounded" }
       ).pipe(Effect.provide(platform)),
+    /** How much of each install under way has been downloaded, 0 to 1 (1: being checked and put in place). */
+    installing: Effect.sync(() => Object.fromEntries(shares)),
     /** The version it has now. */
     install: (id: CliId) => Effect.provide(installOne(id), platform)
   } as const

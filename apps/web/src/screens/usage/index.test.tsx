@@ -56,6 +56,18 @@ test("a click on an agent's row filters the page to it, and a second click shows
   expect(screen.getByRole("button", { name: "Bia" })).toBeTruthy()
 })
 
+test("the hint speaks of limits only when an agent has one, and a single line on the chart says its model", async () => {
+  await page()
+  await screen.findByRole("button", { name: "Ana" })
+  expect(screen.getByText(/monthly limit/)).toBeTruthy()
+  expect(document.querySelector(".zr-usage-plot")!.textContent).toContain("Sonnet")
+  cleanup()
+  clearResourceCache()
+  usage.agents.mockResolvedValue([agent("ana", "Ana", null), agent("bia", "Bia", null)])
+  await page()
+  expect(await screen.findByText("What each agent used in this range.")).toBeTruthy()
+})
+
 test("the metric switch moves cost to tokens", async () => {
   await page()
   await screen.findByRole("button", { name: "Ana" })

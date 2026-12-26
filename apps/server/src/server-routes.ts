@@ -41,15 +41,18 @@ const jsonOf = (raw: Uint8Array): unknown => {
   }
 }
 
+/** The team's own directory (access.ts People): for each request here, and for the runtime (main.ts). */
+export const directoryOf = (a: ZorelAuth) => ({
+  exists: (id: string) => roleOf(a, id) !== undefined,
+  role: (id: string) => roleOf(a, id),
+  name: (id: string) => (a.db.query("SELECT name FROM auth_users WHERE id = ?").get(id) as { name: string } | null)?.name
+})
+
 export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Effect.Effect<void, never, R>, live = new LiveSessions()) {
   const origin = mode.publicUrl.origin
   const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
   const signatures = requestSignatures(a.db)
-  const people = {
-    exists: (id: string) => roleOf(a, id) !== undefined,
-    role: (id: string) => roleOf(a, id),
-    name: (id: string) => (a.db.query("SELECT name FROM auth_users WHERE id = ?").get(id) as { name: string } | null)?.name
-  }
+  const people = directoryOf(a)
   const allowed = new Set([origin, ...(mode.allowedOrigins ?? [])]) // spec 037: the public URL, and only the origins the operator named
   // A device's request against the capability matrix: its kind, whether it carried a valid signature, or why it's
   // refused (a bad signature, whatever the route; a phone's unsigned request that must be signed).

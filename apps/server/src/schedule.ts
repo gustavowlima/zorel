@@ -62,7 +62,7 @@ export function parseTriage(text: string): { act: boolean; why: string } | undef
 }
 
 
-// A routine and its own chat (the agent as its only member). Fails with the cron's error when it isn't one.
+// A routine and its own chat (the agent as its only member). timezone: the clock its hours are read in, kept with it. Fails with the cron's error when it isn't one.
 export const createRoutineFor = (
   store: Repository,
   agent: Agent,
@@ -76,7 +76,7 @@ export const createRoutineFor = (
     const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: (yield* Actor).id })
     yield* store.updateChat(chat.id, { title: `${input.name} (routine)` })
     const { onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId } = input
-    return yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: input.name, prompt: input.prompt, cron: input.cron, token: input.webhook ? newToken() : null, nextRunAt: next.at, watch: input.watch ?? null, onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId })
+    return yield* store.createRoutine({ timezone, agentId: agent.id, chatId: chat.id, name: input.name, prompt: input.prompt, cron: input.cron, token: input.webhook ? newToken() : null, nextRunAt: next.at, watch: input.watch ?? null, onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId })
   })
 
 // ---------- watching a connector ----------

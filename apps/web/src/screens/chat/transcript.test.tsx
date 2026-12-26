@@ -26,7 +26,7 @@ vi.mock("@legendapp/list/react", async () => {
   return { LegendList }
 })
 // The live row holds the question card's answer field.
-vi.mock("./rows/timeline-row", () => ({ TimelineRow: ({ row }: { row: { key: string } }) => (row.key === "t1" ? <input data-ask-id="q1" aria-label="answer" /> : <span>{row.key}</span>) }))
+vi.mock("./rows/timeline-row", () => ({ TimelineRow: ({ row }: { row: { key: string } }) => (row.key === "t1" ? <div data-request="q1"><input data-ask-id="q1" aria-label="answer" /></div> : <span>{row.key}</span>) }))
 
 import { Transcript } from "./transcript"
 import type { Row } from "./model/rules"
@@ -37,6 +37,10 @@ const rows: Row[] = [
   { kind: "live", key: "t1", turnId: "t1" }
 ]
 const view = (over: Partial<Parameters<typeof Transcript>[0]> = {}) => <Transcript chatId="c1" rows={rows} loaded reveal={undefined} label="Transcript" marks={[]} {...over} />
+const ask = { id: "q1", key: "t1", atEnd: true, label: "Ana asks you", face: { name: "Ana", color: null, position: 0 } }
+// Where the card is on screen: jsdom measures nothing, so a test says when it is below the view.
+const cardAt = (top: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { return (this.hasAttribute("data-request") ? { top, bottom: top + 100 } : { top: 0, bottom: 600 }) as DOMRect })
+const looked = () => act(async () => { await new Promise((r) => setTimeout(r, 200)) })
 const READING = "zorel.reading."
 const away = () => act(() => ctl.onScroll!({ nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 5000 }, layoutMeasurement: { height: 600 } } }))
 const atTail = () => act(() => ctl.onScroll!({ nativeEvent: { contentOffset: { y: 4400 }, contentSize: { height: 5000 }, layoutMeasurement: { height: 600 } } }))
@@ -49,7 +53,7 @@ beforeEach(() => {
   ctl.calls = []
   ctl.failKey = false
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 test("leaving the chat right after a scroll still saves the place (the list is asked before it goes)", () => {
   const { unmount } = render(view())
@@ -116,47 +120,56 @@ test("a place is saved under the chat it was read in (a list for another chat is
   expect(saved("b")).toBeNull()
 })
 
-test("a question that arrives while you follow the tail takes the list to the end", () => {
+test("a request that arrives while you follow the tail takes the list to the end", async () => {
+  cardAt(400)
   const { rerender } = render(view())
-  rerender(view({ asking: { id: "q1", key: "t1" } }))
+  rerender(view({ asks: [ask] }))
   expect(ctl.calls).toContainEqual(["end"])
-  expect(screen.queryByRole("button", { name: "The agent asked a question" })).toBeNull()
+  await looked()
+  expect(screen.queryByRole("button", { name: "Ana asks you" })).toBeNull()
 })
 
-test("away from the tail it only says so, and the notice goes to the card", () => {
+test("while its card is out of sight a button says who asks and goes to it", async () => {
+  const card = cardAt(4000)
   const { rerender } = render(view())
   away()
-  rerender(view({ asking: { id: "q1", key: "t1" } }))
+  rerender(view({ asks: [ask] }))
   expect(ctl.calls).not.toContainEqual(["end"])
-  fireEvent.click(screen.getByRole("button", { name: "The agent asked a question" }))
+  await looked()
+  fireEvent.click(screen.getByRole("button", { name: "Ana asks you" }))
   expect(ctl.calls).toContainEqual(["key", { key: "t1", viewPosition: 1, animated: false }])
-  expect(screen.queryByRole("button", { name: "The agent asked a question" })).toBeNull()
+  card.mockRestore()
+  cardAt(400)
+  atTail()
+  expect(screen.queryByRole("button", { name: "Ana asks you" })).toBeNull()
 })
 
 test("at the tail the answer box takes the keyboard (from an empty message box), unless you are writing", async () => {
   const { rerender } = render(view())
-  rerender(view({ asking: { id: "q1", key: "t1" } }))
+  rerender(view({ asks: [ask] }))
   await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
   expect(document.activeElement).toBe(screen.getByLabelText("answer"))
   cleanup()
   const empty = render(<><textarea aria-label="message" />{view()}</>)
   screen.getByLabelText("message").focus()
-  empty.rerender(<><textarea aria-label="message" />{view({ asking: { id: "q1", key: "t1" } })}</>)
+  empty.rerender(<><textarea aria-label="message" />{view({ asks: [ask] })}</>)
   await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
   expect(document.activeElement).toBe(screen.getByLabelText("answer"))
   cleanup()
   const box = render(<><textarea aria-label="message" defaultValue="half a sentence" />{view()}</>)
   screen.getByLabelText("message").focus()
-  box.rerender(<><textarea aria-label="message" defaultValue="half a sentence" />{view({ asking: { id: "q1", key: "t1" } })}</>)
+  box.rerender(<><textarea aria-label="message" defaultValue="half a sentence" />{view({ asks: [ask] })}</>)
   await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
   expect(document.activeElement).toBe(screen.getByLabelText("message"))
 })
 
-test("a question already waiting when the chat opens at a saved place only offers the notice", async () => {
+test("a request already waiting when the chat opens at a saved place only offers the button", async () => {
+  cardAt(4000)
   localStorage.setItem(READING + "c1", JSON.stringify({ atEnd: false, key: "m2", offset: 0 }))
-  render(view({ asking: { id: "q1", key: "t1" } }))
+  render(view({ asks: [ask] }))
   expect(ctl.calls).not.toContainEqual(["end"])
   await act(async () => {})
   away() // the restore lands away from the tail
-  expect(screen.getByRole("button", { name: "The agent asked a question" })).toBeTruthy()
+  await looked()
+  expect(screen.getByRole("button", { name: "Ana asks you" })).toBeTruthy()
 })

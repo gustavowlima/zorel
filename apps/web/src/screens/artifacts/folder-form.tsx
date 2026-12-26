@@ -37,7 +37,7 @@ export function NewFolderDialog({ error, onSubmit, onCancel }: NewProps) {
         />
         {mode === "specific" && <ShareEditor draft={draft} onChange={setDraft} />}
         <DialogActions>
-          <Button variant="ghost" onPress={onCancel}>{t("common.cancel")}</Button>
+          <Button onPress={onCancel}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit">{m("createFolder")}</Button>
         </DialogActions>
       </DialogForm>

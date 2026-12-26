@@ -111,7 +111,7 @@ export function RunTrace() {
                       <div className="rt-chips">
                         <Button variant="primary" size="sm" onPress={() => void resolve(s.id, "again")}>{t("flows.uncertain.again")}</Button>
                         <Button variant="secondary" size="sm" onPress={() => void resolve(s.id, "skip")}>{t("flows.uncertain.skip")}</Button>
-                        <Button variant="ghost" size="sm" onPress={() => void resolve(s.id, "stop")}>{t("flows.uncertain.stop")}</Button>
+                        <Button size="sm" onPress={() => void resolve(s.id, "stop")}>{t("flows.uncertain.stop")}</Button>
                       </div>
                     </div>
                   )}

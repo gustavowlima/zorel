@@ -1,6 +1,6 @@
 // Looks the timeline rows repeat: the bordered card, the status dot, the code box and the class strings (motion, bare button, link, mono).
 import { cx } from "@zorel/ui"
-import type { ComponentProps } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 /** A row's entrance and the working-text sweep. The keyframes live in chat.css (a keyframe has no utility). */
 export const ENTER = "animate-[chat-enter_var(--dur-spring)_var(--ease-spring)] motion-reduce:animate-none"
@@ -12,8 +12,9 @@ export const BARE = "cursor-default bg-transparent p-0 text-left [font-family:in
 /** A small accent text button ("Show all", "See in pending"). */
 export const LINK = cx(BARE, "self-start text-small text-accent-text hover:underline")
 export const MONO = "[font-family:var(--font-mono,ui-monospace,monospace)]"
-/** The copy and info actions of a row: hidden until the pointer or the keyboard is on it (`group/row` on the row). */
-export const ROW_ACTIONS = "flex min-h-(--control-h-xs) items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 focus-within:opacity-100"
+/** The copy and info actions of a row: hidden until the pointer or the keyboard is on it (`group/row` on the row).
+ *  They sit in the row's own bottom padding (transcript.tsx, 10px), so unseen they don't open a gap between messages. */
+export const ROW_ACTIONS = "-mb-2.5 flex min-h-(--control-h-xs) items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 focus-within:opacity-100"
 
 /** The bordered rounded box cards under a reply share; `surface` fills it. */
 export function RowCard({ as: Tag = "div", surface = false, className, ...props }: { as?: "div" | "section"; surface?: boolean } & ComponentProps<"div">) {
@@ -26,7 +27,7 @@ export function Dot({ className }: { className?: string }) {
 }
 
 /** A command, path or output in a box. */
-export function CodeBox({ text, tone }: { text: string; tone?: "muted" }) {
+export function CodeBox({ text, tone }: { text: ReactNode; tone?: "muted" }) {
   return (
     <pre data-tone={tone} className={cx("m-0 rounded-block bg-code px-2.5 py-1.5 text-small leading-small text-fg-secondary wrap-anywhere whitespace-pre-wrap data-[tone=muted]:text-fg-muted", MONO)}>
       {text}

@@ -1,8 +1,8 @@
 // Small pieces the panels share: +/− counts, a status letter (never colour alone), empty state,
 // and the file icon.
 import { t } from "@zorel/i18n"
-import { EmptyState, cx } from "@zorel/ui"
-import type { ReactNode } from "react"
+import { EmptyState, IconButton, type IconButtonProps, ScrollRow, Tooltip, cx } from "@zorel/ui"
+import { type ReactNode, useEffect, useRef } from "react"
 import { FileIcon as File, FileIcon as FileCode, FileImage, FileIcon as FileJson, DocumentIcon, Folder, type ZIcon } from "@zorel/icons"
 import { publicUrl } from "../../../components/logo-tile"
 import type { FileStatus } from "./types"
@@ -46,13 +46,25 @@ export const STATIC_ROW = ROW
 /** A row that presses: hover and the selected state (`data-selected`) tint it. Works on a React Aria Button and on a plain button. */
 export const PRESS_ROW = cx(ROW, "bg-transparent hover:bg-hover data-[hovered]:bg-hover data-[selected]:bg-select data-[selected]:text-fg")
 
+/** A Button that fills a row keeps still: the press that shrinks a button would open a gap at the row's ends. */
+export const STILL = "data-[pressed]:scale-100 data-[hovered]:not-data-[disabled]:translate-y-0"
+
 /** The initials of a person in a small disc. */
 export function Initials({ children }: { children: ReactNode }) {
   return <span className="inline-flex size-7 flex-none items-center justify-center rounded-full bg-control text-label font-semibold text-fg-secondary">{children}</span>
 }
 
 export const TAB_CHIP =
-  "inline-flex h-(--control-h-sm) max-w-45 flex-none items-center rounded-control-sm pl-3 text-body-xs text-fg-muted hover:bg-control data-[ended]:text-fg-dim data-[selected]:bg-control data-[selected]:text-fg"
+  "inline-flex h-(--control-h-sm) max-w-45 flex-none items-center rounded-control-sm pl-3 text-body-xs text-fg-muted hover:bg-hover data-[ended]:text-fg-dim data-[selected]:bg-surface data-[selected]:text-fg"
+
+/** An action of a panel's own bar: its icon, and its name on hover (`hint` adds the keys). */
+export function Tool({ hint, ...button }: IconButtonProps & { hint?: string }) {
+  return (
+    <Tooltip text={hint ? `${button.label} (${hint})` : button.label}>
+      <IconButton size="xs" {...button} />
+    </Tooltip>
+  )
+}
 
 /** A tab of a panel strip: a pill holding a label button and, beside it, a close button. `selected` and `ended` ride on data attributes. */
 export function TabChip({ selected = false, ended = false, className, children, ...rest }: { selected?: boolean; ended?: boolean; className?: string; children: ReactNode; role?: string; onContextMenu?: (e: React.MouseEvent) => void }) {
@@ -65,6 +77,21 @@ export function TabChip({ selected = false, ended = false, className, children, 
     >
       {children}
     </span>
+  )
+}
+
+/** A row of tabs: arrows and a soft fade where it hides more, and the tab shown (`active`) always in sight. */
+export function TabStrip({ label, active, className, children }: { label: string; active: string | null | undefined; className?: string; children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    strip.current?.querySelector("[role=tab][aria-selected=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+  }, [active])
+  return (
+    <div ref={strip} role="tablist" aria-label={label} className={cx("min-w-0 flex-1", className)}>
+      <ScrollRow labels={{ back: t("explorer.tabsBack"), forward: t("explorer.tabsForward") }} className="[&_[role=tab]]:scroll-mx-20 [&_.zr-scrollrow-inner]:gap-1">
+        {children}
+      </ScrollRow>
+    </div>
   )
 }
 

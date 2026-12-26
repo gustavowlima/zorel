@@ -116,7 +116,7 @@ export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
     <section className="flex min-h-0 min-w-0 flex-col gap-4 p-4 [overflow-wrap:anywhere] @min-[52rem]:p-6">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2.5">
-          <h3 className="m-0 text-title leading-title font-semibold">{mm("notes")}</h3>
+          <h3 className="m-0 text-lead leading-lead font-semibold">{mm("notes")}</h3>
           {saveState && <span className="text-label text-fg-dim">{mm(saveState)}</span>}
         </div>
         <div className="flex items-center gap-1">
@@ -145,7 +145,7 @@ export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
       )}
       {conflict && (
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button size="sm" variant="ghost" isDisabled={saving} onPress={() => {
+          <Button size="sm" isDisabled={saving} onPress={() => {
             setDraft(null)
             setConflict(null)
             setEditorVersion((version) => version + 1)
@@ -216,7 +216,7 @@ function ReviseNotesDialog({ id, markdown, onClose, onApply }: {
             <Field label={mm("notesInstruction")} placeholder={mm("notesInstructionExample")} value={instruction} onChange={setInstruction} maxLength={2000} autoFocus />
             {errorMessage && <p className="m-0 text-small text-danger" role="alert">{errorMessage}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+              <Button onPress={onClose}>{t("common.cancel")}</Button>
               <Button type="submit" variant="primary" isDisabled={!selected || !instruction.trim() || busy}>
                 {busy ? <Spinner label={mm("revisingNotes")} /> : mm("generateProposal")}
               </Button>

@@ -13,7 +13,7 @@ export const MAP: Readonly<Record<string, string>> = {
   Check: "check", ChevronDown: "chevron-down", ChevronLeft: "chevron-left", ChevronRight: "chevron-right", ChevronUp: "chevron-up", ChevronsDownUp: "collapse",
   CircleAlert: "error", CircleCheck: "success", CircleChevronDown: "select", CircleHelp: "help", CircleStop: "stop", CircleUser: "person", CircleX: "error",
   ClipboardCopy: "clipboard", ClipboardPaste: "paste", Clock: "clock", CloudOff: "cloud-off", Code: "code", Code2: "code", Columns2: "column-left", Columns3: "column-right",
-  Copy: "copy", CornerDownRight: "corner-down-right", Cpu: "chip", Crosshair: "locate", Database: "database", DecimalsArrowLeft: "decimals-fewer", DecimalsArrowRight: "decimals-more", Dot: "dot",
+  Copy: "copy", CornerDownRight: "corner-down-right", CornerUpLeft: "corner-up-left", Cpu: "chip", Crosshair: "locate", Database: "database", DecimalsArrowLeft: "decimals-fewer", DecimalsArrowRight: "decimals-more", Dot: "dot",
   Download: "download", Ellipsis: "more", Eraser: "eraser", ExternalLink: "external-link", Eye: "eye", EyeOff: "eye-off",
   File: "file", FileCode: "file", FileDiff: "diff", FileDown: "file-download", FileImage: "file-image", FileJson: "file", FilePlus: "file-plus", FileText: "document", FileX: "file-x",
   Filter: "filter", Folder: "folder", FolderOpen: "folder-open", Frame: "frame", Funnel: "filter", Gauge: "gauge", GitBranch: "branch", GitPullRequest: "pull-request", Globe: "globe",

@@ -81,6 +81,23 @@ export function t(key: MessageKey, params?: Params): string {
   })
 }
 
+/** A zone as people call it ("Horário de Brasília"); its id where the engine has no name for it (the phone's). */
+export function zoneName(zone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat(locale(), { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(0)
+    return parts.find((p) => p.type === "timeZoneName")?.value.replace(/ (Padrão|Standard)\b/, "") ?? zone
+  } catch {
+    return zone
+  }
+}
+
+/** A server phrase's values as the person reads them: `zone` by its name, `date` ("2026-12-26") as a date. */
+export const phraseParams = (params: Readonly<Record<string, string>> = {}): Params => ({
+  ...params,
+  ...(params.zone && { zone: zoneName(params.zone) }),
+  ...(params.date && { date: new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.parse(params.date)) })
+})
+
 // ---------- numbers, dates, durations ----------
 
 const cache = new Map<string, Intl.NumberFormat>()

@@ -98,6 +98,17 @@ export function createPayload(f: Fields, extra: { knowledge?: "read" | "write"; 
   }
 }
 
+interface Server {
+  id: string
+  name: string
+  enabled: boolean
+  projectId: string | null
+  mode: string
+}
+/** The connectors an agent may be given: the ones that are on, for everyone or of its project. */
+export const connectorsFor = <S extends Server>(servers: readonly S[], projectId: string | null): S[] => servers.filter((s) => s.enabled && (s.projectId === null || s.projectId === projectId))
+export const connectorOf = (s: Server) => ({ id: s.id, name: s.name, connected: true, readOnly: s.mode === "read" })
+
 // ---------- browse ----------
 
 export interface TemplateView {

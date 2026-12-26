@@ -4,7 +4,7 @@
 // the diff, in the style of the repository's recent commits. Nothing here runs without the person pressing it.
 // How git itself is run, and why never plainly: git-run.ts.
 import { BunServices } from "@effect/platform-bun"
-import { GitFailed, type GitStatus } from "@zorel/contracts"
+import { type FileDiff, GitFailed, type GitStatus } from "@zorel/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { rmdirSync } from "node:fs"
 import { which } from "./cli/index"
@@ -12,7 +12,8 @@ import type { Ran } from "./command"
 import { readText } from "./fs-ops"
 import { ghRepo, isNetworkUrl, makeGitRun } from "./git-run"
 
-const MAX_DIFF = 40_000 // diff text handed to the model for a draft
+const MAX_DIFF = 40_000 // diff text handed to the model for a draft, and shown of one file
+const MAX_NEW_FILES = 200 // new files read for the panel's diff
 const OUT_CAP = 2_000 // git's message kept for an error
 const NO_REPO: GitStatus = { repo: false, branch: null, base: null, upstream: null, ahead: 0, behind: 0, files: [], remote: false, gh: false, pr: null, commits: [], conflicts: [] }
 
@@ -89,6 +90,30 @@ const linesOf = (out: string) => out.split("\n").filter(Boolean)
 // A new file's start, read as the Files panel reads it: a link that leaves the folder gives nothing.
 const untrackedText = (cwd: string, path: string) => Effect.orElseSucceed(Effect.try(() => (readText(cwd, path).contents ?? "").slice(0, 4000)), () => "")
 
+// One file of `git diff`: its status from the header, its counts from the lines; no hunk means binary (or only its mode).
+function fileDiff(chunk: string): FileDiff[] {
+  const path = /^diff --git a\/(.+?) b\/(.+)$/m.exec(chunk)?.[2]
+  if (!path) return []
+  const at = chunk.search(/^@@ /m)
+  const lines = at < 0 ? [] : chunk.slice(at).split("\n")
+  const head = at < 0 ? chunk : chunk.slice(0, at)
+  return [{
+    path,
+    status: /^new file mode/m.test(head) ? "added" : /^deleted file mode/m.test(head) ? "deleted" : "modified",
+    added: lines.filter((l) => l.startsWith("+")).length,
+    removed: lines.filter((l) => l.startsWith("-")).length,
+    patch: at < 0 ? "" : clip(chunk)
+  }]
+}
+
+// A file git doesn't follow yet, read as the Files panel reads it: all its lines are new. A link that leaves the folder,
+// a binary or a very large file comes with no lines.
+const newFile = (cwd: string, path: string) =>
+  Effect.map(Effect.orElseSucceed(Effect.try(() => readText(cwd, path).contents ?? ""), () => ""), (text): FileDiff => {
+    const lines = text === "" ? [] : text.replace(/\n$/, "").split("\n")
+    return { path, status: "added", added: lines.length, removed: 0, patch: lines.length ? clip(`@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join("\n")}\n`) : "" }
+  })
+
 // The folder, when it is empty: never what someone left in it (rmdir refuses that).
 const dropEmpty = (dir: string) => Effect.ignore(Effect.try(() => rmdirSync(dir)))
 
@@ -148,6 +173,22 @@ const makeGit = Effect.gen(function* () {
       { concurrency: "unbounded" }
     )
     return { repo: true, ...now, base, remote, gh: !!gh, pr, commits: parseLog(log, now.ahead), conflicts } satisfies GitStatus
+  })
+
+  /** What isn't committed yet in the folder, file by file (nothing is staged: the index is left as it is). */
+  const uncommitted = Effect.fn("git.uncommitted")(function* (cwd: string) {
+    if (!(yield* isRepo(cwd))) return []
+    // Before the first commit there is no HEAD: what is staged then counts against nothing.
+    const base = (yield* word(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"])) ? ["HEAD"] : ["--cached"]
+    const [patch, untracked] = yield* Effect.all(
+      [
+        git(cwd, ["-c", "core.quotepath=false", "diff", "--relative", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", ...base]),
+        git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"])
+      ],
+      { concurrency: "unbounded" }
+    )
+    const added = yield* Effect.forEach(untracked.split("\0").filter(Boolean).slice(0, MAX_NEW_FILES), (path) => newFile(cwd, path))
+    return [...patch.split(/^(?=diff --git )/m).flatMap(fileDiff), ...added].sort((a, b) => (a.path < b.path ? -1 : 1))
   })
 
   // ---------- commit, push, pull request ----------
@@ -354,7 +395,7 @@ const makeGit = Effect.gen(function* () {
   })
 
   return {
-    status, isRepo, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
+    status, uncommitted, isRepo, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
     addWorktree, removeWorktree, mergeWorktree, discardWorktree, copyHoldsWork, worktreeSummary
   } as const
 })

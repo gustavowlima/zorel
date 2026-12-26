@@ -2,14 +2,14 @@
 // item of an agent's ⋯ (the list row and the page); Import is an item of "New agent" and creates the agent in the project
 // it started from, then opens it. A file that doesn't work says why; the engine's words are shown when it refuses.
 import { t } from "@zorel/i18n"
-import { Button, Dialog } from "@zorel/ui"
+import { Dialog } from "@zorel/ui"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { placeInProject } from "./data"
 import { exportAgentFile, fileSlug, importAgentFile } from "./rules"
 import type { Agent } from "./types"
-import { Actions, Hint, refusal } from "./ui"
+import { Hint, refusal } from "./ui"
 
 /** A file bigger than this is not an agent's: the cap keeps a wrong pick from being read whole. */
 const MAX_BYTES = 1 << 20
@@ -49,9 +49,8 @@ export function useAgentImport(projectId: string | null) {
   const element = (
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden aria-hidden tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f) }} />
-      <Dialog title={notice?.title ?? ""} isOpen={notice !== null} onClose={() => setNotice(null)}>
+      <Dialog title={notice?.title ?? ""} isOpen={notice !== null} onClose={() => setNotice(null)} closeLabel={t("common.close")}>
         {notice?.reason && <Hint>{notice.reason}</Hint>}
-        <Actions><Button onPress={() => setNotice(null)}>{t("common.close")}</Button></Actions>
       </Dialog>
     </>
   )

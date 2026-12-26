@@ -1,6 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { Markdown, MarkdownProvider, type MarkdownEnv } from "./markdown"
+
+// jsdom measures no text, which Mermaid needs: its own drawing is checked in a browser.
+vi.mock("../../components/viewers/mermaid", () => ({ drawMermaid: async (text: string) => (text === "pie" ? '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' : Promise.reject(new Error("unknown"))) }))
 
 afterEach(cleanup)
 
@@ -63,3 +66,43 @@ test("code blocks and tables scroll by keyboard: focusable named regions", () =>
   expect(screen.getAllByRole("region")).toHaveLength(2)
 })
 
+
+const SVG = '<svg viewBox="0 0 24 12"><title>Two dots</title><script>alert(1)</script><circle cx="6" cy="6" r="4"/></svg>'
+
+test("an SVG block is drawn as a picture, never as markup, with its code one click away", async () => {
+  show("```xml\n" + SVG + "\n```")
+  const img = (await screen.findByRole("img", { name: "Two dots" })) as HTMLImageElement
+  expect(img.src).toMatch(/^data:image\/svg\+xml,/)
+  expect(decodeURIComponent(img.src)).toContain('<svg width="24" height="12" xmlns="http://www.w3.org/2000/svg"')
+  expect(document.querySelector("script, circle")).toBeNull()
+  fireEvent.click(screen.getByRole("radio", { name: "Code" }))
+  expect(screen.getByRole("region").textContent).toContain("<circle")
+})
+
+test("a drawing still being written, or one that is broken, shows its code", async () => {
+  show("```svg\n" + SVG)
+  expect(screen.getByRole("region").textContent).toContain("<circle")
+  expect(screen.queryByRole("radio", { name: "Preview" })).toBeNull()
+  cleanup()
+  show("```svg\n<svg><g></svg>\n```")
+  expect(await screen.findByText("This couldn't be drawn. Here is its code.")).toBeTruthy()
+  expect(screen.getByRole("region").textContent).toContain("<g>")
+})
+
+test("a Mermaid block is drawn, and one it can't read shows its code", async () => {
+  show("```mermaid\npie\n```")
+  expect(await screen.findByRole("img", { name: "Diagram" })).toBeTruthy()
+  cleanup()
+  show("```mermaid\nnot a diagram\n```")
+  expect(await screen.findByText("This couldn't be drawn. Here is its code.")).toBeTruthy()
+})
+
+test("a finished code block takes the editor's colours and keeps its text; one still being written stays plain", async () => {
+  const { container, rerender } = render(<Markdown text={"```ts\nconst a = 1"} />)
+  await new Promise((r) => setTimeout(r, 50))
+  expect(container.querySelector("pre span")).toBeNull()
+  rerender(<Markdown text={"```ts\nconst a = 1\n\nlet b = \"x\"\n```"} />)
+  await waitFor(() => expect(container.querySelector("pre span[style]")).toBeTruthy(), { timeout: 8000 })
+  expect(container.querySelector("pre")?.textContent).toBe('const a = 1\n\nlet b = "x"')
+  expect(new Set([...container.querySelectorAll<HTMLElement>("pre span")].map((s) => s.style.color)).size).toBeGreaterThan(2)
+})

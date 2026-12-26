@@ -2,18 +2,19 @@
 // agents may sign in with it (each switch saves at once, so taking one off is immediate), its last uses, Delete.
 import type { VaultBlock } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, buttonStyles, EmptyState, Note, SettingRow, SettingsGroup, Switch , SettingsSkeleton } from "@zorel/ui"
-import { ChevronRight, Lock, Plus } from "@zorel/icons"
+import { Button, buttonStyles, EmptyState, Note, SettingRow, SettingLink, SettingsGroup, Switch , SettingsSkeleton } from "@zorel/ui"
+import { Lock, Plus } from "@zorel/icons"
 import { useState } from "react"
 import { Failed, Loaded } from "../../../components/loaded"
 import { LogoTile } from "../../../components/logo-tile"
 import { LoginDialog, type VaultItem } from "../../../components/vault/login-dialog"
 import { engine } from "../../../engine"
+import { PageControls } from "../../../shell/top-bar"
 import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import type { Agent } from "./types"
 import { AgentSwitches, UsedByBadge } from "./used-by"
-import { Actions, BackButton, Column, ErrorLine, Lede, Muted, Panel, RowHint, RowText, RowTitle, useConfirm } from "./ui"
+import { Actions, BackButton, Column, ErrorLine, Lede, Muted, Panel, useConfirm } from "./ui"
 
 const host = (item: VaultItem) => URL.parse(item.origin)?.host ?? item.origin
 const Mark = ({ item }: { item: VaultItem }) => <LogoTile kind="connectors" name={item.name} className="inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg-secondary" />
@@ -25,7 +26,7 @@ function VaultUnavailable({ block, team, recheck, hasLogins }: { block: VaultBlo
   return (
     <Panel className="flex items-start gap-4 p-5">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-item bg-warning-soft text-warning">
-        <Lock size={19} aria-hidden />
+        <Lock size={20} aria-hidden />
       </span>
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 text-lead leading-lead font-semibold">{t("vault.unavailable")}</h2>
@@ -51,13 +52,13 @@ export default function Vault() {
   if (status.state.kind === "failed") return <Failed text={t("vault.checkFailed")} onRetry={status.reload} />
   const block = status.state.data
   const add = block ? undefined : (
-    <Button variant="primary" size="sm" onPress={() => setAdding(true)}>
+    <Button variant="primary" onPress={() => setAdding(true)}>
       <Plus size={16} aria-hidden />
       {t("vault.add")}
     </Button>
   )
   return (
-    <Column className="max-w-3xl">
+    <Column>
       <Loaded resource={items.state} reload={items.reload}>
         {(all) => {
           const open = all.find((i) => i.id === openId)
@@ -68,22 +69,22 @@ export default function Vault() {
           return (
             <>
               {unavailable ?? (
-                <Actions className="justify-between">
+                <>
                   <Lede>{t("vault.intro")}</Lede>
-                  {add}
-                </Actions>
+                  <PageControls>{add}</PageControls>
+                </>
               )}
               <SettingsGroup title={t("vault.savedLogins")}>
                 {all.map((item) => (
-                  <button key={item.id} type="button" className="flex w-full cursor-default items-center gap-3 border-0 bg-transparent py-2.5 text-left text-inherit [font:inherit] hover:bg-hover" onClick={() => setOpenId(item.id)}>
-                    <Mark item={item} />
-                    <RowText>
-                      <RowTitle>{item.name}</RowTitle>
-                      {item.hasPassword ? <RowHint>{[host(item), item.username].filter(Boolean).join(" · ")}</RowHint> : <RowHint className="text-warning">{t("vault.missing")}</RowHint>}
-                    </RowText>
-                    {item.agentIds.length > 0 ? <UsedByBadge ids={item.agentIds} team={team} /> : <Muted>{t("vault.noAgents")}</Muted>}
-                    <ChevronRight size={16} aria-hidden />
-                  </button>
+                  <SettingLink
+                    key={item.id}
+                    lead={<Mark item={item} />}
+                    title={item.name}
+                    hint={item.hasPassword ? [host(item), item.username].filter(Boolean).join(" · ") : t("vault.missing")}
+                    tone={item.hasPassword ? undefined : "warning"}
+                    end={item.agentIds.length > 0 ? <UsedByBadge ids={item.agentIds} team={team} /> : <Muted>{t("vault.noAgents")}</Muted>}
+                    onPress={() => setOpenId(item.id)}
+                  />
                 ))}
               </SettingsGroup>
             </>
@@ -161,7 +162,7 @@ function Login({ item, team, passwordLocked, onBack, onChanged }: { item: VaultI
           hint={[item.origin, item.username].filter(Boolean).join(" · ")}
           control={
             <>
-              <Button variant="ghost" size="sm" onPress={remove}>{t("common.delete")}</Button>
+              <Button size="sm" onPress={remove}>{t("common.delete")}</Button>
               <Button size="sm" onPress={() => setEditing(true)}>{t("common.edit")}</Button>
             </>
           }

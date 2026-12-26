@@ -33,8 +33,8 @@ function CopyRow({ chatId, copy }: { chatId: string; copy: Copy }) {
           <span>{t("copies.line", { agent: copy.name })}</span>
           <code className="text-small leading-small text-fg-muted">{copy.branch}</code>
         </div>
-        <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => setAsking(true)}>{t("copies.discard")}</Button>
-        <Button variant="primary" size="sm" isDisabled={busy} onPress={() => run(() => engine.panels.joinWorktree(chatId, copy.agentId))}>{t("copies.merge")}</Button>
+        <Button size="sm" isDisabled={busy} onPress={() => setAsking(true)}>{t("copies.discard")}</Button>
+        <Button size="sm" isDisabled={busy} onPress={() => run(() => engine.panels.joinWorktree(chatId, copy.agentId))}>{t("copies.merge")}</Button>
       </div>
       {error ? <p className="m-0 text-danger" role="alert">{error}</p> : null}
       <ConfirmDialog

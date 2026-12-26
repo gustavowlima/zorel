@@ -54,7 +54,7 @@ export function NotifyGroup() {
   }
 
   return (
-    <SettingsGroup title={t("notify.group")}>
+    <SettingsGroup id={t("notify.group")}>
       <SettingRow
         title={t("settings.general.notify.attention")}
         hint={t("settings.general.notify.attentionHint")}

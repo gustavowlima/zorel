@@ -39,7 +39,18 @@ export function useChatContext(chatId: string) {
       people: team?.members.map((m) => ({ id: m.userId, name: m.name })) ?? [],
       team: team !== undefined
     }
-  }, ["chats", "projects", "agents", "teams"])
+  }, ["chats", "projects", "agents", "teams"], `chat-context:${chatId}`)
+}
+
+/** Git in the chat's folder. The chat asks when it opens, so the panel finds the answer ready; only the open panel follows changes. */
+export function useGitStatus(chatId: string, folder: string | null, lists: Parameters<typeof useResource>[1] = []) {
+  // The key carries the folder: it arrives after the first read, and git is asked again then.
+  return useResource(() => (folder ? engine.panels.gitStatus(chatId) : Promise.reject(new Error("no folder"))), lists, folder ? `git:${chatId}:${folder}` : undefined)
+}
+
+/** The project's files. The panel asks when it opens, so Files finds them ready and only reads again behind what it shows. */
+export function useProjectFiles(chatId: string, projectId: string | null, lists: Parameters<typeof useResource>[1] = []) {
+  return useResource(() => (projectId ? engine.panels.files(projectId, chatId) : Promise.resolve([])), lists, projectId ? `files:${projectId}:${chatId}` : undefined)
 }
 
 export const initials = (name: string) => {

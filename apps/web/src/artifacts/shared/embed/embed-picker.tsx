@@ -69,7 +69,7 @@ export function EmbedPicker({ isOpen, onClose, onPick, exclude }: EmbedPickerPro
         <Field label={m("pasteLink")} description={m("pasteHint")} size="sm" value={link} onChange={setLink} error={link.trim() && !pasted ? m("badLink") : undefined} />
         <Switch isSelected={live} onChange={setLive}>{m("keepUpdated")}</Switch>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onPress={onClose}>{m("cancel")}</Button>
+          <Button size="sm" onPress={onClose}>{m("cancel")}</Button>
           <Button variant="primary" size="sm" isDisabled={!result} onPress={done}>{m("embed")}</Button>
         </div>
       </div>

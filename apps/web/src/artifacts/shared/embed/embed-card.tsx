@@ -115,7 +115,7 @@ function Meta() {
   const at = card.resolved?.updatedAt
   return (
     <span className="inline-flex items-center gap-1 text-label text-fg-muted [&>svg]:text-(--kind)" data-kind={card.resolved?.kind}>
-      <Kind size={13} aria-hidden />
+      <Kind size={14} aria-hidden />
       {at !== undefined && <span>{m("updated", { when: agoOf(at) })}</span>}
     </span>
   )

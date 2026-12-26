@@ -1,5 +1,6 @@
 // How a turn recovers from a failure or a restart: retry on the same route, continue a cut reply, and resume after a crash.
 import type { FailureReason } from "@zorel/contracts"
+import { STEP_CUT } from "@zorel/contracts/steps"
 
 // A passing provider failure (the network dropped, a call timed out, a short rate limit) is tried again on the same route
 // before the turn gives up, but only when no other route is left to move to and nothing was acted on. Not a limit, billing or
@@ -24,13 +25,18 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set(["running", "waiting"])
 type SavedStep = { readonly kind: string; readonly status: string; readonly tool: string | null; readonly title: string; readonly args: string; readonly output: string }
 export const resumable = (resumes: number, saved: ReadonlyArray<Pick<SavedStep, "kind" | "status">>): boolean =>
   resumes < RESUME_MAX && !saved.some((s) => SIDE_EFFECT_KINDS.has(s.kind) && OPEN_STATUSES.has(s.status))
+/** Of a turn the pause cut, the open steps that may have happened: kept as cut, so the agent checks before doing them again. The others (reads) are redone. */
+export const cutMidway = <S extends Pick<SavedStep, "kind" | "status">>(saved: ReadonlyArray<S>): S[] => saved.filter((s) => SIDE_EFFECT_KINDS.has(s.kind) && OPEN_STATUSES.has(s.status))
+export const CUT_MIDWAY = `${STEP_CUT} It may or may not have taken effect.`
+/** What goes between a cut reply's text and the words it goes on with: a new sentence starts its own paragraph; the rest of one just follows. */
+export const seam = (before: string, next: string): string => (before && !before.endsWith("\n") && /^[\p{Lu}\d#*>`-]/u.test(next) ? "\n\n" : "")
 const RESUME_STEPS_MAX = 40
-/** The message a resumed turn ends with: the server restarted, what already ran (with results) and what was already written. */
+/** The message a resumed turn ends with: it was cut, what already ran (with results) and what was already written. */
 export const resumePrompt = (saved: ReadonlyArray<SavedStep>, partialText: string): string => {
   const done = saved.slice(-RESUME_STEPS_MAX)
   const lines = done.map((s) => `- ${s.tool ?? s.kind}: ${s.args || s.title} -> ${s.status}${s.output ? `: ${s.output.slice(0, 500)}` : ""}`)
   return [
-    "The server restarted while you were answering the request above. Continue exactly where you stopped. Do not repeat finished work, and do not redo tool calls whose results you already have.",
+    "You were cut off while answering the request above: the person paused Zorel, or the server restarted. That is over. Nobody cancelled the work: go on now from exactly where you stopped, until the request is done, without asking whether to continue. Do not repeat finished work, and do not redo tool calls whose results you already have. If a step below was stopped midway, check whether it took effect, then do what is left of it.",
     lines.length ? `Steps already finished:\n${lines.join("\n")}` : "",
     partialText ? `What you had already written (do not write it again):\n${partialText}` : ""
   ].filter(Boolean).join("\n\n")

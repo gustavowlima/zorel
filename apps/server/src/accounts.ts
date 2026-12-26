@@ -28,7 +28,11 @@ const SERVER = process.env.ZOREL_SERVER === "1"
 const SCREEN_MAX = 4000
 // A terminal's text without its colors and cursor moves, for the web to show as is.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching terminal escapes is the point
-const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\r/g, "").trim()
+const unstyled = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\r/g, "")
+const plain = (s: string) => unstyled(s).trim()
+
+/** The first link a sign-in printed: without the colors and hyperlink codes a CLI wraps it in, and whole (a space or a line's end follows it) unless `ended`. */
+export const signInLink = (screen: string, ended = false): string | null => (ended ? /https?:\/\/\S+/ : /https?:\/\/\S+(?=\s)/).exec(unstyled(screen))?.[0] ?? null
 
 // Which account provider serves a model provider.
 const ACCOUNT_OF_MODEL: Record<string, AccountProvider> = { "claude-cli": "claude", "codex-cli": "codex", antigravity: "antigravity" }
@@ -222,7 +226,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
         const seen = (data: Uint8Array) => {
           const text = decoder.decode(data, { stream: true })
           now.screen = (now.screen + text).slice(-SCREEN_MAX)
-          const url = /https?:\/\/\S+/.exec(text)?.[0]
+          const url = signInLink(now.screen)
           if (!url) return
           now.link ??= url
           Deferred.doneUnsafe(link, Effect.succeed(url))
@@ -320,7 +324,7 @@ export class Accounts extends Context.Service<Accounts, AccountsService>()("Acco
             signingIn.set(id, now)
             const link = yield* Deferred.make<string | null>()
             fork(signInWith(a, [bin, ...cli.login(a)], now, link)) // it goes on after this answer, until the CLI ends or Zorel does
-            const url = yield* Deferred.await(link).pipe(Effect.timeoutOrElse({ duration: "8 seconds", orElse: () => Effect.succeed(null) }))
+            const url = yield* Deferred.await(link).pipe(Effect.timeoutOrElse({ duration: "8 seconds", orElse: () => Effect.sync(() => (now.link ??= signInLink(now.screen, true))) }))
             if (!pasted) return { url }
             yield* Effect.sleep("600 millis") // the device code comes just after the link
             return { url, output: plain(now.screen) }

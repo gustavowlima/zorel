@@ -75,7 +75,10 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
           <FindBar query={find.query} onQuery={find.setQuery} matchCase={find.matchCase} onMatchCase={find.setMatchCase} total={find.total} at={find.at} onStep={find.step} onClose={find.close} replace={readOnly ? undefined : { onOne: find.replaceOne, onAll: find.replaceEvery }} />
         )}
         <Grid sheet={sheet} remote={remote} onMenu={open} marks={marks} onMark={(id) => comments?.openThread(id)} api={gridApi} finds={find.finds} />
-        {readOnly ? <FindOnlyDock onPress={find.show} /> : <SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} />}
+        {readOnly ? <FindOnlyDock onPress={find.show} /> : (
+          // A strip of its own: floating over the grid, the dock hid the last rows on screen.
+          <div className="relative h-14 flex-none border-t border-border [&>.fdock-slot]:bottom-2"><SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} /></div>
+        )}
       </div>
       <TabsBar sheet={sheet} onMenu={open} onAdd={() => void ACTIONS["tab-add"]?.(sheet, { kind: "cell" })} />
       <SheetDialogs sheet={sheet} key={sheet.dialog?.kind} />

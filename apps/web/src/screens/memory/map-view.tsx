@@ -6,15 +6,17 @@
 // Drawn as SVG by hand, not with FlowCanvas: that component is a node editor (it has no point selection, no per-point
 // look, no dashed bridges and lays nothing out by force), and this map is read-only with its own layout rules.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, EmptyState, IconButton, Menu, Segmented, cx, Presence, SidePanel } from "@zorel/ui"
+import { Button, EmptyState, IconButton, Menu, cx, Presence, SidePanel } from "@zorel/ui"
 import { Link, Maximize, Minus, Plus, Unlink, Close } from "@zorel/icons"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { useMemoryData } from "./data"
+import { OwnerControls } from "./facts-view"
+import { m } from "./messages"
 import { type Body, carryBodies, step, WARM } from "./force"
-import { connectOptions, isFact, kept, ownersOf, ownerName, scopeLabel } from "./rules"
+import { connectOptions, isFact, scopeLabel } from "./rules"
 import type { MapData, Memory, Point } from "./types"
 
 const KINDS = ["project", "agent", "concept", "subject"] as const
@@ -23,21 +25,12 @@ type Kind = (typeof KINDS)[number]
 const COLOR: Record<Kind, string> = { project: "var(--color-text-secondary)", agent: "var(--color-agent-1)", concept: "var(--color-agent-2)", subject: "var(--color-agent-4)" }
 
 export function MapView({ tab, onTab }: { tab: string; onTab: (tab: string) => void }) {
-  const { memories, owners } = useMemoryData()
+  const { memories } = useMemoryData()
   const facts = useMemo(() => memories.filter(isFact), [memories])
-  const keys = ["all", "user", ...ownersOf(facts)]
   const scope = tab === "all" || tab === "forgotten" ? "" : tab
   return (
     <div className="mem-map-page">
-      <div className="mem-map-head">
-        {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
-        <Segmented role="tabs"
-          label={t("memory.title")}
-          options={keys.map((key) => ({ id: key, label: key === "all" ? t("memory.all") : ownerName(key, owners), count: kept(facts, key) }))}
-          value={keys.includes(tab) ? tab : "all"}
-          onChange={onTab}
-        />
-      </div>
+      <OwnerControls tab={tab === "forgotten" ? "all" : tab} facts={facts} onPick={onTab} />
       {/* Remade per owner: the map is read for the owner the tab picks. */}
       <MapLoaded key={scope} scope={scope} />
     </div>
@@ -175,7 +168,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
   if (data.points.length === 0)
     return (
       <div className="mem-empty mem-empty-main">
-        <EmptyState scene="memory" title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} />
+        <EmptyState scene="memory" title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} action={<Button size="sm" onPress={() => navigate("/memory?owner=all")}>{m("seeFacts")}</Button>} />
       </div>
     )
 

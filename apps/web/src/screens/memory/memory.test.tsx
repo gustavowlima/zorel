@@ -101,7 +101,7 @@ describe("facts", () => {
   test("the tabs and the owner filter list the right facts", async () => {
     engine.memory.list.mockResolvedValue([
       fact("you", "user", "manual", "active"),
-      ...["a", "b", "c", "d"].map((id) => fact(`p1${id}`, "project:p1", "manual", "active")),
+      ...["a", "b", "c", "d", "e"].map((id) => fact(`p1${id}`, "project:p1", "manual", "active")),
       fact("gone", "user", "manual", "forgotten")
     ])
     open()
@@ -109,7 +109,7 @@ describe("facts", () => {
     expect(screen.getByText("Zorel")).toBeTruthy() // the project's group, named
     expect(screen.queryByText("fact p1d")).toBeNull() // a group shows three
     expect(screen.queryByText("fact gone")).toBeNull() // All lists no forgotten fact
-    press(t("memory.seeAll", { count: 4 }))
+    press(t("memory.seeAll", { count: 5 }))
     expect(await screen.findByText("fact p1d")).toBeTruthy()
     expect(screen.queryByText("fact you")).toBeNull()
     fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${t("memory.tab.personal")}`) }))
@@ -298,12 +298,13 @@ describe("the map", () => {
     expect(await screen.findByRole("complementary", { name: "Invoices" })).toBeTruthy()
   })
 
-  test("the map is read for the owner its tab picks, and kinds can be hidden", async () => {
+  test("the map is read for the owner its filter picks, and kinds can be hidden", async () => {
     engine.memory.map.mockResolvedValue(data)
     engine.memory.list.mockResolvedValue([fact("f1", "project:p1", "manual", "active")])
     open("/memory/map")
     await screen.findByLabelText(`${t("memory.mapLabel")}: ${t("memory.mapPoints", { count: 2 })} · ${t("memory.mapLinks", { count: 1 })}`)
-    fireEvent.click(screen.getByRole("tab", { name: /Zorel/ }))
+    fireEvent.click(screen.getByRole("button", { name: t("memory.owners") }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Zorel/ }))
     await waitFor(() => expect(engine.memory.map).toHaveBeenCalledWith("project:p1"))
     fireEvent.click(await screen.findByRole("button", { name: t("memory.kind.concept") }))
     expect(screen.queryByRole("button", { name: `Invoices · ${t("memory.kind.concept")}` })).toBeNull()

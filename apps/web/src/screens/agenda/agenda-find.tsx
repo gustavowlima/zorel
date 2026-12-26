@@ -32,7 +32,7 @@ export function AgendaFind({ label, query, onQuery, total, at, onStep, onClose }
       }
       closeLabel={m("close")}
       onClose={onClose}
-      className="w-full shrink-0 animate-none shadow-none"
+      className="absolute top-3 right-4"
     />
   )
 }

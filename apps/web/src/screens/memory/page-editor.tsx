@@ -4,7 +4,7 @@
 // and out through markdown.ts, so what is saved is the canonical text of crates/zorel-markdown. Read-only, the same editor
 // is how a page is shown.
 import { t } from "@zorel/i18n"
-import { Button, IconButton } from "@zorel/ui"
+import { Button, Field, IconButton } from "@zorel/ui"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/core"
 import { Bold, Code, Heading1, Heading2, Heading3, Italic, Link, List, ListOrdered, Quote } from "@zorel/icons"
@@ -94,14 +94,14 @@ function Toolbar({ editor }: { editor: Editor }) {
       {linking && (
         <div className="mem-link-form">
           {/* biome-ignore lint/a11y/noAutofocus: opening the link action moves focus to the URL field */}
-          <input className="zr-input" aria-label={m("linkUrl")} value={url} autoFocus onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => {
+          <Field label={m("linkUrl")} hideLabel size="sm" value={url} autoFocus onChange={setUrl} onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault()
               apply()
             }
           }} />
           <Button size="sm" variant="primary" onPress={apply}>{t("pages.linkApply")}</Button>
-          <Button size="sm" variant="ghost" onPress={() => {
+          <Button size="sm" onPress={() => {
             editor.chain().focus().extendMarkRange("link").unsetLink().run()
             setLinking(false)
           }}>{t("pages.linkRemove")}</Button>

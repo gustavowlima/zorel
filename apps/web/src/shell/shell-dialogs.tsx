@@ -30,7 +30,7 @@ export function RenameChatDialog({ chatId, title, onClose, onDone }: { chatId: s
         <Field label={t("common.rename")} value={value} onChange={setValue} autoFocus />
         {error && <Note tone="danger">{error}</Note>}
         <div className="zr-dialog-actions">
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={!clean}>{t("common.save")}</Button>
         </div>
       </DialogForm>
@@ -178,7 +178,7 @@ export function NewProjectDialog({ onClose, onCreated, start = "none" }: { onClo
         )}
         {error && <Note tone="danger">{error}</Note>}
         <div className="zr-dialog-actions">
-          <Button variant="ghost" isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
+          <Button isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={busy}>{busy && where === "repo" ? t("project.cloning") : t("project.add")}</Button>
         </div>
       </DialogForm>

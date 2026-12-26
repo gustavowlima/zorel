@@ -116,10 +116,10 @@ export default function Storage() {
         )}
       </SettingsGroup>
       {report.projects.length > 0 && (
-        <SettingsGroup title={t("storage.projects")}>
+        <SettingsGroup title={t("storage.projects")} hint={t("storage.projectsHint")}>
           {report.projects.map((p) => (
             <SettingRow key={p.id} lead={p.id ? <Folder size={16} aria-hidden /> : <CommentIcon size={16} aria-hidden />} title={p.name} hint={t("storage.chatsIn", { count: p.chats })}
-              control={<ShareRow share={shareOf(p.bytes, report.total)} label={p.name} note={`${formatBytes(p.bytes)} · ${formatPercent(shareOf(p.bytes, report.total))}`} />} />
+              control={p.bytes === 0 ? <span className="text-small text-fg-muted">{formatBytes(0)}</span> : <ShareRow share={shareOf(p.bytes, report.total)} label={p.name} note={`${formatBytes(p.bytes)} · ${formatPercent(shareOf(p.bytes, report.total))}`} />} />
           ))}
         </SettingsGroup>
       )}
@@ -141,7 +141,7 @@ export default function Storage() {
             const name = t(`storage.cleanups.${c.id}`)
             return (
               <SettingRow key={c.id} title={`${name} · ${formatBytes(c.bytes)}`} hint={t(`storage.cleanups.${c.id}Hint`)}
-                control={<Button variant="secondary" size="sm" aria-label={`${t("storage.clean")}: ${name}`} onPress={() => setCleaning(c.id)}>{t("storage.clean")}</Button>} />
+                control={<Button variant="danger" size="sm" onPress={() => setCleaning(c.id)}>{t(`storage.cleanups.${c.id}Action`)}</Button>} />
             )
           })}
         </SettingsGroup>
@@ -150,7 +150,7 @@ export default function Storage() {
       <SettingsGroup title={t("storage.move.title")}>
         <SettingRow title={t("storage.move.export")} hint={t("storage.move.exportHint")} control={<Button variant="secondary" size="sm" onPress={exportWorkspace}>{t("storage.move.exportAction")}</Button>} />
         <SettingRow title={t("storage.move.import")} hint={importHint}
-          control={<>{pending && <Button variant="ghost" size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
+          control={<>{pending && <Button size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
       </SettingsGroup>
       <ResetZorel />
       <ConfirmDialog isOpen={cleaning !== null} title={t("storage.confirmTitle", { name: cleaning ? t(`storage.cleanups.${cleaning}`).toLowerCase() : "" })}

@@ -4,7 +4,7 @@
 // button. Under "History", the latest commits one line each. git's own words when it refuses.
 import { engine } from "../../../engine"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Section, cx } from "@zorel/ui"
+import { Button, Field, Section, cx } from "@zorel/ui"
 import { Check, Folder, Branch, PullRequest } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { openExternal, useAction } from "./action"
@@ -17,8 +17,9 @@ type Phase = 0 | 1 | 2 // done, now, later
 
 // The marker of each phase: done is filled, now is ringed, later is empty.
 const DOT: Record<Phase, string> = { 0: "border-success bg-success text-canvas", 1: "border-2 border-accent", 2: "" }
+/** The commit message: its box is the field (the buttons sit inside it). */
 const TEXT_AREA = "w-full resize-y bg-transparent px-3 py-2 text-fg outline-none [font:inherit]"
-const CENTER = "flex justify-center p-2"
+const END = "flex justify-end pt-1"
 
 function Milestone({ phase, title, hint, last, children }: { phase: Phase; title: ReactNode; hint?: string; last: boolean; children?: ReactNode }) {
   return (
@@ -104,10 +105,10 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
       title: hasFiles ? t("git.changed", { count: s.files.length }) : t("git.clean"),
       body: hasFiles && (
         <>
-          <div className="rounded-card border border-border bg-surface">
+          <div className="rounded-item border border-border-field bg-field transition-colors focus-within:border-border-field-focus hover:not-focus-within:border-border-field-hover">
             <textarea className={TEXT_AREA} rows={3} aria-label={t("git.message")} placeholder={t("git.messageHint")} value={message} onChange={(e) => setMessage(e.target.value)} />
             <div className="flex items-center gap-2 p-1.5">
-              <Button size="sm" variant="ghost" isDisabled={busy} onPress={writeCommit}>
+              <Button size="sm" isDisabled={busy} onPress={writeCommit}>
                 {action.busy === "draft" ? t("git.writing") : t("git.write")}
               </Button>
               <span className="min-w-0 flex-1" />
@@ -124,7 +125,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
               </Button>
             </div>
           </div>
-          <div className={CENTER}>
+          <div className={END}>
             <Button size="sm" variant="ghost" aria-expanded={showFiles} onPress={() => setShowFiles(!showFiles)}>
               {showFiles ? t("git.hideFiles") : t("git.showFiles", { count: s.files.length })}
             </Button>
@@ -148,7 +149,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
       phase: phase("push", canPush),
       title: s.ahead > 0 ? t("git.ahead", { count: s.ahead }) : s.upstream === null ? t("git.unpublished") : t("git.upToDate", { upstream: s.upstream }),
       body: canPush && (
-        <div className={CENTER}>
+        <div className={END}>
           <Button size="sm" variant={variant("push")} isDisabled={busy} onPress={() => step("push", () => engine.panels.gitPush(chatId), t("git.pushed"))}>
             {s.ahead > 0 ? t("git.push", { count: s.ahead }) : t("git.publish")}
           </Button>
@@ -166,7 +167,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
         title: pr.title,
         hint: t("git.prOpen", { number: pr.number, state: pr.state }),
         body: (
-          <div className={CENTER}>
+          <div className={END}>
             <Button size="sm" onPress={() => openExternal(pr.url)}>
               {t("git.openOnGithub")}
             </Button>
@@ -180,10 +181,10 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
         hint: s.base ? t("git.prInto", { base: s.base }) : undefined,
         body: (
           <div className="flex flex-col gap-2">
-            <input className="zr-input" aria-label={t("git.prTitle")} placeholder={t("git.prTitle")} value={prForm.title} onChange={(e) => setPrForm({ ...prForm, title: e.target.value })} />
-            <textarea className={TEXT_AREA} rows={6} aria-label={t("git.prBody")} placeholder={t("git.prBody")} value={prForm.body} onChange={(e) => setPrForm({ ...prForm, body: e.target.value })} />
+            <Field label={t("git.prTitle")} hideLabel placeholder={t("git.prTitle")} value={prForm.title} onChange={(title) => setPrForm({ ...prForm, title })} />
+            <Field label={t("git.prBody")} hideLabel multiline inputClassName="min-h-40" placeholder={t("git.prBody")} value={prForm.body} onChange={(body) => setPrForm({ ...prForm, body })} />
             <Actions>
-              <Button size="sm" variant="ghost" onPress={() => setPrForm(null)}>
+              <Button size="sm" onPress={() => setPrForm(null)}>
                 {t("common.cancel")}
               </Button>
               <Button
@@ -207,7 +208,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
         title: t("git.noPr"),
         hint: s.base ? t("git.prInto", { base: s.base }) : undefined,
         body: (
-          <div className={CENTER}>
+          <div className={END}>
             <Button size="sm" variant={variant("pr")} isDisabled={busy} onPress={draftPr}>
               <PullRequest size={16} aria-hidden /> {action.busy === "draft" ? t("git.writing") : t("git.createPr")}
             </Button>
@@ -294,12 +295,12 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
         ) : (
           <>
             {newBranch && <Text>{t("git.worktreeHint")}</Text>}
-            <input className={cx("zr-input text-small", MONO)} aria-label={t("git.branchName")} placeholder={newBranch ? t("git.branchAuto") : t("git.branchHint")} value={branch} onChange={(e) => setBranch(e.target.value)} />
+            <Field label={t("git.branchName")} hideLabel inputClassName={cx("text-small", MONO)} placeholder={newBranch ? t("git.branchAuto") : t("git.branchHint")} value={branch} onChange={setBranch} />
             <Actions>
-              <Button size="sm" variant="ghost" onPress={() => onNewBranch(null)}>
+              <Button size="sm" onPress={() => onNewBranch(null)}>
                 {t("common.cancel")}
               </Button>
-              <Button size="sm" variant="primary" isDisabled={busy || (!newBranch && branch.trim() === "")} onPress={goBranch}>
+              <Button size="sm" isDisabled={busy || (!newBranch && branch.trim() === "")} onPress={goBranch}>
                 {newBranch ? t("git.createWorktree") : t("git.switch")}
               </Button>
             </Actions>

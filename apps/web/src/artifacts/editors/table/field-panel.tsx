@@ -62,7 +62,7 @@ function NewField({ model, onClose }: Pick<Props, "model" | "onClose">) {
       <PanelLabel>{m("fieldType")}</PanelLabel>
       <TypeList current={type} onPick={setType} />
       <PanelActions>
-        <Button variant="ghost" size="sm" onPress={onClose}>{m("cancel")}</Button>
+        <Button size="sm" onPress={onClose}>{m("cancel")}</Button>
         <Button variant="primary" size="sm" isDisabled={!name.trim()} onPress={create}>{m("create")}</Button>
       </PanelActions>
     </PanelBody>

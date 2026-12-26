@@ -161,7 +161,7 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
         )}
         {problem && <Note tone="danger">{problem}</Note>}
         <div className="zr-dialog-actions">
-          <Button variant="ghost" isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
+          <Button isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={busy}>{busy ? t("workspaces.starting") : t("workspaces.create")}</Button>
         </div>
       </DialogForm>

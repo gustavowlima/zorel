@@ -111,6 +111,14 @@ folder. The image and the installer bring both programs, but the machine must le
 When the sandbox can't start, the log says so (`[bwrap] …`), Claude's commands are limited to reading, the agents that
 need it are refused, and the vault is closed.
 
+## The agents' browser
+
+It reaches public sites only, never the server's own network. The one exception is a site Zorel itself is running as a preview:
+the browsers of that chat, and of the tasks around it, can open it.
+
+An agent starts its project's site without asking when an owner or admin asked for the work; for a member's, an admin approves it
+first. That site runs as the server's user, outside the agents' sandbox and with the internet.
+
 ## The vault on a server
 
 The saved logins are in `vault.json`, and the key that opens it is beside it. So the vault works only while every agent

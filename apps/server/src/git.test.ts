@@ -18,6 +18,43 @@ const promised = <A extends unknown[], R, E>(f: (...args: A) => Effect.Effect<R,
 const [status, commit, push, checkout, switchToNewBranch, branches, commitFiles, commitDraftPrompt] = [promised(git.status), promised(git.commit), promised(git.push), promised(git.checkout), promised(git.switchToNewBranch), promised(git.branches), promised(git.commitFiles), promised(git.commitDraftPrompt)]
 const [addWorktree, removeWorktree, mergeWorktree, copyHoldsWork, worktreeSummary] = [promised(git.addWorktree), promised(git.removeWorktree), promised(git.mergeWorktree), promised(git.copyHoldsWork), promised(git.worktreeSummary)]
 
+test("what isn't committed yet comes file by file, and the index stays as it was", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-git-diff-"))
+  const sh = (...cmd: string[]) => Bun.spawnSync(cmd, { cwd: dir }).stdout.toString()
+  const uncommitted = promised(git.uncommitted)
+  expect(await uncommitted(dir)).toEqual([]) // not a repository
+  sh("git", "init", "-q", "-b", "main")
+  sh("git", "config", "user.email", "t@t")
+  sh("git", "config", "user.name", "t")
+  sh("git", "config", "diff.noprefix", "true") // the person's own way to print a diff changes nothing here
+  writeFileSync(join(dir, "a.ts"), "one\n-- two\n")
+  writeFileSync(join(dir, "gone.ts"), "bye\n")
+  sh("git", "add", "a.ts")
+  expect((await uncommitted(dir)).map((f) => [f.path, f.status, f.added])).toEqual([["a.ts", "added", 2], ["gone.ts", "added", 1]]) // before the first commit
+  sh("git", "add", "-A")
+  sh("git", "commit", "-qm", "first")
+  expect(await uncommitted(dir)).toEqual([])
+  writeFileSync(join(dir, "a.ts"), "one\n++ three\n")
+  rmSync(join(dir, "gone.ts"))
+  writeFileSync(join(dir, "ação [id].ts"), "x\ny\n")
+  writeFileSync(join(dir, "pic.bin"), new Uint8Array([1, 0, 2]))
+  symlinkSync("/etc/hostname", join(dir, "out"))
+  const before = sh("git", "status", "--porcelain")
+  const files = await uncommitted(dir)
+  expect(files.map(({ patch, ...f }) => f)).toEqual([
+    { path: "a.ts", status: "modified", added: 1, removed: 1 },
+    { path: "ação [id].ts", status: "added", added: 2, removed: 0 },
+    { path: "gone.ts", status: "deleted", added: 0, removed: 1 },
+    { path: "out", status: "added", added: 0, removed: 0 }, // a link out of the folder: named, never read
+    { path: "pic.bin", status: "added", added: 0, removed: 0 }
+  ])
+  expect(files[0]!.patch).toContain("--- two")
+  expect(files[1]!.patch).toBe("@@ -0,0 +1,2 @@\n+x\n+y\n")
+  expect(files[3]!.patch).toBe("")
+  expect(sh("git", "status", "--porcelain")).toBe(before)
+  rmSync(dir, { recursive: true, force: true })
+})
+
 test("branches, checkout, a commit's files and conflicts in a real repository", async () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-git-branches-"))
   const sh = (...cmd: string[]) => Bun.spawnSync(cmd, { cwd: dir })

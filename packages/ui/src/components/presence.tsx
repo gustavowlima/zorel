@@ -7,8 +7,11 @@ export const EXIT_MS = 180
 
 const instant = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off"
 
-export function Presence({ show, children }: { show: boolean; children: ReactNode }) {
+/** `keep`: once shown, what leaves is hidden instead of unmounted, so it comes back as it was (open files, a shell, a browser). */
+export function Presence({ show, keep = false, children }: { show: boolean; keep?: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(show)
+  const shown = useRef(show)
+  if (show) shown.current = true
   const last = useRef(children) // what was on screen: the caller's content is often already gone when it leaves
   if (show) last.current = children
   useEffect(() => {
@@ -18,6 +21,7 @@ export function Presence({ show, children }: { show: boolean; children: ReactNod
     const timer = setTimeout(() => setMounted(false), EXIT_MS)
     return () => clearTimeout(timer)
   }, [show, mounted])
-  if (!show && !mounted) return null
-  return <div className={show ? "contents" : "zr-leaving contents"}>{last.current}</div>
+  const gone = !show && !mounted
+  if (gone && !(keep && shown.current)) return null
+  return <div hidden={gone} className={gone ? "hidden" : show ? "contents" : "zr-leaving contents"}>{last.current}</div>
 }

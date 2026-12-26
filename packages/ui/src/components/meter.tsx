@@ -7,7 +7,7 @@ import { clampShare, meterTone, toneColor, type MeterTone } from "./meter-rules"
 
 export type ProgressMeterProps = { className?: string } & (
   | { kind: "limit"; used: number; /** The tone when the caller has its own rule (so the bar, the figure and the dot agree); else the bar's own thresholds. */ tone?: MeterTone; /** Where the current pace leads, as a share of the limit (above 1 it crosses). */ pace?: number; /** The pace empties the limit before it resets, with no projection drawn. */ crosses?: boolean; label?: string }
-  | { kind: "share"; share: number; label?: string }
+  | { kind: "share"; share: number; label?: string; /** The fill; a quiet series colour by default. */ color?: string }
   | { kind: "stacked"; parts: Array<{ share: number; color: string }>; label: string }
 )
 
@@ -32,7 +32,7 @@ export function ProgressMeter(props: ProgressMeterProps) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: <meter> cannot hold the sliding fill element this bar is drawn with
       <span className={cx(TRACK, props.className)} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(clampShare(props.share) * 100)} aria-label={props.label ?? `${Math.round(clampShare(props.share) * 100)}%`}>
-        <span className={FILL} style={{ ...slide(props.share), background: "var(--color-series-1)" }} />
+        <span className={FILL} style={{ ...slide(props.share), background: props.color ?? "var(--color-series-1)" }} />
       </span>
     )
   }

@@ -125,22 +125,21 @@ test("Create sends no edits as one empty override per proposed agent", async () 
   expect(ctl.rpcs.at(-1)).toEqual(["decide", { approvalId: "ap1", outcome: "approved", overrides: [{}] }])
 })
 
-test("Edit first opens the agent's setup; what is changed shows on the card and goes with Create", async () => {
+test("Edit opens the creation form filled with the proposal; what is changed shows on the card and goes with Create", async () => {
   builderChat()
   await open()
   await push(snapshot([message("m1", { text: "Make a reviewer" })], { approvals: [proposal] }))
   fireEvent.click(await screen.findByRole("button", { name: "Edit first" }))
   const sheet = await screen.findByTestId("proposal-editor")
-  expect(within(sheet).getByText("Reviews code")).toBeTruthy()
-  fireEvent.click(within(sheet).getByRole("tab", { name: "Tools and access" }))
-  fireEvent.click(within(sheet).getByRole("radio", { name: "Everything" }))
+  expect(within(sheet).getByDisplayValue("Reviews code")).toBeTruthy()
+  fireEvent.change(within(sheet).getByDisplayValue("Rex"), { target: { value: "Rita" } })
+  fireEvent.change(within(sheet).getByDisplayValue("Review it."), { target: { value: "Review every change." } })
+  fireEvent.click(within(sheet).getByRole("radio", { name: /Full access/ }))
   fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
   await waitFor(() => expect(screen.queryByTestId("proposal-editor")).toBeNull())
   expect(screen.getByText(/Full access/)).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Create Rex" }))
-  const sent = ctl.rpcs.at(-1) as [string, { overrides: Array<{ access?: string; permissions?: unknown }> }]
-  expect(sent[1].overrides[0]?.access).toBe("full")
-  expect(sent[1].overrides[0]?.permissions).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Create Rita" }))
+  expect(ctl.rpcs.at(-1)).toEqual(["decide", { approvalId: "ap1", outcome: "approved", overrides: [{ name: "Rita", instructions: "Review every change.", access: "full" }] }])
 })
 
 // ---------- memory chip, approval gone, copies ----------
@@ -163,7 +162,7 @@ test("a decision that arrives after the request ended says it is gone", async ()
   await push(snapshot([message("m1")], { approvals: [question] }))
   const option = await screen.findByRole("radio", { name: "A" })
   fireEvent.click(option)
-  fireEvent.click(within(option.closest("section")!).getByRole("button", { name: "Send" }))
+  fireEvent.click(within(option.closest<HTMLElement>("[role=region]")!).getByRole("button", { name: "Send" }))
   expect(await screen.findByText("That request was already decided or expired.")).toBeTruthy()
 })
 

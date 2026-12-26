@@ -56,8 +56,8 @@ function ListDialog({ sheet }: { sheet: Sheet }) {
       <DialogForm onSubmit={(e) => (e.preventDefault(), options.length && !problem && write("list"))}>
         <Field label={m("listOptions")} description={m(current ? "listShared" : "listHint")} multiline autoFocus value={text} onChange={setText} {...(problem ? { error: problem } : {})} />
         <DialogActions>
-          {current && <Button variant="ghost" className="mr-auto" onPress={() => write("none")}>{m("listRemove")}</Button>}
-          <Button variant="ghost" onPress={close}>{m("cancel")}</Button>
+          {current && <Button className="mr-auto" onPress={() => write("none")}>{m("listRemove")}</Button>}
+          <Button onPress={close}>{m("cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={!options.length || !!problem}>{m("apply")}</Button>
         </DialogActions>
       </DialogForm>
@@ -103,7 +103,7 @@ function RulesDialog({ sheet }: { sheet: Sheet }) {
     setCond({ op: cond.op })
   }
   return (
-    <Dialog isOpen title={m("rulesTitle")} onClose={close}>
+    <Dialog isOpen title={m("rulesTitle")} onClose={close} closeLabel={m("close")}>
       {rules.length > 0 && (
         <ul className="m-0 flex max-h-60 list-none flex-col gap-1 overflow-y-auto p-0" aria-label={m("rulesList")}>
           {rules.map(([id, rule]) => {
@@ -136,7 +136,6 @@ function RulesDialog({ sheet }: { sheet: Sheet }) {
           ))}
         </div>
         <DialogActions>
-          <Button variant="ghost" onPress={close}>{m("close")}</Button>
           <Button variant="primary" type="submit" isDisabled={!values || (fill === NONE && color === NONE)}>{m("ruleAdd")}</Button>
         </DialogActions>
       </DialogForm>
