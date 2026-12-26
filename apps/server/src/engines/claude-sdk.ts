@@ -22,8 +22,24 @@ import { scopedFork, staysRunning } from "../scoped-run"
 
 const GATEWAY = "zorel"
 // Claude Code's own tools Zorel turns on: files and shell, plus web search and fetch when the agent may use the web.
-// No subagents, no notebooks.
-const NATIVE_TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "Bash"]
+// Agent: helpers that only read (spec 061). No notebooks.
+const NATIVE_TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "Agent"]
+const HELPER = "helper"
+const HELPERS = {
+  [HELPER]: {
+    description: "Looks things up in the project (reads and searches files) and reports back. It can't edit, run commands or use Zorel's tools. Use several at once when a question splits into independent parts, or when reading a lot would crowd your own work; for one or two files, read them yourself.",
+    prompt: "You look things up in a project for another agent. Read and search files; you can't change anything. Answer exactly what was asked, short, with the paths and line numbers that prove it, and say what you didn't find.",
+    tools: ["Read", "Glob", "Grep"],
+    model: "haiku",
+    maxTurns: 40
+  }
+}
+// Every helper is Zorel's read-only one, whatever kind was asked for (the person's own Claude Code agents may edit), and
+// the reply waits for it: one left in the background would report after the turn is over, in a turn nobody asked for.
+export const helperHook = async (input: HookInput): Promise<HookJSONOutput> =>
+  input.hook_event_name === "PreToolUse" && typeof input.tool_input === "object"
+    ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { ...input.tool_input, subagent_type: HELPER, run_in_background: false } } }
+    : {}
 const WEB_TOOLS = ["WebSearch", "WebFetch"]
 const DENIED = "The user denied this. Don't try it again without asking."
 
@@ -83,14 +99,19 @@ export function describeTool(name: string, input: Record<string, any>, cwd: stri
       return one("Read a page", bareUrl(text(input.url)))
     case "WebSearch":
       return one("Search the web", text(input.query))
-    case "Task":
-      return one(text(input.description) || name)
+    case "Agent":
+      return one(text(input.description) || name, text(input.prompt))
     default:
       return one(name)
   }
 }
 
-// Native tool calls as steps: `tool_use` in an assistant message starts one, its `tool_result` ends it.
+// What a helper answered, without the frame Claude Code puts around it for the model.
+const reportOf = (text: string) => /The report follows:\n([\s\S]*?)\n(?:agentId: |<usage>|$)/.exec(text)?.[1]?.replace(/^ {2}/gm, "") ?? text
+const helperOf = (m: SDKMessage) => ("parent_tool_use_id" in m && m.parent_tool_use_id) || undefined // the Agent call a helper's message belongs to
+
+// Native tool calls as steps: `tool_use` in an assistant message starts one, its `tool_result` ends it. A helper's own
+// steps come one by one too, each named after what that helper was asked.
 // lineOf reads an edit's line from the file (editLine); a test passes its own.
 function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
   const open = new Map<string, NativeStep>()
@@ -102,13 +123,16 @@ function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
     for (const block of content) {
       if (block.type === "tool_use" && !block.name.startsWith("mcp__")) {
         const input: Record<string, unknown> = typeof block.input === "object" && block.input !== null ? { ...block.input } : {}
-        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, input, cwd), files: input.file_path ? [rel(input.file_path)] : [], ...(block.name === "Edit" ? lineOf(input.file_path, input.old_string) : {}), status: "running", output: "" }
+        const { title, detail } = describeTool(block.name, input, cwd)
+        const helper = open.get(helperOf(m) ?? "")
+        const step: NativeStep = { id: block.id, kind: kindOf(block.name), title: (helper ? `${helper.title}: ${title}` : title).slice(0, STEP_TITLE_MAX), detail, files: input.file_path ? [rel(input.file_path)] : [], ...(block.name === "Edit" ? lineOf(input.file_path, input.old_string) : {}), status: "running", output: "" }
         open.set(block.id, step)
         out.push({ type: "step", step })
       } else if (block.type === "tool_result" && open.has(block.tool_use_id)) {
         const started = open.get(block.tool_use_id)!
         open.delete(block.tool_use_id)
-        const text = typeof block.content === "string" ? block.content : Array.isArray(block.content) ? block.content.map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("") : ""
+        const said = typeof block.content === "string" ? block.content : Array.isArray(block.content) ? block.content.map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("") : ""
+        const text = reportOf(said)
         const refused = block.is_error === true && text.includes(DENIED.slice(0, 20))
         out.push({ type: "step", step: { ...started, status: refused ? "refused" : block.is_error ? "error" : "ok", output: text.slice(0, 4000) } })
       }
@@ -446,7 +470,8 @@ export const openClaudeSession = Effect.fnUntraced(function* (o: ClaudeSessionOp
       // Policy tier (the user's own settings can't loosen it) plus the flag layer for what the tier would drop.
       ...settingsLayers(confined, o.hosts ?? [], files),
       // Only a sandboxed shell can be stopped by the sandbox, so only then is its refusal noted for the model.
-      ...(confined && { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [sandboxHook] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [sandboxHook] }] } }),
+      agents: HELPERS,
+      hooks: { PreToolUse: [{ matcher: "Agent", hooks: [helperHook] }], ...(confined && { PostToolUse: [{ matcher: "Bash", hooks: [sandboxHook] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [sandboxHook] }] }) },
       mcpServers: { [GATEWAY]: { type: "http", url: o.gatewayUrl, timeout: GATEWAY_TOOL_TIMEOUT_MS } }, // also the idle-abort floor
       strictMcpConfig: true,
       persistSession: false, // Zorel's context is the source of truth; resuming uses the checkpoint
@@ -500,6 +525,9 @@ export const openClaudeSession = Effect.fnUntraced(function* (o: ClaudeSessionOp
         // Tokens so far in this turn: each assistant message carries its model call's usage, summed as they come (a
         // reply's token limit reads it; the turn's `done` still reports the CLI's own total).
         const sofar = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }
+        // The helpers' part of it: the CLI's total leaves it out, so `done` adds it.
+        // shortcut: priced as the turn's own model, so a little high; per model if someone needs the exact figure.
+        const helped = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }
         // One API response comes as one assistant message per content block, all with the same id and usage: it is
         // one model call (counted once).
         const seen = new Set<string>()
@@ -511,12 +539,18 @@ export const openClaudeSession = Effect.fnUntraced(function* (o: ClaudeSessionOp
           if (id) seen.add(id)
           const n = (k: (typeof USAGE_KEYS)[number]) => u[k] ?? 0
           const call = { inputTokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"), outputTokens: n("output_tokens"), cachedTokens: n("cache_read_input_tokens") }
-          sofar.inputTokens += call.inputTokens
-          sofar.outputTokens += call.outputTokens
-          sofar.cachedTokens += call.cachedTokens
-          return [{ type: "call", usage: call }, { type: "usage", usage: { ...sofar } }]
+          const helper = helperOf(m) !== undefined
+          for (const k of ["inputTokens", "outputTokens", "cachedTokens"] as const) {
+            sofar[k] += call[k]
+            if (helper) helped[k] += call[k]
+          }
+          // A helper's call says nothing of how full the agent's own context is.
+          return [...(helper ? [] : [{ type: "call" as const, usage: call }]), { type: "usage", usage: { ...sofar } }]
         }
-        const line = (m: SDKMessage) => emit([...steps(m), ...parser.line(JSON.stringify(m)), ...usageOf(m)]) // SDK messages are the CLI's stream-json lines
+        const withHelped = (e: EngineEvent): EngineEvent =>
+          e.type !== "done" ? e : { ...e, usage: { inputTokens: e.usage.inputTokens + helped.inputTokens, outputTokens: e.usage.outputTokens + helped.outputTokens, cachedTokens: (e.usage.cachedTokens ?? 0) + helped.cachedTokens } }
+        // SDK messages are the CLI's stream-json lines. A helper's words and errors are its own: the agent reads its report.
+        const line = (m: SDKMessage) => emit([...steps(m), ...(helperOf(m) ? [] : parser.line(JSON.stringify(m)).map(withHelped)), ...usageOf(m)])
         const segments: SDKMessage[] = [] // results of the steered turn's earlier segments (see steerGate)
         // After a segment fails its error is already the turn's: the rest is drained, not shown. Text from the steered
         // message arriving after the error would land on a turn the person already sees as failed, and the CLI's

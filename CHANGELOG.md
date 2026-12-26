@@ -9,6 +9,7 @@ section is also the release's notes on GitHub.
 ### Added
 
 - **Agents build parts of the same project at the same time:** when a team splits a goal, each part that edits files gets its own copy of the project, with your uncommitted work in it. As the parts finish, Zorel joins them into the project folder without a commit, so you review everything in Diff. If two parts changed the same place, the agent that finished second settles it before the lead goes on. A part that got blocked stays in its copy, for you to merge or discard. In a folder without git, the parts take turns.
+- **Claude agents call helpers to read:** when a question splits into parts, an agent running on Claude Code can send helpers that search and read the project at the same time. Each one shows in the chat with what it was asked and what it reads. They can't edit files or run commands, their tokens count in the reply, and Stop ends them too.
 - **A team goes on after its agent fails:** when an agent can't answer and the team's goal is still open, Zorel calls it again by itself, after 1, 5 and 15 minutes, or when the account's usage limit resets. The chat shows when, and you can cancel. If it keeps failing, or it's something only you can fix (signing in, billing, a token budget), your phone hears that it needs you.
 - **Notifications tell what happened:** which agent stopped, why, when it tries again and when Zorel called it again. The history now goes back a week, day by day.
 
