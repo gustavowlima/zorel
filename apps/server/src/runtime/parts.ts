@@ -38,7 +38,7 @@ export const makeParts = (rt: RuntimeCore) => {
       const task = yield* store.taskOfChat(chat.id)
       if (task && chat.parentId && (yield* store.hasReported(chat.id))) yield* Effect.andThen(store.reopenTask(task.id, chat.id, chat.parentId), tasksChanged)
       const outside = (yield* store.outsideIds(chat.id)).size > 0
-      const text = `Your changes and the project's touch the same places, so they weren't joined: ${list(files)}. Your copy now has the project's files as they are, with your changes over them and the conflicts marked (<<<<<<< project, then >>>>>>> copy; a file deleted on one side or a binary one has no marks). Settle each one keeping what both sides meant, remove the marks, check that it works, and end with your result again, with its Status line.`
+      const text = `Your changes and the project's touch the same places, so they weren't joined: ${list(files)}. Your copy now has the project's files as they are, with your changes over them and the conflicts marked (<<<<<<< project, then >>>>>>> copy; a file deleted on one side or a binary one has no marks). Settle each one keeping what both sides meant, remove the marks, check that it works, and end with your result again, with its Status line (a review: its Verdict line).`
       const promptId = yield* rt.addUserMessage(chat.id, text, undefined, outside)
       yield* rt.callBack(chat, agent, { model: chat.model, accountId: chat.accountId, promptId, outside }, task?.id ?? chat.id)
       return true

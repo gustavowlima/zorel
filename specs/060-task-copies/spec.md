@@ -28,7 +28,8 @@ No model decides anything here; the merge runs in Zorel's own shadow repository 
 
 ## Known limits
 
-- Files git ignores (a `.env`, installed packages) aren't in the copy and don't come back from it; the agent is told.
+- Files git ignores (a `.env`, installed packages) aren't in the copy and don't come back from it; the agent is told. One the
+  project's git follows all the same (a committed `dist/`) joins as any other.
 - Two unrelated chats, or a lead that edits while its tasks run, still share the project folder, as before.
 - A lead in a worktree of its own hands out tasks that work in the project folder, as before.
 - Joining needs git 2.38 or later. With an older one the part stays in its copy, with its card.

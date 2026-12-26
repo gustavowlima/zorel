@@ -2,12 +2,13 @@
 // The project's own git repository is never touched. Zorel keeps a shadow repository per project in its data
 // folder (GIT_DIR there, GIT_WORK_TREE = the project folder) and records a git tree before and after every
 // turn. The diff of a turn and its undo come from those two trees, the same for every harness.
-// Ignored files (the project's .gitignore, plus node_modules) are outside the checkpoints.
+// Ignored files (the project's .gitignore, plus node_modules) are outside the checkpoints, but for the ones the project's
+// git follows all the same.
 import { type FileChange, type FileDiff, type Project, WorkspaceInvalid, type WorkspaceFile, MAX_WORKSPACE_FILES } from "@zorel/contracts"
 import { BunServices } from "@effect/platform-bun"
 import { Context, Data, Effect, FileSystem, Layer, type PlatformError, Semaphore } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { existsSync, realpathSync, statSync } from "node:fs"
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve, sep } from "node:path"
 import { DataDir, projectFor } from "./chat"
@@ -25,6 +26,13 @@ const STATUS: Record<string, Status> = { A: "added", M: "modified", D: "deleted"
 /** What joining a copy came to. conflicts: both sides changed the same place; the copy has it marked, over the project's files as they are (`base`). marks: conflict marks still in the copy, so nothing was joined. */
 export type Joined = { readonly changes: ReadonlyArray<FileChange> } | { readonly conflicts: ReadonlyArray<string>; readonly base: string } | { readonly marks: ReadonlyArray<string> }
 const names = (out: string) => out.split("\0").filter(Boolean)
+// The index of the project's own git: of the repository in the folder, or of a worktree (its .git is a file that says where).
+const indexOf = (path: string) => {
+  const dot = join(path, ".git")
+  const at = lstatSync(dot, { throwIfNoEntry: false })
+  const index = at && join(at.isFile() ? resolve(path, readFileSync(dot, "utf8").replace(/^gitdir:/, "").trim()) : dot, "index")
+  return index && existsSync(index) ? index : undefined
+}
 
 interface WorkspaceService {
   // The folder as stored: absolute, real, an existing directory, and not one agents must never own.
@@ -67,11 +75,11 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
       const gitDir = (projectId: string) => join(dataDir, "workspaces", `${projectId}.git`)
 
       // Runs git on the shadow repository of a project; `git` fails with git's message, `ran` gives the exit code too.
-      const ran = (projectId: string, workTree: string, args: ReadonlyArray<string>) =>
+      const ran = (projectId: string, workTree: string, args: ReadonlyArray<string>, index?: string) =>
         runToEnd(
           ChildProcess.make(gitBin!, ["-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false", ...args], {
             cwd: workTree,
-            env: { GIT_DIR: gitDir(projectId), GIT_WORK_TREE: workTree, GIT_AUTHOR_NAME: "Zorel", GIT_AUTHOR_EMAIL: "zorel@localhost", GIT_COMMITTER_NAME: "Zorel", GIT_COMMITTER_EMAIL: "zorel@localhost" },
+            env: { GIT_DIR: gitDir(projectId), GIT_WORK_TREE: workTree, GIT_AUTHOR_NAME: "Zorel", GIT_AUTHOR_EMAIL: "zorel@localhost", GIT_COMMITTER_NAME: "Zorel", GIT_COMMITTER_EMAIL: "zorel@localhost", ...(index && { GIT_INDEX_FILE: index }) },
             extendEnv: true,
             stdin: "ignore",
             forceKillAfter: "5 seconds"
@@ -90,12 +98,30 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
         yield* git(project.id, project.path, ["init", "--quiet", "--template="])
         yield* fs.writeFileString(join(info, "exclude"), `${EXCLUDE}\n`)
       })
+      // Runs git on many files at once: their names go in a file, taken as they are. In `[id].tsx` git would see a pattern,
+      // and write over `i.tsx` too.
+      const onFiles = Effect.fnUntraced(function* (p: OnDisk, files: ReadonlyArray<string>, args: ReadonlyArray<string>) {
+        if (!files.length) return
+        const listed = join(gitDir(p.id), "zorel-files")
+        yield* fs.writeFileString(listed, files.join("\0"))
+        yield* git(p.id, p.path, ["--literal-pathspecs", args[0]!, `--pathspec-from-file=${listed}`, "--pathspec-file-nul", ...args.slice(1)])
+      })
+      // Files the project's git follows although a rule ignores them (a committed dist/). Its index is read with this
+      // repository's settings, never with its own: agents can write those, and they can name programs to run.
+      const followed = Effect.fnUntraced(function* (p: OnDisk) {
+        const index = indexOf(p.path)
+        if (!index) return []
+        const r = yield* ran(p.id, p.path, ["ls-files", "-z", "--cached", "--ignored", "--exclude-standard"], index)
+        if (r.code !== 0) yield* Effect.logWarning("ignored files the project's git follows are not in the checkpoint", { projectId: p.id, error: r.err.trim() })
+        return r.code === 0 ? names(r.out).filter((f) => lstatSync(join(p.path, f), { throwIfNoEntry: false })) : []
+      })
       const treeNow = Effect.fnUntraced(function* (project: OnDisk) {
         yield* ensure(project)
         // Only this service writes here, one at a time: a lock found now is of a git that was killed, and would stop
         // every later checkpoint of the project.
         yield* fs.remove(join(gitDir(project.id), "index.lock"), { force: true })
         yield* git(project.id, project.path, ["add", "--all", "--", "."])
+        yield* onFiles(project, yield* followed(project), ["add", "--force"])
         return (yield* git(project.id, project.path, ["write-tree"])).trim()
       })
       const withPath = (p: Project | undefined): OnDisk | undefined => (p?.path && gitBin && existsSync(p.path) ? (p as OnDisk) : undefined)
@@ -120,11 +146,10 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
             return { path, added: Number(added) || 0, removed: Number(removed) || 0, status: status.get(path) ?? "modified" }
           })
       })
-      // The touched files as `tree` has them; the ones marked `gone` aren't in it. Names are taken as they are: in
-      // `[id].tsx` git would see a pattern, and write over `i.tsx` too.
+      // The touched files as `tree` has them; the ones marked `gone` aren't in it.
       const put = Effect.fnUntraced(function* (p: OnDisk, touched: ReadonlyMap<string, Status>, tree: string, gone: Status) {
         for (const [file, s] of touched) if (s === gone) yield* fs.remove(join(p.path, file), { force: true })
-        for (const [file, s] of touched) if (s !== gone) yield* git(p.id, p.path, ["--literal-pathspecs", "checkout", tree, "--", file])
+        yield* onFiles(p, [...touched].flatMap(([file, s]) => (s === gone ? [] : [file])), ["checkout", tree])
       })
       // The folder goes from one checkpoint to another: all the files or none.
       const swap = Effect.fnUntraced(function* (p: OnDisk, from: string, to: string) {

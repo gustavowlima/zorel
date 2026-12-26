@@ -162,3 +162,66 @@ test("without git the parts take turns in the folder", () => {
     expect(woken).toHaveLength(1)
   }))
 }, 30_000)
+
+test("Stop on a part that waits for the folder ends it, and the lead hears so", () => {
+  const path = folder() // no git: the parts take turns
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  const seen: string[] = []
+  const { engine, start, woken } = team(path, async (who) => {
+    seen.push(who)
+    await held
+    return "Did it.\nStatus: done"
+  })
+  return runWith(engine, Effect.gen(function* () {
+    const { store, runtime, chat, ids } = yield* start
+    yield* until(() => Effect.map(parts(store, chat.id), (all) => all.length === 2 && seen.length === 1), 1500)
+    const waits = (yield* parts(store, chat.id)).find((c) => c.agentIds[0] === ids[seen[0] === "one" ? 2 : 1])!
+    yield* Effect.sleep("200 millis") // in the line for the folder
+    yield* runtime.interrupt(waits.id)
+    yield* until(() => Effect.map(texts(store, chat.id), (all) => all.some((t) => t.includes("ended without an answer"))), 500)
+    release()
+    yield* until(() => Effect.sync(() => woken.length > 0 && !runtime.busy(chat.id)), 1500)
+    expect(seen).toHaveLength(1)
+  }))
+}, 30_000)
+
+test("a reviewer whose changes clash settles them, and its verdict still reaches the lead", () => {
+  const path = repo()
+  let [reviewing, written] = [() => {}, () => {}]
+  const reviewStarts = new Promise<void>((go) => (reviewing = go))
+  const anaWrote = new Promise<void>((go) => (written = go))
+  const engine = scripted(async (t) => {
+    if (t.last.startsWith("Your changes and the project's")) {
+      writeFileSync(join(t.cwd, "a.txt"), "one\ntwo, by both\nthree\n")
+      return "Settled.\nVerdict: approved"
+    }
+    if (/^Part one$/m.test(t.last)) {
+      await reviewStarts // both start from the same text
+      writeFileSync(join(t.cwd, "a.txt"), "one\ntwo, by Ana\nthree\n")
+      written()
+      return "Did it.\nStatus: done"
+    }
+    if (t.last === "go") {
+      await t.call("zorel_start_task", { agent: "@ana", task: "Part one" })
+      await Bun.sleep(300) // Ana has the folder
+      await t.call("zorel_request_review", { agent: "@rex", subject: "The text" })
+      return "started"
+    }
+    if (t.cwd !== path) {
+      reviewing()
+      await anaWrote
+      writeFileSync(join(t.cwd, "a.txt"), "one\ntwo, by Rex\nthree\n")
+      return "Changed a line.\nVerdict: changes_requested"
+    }
+    return "ok"
+  })
+  const { start } = team(path, async () => "")
+  return runWith(engine, Effect.gen(function* () {
+    const { store, chat } = yield* start
+    yield* until(() => Effect.map(texts(store, chat.id), (all) => all.some((t) => t.includes("Settled."))), 1500)
+    expect((yield* texts(store, chat.id)).find((t) => t.includes("Settled."))).toContain("Review verdict (read by the server): approved")
+    expect((yield* store.reviewsAsked(chat.id, chat.agentIds[0]!)).map((r) => [r.verdict, r.closed])).toEqual([["approved", "done"]])
+    expect(read(path, "a.txt")).toBe("one\ntwo, by both\nthree\n")
+  }))
+}, 30_000)
