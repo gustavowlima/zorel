@@ -129,6 +129,8 @@ export const makeWorker = (rt: RuntimeCore) =>
             }
             yield* start(row)
           }
+          if (elsewhere && !runs.size) inFolderLine.add(chatId)
+          else inFolderLine.delete(chatId)
           if (!runs.size && !routing.size && !elsewhere) {
             if (self.kicked) continue
             if (blocked) {
@@ -263,6 +265,7 @@ export const makeWorker = (rt: RuntimeCore) =>
     limits.maxRunning = parseMaxRunning(yield* store.preference(MAX_RUNNING_KEY))
     limits.maxPerChat = parseMaxPerChat(yield* store.preference(MAX_PER_CHAT_KEY))
     const waitingSlot: string[] = []
+    const inFolderLine = new Set<string>() // chats with nothing at work whose turn waits for another chat's to leave the folder
     const full = () => limits.maxRunning > 0 && atWork() >= limits.maxRunning
     const ensureWorker = (chatId: string): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -368,8 +371,10 @@ export const makeWorker = (rt: RuntimeCore) =>
           waitingSlot.splice(inLine, 1)
           yield* rt.setStatus(chatId, "idle", null, "")
         }
-        // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued.
-        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0 || held(t))) {
+        // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued. With
+        // nothing at work and the chat waiting for another to leave the folder, what waits is what Stop is for.
+        const inLineForFolder = inFolderLine.delete(chatId)
+        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0 || inLineForFolder || held(t))) {
           if (held(t)) {
             yield* stopHeld(t)
             continue
@@ -379,6 +384,8 @@ export const makeWorker = (rt: RuntimeCore) =>
           yield* rt.answerQuestion(t.id, undefined)
         }
         for (const run of [...(running.get(chatId)?.values() ?? [])]) yield* Fiber.interrupt(run.fiber)
+        const idle = inLineForFolder ? workers.get(chatId) : undefined
+        if (idle) yield* wake(idle) // nothing left to wait for: it tells whoever asked
       })
     const setMaxRunning = (max: number) =>
       Effect.gen(function* () {
