@@ -23,6 +23,13 @@ const contextFor = Effect.fnUntraced(function* ({ rt, chat, row }: TurnToolCtx, 
   return taskContext(asked.text, all.filter((t) => t.id !== besides && t.createdAt > asked.at).sort((a, b) => a.createdAt - b.createdAt).map((t) => ({ ...t, who: nameOf(team.find((a) => a.id === t.agentId)) })))
 })
 
+// Why this chat can't wait on one more task; undefined when it can. besides: a task going on, not counted twice.
+const tooMany = Effect.fnUntraced(function* ({ rt: { store }, chat }: TurnToolCtx, besides?: string) {
+  const most = parseMaxOpenTasks(yield* store.preference(MAX_OPEN_TASKS_KEY))
+  const waiting = (yield* store.openTasks()).filter((t) => t.taskOf === chat.id && t.id !== besides).length
+  return waiting >= most ? `This chat already waits on ${most} tasks. Continue when their results arrive.` : undefined
+})
+
 // The earlier task a call goes on with, or why it can't: only the caller's own, in this chat, with this teammate.
 const earlierTask = Effect.fnUntraced(function* ({ rt, chat, agent }: TurnToolCtx, target: Agent, ref: string) {
   const { store, nameOf } = rt
@@ -66,8 +73,8 @@ const taskCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Record<str
   const planned = earlier || self ? undefined : board.find(isSame)
   const same = earlier ? undefined : (yield* store.tasks({ open: true, chatId: chat.id, limit: 200 })).find((t) => isSame(t) && atWork(t.taskChatId) && !board.some((b) => b.id === t.id))
   if (same) return textResult(`${target.name} already has this task open (id ${same.id}). Continue when its result arrives.`)
-  const most = parseMaxOpenTasks(yield* store.preference(MAX_OPEN_TASKS_KEY))
-  if (open.filter((t) => t.taskOf === chat.id && t.id !== earlier?.chat.id).length >= most) return textResult(`This chat already waits on ${most} tasks. Continue when their results arrive.`, true)
+  const full = yield* tooMany(ctx, earlier?.chat.id)
+  if (full) return textResult(full, true)
   let depth = 0
   for (let up = open.find((t) => t.id === chat.id); up?.taskOf; up = open.find((t) => t.id === up!.taskOf)) depth++
   if (depth >= MAX_TASK_DEPTH) return textResult("This is already a task inside a task: do it here, or answer with what you have.", true)
@@ -125,8 +132,8 @@ const reviewCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Record<s
   const round = sinceApproval.length + 1
   if (round > MAX_REVIEW_ROUNDS) return textResult(`${target.name} has reviewed this ${MAX_REVIEW_ROUNDS} times without approving. Don't ask again: tell the person what is still open (zorel_ask_user).`, true)
   const open = yield* store.openTasks()
-  const most = parseMaxOpenTasks(yield* store.preference(MAX_OPEN_TASKS_KEY))
-  if (open.filter((t) => t.taskOf === chat.id).length >= most) return textResult(`This chat already waits on ${most} tasks. Continue when their results arrive.`, true)
+  const full = yield* tooMany(ctx)
+  if (full) return textResult(full, true)
   let depth = 0
   for (let up = open.find((t) => t.id === chat.id); up?.taskOf; up = open.find((t) => t.id === up!.taskOf)) depth++
   if (depth >= MAX_TASK_DEPTH) return textResult("This is already a task inside a task: answer with what you have.", true)
