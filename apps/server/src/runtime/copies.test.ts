@@ -47,17 +47,35 @@ const team = (path: string, part: (who: "one" | "two", t: Turn) => Promise<strin
   })
   return { engine, start, woken }
 }
+// Resolves for both parts once both are at work, however long each took to start.
+const meeting = () => {
+  let here = 0
+  let open = () => {}
+  const both = new Promise<void>((go) => (open = go))
+  return () => {
+    if (++here === 2) open()
+    return both
+  }
+}
 const parts = (store: Repository, chatId: string) => Effect.map(store.chats(), (all) => all.filter((c) => c.parentId === chatId))
 const copies = (store: Repository, chatId: string) => Effect.map(parts(store, chatId), (all) => all.flatMap((c) => Object.values(c.agentWorktrees)))
+// Everyone of the goal is done: no turn at work or waiting, and nothing left to put away after one.
+const quiet = (chatId: string) =>
+  until(() => Effect.gen(function* () {
+    const [store, runtime] = [yield* Store, yield* Runtime]
+    if ((yield* store.turnsIn("queued")).length || (yield* store.turnsIn("running")).length) return false
+    return [chatId, ...(yield* parts(store, chatId)).map((c) => c.id)].every((id) => !runtime.busy(id))
+  }), 1500)
 
 test("two parts at once work in different folders and both land in the project, uncommitted, before the lead goes on", () => {
   const path = repo()
   writeFileSync(join(path, "a.txt"), "one, being changed\ntwo\nthree\n") // the person's own work, not committed
   const cwds = new Set<string>()
+  const bothHere = meeting()
   const { engine, start, woken } = team(path, async (who, t) => {
     cwds.add(t.cwd)
     expect(read(t.cwd, "a.txt")).toContain("being changed") // a copy starts with it
-    await Bun.sleep(700) // both at work
+    await bothHere()
     writeFileSync(join(t.cwd, `${who}.txt`), who)
     if (who === "two") writeFileSync(join(t.cwd, "a.txt"), read(t.cwd, "a.txt").replace("three", "three, by Rex"))
     return "Did it.\nStatus: done"
@@ -80,13 +98,15 @@ test("two parts at once work in different folders and both land in the project, 
 test("two parts that change the same place: the second agent settles it, and the lead hears once, after", () => {
   const path = repo()
   let marked = ""
+  const bothHere = meeting()
   const { engine, start, woken } = team(path, async (who, t) => {
     if (t.last.startsWith("Your changes and the project's")) {
       marked = read(t.cwd, "a.txt")
       writeFileSync(join(t.cwd, "a.txt"), "one\ntwo, by both\nthree\n")
       return "Settled.\nStatus: done"
     }
-    await Bun.sleep(who === "one" ? 500 : 1200)
+    await bothHere()
+    if (who === "two") await Bun.sleep(1000) // the first part is in by then
     writeFileSync(join(t.cwd, "a.txt"), `one\ntwo, by ${who}\nthree\n`)
     return "Did it.\nStatus: done"
   })
@@ -104,8 +124,9 @@ test("two parts that change the same place: the second agent settles it, and the
 
 test("a blocked part stays in its copy, and the lead and the person hear so", () => {
   const path = repo()
+  const bothHere = meeting()
   const { engine, start } = team(path, async (who, t) => {
-    await Bun.sleep(700)
+    await bothHere()
     writeFileSync(join(t.cwd, `${who}.txt`), who)
     return who === "one" ? "Did it.\nStatus: done" : "I need a key.\nStatus: blocked"
   })
@@ -117,7 +138,7 @@ test("a blocked part stays in its copy, and the lead and the person hear so", ()
     const [rex] = (yield* parts(store, chat.id)).filter((c) => c.agentIds[0] === ids[2])
     expect(rex!.agentWorktrees[ids[2]!]!.ready).toBeUndefined()
     // The person merges it from its card.
-    yield* until(() => Effect.sync(() => !runtime.busy(chat.id) && !runtime.busy(rex!.id)), 1500)
+    yield* quiet(chat.id)
     expect((yield* runtime.joinPart(rex!.id)).state).toBe("joined")
     expect(read(path, "two.txt")).toBe("two")
   }))
@@ -126,15 +147,16 @@ test("a blocked part stays in its copy, and the lead and the person hear so", ()
 test("a part that waited for the folder when Zorel closed joins at the next start", async () => {
   const path = repo()
   const dbPath = join(folder(), "zorel.db")
+  const bothHere = meeting()
   const { engine, start } = team(path, async (who, t) => {
-    await Bun.sleep(500)
+    await bothHere()
     writeFileSync(join(t.cwd, `${who}.txt`), who)
     return "I need a key.\nStatus: blocked"
   })
   const chatId = await runWith(engine, Effect.gen(function* () {
-    const { store, runtime, chat } = yield* start
+    const { store, chat } = yield* start
     yield* until(() => Effect.map(copies(store, chat.id), (all) => all.length === 1), 1500)
-    yield* until(() => Effect.map(parts(store, chat.id), (all) => all.length === 2 && all.every((c) => !runtime.busy(c.id))), 1500)
+    yield* quiet(chat.id)
     for (const c of yield* parts(store, chat.id)) for (const [id, copy] of Object.entries(c.agentWorktrees)) yield* store.setAgentWorktree(c.id, id, { ...copy, ready: true })
     return chat.id
   }), dbPath)
