@@ -9,6 +9,7 @@ import { Outlet, useLocation, useNavigate } from "react-router"
 import { Loading } from "../components/loaded"
 import { ScreenBoundary } from "../components/screen-boundary"
 import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
+import { AppUpdateBanner } from "./app-update"
 import { paths } from "./navigation"
 import { Palette, type Target } from "./palette"
 import { updatePrefs, usePrefs } from "./prefs"
@@ -70,6 +71,7 @@ export function Frame() {
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" />
           </div>
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2">{t("pause.banner")}</Banner>}
+          <AppUpdateBanner />
           <ServerUpdateBanner />
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />

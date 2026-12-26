@@ -24,7 +24,7 @@ fn main() {
         .manage(shell::awake::Awake::default())
         .manage(shell::tray::TrayState::default())
         .manage(shell::url_scheme::Pending::default())
-        .manage(shell::updates::Found::default())
+        .manage(shell::updates::Ready::default())
         .setup(|app| {
             shell::start(app);
             Ok(())
@@ -53,6 +53,7 @@ fn main() {
             engine_bridge::engine_socket_close,
             os::app_version,
             shell::updates::check_updates,
+            shell::updates::update_ready,
             shell::updates::update_install,
             os::open_at_login_get,
             os::open_at_login_set,

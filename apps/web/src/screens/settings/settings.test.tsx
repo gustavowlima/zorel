@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
@@ -342,6 +342,20 @@ test("the update check shows what the shell answered and waits while it runs", a
   await waitFor(() => expect((screen.getByRole("button", { name: "Check now" }) as HTMLButtonElement).disabled).toBe(true))
   answer("latest")
   expect(await screen.findByText("Up to date")).toBeTruthy()
+})
+
+test("a version on its way turns into a restart, or into a check that failed", async () => {
+  shellMock.checkUpdates.mockResolvedValue("found")
+  const says = (detail: string | null) => act(() => void window.dispatchEvent(new CustomEvent("zorel:update", { detail })))
+  render(<AboutGroup />)
+  fireEvent.click(await screen.findByRole("button", { name: "Check now" }))
+  expect(await screen.findByText("A new version is on its way")).toBeTruthy()
+  says(null)
+  expect(screen.queryByText("A new version is on its way")).toBeNull()
+  says("1.2.4")
+  expect(screen.getByText("Zorel 1.2.4 is ready.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Restart now" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull()
 })
 
 test("a build that can't update itself offers the install command, and no check", async () => {

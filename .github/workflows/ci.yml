@@ -127,9 +127,10 @@ jobs:
       matrix:
         include:
           # `pack`: <file the build wrote>=<the name the release keeps, the one https://zorel.dev/install fetches>
-          - { os: macos-latest, pack: "dmg/*.dmg=Zorel-mac-arm64.dmg" }
-          - { os: windows-latest, pack: "nsis/*.exe=Zorel-win-x64-Setup.exe" }
-          - { os: ubuntu-24.04, pack: "deb/*.deb=Zorel-linux-x64.deb appimage/*.AppImage=Zorel-linux-x64.AppImage" }
+          # `sign`: what an installed Zorel downloads to update itself (scripts/update-feed.ts lists the same names)
+          - { os: macos-latest, pack: "dmg/*.dmg=Zorel-mac-arm64.dmg", sign: "Zorel-mac-arm64.app.tar.gz" }
+          - { os: windows-latest, pack: "nsis/*.exe=Zorel-win-x64-Setup.exe", sign: "Zorel-win-x64-Setup.exe" }
+          - { os: ubuntu-24.04, pack: "deb/*.deb=Zorel-linux-x64.deb appimage/*.AppImage=Zorel-linux-x64.AppImage", sign: "Zorel-linux-x64.AppImage Zorel-linux-x64.deb" }
     runs-on: ${{ matrix.os }}
     environment: release
     permissions:
@@ -154,6 +155,8 @@ jobs:
           ZOREL_VERSION: ${{ github.ref_name }}
           ZOREL_GOOGLE_CLIENT_ID: ${{ secrets.ZOREL_GOOGLE_CLIENT_ID }} # Zorel's Desktop client; unset, Connect asks for the person's own
           ZOREL_GOOGLE_CLIENT_SECRET: ${{ secrets.ZOREL_GOOGLE_CLIENT_SECRET }}
+          ZOREL_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+          ZOREL_UPDATE_PUBKEY: ${{ vars.ZOREL_UPDATE_PUBKEY }}
       # Each file under a name that does not change with the version, with the .sha256 the install scripts check it against.
       - shell: bash
         run: |
@@ -162,8 +165,41 @@ jobs:
             cp target/release/bundle/${pair%%=*} "out/${pair##*=}"
             if command -v sha256sum >/dev/null; then (cd out && sha256sum "${pair##*=}" > "${pair##*=}.sha256"); else (cd out && shasum -a 256 "${pair##*=}" > "${pair##*=}.sha256"); fi
           done
-          gh release upload "$TAG" out/* --clobber
+        env:
+          PACK: ${{ matrix.pack }}
+      # The updater's own signature (a minisign key, not a system certificate): an app refuses a file without it.
+      - shell: bash
+        working-directory: apps/desktop
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then COPYFILE_DISABLE=1 tar -czf ../../out/Zorel-mac-arm64.app.tar.gz -C ../../target/release/bundle/macos Zorel.app; fi
+          for file in $SIGN; do bunx tauri signer sign "../../out/$file"; done
+        env:
+          SIGN: ${{ matrix.sign }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "" # the key has none; unset, the signer would stop to ask
+      - shell: bash
+        run: gh release upload "$TAG" out/* --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }} # through env, never pasted into the script
-          PACK: ${{ matrix.pack }}
+
+  # latest.json, what installed apps ask for (at start and every 6 hours): last, so it never names a file that isn't there.
+  update-feed:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: desktop-release
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          gh release download "$TAG" --pattern '*.sig' --dir sigs
+          bun scripts/update-feed.ts "$TAG" sigs > latest.json
+          gh release upload "$TAG" latest.json --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }} # through env, never pasted into the script

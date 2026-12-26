@@ -72,7 +72,7 @@ Zorel never reads or stores a CLI's OAuth login. CLIs run without saved sessions
 
 ## Install
 
-Download the desktop app from the [latest GitHub release](https://github.com/gustavowlima/zorel/releases/latest): a `.dmg` for macOS (Apple Silicon), an NSIS `.exe` installer for Windows, and a `.deb` or `.AppImage` for Linux. Releases are **unsigned** (owner decision, 2026-11-30: no Apple Developer ID and no Windows certificate for now), and **auto-update is off**: with no update feed the app reports that none is configured, so a new version is a new download. You can also run Zorel from source (below). To run Zorel on a server and use it in a browser, see [docs/server.md](docs/server.md).
+Download the desktop app from the [latest GitHub release](https://github.com/gustavowlima/zorel/releases/latest): a `.dmg` for macOS (Apple Silicon), an NSIS `.exe` installer for Windows, and a `.deb` or `.AppImage` for Linux. Releases are **unsigned** (owner decision, 2026-11-30: no Apple Developer ID and no Windows certificate for now), but each file carries the updater's own signature: from 0.8.3 on, the desktop app **downloads a new version by itself** and installs it when you press Restart now. You can also run Zorel from source (below). To run Zorel on a server and use it in a browser, see [docs/server.md](docs/server.md).
 
 Opening an unsigned build:
 

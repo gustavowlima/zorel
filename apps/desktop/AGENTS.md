@@ -8,7 +8,7 @@ that lived here was removed on 2026-11-30; its history is in specs 019, 022 and 
 
 | Piece | Where | What it is |
 |---|---|---|
-| Rust shell | `apps/desktop/src-tauri` | Window, tray, menus, notifications, login item, single instance, `zorel://` links, updater (off, see below), and the engine bridge. Starts the local engine (`apps/server`) as a child process and talks to it with `crates/zorel-wire`. |
+| Rust shell | `apps/desktop/src-tauri` | Window, tray, menus, notifications, login item, single instance, `zorel://` links, updater (see below), and the engine bridge. Starts the local engine (`apps/server`) as a child process and talks to it with `crates/zorel-wire`. |
 | The application | `apps/web` (`@zorel/web`) | All the React UI: `src/screens`, `shell`, `state`, `components`, `platform`. Reads `apps/web/DESIGN.md` and `PRODUCT.md` before any visual change. Built on `@zorel/ui` (tokens in `packages/ui/src/tokens.css`, React Aria components) and `@zorel/client` (the engine's typed calls). |
 
 The Tauri window loads `apps/web/dist` (`frontendDist` in `tauri.conf.json`); in development it loads the web dev server on
@@ -64,7 +64,7 @@ These apply to the UI in `apps/web`.
 - A dev engine uses `~/.zorel` (your real data) and the signed-in Claude CLI unless `ZOREL_HOME` points elsewhere.
   Even with a temporary `ZOREL_HOME` the engine still reaches the CLI's sign-in: do not send test messages.
 - To run against an engine already up, set `ZOREL_ENGINE_URL` and `ZOREL_ENGINE_TOKEN`.
-- Releases are unsigned by owner decision (2026-11-30): no code-signing certificates for now (macOS gets an ad-hoc signature, Windows shows SmartScreen). Auto-update is off: with no feed the updater answers `noFeed` and a new version is a manual download. The updater key (`tauri signer generate`, a free minisign key, not a certificate) is optional and later. Check `tauri.conf.json` for the current bundle state; never commit a private key.
+- Releases are unsigned by owner decision (2026-11-30): no code-signing certificates for now (macOS gets an ad-hoc signature, Windows shows SmartScreen). Auto-update is separate: CI signs the files with the updater key (a free minisign key, not a certificate) and publishes `latest.json` with each release. The private key (no password) is a secret of the `release` environment (`TAURI_SIGNING_PRIVATE_KEY`), the public one its variable `ZOREL_UPDATE_PUBKEY`. Losing the private key means installed apps can never update again: keep a backup, never commit it. A build without the feed or the public key answers `noFeed`.
 
 ## Memory
 
