@@ -40,9 +40,10 @@ const layer = (dbPath: string, engines: Layer.Layer<Engines>) => {
 export const runWith = <A, E>(engines: Layer.Layer<Engines>, f: Effect.Effect<A, E, Runtime | Store | Scope.Scope>, dbPath = ":memory:") =>
   Effect.runPromise(Effect.scoped(f).pipe(Effect.provide(layer(dbPath, engines))) as Effect.Effect<A>)
 
-export const until = (ok: () => Effect.Effect<boolean, never, Store | Runtime>) =>
+/** `tries`: 10 ms apart; more for what starts a real process. */
+export const until = (ok: () => Effect.Effect<boolean, never, Store | Runtime>, tries = 400) =>
   Effect.gen(function* () {
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < tries; i++) {
       if (yield* ok()) return
       yield* Effect.sleep("10 millis")
     }
