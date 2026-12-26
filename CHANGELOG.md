@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-26
+
 ### Added
 
 - **Update the team's server from the app:** when a new version is out, an owner or admin presses **Update** in the notice or in Settings. It downloads while everyone works, Zorel closes for about a minute, and comes back by itself. If the new version doesn't start, the one before comes back with everything as it was, and Zorel shows why. Only versions signed by Zorel are installed. On a server you already have, run the install command once more to turn this on.
@@ -328,6 +330,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.4]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.4
 [0.8.3]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.3
 [0.8.2]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.2
 [0.8.1]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.1
