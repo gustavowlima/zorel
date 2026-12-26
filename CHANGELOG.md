@@ -313,6 +313,8 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.2]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.2
+[0.8.1]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.1
 [0.8.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.0
 [0.6.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.6.0
 [0.5.0]: https://github.com/gustavowlima/zorel/releases/tag/v0.5.0

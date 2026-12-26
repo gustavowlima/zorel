@@ -935,6 +935,17 @@
             }
           ]
         },
+        "timeZone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "artifact": {
           "anyOf": [
             {
@@ -1232,6 +1243,53 @@
     "AgentOverride": {
       "type": "object",
       "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 8000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "model": {
           "anyOf": [
             {
@@ -2654,6 +2712,66 @@
       ],
       "additionalProperties": true
     },
+    "DecidedApproval": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "$ref": "#/$defs/Approval"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "always",
+            "denied",
+            "expired"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "personId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "approval",
+        "outcome",
+        "reason",
+        "at",
+        "personId"
+      ],
+      "additionalProperties": true
+    },
     "AgentWait": {
       "type": "object",
       "properties": {
@@ -2827,6 +2945,12 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/Approval"
+                  }
+                },
+                "decided": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/DecidedApproval"
                   }
                 },
                 "status": {
@@ -6412,6 +6536,16 @@
           "type": "string",
           "maxLength": 200
         },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "closed": {
           "anyOf": [
             {
@@ -6477,6 +6611,32 @@
               ]
             }
           ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "proof": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "proof"
+            ],
+            "additionalProperties": true
+          }
         },
         "projectId": {
           "anyOf": [
@@ -8062,6 +8222,19 @@
             }
           ]
         },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "watchEvery": {
           "anyOf": [
             {
@@ -8849,6 +9022,23 @@
       "required": [
         "runIds"
       ],
+      "additionalProperties": true
+    },
+    "RoutinesActivityPayload": {
+      "type": "object",
+      "properties": {
+        "timeZone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "additionalProperties": true
     },
     "TriggerConfig": {
@@ -10731,6 +10921,69 @@
     "ChatsGitSuccess": {
       "$ref": "#/$defs/GitStatus"
     },
+    "FileDiff": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "added",
+            "modified",
+            "deleted"
+          ]
+        },
+        "added": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "patch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "status",
+        "added",
+        "removed",
+        "patch"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsGitDiffSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileDiff"
+      }
+    },
     "ChatsGitDraftSuccess": {
       "type": "object",
       "properties": {
@@ -11512,63 +11765,6 @@
     },
     "ChatsConsolidateSuccess": {
       "$ref": "#/$defs/Chat"
-    },
-    "FileDiff": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "status": {
-          "type": "string",
-          "enum": [
-            "added",
-            "modified",
-            "deleted"
-          ]
-        },
-        "added": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "Infinity",
-                "-Infinity",
-                "NaN"
-              ]
-            }
-          ]
-        },
-        "removed": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "Infinity",
-                "-Infinity",
-                "NaN"
-              ]
-            }
-          ]
-        },
-        "patch": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "path",
-        "status",
-        "added",
-        "removed",
-        "patch"
-      ],
-      "additionalProperties": true
     },
     "ChatsDiffSuccess": {
       "type": "object",
