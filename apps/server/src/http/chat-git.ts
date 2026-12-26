@@ -143,6 +143,11 @@ export const ChatGit = Effect.gen(function* () {
     mergeAgentWorktree: ({ params }) =>
       stays(Effect.gen(function* () {
         const { chat, project, wt, agent } = yield* agentWorktree(params.id, params.agentId)
+        // A task's copy (spec 060) joins as the server joins it: no commit, and its agent settles a conflict.
+        if (wt.base !== undefined) {
+          const part = yield* runtime.joinPart(chat.id)
+          return yield* part.state === "kept" ? new GitFailed({ message: part.said }) : Effect.void
+        }
         const into = projectFor(chat, project)!.path!
         yield* git.mergeWorktree(into, wt.path, wt.branch, `Work by ${agent?.name ?? "an agent"} in "${chat.title}"`)
         yield* store.setAgentWorktree(chat.id, params.agentId, null)

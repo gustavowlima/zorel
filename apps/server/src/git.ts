@@ -139,6 +139,9 @@ const makeGit = Effect.gen(function* () {
   /** Whether `dir` is inside a git work tree. */
   const isRepo = (dir: string) => Effect.map(word(dir, ["rev-parse", "--is-inside-work-tree"]), (yes) => yes === "true")
 
+  /** Whether `dir` is a repository's top folder: a worktree of it then has the same files in the same places. */
+  const isRoot = (dir: string) => Effect.map(word(dir, ["rev-parse", "--is-inside-work-tree", "--show-prefix"]), (said) => said === "true")
+
   // Where a branch's pull request lives: the "upstream" remote when there is one (origin is then a fork of it), else
   // origin, or the only remote. Told to gh by name, so gh never reads the repository.
   const prPlace = Effect.fnUntraced(function* (cwd: string, branch: string) {
@@ -395,7 +398,7 @@ const makeGit = Effect.gen(function* () {
   })
 
   return {
-    status, uncommitted, isRepo, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
+    status, uncommitted, isRepo, isRoot, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
     addWorktree, removeWorktree, mergeWorktree, discardWorktree, copyHoldsWork, worktreeSummary
   } as const
 })

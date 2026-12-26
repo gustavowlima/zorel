@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test"
 import type { Project } from "@zorel/contracts"
 import { Effect, Exit, Layer } from "effect"
+import { execFileSync } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
@@ -137,5 +138,75 @@ test("folders Zorel refuses: relative, missing, a file, the disk root, home and 
   expect(await reason(homedir())).toBe("forbidden")
   expect(await reason(join(data))).toBe("forbidden")
   expect(await run(Effect.flatMap(Workspace, (w) => w.validate(folder)))).toContain("app")
+  rmSync(root, { recursive: true, force: true })
+})
+
+test("a copy starts with the folder's files and joins back next to later changes; a clash is marked in the copy only", async () => {
+  const { root, folder, project, run } = setup()
+  const copy = join(root, "copy")
+  mkdirSync(copy)
+  writeFileSync(join(copy, "old.md"), "from the last commit\n")
+  const read = (dir: string, file: string) => readFileSync(join(dir, file), "utf8")
+  const join_ = (base: string) => run(Effect.flatMap(Workspace, (w) => w.joinCopy(project, copy, base)))
+
+  const base = await run(Effect.flatMap(Workspace, (w) => w.fillCopy(project, copy)))
+  expect(read(copy, "src/a.ts")).toBe("export const a = 1\n")
+  expect(existsSync(join(copy, "old.md"))).toBe(false)
+  expect(existsSync(join(copy, "node_modules"))).toBe(false)
+  expect(await join_(base)).toEqual({ changes: [] })
+
+  writeFileSync(join(folder, "mine.md"), "mine\n")
+  writeFileSync(join(copy, "[id].tsx"), "page\n")
+  rmSync(join(copy, "keep.md"))
+  const joined = await join_(base)
+  expect("changes" in joined && joined.changes.map((c) => [c.path, c.status]).sort()).toEqual([["[id].tsx", "added"], ["keep.md", "deleted"]])
+  expect([read(folder, "mine.md"), read(folder, "[id].tsx"), existsSync(join(folder, "keep.md"))]).toEqual(["mine\n", "page\n", false])
+
+  writeFileSync(join(folder, "src", "a.ts"), "export const a = 2\n")
+  writeFileSync(join(copy, "src", "a.ts"), "export const a = 3\n")
+  const clash = await join_(base)
+  if (!("conflicts" in clash)) throw new Error("expected a clash")
+  expect(clash.conflicts).toEqual(["src/a.ts"])
+  expect(read(folder, "src/a.ts")).toBe("export const a = 2\n")
+  expect(read(copy, "src/a.ts")).toBe("<<<<<<< project\nexport const a = 2\n=======\nexport const a = 3\n>>>>>>> copy\n")
+  expect(await join_(clash.base)).toEqual({ marks: ["src/a.ts"] })
+  writeFileSync(join(copy, "src", "a.ts"), "export const a = 23\n")
+  expect("changes" in (await join_(clash.base))).toBe(true)
+  expect(read(folder, "src/a.ts")).toBe("export const a = 23\n")
+})
+
+test("a file the project's git follows although it is ignored is in the checkpoints, and joins from a copy", async () => {
+  const { root, folder, project, run } = setup()
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: folder, stdio: "pipe" })
+  mkdirSync(join(folder, "dist"))
+  writeFileSync(join(folder, ".gitignore"), "dist/\nnode_modules/\n")
+  for (const f of ["x.js", "gone.js", "[id].js"]) writeFileSync(join(folder, "dist", f), "old\n")
+  git("init", "-q")
+  git("add", "-A")
+  git("add", "-f", "dist")
+  git("commit", "-qm", "first")
+  writeFileSync(join(folder, "dist", "i.js"), "only here\n") // ignored and not followed: never in a checkpoint
+  const copy = join(root, "copy")
+  git("worktree", "add", "-q", "-b", "part", copy)
+
+  const base = await run(Effect.flatMap(Workspace, (w) => w.fillCopy(project, copy)))
+  for (const f of ["x.js", "[id].js"]) writeFileSync(join(copy, "dist", f), "new\n")
+  rmSync(join(copy, "dist", "gone.js"))
+  const joined = await run(Effect.flatMap(Workspace, (w) => w.joinCopy(project, copy, base)))
+  expect("changes" in joined && joined.changes.map((c) => [c.path, c.status]).sort()).toEqual([["dist/[id].js", "modified"], ["dist/gone.js", "deleted"], ["dist/x.js", "modified"]])
+  expect(["x.js", "[id].js", "i.js"].map((f) => readFileSync(join(folder, "dist", f), "utf8"))).toEqual(["new\n", "new\n", "only here\n"])
+  expect(existsSync(join(folder, "dist", "gone.js"))).toBe(false)
+  rmSync(root, { recursive: true, force: true })
+})
+
+test("hundreds of files join at once", async () => {
+  const { root, folder, project, run } = setup()
+  const copy = join(root, "copy")
+  mkdirSync(copy)
+  const base = await run(Effect.flatMap(Workspace, (w) => w.fillCopy(project, copy)))
+  for (let i = 0; i < 600; i++) writeFileSync(join(copy, `f${i}.txt`), `${i}`)
+  const joined = await run(Effect.flatMap(Workspace, (w) => w.joinCopy(project, copy, base)))
+  expect("changes" in joined && joined.changes.length).toBe(600)
+  expect(readFileSync(join(folder, "f599.txt"), "utf8")).toBe("599")
   rmSync(root, { recursive: true, force: true })
 })

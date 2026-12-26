@@ -255,27 +255,37 @@ export const makeChaining = (rt: RuntimeCore) => {
         yield* store.setTaskQuestion(chatId, { ...task.question, turnId: null })
       }
       // The task's outcome (spec 027): "Status: done" closes it, partial and blocked keep it open.
-      // Spec 053: a review's verdict is read here, by the server, from the reviewer's last "Verdict:" line. Without a
-      // readable one it stays null and counts as not approved. approved and changes_requested finish the review (nobody
-      // has to close it); blocked or no verdict keeps it open for the person.
-      const reviewed = yield* store.setVerdict(chatId, done?.text ? reviewVerdict(done.text) : null)
-      if (reviewed) {
-        const v = done?.text ? reviewVerdict(done.text) : null
-        if (v === "approved" || v === "changes_requested") yield* store.setTaskClosed(reviewed.id, "done")
-        else yield* store.setTaskOutcome(reviewed.id, "blocked")
-        yield* rt.audit.record(Actions.reviewVerdict, { target: { id: reviewed.agentId, name: reviewed.agentId }, after: { verdict: v ?? "none", round: reviewed.round, chatId: reviewed.chatId, by: reviewed.byAgentId }, actor: { type: "agent" as const, id: reviewed.agentId } })
-        yield* tasksChanged
-      }
       // Spec 058: done is done once every item of its list has its proof; without one it's partial, and the asker hears which.
-      const own = reviewed ? undefined : yield* store.taskOfChat(chatId)
+      const its = yield* store.taskOfChat(chatId)
+      const review = its?.kind === "review" && !its.closed
+      const own = review ? undefined : its
       const missing = own && !own.closed ? unproven(own.checks) : ""
-      const said = reviewed ? null : reportOutcome(done?.text ?? "")
+      const said = review ? null : reportOutcome(done?.text ?? "")
       // An answer without its Status line is often a word on the way, not the result: its agent is asked once to hand it in.
       if (task && own && !own.closed && !said && done?.agent && done.text.trim() && !done.followUp) {
         const chat = yield* store.chat(chatId)
         if (chat && (yield* store.chainOf(chatId)).spent < MAX_CHAIN_TURNS) return yield* callBack(chat, done.agent, { model: chat.model, accountId: chat.accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, own.id)
       }
       const outcome = said === "done" && missing ? "partial" : said
+      const verdict = review && done?.text ? reviewVerdict(done.text) : null
+      const blocked = outcome === "blocked" || verdict === "blocked"
+      // Spec 060: what it did in a copy joins the project before anyone hears of it. A part that failed or is blocked stays there.
+      const copied = Object.values((yield* store.chat(chatId))?.agentWorktrees ?? {}).some((w) => w.base !== undefined)
+      const answered = !!done?.text.trim() && !blocked
+      const part = copied && answered ? yield* rt.joinPart(chatId) : undefined
+      if (part?.state === "back") return
+      // Spec 053: a review's verdict is read here, by the server, from the reviewer's last "Verdict:" line. Without a
+      // readable one it stays null and counts as not approved. approved and changes_requested finish the review (nobody
+      // has to close it); blocked or no verdict keeps it open for the person. After the join: sent back to settle a clash,
+      // its reviewer isn't done, and the verdict is the one it ends with.
+      const reviewed = review ? yield* store.setVerdict(chatId, verdict) : undefined
+      if (reviewed) {
+        if (verdict === "approved" || verdict === "changes_requested") yield* store.setTaskClosed(reviewed.id, "done")
+        else yield* store.setTaskOutcome(reviewed.id, "blocked")
+        yield* rt.audit.record(Actions.reviewVerdict, { target: { id: reviewed.agentId, name: reviewed.agentId }, after: { verdict: verdict ?? "none", round: reviewed.round, chatId: reviewed.chatId, by: reviewed.byAgentId }, actor: { type: "agent" as const, id: reviewed.agentId } })
+        yield* tasksChanged
+      }
+      const copyLine = part?.said || (copied && !answered ? "Its changes are not in the project: they are in its copy, where it goes on if you give it this task again (continues), or the person merges or discards them in its chat." : "")
       if (outcome) {
         const asked = yield* store.reportTask(chatId, outcome)
         if (outcome === "done") yield* Effect.forEach(asked, (c) => notifyPerson(store, c, "your-turn"))
@@ -285,7 +295,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const [origin, self] = [yield* store.chat(task.taskOf), yield* store.chat(chatId)]
       if (!origin || !self) return void (yield* store.closeTask(chatId))
       const link = `[Open the task](#/chat/${chatId})`
-      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${missing && `Without proof yet (read by the server): ${missing}. Check it yourself and mark it (zorel_task check, task ${own!.id}), or send it back with continues.\n\n`}${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
+      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${missing && `Without proof yet (read by the server): ${missing}. Check it yourself and mark it (zorel_task check, task ${own!.id}), or send it back with continues.\n\n`}${[done.text.trim(), copyLine, link].filter(Boolean).join("\n\n")}` : [`The task "${self.title}" ended without an answer. ${link}`, copyLine].filter(Boolean).join("\n\n")
       const outside = (yield* store.outsideIds(chatId)).size > 0 // a task started from outside text reports back as such (spec 011)
       const { message, left } = yield* store.atomically(
         Effect.gen(function* () {
@@ -296,7 +306,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       yield* rt.publish(origin.id, ev("message", { message }))
       // Tasks given in one turn wake their asker once, when the last one is in (spec 058): each result is on screen
       // already. One that failed or is blocked wakes it at once: there is something to decide.
-      const stuck = !done?.text.trim() || outcome === "blocked" || (reviewed !== undefined && reviewVerdict(done.text) === "blocked")
+      const stuck = !done?.text.trim() || blocked
       if (!stuck && (yield* stillAtWork(left)) > 0) return
       const { who, model, accountId } = listener(origin, yield* members(store, origin), task.taskBy)
       if (who) yield* callBack(origin, who, { model, accountId, promptId: message.id, outside }, task.turn ?? message.id)
@@ -364,6 +374,6 @@ export const makeChaining = (rt: RuntimeCore) => {
       const { model, accountId } = listener(chat, yield* members(store, chat), who.id)
       yield* callBack(chat, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(chat.id)).size > 0, followUp: true }, goalId)
     })
-  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
+  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callBack, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
 }
 export type Chaining = ReturnType<typeof makeChaining>

@@ -13,6 +13,10 @@ test("another agent at work does not hold the copy back, and copies are ordered 
   expect(shownCopies({ a2: { branch: "b" }, a1: { branch: "a" } }, ["a3"], name).map((c) => c.name)).toEqual(["Ana", "Rex"])
 })
 
+test("a part about to join by itself asks nothing", () => {
+  expect(shownCopies({ a1: { branch: "a", ready: true } }, [], name)).toEqual([])
+})
+
 test("no copies, nothing to show", () => {
   expect(shownCopies({}, [], name)).toEqual([])
 })

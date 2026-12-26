@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
-import { expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 
 const { never } = vi.hoisted(() => ({ never: () => new Promise<never>(() => {}) }))
 // Any engine call the screens make that this test does not care about waits forever; the ones that return a stop function are explicit.
@@ -15,6 +15,7 @@ vi.mock("./engine", () => ({ engine }))
 import { App } from "./app"
 
 setLocale("en")
+afterEach(cleanup) // a timer of the app left on screen would fire after the test's window is gone
 
 test("the app renders its sidebar and the home screen", () => {
   localStorage.setItem("zorel.firstRunDone", "1") // the guide is over here, so Home opens at once; the engine of this test never answers
@@ -25,7 +26,6 @@ test("the app renders its sidebar and the home screen", () => {
 })
 
 test("while the lists load and the guide is not over, Home is not drawn: it would flash before the guide", () => {
-  cleanup()
   localStorage.clear()
   render(<App />)
   expect(screen.getByRole("tree", { name: "Navigation" })).toBeTruthy()

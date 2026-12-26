@@ -16,7 +16,7 @@ import { Tools } from "../tools"
 import { Workspace } from "../workspace"
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<string>
-export type Turn = { readonly last: string; readonly system: string; readonly call: Call }
+export type Turn = { readonly last: string; readonly system: string; readonly cwd: string; readonly call: Call }
 export const scripted = (say: (t: Turn) => Promise<string> | string) =>
   Layer.succeed(Engines, {
     run: (t) =>
@@ -27,7 +27,7 @@ export const scripted = (say: (t: Turn) => Promise<string> | string) =>
             const r = await t.tools!.call(name, args)
             return `${r.isError ? "refused: " : ""}${r.content.map((c) => ("text" in c ? c.text : "")).join("")}`
           }
-          const text = await say({ last: t.messages.at(-1)!.text, system: t.system, call })
+          const text = await say({ last: t.messages.at(-1)!.text, system: t.system, cwd: t.cwd, call })
           if (text === "FAIL") return Stream.make<EngineEvent[]>({ type: "error", message: "broke" })
           return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
         })

@@ -18,7 +18,7 @@ const PAUSED_KEY = "paused"
 
 export const makeWorker = (rt: RuntimeCore) =>
   Effect.gen(function* () {
-    const { store, dataDir, services, workers, running, runsOf, atWork, inBackground, nameOf, turnAccess } = rt
+    const { store, dataDir, services, workers, running, runsOf, atWork, inBackground, nameOf, turnAccess, writers } = rt
     // ---------- routing (router.ts) ----------
     // A turn marked to route: one cheap call picks who answers; the turn goes to that agent (the lead on any failure).
     // The queued agent keeps the turn (route cleared, so it isn't routed again).
@@ -75,14 +75,15 @@ export const makeWorker = (rt: RuntimeCore) =>
             yield* Effect.forkDetach(
               Effect.gen(function* () {
                 const done = yield* Fiber.join(fiber).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
-                writers.delete(row.id)
+                const edited = writers.delete(row.id)
                 rt.ending.delete(row.id)
                 const held = rt.cut.delete(row.id) && (yield* putBack(row.id))
                 last = done
                 failed = (yield* store.turnRow(row.id))?.state === "failed" ? (row.agentId ?? null) : undefined
                 // Still in runs while the copy is checked and removed: the agent's next turn waits for that, so it never
-                // starts in a copy that is being deleted.
-                yield* reclaimCopy(chatId, row.agentId, row.id, runs).pipe(quietly("copy check", chatId), Effect.ensuring(Effect.sync(() => runs.delete(row.id))))
+                // starts in a copy that is being deleted. The parts that waited for this folder join then too, before
+                // whoever asked for them goes on.
+                yield* reclaimCopy(chatId, row.agentId, row.id, runs).pipe(quietly("copy check", chatId), Effect.andThen(edited ? rt.joinReady : Effect.void), Effect.ensuring(Effect.sync(() => runs.delete(row.id))))
                 yield* rt.clearStatus(chatId, row.agentId)
                 if (!held) yield* rt.chain(row, done) // also when it failed: a hand-off waiting on it must not wait forever
               }).pipe(Effect.ensuring(Effect.suspend(() => Effect.andThen(wake(self), freeSlots))))
@@ -94,6 +95,7 @@ export const makeWorker = (rt: RuntimeCore) =>
           const busy = new Set([...runs.values()].map((r) => r.agentId ?? "-"))
           const queued = yield* store.queuedTurns(chatId)
           let blocked = false // a queued turn waits only for the global limit
+          let elsewhere = false // a queued turn waits for a writer, maybe of another chat: any turn's end wakes this worker
           for (const turn of queued) {
             if (limits.paused) break // it stays queued until resume
             if (limits.maxPerChat > 0 && runs.size >= limits.maxPerChat) break
@@ -117,11 +119,19 @@ export const makeWorker = (rt: RuntimeCore) =>
             const key = row.agentId ?? "-"
             if (busy.has(key)) continue
             busy.add(key)
-            if (!(yield* placed(row, runs))) continue // waits for a writer in its folder (placed says so)
-            if (limits.paused) break // paused while its folder was made ready
+            if (!(yield* placed(row, runs))) {
+              elsewhere = true // waits for a writer in its folder (placed says so)
+              continue
+            }
+            if (limits.paused) {
+              writers.delete(row.id) // paused while its folder was made ready: it doesn't start, so it edits nothing
+              break
+            }
             yield* start(row)
           }
-          if (!runs.size && !routing.size) {
+          if (elsewhere && !runs.size) inFolderLine.add(chatId)
+          else inFolderLine.delete(chatId)
+          if (!runs.size && !routing.size && !elsewhere) {
             if (self.kicked) continue
             if (blocked) {
               // Nothing of this chat at work and no place free: it waits in line, as a whole chat did before.
@@ -157,33 +167,44 @@ export const makeWorker = (rt: RuntimeCore) =>
     // Where a turn may work (spec 016). An agent that may edit on its own (Workspace or Full) in a folder another of this
     // chat's turns is editing right now moves to a git worktree of its own (folder + branch), kept for its next turns in
     // this chat until the person merges or discards it; where there's no git, it waits for that turn (false). Asking
-    // agents (each edit approved) and readers work alongside. `writers`: running turn → the folder it edits.
-    const writers = new Map<string, string>()
+    // agents (each edit approved) and readers work alongside. A task (spec 060) also counts the other tasks at work in that
+    // folder, whatever chat asked for them: its copy starts from the folder as it is and is joined by the server (parts.ts).
     const placed = (row: TurnRow, runs: ReadonlyMap<string, { agentId: string | null }>) =>
       Effect.gen(function* () {
-        const chat = yield* store.chat(row.chatId)
-        const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
+        const projectId = (yield* store.chat(row.chatId))?.projectId
+        return projectId ? yield* rt.inProject(projectId, place(row, projectId, runs)) : true
+      })
+    const place = (row: TurnRow, projectId: string, runs: ReadonlyMap<string, { agentId: string | null }>) =>
+      Effect.gen(function* () {
+        const [chat, project] = [yield* store.chat(row.chatId), yield* store.project(projectId)]
         if (!chat || !project?.path) return true
         const agent = (yield* members(store, chat)).find((a) => a.id === row.agentId)
         const access = turnAccess(agent, row)
+        const copy = row.agentId ? chat.agentWorktrees[row.agentId] : undefined
+        if (row.agentId && copy?.ready) yield* store.setAgentWorktree(chat.id, row.agentId, { ...copy, ready: false }) // its agent goes on: not done yet
         if (access !== "workspace" && access !== "full") return true
         const folder = projectFor(chat, project, row.agentId)!.path!
-        const holder = [...runs.keys()].find((id) => writers.get(id) === folder)
+        const edits = (path: string) => writers.set(row.id, { folder: path, chatId: chat.id, parentId: chat.parentId, agentId: row.agentId })
+        const holder = [...writers].find(([id, w]) => w.folder === folder && (runs.has(id) || (chat.parentId !== null && w.parentId !== null)))?.[1]
         if (!holder) {
-          writers.set(row.id, folder)
+          edits(folder)
           return true
         }
-        const other = nameOf((yield* members(store, chat)).find((a) => a.id === runs.get(holder)?.agentId))
-        const own = agent && (yield* rt.git.isRepo(folder))
+        const other = nameOf(holder.agentId ? yield* store.agent(holder.agentId) : undefined)
+        const own = agent && (yield* rt.git.isRoot(folder))
           ? yield* Effect.suspend(() => {
               const handle = handleOf(agent)
               const wt = { path: join(dataDir, "worktrees", project.id, `${chat.id}-${handle}`), branch: `zorel/${chat.id.slice(0, 8)}-${handle}` }
-              return Effect.as(rt.git.addWorktree(folder, wt.path, wt.branch), wt)
+              const made = rt.git.addWorktree(folder, wt.path, wt.branch)
+              if (chat.parentId === null) return Effect.as(made, wt)
+              // Not filled, it would lack what isn't committed yet: it goes, and the turn waits.
+              const filled = rt.workspace.fillCopy(project, wt.path).pipe(Effect.onError(() => Effect.ignore(rt.git.discardWorktree(folder, wt.path, wt.branch))))
+              return Effect.map(Effect.andThen(made, filled), (base) => ({ ...wt, base }))
             }).pipe(Effect.tapError((e) => Effect.logWarning("agent worktree not created; the turn waits", { chatId: chat.id, agentId: agent.id, error: String(e) })), Effect.option)
           : undefined
         if (own?._tag === "Some" && agent) {
           yield* store.setAgentWorktree(chat.id, agent.id, own.value)
-          writers.set(row.id, own.value.path)
+          edits(own.value.path)
           yield* rt.publish(chat.id, ev("worktree", { agentId: agent.id, worktree: own.value }))
           return true
         }
@@ -202,7 +223,8 @@ export const makeWorker = (rt: RuntimeCore) =>
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         if (!chat || !wt || !project?.path) return
         const repo = project.path
-        const holds = yield* rt.git.copyHoldsWork(repo, wt.path, wt.branch)
+        // A task's copy started with what the project hadn't committed: it holds work when it isn't like that any more.
+        const holds = wt.base === undefined ? yield* rt.git.copyHoldsWork(repo, wt.path, wt.branch) : (yield* rt.workspace.snapshot({ ...project, path: wt.path })) !== wt.base
         if (holds) return
         const removed = yield* rt.git.discardWorktree(repo, wt.path, wt.branch).pipe(
           Effect.as(true),
@@ -243,6 +265,7 @@ export const makeWorker = (rt: RuntimeCore) =>
     limits.maxRunning = parseMaxRunning(yield* store.preference(MAX_RUNNING_KEY))
     limits.maxPerChat = parseMaxPerChat(yield* store.preference(MAX_PER_CHAT_KEY))
     const waitingSlot: string[] = []
+    const inFolderLine = new Set<string>() // chats with nothing at work whose turn waits for another chat's to leave the folder
     const full = () => limits.maxRunning > 0 && atWork() >= limits.maxRunning
     const ensureWorker = (chatId: string): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -288,6 +311,7 @@ export const makeWorker = (rt: RuntimeCore) =>
         // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
         if (row.roundOf) yield* rt.chain(row, undefined)
       }
+      yield* rt.joinReady // before any turn starts: nobody edits yet
       yield* rt.dropLostQuestions(true)
       for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
       for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
@@ -336,6 +360,8 @@ export const makeWorker = (rt: RuntimeCore) =>
           if (queued) {
             yield* rt.publish(chatId, ev("interrupted", { turn: yield* store.finishTurn(queued.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null }), message: null }))
             yield* rt.answerQuestion(queued.id, undefined)
+            const waiting = workers.get(chatId)
+            if (waiting) yield* wake(waiting) // it may have waited only for this one
           }
           return
         }
@@ -345,8 +371,10 @@ export const makeWorker = (rt: RuntimeCore) =>
           waitingSlot.splice(inLine, 1)
           yield* rt.setStatus(chatId, "idle", null, "")
         }
-        // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued.
-        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0 || held(t))) {
+        // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued. With
+        // nothing at work and the chat waiting for another to leave the folder, what waits is what Stop is for.
+        const inLineForFolder = inFolderLine.delete(chatId)
+        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0 || inLineForFolder || held(t))) {
           if (held(t)) {
             yield* stopHeld(t)
             continue
@@ -356,6 +384,8 @@ export const makeWorker = (rt: RuntimeCore) =>
           yield* rt.answerQuestion(t.id, undefined)
         }
         for (const run of [...(running.get(chatId)?.values() ?? [])]) yield* Fiber.interrupt(run.fiber)
+        const idle = inLineForFolder ? workers.get(chatId) : undefined
+        if (idle) yield* wake(idle) // nothing left to wait for: it tells whoever asked
       })
     const setMaxRunning = (max: number) =>
       Effect.gen(function* () {
