@@ -7,10 +7,10 @@ export interface Copy {
   branch: string
 }
 
-/** The copies to show now: each agent's, except those whose agent still works here, by name. */
-export function shownCopies(worktrees: Readonly<Record<string, { branch: string }>>, working: ReadonlyArray<string>, nameOf: (agentId: string) => string): Copy[] {
+/** The copies to show now: each agent's, except those whose agent still works here and those about to join the project by themselves, by name. */
+export function shownCopies(worktrees: Readonly<Record<string, { branch: string; ready?: boolean | undefined }>>, working: ReadonlyArray<string>, nameOf: (agentId: string) => string): Copy[] {
   return Object.entries(worktrees)
-    .filter(([agentId]) => !working.includes(agentId))
+    .filter(([agentId, wt]) => !wt.ready && !working.includes(agentId))
     .map(([agentId, wt]) => ({ agentId, name: nameOf(agentId), branch: wt.branch }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }

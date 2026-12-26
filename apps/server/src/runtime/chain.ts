@@ -276,6 +276,12 @@ export const makeChaining = (rt: RuntimeCore) => {
         if (chat && (yield* store.chainOf(chatId)).spent < MAX_CHAIN_TURNS) return yield* callBack(chat, done.agent, { model: chat.model, accountId: chat.accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, own.id)
       }
       const outcome = said === "done" && missing ? "partial" : said
+      // Spec 060: what it did in a copy joins the project before anyone hears of it. A part that failed or is blocked stays there.
+      const copied = Object.values((yield* store.chat(chatId))?.agentWorktrees ?? {}).some((w) => w.base !== undefined)
+      const answered = !!done?.text.trim() && outcome !== "blocked"
+      const part = copied && answered ? yield* rt.joinPart(chatId) : undefined
+      if (part?.state === "back") return
+      const copyLine = part?.said || (copied && !answered ? "Its changes are not in the project: they are in its copy, where it goes on if you give it this task again (continues), or the person merges or discards them in its chat." : "")
       if (outcome) {
         const asked = yield* store.reportTask(chatId, outcome)
         if (outcome === "done") yield* Effect.forEach(asked, (c) => notifyPerson(store, c, "your-turn"))
@@ -285,7 +291,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const [origin, self] = [yield* store.chat(task.taskOf), yield* store.chat(chatId)]
       if (!origin || !self) return void (yield* store.closeTask(chatId))
       const link = `[Open the task](#/chat/${chatId})`
-      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${missing && `Without proof yet (read by the server): ${missing}. Check it yourself and mark it (zorel_task check, task ${own!.id}), or send it back with continues.\n\n`}${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
+      const text = done?.text.trim() ? `${verdictLine(reviewed, done.text)}${missing && `Without proof yet (read by the server): ${missing}. Check it yourself and mark it (zorel_task check, task ${own!.id}), or send it back with continues.\n\n`}${[done.text.trim(), copyLine, link].filter(Boolean).join("\n\n")}` : [`The task "${self.title}" ended without an answer. ${link}`, copyLine].filter(Boolean).join("\n\n")
       const outside = (yield* store.outsideIds(chatId)).size > 0 // a task started from outside text reports back as such (spec 011)
       const { message, left } = yield* store.atomically(
         Effect.gen(function* () {
@@ -364,6 +370,6 @@ export const makeChaining = (rt: RuntimeCore) => {
       const { model, accountId } = listener(chat, yield* members(store, chat), who.id)
       yield* callBack(chat, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(chat.id)).size > 0, followUp: true }, goalId)
     })
-  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
+  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callBack, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
 }
 export type Chaining = ReturnType<typeof makeChaining>

@@ -76,6 +76,7 @@ export const makeBase = Effect.gen(function* () {
     ending: new Set<string>(), // turns only saving their reply: the pause lets them finish
     runsOf: (chatId: string) => running.get(chatId) ?? running.set(chatId, new Map()).get(chatId)!,
     atWork: () => [...running.values()].reduce((n, m) => n + m.size, 0),
+    writers: new Map<string, { readonly folder: string; readonly chatId: string; readonly parentId: string | null; readonly agentId: string | null }>(), // running turn → the folder it edits, and whose turn it is
     tasked: new Map<string, Set<string>>(), // turn id → teammates it gave a task to (not chained again by mention)
     passedIn: (steps: ReadonlyArray<Step>) => steps.some((s) => s.tool === PASS_TOOL_NAME), // the turn called zorel_pass
     nameOf: (agent: Agent | undefined) => agent?.name ?? "Assistant",
@@ -96,7 +97,13 @@ export type TurnDone = { text: string; agent: Agent | undefined; team: Agent[]; 
 export type OpenTools = (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished?: (s: WorkStep) => void, settled?: () => Promise<void>) => Effect.Effect<{ tools: TurnTools | undefined; close: () => void }>
 /** What the diary keeps of an event (spec 059). next: when the agent is called again; goal: the team had one open. */
 export type DiaryNote = { readonly agentId: string | null; readonly reason: string; readonly next: number | null; readonly goal: boolean; readonly needsYou: boolean }
+/** What joining a task's copy came to (spec 060), and the line about it for whoever asked. back: its agent settles conflicts first. */
+export type PartJoined = { readonly state: "none" | "joined" | "later" | "back" | "kept"; readonly said: string }
 export interface Shared {
+  // parts.ts
+  readonly inProject: <A, E, R>(projectId: string, work: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
+  readonly joinPart: RuntimeService["joinPart"]
+  readonly joinReady: Effect.Effect<void>
   // approvals.ts
   readonly askApproval: (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey?: string | null) => Effect.Effect<ApprovalOutcome>
   readonly waitFor: (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null, waits?: "ok" | "answer") => Effect.Effect<Decision>
@@ -120,6 +127,7 @@ export interface Shared {
   readonly answerQuestion: (turnId: string, answer: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<string | undefined>
   readonly followUp: (chatId: string, last: string) => Effect.Effect<void>
   readonly heldUp: (taskChatId: string) => Effect.Effect<void>
+  readonly callBack: (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean }, turnId: string) => Effect.Effect<void>
   readonly callGoal: (chat: Chat, who: Agent, goalId: string, promptId: string | null) => Effect.Effect<void>
   // watch.ts
   readonly note: (chatId: string, kind: "work.failed" | "work.again" | "work.stopped", entry: DiaryNote, key?: string) => Effect.Effect<void>

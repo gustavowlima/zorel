@@ -195,7 +195,7 @@ interface TurnInput {
   readonly reach: Reach // the agent's own folder and the data folder a sandbox closes (engines/fs-scope.ts)
   readonly tools?: TurnTools | undefined
   readonly zone?: string | undefined // the clock of whoever this turn is for
-  readonly ownCopy?: { readonly path: string; readonly branch: string } | undefined // the agent's copy of the project (spec 016), when it has one
+  readonly ownCopy?: { readonly path: string; readonly branch: string; readonly base?: string | undefined } | undefined // the agent's copy of the project (spec 016), when it has one
 }
 
 // "[Done in this turn: edited src/a.ts (+2 −1); ran `bun test` (ok)]", or nothing.
@@ -292,7 +292,9 @@ export function buildTurn(i: TurnInput): Turn {
         "Your copy",
         [
           `You work in a copy of your own: a git worktree at ${i.ownCopy.path} on the branch ${i.ownCopy.branch}. It is the folder named in Workspace above. Another agent was editing the project folder when this copy was made, so you were given it: keep your edits and commands here.`,
-          "If you finish with changes in the copy, say in your final reply what is in it, and ask the person whether to merge it into the project or discard it. If you finish with nothing changed, don't mention the copy."
+          i.ownCopy.base !== undefined
+            ? "It started with the project's files as they were then, with what wasn't committed. When you hand in your result, Zorel joins your changes into the project by itself, next to what the others did: don't commit, merge or copy them there yourself. Files git ignores (a .env, installed packages, build output) aren't here and don't go along: if your part needs one in the project, say so in your result."
+            : "If you finish with changes in the copy, say in your final reply what is in it, and ask the person whether to merge it into the project or discard it. If you finish with nothing changed, don't mention the copy."
         ].join("\n")
       )
     : undefined

@@ -6,6 +6,7 @@ import type { AgentOverride, Approval, ApprovalNotFound, ApprovalOutcome, ChatEv
 import type { Effect, Stream } from "effect"
 import type { ApprovalAbout } from "../approval-words"
 import type { ArtifactPorts } from "../turn-tools/context"
+import type { PartJoined } from "./core"
 
 export interface SendInput {
   readonly chatId: string
@@ -57,6 +58,8 @@ export interface RuntimeService {
   readonly finished: Stream.Stream<FinishedTurn>
   readonly busy: (chatId: string) => boolean // a turn is running in the chat now
   readonly agentBusy: (chatId: string, agentId: string) => boolean // that agent's turn is running in the chat now
+  // A task's copies into the project folder now (spec 060); what it answers says what came of it.
+  readonly joinPart: (chatId: string) => Effect.Effect<PartJoined>
   // A chat was deleted (spec 011): its engine sessions close, its open event streams end, and what the server kept
   // live for it goes.
   readonly release: (chatId: string) => Effect.Effect<void>

@@ -17,10 +17,14 @@ import { which } from "./cli/index"
 
 const EXCLUDE = ["node_modules/", ".DS_Store"].join("\n")
 type Status = FileChange["status"]
-class GitError extends Data.TaggedError("GitError")<{ readonly message: string }> {}
-type Failed = GitError | PlatformError.PlatformError
+export class GitError extends Data.TaggedError("GitError")<{ readonly message: string }> {}
+export type Failed = GitError | PlatformError.PlatformError
 type OnDisk = Project & { readonly path: string }
 const STATUS: Record<string, Status> = { A: "added", M: "modified", D: "deleted", T: "modified" }
+
+/** What joining a copy came to. conflicts: both sides changed the same place; the copy has it marked, over the project's files as they are (`base`). marks: conflict marks still in the copy, so nothing was joined. */
+export type Joined = { readonly changes: ReadonlyArray<FileChange> } | { readonly conflicts: ReadonlyArray<string>; readonly base: string } | { readonly marks: ReadonlyArray<string> }
+const names = (out: string) => out.split("\0").filter(Boolean)
 
 interface WorkspaceService {
   // The folder as stored: absolute, real, an existing directory, and not one agents must never own.
@@ -35,6 +39,12 @@ interface WorkspaceService {
   // them changed after the turn, so nobody's later work is lost.
   readonly restore: (project: Project, before: string, after: string) => Effect.Effect<{ readonly conflicts: ReadonlyArray<string> }>
   readonly files: (project: Project, since: string | null) => Effect.Effect<WorkspaceFile[]>
+  // A new copy gets the project folder's files as they are now, with what isn't committed yet. Answers the checkpoint
+  // both have (spec 060).
+  readonly fillCopy: (project: Project, copy: string) => Effect.Effect<string, Failed>
+  // What the copy changed since `base` goes into the project folder, next to what changed there meanwhile: every file or
+  // none, and never a commit.
+  readonly joinCopy: (project: Project, copy: string, base: string) => Effect.Effect<Joined, Failed>
 }
 
 export class Workspace extends Context.Service<Workspace, WorkspaceService>()("Workspace") {
@@ -56,8 +66,8 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
       }
       const gitDir = (projectId: string) => join(dataDir, "workspaces", `${projectId}.git`)
 
-      // Runs git on the shadow repository of a project; fails with git's message.
-      const git = (projectId: string, workTree: string, args: ReadonlyArray<string>): Effect.Effect<string, Failed> =>
+      // Runs git on the shadow repository of a project; `git` fails with git's message, `ran` gives the exit code too.
+      const ran = (projectId: string, workTree: string, args: ReadonlyArray<string>) =>
         runToEnd(
           ChildProcess.make(gitBin!, ["-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false", ...args], {
             cwd: workTree,
@@ -67,9 +77,10 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
             forceKillAfter: "5 seconds"
           })
         ).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          Effect.flatMap((r) => (r.code === 0 ? Effect.succeed(r.out) : Effect.fail(new GitError({ message: `git ${args[0]}: ${r.err.trim() || `exit ${r.code}`}` }))))
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)
         )
+      const git = (projectId: string, workTree: string, args: ReadonlyArray<string>): Effect.Effect<string, Failed> =>
+        Effect.flatMap(ran(projectId, workTree, args), (r) => (r.code === 0 ? Effect.succeed(r.out) : Effect.fail(new GitError({ message: `git ${args[0]}: ${r.err.trim() || `exit ${r.code}`}` }))))
       // The exclude file is written last and git's template (which has one) isn't used: there, the repository is whole.
       // One cut in the middle would otherwise take node_modules into the checkpoints.
       const ensure = Effect.fnUntraced(function* (project: OnDisk) {
@@ -115,6 +126,21 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
         for (const [file, s] of touched) if (s === gone) yield* fs.remove(join(p.path, file), { force: true })
         for (const [file, s] of touched) if (s !== gone) yield* git(p.id, p.path, ["--literal-pathspecs", "checkout", tree, "--", file])
       })
+      // The folder goes from one checkpoint to another: all the files or none.
+      const swap = Effect.fnUntraced(function* (p: OnDisk, from: string, to: string) {
+        const touched = yield* nameStatus(p.id, p.path, from, to)
+        yield* Effect.uninterruptible(
+          put(p, touched, to, "deleted").pipe(
+            Effect.onError(() => Effect.catch(put(p, touched, from, "added"), (e) => Effect.logError("files not put back", { projectId: p.id, error: e.message })))
+          )
+        )
+      })
+      // The project and a copy of it, one at a time with every other checkpoint of the project.
+      const withCopy = <A>(project: Project, copy: string, use: (p: OnDisk, c: OnDisk) => Effect.Effect<A, Failed>): Effect.Effect<A, Failed> =>
+        Effect.suspend(() => {
+          const [p, c] = [withPath(project), withPath({ ...project, path: copy })]
+          return p && c ? lockOf(p.id).withPermits(1)(use(p, c)) : Effect.fail(new GitError({ message: "The project folder or the copy is gone." }))
+        })
 
       const service: WorkspaceService = {
         validate: (raw) =>
@@ -184,7 +210,39 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
               return [...listed, ...deleted].slice(0, MAX_WORKSPACE_FILES).map((path) => ({ path, status: marks.get(path) ?? null }))
             }).pipe(Effect.orDie)
           )
-        }
+        },
+        fillCopy: (project, copy) =>
+          withCopy(project, copy, (p, c) =>
+            Effect.gen(function* () {
+              const base = yield* treeNow(p)
+              yield* swap(c, yield* treeNow(c), base)
+              return base
+            })
+          ),
+        joinCopy: (project, copy, base) =>
+          withCopy(project, copy, (p, c) =>
+            Effect.gen(function* () {
+              const theirs = yield* treeNow(c)
+              if (theirs === base) return { changes: [] }
+              const marks = names(yield* git(p.id, dataDir, ["diff", "--name-only", "-z", "-G^(<<<<<<< project|>>>>>>> copy)", base, theirs]))
+              if (marks.length) return { marks }
+              const ours = yield* treeNow(p)
+              // The names of the two sides are what git writes in the marks.
+              const root = (yield* git(p.id, dataDir, ["commit-tree", base, "-m", "base"])).trim()
+              for (const [side, tree] of [["project", ours], ["copy", theirs]] as const)
+                yield* git(p.id, dataDir, ["update-ref", `refs/heads/${side}`, (yield* git(p.id, dataDir, ["commit-tree", tree, "-p", root, "-m", side])).trim()])
+              const merge = yield* ran(p.id, dataDir, ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", "project", "copy"]) // git 2.38 or later
+              const [merged, ...conflicts] = names(merge.out)
+              if (merge.code > 1 || !merged) return yield* new GitError({ message: `git merge-tree: ${merge.err.trim() || `exit ${merge.code}`}` })
+              if (merge.code === 1) {
+                yield* swap(c, theirs, merged)
+                return { conflicts, base: ours }
+              }
+              const changes = yield* changesOf(p.id, ours, merged)
+              yield* swap(p, ours, merged)
+              return { changes }
+            })
+          )
       }
       return service
     })

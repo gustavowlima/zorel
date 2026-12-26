@@ -405,8 +405,10 @@ export class CronInvalid extends Schema.Error<CronInvalid>("zorel/CronInvalid")(
 // A message that matched a search (Cmd+K): where it is and the words around the match.
 export const SearchHit = Schema.Struct({ chatId: Id, messageId: Id, snippet: Schema.String, at: Schema.Number }).annotate({ identifier: "SearchHit" })
 
-// An agent's own copy of the project in a chat (spec 016): a git worktree on its own branch.
-export const AgentWorktree = Schema.Struct({ path: Schema.String, branch: Schema.String }).annotate({ identifier: "AgentWorktree" })
+// An agent's own copy of the project in a chat (spec 016): a git worktree on its own branch. base (spec 060): the copy of
+// a task, joined into the project by the server; the checkpoint the copy and the project folder last had in common.
+// ready: its work is done and joins as soon as nobody of the same work edits the project folder.
+export const AgentWorktree = Schema.Struct({ path: Schema.String, branch: Schema.String, base: Schema.optional(Schema.String), ready: Schema.optional(Schema.Boolean) }).annotate({ identifier: "AgentWorktree" })
 export type AgentWorktree = typeof AgentWorktree.Type
 // Spec 030: one worktree of a channel for its side panel's Worktrees tab. agentId null: the channel's own folder.
 export const ChannelWorktree = Schema.Struct({

@@ -76,6 +76,8 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
         })
       )
     ),
+  // Whether the task's result already went back to whoever asked.
+  hasReported: (taskChatId: string) => Effect.orDie(db.select({ report: chats.taskReport }).from(chats).where(eq(chats.id, taskChatId)).pipe(Effect.map((r) => !!r[0]?.report))),
   setTaskQuestion: (taskChatId: string, question: TaskQuestion) => Effect.orDie(db.update(chats).set({ taskQuestion: question }).where(eq(chats.id, taskChatId)).pipe(Effect.asVoid)),
   // The questions still waiting for an asker's turn, with that turn's state (null: it is gone, with its chat).
   pendingQuestions: (turnId?: string) =>
@@ -149,6 +151,8 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
   // Chats whose usage-limit pause is over.
   dueResumes: (at: number) => Effect.orDie(db.select({ id: chats.id, resumeAt: chats.resumeAt }).from(chats).where(sql`${chats.resumeAt} <= ${at}`)),
   setWorktree: (id: string, worktree: string | null) => Effect.orDie(db.update(chats).set({ worktree }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
+  // Chats with a part waiting for the project folder to be free (spec 060).
+  chatsWithReadyParts: () => Effect.orDie(db.select({ id: chats.id }).from(chats).where(sql`exists (select 1 from json_each(${chats.agentWorktrees}) where json_extract(value, '$.ready'))`).pipe(Effect.map((rows) => rows.map((r) => r.id)))),
   // An agent's own worktree in a chat (null: back to the chat's folder).
   setAgentWorktree: (id: string, agentId: string, wt: AgentWorktree | null) =>
     Effect.orDie(

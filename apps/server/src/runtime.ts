@@ -29,6 +29,7 @@ import { makeQueue } from "./runtime/queue"
 import { makeTurnRunner } from "./runtime/run-turn"
 import { makeSessions } from "./runtime/sessions"
 import type { RuntimeService } from "./runtime/types"
+import { makeParts } from "./runtime/parts"
 import { makeWatch } from "./runtime/watch"
 import { makeWorker } from "./runtime/worker"
 
@@ -51,6 +52,7 @@ const makeRuntime = Effect.gen(function* () {
     ...makeApprovals(rt),
     ...makeQueue(rt),
     ...makeChaining(rt),
+    ...makeParts(rt),
     ...makeWatch(rt),
     ...makeTurnRunner(rt),
     openTools: makeOpenTools(rt),
@@ -190,6 +192,7 @@ const makeRuntime = Effect.gen(function* () {
 
     busy: (chatId) => statuses.get(chatId)?.state === "running",
     agentBusy: (chatId, agentId) => [...(running.get(chatId)?.values() ?? [])].some((r) => r.agentId === agentId),
+    joinPart: rt.joinPart,
 
     release: (chatId) =>
       Effect.suspend(() => {
