@@ -126,7 +126,7 @@ test("a teammate opens the project's own site without a card; one that publishes
     const { store, runtime, agents, chat, say, rest } = yield* team(["Dev"], path)
     yield* store.updateAgent(agents[0]!.id, { access: "workspace" })
     yield* say("dev")
-    yield* until(() => Effect.sync(() => heard.length === 1))
+    yield* until(() => Effect.sync(() => heard.length === 1), 1500) // a real server and browser: over 4 s on a busy machine
     expect(heard[0]).toContain("Running at http://localhost:")
     yield* rest
     yield* say("ship")
