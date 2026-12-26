@@ -16716,6 +16716,21 @@
             }
           ]
         },
+        "maxOpenTasks": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
         "maxAutomaticPerHour": {
           "anyOf": [
             {
@@ -16760,6 +16775,7 @@
         "nativeSkills",
         "maxRunning",
         "maxPerChat",
+        "maxOpenTasks",
         "maxAutomaticPerHour",
         "sessionMaxContext",
         "memoryModel",
@@ -16977,6 +16993,23 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 8
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": true
+    },
+    "SettingsMaxOpenTasksSuccess": {
+      "$ref": "#/$defs/Preferences"
+    },
+    "SettingsMaxOpenTasksPayload": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
         }
       },
       "required": [
@@ -18112,6 +18145,11 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 8
+        },
+        "maxOpenTasks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
         },
         "maxAutomaticPerHour": {
           "type": "integer",

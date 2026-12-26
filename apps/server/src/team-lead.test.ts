@@ -9,7 +9,7 @@ import { MAX_CHAIN_TURNS, MAX_STALL } from "./chain"
 import { LEAD_RULE, TEAM_WORK_RULE } from "./context"
 import { Store } from "./db"
 import { runWith, scripted, texts, type Turn, until } from "./fixtures/scripted-team"
-import { Runtime } from "./runtime"
+import { MAX_OPEN_TASKS_KEY, Runtime } from "./runtime"
 import { HELD } from "./runtime/approvals"
 import { addChecks, BOARD_MAX, boardText, CHECKS_MAX, doneWhen, unproven } from "./tasks"
 
@@ -443,5 +443,27 @@ test("a card answered in time calls nobody", () => {
     yield* runtime.decide((yield* store.openApprovals())[0]!.id, "denied").pipe(Effect.orDie)
     yield* rest
     expect(calls).toBe(2) // the goal, the result
+  }))
+})
+
+test("a chat hands out as many tasks at once as Settings says", () => {
+  const said: string[] = []
+  let asked = () => {}
+  const allAsked = new Promise<void>((go) => (asked = go))
+  const engine = scripted(async (t) => {
+    if (t.last !== "go") return allAsked.then(() => "Status: done") // none ends while the lead still asks
+    for (const task of ["One", "Two", "Three"]) said.push(await t.call("zorel_start_task", { agent: "@ana", task }))
+    asked()
+    return "started"
+  })
+  return runWith(engine, Effect.gen(function* () {
+    const store = yield* Store
+    yield* store.setPreference(MAX_OPEN_TASKS_KEY, "2")
+    const ids: string[] = []
+    for (const name of ["Lead", "Ana"]) ids.push((yield* store.createAgent({ name, instructions: "", model: "x/y" })).id)
+    const chat = yield* store.createChat({ projectId: null, agentIds: ids, model: "x/y" })
+    yield* (yield* Runtime).send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "go" })
+    yield* until(() => Effect.sync(() => said.length === 3))
+    expect(said.map((x) => x.startsWith("refused: This chat already waits on 2 tasks"))).toEqual([false, false, true])
   }))
 })

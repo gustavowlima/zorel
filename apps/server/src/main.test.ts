@@ -849,6 +849,11 @@ test("preferences: the hourly cap and the session context limit are saved and re
   for (const bad of [-1, 1.5, "many"]) expect((await put("max-automatic", bad)).status).toBe(400)
   expect((await api((c) => c.settings.preferences())).maxAutomaticPerHour).toBe(0)
 
+  expect((await api((c) => c.settings.preferences())).maxOpenTasks).toBe(4) // the default
+  expect((await api((c) => c.settings.maxOpenTasks({ payload: { value: 6 } }))).maxOpenTasks).toBe(6)
+  for (const bad of [0, 13, 1.5]) expect((await put("max-open-tasks", bad)).status).toBe(400)
+  await api((c) => c.settings.maxOpenTasks({ payload: { value: 4 } }))
+
   expect((await api((c) => c.settings.preferences())).sessionMaxContext).toBe(60_000) // the default
   expect((await api((c) => c.settings.sessionMaxContext({ payload: { value: 150_000 } }))).sessionMaxContext).toBe(150_000)
   for (const bad of [7_999, 400_001, 2.5]) expect((await put("session-max-context", bad)).status).toBe(400)

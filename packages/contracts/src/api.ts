@@ -451,6 +451,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.put("maxRunning", "/api/preferences/max-running", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxRunning.min, maximum: LIMITS.maxRunning.max })) }), success: Preferences }))
       // How many of one chat's agents may work at once; 0 = no limit.
       .add(HttpApiEndpoint.put("maxPerChat", "/api/preferences/max-per-chat", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxPerChat.min, maximum: LIMITS.maxPerChat.max })) }), success: Preferences }))
+      .add(HttpApiEndpoint.put("maxOpenTasks", "/api/preferences/max-open-tasks", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxOpenTasks.min, maximum: LIMITS.maxOpenTasks.max })) }), success: Preferences }))
       // Automatic turns per agent per hour (routines, webhooks, watches, schedules); 0 = no limit.
       .add(HttpApiEndpoint.put("maxAutomatic", "/api/preferences/max-automatic", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isGreaterThanOrEqualTo(LIMITS.maxAutomaticPerHour.min)) }), success: Preferences }))
       // Input tokens past which a chat's session starts over from its summary.

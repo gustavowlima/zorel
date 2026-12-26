@@ -18,6 +18,8 @@ import { engine } from "../../engine"
 /** Agents at once: no limit (0), then 1 to 12 (the prototype's list). */
 const MAX_RUNNING = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const PER_CHAT = [0, 1, 2, 3, 4, 6, 8]
+/** Tasks one chat waits for at once (the default is 4). */
+const OPEN_TASKS = [1, 2, 3, 4, 6, 8, 12]
 /** Automatic turns per agent per hour: no limit (0), then the usual steps (the default is 30). */
 const AUTOMATIC_PER_HOUR = [0, 10, 20, 30, 50, 100]
 /** Input tokens per session, within the server's bounds (the default is 60 000). */
@@ -78,6 +80,11 @@ export default function General() {
           title={t("agentsLimit.perChat")}
           hint={t("agentsLimit.perChatHint")}
           control={<Select size="sm" label={t("agentsLimit.perChat")} value={String(prefs.maxPerChat)} options={countOptions(PER_CHAT)} onChange={(v) => void put(() => engine.settings.setMaxPerChat(Number(v)))} />}
+        />
+        <SettingRow
+          title={t("agentsLimit.openTasks")}
+          hint={t("agentsLimit.openTasksHint")}
+          control={<Select size="sm" label={t("agentsLimit.openTasks")} value={String(prefs.maxOpenTasks)} options={countOptions(OPEN_TASKS)} onChange={(v) => void put(() => engine.settings.setMaxOpenTasks(Number(v)))} />}
         />
         <SettingRow
           title={t("agentsLimit.perHour")}
