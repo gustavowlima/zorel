@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **Zorel updates itself:** a new version downloads by itself, and a notice says it is ready, with **Restart now**. Nothing restarts on its own, and it asks first while an agent works. This version still has to be installed once with the command on zorel.dev; the next ones arrive by themselves.
+
 ## [0.8.2] - 2026-12-26
 
 ### Added

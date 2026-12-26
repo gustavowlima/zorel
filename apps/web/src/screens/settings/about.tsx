@@ -1,4 +1,4 @@
-// Updates: the version, what the last check said, and Check now (the shell's update model). A build with no feed can't
+// Updates: the version, what the last check said, Check now, and Restart once a new version is here. A build with no feed can't
 // update itself: in place of a check that finds nothing, the official install command (it updates too) to copy.
 import { t } from "@zorel/i18n"
 import { Button, SettingRow, SettingsGroup, cx } from "@zorel/ui"
@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { IS_MAC } from "../../platform/is-mac"
 import { platformText } from "../../platform/messages"
+import { onUpdate, RestartButton, useAppUpdate } from "../../shell/app-update"
 import { ServerVersionRow, useCopyCommand } from "../../shell/server-update"
 import { defineMessages } from "../../state/messages"
 import { InlineStatus, MONO, logFailure } from "./parts"
@@ -55,7 +56,10 @@ export function AboutGroup() {
     shell.appVersion().then(setVersion).catch(logFailure("about: version"))
   }, [])
 
+  const update = useAppUpdate()
   const canCheck = platform.supports("updates")
+  // "On its way" ends when the version arrives (useAppUpdate) or doesn't.
+  useEffect(() => onUpdate((version) => { if (!version) setAbout((now) => (now === "found" ? "failed" : now)) }), [])
   // Known at once and without asking the feed, so a check that can't find anything is never offered.
   useEffect(() => {
     if (canCheck) shell.updateSource().then((source) => { if (source !== "ready") setAbout(source) }, logFailure("about: update source"))
@@ -74,8 +78,8 @@ export function AboutGroup() {
     <SettingsGroup title={t("settings.general.updates.group")}>
       <SettingRow
         title={t("settings.general.updates.version", { version })}
-        hint={canCheck ? aboutHint(about) : platformText("desktopOnly")}
-        control={
+        hint={update.text ?? (canCheck ? aboutHint(about) : platformText("desktopOnly"))}
+        control={update.version ? <RestartButton update={update} /> : (
           <>
             {about === "latest" && (
               <InlineStatus tone="ok"><Check size={16} aria-hidden /> {t("appearance.upToDate")}</InlineStatus>
@@ -86,7 +90,7 @@ export function AboutGroup() {
               <Button variant="secondary" size="sm" isDisabled={!canCheck || about === "checking"} onPress={check}>{t("settings.general.updates.check")}</Button>
             )}
           </>
-        }
+        )}
       />
       {about === "noFeed" && <InstallCommandRow />}
       <ServerVersionRow />

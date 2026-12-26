@@ -695,7 +695,7 @@ CI runs lint, typecheck, i18n and layers 1 and 2. **Each migration has a test** 
 - Deleting the chat deletes the attachments.
 
 **App update** (phase 7):
-- Until spec 022 Phase 5 the shipped package was the interim Electrobun build (deleted at the cutover, 2026-11-17). The GPUI client shipped Velopack packages from `apps/desktop/scripts/package.ts` (removed 2026-11-30). The Tauri app (D21) ships unsigned bundles with no auto-update for now (owner, 2026-11-30: no code-signing certificates, no update feed; macOS gets an ad-hoc signature, Windows shows SmartScreen). The updater plugin is in the shell and answers "no feed"; a free minisign key and a feed are optional later. When updates exist, the swap waits for running turns.
+- Until spec 022 Phase 5 the shipped package was the interim Electrobun build (deleted at the cutover, 2026-11-17). The GPUI client shipped Velopack packages from `apps/desktop/scripts/package.ts` (removed 2026-11-30). The Tauri app (D21) ships unsigned bundles (owner, 2026-11-30: no code-signing certificates; macOS gets an ad-hoc signature, Windows shows SmartScreen). It updates itself (owner, 2026-12-26): CI signs the files with a free minisign key and publishes `latest.json` with the release; the shell downloads a newer version by itself, and it is installed only when the person presses Restart now, which asks first while an agent works.
 - **The swap waits for running turns to finish.** Migrations run at startup, after the backup.
 - The background server restarts on the new version.
 
