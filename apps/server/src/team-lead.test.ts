@@ -126,7 +126,7 @@ test("a teammate opens the project's own site without a card; one that publishes
     const { store, runtime, agents, chat, say, rest } = yield* team(["Dev"], path)
     yield* store.updateAgent(agents[0]!.id, { access: "workspace" })
     yield* say("dev")
-    yield* until(() => Effect.sync(() => heard.length === 1), 1500) // a real server and browser: over 4 s on a busy machine
+    yield* until(() => Effect.sync(() => heard.length === 1), 5000) // a real server and browser: 12 s in CI (2026-12-26)
     expect(heard[0]).toContain("Running at http://localhost:")
     yield* rest
     yield* say("ship")
@@ -134,7 +134,7 @@ test("a teammate opens the project's own site without a card; one that publishes
     expect((yield* store.openApprovals())[0]!.tool).toBe("zorel_preview")
     yield* runtime.interrupt(chat.id)
   }))
-}, 20_000)
+}, 60_000)
 
 test("a blocked part wakes the lead at once; the others come back later, together", () => {
   const woke: string[] = []
