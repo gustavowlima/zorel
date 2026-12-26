@@ -14,6 +14,11 @@ section is also the release's notes on GitHub.
 - **A team goes on after its agent fails:** when an agent can't answer and the team's goal is still open, Zorel calls it again by itself, after 1, 5 and 15 minutes, or when the account's usage limit resets. The chat shows when, and you can cancel. If it keeps failing, or it's something only you can fix (signing in, billing, a token budget), your phone hears that it needs you.
 - **Notifications tell what happened:** which agent stopped, why, when it tries again and when Zorel called it again. The history now goes back a week, day by day.
 
+### Fixed
+
+- **An agent's copy of a project keeps working when another copy goes:** removing one copy made git forget the others, so git stopped working inside them.
+- **Claude agents can run commands that write in their copy:** on Linux, the terminal of an agent working in a copy could read but not write there, nor in the agent's own folder. Editing files already worked.
+
 ## [0.8.4] - 2026-12-26
 
 ### Added
