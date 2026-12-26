@@ -1,4 +1,4 @@
-// The stored preferences the runtime reads, parsed: the four numeric limits (their bounds and defaults are the LIMITS table
+// The stored preferences the runtime reads, parsed: the numeric limits (their bounds and defaults are the LIMITS table
 // in @zorel/contracts) and the default backup models. A stored value is text: "" or absent is the default, and a value that
 // cannot be read is the default too, never an exception.
 import { type Agent, type FailoverTarget, LIMITS, type LimitName } from "@zorel/contracts"
@@ -8,6 +8,7 @@ import type { Repository } from "../db"
 // The preference keys. A limit's key is its name, the same as its field in Preferences.
 export const MAX_RUNNING_KEY = "maxRunning"
 export const MAX_PER_CHAT_KEY = "maxPerChat"
+export const MAX_OPEN_TASKS_KEY = "maxOpenTasks"
 export const MAX_AUTOMATIC_KEY = "maxAutomaticPerHour"
 export const MAX_AUTOMATIC_DEFAULT = LIMITS.maxAutomaticPerHour.default
 export const SESSION_MAX_CONTEXT_KEY = "sessionMaxContext"
@@ -25,6 +26,8 @@ const parseCount = (name: LimitName, stored: string | undefined | null): number 
 export const parseMaxRunning = (stored: string | undefined | null): number => parseCount("maxRunning", stored)
 // How many of one chat's agents may work at once (Settings › General; 0 = no limit, the default).
 export const parseMaxPerChat = (stored: string | undefined | null): number => parseCount("maxPerChat", stored)
+// How many tasks one chat may wait for at once. 0 never comes from the settings; it reads as the default.
+export const parseMaxOpenTasks = (stored: string | undefined | null): number => parseCount("maxOpenTasks", stored) || LIMITS.maxOpenTasks.default
 // How many automatic turns (webhook, watch, schedule, day start; not "Run now", not a message or a hand-off) one agent's
 // routines may start per rolling hour. 0 = unlimited. Counted from the turns table, so a restart does not reset it.
 export const parseMaxAutomatic = (stored: string | undefined | null): number => parseCount("maxAutomaticPerHour", stored)
@@ -45,6 +48,7 @@ export const readLimits = (store: Pick<Repository, "preference">) =>
   Effect.all({
     maxRunning: store.preference(MAX_RUNNING_KEY).pipe(Effect.map(parseMaxRunning)),
     maxPerChat: store.preference(MAX_PER_CHAT_KEY).pipe(Effect.map(parseMaxPerChat)),
+    maxOpenTasks: store.preference(MAX_OPEN_TASKS_KEY).pipe(Effect.map(parseMaxOpenTasks)),
     maxAutomaticPerHour: store.preference(MAX_AUTOMATIC_KEY).pipe(Effect.map(parseMaxAutomatic)),
     sessionMaxContext: store.preference(SESSION_MAX_CONTEXT_KEY).pipe(Effect.flatMap(parseSessionMaxContext))
   })

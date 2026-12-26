@@ -200,6 +200,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/preferences/failover-terms", "global"],
   ["PUT", "/api/preferences/failover", "global"],
   ["PUT", "/api/preferences/max-per-chat", "global"],
+  ["PUT", "/api/preferences/max-open-tasks", "global"],
   ["PUT", "/api/preferences/max-running", "global"],
   ["PUT", "/api/preferences/max-automatic", "global"],
   ["PUT", "/api/preferences/session-max-context", "global"],

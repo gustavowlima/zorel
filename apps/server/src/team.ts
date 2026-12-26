@@ -146,7 +146,6 @@ export const ASK_TOOL = {
   inputSchema: { properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" }, maxItems: 6 } }, required: ["question"] },
   writes: false
 } as const
-export const MAX_OPEN_TASKS = 4 // per chat, waiting for their results
 export const MAX_TASK_DEPTH = 2 // a task may start tasks, whose tasks may not
 
 // Memory beyond the prompt's budget: the agent searches it when it needs to (the turn already brings the most

@@ -20,7 +20,7 @@ import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY
 import { Accounts } from "../accounts"
 import { Actor } from "../access"
 import { Actions, Audit } from "../audit"
-import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, parseFailover, readLimits, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime"
+import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_OPEN_TASKS_KEY, parseFailover, readLimits, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime"
 import { permissionsOf } from "../permissions"
 import { profileOf, saveProfile, toContract } from "../time-profile"
 import { Tools } from "../tools"
@@ -231,6 +231,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("maxRunning", ({ payload }) => Effect.andThen(runtime.setMaxRunning(payload.value), preferencesOf(store)))
       .handle("maxPerChat", ({ payload }) => Effect.andThen(runtime.setMaxPerChat(payload.value), preferencesOf(store)))
       // The payload schema checks the value (400 outside it); both readers take the stored text at the next run or turn.
+      .handle("maxOpenTasks", ({ payload }) => Effect.andThen(store.setPreference(MAX_OPEN_TASKS_KEY, String(payload.value)), preferencesOf(store)))
       .handle("maxAutomatic", ({ payload }) => Effect.andThen(store.setPreference(MAX_AUTOMATIC_KEY, String(payload.value)), preferencesOf(store)))
       .handle("sessionMaxContext", ({ payload }) => Effect.andThen(store.setPreference(SESSION_MAX_CONTEXT_KEY, String(payload.value)), preferencesOf(store)))
       .handle("failover", ({ payload }) => Effect.andThen(store.setPreference(FAILOVER_KEY, JSON.stringify(payload.failover)), preferencesOf(store)))

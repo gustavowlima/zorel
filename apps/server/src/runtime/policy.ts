@@ -6,7 +6,7 @@ import type { AgentOverride, ApprovalOutcome, ChatEvent, WorkStep } from "@zorel
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "../chat"
 
-export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_DEFAULT, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, readLimits, SESSION_MAX_CONTEXT, SESSION_MAX_CONTEXT_KEY } from "./preferences"
+export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_DEFAULT, MAX_AUTOMATIC_KEY, MAX_OPEN_TASKS_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, readLimits, SESSION_MAX_CONTEXT, SESSION_MAX_CONTEXT_KEY } from "./preferences"
 export { CONTINUE_PROMPT, CUT_MIDWAY, cutMidway, RESUME_MAX, RETRY, resumable, resumePrompt, retryDelayMs, seam, worthContinuing, worthRetrying } from "./recovery"
 
 export const WAITING_SLOT = "Waiting for a free slot"

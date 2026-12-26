@@ -103,10 +103,10 @@ export const KeyInput = Schema.Struct({ value: Text(500) }) // empty deletes
 // One-time choices recorded on the server (the failover terms warning is shown once).
 // failover: the default backup models (§6.1), used by an agent whose own list is empty; empty: no failover.
 // nativeSkills: Claude Code and Codex may use their own skills (the person's ~/.claude/skills, plugins, Codex's).
-// The numeric limits (maxRunning, maxPerChat, maxAutomaticPerHour, sessionMaxContext) and their bounds: limits.ts.
+// The numeric limits (maxRunning, maxPerChat, maxOpenTasks, maxAutomaticPerHour, sessionMaxContext) and their bounds: limits.ts.
 // memoryModel: the model that learns from chats (summary, memories, the map); "": automatic, each chat's provider's
 // small model (ZOREL_MEMORY_MODEL overrides the automatic one).
-export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, maxAutomaticPerHour: Schema.Number, sessionMaxContext: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
+export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, maxOpenTasks: Schema.Number, maxAutomaticPerHour: Schema.Number, sessionMaxContext: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
 
 // Turns (send, events, interrupt, approve): see events.ts (RPC over WebSocket at /rpc).
 export const ApprovalDecision = Schema.Struct({ approve: Schema.Boolean, actionHash: Schema.optional(Schema.String) }) // actionHash: the card's own (spec 047)

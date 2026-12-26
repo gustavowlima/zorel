@@ -64,6 +64,7 @@ interface TimeProfileInput {
 export const settingsApi = (client: Client) => ({
   preferences: () => client.get("/api/preferences", Preferences),
   setMaxRunning: (value: number) => client.put("/api/preferences/max-running", { value }, Preferences),
+  setMaxOpenTasks: (value: number) => client.put("/api/preferences/max-open-tasks", { value }, Preferences),
   setMaxPerChat: (value: number) => client.put("/api/preferences/max-per-chat", { value }, Preferences),
   /** Automatic turns per agent per hour; 0 = no limit. */
   setMaxAutomatic: (value: number) => client.put("/api/preferences/max-automatic", { value }, Preferences),

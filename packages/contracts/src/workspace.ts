@@ -199,6 +199,7 @@ export const BundleSettings = Schema.Struct({
   maxRunning: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxRunning.min, maximum: LIMITS.maxRunning.max })),
   maxPerChat: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxPerChat.min, maximum: LIMITS.maxPerChat.max })),
   // Optional: bundles made before these limits existed leave the target's own values alone.
+  maxOpenTasks: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxOpenTasks.min, maximum: LIMITS.maxOpenTasks.max }))),
   maxAutomaticPerHour: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(LIMITS.maxAutomaticPerHour.min))),
   sessionMaxContext: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: LIMITS.sessionMaxContext.min, maximum: LIMITS.sessionMaxContext.max }))),
   failover: FailoverList, // global reserves; unknown accounts dropped on import
