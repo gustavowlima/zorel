@@ -90,7 +90,7 @@ test.skipIf(process.platform === "win32")("servers: what a chat's process starte
 test.skipIf(process.platform === "win32")("a chat's shells: what they print is kept, closing one ends it, they stop at the limit, and all end with the server", async () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "zorel-term-")))
   const { value: terminals, stop } = await held(Effect.map(Layer.build(Terminals.layer), (made) => Context.get(made, Terminals)))
-  const shell = () => terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" } })
+  const shell = () => terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" }, env: { ZDOTDIR: cwd } }) // without the person's own zsh files
   const first = shell()!
   for (let i = 0; i < 200 && !new TextDecoder().decode(first.output.read()).includes("zorel-ok"); i++) await Bun.sleep(50)
   expect(new TextDecoder().decode(first.output.read())).toContain("zorel-ok")
@@ -106,16 +106,19 @@ test.skipIf(process.platform === "win32")("a chat's shells: what they print is k
   expect(terminals.live()).toEqual([])
 }, 30_000)
 
-test.skipIf(process.platform === "win32")("the first line isn't lost to startup files that read the keyboard", async () => {
+test.skipIf(process.platform === "win32")("the first line waits for the shell: a question its startup files ask is the person's to answer", async () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "zorel-term-")))
-  const zsh = join(cwd, "zsh") // reads all that waits for 300 ms, then says it is ready
-  writeFileSync(zsh, "#!/bin/sh\nstty -icanon min 0 time 3\ncat > /dev/null\nstty sane\nprintf '\\033[?2004h'\nexec /bin/sh\n", { mode: 0o755 })
+  const zsh = join(cwd, "zsh") // as Oh My Zsh does when an update is due
+  writeFileSync(zsh, "#!/bin/sh\nprintf 'Would you like to update? [Y/n] '\nstty -icanon min 1 time 0\ndd bs=1 count=1 > /dev/null 2>&1\nstty sane\nprintf '\\033[?2004h'\nexec /bin/sh\n", { mode: 0o755 })
   const { value: terminals, stop } = await held(Effect.map(Layer.build(Terminals.layer), (made) => Context.get(made, Terminals)))
   const own = process.env.SHELL
   process.env.SHELL = zsh
   try {
     const s = terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" } })!
     const printed = () => new TextDecoder().decode(s.output.read())
+    await Bun.sleep(5_500) // past the wait for a shell that never says it is ready
+    expect(printed()).not.toContain("echo")
+    s.proc.terminal!.write("n")
     for (let i = 0; i < 80 && !printed().includes("zorel-ok"); i++) await Bun.sleep(50)
     expect(printed()).toContain("zorel-ok")
   } finally {

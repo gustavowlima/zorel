@@ -18,7 +18,7 @@ section is also the release's notes on GitHub.
 
 - **An agent's copy of a project keeps working when another copy goes:** removing one copy made git forget the others, so git stopped working inside them.
 - **Claude agents can run commands that write in their copy:** on Linux, the terminal of an agent working in a copy could read but not write there, nor in the agent's own folder. Editing files already worked.
-- **Running a script opens a terminal that really runs it:** with some zsh or fish setups the command was typed before the shell was ready and got lost, leaving an empty prompt.
+- **Running a script opens a terminal that really runs it:** the command was typed before the shell was ready. When Oh My Zsh asked about an update, it took the first letter as the answer and the rest failed. The command now waits for your answer.
 
 ## [0.8.4] - 2026-12-26
 
