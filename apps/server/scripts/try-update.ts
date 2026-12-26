@@ -4,7 +4,7 @@
 //   bun apps/server/scripts/try-update.ts build                   the releases, in dist/try (a key made for this)
 //   sudo … bun apps/server/scripts/try-update.ts direct|docker
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 const root = join(import.meta.dir, "../../..")
 const out = join(root, "dist/try")
@@ -42,10 +42,13 @@ async function build() {
     await sh(["bun", "apps/server/scripts/server.ts"], { ZOREL_VERSION: `v${version}`, ZOREL_UPDATE_PUBKEY: pubkey, ZOREL_BUILD_DIR: bundle, ZOREL_TARGET: "bun-linux-x64" })
     let image = `${REGISTRY}:0.0.2`
     if (version === "0.0.3") {
-      // A release whose server doesn't start: no migrations in the bundle, a command that ends in the image.
-      rmSync(join(bundle, "drizzle/meta"), { recursive: true })
-      mkdirSync(join(out, "broken"))
-      writeFileSync(join(out, "broken/Dockerfile"), `FROM ${image}\nCMD ["false"]\n`)
+      // A release whose server doesn't start: a database change that fails, after the ones before it were made.
+      const broken = "20990101000000_broken/migration.sql"
+      for (const drizzle of [join(bundle, "drizzle"), join(out, "broken/drizzle")]) {
+        mkdirSync(join(drizzle, dirname(broken)), { recursive: true })
+        writeFileSync(join(drizzle, broken), "ALTER TABLE nowhere ADD COLUMN x TEXT;\n")
+      }
+      writeFileSync(join(out, "broken/Dockerfile"), `FROM ${image}\nCOPY drizzle /app/apps/server/drizzle\n`)
       image = `${REGISTRY}:0.0.3`
       await sh(["docker", "build", "-t", image, join(out, "broken")])
     }
@@ -116,6 +119,7 @@ async function tryIt(method: "direct" | "docker") {
   release("0.0.3")
   await update("undone", "0.0.3")
   console.info(`why, as told: ${status()?.reason}`)
+  if (!status()?.reason?.includes("nowhere")) throw new Error("the reason isn't what the new version said")
   if (installed() !== "0.0.2") throw new Error(`installed: ${installed()}`)
 
   // Changed after it was signed: refused before anything is downloaded.
