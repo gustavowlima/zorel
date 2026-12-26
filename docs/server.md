@@ -268,12 +268,23 @@ To restore, put the folder back in place (same `vault.key`) and start the server
 
 ## Updating
 
-Owners and admins see a notice in Zorel when a newer version is out (also in Settings › General). It gives the command
-to paste in the server's terminal: the same as the install, then **Update**. Zorel never updates a server by itself.
+Owners and admins see a notice in Zorel when a newer version is out (also in Settings › General), with **Update**. The
+new version downloads while everyone works; then Zorel closes for about a minute and comes back by itself. Agents at work
+pause and go on from where they stopped. If the new version doesn't start, the one before comes back with its database,
+and the notice shows why. The update is written in the audit log. Nothing is updated without someone asking.
+
+Zorel itself can't change the program it runs from. It leaves an empty file, and a service of the machine
+(`zorel-update`, as root) does the rest. That service installs only the latest release, signed with Zorel's key and newer
+than the one in use, whoever asked. Its log is `journalctl -u zorel-update`.
+
+The button needs systemd and Zorel's own image. Without them, or on a server installed before 0.8.4, the notice gives the
+command to paste in the server's terminal: the same as the install, then **Update**. Running it once on an older server
+turns the button on.
 
 The new version is fetched while the current one still works. Then Zorel stops, and the program (or container), its
 settings and a copy of the database are set aside; the new version starts and must answer. If it doesn't, the previous
-one comes back as it was, by itself, and the installer shows what the new one said. Zorel is down for those seconds
+one comes back as it was, by itself, and the installer shows what the new one said. The same happens at the next boot if
+the machine loses power halfway. Zorel is down for those seconds
 (up to three minutes when the new version hangs). It is not blue-green: two versions would write the same database.
 
 The previous version stays aside until the next update (in Docker, its image too). To return to it later, run the

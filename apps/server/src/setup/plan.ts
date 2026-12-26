@@ -11,6 +11,12 @@ export const BACKUP = "/var/backups/zorel" // the database before an update; onl
 export const ETC = "/etc/zorel" // zorel.env and setup.json
 export const UNIT = "/etc/systemd/system/zorel.service"
 export const CADDY_UNIT = "/etc/systemd/system/zorel-caddy.service"
+// The update asked for in Zorel (setup/auto.ts): a system service runs it with a program of its own, outside what Zorel may write.
+export const UPDATES = "/var/lib/zorel-update" // what it says of itself (status.json), which Zorel only reads
+export const HELPER = "/usr/local/lib/zorel/zorel-server"
+export const UPDATE_UNIT = "/etc/systemd/system/zorel-update.service"
+export const UPDATE_PATH = "/etc/systemd/system/zorel-update.path"
+export const REQUEST = "update-request" // in Zorel's data folder: an empty file, the only thing Zorel can say to it
 export const CONTAINER = "zorel"
 export const VOLUME = "zorel-data"
 export const HOME_VOLUME = "zorel-home" // the container's home: the agent CLIs, their sign-ins and project folders (~/…)
@@ -22,8 +28,9 @@ export const IMAGE = `ghcr.io/${REPO}:latest`
 export type Access = "cloudflare" | "tailscale" | "domain" | "proxy"
 export type Method = "direct" | "docker"
 /** What an install was made with: setup.json, read again to update it the same way. */
-export type Installed = { method: Method; access: Access; url: string; language: Language; image?: string; previous?: { at: number; image?: string } }
-// image: another than the published one (--image). previous: the version set aside by the last update (when, and its image)
+export type Installed = { method: Method; access: Access; url: string; language: Language; image?: string; version?: string; previous?: { at: number; image?: string; version?: string } }
+// image: another than the published one (--image). version: what is installed (none: not a release). previous: the version
+// set aside by the last update (when, its image and version)
 
 /** The language of `LC_ALL`, `LC_MESSAGES` or `LANG` (POSIX order); undefined when unset, C/POSIX, or one Zorel lacks. */
 export function languageOf(env: Record<string, string | undefined>): Language | undefined {
@@ -154,6 +161,7 @@ export function envFile(url: string, method: Method, language: Language): string
     ZOREL_MIGRATIONS: `${OPT}/drizzle`,
     ZOREL_PLAYWRIGHT: `${OPT}/playwright-core`,
     ZOREL_ONNX: `${OPT}/onnxruntime-node/dist/index.cjs`,
+    ZOREL_UPDATE_DIR: UPDATES,
     LANG: language === "pt-BR" ? "pt_BR.UTF-8" : "en_US.UTF-8",
     NODE_ENV: "production"
   }
@@ -186,6 +194,35 @@ ${LIMITS.join("\n")}
 WantedBy=multi-user.target
 `
 }
+
+/**
+ * What updates Zorel when an admin asks in the app: the .path unit sees the request in the data folder and starts the
+ * service, as root. It also runs at each boot, to undo an update a power loss cut. A stop waits for the old version to be back.
+ */
+export const updateUnitFile = (method: Method): string => `[Unit]
+Description=Zorel's update
+Wants=network-online.target
+After=network-online.target${method === "docker" ? " docker.service" : ""}
+
+[Service]
+Type=oneshot
+ExecStart=${HELPER} server-update
+Environment=DEBIAN_FRONTEND=noninteractive
+TimeoutStartSec=1h
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target
+`
+export const updatePathFile = (data: string): string => `[Unit]
+Description=Zorel's update, when asked for in the app
+
+[Path]
+PathExists=${data}/${REQUEST}
+
+[Install]
+WantedBy=multi-user.target
+`
 
 /** Caddy in front of Zorel for a domain: the certificate is its own, every request goes to the loopback port. */
 export function caddyUnitFile(host: string): string {
@@ -228,6 +265,10 @@ export function dockerRunArgs(url: string, image: string, language: Language, ap
     `${VOLUME}:/data`,
     "-v",
     `${HOME_VOLUME}:/home/bun`,
+    "-v",
+    `${UPDATES}:/update:ro`,
+    "-e",
+    "ZOREL_UPDATE_DIR=/update",
     "-e",
     `ZOREL_PUBLIC_URL=${url}`,
     "-e",

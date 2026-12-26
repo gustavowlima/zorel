@@ -1,12 +1,11 @@
 import { BunServices } from "@effect/platform-bun"
 import { expect, test } from "bun:test"
-import { Deferred, Effect, Fiber, Layer } from "effect"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { Deferred, Effect, Fiber } from "effect"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { Installed } from "./plan"
-import { Machine, SetupFailed } from "./system"
-import { copyDb, forgetPrevious, hasPrevious, revert, update } from "./update"
+import { installed, pretend } from "../fixtures/pretend-machine"
+import { copyDb, forgetPrevious, hasPrevious, revert, undoCut, update } from "./update"
 
 const run = <A, E>(work: Effect.Effect<A, E, BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, BunServices.layer))
 
@@ -32,56 +31,10 @@ test("the database set aside comes back exactly: its WAL too, and nothing of the
   expect(readFileSync(join(data, "vault.json"), "utf8")).toBe("kept")
 })
 
-// A pretend machine with Docker: its containers by name (the image each runs, and whether it is on), and what each
-// image does to the database as it starts.
-const installed: Installed = { method: "docker", access: "proxy", url: "https://z.example.com", language: "en", image: "new" }
-function pretend(starts: { readonly up: boolean; readonly slow?: boolean } = { up: true }) {
-  const root = mkdtempSync(join(tmpdir(), "zorel-machine-"))
-  const data = join(root, "data")
-  mkdirSync(data)
-  writeFileSync(join(data, "zorel.db"), "old data")
-  const on = new Map<string, { image: string; running: boolean }>([["zorel", { image: "old", running: true }]])
-  const started = Deferred.makeUnsafe<void>()
-  const ok = (out = "") => ({ ok: true, out })
-  const no = { ok: false, out: "no such container" }
-  const docker: Record<string, (args: ReadonlyArray<string>) => { ok: boolean; out: string }> = {
-    volume: () => ok(data),
-    inspect: ([name = ""]) => (on.has(name) ? ok() : no),
-    stop: (a) => (on.has(a.at(-1)!) ? (on.set(a.at(-1)!, { ...on.get(a.at(-1)!)!, running: false }), ok()) : no),
-    start: ([name = ""]) => (on.has(name) ? (on.set(name, { ...on.get(name)!, running: true }), ok()) : no),
-    rename: ([from = "", to = ""]) => {
-      const c = on.get(from)
-      if (!c || on.has(to)) return no
-      on.delete(from)
-      on.set(to, c)
-      return ok()
-    }
-  }
-  const exec = ([, verb = "", ...args]: ReadonlyArray<string>) => Effect.sync(() => docker[verb]!(args))
-  const machine = {
-    backup: join(root, "backup"),
-    run: exec,
-    must: (cmd: ReadonlyArray<string>) => Effect.flatMap(exec(cmd), (r) => (r.ok ? Effect.succeed(r.out) : Effect.fail(new SetupFailed({ reason: cmd.join(" ") })))),
-    dropContainer: (name: string) => Effect.sync(() => void on.delete(name)),
-    runContainer: (_url: string, image: string) =>
-      Effect.sync(() => {
-        on.set("zorel", { image, running: true })
-        writeFileSync(join(data, "zorel.db"), "ruined")
-        Deferred.doneUnsafe(started, Effect.void as never)
-      }),
-    waitUp: () => Effect.suspend(() => (on.get("zorel")?.image === "old" || starts.up ? Effect.succeed({ needsOwner: false }) : starts.slow ? Effect.never : Effect.succeed(undefined))),
-    lastLogs: () => Effect.succeed("boom"),
-    placeProgram: () => Effect.die("not here"),
-    startDirect: () => Effect.die("not here"),
-    ownEnv: Effect.die("not here")
-  }
-  const layer = Layer.provideMerge(Layer.succeed(Machine, machine as never), BunServices.layer)
-  const db = () => readFileSync(join(data, "zorel.db"), "utf8")
-  return { root, on, started, db, data, do: <A, E>(work: Effect.Effect<A, E, Machine | BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, layer)), layer }
-}
 const asItWas = (m: ReturnType<typeof pretend>) => {
   expect(Object.fromEntries(m.on)).toEqual({ zorel: { image: "old", running: true } })
   expect(m.db()).toBe("old data")
+  expect(existsSync(m.journal)).toBe(false)
 }
 
 test("an update that answers leaves the old version aside, to go back to once, with its data", async () => {
@@ -129,4 +82,35 @@ test("an update cut short by a power loss is picked up from the version that wor
   m.on.delete("zorel")
   expect(await m.do(update(installed))).toEqual({ ok: true })
   expect(m.on.get("zorel-old")?.image).toBe("old")
+})
+
+test("a power loss while the new version starts is undone at the next boot, with the database of before", async () => {
+  const m = pretend({ up: false, slow: true })
+  void m.do(update(installed)).catch(() => {}) // never comes back: the machine is off
+  await m.do(Deferred.await(m.started))
+  expect(readFileSync(m.journal, "utf8")).toBe("copied")
+  expect(await m.do(undoCut("docker"))).toBe(true)
+  asItWas(m)
+  expect(await m.do(undoCut("docker"))).toBe(false)
+})
+
+test("cut before the database was copied, the copy of an earlier update is not put over today's", async () => {
+  const m = pretend()
+  await m.do(update(installed))
+  m.on.delete("zorel-old")
+  writeFileSync(join(m.data, "zorel.db"), "today's data")
+  writeFileSync(m.journal, "aside")
+  m.on.set("zorel-old", { image: "old", running: false })
+  m.on.delete("zorel")
+  expect(await m.do(undoCut("docker"))).toBe(true)
+  expect(m.db()).toBe("today's data")
+})
+
+test("a link in the data folder is refused, and the version in use stays", async () => {
+  const m = pretend()
+  writeFileSync(join(m.root, "secret"), "root's")
+  symlinkSync(join(m.root, "secret"), join(m.data, "zorel.db-wal"))
+  const end = await m.do(update(installed))
+  expect(end).toMatchObject({ ok: false, reason: expect.stringContaining("zorel.db-wal is not a file") })
+  asItWas(m)
 })

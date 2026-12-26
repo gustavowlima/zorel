@@ -57,6 +57,7 @@ const makeRuntime = Effect.gen(function* () {
   Object.assign(rt, shared)
   const { store, dataDir, services, inBackground, running, sessions, closeSession, steering, steerKey, statuses, gone, hubs, hubOf, idle, waitsOf, speaker } = rt
   yield* rt.recover
+  yield* Effect.addFinalizer(() => rt.holdForClose)
 
   // ---------- API ----------
   const service: RuntimeService = {

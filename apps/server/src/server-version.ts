@@ -1,10 +1,13 @@
-// Which version a hosted server runs and whether a newer one was released, for the notice an admin sees. Zorel never
-// updates a server by itself (that takes root): the notice gives the setup wizard's command. ZOREL_VERSION is set when
+// Which version a hosted server runs and whether a newer one was released, for the notice an admin sees, and how its
+// update goes. Replacing the program takes root, which Zorel doesn't have: it asks the machine's own service
+// (setup/auto.ts) with an empty file, and reads what that service says. Without the service, the notice gives the setup
+// wizard's command. ZOREL_VERSION is set when
 // a release is built (the bundle's compile, the image's ENV); a server run from the code has none, and no notice.
-import type { ServerVersion } from "@zorel/contracts"
-import { Duration, Effect } from "effect"
+import { ServerUpdate, type ServerVersion } from "@zorel/contracts"
+import { Duration, Effect, FileSystem, Option, Schema } from "effect"
+import { join } from "node:path"
 import { versionOf } from "./cli/versions"
-import { REPO } from "./setup/plan"
+import { REPO, REQUEST } from "./setup/plan"
 
 const NONE: ServerVersion = { current: null, latest: null, behind: false }
 
@@ -24,3 +27,33 @@ export const serverVersion = (get: typeof fetch = fetch, env: Record<string, str
   if (!current || env.ZOREL_SERVER !== "1") return Effect.succeed(Effect.succeed(NONE)) // the desktop app updates itself
   return Effect.map(Effect.cachedWithTTL(readLatest(get), Duration.hours(6)), (latest) => Effect.map(latest, (v) => compare(current, v)))
 }
+
+const decodeStatus = Schema.decodeUnknownOption(Schema.fromJsonString(ServerUpdate))
+const TAKEN_MS = 60_000 // the service takes a request in a second or two
+const LONGEST_MS = 65 * 60_000 // it gives up by itself after an hour (updateUnitFile)
+const underWay = (u: ServerUpdate) => u.state === "downloading" || u.state === "installing"
+
+/** How this server's update goes, from what its service wrote in `dir` and the request still waiting in `dataDir`; undefined where there is no such service. */
+export const serverUpdate = Effect.fn("server.update")(function* (dataDir: string, dir = process.env.ZOREL_UPDATE_DIR) {
+  if (!dir) return undefined
+  const fs = yield* FileSystem.FileSystem
+  const told = Option.flatMap(yield* Effect.option(fs.readFileString(join(dir, "status.json"))), decodeStatus)
+  if (Option.isNone(told)) return undefined
+  const now = Date.now()
+  const asked = yield* Effect.option(fs.stat(join(dataDir, REQUEST)))
+  if (Option.isSome(asked)) {
+    const at = Option.match(asked.value.mtime, { onNone: () => now, onSome: (d) => d.getTime() })
+    const taken = now - at < TAKEN_MS
+    return { state: taken ? "downloading" : "failed", version: null, reason: taken ? null : "the update service didn't answer: systemctl status zorel-update.path", at } satisfies ServerUpdate
+  }
+  if (underWay(told.value) && now - told.value.at > LONGEST_MS) return { ...told.value, state: "failed", reason: "the update service stopped: journalctl -u zorel-update" } satisfies ServerUpdate
+  return told.value
+})
+
+/** Asks for the update: an empty file, so whoever else could write it says nothing more than "update". One under way is not asked again. */
+export const askForUpdate = Effect.fn("server.askForUpdate")(function* (dataDir: string, dir = process.env.ZOREL_UPDATE_DIR) {
+  const now = yield* serverUpdate(dataDir, dir)
+  if (!now || underWay(now)) return false
+  yield* (yield* FileSystem.FileSystem).writeFileString(join(dataDir, REQUEST), "").pipe(Effect.orDie)
+  return true
+})

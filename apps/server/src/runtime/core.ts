@@ -125,6 +125,7 @@ export interface Shared {
   // worker.ts
   readonly ensureWorker: (chatId: string) => Effect.Effect<void>
   readonly recover: Effect.Effect<void>
+  readonly holdForClose: Effect.Effect<void>
   readonly interrupt: RuntimeService["interrupt"]
   readonly setMaxRunning: RuntimeService["setMaxRunning"]
   readonly setMaxPerChat: RuntimeService["setMaxPerChat"]

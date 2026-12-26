@@ -209,6 +209,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/storage/clean/:id", "global"],
   ["POST", "/api/computer/erase/:id", "global"],
   ["POST", "/api/cli/:id/install", "global"],
+  ["POST", "/api/version/update", "global"],
   ["POST", "/api/desktop/guide", "global"],
   ["POST", "/api/desktop/install", "global"],
   ["POST", "/api/installer", "global"],
@@ -308,7 +309,7 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
 const ADMIN_READ = ["/api/settings/meetings/account-browser", "/api/settings/meetings/openrouter-models", "/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
-const ADMIN_WRITE = ["/api/settings/meetings", "/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
+const ADMIN_WRITE = ["/api/settings/meetings", "/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/desktop", "/api/cli/", "/api/version/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
 export const under = (path: string, prefixes: ReadonlyArray<string>) => {
   const lower = path.toLowerCase()
   return prefixes.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`))

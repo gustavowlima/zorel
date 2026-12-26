@@ -476,6 +476,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("cliInstalling", "/api/cli/installing", { success: Schema.Record(Schema.String, Schema.Number) }))
       // A hosted server's version against the latest release (admins).
       .add(HttpApiEndpoint.get("serverVersion", "/api/version", { success: ServerVersion }))
+      // Asks this machine's update service for the latest version (setup/auto.ts); without one, nothing happens.
+      .add(HttpApiEndpoint.post("updateServer", "/api/version/update", { success: ServerVersion }))
       .add(HttpApiEndpoint.post("desktopGuide", "/api/desktop/guide"))
       .add(HttpApiEndpoint.get("desktopRunning", "/api/desktop/running", { success: Schema.Array(Schema.String) }))
       // The apps installed on this computer (names), for picking which an agent may use.

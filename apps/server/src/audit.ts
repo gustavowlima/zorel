@@ -30,6 +30,7 @@ export const Actions = {
   apiKeyCleared: action("api_key.cleared", "api_key"),
   desktopInstalled: action("desktop.installed", "tool"),
   cliInstalled: action("cli.installed", "tool"),
+  serverUpdateAsked: action("server.update_asked", "tool"),
   computerErased: action("computer.erased", "agent"),
   browserControlTaken: action("browser.control_taken", "chat"),
   browserControlReturned: action("browser.control_returned", "chat"),

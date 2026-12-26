@@ -17213,6 +17213,64 @@
         ]
       }
     },
+    "ServerUpdate": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "downloading",
+            "installing",
+            "done",
+            "undone",
+            "failed"
+          ]
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "version",
+        "reason",
+        "at"
+      ],
+      "additionalProperties": true
+    },
     "ServerVersion": {
       "type": "object",
       "properties": {
@@ -17238,6 +17296,9 @@
         },
         "behind": {
           "type": "boolean"
+        },
+        "update": {
+          "$ref": "#/$defs/ServerUpdate"
         }
       },
       "required": [
@@ -17248,6 +17309,9 @@
       "additionalProperties": true
     },
     "SettingsServerVersionSuccess": {
+      "$ref": "#/$defs/ServerVersion"
+    },
+    "SettingsUpdateServerSuccess": {
       "$ref": "#/$defs/ServerVersion"
     },
     "SettingsDesktopRunningSuccess": {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { apparmorProfile, archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, sandboxProbe, tailscaleUrl, tunnelToken, unitFile } from "./plan"
+import { apparmorProfile, archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, sandboxProbe, tailscaleUrl, tunnelToken, unitFile, updatePathFile, updateUnitFile } from "./plan"
 
 describe("setup wizard: the language", () => {
   test("follows LC_ALL, then LC_MESSAGES, then LANG; C, POSIX or none is asked", () => {
@@ -67,6 +67,13 @@ describe("setup wizard: what a direct install writes", () => {
     expect(run).toContain("127.0.0.1:4317:4317")
     expect(run).toContain("zorel-home:/home/bun") // the AI's sign-ins outlive an update
     expect(run).toContain("systempaths=unconfined") // the agents' sandbox starts in the container
+  })
+  test("the update service runs a program of its own; Zorel only reads what it says", () => {
+    expect(updateUnitFile("direct")).toContain("ExecStart=/usr/local/lib/zorel/zorel-server server-update\n")
+    expect(updateUnitFile("docker")).toContain("After=network-online.target docker.service\n")
+    expect(updatePathFile("/data")).toContain("PathExists=/data/update-request\n")
+    expect(envFile("https://z.example.com", "direct", "en")).toContain("ZOREL_UPDATE_DIR=/var/lib/zorel-update\n")
+    expect(dockerRunArgs("https://z.example.com", "img", "en")).toContain("/var/lib/zorel-update:/update:ro")
   })
   test("AppArmor: bubblewrap alone in a direct install, Zorel's container by name in Docker", () => {
     expect(apparmorProfile("direct")).toContain("profile zorel-agents /usr/bin/bwrap flags=(unconfined) {")

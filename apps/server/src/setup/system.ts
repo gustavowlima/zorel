@@ -2,16 +2,20 @@
 // service, `Machine`, over Effect's own processes, files and HTTP, so the steps that matter can be tried against a
 // pretend machine (update.test.ts). Every step finishes or fails with what went wrong, in words for the person.
 import { BunServices } from "@effect/platform-bun"
-import { Context, Data, Effect, FileSystem, Layer, Schedule, Schema } from "effect"
+import type { ServerUpdate } from "@zorel/contracts"
+import { Context, Data, Effect, FileSystem, Layer, Schedule, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, readlinkSync } from "node:fs"
+import { unlink } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { versionOf } from "../cli/versions"
 import { runToEnd } from "../command"
 import {
-  type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HOME, HOME_VOLUME, IMAGE,
-  type Installed, languageOf, type Method, OPT, PORT, PROFILE, REPO, sandboxProbe, tailscaleUrl, UNIT, unitFile, VOLUME
+  type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HELPER, HOME, HOME_VOLUME, IMAGE,
+  type Installed, languageOf, type Method, OPT, PORT, PROFILE, REPO, REQUEST, sandboxProbe, tailscaleUrl, UNIT, unitFile, UPDATE_PATH, UPDATE_UNIT, updatePathFile, UPDATES, updateUnitFile, VOLUME
 } from "./plan"
+import { releaseOf } from "./release"
 
 /** A step that didn't happen, and why, as the machine said it. */
 export class SetupFailed extends Data.TaggedError("SetupFailed")<{ readonly reason: string }> {
@@ -46,7 +50,14 @@ export function serviceEnv(): { env: Record<string, string | undefined>; languag
 const SAVED = join(ETC, "setup.json")
 const ENV = join(ETC, "zorel.env")
 const FRESH = `${OPT}.new`
-const releaseFile = (name: string) => `https://github.com/${REPO}/releases/latest/download/${name}`
+const releaseFile = (name: string) => `${process.env.ZOREL_RELEASES ?? `https://github.com/${REPO}/releases/latest/download`}/${name}` // another only in the tests of the update
+const WORK = join(UPDATES, "work") // a version on its way in; never /tmp, which may be memory
+const STATUS = join(UPDATES, "status.json")
+const BUSY = "/run/zorel-setup.pid"
+/** The key this program accepts updates from; written into a release's program, none in one run from the code. */
+export const updateKey = () => process.env.ZOREL_UPDATE_PUBKEY
+/** The version of the program running this (undefined: not a release). */
+export const ownVersion = () => versionOf(process.env.ZOREL_VERSION ?? "")
 const goArch = (arch: string) => (arch === "arm64" ? "arm64" : "amd64")
 const RESTARTS: Record<Method, string[]> = {
   direct: ["systemctl", "show", "zorel", "-p", "NRestarts", "--value"],
@@ -58,6 +69,15 @@ const LOGS: Record<Method, string[]> = {
 }
 const ServerInfo = Schema.Struct({ needsOwner: Schema.Boolean })
 class NotUpYet extends Data.TaggedError("NotUpYet")<{}> {}
+
+// A process of this program, and not another that took the number of one long gone.
+function isSetup(pid: number): boolean {
+  try {
+    return readlinkSync(`/proc/${pid}/exe`).includes("zorel-server")
+  } catch {
+    return false
+  }
+}
 
 const makeMachine = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
@@ -113,9 +133,11 @@ const makeMachine = Effect.gen(function* () {
 
   /** Downloads `url` to `to`; checked against `sha256` when given (a release's SHA256SUMS). */
   const download = Effect.fnUntraced(function* (url: string, to: string, sha256?: string) {
-    const bytes = new Uint8Array(yield* step(web.get(url).pipe(Effect.flatMap((res) => res.arrayBuffer), Effect.timeout("15 minutes"))))
-    if (sha256 && new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== sha256) return yield* new BadChecksum()
-    yield* step(files.writeFile(to, bytes))
+    yield* step(web.get(url).pipe(Effect.flatMap((res) => Stream.run(res.stream, files.sink(to))), Effect.timeout("15 minutes")))
+    if (!sha256) return
+    const hash = new Bun.CryptoHasher("sha256")
+    yield* step(Stream.runForEach(files.stream(to), (part) => Effect.sync(() => void hash.update(part))))
+    if (hash.digest("hex") !== sha256) return yield* new BadChecksum()
   })
 
   // Where this program runs from, when that is an unpacked server bundle (the bootstrap's download): installed as is.
@@ -241,6 +263,79 @@ const makeMachine = Effect.gen(function* () {
     return again
   })
 
+  // ---------- the update asked for in the app (setup/auto.ts) ----------
+
+  const dataDir = (method: Method) => (method === "direct" ? Effect.succeed(DATA) : must(["docker", "volume", "inspect", "-f", "{{.Mountpoint}}", VOLUME]))
+
+  /** Only one program at a time changes this install: the wizard in a terminal, or the update service. */
+  const alone = Effect.gen(function* () {
+    const other = Number(yield* Effect.orElseSucceed(files.readFileString(BUSY), () => ""))
+    if (other && other !== process.pid && isSetup(other)) return yield* new SetupFailed({ reason: `another Zorel setup or update is running (process ${other})` })
+    yield* fs.write(BUSY, String(process.pid))
+  })
+
+  /** Leaves (or refreshes) on the machine what updates Zorel when asked in the app; false where that can't be: no systemd, an image of one's own, a program that isn't a release. */
+  const enableUpdates = Effect.fn("setup.enableUpdates")(function* (i: Installed) {
+    if (!hasSystemd() || i.image || !updateKey()) return yield* Effect.as(disableUpdates, false)
+    // Its own copy of this program: root never runs a file from a folder an update is replacing.
+    yield* fs.mkdir(dirname(HELPER))
+    yield* fs.copy(process.execPath, `${HELPER}.new`)
+    yield* fs.chmod(`${HELPER}.new`, 0o755)
+    yield* fs.rename(`${HELPER}.new`, HELPER)
+    yield* fs.write(UPDATE_UNIT, updateUnitFile(i.method))
+    yield* fs.write(UPDATE_PATH, updatePathFile(yield* dataDir(i.method)))
+    yield* fs.mkdir(UPDATES)
+    yield* fs.chmod(UPDATES, 0o755)
+    if (!(yield* fs.exists(STATUS))) yield* tell({ state: "idle", version: null, reason: null })
+    yield* must(["systemctl", "daemon-reload"])
+    yield* must(["systemctl", "enable", "zorel-update.service"])
+    yield* must(["systemctl", "enable", "--now", "zorel-update.path"])
+    return true
+  })
+  const disableUpdates = Effect.gen(function* () {
+    yield* run(["systemctl", "disable", "--now", "zorel-update.path"])
+    yield* run(["systemctl", "disable", "zorel-update.service"])
+    for (const p of [UPDATE_PATH, UPDATE_UNIT, dirname(HELPER), UPDATES]) yield* fs.remove(p)
+  })
+
+  /** What Zorel shows of the update (it reads this folder and can't write to it). Whole or not there. */
+  const tell = Effect.fnUntraced(function* (s: Omit<ServerUpdate, "at">) {
+    yield* fs.write(`${STATUS}.new`, JSON.stringify({ ...s, reason: s.reason?.slice(-2000) ?? null, at: Date.now() }))
+    yield* fs.rename(`${STATUS}.new`, STATUS)
+  })
+  const told = Effect.map(Effect.option(files.readFileString(STATUS)), (text) => (text._tag === "Some" ? (JSON.parse(text.value) as ServerUpdate) : undefined))
+
+  /** Whether Zorel asked. The request is taken by its name alone, never read: whatever is there says only "update". */
+  const takeRequest = Effect.fnUntraced(function* (method: Method) {
+    const asked = join(yield* dataDir(method), REQUEST)
+    if (!(yield* fs.exists(asked))) return false
+    yield* tell({ state: "downloading", version: null, reason: null }) // before it goes: whoever follows the update never finds neither
+    return yield* Effect.promise(() => unlink(asked).then(() => true, () => false))
+  })
+
+  /** The latest release, as signed. */
+  const latestRelease = Effect.gen(function* () {
+    const read = (name: string) => step(web.get(releaseFile(name)).pipe(Effect.flatMap((res) => res.text), Effect.timeout("1 minute")))
+    const [text, sig] = yield* Effect.all([read("server.json"), read("server.json.sig")])
+    return releaseOf(updateKey() ?? "", text, sig) ?? (yield* new SetupFailed({ reason: "the release isn't signed by Zorel" }))
+  })
+
+  /** A release's bundle, checked and unpacked in a folder only root writes to: its path. */
+  const fetchBundle = Effect.fn("setup.fetchBundle")(function* (arch: string, sha256: string) {
+    const name = `zorel-server-linux-${arch}.tar.gz`
+    yield* fs.remove(WORK)
+    yield* fs.mkdir(WORK)
+    yield* fs.chmod(WORK, 0o700)
+    yield* download(releaseFile(name), join(WORK, name), sha256)
+    yield* must(["tar", "-xzf", join(WORK, name), "-C", WORK, "--no-same-owner"])
+    yield* fs.remove(join(WORK, name))
+    return join(WORK, "zorel-server")
+  })
+  const dropBundle = fs.remove(WORK)
+
+  /** The image a release names, by its digest, kept here under the name the container is made from. */
+  const pullExact = (image: string) => Effect.andThen(must(["docker", "pull", image]), must(["docker", "tag", image, IMAGE]))
+
   // ---------- how the team reaches it ----------
   // The access ways run on this host and point at 127.0.0.1:PORT, whichever way Zorel itself was installed.
   // ponytail: cloudflared and Caddy come from their official GitHub releases over HTTPS, without a second checksum;
@@ -318,6 +413,7 @@ const makeMachine = Effect.gen(function* () {
       yield* dropContainer(CONTAINER)
       if (deleteData) yield* run(["docker", "volume", "rm", VOLUME, HOME_VOLUME])
     }
+    yield* disableUpdates
     yield* dropProfile
     // One at a time: systemctl refuses the whole command when one unit doesn't exist (no Caddy on most installs).
     for (const unit of ["zorel", "zorel-caddy"]) {
@@ -337,7 +433,8 @@ const makeMachine = Effect.gen(function* () {
 
   return {
     backup: BACKUP, run, must, hasDocker, installDocker, installed, saveInstall, fetchProgram, placeProgram, ensureUser, browserDeps, sandboxDeps, ownEnv, startDirect,
-    dropContainer, pullImage, runContainer, trySandbox, setupTailscale, setupAccess, waitUp, lastLogs, uninstall
+    dropContainer, pullImage, runContainer, trySandbox, setupTailscale, setupAccess, waitUp, lastLogs, uninstall,
+    alone, enableUpdates, tell, told, takeRequest, latestRelease, fetchBundle, dropBundle, pullExact
   } as const
 })
 
