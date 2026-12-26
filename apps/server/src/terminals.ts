@@ -103,7 +103,7 @@ export function shellCommand(platform = process.platform, env = process.env): st
 const READS_NOW = "\x1b[?2004h"
 const SAYS_SO = /(^|\/)(zsh|fish)$/
 const TYPE_ANYWAY = 5_000 // ms: for a shell told not to print it
-const ASKS = /[^[]\?[^\n]*$/ // its last line has a question (not the "?" of an escape code): the person's to answer
+const ASKS = /([^[]\?[^\n]*|:\s*)$/ // its last line has a question (not the "?" of an escape code) or ends in ":" (a password's): the person's to answer
 
 interface Opening {
   readonly chatId: string

@@ -109,18 +109,21 @@ test.skipIf(process.platform === "win32")("a chat's shells: what they print is k
 test.skipIf(process.platform === "win32")("the first line waits for the shell: a question its startup files ask is the person's to answer", async () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "zorel-term-")))
   const zsh = join(cwd, "zsh") // as Oh My Zsh does when an update is due
-  writeFileSync(zsh, "#!/bin/sh\nprintf 'Would you like to update? [Y/n] '\nstty -icanon min 1 time 0\ndd bs=1 count=1 > /dev/null 2>&1\nstty sane\nprintf '\\033[?2004h'\nexec /bin/sh\n", { mode: 0o755 })
+  writeFileSync(zsh, "#!/bin/sh\nprintf '%s ' \"$QUESTION\"\nstty -icanon min 1 time 0\ndd bs=1 count=1 > /dev/null 2>&1\nstty sane\nprintf '\\033[?2004h'\nexec /bin/sh\n", { mode: 0o755 })
   const { value: terminals, stop } = await held(Effect.map(Layer.build(Terminals.layer), (made) => Context.get(made, Terminals)))
   const own = process.env.SHELL
   process.env.SHELL = zsh
   try {
-    const s = terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" } })!
-    const printed = () => new TextDecoder().decode(s.output.read())
-    await Bun.sleep(5_500) // past the wait for a shell that never says it is ready
-    expect(printed()).not.toContain("echo")
-    s.proc.terminal!.write("n")
-    for (let i = 0; i < 80 && !printed().includes("zorel-ok"); i++) await Bun.sleep(50)
-    expect(printed()).toContain("zorel-ok")
+    await Promise.all(["Would you like to update? [Y/n]", "Enter passphrase for key:"].map(async (QUESTION) => {
+      const s = terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" }, env: { QUESTION } })!
+      const printed = () => new TextDecoder().decode(s.output.read())
+      await Bun.sleep(5_500) // past the wait for a shell that never says it is ready
+      expect(printed()).toContain(QUESTION)
+      expect(printed()).not.toContain("echo")
+      s.proc.terminal!.write("n")
+      for (let i = 0; i < 80 && !printed().includes("zorel-ok"); i++) await Bun.sleep(50)
+      expect(printed()).toContain("zorel-ok")
+    }))
   } finally {
     if (own === undefined) delete process.env.SHELL
     else process.env.SHELL = own
