@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { SANDBOX_EXEC } from "./engines/seatbelt"
@@ -11,7 +11,9 @@ import { DataDir } from "./chat"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
 
 // The service as the server has it, its methods answering promises so a test reads as steps.
-const runtime = ManagedRuntime.make(Git.layer.pipe(Layer.provide(DataDir.layer(join(tmpdir(), "zorel-git-data")))))
+const data = join(tmpdir(), "zorel-git-data")
+mkdirSync(data, { recursive: true })
+const runtime = ManagedRuntime.make(Git.layer.pipe(Layer.provide(DataDir.layer(data))))
 afterAll(() => runtime.dispose())
 const git = await runtime.runPromise(Git)
 const promised = <A extends unknown[], R, E>(f: (...args: A) => Effect.Effect<R, E>) => (...args: A) => runtime.runPromise(f(...args))
@@ -211,6 +213,26 @@ test("an agent's copy holds work only when it has a change or a commit the proje
   // A missing copy is an error, which counts as work: nothing is thrown away on a guess.
   rmSync(copy, { recursive: true, force: true })
   expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(true)
+})
+
+test("a copy that goes leaves the others in git, though git's sandbox can't see their folders", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-git-many-"))
+  const sh = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo })
+  sh("init", "-q", "-b", "main")
+  sh("commit", "-q", "--allow-empty", "-m", "first")
+  const copies = mkdtempSync(join(data, "copies-")) // in Zorel's data, as the real ones
+  const [gone, old, away] = ["gone", "old", "away"].map((n) => join(copies, n)) as [string, string, string]
+  for (const dir of [gone, old, away]) await addWorktree(repo, dir, `zorel/${dir.split("/").pop()}`)
+  sh("worktree", "unlock", old) // made by a version that didn't lock them
+  await promised(git.discardWorktree)(repo, gone, "zorel/gone")
+  expect(existsSync(gone)).toBe(false)
+  expect(sh("branch", "--list", "zorel/gone").stdout.toString()).toBe("")
+  expect((await status(old)).branch).toBe("zorel/old")
+  renameSync(away, `${away}-hidden`) // an agent's own prune, from a sandbox where it isn't there
+  sh("worktree", "prune")
+  renameSync(`${away}-hidden`, away)
+  expect((await status(away)).branch).toBe("zorel/away")
+  rmSync(copies, { recursive: true, force: true })
 })
 
 // Spec 030: a channel worktree's state against its base (the Worktrees tab).

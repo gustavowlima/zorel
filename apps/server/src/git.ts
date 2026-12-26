@@ -326,19 +326,21 @@ const makeGit = Effect.gen(function* () {
 
   /**
    * A worktree of the repository at `repo`: on that branch when it exists (a chat coming back to its branch), else on a
-   * new branch from the current HEAD.
+   * new branch from the current HEAD. Locked, as it may be out of sight: in the sandbox of another chat's agent, or of
+   * git itself, its folder isn't there, and a `worktree prune` would forget it.
    */
   const addWorktree = Effect.fn("git.addWorktree")(function* (repo: string, dir: string, branch: string) {
     yield* aBranchName(repo, branch)
     const exists = yield* word(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])
     yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError((e) => failed(e.message))) // the sandbox opens a folder that is there; git takes an empty one
-    yield* git(repo, ["worktree", "add", ...(exists ? [dir, branch] : ["-b", branch, dir])], [dir]).pipe(Effect.onError(() => dropEmpty(dir)))
+    yield* git(repo, ["worktree", "add", "--lock", ...(exists ? [dir, branch] : ["-b", branch, dir])], [dir]).pipe(Effect.onError(() => dropEmpty(dir)))
   })
 
   const takeWorktree = Effect.fnUntraced(function* (repo: string, dir: string, force: boolean) {
+    yield* quiet(repo, ["worktree", "unlock", dir], [dir])
     yield* quiet(repo, ["worktree", "remove", ...(force ? ["--force"] : []), dir], [dir])
     yield* dropEmpty(dir) // in bubblewrap git empties it and can't remove the folder itself
-    yield* quiet(repo, ["worktree", "prune"])
+    if (yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => true))) yield* quiet(repo, ["worktree", "prune"]) // git couldn't remove it
   })
 
   /**
