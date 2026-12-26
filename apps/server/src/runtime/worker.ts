@@ -2,7 +2,7 @@
 // (worktrees), the global and per-chat limits, pause, quiet-time learning, and boot recovery.
 import type { Agent } from "@zorel/contracts"
 import { ErrorCode } from "@zorel/contracts/events"
-import { Deferred, Effect, Fiber, PubSub } from "effect"
+import { Deferred, Effect, Fiber, PubSub, Schedule } from "effect"
 import { join } from "node:path"
 import { activeMembers } from "../agent-teams"
 import { answerSetting } from "../chat-model"
@@ -370,16 +370,23 @@ export const makeWorker = (rt: RuntimeCore) =>
       })
     // Pause everything: running turns stop and go back to the queue, new ones wait there too, routines don't fire. Resume
     // starts them all: a cut one goes on from where it stopped, in the same turn, so whoever waits for it still does.
-    const setPaused = (next: boolean) =>
+    const setPaused = (next: boolean) => Effect.andThen(store.setPreference(PAUSED_KEY, next ? "1" : "0"), hold(next))
+    const hold = (next: boolean) =>
       Effect.gen(function* () {
         limits.paused = next
-        yield* store.setPreference(PAUSED_KEY, next ? "1" : "0")
         if (next) {
           const cut = [...running.values()].flatMap((runs) => [...runs]).filter(([id]) => !rt.ending.has(id))
           for (const [id] of cut) rt.cut.add(id)
           yield* Fiber.interruptAll(cut.map(([, run]) => run.fiber))
         } else for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
       })
-    return { ensureWorker, recover, interrupt, setMaxRunning, setMaxPerChat, setPaused, paused: () => limits.paused }
+    // Zorel is closing (an update, a restart): what runs is cut as a pause cuts it, without the pause being kept, so the
+    // next start goes on with it by itself. Before anything else closes: an engine closed under a turn would fail it.
+    const holdForClose = Effect.suspend(() => {
+      if (!running.size) return Effect.void
+      const quiet = Effect.suspend(() => ([...running.values()].some((runs) => runs.size) ? Effect.fail("busy" as const) : Effect.void))
+      return Effect.andThen(hold(true), quiet.pipe(Effect.retry(Schedule.spaced("50 millis"))))
+    }).pipe(Effect.timeout("10 seconds"), Effect.catchCause((cause) => Effect.logWarning("closing: not every turn was put back in the queue", cause)))
+    return { ensureWorker, recover, holdForClose, interrupt, setMaxRunning, setMaxPerChat, setPaused, paused: () => limits.paused }
   })
 export type Worker = Effect.Success<ReturnType<typeof makeWorker>>

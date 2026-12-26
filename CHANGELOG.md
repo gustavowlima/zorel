@@ -6,6 +6,15 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **Update the team's server from the app:** when a new version is out, an owner or admin presses **Update** in the notice or in Settings. It downloads while everyone works, Zorel closes for about a minute, and comes back by itself. If the new version doesn't start, the one before comes back with everything as it was, and Zorel shows why. Only versions signed by Zorel are installed. On a server you already have, run the install command once more to turn this on.
+
+### Changed
+
+- **Agents go on after Zorel restarts:** closing or updating Zorel in the middle of a command puts the reply back in the queue, and it goes on by itself when Zorel is back.
+- **A server that loses power during an update** goes back to the previous version by itself when it starts again.
+
 ## [0.8.3] - 2026-12-26
 
 ### Added

@@ -160,3 +160,21 @@ test("paused, closed and opened again: still paused, and Resume goes on", async 
 test("a cut reply's next sentence is a new paragraph; the rest of a cut sentence just follows", () => {
   expect([seam("Step 1 done.", "Now step 2"), seam("Step 1 is", " done"), seam("Ste", "p 1"), seam("Done.\n", "Next"), seam("", "First")]).toEqual(["\n\n", "", "", "", ""])
 })
+
+test("closing Zorel with a command under way puts the turn back in the queue, and the next start goes on with it by itself", async () => {
+  const db = join(mkdtempSync(join(tmpdir(), "zorel-close-")), "zorel.db")
+  const { asked, engine } = halfway()
+  const chatId = await runWith(engine, Effect.gen(function* () {
+    const { chat, say } = yield* setup(["Ana"])
+    const now = yield* watching(chat.id)
+    yield* say("ship it")
+    yield* begun(now)
+    return chat.id
+  }), db)
+  await runWith(engine, Effect.gen(function* () {
+    const store = yield* Store
+    yield* until(() => Effect.map(texts(store, chatId), (m) => m.at(-1) === "Testing. Done."))
+    expect(asked[1]).toContain("bun run deploy -> refused: Stopped: the turn ended.")
+    expect(yield* store.preference("paused")).not.toBe("1")
+  }), db)
+})

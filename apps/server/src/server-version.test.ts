@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { compare, serverVersion } from "./server-version"
+import { BunServices } from "@effect/platform-bun"
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { askForUpdate, compare, serverUpdate, serverVersion } from "./server-version"
 
 test("behind only when a newer version is out; unknown is never behind", () => {
   expect(compare("0.7.4", "0.10.0").behind).toBe(true)
@@ -28,3 +32,30 @@ test("the latest comes from the release page's redirect, read once; nothing is a
       expect(yield* offline).toEqual({ current: "0.7.4", latest: null, behind: false })
     })
   ))
+
+test("the update is asked for with an empty file, once, only where a service attends it, and told as it goes", async () => {
+  const [data, dir] = [mkdtempSync(join(tmpdir(), "zorel-data-")), mkdtempSync(join(tmpdir(), "zorel-upd-"))]
+  const request = join(data, "update-request")
+  const how = () => Effect.runPromise(Effect.provide(serverUpdate(data, dir), BunServices.layer))
+  const ask = () => Effect.runPromise(Effect.provide(askForUpdate(data, dir), BunServices.layer))
+  const tell = (state: string, at = Date.now()) => writeFileSync(join(dir, "status.json"), JSON.stringify({ state, version: "0.9.0", reason: null, at }))
+  expect(await how()).toBeUndefined()
+  expect(await ask()).toBe(false)
+  expect(existsSync(request)).toBe(false)
+
+  tell("idle")
+  expect(await ask()).toBe(true)
+  expect(readFileSync(request, "utf8")).toBe("")
+  expect(await how()).toMatchObject({ state: "downloading" })
+  expect(await ask()).toBe(false)
+  utimesSync(request, new Date(0), new Date(0)) // nobody took it
+  expect(await how()).toMatchObject({ state: "failed" })
+  expect(await ask()).toBe(true) // so it can be asked again
+
+  rmSync(request)
+  tell("installing")
+  expect(await how()).toMatchObject({ state: "installing", version: "0.9.0" })
+  expect(await ask()).toBe(false)
+  tell("installing", 1)
+  expect(await how()).toMatchObject({ state: "failed" })
+})

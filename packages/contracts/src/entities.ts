@@ -686,8 +686,12 @@ export type DesktopStatus = typeof DesktopStatus.Type
 export const CliIdSchema = Schema.Literals(["claude", "codex", "antigravity", "opencode"])
 export const CliState = Schema.Struct({ id: CliIdSchema, name: Schema.String, version: Schema.NullOr(Schema.String), latest: Schema.NullOr(Schema.String), keeper: Schema.Literals(["self", "zorel", "you"]), behind: Schema.Boolean, update: Schema.Boolean }).annotate({ identifier: "CliState" })
 export type CliState = typeof CliState.Type
-/** A hosted server's version (null: not a hosted release) and the latest released (null: couldn't be read). */
-export const ServerVersion = Schema.Struct({ current: Schema.NullOr(Schema.String), latest: Schema.NullOr(Schema.String), behind: Schema.Boolean }).annotate({ identifier: "ServerVersion" })
+// How the update asked for in the app is going, or how the last one ended. undone: the new version didn't start and the one
+// before is back; failed: nothing was changed. reason: what the machine said, as it said it.
+export const ServerUpdate = Schema.Struct({ state: Schema.Literals(["idle", "downloading", "installing", "done", "undone", "failed"]), version: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String), at: Millis }).annotate({ identifier: "ServerUpdate" })
+export type ServerUpdate = typeof ServerUpdate.Type
+/** A hosted server's version (null: not a hosted release), the latest released (null: couldn't be read), and its update (absent: this server is updated by the command in its terminal). */
+export const ServerVersion = Schema.Struct({ current: Schema.NullOr(Schema.String), latest: Schema.NullOr(Schema.String), behind: Schema.Boolean, update: Schema.optionalKey(ServerUpdate) }).annotate({ identifier: "ServerVersion" })
 export type ServerVersion = typeof ServerVersion.Type
 export class CliInstallFailed extends Schema.Error<CliInstallFailed>("zorel/CliInstallFailed")({ _tag: Schema.tag("CliInstallFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
 // A team's handle (from its name) is taken by an agent or another team the same chats can see; or an agent's name

@@ -7,7 +7,7 @@ import { cancel, confirm, intro, isCancel, log, note, outro, password, select, s
 import { type Language, setLocale, t } from "@zorel/i18n"
 import { Cause, Deferred, Effect, Exit, type FileSystem, ManagedRuntime } from "effect"
 import { type Access, archOf, asService, DATA, flag, HOME_VOLUME, hostOf, httpsOrigin, type Installed, languageFlag, languageOf, type Method, pairCommand, tunnelToken, VOLUME } from "./plan"
-import { type BadChecksum, hasSystemd, isRoot, logsCommand, Machine, SetupFailed } from "./system"
+import { type BadChecksum, hasSystemd, isRoot, logsCommand, Machine, ownVersion, SetupFailed } from "./system"
 import { forgetPrevious, hasPrevious, revert, update } from "./update"
 
 const args = process.argv.slice(3) // zorel-server setup …
@@ -102,6 +102,8 @@ async function finish(i: Installed, fresh = false) {
   const info = await step(t("setup.starting"), t("setup.started"), Effect.flatMap(machine.waitUp(), (up) => (up ? Effect.succeed(up) : Effect.fail(new SetupFailed({ reason: t("setup.notStarted", { logs: logsCommand(i.method) }) })))))
   const box = await step(t("setup.sandboxChecking"), t("setup.sandboxChecked"), machine.trySandbox(i.method))
   if (!box.ok) log.warn(t("setup.sandboxOff", { reason: box.out.split("\n").at(-1) ?? "" }))
+  // Zorel works without it; then a newer version is installed by this wizard only.
+  await doing(Effect.catchTag(machine.enableUpdates(i), "SetupFailed", (e) => Effect.sync(() => log.warn(t("setup.updatesOff", { reason: e.reason })))))
   const needsOwner = info.needsOwner && !(await setupOwner(i))
   if (fresh) await signIn(i)
   if (i.access === "domain") log.info(t("setup.dnsNote", { host: new URL(i.url).host }))
@@ -209,10 +211,11 @@ async function installFresh(arch: string, systemd: boolean, docker: boolean, lan
     url = await doing(machine.setupTailscale) // no spinner: it prints links to open
   }
   if (!url) stop(t("setup.cancelled"))
+  await doing(machine.alone)
   const installed = withImage({ method, access, url, language })
   await put(installed, arch)
   if (access !== "tailscale") await step(t("setup.accessSetting"), t("setup.accessReady"), machine.setupAccess(access, { token, host, arch }))
-  await doing(machine.saveInstall(installed))
+  await doing(machine.saveInstall(withVersion(installed)))
   await finish(installed, true)
 }
 
@@ -248,17 +251,17 @@ async function upgrade(saved: Installed, arch: string) {
     process.exit(1)
   }
   log.success(t("setup.updateTried"))
-  await doing(machine.saveInstall({ ...i, previous: { at: Date.now(), ...(saved.image && { image: saved.image }) } }))
+  await doing(machine.saveInstall({ ...withVersion(i), previous: { at: Date.now(), ...(saved.image && { image: saved.image }), ...(saved.version && { version: saved.version }) } }))
   if (i.method === "direct") await doing(systemNeeds) // a new browser may need more
   return finish(i)
 }
 
 /** The version before the last update, back with the database of that moment: what came after it is set aside, said first. */
-async function goBack({ previous, image: _, ...i }: Installed, when: string) {
+async function goBack({ previous, image: _, version: __, ...i }: Installed, when: string) {
   log.warn(t("setup.revertWarning", { when }))
   if (!(await yes(t("setup.revertConfirm"), false))) stop(t("setup.cancelled"))
   const aside = await guarded(t("setup.reverting"), () => revert(i))
-  const back: Installed = { ...i, ...(previous?.image && { image: previous.image }) }
+  const back: Installed = { ...i, ...(previous?.image && { image: previous.image }), ...(previous?.version && { version: previous.version }) }
   await doing(machine.saveInstall(back))
   log.success(t("setup.reverted"))
   log.info(t("setup.revertKept", { where: aside }))
@@ -269,6 +272,12 @@ async function goBack({ previous, image: _, ...i }: Installed, when: string) {
 const withImage = (i: Installed): Installed => {
   const image = flag(args, "image") ?? i.image
   return image ? { ...i, image } : i
+}
+
+/** What was just installed: this program's own version (the bundle it came in, the image released with it). */
+const withVersion = ({ version: _, ...i }: Installed): Installed => {
+  const version = ownVersion()
+  return version ? { ...i, version } : i
 }
 
 async function manage(i: Installed, arch: string) {
@@ -293,8 +302,9 @@ async function manage(i: Installed, arch: string) {
     await setupOwner(i)
     return
   }
-  if (action === "update") return upgrade(i, arch)
   if (action === "code") return pair(i)
+  await doing(machine.alone)
+  if (action === "update") return upgrade(i, arch)
   if (action === "revert") return goBack(i, when)
   if (!(await yes(t("setup.uninstallConfirm"), false))) stop(t("setup.cancelled"))
   const deleteData = await yes(t("setup.deleteData"), false)

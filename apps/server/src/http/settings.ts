@@ -12,7 +12,7 @@ import { listModels } from "../engines"
 import { API_KEYS, Secrets } from "../secrets"
 import { cliName, makeClis } from "../cli/index"
 import { desktopCli, desktopStatus, installDesktop } from "../desktop"
-import { serverVersion } from "../server-version"
+import { askForUpdate, serverUpdate, serverVersion } from "../server-version"
 import { installedApps } from "../installed-apps"
 import { checkFolder, Computers } from "../computer"
 import { isZorel } from "../desktop-apps"
@@ -73,7 +73,11 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     const store = yield* Store
     const audit = yield* Audit
     const runtime = yield* Runtime
-    const version = yield* serverVersion()
+    const released = yield* serverVersion()
+    const version = Effect.gen(function* () {
+      const update = yield* onHere(serverUpdate(dataDir))
+      return { ...(yield* released), ...(update && { update }) }
+    })
     const computers = yield* Computers
     const telegramStatus = Effect.gen(function* () {
       const users = yield* telegramUsers.pipe(Effect.provideService(Store, store))
@@ -278,6 +282,13 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         )
       )
       .handle("serverVersion", () => version)
+      .handle("updateServer", () =>
+        Effect.gen(function* () {
+          const { current, latest } = yield* released
+          if (yield* onHere(askForUpdate(dataDir))) yield* audit.record(Actions.serverUpdateAsked, { target: { id: "server", name: `${current ?? "?"} → ${latest ?? "?"}` } })
+          return yield* version
+        })
+      )
       .handle("cliStatus", ({ query }) => clis.states(query.fresh === "1"))
       .handle("cliInstalling", () => clis.installing)
       .handle("installCli", ({ params }) =>

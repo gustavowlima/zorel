@@ -1,0 +1,36 @@
+name: server-update
+
+# The team server's update asked for in the app, for real: the wizard installs a release on this machine, the next one
+# takes its place, and one that doesn't start is undone (apps/server/scripts/try-update.ts).
+on:
+  pull_request:
+    paths: [apps/server/src/setup/**, apps/server/src/entry.ts, apps/server/scripts/**, Dockerfile, .github/workflows/server-update.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [direct, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      registry:
+        image: registry:2
+        ports: ["5000:5000"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun apps/server/scripts/try-update.ts build
+      - run: sudo "$(command -v bun)" apps/server/scripts/try-update.ts "$METHOD"
+        env:
+          METHOD: ${{ matrix.method }}
+      - if: failure()
+        run: sudo journalctl -u zorel-update -u zorel --no-pager -n 200; sudo docker logs --tail 100 zorel || true

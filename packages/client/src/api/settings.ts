@@ -87,6 +87,8 @@ export const settingsApi = (client: Client) => ({
 
   /** A hosted server's version and the latest one (admins only: a member is refused). */
   serverVersion: () => client.get("/api/version", ServerVersion),
+  /** Asks the server to update itself; `update` in the answers then says how it goes. */
+  updateServer: () => client.post("/api/version/update", {}, ServerVersion),
   clis: (fresh = false) => client.get(`/api/cli${fresh ? "?fresh=1" : ""}`, Schema.Array(CliState)),
   /** The installs under way by CLI: how much arrived, 0 to 1 (1: being checked and put in place). */
   cliInstalling: () => client.get("/api/cli/installing", Schema.Record(Schema.String, Schema.Number)),

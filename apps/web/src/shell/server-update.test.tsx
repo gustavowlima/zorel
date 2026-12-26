@@ -2,11 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
-const engine = vi.hoisted(() => ({ settings: { serverVersion: vi.fn() } }))
+const engine = vi.hoisted(() => ({ settings: { serverVersion: vi.fn(), updateServer: vi.fn() } }))
 vi.mock("../engine", () => ({ engine }))
 
 import { resetPrefs } from "./prefs"
-import { ServerUpdateBanner, ServerVersionRow, UPDATE_COMMAND } from "./server-update"
+import { page, ServerUpdateBanner, ServerVersionRow, UPDATE_COMMAND } from "./server-update"
 
 setLocale("en")
 const writeText = vi.fn(() => Promise.resolve())
@@ -16,7 +16,10 @@ beforeEach(() => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
   engine.settings.serverVersion.mockReset().mockResolvedValue({ current: "0.7.4", latest: "0.8.0", behind: true })
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 test("an admin is told of a newer version, copies the command, and dismisses that version only", async () => {
   const view = render(<ServerUpdateBanner />)
@@ -47,4 +50,39 @@ test("Settings keeps the version and the command after the notice is dismissed",
   render(<ServerVersionRow />)
   expect(await screen.findByText("Team server: Zorel 0.7.4")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Copy command" })).toBeTruthy()
+})
+
+const here = (state: string, reason: string | null = null) => ({ current: "0.8.4", latest: "0.9.0", behind: true, update: { state, version: "0.9.0", reason, at: 1 } })
+
+test("where the server can update itself, Update asks first, follows it, and opens the page again in the new version", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const reload = vi.spyOn(page, "reload").mockImplementation(() => {})
+  engine.settings.serverVersion.mockResolvedValue(here("idle"))
+  engine.settings.updateServer.mockResolvedValue(here("downloading"))
+  render(<ServerUpdateBanner />)
+  fireEvent.click(await screen.findByRole("button", { name: "Update" }))
+  expect(await screen.findByText(/Agents pause and go on/)).toBeTruthy()
+  expect(engine.settings.updateServer).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Update" }))
+  engine.settings.serverVersion.mockResolvedValue(here("installing"))
+  expect(await screen.findByText(/^Installing the new version/)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull()
+
+  engine.settings.serverVersion.mockRejectedValue(new Error("no server for a moment"))
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(screen.getByText(/^Installing the new version/)).toBeTruthy()
+  expect(reload).not.toHaveBeenCalled()
+  engine.settings.serverVersion.mockResolvedValue({ ...here("done"), current: "0.9.0", behind: false })
+  await vi.advanceTimersByTimeAsync(2000)
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+})
+
+test("an update that was undone says so, shows why, and can be tried again", async () => {
+  engine.settings.serverVersion.mockResolvedValue(here("undone", "no such table: chats"))
+  render(<ServerVersionRow />)
+  expect(await screen.findByText(/the previous version is back/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "See why" }))
+  expect(await screen.findByText("no such table: chats")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  expect(await screen.findByText("Update to Zorel 0.9.0?")).toBeTruthy()
 })
