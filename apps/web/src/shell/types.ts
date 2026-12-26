@@ -12,6 +12,7 @@ export type Routine = Item<Engine["workspaces"]["routines"]>
 export type Agent = Item<Engine["agents"]["list"]>
 export type Approval = Item<Engine["approvals"]["open"]>
 export type Task = Item<Engine["approvals"]["openTasks"]>
+export type DiaryEntry = Item<Engine["approvals"]["diary"]>
 export type UncertainStep = Item<Engine["approvals"]["uncertainSteps"]>
 export type Today = Awaited<ReturnType<Engine["workspaces"]["today"]>>
 export type RoutineRun = Today["needs"][number]

@@ -110,11 +110,13 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       yield* rt.publish(chatId, ev("turn-started", { turn: store.toTurn(started) }))
       const { resume, refused } = yield* preflight(row, agent, acc)
       if (refused) {
+        yield* rt.failed(row, { reason: "own_budget" })
         yield* save("failed", ErrorCode.budgetLimit)
         return undefined
       }
       yield* rt.setStatus(chatId, "running", agent?.id ?? null, `${nameOf(agent)} is working`)
 
+      let ownStop: string | undefined // Zorel stopped the reply (a loop, its token limit): not a failure of the provider
       // One attempt on one route: tools, context, engine stream. Returns the failure, if any.
       const attempt = (model: string, account: AccountRow | undefined, continuation?: string) =>
         Effect.gen(function* () {
@@ -295,6 +297,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           if (yield* Deferred.isDone(runaway)) {
             acc.error = yield* Deferred.await(runaway)
             failure = undefined
+            ownStop = acc.error === ErrorCode.replyLimit ? "reply_limit" : "loop"
             yield* rt.closeSession(key)
           } else if (yield* Deferred.isDone(stalled)) {
             acc.error = "The engine stopped responding."
@@ -327,6 +330,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         const routes = rt.routesOf(row, agent, parseFailover(yield* store.preference(FAILOVER_KEY)))
         const tried: string[] = []
         let actedAny = false
+        let failure: EngineFailure | undefined // the last one
         // Nothing was acted on: the next attempt starts the reply over.
         const startOver = Effect.suspend(() => {
           acc.text = ""
@@ -379,6 +383,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           const error = acc.error as string | undefined // set by the attempt's stream
           if (!error) return
           const f = result.failure
+          failure = f
           actedAny ||= actedNow
           tried.push(`${r.model}: ${f?.reason ?? "error"} (${error.split("\n")[0]})`)
           if (!f || actedNow || last) break
@@ -401,6 +406,11 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           const holds = yield* Effect.forEach(routes, (r) => Effect.map(accounts.resolve(r.model, r.accountId), (a) => rt.held(r.model, a)))
           const resets = holds.flatMap((h) => (h?.reason === "limit" ? [h.until] : []))
           if (resets.length === holds.length && resets.length) yield* store.setResumeAt(chatId, Math.min(...resets))
+        }
+        if (acc.error) {
+          const free = yield* Effect.forEach(routes, (r) => Effect.map(accounts.resolve(r.model, r.accountId), (a) => (r.model === route.model && (a?.id ?? r.accountId) === route.accountId ? failure?.until : undefined) ?? rt.held(r.model, a)?.until ?? 0))
+          const until = Math.min(...free) // 0: a route can answer now
+          yield* rt.failed(row, { reason: ownStop ?? failure?.reason ?? "error", ...((until || routes.length > 1) && { until }) })
         }
       }).pipe(Effect.onExit((exit) => {
         if (exit._tag === "Success") return Effect.sync(() => void rt.ending.add(row.id))

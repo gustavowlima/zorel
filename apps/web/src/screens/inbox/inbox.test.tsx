@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 const engine = vi.hoisted(() => ({
   chats: { isAdminsOnly: () => false },
   changes: () => () => {},
-  approvals: { closedTasks: vi.fn(), expired: vi.fn(), uncertainSteps: vi.fn(), decide: vi.fn(), closeTask: vi.fn() },
+  approvals: { closedTasks: vi.fn(), expired: vi.fn(), diary: vi.fn(), uncertainSteps: vi.fn(), decide: vi.fn(), closeTask: vi.fn() },
   workspaces: { routines: vi.fn() }
 }))
 vi.mock("../../engine", () => ({ engine }))
@@ -19,6 +19,7 @@ afterEach(cleanup)
 beforeEach(() => {
   engine.approvals.closedTasks.mockResolvedValue([])
   engine.approvals.expired.mockResolvedValue([])
+  engine.approvals.diary.mockResolvedValue([])
   engine.approvals.uncertainSteps.mockResolvedValue([])
   engine.approvals.decide.mockResolvedValue(undefined)
   engine.workspaces.routines.mockResolvedValue([])

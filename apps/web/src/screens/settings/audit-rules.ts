@@ -57,8 +57,8 @@ export function dayTitle(at: number, now: number): string {
 }
 
 /** Entries (newest first) in runs of the same day, each run titled. */
-export function groupByDay(entries: readonly AuditEntry[], now: number): Array<{ day: string; entries: AuditEntry[] }> {
-  const groups: Array<{ day: string; entries: AuditEntry[] }> = []
+export function groupByDay<E extends { at: number }>(entries: readonly E[], now: number): Array<{ day: string; entries: E[] }> {
+  const groups: Array<{ day: string; entries: E[] }> = []
   for (const entry of entries) {
     const day = dayTitle(entry.at, now)
     const last = groups.at(-1)

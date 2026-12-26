@@ -284,6 +284,7 @@ export const makeWorker = (rt: RuntimeCore) =>
         }
         const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.serverRestarted, steps: [], inputTokens: 0, outputTokens: 0 })
         yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.serverRestarted, messageId: message.id })
+        yield* rt.failed(row, { reason: "restarted" })
         // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
         if (row.roundOf) yield* rt.chain(row, undefined)
       }

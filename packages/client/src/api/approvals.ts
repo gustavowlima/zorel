@@ -1,6 +1,6 @@
 // The engine's approvals, and what waits on the person beside them (spec 036 phase 2, shell and inbox slice): the open
 // and the expired requests, the decision, the tasks in "Your turn" and the routine steps that may have gone out.
-import { Task } from "@zorel/contracts"
+import { DiaryEntry, Task } from "@zorel/contracts"
 import { Approval } from "@zorel/contracts/events"
 import { Schema } from "effect"
 import type { Client } from "../client"
@@ -29,6 +29,8 @@ export const approvalsApi = (client: Client) => ({
   closeTask: (id: string) => client.patch(`/api/tasks/${id}`, { closed: "done" }, Task),
   /** The latest closed tasks, newest first (the history). */
   closedTasks: () => client.get("/api/tasks?open=0&limit=100", Schema.Array(Task)),
+  /** What happened to the person's agents in the last days, newest first (spec 059). */
+  diary: () => client.get("/api/diary", Schema.Array(DiaryEntry)),
   /** Routine steps that may have sent something when the engine stopped: a "Check" card each. */
   uncertainSteps: () => client.get("/api/routine-steps/uncertain", Schema.Array(UncertainStep))
 })

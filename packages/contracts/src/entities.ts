@@ -317,6 +317,20 @@ export const TriggerTest = Schema.Struct({
   first: Schema.Boolean // a watch never checked yet: what's there now counts as seen
 }).annotate({ identifier: "TriggerTest" })
 export const StepTest = Schema.Struct({ output: Schema.String, dry: Schema.Boolean, error: Schema.NullOr(Schema.String) })
+// A line of the diary (spec 059): a reply that failed, an agent Zorel called again, or a team that stopped. `reason` is a
+// FailureReason or Zorel's own ("error", "loop", "reply_limit", "own_budget", "restarted", "stall", "budget").
+export const DiaryEntry = Schema.Struct({
+  id: Id,
+  at: Millis,
+  kind: Schema.String, // "work.failed", "work.again", "work.stopped"
+  chatId: Id,
+  agentId: Schema.NullOr(Id),
+  reason: Schema.String,
+  next: Schema.NullOr(Millis), // when it goes on by itself (null: it doesn't)
+  needsYou: Schema.Boolean
+}).annotate({ identifier: "DiaryEntry" })
+export type DiaryEntry = typeof DiaryEntry.Type
+
 // What came in since the last brief (the Today page), built from the runs without a model.
 export const Today = Schema.Struct({ from: Schema.Number, needs: Schema.Array(RoutineRun), found: Schema.Array(RoutineRun), quiet: Schema.Number }).annotate({ identifier: "Today" })
 export type Today = typeof Today.Type

@@ -5,7 +5,7 @@ import type { ChainStop } from "@zorel/contracts/events"
 import { Effect } from "effect"
 import { activeMembers, teamsIn } from "../agent-teams"
 import { closeRoundPlan, followUpPlan, MAX_CHAIN_TURNS, MAX_MENTIONS, planChain, SAME_STOP } from "../chain"
-import { tasksChanged } from "../changes"
+import { listsChanged, tasksChanged } from "../changes"
 import { answerSetting } from "../chat-model"
 import { members } from "../chat"
 import { afterMention, mentioned, mentionedTeams } from "../context"
@@ -323,11 +323,19 @@ export const makeChaining = (rt: RuntimeCore) => {
       yield* callBack(origin, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(origin.id)).size > 0, followUp: true }, task.turn ?? taskChatId)
     })
 
+  // The agents stop here until the person writes: the chat says so, and so does the diary (spec 059).
+  const stopped = (chatId: string, turnId: string, who: Agent, stop: "budget" | "stall") =>
+    Effect.andThen(
+      rt.publish(chatId, ev("handoff", { turnId, from: null, to: [who.id], via: "limit", stop })),
+      rt.note(chatId, "work.stopped", { agentId: who.id, reason: stop, next: null, goal: true, needsYou: true })
+    )
+
   // An agent goes on by itself (a result came back, a goal is still open): within the chain's budget, as any turn no person
   // asked for (spec 058). Past it the chat says so, with Continue.
   const callBack = (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean }, turnId: string) =>
     Effect.gen(function* () {
-      if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* rt.publish(chat.id, ev("handoff", { turnId, from: null, to: [who.id], via: "limit", stop: "budget" }))
+      if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* stopped(chat.id, turnId, who, "budget")
+      if (chat.resumeAt !== null) yield* Effect.andThen(store.setResumeAt(chat.id, null), listsChanged("chats")) // it goes on now: a try set for later isn't needed
       const turn = yield* store.enqueueChained({ chatId: chat.id, agentId: who.id, depth: 1, personId: rt.speaker.get(chat.id) ?? null, ...input })
       yield* rt.publish(chat.id, ev("queued", { turn: store.toTurn(turn) }))
       yield* rt.ensureWorker(chat.id)
@@ -346,10 +354,16 @@ export const makeChaining = (rt: RuntimeCore) => {
       const plan = followUpPlan(yield* store.chainOf(chatId))
       const { who, model, accountId } = listener(chat, yield* members(store, chat), goal.byAgentId)
       if (!who) return
-      if (plan === "stall") return yield* rt.publish(chatId, ev("handoff", { turnId: goal.id, from: null, to: [who.id], via: "limit", stop: "stall" }))
+      if (plan === "stall") return yield* stopped(chatId, goal.id, who, "stall")
       yield* store.chainRoundClosed(chatId, false) // counts toward the stall until something moves
       yield* callBack(chat, who, { model, accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, goal.id)
     })
-  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, heldUp, askAsker, answerQuestion, dropLostQuestions }
+  // The watcher calls the agent of an open goal again (spec 059). promptId: what the failed reply was answering.
+  const callGoal: RuntimeCore["callGoal"] = (chat, who, goalId, promptId) =>
+    Effect.gen(function* () {
+      const { model, accountId } = listener(chat, yield* members(store, chat), who.id)
+      yield* callBack(chat, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(chat.id)).size > 0, followUp: true }, goalId)
+    })
+  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
 }
 export type Chaining = ReturnType<typeof makeChaining>
