@@ -15,7 +15,7 @@ import { Terminals } from "./terminals"
 import { checksText, TASK_SHAPE } from "./tasks"
 import { startVectors } from "./vectors"
 import { previewUrl } from "./preview"
-import { tasksChanged } from "./changes"
+import { listsChanged, tasksChanged } from "./changes"
 import { makeOpenTools } from "./turn-tools/open"
 import { makeApprovals } from "./runtime/approvals"
 import { makeChaining } from "./runtime/chain"
@@ -29,6 +29,7 @@ import { makeQueue } from "./runtime/queue"
 import { makeTurnRunner } from "./runtime/run-turn"
 import { makeSessions } from "./runtime/sessions"
 import type { RuntimeService } from "./runtime/types"
+import { makeWatch } from "./runtime/watch"
 import { makeWorker } from "./runtime/worker"
 
 /** How many of a chat's latest messages the opening snapshot carries; earlier ones come a page at a time. */
@@ -50,6 +51,7 @@ const makeRuntime = Effect.gen(function* () {
     ...makeApprovals(rt),
     ...makeQueue(rt),
     ...makeChaining(rt),
+    ...makeWatch(rt),
     ...makeTurnRunner(rt),
     openTools: makeOpenTools(rt),
     ...(yield* makeWorker(rt))
@@ -97,7 +99,7 @@ const makeRuntime = Effect.gen(function* () {
         // A model sent with the message is a pick for the whole chat: it pins the chat to that model.
         if (input.model && (input.model !== chat.model || !chat.modelPinned)) chat = (yield* store.updateChat(chat.id, { model: input.model, modelPinned: true }))!
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
-        if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* store.setResumeAt(chat.id, null) // you went on yourself
+        if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* Effect.andThen(store.setResumeAt(chat.id, null), listsChanged("chats")) // you went on yourself
         const messageId = yield* rt.addUserMessage(chat.id, input.text, input.attachmentIds, outside, opts?.personId ?? null)
         // A routine run's prompt: its turn may end quiet, and then this message is hidden (the turn's promptId).
         const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null }
@@ -150,6 +152,7 @@ const makeRuntime = Effect.gen(function* () {
         const who = team.find((a) => a.id === m.agentId) ?? team[0]
         yield* rt.queueTurn(chat, { who, clientId: null, depth: 0 })
       }),
+    goOn: rt.goOn,
     paused: rt.paused,
     setMaxRunning: rt.setMaxRunning,
     setMaxPerChat: rt.setMaxPerChat,

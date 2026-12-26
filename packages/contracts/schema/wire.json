@@ -6723,6 +6723,86 @@
         "$ref": "#/$defs/Task"
       }
     },
+    "DiaryEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "needsYou": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "kind",
+        "chatId",
+        "agentId",
+        "reason",
+        "next",
+        "needsYou"
+      ],
+      "additionalProperties": true
+    },
+    "TasksDiarySuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiaryEntry"
+      }
+    },
     "TasksUpdateSuccess": {
       "$ref": "#/$defs/Task"
     },

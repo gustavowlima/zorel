@@ -41,6 +41,8 @@ export interface RuntimeService {
   readonly forget: (chatId: string) => Effect.Effect<void>
   // Tells the chat its memories changed: kept on their own or proposed for review (the "remembered" event).
   readonly remembered: (chatId: string, saved: ReadonlyArray<Memory>) => Effect.Effect<void>
+  // The time set for a chat to continue came (spec 059). True: the watcher saw to it. False: send its continuation.
+  readonly goOn: (chatId: string, at: number) => Effect.Effect<boolean>
   readonly paused: () => boolean
   readonly setPaused: (paused: boolean) => Effect.Effect<void>
   readonly setMaxRunning: (max: number) => Effect.Effect<void>

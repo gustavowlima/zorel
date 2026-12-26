@@ -1,10 +1,11 @@
-import { Api } from "@zorel/contracts"
+import { Api, type DiaryEntry } from "@zorel/contracts"
 import { tasksChanged } from "../changes"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Store } from "../db"
 import { Actor } from "../access"
 import { Runtime } from "../runtime"
+import { DIARY_MS, DIARY_SOURCE } from "../runtime/watch"
 import { crewIds, notFound, projectOk, seen } from "../route-helpers"
 
 // Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
@@ -19,6 +20,15 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           const v = yield* seen
           const hidden = (yield* store.chatAccessAll()).filter((c) => !v.chat(c)).map((c) => c.id)
           return yield* store.tasks({ open: query.open !== "0", projectId: query.project, chatId: query.chat, before: query.before, limit: query.limit ?? 50, hidden })
+        })
+      )
+      .handle("diary", () =>
+        Effect.gen(function* () {
+          const me = (yield* Actor).id
+          const v = yield* seen
+          const open = new Set((yield* store.chatAccessAll()).filter(v.chat).map((c) => c.id))
+          const kept = (yield* store.signalsOf(me, Date.now() - DIARY_MS)).filter((s) => s.source === DIARY_SOURCE && open.has(String(s.payload.chatId)))
+          return kept.reverse().map((s) => ({ id: s.id, at: s.at, kind: s.kind, ...(s.payload as Pick<DiaryEntry, "chatId" | "agentId" | "reason" | "next" | "needsYou">) }))
         })
       )
       .handle("update", ({ params, payload }) =>

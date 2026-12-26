@@ -94,6 +94,8 @@ export type QueueEntry = { readonly who: Agent | undefined } & Omit<Parameters<R
 export type Recipients = { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; calls: ReadonlyArray<{ first: Agent; teamId: string }> }
 export type TurnDone = { text: string; agent: Agent | undefined; team: Agent[]; passed: boolean; followUp: boolean }
 export type OpenTools = (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished?: (s: WorkStep) => void, settled?: () => Promise<void>) => Effect.Effect<{ tools: TurnTools | undefined; close: () => void }>
+/** What the diary keeps of an event (spec 059). next: when the agent is called again; goal: the team had one open. */
+export type DiaryNote = { readonly agentId: string | null; readonly reason: string; readonly next: number | null; readonly goal: boolean; readonly needsYou: boolean }
 export interface Shared {
   // approvals.ts
   readonly askApproval: (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey?: string | null) => Effect.Effect<ApprovalOutcome>
@@ -118,6 +120,11 @@ export interface Shared {
   readonly answerQuestion: (turnId: string, answer: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<string | undefined>
   readonly followUp: (chatId: string, last: string) => Effect.Effect<void>
   readonly heldUp: (taskChatId: string) => Effect.Effect<void>
+  readonly callGoal: (chat: Chat, who: Agent, goalId: string, promptId: string | null) => Effect.Effect<void>
+  // watch.ts
+  readonly note: (chatId: string, kind: "work.failed" | "work.again" | "work.stopped", entry: DiaryNote, key?: string) => Effect.Effect<void>
+  readonly failed: (row: TurnRow, why: { readonly reason: string; readonly until?: number | undefined }) => Effect.Effect<void>
+  readonly goOn: RuntimeService["goOn"]
   readonly dropLostQuestions: (atBoot: boolean) => Effect.Effect<void>
   readonly reportTask: (chatId: string, done: { text: string; agent: Agent | undefined; followUp: boolean } | undefined) => Effect.Effect<void>
   // run-turn.ts

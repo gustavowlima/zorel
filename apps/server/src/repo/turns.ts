@@ -62,6 +62,18 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
         .limit(n)
         .pipe(Effect.map((r) => r.map((x) => Number(x.tokens))))
     ),
+  // How many of this agent's turns in the chat failed in a row right before this one, since the person last wrote.
+  failuresInARow: (row: { id: string; chatId: string; agentId: string | null }) =>
+    Effect.orDie(
+      db
+        .select({ state: turns.state })
+        .from(turns)
+        .innerJoin(chats, eq(chats.id, turns.chatId))
+        .where(and(eq(turns.chatId, row.chatId), sql`${turns.agentId} is ${row.agentId}`, ne(turns.id, row.id), inArray(turns.state, ["completed", "failed", "interrupted"]), sql`${turns.createdAt} >= ${chats.chainSince}`))
+        .orderBy(desc(turns.createdAt), sql`${turns}.rowid desc`)
+        .limit(10)
+        .pipe(Effect.map((rows) => (rows.findIndex((r) => r.state !== "failed") + 1 || rows.length + 1) - 1))
+    ),
   // Your message: the chain's budget and stall count start again.
   chainReset: (chatId: string) => Effect.orDie(db.update(chats).set({ chainSpent: 0, chainStall: 0, chainSince: now() }).where(eq(chats.id, chatId)).pipe(Effect.asVoid)),
   openRound: (turnId: string) => Effect.orDie(db.update(turns).set({ roundState: "open" }).where(eq(turns.id, turnId)).pipe(Effect.asVoid)),

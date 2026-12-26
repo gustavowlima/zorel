@@ -6,6 +6,11 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **A team goes on after its agent fails:** when an agent can't answer and the team's goal is still open, Zorel calls it again by itself, after 1, 5 and 15 minutes, or when the account's usage limit resets. The chat shows when, and you can cancel. If it keeps failing, or it's something only you can fix (signing in, billing, a token budget), your phone hears that it needs you.
+- **Notifications tell what happened:** which agent stopped, why, when it tries again and when Zorel called it again. The history now goes back a week, day by day.
+
 ## [0.8.4] - 2026-12-26
 
 ### Added

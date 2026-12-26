@@ -1,12 +1,12 @@
 // Notifications (GPUI screens/inbox.rs): on top what waits on the person ("Waiting on you": approval and question
-// cards, the Check cards and the tasks in Your turn); below, today's history (tasks closed, requests that expired) with
-// an unread dot and "Mark all as read" (this session only). All / Unread filter the history. Deciding here is the same
+// cards, the Check cards and the tasks in Your turn); below, the last week by day (tasks closed, requests that expired,
+// what stopped and went on), today's with an unread dot and "Mark all as read" (this session only). All / Unread filter the history. Deciding here is the same
 // as deciding in the chat.
 // Like the GPUI inbox, a long list builds only the rows in view (the waiting cards and the history; short ones render plainly).
 import { formatTime, t } from "@zorel/i18n"
 import { AgentFace, Button, EmptyState, Note, Page, Segmented, Skeleton, cx } from "@zorel/ui"
 import { ShieldAlert } from "@zorel/icons"
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { Failed } from "../../components/loaded"
@@ -20,7 +20,8 @@ import type { Task, UncertainStep } from "../../shell/types"
 import type { MeetingPending } from "@zorel/client"
 import { mm } from "../agenda/meeting-bot-messages"
 import { ApprovalCard } from "./approval-card"
-import { history, type Past } from "./history"
+import { groupByDay } from "../settings/audit-rules"
+import { history, type Past, startOfDay } from "./history"
 import { NotifyInvite } from "./notify-invite"
 import { TopBar } from "../../shell/top-bar"
 import { ApCard } from "./approval-parts"
@@ -45,6 +46,7 @@ export default function Inbox() {
   const closed = useResource(() => engine.approvals.closedTasks(), ["tasks"], "inbox.closedTasks")
   const meetingItems = useResource(() => engine.meetings.pendingItems(), ["tasks", "agenda"], "inbox.meetingItems")
   const expired = useResource(() => engine.approvals.expired(), [], "inbox.expired")
+  const diary = useResource(() => engine.approvals.diary(), ["tasks"], "inbox.diary")
   const uncertain = useResource(() => engine.approvals.uncertainSteps(), ["routines"], "inbox.uncertain")
   const routines = useResource(() => engine.workspaces.routines(), ["routines"], "workspaces.routines")
 
@@ -74,11 +76,12 @@ export default function Inbox() {
   const past = history(
     closed.state.kind === "ready" ? closed.state.data : [],
     expired.state.kind === "ready" ? expired.state.data : [],
+    diary.state.kind === "ready" ? diary.state.data : [],
     shell.agents,
     shell.chats,
     Date.now()
   )
-    .map((p) => ({ past: p, unread: p.at > readBefore }))
+    .map((p) => ({ past: p, at: p.at, unread: p.at > Math.max(readBefore, startOfDay(Date.now())) }))
     .filter((p) => filter === "all" || (filter === "unread" && p.unread))
   const meetings = meetingItems.state.kind === "ready" ? meetingItems.state.data : []
   const cards: Card[] = [...waiting, ...yours.map((task): Card => ({ kind: "yours", task })), ...meetings.map((meeting): Card => ({ kind: "meeting", meeting }))]
@@ -129,15 +132,15 @@ export default function Inbox() {
           />
         </>
       )}
-      {past.length > 0 && (
-        <>
+      {groupByDay(past, Date.now()).map(({ day, entries }) => (
+        <Fragment key={day}>
           <GroupHead
-            title={t("notifications.today")}
-            action={past.some((p) => p.unread) && <Button variant="link" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
+            title={day}
+            action={entries.some((p) => p.unread) && <Button variant="link" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
           />
-          <VirtualRows list className={ROW_LIST} rowClassName={ROW_RULE} items={past} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
-        </>
-      )}
+          <VirtualRows list className={ROW_LIST} rowClassName={ROW_RULE} items={entries} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
+        </Fragment>
+      ))}
       {shell.loaded && !empty && <p className="m-0 mt-3 text-center text-small text-fg-muted">{t("inbox.thatsAll")}</p>}
     </Page>
   )
@@ -218,7 +221,7 @@ function PastRow({ past, unread, onOpen }: { past: Past; unread: boolean; onOpen
       <button type="button" data-unread={unread || undefined} onClick={onOpen} className="group flex min-h-(--row-h) w-full cursor-default items-center gap-3 border-0 bg-transparent px-3.5 py-2.5 text-left text-inherit [font:inherit] transition-colors duration-(--dur-fast) hover:bg-hover">
         <AgentFace name={agentName(agents, past.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <ApCard.Title className="text-body-sm leading-small text-fg-secondary group-data-[unread]:text-fg">{past.title}</ApCard.Title>
+          <ApCard.Title className="text-body-sm leading-small text-fg-secondary group-data-[unread]:text-fg">{past.needsYou ? <ShieldAlert size={14} aria-hidden className="mr-1.5 inline align-[-2px] text-warning" /> : null}{past.title}</ApCard.Title>
           <ApCard.Meta className="text-small-sm leading-label">{past.meta}</ApCard.Meta>
         </span>
         <time className="flex-none text-small-sm text-fg-muted tabular-nums">{formatTime(past.at)}</time>

@@ -15,6 +15,7 @@
 import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
 import { Effect, Layer, PubSub, Schedule, Stream } from "effect"
+import { listsChanged } from "./changes"
 import { ask, type DataDir } from "./chat"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows"
 import { type RoutineRow, type RunRow, Store } from "./db"
@@ -419,12 +420,14 @@ export const watches = Effect.gen(function* () {
   }
 })
 
-// Chats paused by usage limits: when the reset comes, they continue (once per reset time).
+// Chats paused by usage limits: when the reset comes, they continue (once per reset time). A team with a goal open goes on
+// after other failures too (spec 059).
 const resumes = Effect.gen(function* () {
   const store = yield* Store
   const runtime = yield* Runtime
   for (const c of yield* store.dueResumes(Date.now())) {
-    yield* store.setResumeAt(c.id, null)
+    yield* Effect.andThen(store.setResumeAt(c.id, null), listsChanged("chats"))
+    if (yield* runtime.goOn(c.id, c.resumeAt!)) continue
     yield* runtime
       .send({ chatId: c.id, clientId: `resume:${c.id}:${c.resumeAt}`.slice(0, 64), text: RESUME_TEXT })
       .pipe(Effect.catchCause((cause) => Effect.logWarning("resume after limit failed", { chatId: c.id, cause: String(cause) })))
