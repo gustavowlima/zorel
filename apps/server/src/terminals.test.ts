@@ -105,3 +105,22 @@ test.skipIf(process.platform === "win32")("a chat's shells: what they print is k
   await second.proc.exited // else the test times out: the shell was left running
   expect(terminals.live()).toEqual([])
 }, 30_000)
+
+test.skipIf(process.platform === "win32")("the first line isn't lost to startup files that read the keyboard", async () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "zorel-term-")))
+  const zsh = join(cwd, "zsh") // reads all that waits for 300 ms, then says it is ready
+  writeFileSync(zsh, "#!/bin/sh\nstty -icanon min 0 time 3\ncat > /dev/null\nstty sane\nprintf '\\033[?2004h'\nexec /bin/sh\n", { mode: 0o755 })
+  const { value: terminals, stop } = await held(Effect.map(Layer.build(Terminals.layer), (made) => Context.get(made, Terminals)))
+  const own = process.env.SHELL
+  process.env.SHELL = zsh
+  try {
+    const s = terminals.open({ chatId: "c1", cwd, cols: 80, rows: 24, run: { name: "hi", line: "echo zo''rel-ok\r" } })!
+    const printed = () => new TextDecoder().decode(s.output.read())
+    for (let i = 0; i < 80 && !printed().includes("zorel-ok"); i++) await Bun.sleep(50)
+    expect(printed()).toContain("zorel-ok")
+  } finally {
+    if (own === undefined) delete process.env.SHELL
+    else process.env.SHELL = own
+    await stop()
+  }
+}, 20_000)
