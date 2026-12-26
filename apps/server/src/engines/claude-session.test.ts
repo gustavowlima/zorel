@@ -3,7 +3,7 @@ import { Effect, Fiber, Scope, Stream } from "effect"
 import { join } from "node:path"
 import type { Access } from "@zorel/contracts"
 import type { EngineEvent } from "#server/engines"
-import { openClaudeSession } from "./claude-sdk"
+import { helperHook, openClaudeSession } from "./claude-sdk"
 import { FAKE_CLAUDE, gone, onPath, posix } from "./fixtures/programs"
 import { reachOf } from "./fs-scope"
 import type { EngineSession } from "./session"
@@ -31,6 +31,27 @@ test.skipIf(!posix)("claude: one process for the session's turns, each turn's ev
   await Effect.runPromise(s.close)
   expect(await gone(pid)).toBe(true)
 }, 30_000)
+
+test.skipIf(!posix)("claude: a helper's steps show under what it was asked, its words stay out of the reply, and its tokens count", async () => {
+  const s = await open()
+  const events = await turn(s, "helper")
+  const steps = events.flatMap((e) => (e.type === "step" ? [[e.step.id, e.step.title, e.step.status, e.step.output]] : []))
+  expect(steps).toEqual([
+    ["h1", "Look at A", "running", ""],
+    ["h2", "Look at A: Read a.ts", "running", ""],
+    ["h2", "Look at A: Read a.ts", "ok", "body"],
+    ["h1", "Look at A", "ok", "A is here\n  indented"]
+  ])
+  expect(events.filter((e) => e.type === "text")).toEqual([{ type: "text", delta: "found" }])
+  expect(events.filter((e) => e.type === "call")).toHaveLength(2) // the agent's own; the helper's isn't its context
+  expect(events.at(-1)).toEqual({ type: "done", usage: twice })
+  await Effect.runPromise(s.close)
+}, 30_000)
+
+test("every helper is the read-only one, and the reply waits for it", async () => {
+  const asked = { hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { description: "d", prompt: "p", subagent_type: "general-purpose", run_in_background: true } } as unknown as Parameters<typeof helperHook>[0]
+  expect(await helperHook(asked)).toEqual({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { description: "d", prompt: "p", subagent_type: "helper", run_in_background: false } } })
+})
 
 test.skipIf(!posix)("claude: a burst longer than any buffer arrives whole, even to a slow reader", async () => {
   const s = await open()

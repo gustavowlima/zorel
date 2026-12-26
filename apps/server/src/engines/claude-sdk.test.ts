@@ -316,8 +316,8 @@ describe("describeTool", () => {
     expect(describeTool("WebFetch", { url: "https://a.dev/x/y?token=abc&sig=1#top" }, cwd).detail).toBe("https://a.dev/x/y")
     expect(describeTool("WebFetch", { url: "not a url?token=abc" }, cwd).detail).toBe("not a url")
     expect(describeTool("WebSearch", { query: "effect 4 layers" }, cwd)).toEqual({ title: "Search the web", detail: "effect 4 layers" })
-    expect(describeTool("Task", { description: "Explore the repo" }, cwd)).toEqual({ title: "Explore the repo", detail: "" })
-    expect(describeTool("Task", {}, cwd).title).toBe("Task")
+    expect(describeTool("Agent", { description: "Explore the repo", prompt: "Where is\nthe login?" }, cwd)).toEqual({ title: "Explore the repo", detail: "Where is the login?" })
+    expect(describeTool("Agent", {}, cwd).title).toBe("Agent")
     expect(describeTool("Skill", {}, cwd)).toEqual({ title: "Skill", detail: "" })
   })
 

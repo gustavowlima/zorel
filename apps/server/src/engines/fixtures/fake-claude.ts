@@ -1,6 +1,6 @@
 // Fake `claude` for tests: speaks the Agent SDK's stream-json protocol and never reaches an AI. By prompt:
 // "hang" waits for an interrupt or a steer; "deaf" waits and ignores the interrupt; "die" exits; "flood" writes 3000
-// deltas; "ask:<command>" asks Zorel to allow a Bash call and answers with the decision; any other is echoed, with a read.
+// deltas; "helper" sends a helper that reads a file; "ask:<command>" asks Zorel to allow a Bash call and answers with the decision; any other is echoed, with a read.
 export {}
 
 type Json = Record<string, any>
@@ -54,6 +54,17 @@ for await (const line of console) {
       start()
       for (let i = 0; i < 3000; i++) delta(`${i},`)
       result()
+    } else if (text === "helper") {
+      const inside = { parent_tool_use_id: "h1" }
+      const uses = (id: string, name: string, input: Json, over: Json = {}) => out({ type: "assistant", message: { id: `u-${id}`, role: "assistant", content: [{ type: "tool_use", id, name, input }], usage }, ...over })
+      const ends = (id: string, content: string, over: Json = {}) => out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] }, ...over })
+      start()
+      uses("h1", "Agent", { description: "Look at A", prompt: "find A" })
+      uses("h2", "Read", { file_path: `${process.cwd()}/a.ts` }, inside)
+      out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "a helper's own words" } }, ...inside })
+      ends("h2", "body", inside)
+      ends("h1", "[Subagent hand-back] For the model. The report follows:\n  A is here\n    indented\nagentId: x1\n<usage>tool_uses: 1</usage>")
+      reply("found")
     } else if (text.startsWith("ask:")) {
       start()
       out({ type: "control_request", request_id: `ask-${++asked}`, request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: text.slice(4) }, tool_use_id: `t-${asked}` } })
