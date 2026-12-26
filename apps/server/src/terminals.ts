@@ -98,6 +98,13 @@ export function shellCommand(platform = process.platform, env = process.env): st
   return [env.SHELL || (existsSync("/bin/zsh") ? "/bin/zsh" : "/bin/bash"), "-l"]
 }
 
+// What zsh and fish print each time they start to read a line. What is typed before it may go to the person's own startup
+// files: Oh My Zsh asks "Would you like to update? [Y/n]", and took the first letter of the command as the answer.
+const READS_NOW = "\x1b[?2004h"
+const SAYS_SO = /(^|\/)(zsh|fish)$/
+const TYPE_ANYWAY = 5_000 // ms: for a shell told not to print it
+const ASKS = /([^[]\?[^\n]*|:\s*)$/ // its last line has a question (not the "?" of an escape code) or ends in ":" (a password's): the person's to answer
+
 interface Opening {
   readonly chatId: string
   readonly cwd: string
@@ -119,7 +126,13 @@ const makeTerminals = Effect.gen(function* () {
     const n = Math.max(0, ...all().filter((s) => s.chatId === chatId).map((s) => s.n)) + 1
     const output = new Ring(SCROLLBACK)
     let session: Session | undefined
-    const proc = Bun.spawn(shellCommand(), {
+    const printed = () => new TextDecoder().decode(output.read())
+    let type = run && (() => {
+      type = undefined
+      if (!s.ended) proc.terminal?.write(run.line)
+    })
+    const command = shellCommand()
+    const proc = Bun.spawn(command, {
       cwd,
       env: { ...process.env, ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
       terminal: {
@@ -128,6 +141,7 @@ const makeTerminals = Effect.gen(function* () {
         data: (_t, data) => {
           const chunk = new Uint8Array(data)
           output.push(chunk)
+          if (type && printed().includes(READS_NOW)) type()
           session?.send?.(chunk)
         }
       },
@@ -139,7 +153,8 @@ const makeTerminals = Effect.gen(function* () {
     })
     const s: Session = { id: crypto.randomUUID(), chatId, n, label: run?.name ?? null, proc, output, ended: false }
     session = s
-    if (run) proc.terminal?.write(run.line) // the login shell reads it once it is up
+    if (SAYS_SO.test(command[0]!)) setTimeout(() => !ASKS.test(printed()) && type?.(), TYPE_ANYWAY)
+    else type?.() // it reads it once it is up
     sessions.set(s.id, s)
     return s
   }

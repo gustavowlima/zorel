@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-27
+
 ### Added
 
 - **Agents build parts of the same project at the same time:** when a team splits a goal, each part that edits files gets its own copy of the project, with your uncommitted work in it. As the parts finish, Zorel joins them into the project folder without a commit, so you review everything in Diff. If two parts changed the same place, the agent that finished second settles it before the lead goes on. A part that got blocked stays in its copy, for you to merge or discard. In a folder without git, the parts take turns.
@@ -18,6 +20,7 @@ section is also the release's notes on GitHub.
 
 - **An agent's copy of a project keeps working when another copy goes:** removing one copy made git forget the others, so git stopped working inside them.
 - **Claude agents can run commands that write in their copy:** on Linux, the terminal of an agent working in a copy could read but not write there, nor in the agent's own folder. Editing files already worked.
+- **Running a script opens a terminal that really runs it:** the command was typed before the shell was ready. When Oh My Zsh asked about an update, it took the first letter as the answer and the rest failed. The command now waits for your answer.
 
 ## [0.8.4] - 2026-12-26
 
@@ -343,6 +346,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.5]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.5
 [0.8.4]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.4
 [0.8.3]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.3
 [0.8.2]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.2
