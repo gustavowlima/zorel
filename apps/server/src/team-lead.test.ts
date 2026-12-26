@@ -448,9 +448,12 @@ test("a card answered in time calls nobody", () => {
 
 test("a chat hands out as many tasks at once as Settings says", () => {
   const said: string[] = []
+  let asked = () => {}
+  const allAsked = new Promise<void>((go) => (asked = go))
   const engine = scripted(async (t) => {
-    if (t.last !== "go") return "Status: done"
+    if (t.last !== "go") return allAsked.then(() => "Status: done") // none ends while the lead still asks
     for (const task of ["One", "Two", "Three"]) said.push(await t.call("zorel_start_task", { agent: "@ana", task }))
+    asked()
     return "started"
   })
   return runWith(engine, Effect.gen(function* () {

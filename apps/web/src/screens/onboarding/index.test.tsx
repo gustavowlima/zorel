@@ -49,7 +49,7 @@ afterEach(() => {
 test("Enter walks the steps; the third waits for words that make an agent, and Back walks back", async () => {
   await toAis("Ana")
   expect(screen.getByRole("heading").textContent).toBe("Nice to meet you, Ana. I found your AIs.")
-  expect(document.activeElement).toBe(main())
+  await waitFor(() => expect(document.activeElement).toBe(main()))
   enter()
   const wish = await screen.findByLabelText("What you want to hand off")
   expect(main().disabled).toBe(true)
@@ -59,7 +59,7 @@ test("Enter walks the steps; the third waits for words that make an agent, and B
   enter()
   expect(await screen.findByText("This is your agent")).toBeTruthy()
   expect(main().textContent).toBe("Create Duda")
-  expect(document.activeElement).toBe(main())
+  await waitFor(() => expect(document.activeElement).toBe(main()))
   fireEvent.click(screen.getByRole("button", { name: "Back" }))
   expect((await screen.findByLabelText("What you want to hand off") as HTMLInputElement).value).toBe("responder meus clientes")
   fireEvent.click(screen.getByRole("button", { name: "Back" }))
