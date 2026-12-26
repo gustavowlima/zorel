@@ -33,9 +33,12 @@ test("Always allow shows only when the request can be allowed for good", () => {
   expect(onDecide).toHaveBeenCalledWith("ap2", "always")
 })
 
-test("a command shows on one line, anything else opens its arguments", () => {
+test("a command shows whole, anything else opens its arguments", () => {
   show(approval("c", { kind: "command", args: "cargo test --all", summary: "x" }))
-  expect(screen.getByText("cargo test --all").tagName).toBe("CODE")
+  expect(screen.getByText("cargo test --all")).toBeTruthy()
+  cleanup()
+  show(approval("long", { kind: "command", args: `${"x".repeat(3000)}; rm -rf /`, summary: "x" }))
+  expect(screen.getByText(/rm -rf \/$/)).toBeTruthy() // the end of a long one is there too
   cleanup()
   show(approval("t", { args: '{"url":"x"}' }))
   expect(screen.queryByText('{"url":"x"}')).toBeNull()

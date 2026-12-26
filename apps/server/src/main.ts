@@ -17,7 +17,7 @@ import { fileVault, forgetInKeychain, Secrets } from "./secrets"
 import { applyPendingReset, ResetRoutes, sweepReset } from "./reset"
 import { AUTH_SECRET, hasOwner, makeAuth, migrateAuth } from "./auth"
 import { type ServerMode, serverModeFrom } from "./server-mode"
-import { serverRoutes } from "./server-routes"
+import { directoryOf, serverRoutes } from "./server-routes"
 import { SERVER_KEY, serverIdentity } from "./devices"
 import { PHONE_PORT, RELAY_URL } from "./relay-address"
 import { Phones } from "./relay-start"
@@ -26,7 +26,7 @@ import { addCliDirsToPath } from "./cli/index"
 import { Computers } from "./computer"
 import { TelegramChannel } from "./telegram"
 import { Accounts } from "./accounts"
-import { Actor } from "./access"
+import { Actor, People } from "./access"
 import { Audit } from "./audit"
 import { Connections, revokeOf } from "./connections"
 import { LoggerLive } from "./observability"
@@ -149,6 +149,7 @@ export async function start() {
   AppLive(server?.routes, phones).pipe(
     HttpRouter.serve,
     Layer.provide(services(dbPath, dataDir, mode ? Secrets.file(dataDir) : undefined)),
+    Layer.provide(server ? Layer.succeed(People, server.people) : Layer.empty),
     Layer.provide(BunHttpServer.layer({ port, hostname: mode?.host ?? "127.0.0.1" })),
     Layer.provide(LoggerLive),
     Layer.launch,
@@ -215,7 +216,7 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
       agenda.disconnectGoogle(personId).pipe(Effect.orDie)
     ], { concurrency: "unbounded", discard: true })
   })
-  return { routes: serverRoutes(mode, a, identity, onRemoved), needsOwner: !hasOwner(a) }
+  return { routes: serverRoutes(mode, a, identity, onRemoved), people: directoryOf(a), needsOwner: !hasOwner(a) }
 })
 
 // Started by the desktop app: exit when it's gone (it crashed or was killed without stopping the server).

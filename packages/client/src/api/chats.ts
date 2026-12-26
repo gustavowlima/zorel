@@ -8,7 +8,7 @@ import { emptyChat, reduceChat, workingAgents } from "@zorel/contracts/chat-stat
 import { ChatEvent } from "@zorel/contracts/events"
 import { interleave, summarize } from "@zorel/contracts/steps"
 import { Schema } from "effect"
-import { EngineError, type Client } from "../client"
+import { EngineError, ownZone, type Client } from "../client"
 
 /** What changes on a chat (any of the fields; the engine validates each). */
 type ChatChanges = typeof ChatPatch.Type
@@ -66,7 +66,7 @@ export const chatsApi = (client: Client) => ({
   // ---- what the screen does ----
   /** Sends a message (the agents it names must be in the chat already: `patch` their ids first). */
   send: (chatId: string, input: { text: string; attachmentIds?: string[] }) =>
-    client.rpc("send", { chatId, clientId: clientId(), text: input.text, ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }, Sent),
+    client.rpc("send", { chatId, clientId: clientId(), text: input.text, timeZone: ownZone(), ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }, Sent),
   /** Into the reply in progress when its engine takes it (`joined`), else that reply stops and this is a turn of its own. */
   steer: (chatId: string, input: { text: string; attachmentIds?: string[] }) =>
     client.rpc("steer", { chatId, text: input.text, ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }, Steered),

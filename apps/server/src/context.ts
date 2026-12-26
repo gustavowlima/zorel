@@ -188,10 +188,13 @@ interface TurnInput {
   readonly pages?: ReadonlyArray<{ readonly id: string; readonly title: string; readonly body?: string | undefined }> | undefined // pinned knowledge pages
   readonly canPropose?: boolean | undefined // false: the agent only reads (no zorel_propose_skill)
   readonly messages: ReadonlyArray<Message> // since the summary, in order; the last is from the user or another agent
+  readonly board?: string | undefined // the chat's open tasks (tasks.ts boardText), for the agent that leads it
+  readonly followUp?: keyof typeof FOLLOW_UP | undefined // no one wrote: the server calls the agent to go on (spec 058)
   readonly cwd: string
   readonly filesDir?: string | undefined // where this chat's attachments live (<dataDir>/attachments/<chat>)
   readonly reach: Reach // the agent's own folder and the data folder a sandbox closes (engines/fs-scope.ts)
   readonly tools?: TurnTools | undefined
+  readonly zone?: string | undefined // the clock of whoever this turn is for
   readonly ownCopy?: { readonly path: string; readonly branch: string } | undefined // the agent's copy of the project (spec 016), when it has one
 }
 
@@ -205,10 +208,30 @@ function workNote(m: Message): string {
 }
 
 
+// Spec 058: in a chat with teammates, work starts when it's asked for (everyone), and one agent answers for the goal (the
+// lead: the chat's first member).
+export const TEAM_WORK_RULE =
+  "Work starts when it's asked for. Given a goal, or told to work together, do your part now or hand parts over now, in this same turn: never answer with only a plan, a split of roles or an offer to begin. Decide yourself whatever can be undone, and say what you assumed. Ask the user (zorel_ask_user) only for what only they can decide or know: spending, publishing, writing to people outside, deleting, a fact nobody here can find; meanwhile go on with everything that doesn't depend on the answer. A question or small talk just gets an answer, with no tasks."
+export const LEAD_RULE = [
+  "You lead this team, whatever the work is (code, content, research, operations): the user's goals here are yours until they're met.",
+  "1. Write the goal on the board first: zorel_task create, for yourself, with done_when: the few things that must be true for it to be met, each one you can prove. Mark each when it's proven (action check, with the proof). Not the parts: each one you start is on the board by itself.",
+  "2. Split it and give each part to whoever fits with zorel_start_task: what to deliver, done_when, the facts they need. Start in this same turn every part that doesn't depend on another: their results come back to you together. Work in a teammate's field goes to that teammate, also when you could do it yourself: the text to who writes, the design to who designs, the tests to who tests. Do yourself only what is in nobody's field, or a fix of a few lines.",
+  "3. Check each result against what you asked. Falls short: send it back with continues. Others will rely on it: have a teammate who didn't make it review it (zorel_request_review). Then start what was waiting on it. A goal with several parts is reviewed as a whole, once everything is finished and you looked at it yourself: what changes after the approval needs a new review.",
+  "4. Goal met: close it (zorel_task close) and give the user the result in a few lines. It can't go on without the user: set it to waiting (zorel_task update, status waiting), say exactly what you need, and set it back to open when they answer.",
+  "While a goal of yours is open and nobody is working, you're called again to go on."
+].join("\n")
+const FOLLOW_UP = {
+  report: "[Zorel, automatic] The task isn't handed in: your last message has no Status line, so whoever asked would get it without the result. If work is left, do it now. Then answer with the whole result, in the shape the task asks for: Status, Result, Evidence.",
+  goal: "[Zorel, automatic] Nobody is working in this chat and your goal is still open (see The team's board). Go on: start the next part, do it yourself, close the goal if it's met, or set it to waiting if only the user can move it. Don't repeat what you already said.",
+  held: "[Zorel, automatic] A part you handed out has been waiting for the user's OK for a while (see The team's board). Only the user can give it: don't do that step another way, and don't hand it to someone else. Go on now with everything that doesn't depend on it, and tell the user in one line whose part is waiting for them. You're called again when it comes back. If there is nothing else to do, or it moved on meanwhile, just end with that line."
+}
+
 export function buildTurn(i: TurnInput): Turn {
   const of = (scope: string) => i.pinned.filter((m) => m.scope === scope)
   const others = i.members.filter((a) => a.id !== i.agent?.id)
   const name = (id: string | null) => i.members.find((a) => a.id === id)?.name ?? "assistant"
+  const handsOver = others.length > 0 && !!i.tools?.defs.some((d) => d.name === "zorel_start_task")
+  const leads = i.members[0]?.id === i.agent?.id
   const channel =
     others.length > 0 &&
     [
@@ -217,18 +240,21 @@ export function buildTurn(i: TurnInput): Turn {
       "To pass part of the work to one of them, mention their @handle in your reply: they answer next, here. Mention only when you need to; to just refer to someone, write the name without @. Agents outside this chat can't take work from here: suggest the user add them, or do the work yourself. For one piece of work use a mention or zorel_start_task, never both.",
       TEAMMATE_TEXT_RULE,
       "When a teammate hands you work here, answer them in this shape, short: Status: done | partial | blocked. Result: what you did or found. Evidence: what you ran or read. If blocked, say what would unblock it.",
-      "When teammates you handed work to have answered, you get the next turn: check what they did and wrap up for the user in a few lines, without repeating them. Hand back to a teammate only if something is missing. Never mention someone just to thank or confirm."
-    ].join("\n")
+      "When teammates you handed work to have answered, you get the next turn: check what they did and wrap up for the user in a few lines, without repeating them. Hand back to a teammate only if something is missing. Never mention someone just to thank or confirm.",
+      handsOver && TEAM_WORK_RULE,
+      handsOver && (leads ? LEAD_RULE : `${i.members[0]!.name} leads this team.`)
+    ].filter(Boolean).join("\n")
 
   // Stable: opens the native session (rarely changes; if it does, the session reopens from the resume point).
   const instructions = [
     "You are an assistant in a project workspace. Be direct.",
     "Use the context below when it helps; don't make up facts that aren't in it.",
+    "Zorel draws a finished ```mermaid or ```svg block in your reply. Use one when a picture says it better than text: Mermaid for flows, timelines and small charts, SVG for an icon or a simple illustration. Never invent the numbers of a chart.",
     i.tools?.defs.length && "You have tools. Use them when the task calls for it; actions that change something may wait for the user's approval.",
     i.tools?.defs.length && OUTSIDE_TEXT_RULE,
     i.tools?.defs.some((d) => d.name === "zorel_request_access") && ACCESS_BLOCK_RULE,
     i.tools?.defs.some((d) => d.name === "zorel_start_task") &&
-      "Work that belongs to an agent in this chat (inChat true in zorel_list_agents) or can run in parallel: hand it over with zorel_start_task. Their answer comes back to this chat by itself and you continue from there; don't wait or ask about it. When it arrives the user already sees it: don't repeat it, add only what follows from it (or nothing, if it was the whole answer). If the agent you need isn't in this chat, don't hand it over: suggest the user add them here, or do the work yourself. Long work of your own can go to yourself the same way (your own handle): its own chat runs it while this conversation stays free, and its answer comes back here.",
+      "Work that belongs to an agent in this chat (inChat true in zorel_list_agents) or can run in parallel: hand it over with zorel_start_task. Their answer comes back to this chat by itself and you continue from there; don't wait or ask about it. When it arrives the user already sees it: don't repeat it, add only what follows from it (or nothing, if it was the whole answer). If the agent you need isn't in this chat, don't hand it over: suggest the user add them here, or do the work yourself. Long work of your own can go to yourself the same way (your own handle): its own chat runs it while this conversation stays free, and its answer comes back here. When a teammate asks a question about a task you gave it (its message starts with \"Question about\"), your reply goes back to it as the answer: write only the answer, from what you know. If only the user can answer, call zorel_pass instead and the question goes to them.",
     i.tools?.defs.some((d) => d.name === "zorel_request_review") &&
       "Work worth a second pair of eyes (code you wrote, a plan, a text others will rely on): before you call it done, ask a teammate who is not you with zorel_request_review, putting the work itself in subject. Act on its verdict as the server reports it; don't claim approval it didn't give.",
     i.tools?.defs.some((d) => d.name === "zorel_remember") && "When the user tells you a lasting preference, decision or correction, keep it with zorel_remember, quietly (no announcement in your reply).",
@@ -270,12 +296,15 @@ export function buildTurn(i: TurnInput): Turn {
         ].join("\n")
       )
     : undefined
+  const board = section("The team's board (open work, as Zorel has it now)", handsOver ? i.board : "")
   const summary = section("Summary of what came before in this conversation", i.chat.summary)
   // Recalled text is old data people and tools wrote: it opens with a notice, and nothing in it can close <context>.
   const excerpts = (i.excerpts ?? []).map((e) => `- [${e.chatTitle} · ${e.author} · ${new Date(e.at).toISOString().slice(0, 10)}] ${e.text}`).join("\n")
   const recalledParts = [i.retrieved.length ? `Memories that may be relevant:\n${bullets(i.retrieved)}` : "", excerpts ? `From earlier chats (excerpts):\n${excerpts}` : ""].filter(Boolean)
   const retrieved = recalledParts.length ? section("Recalled", [UNTRUSTED_NOTICE, ...recalledParts].join("\n\n")) : undefined
-  const dynamic = noClose([copy, ...skillBodies, summary, retrieved].filter(Boolean).join("\n\n"))
+  // "Tomorrow at 9" is the person's: the server may be hours away from them, on another day.
+  const now = i.zone && `Now, where the person is: ${new Intl.DateTimeFormat("en-CA", { timeZone: i.zone, dateStyle: "short", timeStyle: "short", hourCycle: "h23" }).format(new Date())}, ${new Intl.DateTimeFormat("en-US", { timeZone: i.zone, weekday: "long" }).format(new Date())} (${i.zone}).`
+  const dynamic = noClose([now, copy, ...skillBodies, summary, board, retrieved].filter(Boolean).join("\n\n"))
   const system = [stable, dynamic].filter(Boolean).join("\n\n")
   const size = (xs: ReadonlyArray<unknown>) => xs.reduce<number>((n, x) => n + (typeof x === "string" ? x.length : 0), 0)
   const parts = {
@@ -303,6 +332,7 @@ export function buildTurn(i: TurnInput): Turn {
       }),
     HISTORY_CHARS
   )
+  if (i.followUp) messages.push({ role: "user", text: FOLLOW_UP[i.followUp], at: Date.now() })
   const memories = i.pinned.map((m) => ({ id: m.id, text: m.text }))
   const shownMemoryIds = [...i.pinned, ...i.retrieved].map((m) => m.id)
   return { model: i.model, system, stable, frame, dynamic, messages, cwd: i.cwd, reach: i.reach, tools: i.tools, parts, memories, activeMemoryIds: i.activeIds ?? memories.map((m) => m.id), shownMemoryIds }

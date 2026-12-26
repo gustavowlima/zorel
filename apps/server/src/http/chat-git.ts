@@ -46,6 +46,7 @@ export const ChatGit = Effect.gen(function* () {
     })
   return chatHandlers({
     git: ({ params }) => Effect.flatMap(chatRoot(params.id), (root) => Effect.orDie(git.status(root))),
+    gitDiff: ({ params }) => Effect.flatMap(chatRoot(params.id), git.uncommitted),
     // The chat's model drafts the message from the diff (commit) or the commits ahead of the default branch (PR).
     gitDraft: ({ params, payload }) =>
       Effect.gen(function* () {

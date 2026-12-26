@@ -66,7 +66,7 @@ export function SettingRow({ title, hint, control, actions, lead, tone, anchor, 
           {actions && <div className="zr-set-actions flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">{actions}</div>}
         </div>
       </div>
-      {control && <div className="zr-set-control ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full [&_.zr-select-value]:whitespace-normal [&_.zr-select-value]:text-left [&_.zr-select-trigger]:h-auto [&_.zr-select-trigger]:min-h-(--control-h-sm) [&_.zr-select-trigger]:py-1">{control}</div>}
+      {control && <div className="zr-set-control ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full [&_.zr-select-value]:whitespace-normal [&_.zr-select-value]:text-left [&_.zr-select-value]:leading-5 [&_.zr-select-trigger]:h-auto [&_.zr-select-trigger]:min-h-(--control-h-sm) [&_.zr-select-trigger]:py-1">{control}</div>}
     </div>
   )
 }
@@ -78,7 +78,7 @@ export function SettingLink({ title, hint, lead, end, tone, onPress, ...props }:
       {lead && <span className="inline-flex flex-none text-fg-muted">{lead}</span>}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-body leading-body font-medium text-fg">{title}</span>
-        {hint && <span className={cx(hintStyles({ tone: tone ?? "default" }), "truncate")}>{hint}</span>}
+        {hint && <span className={cx(hintStyles({ tone: tone ?? "default" }), "max-w-none truncate")}>{hint}</span>}
       </span>
       {end}
       <ChevronRight size={16} aria-hidden className="flex-none text-fg-dim transition-colors duration-(--dur-fast) group-hover:text-fg" />
@@ -90,7 +90,7 @@ export function SettingLink({ title, hint, lead, end, tone, onPress, ...props }:
 export function Section({ title, note, action, children, className }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cx("zr-section flex flex-col gap-2", className)}>
-      <div className="zr-section-head grid min-h-(--control-h-sm) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+      <div className="zr-section-head grid min-h-(--leading-lead) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
         <h2 className="zr-section-title m-0 text-lead leading-lead font-semibold text-fg">{title}</h2>
         {action && <div className="zr-section-action col-start-2 row-start-1">{action}</div>}
         {note ? <p className="zr-section-note col-span-full m-0 text-small leading-small text-fg-muted">{note}</p> : null}
@@ -117,7 +117,7 @@ export function ConfirmDialog({ title, body, action, cancel, isOpen, onCancel, o
     <Dialog title={title} isOpen={isOpen} onClose={onCancel} size="sm">
       <DialogBody>{body}</DialogBody>
       <DialogActions>
-        <Button variant="ghost" onPress={onCancel}>{cancel}</Button>
+        <Button onPress={onCancel}>{cancel}</Button>
         <Button variant="danger" autoFocus onPress={onConfirm}>{action}</Button>
       </DialogActions>
     </Dialog>

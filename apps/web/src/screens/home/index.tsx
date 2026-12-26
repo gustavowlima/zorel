@@ -12,7 +12,7 @@ import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { agentName, chatTitle, statusLabel } from "../../shell/labels"
 import { paths } from "../../shell/navigation"
-import { briefRows, feedIn, opensRunPage, unreadDot } from "../../shell/rules"
+import { briefRows, feedIn, opensRunPage, runBroke, unreadDot } from "../../shell/rules"
 import { MessageBox, type Draft, type MessageBoxHandle } from "../chat/composer"
 import type { MenuOption, Trigger } from "../chat/composer/rules"
 import { people, skillScopes, skills } from "../chat/composer/sources"
@@ -260,7 +260,7 @@ type RowSize = "task" | "brief"
 // One lookup per size. Every list keeps the same columns (a 28px mark, then the text at 54px), so they line up down the page.
 const ROW_BOX: Record<RowSize, string> = {
   task: "gap-3 min-h-(--row-h) px-3.5 py-2.5",
-  brief: "gap-3 min-h-11 px-3.5 py-2 text-body-xs text-fg-secondary"
+  brief: "gap-3 min-h-11 px-3.5 py-2.5 text-body-xs text-fg-secondary"
 }
 const ROW_TITLE = "text-body-sm leading-5 font-medium"
 const ROW_DETAIL = "text-small-sm leading-label"
@@ -392,13 +392,16 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
         {[...today.needs, ...today.found].map((run) => {
           const routine = routines.find((r) => r.id === run.routineId)
           const dot = unreadDot(run)
+          const broke = runBroke(run.summary)
+          const said = broke ? t(`routines.runs.${broke.how}`) : run.summary || t("routines.runs.outcome.something")
           return (
             <button key={run.id} type="button" className={BRIEF_ROW} onClick={routine ? () => open(run, routine) : undefined} disabled={!routine}>
               {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only together with role="img" (an unread dot); otherwise the dot is aria-hidden. */}
               <i className={DOT} data-tone={dot || undefined} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
-              <span className={BRIEF_TEXT}>
-                {routine && <b className="font-medium text-fg">{routine.name}</b>} {run.summary || t("routines.runs.outcome.something")}
-              </span>
+              <RowText>
+                {routine && <span className={cx(ROW_TITLE, TRUNCATE, "text-fg")}>{routine.name}</span>}
+                <span className={cx(ROW_DETAIL, "line-clamp-2", broke ? "text-danger" : "text-fg-muted")}>{said}</span>
+              </RowText>
             </button>
           )
         })}

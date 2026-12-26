@@ -3,6 +3,7 @@
 import { formatTime, t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
 import { Clock } from "@zorel/icons"
+import { useShell } from "../../shell/store"
 import { useChatCtx } from "./chat-context"
 import { waitLabel } from "./model/labels"
 import { TONE } from "./ui"
@@ -21,10 +22,11 @@ export function ResumeNotice({ at, onCancel }: { at: number; onCancel: () => voi
   )
 }
 
-/** The teammates an agent here waits on: a line each, and the task it gave, opened beside the chat. */
+/** The teammates an agent here waits on: a line each, and the task it gave, opened beside the chat. Not a task that waits for the person: its request is in the conversation. */
 export function Waits() {
   const ctx = useChatCtx()
-  const waits = ctx.chat.status?.waits ?? []
+  const { approvals } = useShell()
+  const waits = (ctx.chat.status?.waits ?? []).filter((wait) => !approvals.some((a) => a.chatId === wait.taskChatId))
   return (
     <>
       {waits.map((wait) => (

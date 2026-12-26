@@ -1,5 +1,5 @@
 import { formatBytes, t } from "@zorel/i18n"
-import { CenterSpinner } from "@zorel/ui"
+import { CenterSpinner, cx } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { Failed } from "../loaded"
 import { m } from "./messages"
@@ -7,20 +7,23 @@ import type { ViewerProps } from "./types"
 import { useBlobUrl } from "./use-blob-url"
 import { fitScale, stepZoom, ViewerToolbar, ZOOM_KEYS } from "./viewer-toolbar"
 
-/** A raster picture, its file name as alt text: fitted whole by default, zoomed and panned on demand. */
+const PAPER = "data-paper:bg-logo-tile"
+
+/** A picture, its file name as alt text: fitted whole by default, zoomed and panned on demand. */
 export function ImageViewer({ source, size }: ViewerProps) {
   const { state, reload } = useBlobUrl(source)
   // "fit": the whole picture inside the box; a number: that scale of the picture's own pixels.
   const [zoom, setZoom] = useState<"fit" | number>("fit")
   const [natural, setNatural] = useState<{ width: number; height: number }>()
   const [fit, setFit] = useState(1)
+  const vector = source.mime === "image/svg+xml"
   const box = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | undefined>(undefined)
 
   const measure = useCallback(() => {
     const el = box.current
-    if (el && natural) setFit(fitScale(natural, { width: el.clientWidth - 32, height: el.clientHeight - 32 }))
-  }, [natural])
+    if (el && natural) setFit(fitScale(natural, { width: el.clientWidth - 32, height: el.clientHeight - 32 }, vector ? 4 : 1))
+  }, [natural, vector])
   useEffect(() => {
     measure()
     window.addEventListener("resize", measure)
@@ -98,8 +101,9 @@ export function ImageViewer({ source, size }: ViewerProps) {
           alt={source.name}
           draggable={false}
           onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-          className={zoom === "fit" ? "m-auto max-h-full max-w-full rounded-tag object-contain" : "m-auto max-w-none flex-none rounded-tag"}
-          style={zoom === "fit" || !natural ? undefined : { width: natural.width * zoom, height: natural.height * zoom }}
+          className={zoom === "fit" ? cx(PAPER, "m-auto max-h-full max-w-full rounded-tag object-contain") : cx(PAPER, "m-auto max-w-none flex-none rounded-tag")}
+          data-paper={source.paper || undefined}
+          style={(zoom === "fit" && !vector) || !natural ? undefined : { width: natural.width * level, height: natural.height * level }}
         />
       </div>
       {info && <p className="m-0 flex-none border-t border-border px-3 py-1 text-small tabular-nums text-fg-muted">{info}</p>}

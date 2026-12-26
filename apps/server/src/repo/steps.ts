@@ -1,6 +1,6 @@
 import type { FileChange } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
-import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, approvals, chats, messages, steps, tasks, turns } from "../schema"
 import { redact } from "../observability"
@@ -27,7 +27,7 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
       yield* db.update(steps).set({ status: done.status, output: done.output, changes: JSON.stringify(done.changes), durationMs: done.durationMs }).where(eq(steps.id, step.id))
       return done
     }).pipe(Effect.orDie),
-  // Boot recovery of a resumed turn: rows still open (running/waiting) are dropped; the resumed turn redoes those reads.
+  // A turn put back in the queue: rows still open (running/waiting) are dropped; the resumed turn redoes those reads.
   dropOpenSteps: (turnId: string) =>
     Effect.orDie(db.delete(steps).where(and(eq(steps.turnId, turnId), inArray(steps.status, ["running", "waiting"]))).pipe(Effect.asVoid)),
   // Commands the agents ran in a chat (terminal panel), oldest first.
@@ -88,6 +88,18 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
         .where(chatId ? and(isNull(approvals.outcome), eq(approvals.chatId, chatId)) : isNull(approvals.outcome))
         .orderBy(asc(approvals.createdAt))
         .pipe(Effect.map((r) => r.map(({ a, personId }) => ({ ...toApproval(a), personId: personId ?? null }))))
+    ),
+  // The last requests answered (or left to expire) in a chat's turns, oldest first. A question's answer is in its step.
+  // shortcut: the last 100, each text cut at 2,000 characters; send them with their page of messages when chats need more.
+  decidedApprovals: (chatId: string) =>
+    Effect.orDie(
+      db
+        .select()
+        .from(approvals)
+        .where(and(eq(approvals.chatId, chatId), isNotNull(approvals.turnId), isNotNull(approvals.decidedAt), ne(approvals.kind, "question")))
+        .orderBy(desc(approvals.decidedAt))
+        .limit(100)
+        .pipe(Effect.map((rows) => rows.reverse().map((r) => ({ approval: { ...toApproval(r), args: r.args.slice(0, 2000) }, outcome: r.outcome!, reason: r.reason, at: r.decidedAt!, personId: r.decidedByPerson }))))
     ),
   setApprovalDecider: (id: string, personId: string) => Effect.orDie(db.update(approvals).set({ decidedByPerson: personId }).where(eq(approvals.id, id)).pipe(Effect.asVoid)),
   // The cards that ended unanswered since `since` (the Pendências keep them a day: "Expired at 14:05, nothing was done").

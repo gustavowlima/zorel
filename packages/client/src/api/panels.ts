@@ -118,6 +118,8 @@ export const panelsApi = (client: Client) => {
 
     // ---------- git ----------
     gitStatus: (chatId: string) => client.get(chatPath(chatId, "/git"), GitStatus),
+    /** What isn't committed yet, file by file. */
+    gitDiff: (chatId: string) => client.get(chatPath(chatId, "/git/diff"), Schema.Array(FileDiff)),
     gitDraft: (chatId: string, kind: "commit" | "pr") => client.post(chatPath(chatId, "/git/draft"), { kind }, GitDraft),
     gitCommit: (chatId: string, message: string) => client.post(chatPath(chatId, "/git/commit"), { message }, Sha),
     gitPush: (chatId: string) => send(chatPath(chatId, "/git/push")),

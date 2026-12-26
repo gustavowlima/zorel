@@ -3,10 +3,12 @@
 // Pure and without React, so each is tested alone.
 import { ASK_TOOL_NAME, type BudgetPeriod } from "@zorel/client"
 import { t } from "@zorel/i18n"
+import { optionsOf } from "../../../shell/rules"
 import { PERIOD_WORD } from "../../agents/budget-period"
 import { m } from "../messages"
-import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Step, WorkStep } from "../types"
+import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, WorkStep } from "../types"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
+import { readQuote } from "./quote"
 
 const lastIndex = <T>(items: ReadonlyArray<T>, test: (item: T) => boolean): number => {
   for (let i = items.length - 1; i >= 0; i--) if (test(items[i]!)) return i
@@ -33,7 +35,7 @@ export type Row =
   | { kind: "live"; key: string; turnId: string }
   | { kind: "summary"; key: string }
   | { kind: "empty"; key: string }
-  | { kind: "proposal"; key: string }
+  | { kind: "request"; key: string; id: string }
 
 interface RowsInput {
   chat: Pick<ChatState, "messages" | "notes" | "lives" | "approvals">
@@ -43,8 +45,6 @@ interface RowsInput {
   memories: ReadonlyArray<Memory>
   /** The tasks handed from this chat (task chats whose parent it is), each placed by when it was created. */
   handoffs?: ReadonlyArray<HandOff>
-  /** An agent's proposal of new agents waits: its card closes the chat. */
-  proposal?: boolean
 }
 
 /** A task chat handed from this chat: its id and when the hand-off happened. */
@@ -70,8 +70,8 @@ const underReply = (messages: ReadonlyArray<Message>, memory: Memory): number =>
   return reply ? reply.at + 0.5 : memory.createdAt
 }
 
-/** Messages, notes and the memories learned here in time order, then the turns that run, then the proposal's card. */
-export function wantedRows({ chat, chatId, summary, memories, handoffs = [], proposal }: RowsInput): Row[] {
+/** Messages, notes and the memories learned here in time order, then the turns that run, then the requests whose reply isn't here. */
+export function wantedRows({ chat, chatId, summary, memories, handoffs = [] }: RowsInput): Row[] {
   const timed: { at: number; row: Row }[] = [
     ...chat.messages.map((message, index) => ({ at: message.at, row: { kind: "message", key: message.id, index } as Row })),
     ...chat.notes.map((note, index) => ({ at: note.at, row: { kind: "note", key: `note-${index}`, index } as Row })),
@@ -81,7 +81,7 @@ export function wantedRows({ chat, chatId, summary, memories, handoffs = [], pro
   timed.sort((a, b) => a.at - b.at)
   const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId }))]
   if (summary.trim()) rows.unshift({ kind: "summary", key: "summary" })
-  if (proposal) rows.push({ kind: "proposal", key: "proposal" })
+  for (const a of chat.approvals) if (!chat.lives.some((live) => live.turnId === a.turnId)) rows.push({ kind: "request", key: `request-${a.id}`, id: a.id })
   return rows.length === 0 ? [{ kind: "empty", key: "empty" }] : rows
 }
 
@@ -94,7 +94,7 @@ const plainLine = (text: string, max: number): string => {
 /** The landmarks of a long thread: each question you asked (its text) with the start of the first answer to it. Keyed by the message, which is its row's key. */
 export function turnMarks(messages: ReadonlyArray<Message>): Array<{ id: string; title: string; preview?: string }> {
   return messages.flatMap((message, i) => {
-    const title = message.role === "user" ? plainLine(message.text, 120) : ""
+    const title = message.role === "user" ? plainLine(readQuote(message.text).text, 120) : ""
     if (title === "") return []
     const answer = messages.slice(i + 1).find((next) => next.role === "assistant" || next.role === "user")
     const preview = answer?.role === "assistant" ? plainLine(answer.text, 160) : ""
@@ -149,26 +149,36 @@ export function commandOf(tool: string, args: string): string {
   return tool
 }
 
-/** Every argument, indented, when the command line does not already show them all. */
-export function extraArgs(tool: string, args: string, command: string): string | undefined {
-  try {
-    const value = JSON.parse(args) as unknown
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined
-    return Object.keys(value).length > (command !== tool ? 1 : 0) ? JSON.stringify(value, null, 2) : undefined
-  } catch {
-    return undefined
+/**
+ * Where each decision shows: on the step it was about, by the step's id or (an engine's own request names no step) by its
+ * command or tool. `loose` ones have no step to sit on.
+ */
+export function placeReceipts<S extends Step | WorkStep>(receipts: ReadonlyArray<Receipt>, steps: ReadonlyArray<S>): { on: ReadonlyMap<S, Receipt>; loose: Receipt[] } {
+  const on = new Map<S, Receipt>()
+  const loose: Receipt[] = []
+  // Only the start: a saved step keeps the first 300 characters of its command.
+  const start = (text: string | undefined) => (text ?? "").trim().slice(0, 200)
+  for (const receipt of receipts) {
+    const { stepId, tool, args } = receipt.approval
+    const asked = start(commandOf(args, args))
+    const free = steps.filter((s) => !on.has(s))
+    const step =
+      free.find((s) => "id" in s && s.id === stepId) ??
+      free.find((s) => asked !== "" && (start(s.detail) === asked || ("args" in s && start(s.args) === asked))) ??
+      free.find((s) => s.tool === tool)
+    if (step) on.set(step, receipt)
+    else loose.push(receipt)
   }
+  return { on, loose }
 }
 
-/** A decided card's short title: a proposal as "New agent: Rex" or "Changes to Rex", else the summary, else the tool. */
-export function receiptTitle(a: Approval): string {
-  const proposal = a.proposal
-  if (proposal?.kind === "create" && a.tool === "zorel_create_agent") {
-    const names = proposal.agents.map((agent) => agent.name)
-    return names.length > 1 ? t("approval.newTeam", { names: names.join(", ") }) : t("approval.newAgent", { name: names.join(", ") })
-  }
-  if (proposal?.kind === "update" && a.tool === "zorel_update_agent") return t("approval.changesTo", { name: proposal.name })
-  return a.summary || a.tool
+const AGENT_TOOLS = ["zorel_create_agent", "zorel_update_agent"]
+/** The title of a step that made or changed agents, in the app's language (`detail` holds their names); undefined for any other. */
+export function agentStep({ tool, detail }: { tool: string | null; detail?: string | undefined }): string | undefined {
+  if (!tool || !AGENT_TOOLS.includes(tool)) return undefined
+  const create = tool === "zorel_create_agent"
+  if (!detail) return m(create ? "createdAgents" : "changedAgent") // saved before the names were kept
+  return create ? t(detail.includes(", ") ? "approval.newTeam" : "approval.newAgent", { name: detail, names: detail }) : t("approval.changesTo", { name: detail })
 }
 
 /** The tail of a growing text, at most `max` characters, starting at a word, on one line. */
@@ -191,6 +201,8 @@ export const isAskTool = (tool: string | null | undefined): boolean => tool === 
 export interface Asked {
   id: string
   question: string
+  /** What it offered to choose from; only a saved step carries them (a live one's are in its request). */
+  options: string[]
   answer: string
 }
 
@@ -204,18 +216,22 @@ export function askedOf(step: Step | WorkStep, id = ""): Asked | undefined {
   const question = (step.title ?? "").trim()
   if (question === "") return undefined
   const answer = step.status !== "ok" ? "" : "output" in step ? step.output : step.result
-  return { id: "id" in step ? step.id : id, question, answer }
+  return { id: "id" in step ? step.id : id, question, options: "args" in step ? optionsOf(step) : [], answer }
 }
 
-export type Cut<S> = { kind: "steps"; steps: S[] } | { kind: "asked"; asked: Asked }
+export type Cut<S> = { kind: "steps"; steps: S[] } | { kind: "asked"; asked: Asked } | { kind: "decided"; items: { receipt: Receipt; step: S }[] }
 
-/** A run of steps cut at each answered question: the questions come out on their own (as `asked`), the rest stay runs. `idOf` names a saved step. */
-export function cutAtQuestions<S extends Step | WorkStep>(steps: ReadonlyArray<S>, idOf: (step: S) => string): Cut<S>[] {
+/** A run of steps cut at what the person answered: a question (as `asked`) and the requests (as `decided`, those in a row together) come out on their own, the rest stay runs. `idOf` names a saved step. */
+export function cutAtAnswers<S extends Step | WorkStep>(steps: ReadonlyArray<S>, idOf: (step: S) => string, receipts: ReadonlyMap<S, Receipt> = new Map()): Cut<S>[] {
   const parts: Cut<S>[] = []
   for (const step of steps) {
     const asked = askedOf(step, idOf(step))
     const last = parts.at(-1)
-    if (asked) parts.push({ kind: "asked", asked })
+    const receipt = receipts.get(step)
+    if (receipt) {
+      if (last?.kind === "decided") last.items.push({ receipt, step })
+      else parts.push({ kind: "decided", items: [{ receipt, step }] })
+    } else if (asked) parts.push({ kind: "asked", asked })
     else if (last?.kind === "steps") last.steps.push(step)
     else parts.push({ kind: "steps", steps: [step] })
   }

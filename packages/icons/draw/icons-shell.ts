@@ -23,6 +23,14 @@ const turn = (c: Ctx, from: number, sweep: number, dir: 1 | -1, withHead = true,
   }
   c.el.push(`<path d="${d}"/>`)
 }
+// an arc that runs into a square corner (reload): the corner sits top right for (1, 1), mirrored by `mx` and turned over by `my`
+const cornered = (c: Ctx, my: 1 | -1, mx: 1 | -1, sweep: number) => {
+  const mid = c.S / 2, R = c.L(5), arm = c.L(3), end = -30, at = (a: number) => [R * Math.cos((a * Math.PI) / 180), R * Math.sin((a * Math.PI) / 180)] as const
+  const xy = (x: number, y: number) => `${+(mid + mx * x).toFixed(2)} ${+(mid + my * y).toFixed(2)}`
+  // the corner's two arms sit on the grid; the arc's radius takes up the difference
+  const [x1, y1] = at(end - sweep), [x2, y2] = at(end).map((v) => Math.sign(v) * (Math.round((Math.abs(v) - 0.25) / 0.5) * 0.5 + 0.25)) as [number, number]
+  c.el.push(`<path d="M${xy(x1, y1)}A${R} ${R} 0 ${sweep > 180 ? 1 : 0} ${mx * my} ${xy(x2, y2)}M${xy(x2, y2 - arm)}V${+(mid + my * y2).toFixed(2)}H${+(mid + mx * (x2 - arm)).toFixed(2)}"/>`.replace(` ${mx * my} `, ` ${mx * my === 1 ? 1 : 0} `))
+}
 const zoom = (minus: boolean): Draw => (c) => {
   const k = c.circle(6.75, 6.75, 4.5, { whole: true })
   const e = c.P(13), a = c.by(1.5, 1.75, 2)
@@ -58,6 +66,10 @@ export const SHELL: Record<string, Draw> = {
   "corner-down-right": (c) => {
     c.open([[3, 3], [3, 9], [12, 9]], [0, "M", 0])
     c.open([[9, 6], [12, 9], [9, 12]])
+  },
+  "corner-up-left": (c) => {
+    c.open([[13, 13], [13, 7], [4, 7]], [0, "M", 0])
+    c.open([[7, 4], [4, 7], [7, 10]])
   },
   close: (c) => {
     c.line(3.5, 3.5, 12.5, 12.5)
@@ -146,11 +158,11 @@ export const SHELL: Record<string, Draw> = {
     c.open([[10.5, 3.75], [13, 6.25], [10.5, 8.5]])
     c.el.push(`<path d="M${c.P(13)} ${c.P(6.25)}H${c.P(6.25)}A${c.L(3.25)} ${c.L(3.25)} 0 0 0 ${c.P(6.25)} ${c.P(12.75)}H${c.P(10)}"/>`)
   },
-  "rotate-left": (c) => turn(c, 30, 250, -1),
-  "rotate-right": (c) => turn(c, 150, 250, 1),
+  "rotate-left": (c) => cornered(c, 1, -1, 285),
+  "rotate-right": (c) => cornered(c, 1, 1, 285),
   refresh: (c) => {
-    turn(c, 205, 130, 1)
-    turn(c, 25, 130, 1)
+    cornered(c, 1, 1, 145)
+    cornered(c, -1, -1, 145)
   },
   history: (c) => {
     turn(c, 30, 250, -1)

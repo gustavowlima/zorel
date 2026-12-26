@@ -28,7 +28,7 @@ export const createReminder = (store: Repository, agent: Agent, input: { text: s
     const nextRunAt = nextScheduled(schedule, zone, Date.now())
     if (nextRunAt === null) return yield* Effect.fail(new ReminderInvalid("That time has already passed."))
     if (dryRun) return { id: "", at: nextRunAt }
-    const routine = yield* createRoutineFor(store, agent, { name: `Lembrete: ${text.slice(0, 60)}`, prompt: `Reminder: ${text}`, cron: null, webhook: false }).pipe(Effect.orDie)
+    const routine = yield* createRoutineFor(store, agent, { name: `Lembrete: ${text.slice(0, 60)}`, prompt: `Reminder: ${text}`, cron: null, webhook: false }, zone).pipe(Effect.orDie)
     yield* store.addVersion(routine.id, graphOf(text, input.date, input.time))
     yield* store.updateRoutine(routine.id, { schedule, nextRunAt })
     return { id: routine.id, at: nextRunAt }

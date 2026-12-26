@@ -38,7 +38,7 @@ export default function SheetViewer({ source }: ViewerProps) {
       {tabs.length > 1 && (
         <div className="flex flex-none gap-1 overflow-x-auto border-b border-border px-2 py-1.5" role="tablist" aria-label={m("sheetTabs")}>
           {tabs.map((t, i) => (
-            <button key={t.name} type="button" role="tab" className="h-(--control-h-sm) rounded-control-sm bg-transparent px-3 text-body-xs text-fg-muted font-[family-name:inherit] aria-selected:bg-control aria-selected:text-fg" aria-selected={i === at} data-selected={i === at || undefined} onClick={() => setAt(i)}>
+            <button key={t.name} type="button" role="tab" className="h-(--control-h-sm) rounded-control-sm bg-transparent px-3 text-body-xs text-fg-muted font-[family-name:inherit] aria-selected:bg-control-active aria-selected:text-fg" aria-selected={i === at} data-selected={i === at || undefined} onClick={() => setAt(i)}>
               {t.name}
             </button>
           ))}

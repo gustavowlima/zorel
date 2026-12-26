@@ -13,8 +13,13 @@ import { findLinks } from "./links"
 import { TerminalConnection, type Attach } from "./terminal-connection"
 
 const SCROLLBACK = 5000
-/** The 16 ANSI colours, tuned to sit on Zorel's code surface. */
-const ANSI = ["#1d1f24", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#abb2bf", "#5c6370", "#ff7b86", "#b5e890", "#f0d58a", "#7cc4ff", "#d99cf0", "#6fd2de", "#e6e6e6"]
+/** The ANSI colours in xterm's names: each is a token, and its fallback. */
+const ANSI: Record<string, [string, string]> = {
+  black: ["--color-bg-raised", "#252525"], red: ["--color-danger", "#ff8983"], green: ["--color-success", "#4ebe7e"], yellow: ["--color-warning-yellow", "#dfc35a"],
+  blue: ["--color-agent-8", "#8fb0f8"], magenta: ["--color-agent-5", "#dd96cd"], cyan: ["--color-agent-7", "#60bdeb"], white: ["--color-text-secondary", "#d6d6d6"],
+  brightBlack: ["--color-text-dim", "#989898"], brightRed: ["--color-danger", "#ff8983"], brightGreen: ["--color-success", "#4ebe7e"], brightYellow: ["--color-warning-yellow", "#dfc35a"],
+  brightBlue: ["--color-accent-text", "#92bbff"], brightMagenta: ["--color-agent-5", "#dd96cd"], brightCyan: ["--color-agent-7", "#60bdeb"], brightWhite: ["--color-text", "#f2f2f2"]
+}
 
 const token = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
@@ -48,12 +53,11 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
       scrollback: SCROLLBACK,
       cursorBlink: true,
       theme: {
-        background: token("--color-bg-code", "#16171b"),
-        foreground: token("--color-text", "#e6e6e6"),
-        cursor: token("--color-text", "#e6e6e6"),
+        background: token("--color-bg-code", "#1c1c1c"),
+        foreground: token("--color-text", "#f2f2f2"),
+        cursor: token("--color-text", "#f2f2f2"),
         selectionBackground: token("--color-accent-soft", "#2b3a55"),
-        black: ANSI[0], red: ANSI[1], green: ANSI[2], yellow: ANSI[3], blue: ANSI[4], magenta: ANSI[5], cyan: ANSI[6], white: ANSI[7],
-        brightBlack: ANSI[8], brightRed: ANSI[9], brightGreen: ANSI[10], brightYellow: ANSI[11], brightBlue: ANSI[12], brightMagenta: ANSI[13], brightCyan: ANSI[14], brightWhite: ANSI[15]
+        ...Object.fromEntries(Object.entries(ANSI).map(([name, [key, fallback]]) => [name, token(key, fallback)]))
       }
     })
     const fit = new FitAddon()

@@ -1,6 +1,6 @@
 // Pure rules the shell, Home and the inbox share (the GPUI zorel-model home/*): which approvals are questions, how a card
 // is worded, the palette's matching, what waits on the person.
-import { t } from "@zorel/i18n"
+import { phraseParams, t } from "@zorel/i18n"
 import { agentName } from "./labels"
 import type { Agent, Approval, Task } from "./types"
 
@@ -33,7 +33,7 @@ export const isLoginRequest = (a: Approval) => a.tool === "zorel_vault_request"
 /** A server phrase (an approval's title or consequence) in the interface language. */
 export function actionOf(phrase: NonNullable<Approval["title"]>): string {
   // The key is a catalog key the server picked; a key this build does not know shows as it is.
-  return t(phrase.key as never, phrase.params ?? {})
+  return t(phrase.key as never, phraseParams(phrase.params))
 }
 
 const names = (agents: readonly { name: string }[]) => agents.map((a) => a.name).join(", ")
@@ -50,6 +50,19 @@ export function approvalTitle(a: Approval, by: string): string {
   if (a.title) return t("approval.wantsAction", { agent: by, title: actionOf(a.title) })
   if (a.summary) return a.summary
   return t("approval.wantsTo", { agent: by, tool: a.tool })
+}
+
+/** Exactly what a request will do, to read before saying yes: the command, an edit as the lines it takes out and puts in, else its arguments. */
+export function requestText(a: Pick<Approval, "kind" | "args" | "summary">): string {
+  if (a.kind !== "edit") return a.args || a.summary
+  try {
+    const edit = JSON.parse(a.args) as Record<string, unknown>
+    const lines = (text: unknown, mark: string) => (typeof text === "string" && text !== "" ? text.split("\n").map((line) => `${mark} ${line}`) : [])
+    const body = [...lines(edit.old_string, "-"), ...lines(edit.new_string ?? edit.content, "+")]
+    return typeof edit.file_path === "string" && body.length > 0 ? [edit.file_path, ...body].join("\n") : a.args
+  } catch {
+    return a.args || a.summary // cut by the server (too long), or not JSON
+  }
 }
 
 /** A decided card's short title: a proposal as "New agent: Rex" or "Changes to Rex", else the summary, else the tool. */
@@ -121,6 +134,13 @@ export function feedIn(
     ] as const
   ).flatMap(([section, shown]): [Section, Shown][] => (shown ? [[section, shown]] : []))
   return scope === "all" && sections.length === 0 ? { kind: "start" } : { kind: "sections", sections }
+}
+
+/** The engine tells how a run broke in English: the screens say it in the interface's words, and the run's own page keeps the details. */
+export function runBroke(summary: string): { how: "failed" | "stopped"; detail: string } | undefined {
+  if (summary === "The run was stopped") return { how: "stopped", detail: "" }
+  const detail = /^The run failed: (.*)$/s.exec(summary)?.[1]
+  return detail === undefined ? undefined : { how: "failed", detail }
 }
 
 /** The dot beside an unread run: warning for one that waits for the person, muted for the rest; none once opened. */

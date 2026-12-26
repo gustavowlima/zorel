@@ -26,6 +26,7 @@ import { SESSION_HEADER } from "@zorel/contracts/session"
 import { snippet } from "./context"
 import { Accounts } from "./accounts"
 import { Audit } from "./audit"
+import { changes } from "./changes"
 import { BrowserService } from "./browser"
 import { Actor } from "./access"
 import { Runtime } from "./runtime"
@@ -38,6 +39,8 @@ import { Pricing } from "./pricing"
 import { Workspace } from "./workspace"
 import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft"
 import { serverReady } from "./server-ready"
+import { serverZone } from "./routine-runs"
+import { personZone } from "./time-profile"
 import { loginOrigin } from "@zorel/contracts"
 import { Connections } from "./connections"
 
@@ -210,7 +213,7 @@ const rpc = <A, E>(f: (c: Rpc) => Effect.Effect<A, E>) =>
   Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(ZorelRpc), (c) => f(c as Rpc))).pipe(Effect.provide(rpcLayer())))
 
 // Subscribes to the chat, sends and waits for the chat to go idle again. `onApproval` decides requests while the turn waits.
-async function send(chatId: string, body: { text: string; model?: string; attachmentIds?: string[] }, onApproval?: (a: Approval) => boolean | "always" | Promise<boolean | "always">) {
+async function send(chatId: string, body: { text: string; model?: string; attachmentIds?: string[]; timeZone?: string }, onApproval?: (a: Approval) => boolean | "always" | Promise<boolean | "always">) {
   return rpc((c) =>
     Effect.gen(function* () {
       const events: ChatEvent[] = []
@@ -1063,6 +1066,33 @@ test("zorel_routines remind: the person approves a one-time reminder, it is a ro
   expect(made.nextRunAt).not.toBeNull()
 })
 
+test("zorel_routines create: \"every day at 7\" is 7 where the person is, not where the server is, and stays so", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const clock = (at: number | null, timeZone: string) => new Date(at!).toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" })
+  let card: Approval | undefined
+  const text = 'tool:zorel_routines {"action":"create","name":"Morning brief","prompt":"Read the news.","cron":"0 7 * * *"}'
+  const said = dones((await send(chat.id, { text, timeZone: "America/Sao_Paulo" }, (a) => { card = a; return true })).events)[0]!.text
+  expect(card!.title).toEqual({ key: "approval.titles.routineDaily", params: { date: expect.any(String), time: "07:00", zone: "America/Sao_Paulo" } })
+  expect(card!.args).toContain("07:00\ntimeZone: America/Sao_Paulo")
+  expect(said).toContain("07:00, America/Sao_Paulo time")
+  const read = async () => (await api((c) => c.routines.list())).find((r) => r.name === "Morning brief")!
+  const made = await read()
+  expect([made.timezone, clock(made.nextRunAt, "America/Sao_Paulo")]).toEqual(["America/Sao_Paulo", "07:00"])
+  // The person opens the app somewhere else: what is saved keeps its zone, also turned off and on; a new time is in the new one.
+  const update = (payload: { enabled?: boolean; cron?: string }) => api((c) => c.routines.update({ params: { id: made.id }, payload }))
+  await api((c) => c.routines.activity({ payload: { timeZone: "Asia/Tokyo" } }))
+  await update({ enabled: false })
+  expect(clock((await update({ enabled: true, cron: "0 7 * * *" })).nextRunAt, "America/Sao_Paulo")).toBe("07:00")
+  const moved = await update({ cron: "0 8 * * *" })
+  expect([moved.timezone, clock(moved.nextRunAt, "Asia/Tokyo")]).toEqual(["Asia/Tokyo", "08:00"])
+  // A zone that isn't one changes nothing; back to the server's for the tests after this one.
+  await api((c) => c.routines.activity({ payload: { timeZone: "Mars/Base" } }))
+  expect(await Effect.runPromise(personZone(db, "somebody-else"))).toBe(serverZone())
+  expect((await update({ cron: "0 9 * * *" })).timezone).toBe("Asia/Tokyo")
+  await api((c) => c.routines.activity({ payload: { timeZone: serverZone() } }))
+  await api((c) => c.routines.remove({ params: { id: made.id } }))
+})
+
 test("zorel_start_task: Zorel's meetings agent hands work to a teammate that is not in its chat, only after the person's card; any other agent still may not", async () => {
   const zorel = (await Effect.runPromise(db.agents())).find((a) => a.builtin === "meetings") ?? await Effect.runPromise(db.createAgent({ name: "Zorel", instructions: "x", model: "claude-cli/sonnet", builtin: "meetings" }))
   const own = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
@@ -1859,7 +1889,11 @@ test("spec 042: any agent proposes agents through the approval card; approved on
   })
   expect(cards[0]?.tool).toBe("zorel_create_agent")
   expect((await api((c) => c.agents.list())).some((a) => a.name === "Nova")).toBe(false)
+  const heard: string[] = []
+  const listening = Effect.runFork(Stream.runForEach(Stream.fromPubSub(changes), (e) => Effect.sync(() => void heard.push(e.list))))
   await send(chat.id, { text: 'tool:zorel_create_agent {"name":"Nova","instructions":"Do it."}' }, () => true)
+  await Effect.runPromise(Fiber.interrupt(listening))
+  expect(heard).toEqual(expect.arrayContaining(["agents", "chats"])) // the open screens read them again: the new name, face and mention
   const nova = (await api((c) => c.agents.list())).find((a) => a.name === "Nova")!
   expect(nova).toBeTruthy()
   expect((await api((c) => c.chats.list())).find((c) => c.id === chat.id)!.agentIds).toEqual([lead.id, nova.id])

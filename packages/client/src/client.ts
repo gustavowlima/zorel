@@ -94,3 +94,6 @@ export function createClient(transport: Transport) {
 }
 
 export type Client = ReturnType<typeof createClient>
+
+/** The zone this device's clock is in ("America/Sao_Paulo"): what makes "every day at 7" the person's 7. */
+export const ownZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone

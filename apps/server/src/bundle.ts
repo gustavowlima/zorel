@@ -8,7 +8,7 @@ import { Effect } from "effect"
 import { handleFromName, type Repository } from "./db"
 import { FAILOVER_KEY, parseFailover, readLimits } from "./runtime"
 import { createRoutineFor } from "./schedule"
-import { profileOf, saveProfile } from "./time-profile"
+import { personZone, profileOf, saveProfile } from "./time-profile"
 
 const MEMORY_MODEL = "memoryModel" // the Preferences key (main.ts, chat.ts)
 
@@ -246,7 +246,7 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
           name: freeName(r.name, routineNames, lower), prompt: r.prompt, cron: r.cron, webhook: r.webhook, watch, onDayStart: r.onDayStart,
           lookFirst: r.lookFirst && (watch !== null || r.webhook), tell: r.tell, urgent: r.urgent, runIn: r.runIn,
           delivery: { ...delivery, channels: delivery.channels.filter((c) => c !== "page"), ...(connectors && { connectors: connectors as Array<(typeof connectors)[number] & { serverId: string }> }) }
-        }).pipe(Effect.option)
+        }, yield* personZone(store, ownerId)).pipe(Effect.option)
         if (created._tag === "None") {
           skipped.push({ kind: "routines", name: r.name, reason: "invalid" }) // a cron this engine refuses
           continue

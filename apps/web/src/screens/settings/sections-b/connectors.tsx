@@ -12,6 +12,7 @@ import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
+import { PageControls } from "../../../shell/top-bar"
 import { CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, connectedOf, connectorBody, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
 import { about, Marketplace } from "./connector-marketplace"
 import { m } from "./connector-messages"
@@ -120,17 +121,17 @@ export default function Connectors() {
 
   return (
     <Column>
-      <Lede className="max-w-135 leading-small">{t("connectors.intro")}</Lede>
+      <Lede>{t("connectors.intro")}</Lede>
       {servers.state.kind !== "loading" && (picker || !nothing) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {picker ?? <span />}
+        <PageControls>
+          {picker}
           {!nothing && (
-            <Actions>
-              <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom"><Plus size={16} aria-hidden />{m("addCustom")}</Button>
-              <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
-            </Actions>
+            <>
+              <Button onPress={() => setAdding(true)} data-testid="mcp-add-custom"><Plus size={16} aria-hidden />{m("addCustom")}</Button>
+              <Button variant="primary" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
+            </>
           )}
-        </div>
+        </PageControls>
       )}
       {error && <Note tone="danger">{error}</Note>}
       {google.overlays}
@@ -226,7 +227,7 @@ export default function Connectors() {
               {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={m("empty")} action={nothing && (
                 <Actions className="mt-2.5 justify-center">
                   <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
-                  <Button variant="ghost" size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
+                  <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
                 </Actions>
               )} />}
               {browsing && <Marketplace available={available} {...(params.get("app") ? { openId: params.get("app")! } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}

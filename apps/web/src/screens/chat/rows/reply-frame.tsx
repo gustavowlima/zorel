@@ -36,7 +36,7 @@ export function ReplyFrame({ who, time, state = "idle", column, tail }: { who: W
       <div className="relative">
         <div className="flex min-w-0 flex-col gap-2 pl-11 leading-body text-fg-secondary">{column}</div>
       </div>
-      {tail ? <div className="flex flex-col gap-2 pl-8.5">{tail}</div> : null}
+      {tail ? <div className="-mt-1.5 flex flex-col gap-2 pl-8.5">{tail}</div> : null}
     </div>
   )
 }

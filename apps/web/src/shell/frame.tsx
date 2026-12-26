@@ -4,7 +4,7 @@
 import { t } from "@zorel/i18n"
 import { Pause } from "@zorel/icons"
 import { Banner } from "@zorel/ui"
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
 import { Loading } from "../components/loaded"
 import { ScreenBoundary } from "../components/screen-boundary"
@@ -18,7 +18,7 @@ import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
 import { usePaused } from "./sidebar-foot"
 import { ShellProvider } from "./store"
-import { TopBarSlot } from "./top-bar"
+import { PageControlsSlot, TopBarSlot } from "./top-bar"
 
 /** Below this window width the sidebar stays folded, whatever was chosen. */
 const NARROW_QUERY = "(max-width: 900px)"
@@ -42,6 +42,9 @@ export function Frame() {
   const narrow = useNarrow()
   const [palette, setPalette] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [controls, setControls] = useState<HTMLElement | null>(null)
+  const [over, setOver] = useState<HTMLElement | null>(null)
+  const pageControls = useMemo(() => ({ slot: controls, setSlot: setControls, over }), [controls, over])
   const pause = usePaused()
   const folded = prefs.sidebarFolded || narrow
 
@@ -63,17 +66,20 @@ export function Frame() {
         <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3">
           {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them.
               "deep": the screen's bar fills the strip, and its title and empty space move the window too (double-click: zoom); buttons and fields don't. */}
-          <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region="deep">
+          <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-[calc(var(--page-pad)+1px)] [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region="deep">
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" />
           </div>
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2">{t("pause.banner")}</Banner>}
           <ServerUpdateBanner />
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
+          <div ref={setOver} className="relative z-20 h-0 flex-none" />
           <main data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
             <TopBarSlot.Provider value={slot}>
-              <Suspense fallback={<Loading />}>
-                <ScreenBoundary resetKey={location.pathname}><Outlet /></ScreenBoundary>
-              </Suspense>
+              <PageControlsSlot.Provider value={pageControls}>
+                <Suspense fallback={<Loading />}>
+                  <ScreenBoundary resetKey={location.pathname}><Outlet /></ScreenBoundary>
+                </Suspense>
+              </PageControlsSlot.Provider>
             </TopBarSlot.Provider>
           </main>
         </div>

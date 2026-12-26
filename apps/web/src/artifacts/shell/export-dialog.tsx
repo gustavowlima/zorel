@@ -60,7 +60,7 @@ export function ExportDialog({ artifact, onClose }: { artifact: ArtifactMeta; on
       </ShareRow>
       {error && <ShareError>{m("exportFailed")}</ShareError>}
       <div className="zr-dialog-actions">
-        <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+        <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={busy} onPress={() => void save()}>{m("exportAction")}</Button>
       </div>
     </Dialog>

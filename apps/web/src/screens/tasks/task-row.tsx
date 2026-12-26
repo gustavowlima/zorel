@@ -7,6 +7,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
 import { ROW_RULE } from "../row-list"
+import { m } from "./messages"
 import { workChat, type TaskState } from "./rules"
 import { canStart, menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
 import type { Agent, ChatStatus, Task } from "./types"
@@ -44,9 +45,13 @@ export function where(task: Task, { agents }: Crew): string {
   return `# ${task.chatTitle} · ${by}`
 }
 
-/** The line under a task's title: who does it, where, who asked, then what the state says about it. */
+/** How much of what counts as done has its proof; null once it is closed, or with nothing to prove. */
+const proven = (task: Task): string | null =>
+  task.checks?.length && !task.closed ? m("proven", { done: task.checks.filter((c) => c.proof).length, total: task.checks.length }) : null
+
+/** The line under a task's title: who does it, where, who asked, what is proven, then what the state says about it. */
 export function meta(task: Task, state: TaskState, crew: Crew, now = Date.now()): string {
-  return [agentName(crew.agents, task.agentId), where(task, crew), detail(task, state, crew, now)].filter(Boolean).join(" · ")
+  return [agentName(crew.agents, task.agentId), where(task, crew), proven(task), detail(task, state, crew, now)].filter(Boolean).join(" · ")
 }
 
 /** The colour a state is drawn in (its dot, its name, a board column's head): colour is never the only sign, the name travels with it. */
@@ -96,7 +101,7 @@ export function Group({ state, title, count, note, children }: { state?: TaskSta
 }
 
 /** A row of the card: one row element with the hairline, the part that opens it (`Main`), its actions. */
-export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 transition-colors duration-(--dur-fast) hover:bg-hover motion-reduce:transition-none", ROW_RULE)
+export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none", ROW_RULE)
 
 /** The click target of a row: the face (or mark) and the text. */
 export const ROW_MAIN = "flex min-w-0 flex-1 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 text-left text-inherit [font:inherit]"
@@ -114,19 +119,22 @@ interface RowProps extends TaskMenuProps {
   task: Task
   state: TaskState
   crew: Crew
+  /** The task open beside the list. */
+  openId: string | null
+  onSee: (task: Task) => void
   onOpen: (chatId: string) => void
   /** Planned task: starts it. Absent: no Start button. */
   onStart?: (task: Task) => void
   onDone?: (task: Task) => void
 }
 
-/** A task's row: a click opens the chat its work happens in. Actions sit before the state's mark. */
-export function TaskRow({ task, state, crew, onOpen, onStart, onDone, onMenu, onAction }: RowProps) {
+/** A task's row: a click opens the task beside the list. Actions sit before the state's mark. */
+export function TaskRow({ task, state, crew, openId, onSee, onOpen, onStart, onDone, onMenu, onAction }: RowProps) {
   const chat = workChat(task)
   const menu = (x: number, y: number) => onMenu(task, state, { x, y })
   return (
     <li className={ROW} data-testid={`task-row-${task.id}`} onContextMenu={menuAnywhere(menu)}>
-      <button className={ROW_MAIN} {...itemEvents(() => onOpen(chat), menu)}>
+      <button className={ROW_MAIN} aria-current={openId === task.id || undefined} {...itemEvents(() => onSee(task), menu)}>
         <Face agents={crew.agents} id={task.agentId} />
         <RowText title={task.title} meta={meta(task, state, crew)} />
       </button>

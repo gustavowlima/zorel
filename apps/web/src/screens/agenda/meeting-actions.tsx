@@ -46,7 +46,7 @@ export function DeleteMeetingDialog({ item, onClose, onDone }: {
       <DialogBody>{m(item.recurring ? "deleteOccurrenceBody" : "deleteMeetingBody", { title: item.title })}</DialogBody>
       {problem && <Note tone="danger" className="py-0">{problem}</Note>}
       <DialogActions>
-        <Button variant="ghost" onPress={onClose} isDisabled={busy}>{t("common.cancel")}</Button>
+        <Button onPress={onClose} isDisabled={busy}>{t("common.cancel")}</Button>
         <Button variant="danger" onPress={() => void submit()} isDisabled={busy}>
           {busy ? m("deletingMeeting") : t("common.delete")}
         </Button>

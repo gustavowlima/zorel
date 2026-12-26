@@ -2,7 +2,7 @@
 import type { Editor } from "@tiptap/core"
 import { artifactBytesPath } from "@zorel/client"
 import { safeImageUrl } from "@zorel/doc-core"
-import { Button } from "@zorel/ui"
+import { Button, Field } from "@zorel/ui"
 import { useRef, useState } from "react"
 import { uploadArtifact } from "../../../screens/artifacts/upload"
 import { m } from "./messages"
@@ -37,14 +37,14 @@ export function ImageForm({ editor, owner, onDone }: { editor: Editor; owner: st
         else setError(m("imageUnsafe"))
       }}
     >
-      <input className="zr-input" data-size="sm" aria-label={m("imageUrl")} value={url}
+      <Field label={m("imageUrl")} hideLabel size="sm" value={url}
         // biome-ignore lint/a11y/noAutofocus: the form opens from the user's own action and its first field takes the typing.
         autoFocus
-        onChange={(event) => (setUrl(event.target.value), setError(null))} />
+        onChange={(next) => (setUrl(next), setError(null))} />
       <Button type="submit" size="sm" variant="primary">
         {m("imageInsert")}
       </Button>
-      <Button size="sm" variant="ghost" onPress={() => file.current?.click()}>
+      <Button size="sm" onPress={() => file.current?.click()}>
         {m("imageUpload")}
       </Button>
       <input ref={file} type="file" accept="image/*" hidden aria-label={m("imageUpload")} onChange={(event) => event.target.files?.[0] && void upload(event.target.files[0])} />
@@ -65,10 +65,10 @@ export function AltForm({ editor, onDone }: { editor: Editor; onDone: () => void
         onDone()
       }}
     >
-      <input className="zr-input" data-size="sm" aria-label={m("imageAlt")} value={alt}
+      <Field label={m("imageAlt")} hideLabel size="sm" value={alt}
         // biome-ignore lint/a11y/noAutofocus: the form opens from the user's own action and its first field takes the typing.
         autoFocus
-        onChange={(event) => setAlt(event.target.value)} />
+        onChange={setAlt} />
       <Button type="submit" size="sm" variant="primary">
         {m("linkApply")}
       </Button>

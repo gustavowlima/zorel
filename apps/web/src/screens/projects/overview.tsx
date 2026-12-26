@@ -145,7 +145,7 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
         {dirty && (
           <div className="flex items-center gap-3">
             <Button variant="primary" size="sm" type="submit" isDisabled={saving || name.trim() === ""}>{t("common.save")}</Button>
-            <Button variant="ghost" size="sm" onPress={reset}>{t("common.cancel")}</Button>
+            <Button size="sm" onPress={reset}>{t("common.cancel")}</Button>
             <span className="text-fg-muted">{t("project.unsaved")}</span>
           </div>
         )}

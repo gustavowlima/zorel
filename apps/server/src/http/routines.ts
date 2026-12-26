@@ -14,11 +14,12 @@ import type { RoutineFibers } from "../routine-fibers"
 import { resolveStep, runRoutine } from "../routines"
 import { deliveryConnectorsOk, flowOk, testToolStep, testTrigger } from "../flows"
 import { nextScheduled, plannedRuns, todayOf } from "../routine-runs"
-import { briefFrom, noteActivity, profileOf } from "../time-profile"
+import { briefFrom, noteActivity, noteZone, personZone, profileOf } from "../time-profile"
 import { createRoutineFor, newToken, nextRun } from "../schedule"
 import type { Tools } from "../tools"
 import { notFound, seen, visibleRoutines } from "../route-helpers"
 import { Actor } from "../access"
+import type { RoutineRow } from "../db"
 import { accountOwner } from "../visibility"
 import { found } from "./shared"
 
@@ -28,11 +29,15 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
     const audit = yield* Audit
     const dataDir = yield* DataDir
     const services = yield* Effect.context<Store | Runtime | DataDir | Engines | Secrets | Tools | RoutineFibers>()
-    const zone = Effect.map(profileOf(store), (p) => p.zone)
-    const schedule = (cron: string | null) =>
+    const mine = Effect.flatMap(Actor, (me) => personZone(store, me.id))
+    const zoneOf = (timezone: string | null) => (timezone ? Effect.succeed(timezone) : Effect.map(profileOf(store), (p) => p.zone))
+    // Whose clock a saved time is in: of whoever set it. The same time saved again keeps its zone.
+    const clockZone = (r: RoutineRow, cron: string | null, timed: RoutineSchedule | null) =>
+      r.timezone !== null && cron === r.cron && JSON.stringify(timed) === JSON.stringify(r.schedule) ? Effect.succeed(r.timezone) : mine
+    const schedule = (cron: string | null, zone: string) =>
       Effect.gen(function* () {
         if (cron === null) return null
-        const next = nextRun(cron, new Date(), yield* zone)
+        const next = nextRun(cron, new Date(), zone)
         return "error" in next ? yield* Effect.fail(new CronInvalid({ message: next.error })) : next.at
       })
     const run = (id: string, key: string, payload?: unknown) => runRoutine(id, key, payload).pipe(Effect.provide(services))
@@ -83,7 +88,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           if (payload.watch && !(yield* store.mcpServerOf(payload.watch.serverId, (yield* Actor).id))) return yield* notFound() // only a connector this person may use
           yield* settingsOk(agent.id, payload)
           const where = yield* runWhere(agent.id, payload.runIn, payload.runChatId)
-          return yield* createRoutineFor(store, agent, { ...payload, ...where }, yield* zone).pipe(Effect.mapError((message) => new CronInvalid({ message })))
+          return yield* createRoutineFor(store, agent, { ...payload, ...where }, yield* mine).pipe(Effect.mapError((message) => new CronInvalid({ message })))
         })
       )
       .handle("update", ({ params, payload }) =>
@@ -99,13 +104,15 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
             const owner = yield* accountOwner(store, r.chatId)
             for (const id of new Set(used)) if (!(yield* store.mcpServerOf(id, owner))) return yield* Effect.fail(new RoutineInvalid({ message: "A step or destination uses a connector that isn't here anymore. Fix it in the steps first." }))
           }
-          const nextRunAt = !enabled ? null : r.schedule ? nextScheduled(r.schedule, yield* zone, Date.now()) : yield* schedule(cron)
+          const timezone = payload.cron ? yield* clockZone(r, payload.cron, r.schedule) : r.timezone
+          const zone = yield* zoneOf(timezone)
+          const nextRunAt = !enabled ? null : r.schedule ? nextScheduled(r.schedule, zone, Date.now()) : yield* schedule(cron, zone)
           const token = payload.webhook === undefined ? r.token : payload.webhook ? (r.token ?? newToken()) : null
           const agent = yield* store.agent(r.agentId)
           yield* settingsOk(agent?.id, { lookFirst: payload.lookFirst ?? r.lookFirst, watch: r.watch, webhook: token, delivery: payload.delivery ?? r.delivery })
           const { onDayStart, lookFirst, delivery, tell, urgent } = payload
           const where = yield* runWhere(r.agentId, payload.runIn, payload.runChatId)
-          return (yield* store.updateRoutine(r.id, { name: payload.name, prompt: payload.prompt, cron, enabled, nextRunAt, token, onDayStart, lookFirst, delivery, tell, urgent, ...where }))!
+          return (yield* store.updateRoutine(r.id, { name: payload.name, prompt: payload.prompt, cron, timezone, enabled, nextRunAt, token, onDayStart, lookFirst, delivery, tell, urgent, ...where }))!
         })
       )
       .handle("remove", ({ params }) => store.removeRoutine(params.id))
@@ -149,7 +156,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         })
       )
       .handle("todayRead", ({ payload }) => store.readRoutineRuns(payload.runIds))
-      .handle("activity", () => noteActivity(store).pipe(Effect.asVoid))
+      .handle("activity", ({ payload }) => Effect.flatMap(Actor, (me) => noteZone(store, me.id, payload.timeZone)).pipe(Effect.andThen(noteActivity(store)), Effect.asVoid))
       // ---------- flows (spec 013) ----------
       .handle("flow", ({ params }) =>
         Effect.gen(function* () {
@@ -174,14 +181,16 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           const cron = t.on === "schedule" ? (t.cron ?? null) : null
           const timed = SCHEDULES[t.on]?.(t) ?? null
           const triggerId = payload.graph.nodes.find((n) => n.kind === "trigger")!.id
-          const nextRunAt = !r.enabled ? null : timed ? nextScheduled(timed, yield* zone, Date.now()) : yield* schedule(cron).pipe(Effect.mapError((e) => new FlowInvalid({ message: e.message, nodeId: triggerId, field: "cron" })))
+          const timezone = cron || timed ? yield* clockZone(r, cron, timed) : r.timezone
+          const zone = yield* zoneOf(timezone)
+          const nextRunAt = !r.enabled ? null : timed ? nextScheduled(timed, zone, Date.now()) : yield* schedule(cron, zone).pipe(Effect.mapError((e) => new FlowInvalid({ message: e.message, nodeId: triggerId, field: "cron" })))
           if (timed?.kind === "once" && nextRunAt === null) return yield* Effect.fail(new FlowInvalid({ message: "That time has already passed.", nodeId: triggerId, field: "date" }))
           const watching = t.on === "watch" || t.on === "message"
           const watch = watching && t.serverId && t.tool ? { serverId: t.serverId, tool: t.tool, args: t.args ?? {}, ...(t.more?.length && { more: t.more }), ...(t.filter?.trim() && { filter: t.filter.trim() }), ...(t.on === "message" && { each: true }) } : null
           const prompt = payload.graph.nodes.find((n) => n.kind === "agent")?.config as { prompt?: string } | undefined
           const version = yield* store.addVersion(r.id, payload.graph)
           yield* store.updateRoutine(r.id, {
-            cron, nextRunAt, watch, schedule: timed, watchEvery: t.every ?? 5, ...(channelsOf(watch) !== channelsOf(r.watch) && { watchSeen: null, watchAt: null }),
+            cron, timezone, nextRunAt, watch, schedule: timed, watchEvery: t.every ?? 5, ...(channelsOf(watch) !== channelsOf(r.watch) && { watchSeen: null, watchAt: null }),
             onDayStart: t.on === "dayStart", lookFirst: watching && !!t.lookFirst, token: t.on === "webhook" ? (r.token ?? newToken()) : null,
             ...(prompt?.prompt && { prompt: prompt.prompt.slice(0, 8000) })
           })
@@ -211,7 +220,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
       .handle("testNewTrigger", ({ payload }) =>
         Effect.gen(function* () {
           yield* found(store.agent(payload.agentId))
-          return yield* testTrigger({ watch: null, watchSeen: null, agentId: payload.agentId, prompt: payload.prompt }, payload.trigger, yield* zone).pipe(Effect.provide(services))
+          return yield* testTrigger({ watch: null, watchSeen: null, agentId: payload.agentId, prompt: payload.prompt }, payload.trigger, yield* mine).pipe(Effect.provide(services))
         })
       )
       .handle("testTrigger", ({ params, payload }) =>
@@ -219,7 +228,8 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           const r = yield* found(store.routine(params.id))
           const trigger = payload.graph.nodes.find((n) => n.kind === "trigger")
           if (trigger?.kind !== "trigger") return yield* Effect.fail(new FlowInvalid({ message: "A routine has exactly one trigger." }))
-          return yield* testTrigger(r, trigger.config, yield* zone).pipe(Effect.provide(services))
+          const t = trigger.config
+          return yield* testTrigger(r, t, yield* clockZone(r, t.on === "schedule" ? (t.cron ?? null) : null, SCHEDULES[t.on]?.(t) ?? null)).pipe(Effect.provide(services))
         })
       )
       .handle("runDetail", ({ params }) =>

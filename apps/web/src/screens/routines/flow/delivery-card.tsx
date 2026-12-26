@@ -102,8 +102,8 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
       </ul>}
       {d.connectors.length < MAX_DESTINATIONS && (
         <div className="flex items-center justify-between gap-3">
-          <span className="zr-field-hint">{t("deliver.addHint")}</span>
-          <Button variant="secondary" size="sm" onPress={onAdd}>{t("deliver.choose")}</Button>
+          <span className="zr-field-hint min-w-0 flex-1">{t("deliver.addHint")}</span>
+          <Button variant="secondary" size="sm" className="flex-none whitespace-nowrap" onPress={onAdd}>{t("deliver.choose")}</Button>
         </div>
       )}
       <Hint>{t("deliver.hint")}</Hint>
@@ -137,7 +137,7 @@ function AddDestination({ ed, draft }: { ed: FlowEditorState; draft: Node }) {
       )}
       <TestResult result={ed.tests[DEST]} />
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onPress={() => { ed.setAdding(null); ed.clearTest(DEST) }}>{t("deliver.back")}</Button>
+        <Button size="sm" onPress={() => { ed.setAdding(null); ed.clearTest(DEST) }}>{t("deliver.back")}</Button>
         {/* A new routine tests its destinations once made. */}
         <Button variant="secondary" size="sm" isDisabled={!ready || ed.isNew} onPress={() => void ed.testDestination()}>{t("deliver.test")}</Button>
         <Button variant="primary" size="sm" isDisabled={!ready} onPress={() => {

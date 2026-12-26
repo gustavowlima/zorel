@@ -145,7 +145,7 @@ export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
       )}
       {conflict && (
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button size="sm" variant="ghost" isDisabled={saving} onPress={() => {
+          <Button size="sm" isDisabled={saving} onPress={() => {
             setDraft(null)
             setConflict(null)
             setEditorVersion((version) => version + 1)
@@ -216,7 +216,7 @@ function ReviseNotesDialog({ id, markdown, onClose, onApply }: {
             <Field label={mm("notesInstruction")} placeholder={mm("notesInstructionExample")} value={instruction} onChange={setInstruction} maxLength={2000} autoFocus />
             {errorMessage && <p className="m-0 text-small text-danger" role="alert">{errorMessage}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+              <Button onPress={onClose}>{t("common.cancel")}</Button>
               <Button type="submit" variant="primary" isDisabled={!selected || !instruction.trim() || busy}>
                 {busy ? <Spinner label={mm("revisingNotes")} /> : mm("generateProposal")}
               </Button>

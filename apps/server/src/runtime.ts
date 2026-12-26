@@ -12,7 +12,7 @@ import { Computers } from "./computer"
 import { Git } from "./git"
 import { Procs } from "./procs"
 import { Terminals } from "./terminals"
-import { TASK_SHAPE } from "./tasks"
+import { checksText, TASK_SHAPE } from "./tasks"
 import { startVectors } from "./vectors"
 import { previewUrl } from "./preview"
 import { tasksChanged } from "./changes"
@@ -68,7 +68,7 @@ const makeRuntime = Effect.gen(function* () {
         else if (!(yield* store.setTaskChat(id, c.id))) return yield* Effect.as(store.removeChat(c.id), id) // started by another request meanwhile
         yield* tasksChanged
         speaker.set(c.id, personId) // the task's turns speak for the person
-        yield* rt.addUserMessage(c.id, `${text}\n\n${TASK_SHAPE}`, undefined, false, personId)
+        yield* rt.addUserMessage(c.id, [text, checksText(id, (yield* store.task(id))?.checks ?? []), TASK_SHAPE].filter(Boolean).join("\n\n"), undefined, false, personId)
         yield* rt.enqueueFor(c, text, null)
         return id
       }),
@@ -164,17 +164,20 @@ const makeRuntime = Effect.gen(function* () {
           // Subscribe before the snapshot: no event falls in the gap.
           const sub = yield* PubSub.subscribe(hubOf(chatId))
           const turns = yield* store.activeTurns(chatId)
-          const runningIds = turns.filter((t) => t.state === "running").map((t) => t.id)
-          const partial = []
-          for (const id of runningIds) partial.push({ turnId: id, text: (yield* store.turnRow(id))?.partialText ?? "" })
+          const begun = [] // running, or cut by the pause and waiting to go on
+          for (const t of turns) {
+            const row = yield* store.turnRow(t.id)
+            if (row && (row.state === "running" || row.resumes > 0)) begun.push({ turnId: t.id, text: row.partialText })
+          }
           const window = yield* store.messagesWindow(chatId, chat.summaryUntil, Number.MAX_SAFE_INTEGER, SNAPSHOT_MESSAGES + 1)
           const snapshot = {
             messages: window.slice(-SNAPSHOT_MESSAGES),
             ...(window.length > SNAPSHOT_MESSAGES && { hasOlder: true }),
             turns,
-            partial,
-            steps: yield* store.stepsOf(runningIds),
+            partial: begun,
+            steps: yield* store.stepsOf(begun.map((t) => t.turnId)),
             approvals: yield* store.openApprovals(chatId),
+            decided: yield* store.decidedApprovals(chatId),
             status: { ...(statuses.get(chatId) ?? idle(chatId)), waits: yield* waitsOf(chatId) } // tasks outlive a restart
           }
           return Stream.concat(Stream.make(ev("snapshot", { snapshot })), Stream.fromSubscription(sub))
@@ -193,7 +196,8 @@ const makeRuntime = Effect.gen(function* () {
         const h = hubs.get(chatId)
         hubs.delete(chatId)
         const sessionsGo = Effect.forEach([...sessions.keys()].filter((k) => k.startsWith(`${chatId}:`)), closeSession, { discard: true })
-        return h ? Effect.andThen(PubSub.shutdown(h), sessionsGo) : sessionsGo
+        const rest = Effect.andThen(sessionsGo, rt.dropLostQuestions(false)) // a task that asked this chat asks the person instead
+        return h ? Effect.andThen(PubSub.shutdown(h), rest) : rest
       }),
 
     finished: Stream.unwrap(Effect.map(PubSub.subscribe(rt.finishedHub), Stream.fromSubscription)),

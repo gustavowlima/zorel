@@ -74,7 +74,7 @@ export function CustomRow({ server: s, state, tested, badge, onPatch, onTest, on
         control={
           <>
             {s.enabled && <ConnectorState state={state} mode={s.mode} />}
-            {state === "waiting" && <Button variant="ghost" size="sm" onPress={onCancel}>{t("common.cancel")}</Button>}
+            {state === "waiting" && <Button size="sm" onPress={onCancel}>{t("common.cancel")}</Button>}
             {onConnectKey ? (
               <Button variant="primary" size="sm" onPress={onConnectKey} data-testid={`mcp-key-${s.id}`}>{m("connectKey")}</Button>
             ) : s.auth === "oauth" && attention ? (
@@ -115,7 +115,7 @@ export function KeysDialog({ server, onClose, onConnect }: { server: McpServer; 
         <Muted className="block">{m("keysWhy")}</Muted>
         {server.envKeys.map((k, i) => <Field key={k} autoFocus={i === 0} type="password" label={k} value={values[k] ?? ""} onChange={(v) => setValues((prev) => ({ ...prev, [k]: v }))} />)}
         <Actions className="justify-end">
-          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button size="sm" onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" size="sm" isDisabled={!ready} data-testid={`keys-go-${server.id}`}>{t("connectors.connect")}</Button>
         </Actions>
       </form>
@@ -144,7 +144,7 @@ export function TokenDialog({ entry, onClose, onConnect }: { entry: CatalogEntry
           </Button>
         )}
         <Actions className="justify-end">
-          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button size="sm" onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" size="sm" isDisabled={token.trim() === ""} data-testid={`token-go-${entry.id}`}>{t("connectors.connect")}</Button>
         </Actions>
       </form>
@@ -203,7 +203,7 @@ export function CustomDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (
         {kind === "oauth" && <Muted>{t("mcp.oauthHint")}</Muted>}
         {secrets && <Field multiline label={secrets.label} placeholder={t("mcp.envHint")} value={form.env} onChange={(env) => set({ env })} />}
         <Actions className="justify-end">
-          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button size="sm" onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" size="sm" isDisabled={!ready} onPress={() => onAdd({ ...form, name: form.name.trim(), target: form.target.trim() })} data-testid="mcp-create">{t("mcp.add")}</Button>
         </Actions>
       </FieldBlock>

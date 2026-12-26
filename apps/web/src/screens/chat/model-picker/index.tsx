@@ -4,7 +4,7 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, DANGER, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx } from "@zorel/ui"
+import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Layers, Person, Sliders } from "@zorel/icons"
 import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
@@ -64,7 +64,7 @@ const CHOOSE_ENTER = { opacity: [0, 1], transform: ["translateX(-25%)", "none"],
 const CHOOSE_EXIT = { opacity: 0, transform: "translateX(-25%)", transition: PUSH }
 const CUSTOM_ENTER = { opacity: 1, transform: ["translateX(100%)", "none"], transition: PUSH }
 const CUSTOM_EXIT = { opacity: 1, transform: "translateX(100%)", transition: PUSH }
-const RAIL_TAB = "relative inline-flex size-(--control-h-lg) flex-none cursor-default items-center justify-center rounded-control bg-transparent text-fg-secondary [font:inherit] hover:bg-bg-control-hover aria-selected:bg-select aria-selected:text-fg data-[unavailable]:opacity-60"
+const RAIL_TAB = "relative inline-flex size-(--control-h-lg) flex-none cursor-default items-center justify-center rounded-control bg-transparent text-fg-secondary [font:inherit] hover:bg-bg-control-hover aria-selected:bg-control-active aria-selected:text-fg data-[unavailable]:opacity-60"
 const NOTE = "text-small text-fg-muted"
 const NOTE_ONE = "min-w-0 truncate text-small text-fg-muted"
 /** Arrow keys walk the search field and the model rows as one list: how far each moves. */
@@ -203,7 +203,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
               if (id) choose(pick(entry, id, choice))
             }}
           >
-            <input className="zr-input flex-1" aria-label={t("model.customId")} placeholder={t("model.customId")} value={custom} onChange={(event) => setCustom(event.target.value)} />
+            <Field label={t("model.customId")} hideLabel size="sm" className="min-w-0 flex-1" placeholder={t("model.customId")} value={custom} onChange={setCustom} />
             <Button size="sm" type="submit">
               {t("model.use")}
             </Button>

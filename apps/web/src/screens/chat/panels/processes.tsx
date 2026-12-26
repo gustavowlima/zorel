@@ -4,38 +4,38 @@
 // status changes (`refreshKey`) and every five seconds while the popover is open: nothing polls with it shut.
 import { engine } from "../../../engine"
 import { formatBytes, t, type MessageKey } from "@zorel/i18n"
-import { Button, Popover, buttonStyles } from "@zorel/ui"
-import { Server } from "@zorel/icons"
-import { useCallback, useEffect, useState } from "react"
+import { AgentFace, IconButton, MenuList, MenuRow, MenuSection, MenuSeparator, Popover, buttonStyles } from "@zorel/ui"
+import { ChevronRight, Close, Rectangle, Server, Terminal } from "@zorel/icons"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Button as AriaButton } from "react-aria-components"
 import { ofChat, type ChatProcess, type ProcessKind } from "./rules"
 import type { ProcessList } from "./types"
-import { Rows, STATIC_ROW, Text } from "./ui"
 
 const EVERY_MS = 5000
 
-/** A row's name, worded as the web does: a server's command and ports, a shell's label or number, a session's agent and harness. */
-function processTitle(what: ProcessKind, agent: string, harness: string): string {
-  if (what.kind === "server") return `${what.command} · ${what.ports.map((port) => `:${port}`).join(" ")}`
-  if (what.kind === "terminal") return what.label ?? t("processes.shell", { n: what.n })
-  return t("processes.session", { agent, harness })
+type AgentLook = { name: string; color: string | null | undefined; position: number }
+
+/** How a process shows: its mark, its name and, before its use, what it is doing. */
+function lookOf(what: ProcessKind, agentOf: (id: string | null) => AgentLook): { mark: ReactNode; name: string; detail?: string } {
+  if (what.kind === "server") return { mark: <Server size={16} aria-hidden />, name: `${what.command} · ${what.ports.map((port) => `:${port}`).join(" ")}` }
+  if (what.kind === "terminal") return { mark: <Terminal size={16} aria-hidden />, name: what.label ?? t("processes.shell", { n: what.n }), detail: t(what.busy ? "processes.busy" : "processes.idle") }
+  const agent = agentOf(what.agentId)
+  return { mark: <AgentFace {...agent} size={20} />, name: agent.name, detail: providerName(what.provider) }
 }
 
-/** Stop for a server, Close for a shell or a session. */
-const stopLabel = (what: ProcessKind) => (what.kind === "server" ? t("processes.stop") : t("processes.close"))
-
-const usage = (cpu: number, memory: number) => `${Math.round(cpu)}% · ${formatBytes(memory)}`
+/** What it takes: the memory, and the CPU once there is any to speak of. */
+const usage = (cpu: number, memory: number) => [formatBytes(memory), Math.round(cpu) > 0 ? `${Math.round(cpu)}% ${t("processes.usage.cpu")}` : ""].filter(Boolean).join(" · ")
 
 interface ChatProcessesProps {
   chatId: string
-  /** Name of an agent by id (null: Zorel / the assistant). */
-  agentName: (id: string | null) => string
+  /** An agent's name and face by id (null: Zorel / the assistant). */
+  agentOf: (id: string | null) => AgentLook
   /** Changes when the chat's status does: the list is read again. */
   refreshKey?: unknown
   onSeeAll: () => void
 }
 
-export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatProcessesProps) {
+export function ChatProcesses({ chatId, agentOf, refreshKey, onSeeAll }: ChatProcessesProps) {
   const [list, setList] = useState<ProcessList | undefined>()
   const [open, setOpen] = useState(false)
   const read = useCallback(() => {
@@ -68,7 +68,8 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
     <Popover
       label={t("processes.title")}
       placement="bottom end"
-      className="max-h-120 w-90 gap-0.5"
+      body="menu"
+      className="w-80"
       isOpen={open}
       onOpenChange={setOpen}
       trigger={
@@ -77,29 +78,28 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
         </AriaButton>
       }
     >
-          <div className="flex items-baseline gap-2">
-            <strong className="min-w-0 flex-1">{t("processes.inChat", { count: mine.rows.length })}</strong>
-            <Text as="span">{usage(mine.cpu, mine.memory)}</Text>
-          </div>
-          <Rows>
-            {mine.rows.map((row) => {
-              const agent = row.what.kind === "session" ? agentName(row.what.agentId) : ""
-              const harness = row.what.kind === "session" ? providerName(row.what.provider) : ""
-              const name = processTitle(row.what, agent, harness)
-              return (
-                <li key={key(row)} className={STATIC_ROW} style={{ paddingLeft: row.nested ? 24 : undefined }}>
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <Text as="span">{usage(row.cpu, row.memory)}</Text>
-                  <Button size="sm" variant="ghost" aria-label={`${stopLabel(row.what)}: ${name}`} onPress={() => void stop(row)}>
-                    {stopLabel(row.what)}
-                  </Button>
-                </li>
-              )
-            })}
-          </Rows>
-          <Button size="sm" variant="ghost" onPress={() => (setOpen(false), onSeeAll())}>
-            {t("processes.seeAll")}
-          </Button>
+      <MenuList label={t("processes.title")} role="group" className="max-h-[min(26rem,70vh)]">
+        <MenuSection className="flex justify-between gap-3">
+          {t("processes.title")}
+          {mine.rows.length > 1 ? <span className="font-normal tabular-nums">{usage(mine.cpu, mine.memory)}</span> : null}
+        </MenuSection>
+        {mine.rows.map((row) => {
+          const { mark, name, detail } = lookOf(row.what, agentOf)
+          return (
+            <li key={key(row)} className="flex min-h-(--menu-row-h) items-center gap-2 rounded-inset py-1 pr-1 pl-2 hover:bg-hover" style={{ marginLeft: row.nested ? 28 : undefined }}>
+              <span className="inline-flex size-5 flex-none items-center justify-center text-fg-muted">{mark}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-small leading-small text-fg">{name}</span>
+                <span className="truncate text-label leading-label text-fg-muted tabular-nums">{[detail, usage(row.cpu, row.memory)].filter(Boolean).join(" · ")}</span>
+              </span>
+              {/* A server is stopped; a shell or a session is closed. */}
+              <IconButton icon={row.what.kind === "server" ? Rectangle : Close} label={`${t(row.what.kind === "server" ? "processes.stop" : "processes.close")}: ${name}`} className="text-fg-muted" onPress={() => void stop(row)} />
+            </li>
+          )
+        })}
+        <MenuSeparator />
+        <MenuRow lead="check" label={t("processes.seeAll")} trailing={<ChevronRight size={16} aria-hidden />} onPress={() => (setOpen(false), onSeeAll())} />
+      </MenuList>
     </Popover>
   )
 }

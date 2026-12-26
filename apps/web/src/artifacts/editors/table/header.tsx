@@ -68,7 +68,7 @@ export function Header({ fields, widths, sort, readOnly, template, onWidth, onCo
             >
               <Icon size={14} aria-hidden className="flex-none" />
               <span className="min-w-0 truncate">{field.name}</span>
-              {dir && (dir === "asc" ? <ArrowUp size={13} aria-hidden className="ml-auto flex-none text-accent-text" /> : <ArrowDown size={13} aria-hidden className="ml-auto flex-none text-accent-text" />)}
+              {dir && (dir === "asc" ? <ArrowUp size={14} aria-hidden className="ml-auto flex-none text-accent-text" /> : <ArrowDown size={14} aria-hidden className="ml-auto flex-none text-accent-text" />)}
             </button>
             {!readOnly && <Resize field={field} width={widths[i]!} onWidth={onWidth} onCommitWidth={onCommitWidth} />}
           </div>

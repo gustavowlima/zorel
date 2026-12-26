@@ -7,9 +7,9 @@ export function SettingList({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("flex flex-col divide-y divide-border rounded-block border border-border bg-surface px-4", className)} />
 }
 
-/** `stack`: the control sits under the text; `lit`: an amber edge (a full-access choice). */
-export function Setting({ stack, lit, className, ...props }: ComponentProps<"div"> & { stack?: boolean; lit?: boolean }) {
-  return <div {...props} className={cx("flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3", stack && "flex-col items-start justify-start gap-2", lit && "border border-warning", className)} />
+/** `stack`: the control sits under the text. */
+export function Setting({ stack, className, ...props }: ComponentProps<"div"> & { stack?: boolean }) {
+  return <div {...props} className={cx("flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3", stack && "flex-col items-start justify-start gap-2", className)} />
 }
 
 function Text({ className, ...props }: ComponentProps<"div">) {

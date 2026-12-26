@@ -82,7 +82,7 @@ function ResetDialog({ copies, onClose }: { copies: number; onClose: () => void 
           <Field label={m("type", { word: m("word") })} value={typed} onChange={setTyped} autoComplete="off" spellCheck="false" />
           {failed && <Note tone="danger" className="p-0! text-small!">{failed}</Note>}
           <DialogActions>
-            <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+            <Button onPress={onClose}>{t("common.cancel")}</Button>
             <Button variant="danger" type="submit" isDisabled={!sure}>{m("confirm")}</Button>
           </DialogActions>
         </DialogForm>

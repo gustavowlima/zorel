@@ -8,7 +8,7 @@ import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInpu
 import { LIMITS } from "./limits"
 import { VaultGroup } from "./vault"
 import { MeetingsGroup } from "./meetings"
-import { FindQuery, FindResult, FolderListing, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace"
+import { FileDiff, FindQuery, FindResult, FolderListing, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace"
 
 // ---------- API ----------
 
@@ -19,6 +19,9 @@ const idParam = { id: Id }
 // the open approvals, so it never goes stale. `projectId` and `chatTitle` come from the origin chat.
 export const TaskClosed = Schema.Literals(["done", "dropped"])
 export const TaskOutcome = Schema.Literals(["done", "partial", "blocked"])
+// Spec 058: one thing that must be true for the task to be done, and what shows that it is (null: not shown yet).
+export const TaskCheck = Schema.Struct({ text: Schema.String, proof: Schema.NullOr(Schema.String) })
+export type TaskCheck = typeof TaskCheck.Type
 export const Task = Schema.Struct({
   id: Id,
   chatId: Id, // the chat the task came from
@@ -26,11 +29,13 @@ export const Task = Schema.Struct({
   agentId: Id, // the assignee
   byAgentId: Schema.NullOr(Id), // who handed it over; null: the person
   title: Schema.String.check(Schema.isMaxLength(200)),
+  detail: Schema.optionalKey(Schema.NullOr(Schema.String)), // written by hand and kept for its start; once started, its chat's first message says it
   closed: Schema.NullOr(TaskClosed), // null: open
   outcome: Schema.NullOr(TaskOutcome), // the last report's "Status:" line
   kind: Schema.optionalKey(Schema.Literals(["work", "review"])), // spec 053
   verdict: Schema.optionalKey(Schema.NullOr(Schema.Literals(["approved", "changes_requested", "blocked"]))), // a review's verdict
   round: Schema.optionalKey(Schema.Number),
+  checks: Schema.optionalKey(Schema.Array(TaskCheck)), // what counts as done
   projectId: Schema.NullOr(Id),
   chatTitle: Schema.String,
   createdAt: Millis,
@@ -293,7 +298,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("week", "/api/routine-runs", { query: { from: Schema.NumberFromString, to: Schema.NumberFromString }, success: RoutineWeek, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.get("today", "/api/today", { success: Today }))
       .add(HttpApiEndpoint.post("todayRead", "/api/today/read", { payload: Schema.Struct({ runIds: Schema.Array(Id).check(Schema.isMaxLength(100)) }) }))
-      .add(HttpApiEndpoint.post("activity", "/api/activity"))
+      .add(HttpApiEndpoint.post("activity", "/api/activity", { payload: Schema.Struct({ timeZone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))) }) }))
       // Spec 013: a routine's flow (synthesized for one saved before flows), saving a new version, an old version.
       .add(HttpApiEndpoint.get("flow", "/api/routines/:id/flow", { params: idParam, success: RoutineFlow, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.put("saveFlow", "/api/routines/:id/flow", { params: idParam, payload: Schema.Struct({ graph: FlowGraph, baseVersion: Schema.NullOr(Schema.Number) }), success: Schema.Struct({ version: Schema.Number }), error: [HttpApiError.NotFound, FlowInvalid, FlowConflict] }))
@@ -331,6 +336,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("runs", "/api/chats/:id/runs", { params: idParam, success: Schema.Array(WorkStep), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.delete("closeTerminal", "/api/chats/:id/terminals/:terminal", { params: Schema.Struct({ id: Schema.String, terminal: Schema.String }) }))
       .add(HttpApiEndpoint.get("git", "/api/chats/:id/git", { params: idParam, success: GitStatus, error: HttpApiError.NotFound }))
+      // What isn't committed yet in the chat's folder, file by file.
+      .add(HttpApiEndpoint.get("gitDiff", "/api/chats/:id/git/diff", { params: idParam, success: Schema.Array(FileDiff), error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.post("gitDraft", "/api/chats/:id/git/draft", { params: idParam, payload: Schema.Struct({ kind: Schema.Literals(["commit", "pr"]) }), success: GitDraft, error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.post("gitCommit", "/api/chats/:id/git/commit", { params: idParam, payload: Schema.Struct({ message: GitText }), success: Schema.Struct({ sha: Schema.String }), error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.post("gitPush", "/api/chats/:id/git/push", { params: idParam, error: [HttpApiError.NotFound, GitFailed] }))

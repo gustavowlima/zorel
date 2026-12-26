@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
-import { ASK_TOOL_NAME } from "@zorel/client"
+import { ASK_TOOL_NAME, STEP_CUT } from "@zorel/client"
 import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
@@ -18,7 +18,7 @@ vi.mock("../../engine", async () => {
       request: async (method, path, body) => (ctl.requests.push([method, path, body]), ctl.answers[path] ?? []),
       rpc: async (tag, payload) => {
         ctl.rpcs.push([tag, payload])
-        return tag === "send" ? { turnId: "t-new" } : null
+        return tag === "send" ? { turnId: "t-new" } : tag === "approvals" ? (ctl.answers.approvals ?? []) : null
       },
       stream: (tag, _payload, onItem) => {
         if (tag === "subscribeChat") ctl.emit = onItem
@@ -28,7 +28,9 @@ vi.mock("../../engine", async () => {
   }
 })
 
+import { ShellProvider } from "../../shell/store"
 import { ChatScreen } from "./chat-screen"
+import { pastFolder } from "./rows/request-card"
 
 const chat = { id: "c1", projectId: null, agentIds: ["a1", "a2"], title: "Checkout", parentId: null, accountId: null, effort: null, access: null, model: "claude-cli/sonnet", modelPinned: false, summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: 1, visibility: "private", people: [], createdAt: 0 }
 const agent = (id: string, name: string) => ({ id, name, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0 })
@@ -36,6 +38,8 @@ const message = (id: string, over: Record<string, unknown> = {}) => ({ id, chatI
 const turn = (state: string, over: Record<string, unknown> = {}) => ({ id: "t1", chatId: "c1", agentId: "a1", model: "claude-cli/sonnet", accountId: null, clientId: null, state, startedAt: Date.now(), endedAt: null, firstTokenAt: null, error: null, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, ...over })
 const status = { chatId: "c1", state: "idle", agentId: null, label: "", unread: false, updatedAt: 1 }
 const snapshot = (messages: unknown[] = [], over: Record<string, unknown> = {}) => ({ _tag: "snapshot", snapshot: { messages, turns: [], partial: [], steps: [], approvals: [], status, ...over } })
+
+const taskChat = { ...chat, id: "t1", agentIds: ["a2"], title: "Rex: Write the tests", parentId: "c1", createdAt: 1500 }
 
 beforeEach(() => {
   setLocale("en")
@@ -99,6 +103,23 @@ test("a streamed reply shows its words, then becomes its message and the Stop go
   expect(screen.getByText("Good day")).toBeTruthy()
 })
 
+test("a reply cut by the pause stays as paused, its command as interrupted and not failed, and goes on below the same words", async () => {
+  const run = { id: "s9", turnId: "t1", kind: "run", title: "Deploy it", detail: "bun run deploy", tool: "run", files: [], status: "running", startedAt: 0, durationMs: null, changes: [], output: "" }
+  await open()
+  await push(snapshot([message("m1", { role: "user", text: "Ship it", agentId: null })]))
+  await push({ _tag: "turn-started", turn: turn("running") })
+  await push({ _tag: "text", turnId: "t1", delta: "Good " })
+  await push({ _tag: "step-started", step: run })
+  await push({ _tag: "step-finished", step: { ...run, status: "refused", output: `${STEP_CUT} It may or may not have taken effect.` } })
+  await push({ _tag: "queued", turn: turn("queued") })
+  expect(await screen.findByText("Paused")).toBeTruthy()
+  expect(screen.getByText("interrupted")).toBeTruthy()
+  expect(screen.queryByText(/failed|refused/)).toBeNull()
+  await push({ _tag: "turn-started", turn: turn("running") })
+  await waitFor(() => expect(screen.queryByText("Paused")).toBeNull())
+  expect(screen.getByText("Good")).toBeTruthy()
+})
+
 const question = { id: "q1", chatId: "c1", turnId: "t1", stepId: null, agentId: "a1", kind: "question", tool: ASK_TOOL_NAME, summary: "Which port?", args: JSON.stringify({ options: ["3000", "8080"] }), cwd: null, alwaysKey: null, createdAt: 1, expiresAt: 2 }
 const askStep = (over: Record<string, unknown> = {}) => ({ id: "s1", turnId: "t1", kind: "tool", title: "Which port?", detail: "", tool: ASK_TOOL_NAME, files: [], status: "ok", startedAt: 0, durationMs: 10, changes: [], output: "8080", ...over })
 
@@ -146,6 +167,82 @@ test("a question skipped while the reply runs becomes a card that says so, at on
   expect(screen.queryByText("Which port?", { selector: ".ap-ask-question" })).toBeNull()
 })
 
+test("what you allowed or refused stays where it was asked, live, saved and after a reload, and nothing follows the answer", async () => {
+  const ask = (id: string, args: string) => ({ ...question, id, kind: "command", tool: "Bash", summary: `Run ${args}`, args, title: { key: "approval.titles.command" } })
+  const run = (id: string, detail: string, status: string) => ({ ...askStep(), id, kind: "run", tool: "run", title: `Run ${detail}`, detail, status, output: "" })
+  const row = (command: string) => screen.getAllByRole("group", { name: "Your answers" }).flatMap((card) => within(card).queryAllByText(command)).at(-1)!.closest("li")!
+  await open()
+  await push(snapshot([message("m1", { role: "user", text: "Start it", agentId: null })]))
+  await push({ _tag: "turn-started", turn: turn("running") })
+  await push({ _tag: "step-started", step: run("s1", "git status", "running") })
+  await push({ _tag: "approval", approval: ask("p1", "git status") })
+  // The card is in the reply, never above the box, and the step it stops isn't repeated beside it.
+  const card = await screen.findByRole("region", { name: "Ana asks for your approval" })
+  expect(card.closest("[data-testid=chat-bottom]")).toBeNull()
+  expect(within(card).getByText("git status")).toBeTruthy()
+  expect(screen.queryByText("Run git status")).toBeNull()
+  fireEvent.click(within(card).getByRole("button", { name: "Approve" }))
+  await waitFor(() => expect(ctl.rpcs.at(-1)).toEqual(["decide", { approvalId: "p1", outcome: "approved" }]))
+  await push({ _tag: "approval-resolved", approvalId: "p1", outcome: "approved", reason: null, by: "user" })
+  expect(screen.queryByRole("region", { name: "Ana asks for your approval" })).toBeNull()
+  await push({ _tag: "step-finished", step: run("s1", "git status", "ok") })
+  await push({ _tag: "step-started", step: run("s2", "rm x", "running") })
+  await push({ _tag: "approval", approval: ask("p2", "rm x") })
+  await push({ _tag: "approval-resolved", approvalId: "p2", outcome: "denied", reason: null, by: "user" })
+  await push({ _tag: "step-finished", step: run("s2", "rm x", "error") })
+  await push({ _tag: "approval", approval: ask("p3", "a command no step has") })
+  await push({ _tag: "approval-resolved", approvalId: "p3", outcome: "approved", reason: null, by: "user" })
+  expect(within(row("git status")).getByText("Allowed")).toBeTruthy()
+  expect(within(row("rm x")).getByText("Denied")).toBeTruthy()
+  const saved = (detail: string, status: string) => ({ tool: "run", args: detail, status, result: "", title: `Run ${detail}`, detail, at: 0 })
+  await push({ _tag: "turn-completed", turn: turn("completed"), message: message("m2", { text: "All done.", turnId: "t1", steps: [saved("git status", "ok"), saved("rm x", "error")] }) })
+  const saveds = [message("m2", { text: "All done.", turnId: "t1", steps: [saved("git status", "ok"), saved("rm x", "error")] })]
+  const answer = await screen.findByText("All done.")
+  expect(within(row("git status")).getByText("Allowed")).toBeTruthy()
+  expect(within(row("rm x")).getByText("Denied")).toBeTruthy()
+  // The one without a step keeps its line, after the steps and before the answer.
+  const line = screen.getByText("a command no step has")
+  expect(row("rm x").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(line.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getAllByText("Allowed")).toHaveLength(2)
+  // A reload brings the answers with the chat.
+  cleanup()
+  await open()
+  await push(snapshot(saveds, { decided: [{ approval: ask("p1", "git status"), outcome: "always", reason: null, at: 5, personId: null }, { approval: ask("p2", "rm x"), outcome: "expired", reason: null, at: 6, personId: null }] }))
+  expect(await screen.findByText("Always allowed")).toBeTruthy()
+  expect(within(row("rm x")).getByText("No answer in time")).toBeTruthy()
+})
+
+test("a long command cut short starts at what it does", () => {
+  expect(pastFolder("cd /work/shop && git push\necho ok")).toBe("git push\necho ok")
+  expect(pastFolder("cd /work/shop\ngit push")).toBe("git push")
+  expect(pastFolder("cd /work/shop")).toBe("cd /work/shop")
+})
+
+test("an answered question keeps its options with the one chosen, and a typed answer is shown as such", async () => {
+  const step = (result: string) => ({ tool: ASK_TOOL_NAME, args: JSON.stringify({ options: ["8080", "3000"] }), status: "ok", result, title: "Which port?", at: 0 })
+  await open()
+  await push(snapshot([message("m1", { text: "Done.", turnId: "t1", steps: [step("3000")] }), message("m2", { text: "Again.", turnId: "t2", steps: [step("5000")] })]))
+  const [picked, typed] = await screen.findAllByRole("group", { name: "The agent asked a question" })
+  expect(within(picked!).getAllByRole("listitem").map((o) => [o.textContent, o.getAttribute("aria-current")])).toEqual([["8080", null], ["3000", "true"]])
+  expect(within(picked!).queryByText("Your answer")).toBeNull()
+  expect(within(typed!).getAllByRole("listitem").every((o) => !o.hasAttribute("aria-current"))).toBe(true)
+  expect(within(typed!).getByText("Your answer").parentElement!.textContent).toContain("5000")
+})
+
+test("what a task asks shows under the row that handed it, and is answered there", async () => {
+  ctl.answers["/api/chats"] = [chat, taskChat]
+  ctl.answers.approvals = [{ ...question, id: "p9", chatId: "t1", agentId: "a2", kind: "command", tool: "Bash", summary: "Run curl", args: "curl x", actionHash: "h9" }]
+  render(<MemoryRouter><ShellProvider><ChatScreen chatId="c1" /></ShellProvider></MemoryRouter>)
+  await screen.findByRole("heading", { name: "Checkout" })
+  await push(snapshot([message("m1", { at: 1000 })], { status: { ...status, waits: [{ agentId: "a1", on: ["a2"], taskChatId: "t1" }] } }))
+  const card = await screen.findByRole("region", { name: "Rex asks for your approval" })
+  expect(within(card).getByText("curl x")).toBeTruthy()
+  expect(screen.queryByText(/waits for Rex/)).toBeNull() // the request says it: no second line above the box
+  fireEvent.click(within(card).getByRole("button", { name: "Deny" }))
+  await waitFor(() => expect(ctl.rpcs.at(-1)).toEqual(["decide", { approvalId: "p9", outcome: "denied", actionHash: "h9" }]))
+})
+
 test("a long answer shows a few lines with Show all, live and saved alike", async () => {
   const long = `${"a long answer ".repeat(60)}end`
   await open()
@@ -179,11 +276,11 @@ test("Enter pressed twice sends one answer", async () => {
   expect(ctl.rpcs.filter(([tag]) => tag === "decide")).toHaveLength(1)
 })
 
-test("a question whose reply is not in the chat yet keeps its card above the box, and what you typed survives a new render", async () => {
+test("a question whose reply is not in the chat yet closes the conversation with its card, and what you typed survives a new render", async () => {
   await open()
   await push(snapshot([message("m1")], { approvals: [question] }))
   const box = await screen.findByRole("textbox", { name: "Your answer" })
-  expect(box.closest("[data-testid=chat-bottom]")).not.toBeNull()
+  expect(box.closest("[role=log]")).not.toBeNull()
   fireEvent.change(box, { target: { value: "half an answ" } })
   await push({ _tag: "text", turnId: "t9", delta: "x" })
   expect((screen.getByRole("textbox", { name: "Your answer" }) as HTMLInputElement).value).toBe("half an answ")
@@ -289,8 +386,6 @@ test("Edit from here goes back to the message through the engine and drops it an
   expect(screen.queryByText("Hello there")).toBeNull()
 })
 
-const taskChat = { ...chat, id: "t1", agentIds: ["a2"], title: "Rex: Write the tests", parentId: "c1", createdAt: 1500 }
-
 test("a task handed from this chat is a quiet row between the messages, and opens the task beside it", async () => {
   ctl.answers["/api/chats"] = [chat, taskChat]
   await open()
@@ -317,13 +412,52 @@ test("the task drawer shows the task's state under its title", async () => {
   await waitFor(() => expect(panel.querySelector("[role=status]")?.textContent).toBe("Your turn"))
 })
 
-test("a task chat says whose task it is, with a way back in the full view only", async () => {
+test("a task chat says whose task it is, with a way back, in the full view only", async () => {
   ctl.answers["/api/chats"] = [chat, taskChat]
   render(<MemoryRouter><ChatScreen chatId="t1" /></MemoryRouter>)
   expect(await screen.findByText("Task from #Checkout")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Open the chat" })).toBeTruthy()
   cleanup()
   render(<MemoryRouter><ChatScreen chatId="t1" embedded /></MemoryRouter>)
-  expect(await screen.findByText("Task from #Checkout")).toBeTruthy()
+  expect(await screen.findByRole("textbox")).toBeTruthy()
+  expect(screen.queryByText("Task from #Checkout")).toBeNull()
   expect(screen.queryByRole("button", { name: "Open the chat" })).toBeNull()
+})
+
+test("a step shows only its title; what it ran opens on a press, live and saved alike", async () => {
+  await open()
+  await push(snapshot([message("m1", { role: "user", text: "Look", agentId: null })]))
+  await push({ _tag: "turn-started", turn: turn("running") })
+  await push({ _tag: "step-finished", step: askStep({ id: "s9", kind: "run", tool: null, title: "List the files", detail: "ls -la apps", chatId: undefined }) })
+  const live = await screen.findByRole("button", { name: "List the files" })
+  expect(live.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(live)
+  expect(live.getAttribute("aria-expanded")).toBe("true")
+  expect(screen.getByText("ls -la apps")).toBeTruthy()
+  await push({ _tag: "turn-completed", turn: turn("completed"), message: message("m2", { text: "Seen.", turnId: "t1", steps: [{ tool: "run", args: "git status", status: "ok", result: "clean", title: "Run a command", detail: "git status", at: 0 }] }) })
+  const saved = await screen.findByRole("button", { name: "Run a command" })
+  expect(saved.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(saved)
+  expect(saved.getAttribute("aria-expanded")).toBe("true")
+  expect(screen.getByText("git status")).toBeTruthy()
+})
+
+test("Reply quotes a message over the box, calls the agent who wrote it, and the sent bubble shows the quote", async () => {
+  await open()
+  const before = [message("m1", { role: "user", text: "Start", agentId: null }), message("m2", { text: "Use **one** table", agentId: "a2" }), message("m3", { text: "Done" })]
+  await push(snapshot(before))
+  const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+  fireEvent.click((await screen.findAllByRole("button", { name: "Reply" }))[1]!)
+  expect(screen.getByTestId("answering").textContent).toBe("RexUse one table")
+  expect(box().placeholder).toContain("Rex")
+  fireEvent.keyDown(box(), { key: "Escape" })
+  expect(screen.queryByTestId("answering")).toBeNull()
+  fireEvent.click(screen.getAllByRole("button", { name: "Reply" })[1]!)
+  fireEvent.change(box(), { target: { value: "why?" } })
+  fireEvent.keyDown(box(), { key: "Enter" })
+  const text = "> **Rex:** Use one table\n\n@rex why?"
+  await waitFor(() => expect(JSON.stringify(ctl.rpcs)).toContain(JSON.stringify(text).slice(1, -1)))
+  expect(screen.queryByTestId("answering")).toBeNull()
+  await push(snapshot([...before, message("m4", { role: "user", text, agentId: null })]))
+  expect((await screen.findByTitle("Go to the message")).textContent).toBe("RexUse one table")
 })

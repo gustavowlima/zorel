@@ -81,7 +81,7 @@ export function connect(d: Device, token: string, onLink: (state: LinkState) => 
   }
 
   return {
-    send: (payload) => call((c) => c.send(payload)),
+    send: (payload) => call((c) => c.send({ ...payload, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })),
     interrupt: (chatId, turnId) => call((c) => c.interrupt(turnId ? { chatId, turnId } : { chatId })),
     approvals: () => call((c) => c.approvals()),
     expired: () => call((c) => c.expiredApprovals()),

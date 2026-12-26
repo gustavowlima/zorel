@@ -138,6 +138,20 @@ test("an added global agent is listed on the Agents tab with its menu, and a del
   expect(screen.queryByText(/at most 8 added agents/)).toBeNull()
 })
 
+test("inviting agents adds the ticked ones to the project, together", async () => {
+  api.list.mockResolvedValue([project({ agentIds: ["g1"] })])
+  api.agents.mockResolvedValue(["g1", "ana", "rex", "bia"].map((id) => agent(id)))
+  await show()
+  fireEvent.click(await screen.findByRole("tab", { name: "Agents" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Invite agent" }))
+  expect(screen.queryByRole("checkbox", { name: /g1/ })).toBeNull() // already in it
+  fireEvent.click(await screen.findByRole("checkbox", { name: /ana/ }))
+  fireEvent.click(screen.getByRole("checkbox", { name: /bia/ }))
+  fireEvent.click(screen.getByRole("button", { name: "Invite" }))
+  await waitFor(() => expect(api.update).toHaveBeenCalledWith("p1", { agentIds: ["g1", "ana", "bia"] }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
 test("a project that already adds eight agents says it is full", async () => {
   const ids = Array.from({ length: 8 }, (_, i) => `g${i}`)
   api.list.mockResolvedValue([project({ agentIds: ids })])

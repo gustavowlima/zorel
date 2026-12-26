@@ -24,7 +24,7 @@ export function WidenDialog({ name, gains, onConfirm, onCancel }: { name: string
         ))}
       </ul>
       <DialogActions>
-        <Button variant="ghost" onPress={onCancel}>{t("common.cancel")}</Button>
+        <Button onPress={onCancel}>{t("common.cancel")}</Button>
         <Button variant="primary" onPress={onConfirm}>{m("widenAction")}</Button>
       </DialogActions>
     </Dialog>

@@ -30,7 +30,7 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
   chainOf: (chatId: string) =>
     Effect.orDie(db.select({ spent: chats.chainSpent, stall: chats.chainStall, since: chats.chainSince }).from(chats).where(eq(chats.id, chatId)).pipe(Effect.map((r) => r[0] ?? { spent: 0, stall: 0, since: 0 }))),
   // A chained turn: queued and counted against the chain's budget in one write.
-  enqueueChained: (input: { chatId: string; agentId: string; model: string; accountId: string | null; depth: number; outside: boolean; personId: string | null; route?: boolean; routeTeamId?: string | null; roundOf?: string | null; taskId?: string | null }) =>
+  enqueueChained: (input: { chatId: string; agentId: string; model: string; accountId: string | null; depth: number; outside: boolean; personId: string | null; route?: boolean; routeTeamId?: string | null; roundOf?: string | null; taskId?: string | null; promptId?: string | null; followUp?: boolean }) =>
     Effect.orDie(
       db.transaction((tx) =>
         Effect.gen(function* () {

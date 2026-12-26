@@ -20,8 +20,11 @@ export type ApprovalAbout =
   | { readonly what: "connector"; readonly connector: string; readonly tool: string } // an MCP server's tool, as configured
   | { readonly what: "host"; readonly host: string } // another computer over SSH: trusting its key, or a command there
   | { readonly what: "task"; readonly target: string } // a teammate with wider access gets a task
-  | { readonly what: "routine"; readonly action: "create" | "remove" }
+  | { readonly what: "routine"; readonly action: "create" | "remove"; readonly clock?: RoutineClock | undefined }
   | { readonly what: "vault"; readonly ask: "use" | "add"; readonly login: string; readonly host: string } // a saved login, named by the person (spec 048)
+// When a proposed routine or reminder runs, read from its schedule: the card says it with the zone, so nobody has to read a cron.
+export type RoutineClock = { readonly runs: "daily" | "weekdays" | "first" | "reminder"; readonly date: string; readonly time: string; readonly zone: string }
+const CLOCK_TITLES = { daily: "approval.titles.routineDaily", weekdays: "approval.titles.routineWeekdays", first: "approval.titles.routineFirst", reminder: "approval.titles.reminder" } as const
 export type ZorelTool = "agents" | "preview" | "page" | "access" | "desktop" | "browser"
 
 export type ApprovalRequest = Pick<NativeApproval, "kind" | "tool" | "summary" | "args"> & {
@@ -109,7 +112,7 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
   if (about?.what === "task") return words("approval.titles.task", "approval.consequences.task", undefined, { target: about.target })
   if (about?.what === "routine")
     return about.action === "create"
-      ? words("approval.titles.createRoutine", "approval.consequences.createRoutine", "approval.actions.create")
+      ? words(about.clock ? CLOCK_TITLES[about.clock.runs] : "approval.titles.createRoutine", "approval.consequences.createRoutine", "approval.actions.create", about.clock && { date: about.clock.date, time: about.clock.time, zone: about.clock.zone })
       : words("approval.titles.removeRoutine", "approval.consequences.removeRoutine", "approval.actions.remove")
   // No marker: an engine's request (or one from before the markers), worded by its kind alone, no name in the sentence.
   if (kind === "command") return words("approval.titles.command", "approval.consequences.command", "approval.actions.run")

@@ -84,7 +84,7 @@ export function ReviewList({ items, busy, place, project, teamName, onTeamName, 
       </Body>
       <Foot className="max-[400px]:[&_.zr-button]:flex-1">
         {error && <span className="w-full text-small text-danger" role="alert">{error}</span>}
-        <Button variant="ghost" isDisabled={busy} onPress={onAdd}><Plus size={16} aria-hidden />{t("newAgent.flow.add")}</Button>
+        <Button isDisabled={busy} onPress={onAdd}><Plus size={16} aria-hidden />{t("newAgent.flow.add")}</Button>
         <Foot.Spacer />
         {!selected && !done && <span className="text-small text-fg-muted max-[640px]:order-first max-[640px]:w-full">{t("newAgent.flow.choose")}</span>}
         <Button variant="primary" isDisabled={busy || !selected || (asTeam && (!teamName.trim() || selected > TEAM_MAX))} onPress={onSubmit}>

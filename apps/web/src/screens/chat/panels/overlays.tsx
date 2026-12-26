@@ -51,7 +51,7 @@ export function TextPrompt({ title, description, initial = "", placeholder, conf
         onKeyDown={(e) => e.key === "Enter" && submit()}
       />
       <Actions>
-        <Button variant="ghost" onPress={onClose}>
+        <Button onPress={onClose}>
           {t("common.cancel")}
         </Button>
         <Button variant="primary" isDisabled={!ok} onPress={submit}>
@@ -64,11 +64,11 @@ export function TextPrompt({ title, description, initial = "", placeholder, conf
 
 export interface Answer {
   label: string
-  variant?: "primary" | "secondary" | "ghost" | "danger"
+  variant?: "primary" | "secondary" | "danger"
   run?: () => void
 }
 
-/** A question with its answers (the last one is usually Cancel); any answer closes it. */
+/** A question with its answers (Cancel first, the main one last); any answer closes it. */
 export function Choice({ title, body, answers, onClose }: { title: string; body?: string; answers: readonly Answer[]; onClose: () => void }) {
   return (
     <Dialog title={title} isOpen onClose={onClose} size="sm">

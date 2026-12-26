@@ -153,9 +153,9 @@ export default function Settings() {
       <TopBar title={t("settings.title")}>
         {search.button}
       </TopBar>
-      <nav className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border py-6 pr-3 pl-7" aria-label={t("settings.sections")}>
+      <nav className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border px-3.5 py-6" aria-label={t("settings.sections")}>
         {sections.filter((s) => !s.hidden).map((s) => (
-          <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg")} onClick={() => setQuery("")}>
+          <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg [&>svg]:text-accent-text")} onClick={() => setQuery("")}>
             <s.Icon size={16} aria-hidden />
             <span className="flex-1">{s.name}</span>
             {countOf(s.id) > 0 && <span className="text-small font-normal text-fg-muted tabular-nums">{countOf(s.id)}</span>}
@@ -188,7 +188,7 @@ function SectionView({ sections, ready }: { sections: SectionEntry[]; ready: boo
   if (section === "providers" && detail && providerPage(detail.split("/")[0]!)) return <View />
   return (
     <div className="flex min-w-0 flex-col gap-7">
-      <h1 className="m-0 text-metric leading-tight font-semibold text-fg">{entry.name}</h1>
+      <h1 className="m-0 text-metric leading-metric font-semibold text-fg">{entry.name}</h1>
       <View />
     </div>
   )

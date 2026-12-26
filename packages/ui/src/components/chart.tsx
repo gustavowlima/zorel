@@ -97,7 +97,7 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
   const y = (v: number) => (1 - Math.min(Math.max(v / safeTop, 0), 1)) * h
   const presence = live !== null ? 1 : 0
   const guideX = readoutColumn === null ? x(last) : x(readoutColumn)
-  const axisWidth = show(safeTop) === "" ? 0 : 52
+  const axisWidth = show(safeTop) === "" ? 0 : 60
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const next = keyColumn(event.key, cur, last)
@@ -129,7 +129,7 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
       <div className="zr-chart-main flex min-h-0 flex-1">
         {axisWidth > 0 && (
           <div className="zr-chart-yaxis flex flex-none flex-col justify-between pr-2 text-right tabular-nums text-fg-dim" style={{ width: axisWidth }} aria-hidden>
-            {[1, 0.5, 0].map((t) => <span key={t}>{show(safeTop * t)}</span>)}
+            {[1, 0.5, 0].map((t) => <span key={t} className="first:-translate-y-1/2 last:translate-y-1/2">{show(safeTop * t)}</span>)}
           </div>
         )}
         <div
@@ -201,8 +201,11 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
       <div className="zr-chart-xaxis relative h-5.5 flex-none" style={{ marginLeft: axisWidth }} aria-hidden>
         {shownTicks.map((i) => {
           const strong = live === i || mark === i
-          const left = Math.min(Math.max(x(i) - label_w / 2, 0), Math.max(w - label_w, 0))
-          return <span key={i} className={cx("zr-chart-tick absolute top-0 left-0 whitespace-nowrap text-center text-fg-dim", strong && "zr-chart-tick-strong font-medium text-fg")} style={{ width: label_w, transform: `translateX(${left}px)` }}>{labels[i]}</span>
+          const free = x(i) - label_w / 2
+          const left = Math.min(Math.max(free, 0), Math.max(w - label_w, 0))
+          // Held at an end, the label starts (or stops) under its point instead of beside it.
+          const side = left > free ? "text-left" : left < free ? "text-right" : "text-center"
+          return <span key={i} className={cx("zr-chart-tick absolute top-0 left-0 whitespace-nowrap text-fg-dim", side, strong && "zr-chart-tick-strong font-medium text-fg")} style={{ width: label_w, transform: `translateX(${left}px)` }}>{labels[i]}</span>
         })}
       </div>
       {series.length > 1 && (

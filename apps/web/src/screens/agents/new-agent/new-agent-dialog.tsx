@@ -15,10 +15,10 @@ import { ReviewList, type Candidate } from "./review-list"
 import { TEAM_MAX, builderModel } from "../rules"
 import { useAgentImport } from "../transfer"
 import { refusal } from "../ui"
-import { Body, Foot, Panel } from "./parts"
-import { AgentForm, type Connector } from "./agent-form"
+import { Body, Foot, MODAL, Panel } from "./parts"
+import { AgentForm, PlaceField, type Connector } from "./agent-form"
 import { Browse } from "./browse"
-import { applyOne, blankFields, canCreate, changedKeys, createPayload, emptySources, fieldsOfDraft, fieldsOfTemplate, lockedOf, mergeDraft, type FieldKey, type Fields, type Sources, type TemplateView } from "./rules"
+import { applyOne, blankFields, canCreate, changedKeys, connectorOf, connectorsFor, createPayload, emptySources, fieldsOfDraft, fieldsOfTemplate, lockedOf, mergeDraft, type FieldKey, type Fields, type Sources, type TemplateView } from "./rules"
 import { useDraft } from "./use-draft"
 import "./new-agent.css"
 
@@ -28,8 +28,6 @@ export interface Place {
   /** "# general" or the project's name. */
   name: string
 }
-
-const MODAL = "na-modal [&_.zr-dialog]:h-[min(var(--na-height,44rem),calc(100dvh-2rem))] [&_.zr-dialog]:gap-0! [&_.zr-dialog]:p-0!"
 
 type Step = { kind: "ai" } | { kind: "list" } | { kind: "edit"; item: Candidate } | { kind: "browse" } | { kind: "template"; view: TemplateView } | { kind: "scratch" }
 
@@ -265,9 +263,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
     back()
   }
 
-  const available = servers.state.kind === "ready" ? servers.state.data.filter((server) => server.enabled &&
-    (server.projectId === null || (place?.kind === "project" && addToPlace && server.projectId === place.id))) : []
-  const connectors: Connector[] = available.map((server) => ({ id: server.id, name: server.name, connected: true, readOnly: server.mode === "read" }))
+  const available = servers.state.kind === "ready" ? connectorsFor(servers.state.data, place?.kind === "project" && addToPlace ? place.id : null) : []
+  const connectors: Connector[] = available.map(connectorOf)
   for (const id of tpl?.connectors ?? []) {
     const entry = CATALOG.find((c) => c.id === id)
     if (!entry || !connectedOf(available, entry)) connectors.push({ id, name: entry?.name ?? id, connected: false })
@@ -340,7 +337,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
               </div>
             </Body>
             <Foot>
-              <Button variant="ghost" onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
+              <Button onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
               <Foot.Spacer />
               {noModel ? <Button onPress={() => navigate("/settings/providers")}>{t("builder.openProviders")}</Button>
                 : models.state.kind === "failed" ? <Button onPress={models.reload}>{t("common.retry")}</Button>
@@ -367,9 +364,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                   connectors={connectors}
                   onGrant={(id, grant) => setForm((prev) => ({ ...prev, fields: { ...prev.fields, grants: { ...prev.fields.grants, [id]: grant } } }))}
                   onConnect={() => navigate("/settings/connectors")}
-                  place={place}
-                  addToPlace={addToPlace}
-                  onAddToPlace={setAddToPlace}
+                  where={<PlaceField place={place} addToPlace={addToPlace} onAddToPlace={setAddToPlace} />}
                 >
                   {step.kind === "scratch" ? (
                     <>
@@ -417,7 +412,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
             </Body>
             <Foot>
               {error && <div role="alert" className="w-full [overflow-wrap:anywhere]"><Note tone="danger">{error}</Note></div>}
-              <Button variant="ghost" isDisabled={creating} onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
+              <Button isDisabled={creating} onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
               <Foot.Spacer />
               {!ready && !creating && !drafting && <span id="na-needs" role="status" className="min-w-0 text-small text-fg-secondary max-[720px]:order-first max-[720px]:w-full">{needs}</span>}
               {ready && !items.length && step.kind !== "edit" && <Button className="max-[520px]:order-first max-[520px]:w-full" variant="secondary" onPress={() => collect(true)}>{t("newAgent.flow.add")}</Button>}

@@ -102,6 +102,25 @@ export function withTeam(team: readonly string[], callableIds: readonly string[]
 /** The member list that makes `id` the lead: it first, the others in their order. */
 export const withLead = (ids: readonly string[], id: string) => [id, ...ids.filter((each) => each !== id)]
 
+// ---------- the lead's check (spec 058) ----------
+export interface CheckTime {
+  days: "weekdays" | "daily" | "hourly"
+  time: string
+}
+const HOURLY = "0 9-18 * * 1-5"
+export const cronOfCheck = ({ days, time }: CheckTime): string => {
+  if (days === "hourly") return HOURLY
+  const [hour, minute] = time.split(":").map(Number)
+  return `${minute} ${hour} * * ${days === "weekdays" ? "1-5" : "*"}`
+}
+/** undefined: a pattern this dialog doesn't write (changed in Routines). */
+export function checkOfCron(cron: string): CheckTime | undefined {
+  if (cron === HOURLY) return { days: "hourly", time: "09:00" }
+  const [, minute, hour, days] = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5)$/.exec(cron) ?? []
+  if (minute === undefined || hour === undefined) return undefined
+  return { days: days === "*" ? "daily" : "weekdays", time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}` }
+}
+
 // ---------- processes in a chat (parity 6.30) ----------
 export type ProcessKind =
   | { kind: "server"; command: string; ports: readonly number[] }

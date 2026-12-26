@@ -5,6 +5,7 @@ import { splitModel } from "../engines"
 import { canSandbox } from "../engines/claude-sdk"
 import { type AccessAsk, type AccessOutcome, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "../permissions"
 import { textResult } from "../tools"
+import { listsChanged } from "../changes"
 import { watchConnect } from "./connect-watch"
 import { routeCall } from "./connectors"
 import type { TurnToolCtx, TurnToolModule } from "./context"
@@ -45,6 +46,7 @@ const accessCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, 
     return textResult(`Not changed: ${whyNot(fresh)}`, true)
   }
   yield* store.updateAgent(agent.id, { permissions: fresh.next, access: fresh.access })
+  yield* listsChanged("agents")
   yield* finish(s, "ok", change.label)
   // A turn's tools are fixed when it starts (the engine lists them once), so the access lands in a turn of its
   // own: queued now, it starts as soon as this one ends, without the person writing again.

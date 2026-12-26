@@ -54,6 +54,10 @@ test("drawer: named region, close button, Escape closes, resizes with its splitt
   fireEvent.keyDown(screen.getByRole("separator", { name: "Resize" }), { key: "ArrowLeft" })
   expect(region.style.width).toBe("392px")
   expect(resize).toHaveBeenCalledWith(392)
+  const handled = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+  handled.preventDefault() // a menu inside took it
+  fireEvent(region, handled)
+  expect(close).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Close" }))
   expect(close).toHaveBeenCalledOnce()
   expect(screen.getByText("Restore")).toBeTruthy()

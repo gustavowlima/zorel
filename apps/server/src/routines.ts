@@ -97,7 +97,7 @@ const runChat = (r: RoutineRow, at: number) =>
     const agent = yield* store.agent(r.agentId)
     const own = yield* store.chatAccess(r.chatId)
     if (!agent) return null
-    const zone = (yield* profileOf(store)).zone
+    const zone = r.timezone ?? (yield* profileOf(store)).zone
     const when = new Date(at).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: own?.ownerId ?? null })
     yield* store.updateChat(chat.id, { title: `${r.name} · ${when}` })
@@ -142,7 +142,7 @@ const start = (routine: RoutineRow, queued: RunRow) =>
       return "started" as Started
     }
     const previous = yield* store.lastReport(r.id)
-    const zone = (yield* profileOf(store)).zone
+    const zone = r.timezone ?? (yield* profileOf(store)).zone
     const when = previous ? new Date(previous.createdAt).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }) : ""
     const text = addressed(runText(r.name, r.prompt, run.payload ?? undefined, run.label ?? undefined, previous ? { at: when, report: previous.report } : undefined), run, yield* store.agent(r.agentId))
     const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null, run: { automatic: run.trigger !== "now", quiet: true } }).pipe(
@@ -325,13 +325,14 @@ const onWaiting = (chatId: string, label: string) =>
 
 // ---------- the clock ----------
 // Every tick: each due routine runs once (a missed slot while asleep runs once, not once per slot), then gets
-// its next time in the person's zone.
+// its next time in its own zone.
 export const tick = Effect.gen(function* () {
   const store = yield* Store
   if ((yield* Runtime).paused()) return // paused: due routines run after resume (they stay due)
   const now = Date.now()
-  const zone = (yield* profileOf(store)).zone
+  const fallback = (yield* profileOf(store)).zone
   for (const r of yield* store.dueRoutines(now)) {
+    const zone = r.timezone ?? fallback
     yield* runRoutine(r.id, String(r.nextRunAt)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run failed", { routineId: r.id, cause: String(c) })))
     // A one-time schedule (spec 013) is done after its run: the routine turns off.
     if (r.schedule?.kind === "once") {

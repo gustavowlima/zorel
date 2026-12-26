@@ -114,12 +114,18 @@ export function Reply({ message: m, agents, round }: { message: Message; agents:
 // A reply being written: the author's ring, the live chip (opens the trace as it runs) and the text with a blue cursor.
 export function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyArray<Agent> }) {
   return (
-    <Shell agentId={live.agentId} agents={agents} working>
-      {live.text ? <Markdown text={live.text} live /> : null}
+    <Shell agentId={live.agentId} agents={agents} working={!live.paused}>
+      {live.text ? <Markdown text={live.text} live={!live.paused} /> : null}
       <TraceChip chip={liveChip(live.steps)} turnId={live.turnId} />
-      <T kind="body" tone="accentText" accessible={false}>
-        {CURSOR}
-      </T>
+      {live.paused ? (
+        <T kind="small" tone="muted">
+          {t("activity.paused")}
+        </T>
+      ) : (
+        <T kind="body" tone="accentText" accessible={false}>
+          {CURSOR}
+        </T>
+      )}
     </Shell>
   )
 }

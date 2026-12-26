@@ -2,7 +2,7 @@
 // level, the web, its own browser, its own computer, each connector in reach (the global ones and its project's), and what
 // was allowed for good (each removable). Edits the draft that the page's Save sends. Destructive tools always ask.
 import { t } from "@zorel/i18n"
-import { EmptyState, IconButton, Section, Segmented, buttonStyles } from "@zorel/ui"
+import { EmptyState, IconButton, Section, Segmented, SettingRow, buttonStyles } from "@zorel/ui"
 import { Link } from "react-router"
 import { Setting, SettingList } from "./setting"
 import { Chip, Chips, Hint } from "./ui"
@@ -36,11 +36,7 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
   const level = ACCESS.find((a) => a.id === draft.access)?.level ?? "write"
   const computer = p.computer ?? "none"
   const row = (key: string, title: string, hint: string, control: React.ReactNode, warn = false, lead?: React.ReactNode) => (
-    <Setting key={key} lit={warn}>
-      {lead}
-      <Setting.Text><Setting.Title>{title}</Setting.Title><Setting.Hint>{hint}</Setting.Hint></Setting.Text>
-      {control}
-    </Setting>
+    <SettingRow key={key} lead={lead} title={title} hint={hint} tone={warn ? "warning" : undefined} control={control} />
   )
   const flag = (key: "web" | "browser", on: string) => (
     <Segmented label={key === "web" ? t("agent.perm.web") : t("agent.perm.browser")} value={p[key] ? "on" : "off"} options={[{ id: "off", label: levelName("none") }, { id: "on", label: on }]} onChange={(v) => setPerm({ [key]: v === "on" })} />

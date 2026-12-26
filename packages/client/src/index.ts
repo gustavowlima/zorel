@@ -50,6 +50,7 @@ export { commentError } from "./api/comments"
 export { COALESCE_MS, createCommentStore, RETRY_MS, type CommentApi, type CommentFilter, type CommentSnapshot, type CommentStore, type PushThreads } from "./comment-store"
 export { Anchor, Author, COMMENT_ERRORS, MAX_BODY, MAX_QUOTE, MAX_THREADS, type Comment, type CommentError, type InboxEntry, type MentionRef, type Thread, type ThreadStatus } from "@zorel/contracts/comments"
 export { kindOfFile, type ContentKind } from "@zorel/contracts/content-kind"
+export { STEP_CUT } from "@zorel/contracts/steps"
 export { SHEET_LIMITS, type SheetPreview } from "@zorel/contracts/files"
 
 /** Spec 045: the live room of an artifact (a Yjs document and its awareness over one binary socket). */

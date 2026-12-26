@@ -7,6 +7,7 @@ import { ImageViewer } from "./image-viewer"
 import { MarkdownViewer } from "./markdown-viewer"
 import { MediaViewer } from "./media-viewer"
 import { PdfViewer } from "./pdf-viewer"
+import { SvgViewer } from "./svg-viewer"
 import { TextViewer } from "./text-viewer"
 import type { ViewerProps } from "./types"
 
@@ -20,6 +21,7 @@ export const VIEWERS: Readonly<Record<ContentKind, ViewerEntry | undefined>> = {
   text: { view: TextViewer },
   code: { view: TextViewer },
   html: { view: HtmlViewer, toggle: "rendered" },
+  svg: { view: SvgViewer, toggle: "rendered" },
   markdown: { view: MarkdownViewer, toggle: "rendered" },
   image: { view: ImageViewer },
   audio: { view: MediaViewer },
@@ -33,4 +35,4 @@ export const VIEWERS: Readonly<Record<ContentKind, ViewerEntry | undefined>> = {
 }
 
 /** Kinds whose content is text the Files panel's editor can show and save. */
-export const EDITABLE: ReadonlySet<ContentKind> = new Set(["text", "code", "html", "markdown", "csv"])
+export const EDITABLE: ReadonlySet<ContentKind> = new Set(["text", "code", "html", "svg", "markdown", "csv"])

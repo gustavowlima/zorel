@@ -14,7 +14,7 @@ describe("kindOfFile", () => {
     ["song.mp3", undefined, "audio"],
     ["clip.mp4", undefined, "video"],
     ["page.html", undefined, "html"],
-    ["logo.svg", "image/svg+xml", "unsupported"],
+    ["logo.svg", "image/svg+xml", "svg"],
     ["C:\\Users\\me\\notes.md", undefined, "markdown"],
     ["\\\\server\\share\\a.csv", undefined, "csv"],
     ["dir.d/readme", "text/plain", "text"],

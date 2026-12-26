@@ -93,7 +93,7 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
         </Panel>
       )}
       {managing && (
-        <Dialog title={t("failover.title")} isOpen onClose={() => setManaging(false)} size="lg">
+        <Dialog title={t("failover.title")} isOpen onClose={() => setManaging(false)} size="lg" closeLabel={t("common.close")}>
           <Muted className="block">{t("failover.intro")}</Muted>
           {list.length > 0 && (
             <SortableList
@@ -115,9 +115,8 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
               )}
             </SortableList>
           )}
-          <Actions className="justify-between">
+          <Actions>
             <Button size="sm" isDisabled={full} onPress={add} data-testid="failover-manage-add"><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
-            <Button onPress={() => setManaging(false)}>{t("common.close")}</Button>
           </Actions>
         </Dialog>
       )}

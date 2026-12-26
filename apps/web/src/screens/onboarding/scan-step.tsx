@@ -6,6 +6,8 @@ import { Button, Spinner } from "@zorel/ui"
 import { Check, Copy } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { LogoTile } from "../../components/logo-tile"
+import { SignInDialog } from "../settings/sign-in"
+import { m as signInText } from "../settings/sign-in-messages"
 import { providerLabel } from "../usage/rules"
 import { Head } from "./chrome"
 import { m } from "./messages"
@@ -26,6 +28,8 @@ function titleOf(name: string, { scan, failed }: Ais): string {
 }
 
 export function ScanStep({ name, ais, onApiKey }: ScanProps) {
+  const signing = ais.signingIn
+  const account = ais.scan?.accounts.find((a) => a.id === signing?.accountId)
   return (
     <>
       <Head title={titleOf(name, ais)} lede={m("connectLede")} />
@@ -41,6 +45,7 @@ export function ScanStep({ name, ais, onApiKey }: ScanProps) {
         <Button variant="link" className="px-0!" onPress={ais.reload}>{t("firstRun.checkAgain")}</Button>
       </div>
       {ais.scan && !ais.failed && !hasAnyAi(ais.scan) && <p className="m-0 text-center text-small leading-small text-balance text-fg-muted" role="note">{m("noAi")}</p>}
+      {signing && account && <SignInDialog name={nameOf(signing.provider)} account={account} onChanged={ais.reload} onClose={ais.closeSignIn} />}
     </>
   )
 }
@@ -81,5 +86,5 @@ function EngineAction({ engine, label, ais }: { engine: Engine; label: string; a
   if (state === "missing") return <Button size="sm" isDisabled={engine !== "antigravity" && !account} onPress={() => void ais.install(engine, label)}>{t("providers.install")}</Button>
   const link = links[engine]
   if (state === "signingIn" && link) return <Button size="sm" onPress={() => openUrl(link)}>{t("accounts.openLogin")}</Button>
-  return <Button size="sm" isDisabled={state === "signingIn"} onPress={() => account && engine !== "antigravity" && void ais.signIn(engine, account.id)}>{t("accounts.signIn")}</Button>
+  return <Button size="sm" onPress={() => account && engine !== "antigravity" && void ais.signIn(engine, account.id)}>{state === "signingIn" ? signInText("resume") : t("accounts.signIn")}</Button>
 }

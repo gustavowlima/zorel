@@ -1,7 +1,8 @@
-import type { Access, AgentWorktree, Effort } from "@zorel/contracts"
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
+import type { Access, AgentWorktree, Effort, TaskCheck } from "@zorel/contracts"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { chats, devices, messages, suggestions, tasks, turns } from "../schema"
+import type { TaskQuestion } from "../tasks"
 import { now, defined } from "./shared"
 import type { Core } from "./core"
 
@@ -51,9 +52,56 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
   // A planned task (no chat of its own) starts: its chat, once. Answers whether it was still planned.
   setTaskChat: (id: string, taskChatId: string) =>
     Effect.orDie(db.update(tasks).set({ taskChatId, updatedAt: now() }).where(and(eq(tasks.id, id), isNull(tasks.taskChatId))).returning({ id: tasks.id }).pipe(Effect.map((rows) => rows.length > 0))),
+  // What agents wrote on a chat's board and nobody has begun (spec 058), oldest first: goals and planned parts. One with a
+  // chat or a turn of its own is a hand-off; one without byAgentId is the person's, theirs to start.
+  plannedTasks: (chatId: string) =>
+    Effect.orDie(
+      db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.chatId, chatId), isNull(tasks.closed), isNull(tasks.taskChatId), isNotNull(tasks.byAgentId), eq(tasks.kind, "work"), sql`not exists (select 1 from turns t where t.task_id = ${tasks.id})`))
+        .orderBy(asc(tasks.createdAt))
+    ),
+  setTaskTurn: (taskChatId: string, turnId: string) => Effect.orDie(db.update(chats).set({ taskTurn: turnId, taskReport: null }).where(eq(chats.id, taskChatId)).pipe(Effect.asVoid)),
+  // The task a chat was made for (a hand-off's own chat).
+  taskOfChat: (taskChatId: string) => Effect.orDie(db.select().from(tasks).where(eq(tasks.taskChatId, taskChatId)).limit(1).pipe(Effect.map((r) => r[0]))),
+  // An earlier hand-off goes on in its own chat (spec 055): open again, with nothing left of its last report or question.
+  // taskOf: the chat that waits for its answer (null: none).
+  reopenTask: (id: string, taskChatId: string, taskOf: string | null) =>
+    Effect.orDie(
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          yield* tx.update(tasks).set({ closed: null, closedAt: null, outcome: null, updatedAt: now() }).where(eq(tasks.id, id))
+          yield* tx.update(chats).set({ taskOf, taskQuestion: null }).where(eq(chats.id, taskChatId))
+        })
+      )
+    ),
+  setTaskQuestion: (taskChatId: string, question: TaskQuestion) => Effect.orDie(db.update(chats).set({ taskQuestion: question }).where(eq(chats.id, taskChatId)).pipe(Effect.asVoid)),
+  // The questions still waiting for an asker's turn, with that turn's state (null: it is gone, with its chat).
+  pendingQuestions: (turnId?: string) =>
+    Effect.orDie(
+      db
+        .select({ chatId: chats.id, question: chats.taskQuestion, state: turns.state, outside: turns.outside })
+        .from(chats)
+        .leftJoin(turns, eq(turns.id, sql`json_extract(${chats.taskQuestion}, '$.turnId')`))
+        .where(turnId === undefined ? sql`json_extract(${chats.taskQuestion}, '$.turnId') is not null` : sql`json_extract(${chats.taskQuestion}, '$.turnId') = ${turnId}`)
+        .pipe(Effect.map((rows) => rows.map((r) => ({ ...r, question: r.question! }))))
+    ),
+  // What counts as done changes from what it is now: two calls at once lose nothing.
+  editChecks: (id: string, edit: (checks: ReadonlyArray<TaskCheck>) => ReadonlyArray<TaskCheck>) =>
+    Effect.orDie(
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          const [row] = yield* tx.select({ checks: tasks.checks }).from(tasks).where(eq(tasks.id, id))
+          const checks = edit(row?.checks ?? [])
+          yield* tx.update(tasks).set({ checks, updatedAt: now() }).where(eq(tasks.id, id))
+          return checks
+        })
+      )
+    ),
   setTaskTitle: (id: string, title: string) => Effect.orDie(db.update(tasks).set({ title, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
   // A hand-off by mention reports on its own task (it has no task chat to report from): partial or blocked, task open.
-  setTaskOutcome: (id: string, outcome: "partial" | "blocked") => Effect.orDie(db.update(tasks).set({ outcome, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
+  setTaskOutcome: (id: string, outcome: "partial" | "blocked" | null) => Effect.orDie(db.update(tasks).set({ outcome, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
   // The person closes a task ("done" or "dropped") or reopens it (null). The last report's outcome stays.
   setTaskClosed: (id: string, closed: "done" | "dropped" | null) =>
     Effect.orDie(
@@ -80,7 +128,7 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
           }
           const linked = yield* tx.update(turns).set({ taskId: null }).where(inArray(turns.taskId, ids)).returning({ id: turns.id, chatId: turns.chatId, state: turns.state })
           yield* tx.update(suggestions).set({ taskId: null }).where(inArray(suggestions.taskId, ids))
-          yield* tx.update(chats).set({ taskOf: null, resumeAt: null }).where(inArray(chats.id, own))
+          yield* tx.update(chats).set({ taskOf: null, taskQuestion: null, resumeAt: null }).where(inArray(chats.id, own))
           yield* tx.delete(tasks).where(inArray(tasks.id, ids))
           return { chats: own, turns: linked.filter((t) => t.state === "queued" || t.state === "running") }
         })

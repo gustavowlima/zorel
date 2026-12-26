@@ -100,6 +100,6 @@ test("a page is changed only after reading it, and only if nobody changed it sin
 test("withOverride: what the person set replaces what was proposed, nothing else", () => {
   const [proposed] = createInputs({ name: "Dev", instructions: "Build.", access: "ask" }, { model: "claude-cli/sonnet", effort: null, access: "workspace" })
   expect(withOverride(proposed!, undefined)).toBe(proposed!)
-  const set = withOverride(proposed!, { model: "codex-cli/gpt-5", access: "full", permissions: { ...DEFAULT_PERMISSIONS, browser: true } })
-  expect([set.model, set.access, set.permissions.browser, set.name, set.effort]).toEqual(["codex-cli/gpt-5", "full", true, "Dev", proposed!.effort])
+  const set = withOverride(proposed!, { name: "Rita", instructions: "Review it.", model: "codex-cli/gpt-5", access: "full", permissions: { ...DEFAULT_PERMISSIONS, browser: true } })
+  expect([set.model, set.access, set.permissions.browser, set.name, set.instructions, set.effort, set.title]).toEqual(["codex-cli/gpt-5", "full", true, "Rita", "Review it.", proposed!.effort, proposed!.title])
 })

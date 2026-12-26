@@ -3,6 +3,7 @@
 // published by the handlers.
 import type { Agent, Chat } from "@zorel/contracts"
 import type { WorkStep } from "@zorel/contracts/events"
+import { STEP_CUT } from "@zorel/contracts/steps"
 import { Cause, Effect, Exit } from "effect"
 import { BROWSER_TOOLS } from "../browser-tools"
 import { profileOf } from "../browser"
@@ -50,7 +51,6 @@ const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remot
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
-const STOPPED = "Stopped: the turn ended."
 
 // The reading tools with nothing to read in this chat, for this agent (they come back once there is).
 const idleTools = (rt: RuntimeCore, chat: Chat, agent: Agent | undefined, mem: Pick<Repository, "activeMemories">) =>
@@ -165,7 +165,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
           },
           name,
           args
-        ).pipe(Effect.onInterrupt(() => Effect.forEach([...open.values()], (s) => finish(s, "refused", STOPPED), { discard: true })))
+        ).pipe(Effect.onInterrupt(() => Effect.forEach([...open.values()], (s) => finish(s, "refused", STEP_CUT), { discard: true })))
       })
     }
     // The one place a tool runs: the engines call it and wait for a promise. A refusal is an answer; anything else that
@@ -175,7 +175,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const call: Session["call"] = (name, args) =>
       Effect.runPromiseExit(answer(dispatch(name, args)), { signal: over.signal }).then((end) => {
         if (Exit.isSuccess(end)) return end.value
-        if (Cause.hasInterruptsOnly(end.cause)) return textResult(STOPPED, true)
+        if (Cause.hasInterruptsOnly(end.cause)) return textResult(STEP_CUT, true)
         throw Cause.squash(end.cause)
       })
     const ctx: TurnToolCtx = { rt, ports: rt.artifactPorts.current ?? {}, chat, row, agent, person, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call: dispatch }

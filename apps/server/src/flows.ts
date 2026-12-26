@@ -358,7 +358,7 @@ export const runFlow = (routine: RoutineRow, run: RunRow, hooks: FlowHooks): Eff
     const outputs = new Map<string, unknown>()
     // ponytail: "wrote" is only known for this process's steps; a resumed tool-only run may end "nothing" instead of "something".
     const last012 = yield* store.lastReport(r.id)
-    const zone = (yield* profileOf(store)).zone
+    const zone = r.timezone ?? (yield* profileOf(store)).zone
     const previous = last012 && last012.id !== run.id ? { at: new Date(last012.createdAt).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }), report: last012.report } : undefined
     const ctxBase = { r, run, graph, outputs, outside: run.payload != null, wrote: { value: false }, previous }
     let last: unknown

@@ -2,12 +2,13 @@
 // It follows the tail while you are there (`maintainScrollAtEnd`), keeps your place when you scroll up, shows a jump button
 // when you are away from the latest row, and scrolls a row into view on request (a link to a message, a find match). It
 // remembers where each chat was read (reading-position.ts): the first row on screen and how far into it, saved as you scroll
-// and put back when the chat opens again. A question that arrives is followed when you are at the tail, announced when not.
+// and put back when the chat opens again. A request that arrives is followed when you are at the tail; while the card of one is
+// out of sight, a button says who asks and goes to it.
 import { LegendList, type LegendListRef } from "@legendapp/list/react"
-import { t } from "@zorel/i18n"
-import { Button, IconButton, ScrollRail, type ScrollRailItem } from "@zorel/ui"
+import { AgentFace, Button, IconButton, ScrollRail, type ScrollRailItem } from "@zorel/ui"
 import { ArrowDown } from "@zorel/icons"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { toneOf } from "./chat-context"
 import { m } from "./messages"
 import type { Row } from "./model/rules"
 import { placeOf, readReading, writeReading } from "./reading-position"
@@ -30,6 +31,19 @@ const MAINTAIN_END = { animated: false } as const
 const MAINTAIN_POSITION = { data: true } as const
 const Spacer = ({ height }: { height: number }) => <div style={{ height }} aria-hidden />
 
+/** A request that waits on the person: its card (`data-request`) is in the row `key`; `atEnd`: at the end of the chat, where the reply being written is. */
+export interface Ask {
+  id: string
+  key: string
+  atEnd: boolean
+  /** Who asks ("Ana asks for your approval"). */
+  label: string
+  face: ReturnType<typeof toneOf>
+}
+/** How long the list takes to mount and measure a card, before it is looked for on screen. */
+const LOOK_MS = 150
+const NO_ASKS: ReadonlyArray<Ask> = []
+
 interface TranscriptProps {
   /** The chat shown: its reading place is kept under this id. */
   chatId: string
@@ -40,8 +54,8 @@ interface TranscriptProps {
   label: string
   /** The questions asked, for the rail beside the list (see `turnMarks`). */
   marks: ReadonlyArray<ScrollRailItem>
-  /** The latest question waiting in a reply of this list: its approval id and the key of the row that holds its card. */
-  asking?: { id: string; key: string } | undefined
+  /** What waits on the person, oldest first. */
+  asks?: ReadonlyArray<Ask>
   /** The list reached its first row and the chat has earlier messages: fetch the page before. */
   onLoadOlder?: (() => void) | undefined
 }
@@ -52,12 +66,12 @@ const logged = (what: string) => (error: unknown) => console.error(what, error)
 const writing = (el: Element | null) =>
   (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) ? el.value !== "" : el instanceof HTMLElement && el.isContentEditable && (el.textContent ?? "").trim() !== ""
 
-export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking, onLoadOlder }: TranscriptProps) {
+export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = NO_ASKS, onLoadOlder }: TranscriptProps) {
   const list = useRef<LegendListRef>(null)
   const box = useRef<HTMLDivElement>(null)
   const [away, setAway] = useState(false)
-  // A question that came while you were away from the tail (its approval id): the notice that goes to it.
-  const [unseen, setUnseen] = useState<string>()
+  // The requests whose card is not on screen (a row far away isn't even mounted).
+  const [hidden, setHidden] = useState<ReadonlyArray<string>>([])
   // The first row on screen (for the rail).
   const [firstVisible, setFirstVisible] = useState(0)
   // The place this chat was left at, read once (ChatScreen keys this component by chat); saving starts only after it is back, so the first (top) scroll never overwrites it.
@@ -85,15 +99,35 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking,
   // place can still be asked of it (a passive one runs after, and would find nothing).
   useLayoutEffect(() => flush, [flush])
 
+  const latestAsks = useRef(asks)
+  useLayoutEffect(() => {
+    latestAsks.current = asks
+  })
+  const look = useCallback(() => {
+    const view = box.current?.getBoundingClientRect()
+    if (!view) return
+    const out = latestAsks.current.filter(({ id }) => {
+      const card = box.current?.querySelector(`[data-request="${CSS.escape(id)}"]`)?.getBoundingClientRect()
+      return !card || card.bottom < view.top || card.top > view.bottom
+    })
+    setHidden((was) => (was.length === out.length && out.every((ask, i) => ask.id === was[i]) ? was : out.map((ask) => ask.id)))
+  }, [])
+  const asked = asks.map((ask) => ask.id).join()
+  useEffect(() => {
+    if (!asked) return setHidden([])
+    const id = setTimeout(look, LOOK_MS)
+    return () => clearTimeout(id)
+  }, [asked, rows, look])
+
   const onScroll = useCallback(({ nativeEvent }: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
     const near = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < NEAR_BOTTOM_PX
     setAway((was) => (was === !near ? was : !near))
-    if (near) setUnseen(undefined)
+    if (latestAsks.current.length > 0) look()
     if (!placed.current) return
     scrolled.current = { near }
     clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(flush, SAVE_MS)
-  }, [flush])
+  }, [flush, look])
 
   // Put the place back once the rows are here: the row it was at, and the same distance into it. A link to a message wins.
   // The list re-aims while the estimates are replaced by measures; the promise settles when it has landed.
@@ -121,18 +155,17 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking,
     // Only a new request scrolls.
   }, [reveal?.nonce])
 
-  // A question arrives. At the tail the list goes to its card and the answer box is ready (unless the person is writing
-  // elsewhere); away from the tail a notice says it came and goes to it. While the saved place is still being put back the list is
-  // not at the tail: the notice is set, and shows only if the place turns out to be away from it.
+  // A request arrives at the tail while you are there: the list goes to its card and a question's answer box is ready (unless
+  // the person is writing elsewhere). Anywhere else, or while the saved place is still being put back, nothing moves.
+  const latest = asks.findLast((ask) => ask.atEnd)?.id
   useEffect(() => {
-    if (!asking) return setUnseen(undefined)
-    if (away || !placed.current) return setUnseen(asking.id)
+    if (!latest || away || !placed.current) return
     void list.current?.scrollToEnd({ animated: false }).then(() => {
       if (writing(document.activeElement)) return
-      const field = [...(box.current?.querySelectorAll<HTMLInputElement>("input[data-ask-id]") ?? [])].find((input) => input.dataset.askId === asking.id)
+      const field = [...(box.current?.querySelectorAll<HTMLInputElement>("input[data-ask-id]") ?? [])].find((input) => input.dataset.askId === latest)
       field?.focus({ preventScroll: true })
-    }, logged("scroll to the question failed"))
-  }, [asking?.id])
+    }, logged("scroll to the request failed"))
+  }, [latest])
 
   // Row index by key: the rail's marks find their rows without a search per mark on every render (this re-renders per token).
   const rowAt = useMemo(() => new Map(rows.map((row, i) => [row.key, i])), [rows])
@@ -140,6 +173,8 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking,
   const marked = useMemo(() => marks.flatMap((mark) => (rowAt.has(mark.id) ? [{ mark, at: rowAt.get(mark.id)! }] : [])), [marks, rowAt])
   const active = away ? marked.filter((x) => x.at <= firstVisible).at(-1)?.mark.id ?? marked[0]?.mark.id : marked.at(-1)?.mark.id
 
+  const unseen = asks.filter((ask) => hidden.includes(ask.id))
+  const next = unseen[0] // the one that waits the longest
   const jump = () => {
     void list.current?.scrollToEnd({ animated: false }).catch(logged("scroll to the end failed"))
     setAway(false)
@@ -177,12 +212,16 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking,
         )}
       />
       <ScrollRail items={marked.map((x) => x.mark)} activeId={active} label={m("railLabel")} onSelect={(id) => goTo(id, "start")} />
-      {away ? (
-        <span className="absolute right-6 bottom-3 flex items-center gap-2">
-          {unseen && asking ? <Button variant="secondary" size="sm" onPress={() => (setUnseen(undefined), goTo(asking.key, "end"))}>{t("question.asked")}</Button> : null}
-          <IconButton icon={ArrowDown} label={m("jumpToLatest")} variant="secondary" onPress={jump} />
-        </span>
-      ) : null}
+      <span className="absolute right-6 bottom-3 flex items-center gap-2">
+        {next ? (
+          <Button variant="secondary" size="sm" onPress={() => goTo(next.key, next.atEnd ? "end" : "center")}>
+            <AgentFace {...next.face} size={18} />
+            {next.label}
+            {unseen.length > 1 ? <span className="text-fg-muted tabular-nums">+{unseen.length - 1}</span> : null}
+          </Button>
+        ) : null}
+        {away ? <IconButton icon={ArrowDown} label={m("jumpToLatest")} variant="secondary" onPress={jump} /> : null}
+      </span>
     </div>
   )
 }

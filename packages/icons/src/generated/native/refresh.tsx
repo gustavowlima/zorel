@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native"
 
 export const Refresh = makeNativeIcon("refresh", (color) => ({
-  stroke: 1.5, body: <><Path d="M5.66 9.04A7 7 0 0 1 18.34 9.04M18.34 9.04L14.74 8.49M18.34 9.04L20.23 5.92" /><Path d="M18.34 14.96A7 7 0 0 1 5.66 14.96M5.66 14.96L9.26 15.51M5.66 14.96L3.77 18.08" /></>
+  stroke: 1.5, body: <><Path d="M4.78 11.37A7.25 7.25 0 0 1 18.25 8.25M18.25 3.75V8.25H13.75" /><Path d="M19.22 12.63A7.25 7.25 0 0 1 5.75 15.75M5.75 20.25V15.75H10.25" /></>
 }))

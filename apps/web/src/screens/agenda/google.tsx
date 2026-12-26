@@ -159,7 +159,7 @@ function GoogleConnectionToast({ state, onClose }: { state: GoogleState; onClose
     <Toast className="fixed inset-x-0 bottom-6 mx-auto w-max max-w-[calc(100%-2rem)] flex-wrap gap-2 py-2 pr-2 pl-4 text-small" role={state.kind === "failed" ? "alert" : "status"}>
       <span>{message}</span>
       {state.kind === "ready" && <Button size="xs" onPress={state.open}>{m("googleOpenBrowser")}</Button>}
-      <Button variant="ghost" size="xs" onPress={onClose}>{t(pending ? "common.cancel" : "common.close")}</Button>
+      <Button size="xs" onPress={onClose}>{t(pending ? "common.cancel" : "common.close")}</Button>
     </Toast>
   )
 }
@@ -181,13 +181,8 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
   // A team server's member can't set the team's client: they are told to ask an admin.
   if (!info.canEdit) {
     return (
-      <Dialog title={t("google.setupTitle")} isOpen onClose={onClose}>
+      <Dialog title={t("google.setupTitle")} isOpen onClose={onClose} closeLabel={t("common.close")}>
         <p className="zr-dialog-body">{t("google.askAdmin")}</p>
-        <div className="zr-dialog-actions">
-          <Button variant="primary" onPress={onClose}>
-            {t("common.close")}
-          </Button>
-        </div>
       </Dialog>
     )
   }
@@ -248,7 +243,7 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
         )}
         <div className="zr-dialog-actions">
           {stored && (
-            <Button variant="ghost" onPress={remove}>
+            <Button onPress={remove}>
               {t("common.remove")}
             </Button>
           )}

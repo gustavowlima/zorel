@@ -61,7 +61,7 @@ export function LoginDialog({ item, site: asked = "", addAgent, passwordLocked =
         {!passwordLocked && <Field label={t("vault.password")} type="password" autoComplete="new-password" description={hint} value={password} onChange={setPassword} maxLength={500} error={short ? t("vault.passwordShort", { count: engine.vault.passwordMin }) : undefined} />}
         {error.other && <ErrorLine>{error.other}</ErrorLine>}
         <DialogActions>
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" isDisabled={!ready}>{t("common.save")}</Button>
         </DialogActions>
       </DialogForm>

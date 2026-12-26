@@ -74,7 +74,7 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, na
         <div className="zr-usage-chart">
           <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />
         </div>
-        {only && <div className="ms-13 flex items-center gap-1.5 text-small text-fg-secondary"><span className="zr-usage-dot" style={{ background: only.color }} aria-hidden />{only.name}</div>}
+        {only && <div className="ms-15 flex items-center gap-1.5 text-small text-fg-secondary"><span className="zr-usage-dot" style={{ background: only.color }} aria-hidden />{only.name}</div>}
       </div>
     </section>
   )

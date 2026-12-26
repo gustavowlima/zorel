@@ -1,0 +1,1 @@
+ALTER TABLE `chats` ADD `task_question` text;

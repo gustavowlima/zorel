@@ -1,12 +1,13 @@
-// Step 2 of the New agent modal: one form for a template and for Do zero. Name, role, what it does, the full instructions,
-// model and reasoning, access (never full here), what it will use, and where it works (spec 041). Each field may
+// The form an agent is made with: step 2 of the New agent modal (a template, Do zero) and the edit of an agent another one
+// proposed in a chat. Name, role, what it does, the full instructions, model and reasoning, access, what it will use, and
+// where it works (`where`, spec 041). Each field may
 // say where its value came from: "From the draft" or "Yours" (Do zero only).
 import { t } from "@zorel/i18n"
 import { Button, Select, Switch } from "@zorel/ui"
 import { type ReactNode, useId } from "react"
 import { ModelPicker } from "../../chat/model-picker"
 import { EFFORTS, takesEffort } from "../../chat/model-picker/rules"
-import type { Effort } from "../types"
+import type { Access, Effort } from "../types"
 import { Dim, FormField, Panel, UseRow } from "./parts"
 import type { FieldKey, Fields, Sources } from "./rules"
 
@@ -18,6 +19,9 @@ export interface Connector {
 }
 
 const SOURCE_LABEL = { draft: "newAgent.source.draft", mine: "newAgent.source.mine" } as const
+
+/** The longest text the engine takes in each field. */
+const MAX = { name: 80, title: 60, description: 300, instructions: 8000 } as const
 
 /** Full-width controls inside a field (the select and model triggers are other components' classes). */
 const WIDE = "[&_.zr-select]:w-full [&_.zr-select-trigger]:w-full [&_.zr-model]:w-full [&_.zr-model-trigger]:w-full [&_.zr-model-trigger]:h-(--control-h)"
@@ -36,11 +40,33 @@ export interface AgentFormProps {
   connectors: readonly Connector[]
   onConnect: () => void
   onGrant: (id: string, grant: "none" | "read" | "write") => void
-  place: { name: string } | null
   /** A draft is running or its fields are still landing. */
   busy?: boolean
-  addToPlace: boolean
-  onAddToPlace: (on: boolean) => void
+  /** Where it will work (`PlaceField`); absent when that is already settled. */
+  where?: ReactNode
+  /** The access levels to choose from; full access only where the person decides on an agent already proposed. */
+  levels?: readonly Access[]
+}
+
+const LEVEL = {
+  workspace: { label: "newAgent.workspaceLabel", hint: "newAgent.workspaceHint" },
+  ask: { label: "newAgent.askLabel", hint: "newAgent.askHint" },
+  full: { label: "access.full", hint: "access.fullHint" }
+} as const
+
+/** The place the agent joins when it is created: a switch, or a line when it joins none. */
+export function PlaceField({ place, addToPlace, onAddToPlace }: { place: { name: string } | null; addToPlace: boolean; onAddToPlace: (on: boolean) => void }) {
+  return (
+    <FormField>
+      <span className="zr-field-label">{t("newAgent.where.title")}</span>
+      {place ? (
+        <UseRow alone>
+          <Switch isSelected={addToPlace} onChange={onAddToPlace}>{t("newAgent.where.add", { place: place.name })}</Switch>
+        </UseRow>
+      ) : null}
+      {(!place || !addToPlace) && <p className="zr-field-hint m-0">{t("newAgent.where.nowhere")}</p>}
+    </FormField>
+  )
 }
 
 export function AgentForm(props: AgentFormProps) {
@@ -63,11 +89,11 @@ export function AgentForm(props: AgentFormProps) {
       <label className="zr-field">
         <span className="zr-field-label">{label}</span>
         {multiline ? (
-          <textarea className="zr-input zr-textarea resize-y!" rows={2} placeholder={t("newAgent.descriptionExample")} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
+          <textarea className="zr-input zr-textarea resize-y!" rows={2} maxLength={MAX[key]} placeholder={t("newAgent.descriptionExample")} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
         ) : (
           <input className="zr-input"
             // biome-ignore lint/a11y/noAutofocus: the dialog opens to type the name, unless the assistant is already asking
-            autoFocus={key === "name" && !props.assisting} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
+            autoFocus={key === "name" && !props.assisting} maxLength={MAX[key]} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
         )}
       </label>
     )
@@ -111,12 +137,12 @@ export function AgentForm(props: AgentFormProps) {
         <div className="zr-field">
           <span className="zr-field-label">{t("newAgent.form.access")}</span>
           <div role="radiogroup" aria-label={t("newAgent.form.access")} className="flex flex-col gap-1">
-            {(["workspace", "ask"] as const).map((mode) => (
+            {(props.levels ?? (["workspace", "ask"] as const)).map((mode) => (
               <label key={mode} className="na-choice flex cursor-default items-start gap-2.5 rounded-item border border-border px-3 py-2 text-body-sm">
                 <input type="radio" name={accessId} value={mode} checked={fields.access === mode} onChange={() => onEdit("access", mode)} className="mt-0.5 size-4 shrink-0 accent-accent" />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{t(mode === "workspace" ? "newAgent.workspaceLabel" : "newAgent.askLabel")}</span>
-                  <span className="text-small leading-label text-fg-muted">{t(mode === "workspace" ? "newAgent.workspaceHint" : "newAgent.askHint")}</span>
+                  <span className="font-medium">{t(LEVEL[mode].label)}</span>
+                  <span className="text-small leading-label text-fg-muted">{t(LEVEL[mode].hint)}</span>
                 </span>
               </label>
             ))}
@@ -162,18 +188,10 @@ export function AgentForm(props: AgentFormProps) {
           "instructions",
           <label className="zr-field">
             <span className="zr-field-label">{t("newAgent.form.instructions")}</span>
-            <textarea className="zr-input zr-textarea resize-y!" rows={7} placeholder={t("newAgent.instructionsHint")} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
+            <textarea className="zr-input zr-textarea resize-y!" rows={7} maxLength={MAX.instructions} placeholder={t("newAgent.instructionsHint")} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
           </label>
         )}
-        <FormField>
-          <span className="zr-field-label">{t("newAgent.where.title")}</span>
-          {props.place ? (
-            <UseRow alone>
-              <Switch isSelected={props.addToPlace} onChange={props.onAddToPlace}>{t("newAgent.where.add", { place: props.place.name })}</Switch>
-            </UseRow>
-          ) : null}
-          {(!props.place || !props.addToPlace) && <p className="zr-field-hint m-0">{t("newAgent.where.nowhere")}</p>}
-        </FormField>
+        {props.where}
       </div>
       <div className="na-settings flex min-w-0 flex-col gap-4 max-[600px]:gap-3">
         <h3 className="m-0 flex min-h-8 items-center text-body font-semibold">{t("newAgent.flow.config")}</h3>

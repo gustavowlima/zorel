@@ -134,7 +134,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
           </p>
         )}
         <div className="zr-dialog-actions">
-          <Button variant="ghost" onPress={onClose}>
+          <Button onPress={onClose}>
             {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" isDisabled={busy}>

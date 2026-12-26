@@ -74,3 +74,6 @@ export function interleave<S>(text: string, steps: ReadonlyArray<S>, atOf: (s: S
   if (loose.length) out.push({ kind: "steps", key: `g${out.length}`, steps: loose })
   return out
 }
+
+/** What a step's output starts with when its turn was stopped or paused midway: it didn't fail and nobody refused it. */
+export const STEP_CUT = "Stopped: the turn ended."

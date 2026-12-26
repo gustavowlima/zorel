@@ -12,6 +12,7 @@
   font-size: var(--text-body);
   color: var(--color-text);
 }
+.na-editor .zr-model-trigger { background: var(--color-bg-field); border: 1px solid var(--color-border-field); border-radius: var(--radius-item); }
 .na-editor .zr-model-trigger > svg:last-child { margin-inline-start: auto; flex: none; color: var(--color-text-muted); }
 .na-editor .zr-switch { width: 100%; flex-direction: row-reverse; justify-content: space-between; overflow-wrap: anywhere; }
 .na-editor .na-choice:has(:checked) { background: var(--color-bg-field); border-color: var(--color-accent-line); }

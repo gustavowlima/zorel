@@ -75,7 +75,7 @@ export function DeleteDialog({ routine, onClose, onDelete }: { routine: Routine 
     <Dialog title={t("routines.deleteTitle", { name: routine?.name ?? "" })} isOpen={routine !== null} onClose={onClose}>
       <p className="text-fg-muted">{t("routines.deleteBody")}</p>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+        <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="danger" onPress={() => { if (routine) onDelete(routine.id); onClose() }}>{t("common.delete")}</Button>
       </div>
     </Dialog>

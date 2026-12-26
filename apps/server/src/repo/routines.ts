@@ -10,13 +10,13 @@ export const routinesRepo = ({ db, first, chat, agent, addVersion, keep }: Core)
   routines: () => Effect.orDie(db.select().from(routines).orderBy(asc(routines.createdAt))),
   routine: (id: string) => Effect.orDie(db.select().from(routines).where(eq(routines.id, id)).pipe(Effect.map(first))),
   routineByToken: (token: string) => Effect.orDie(db.select().from(routines).where(eq(routines.token, token)).pipe(Effect.map(first))),
-  createRoutine: (input: { agentId: string; chatId: string; name: string; prompt: string; cron: string | null; token: string | null; nextRunAt: number | null; watch: RoutineWatch | null } & { [K in keyof RoutineSettings]?: RoutineSettings[K] | undefined }) =>
+  createRoutine: (input: { timezone?: string | undefined; agentId: string; chatId: string; name: string; prompt: string; cron: string | null; token: string | null; nextRunAt: number | null; watch: RoutineWatch | null } & { [K in keyof RoutineSettings]?: RoutineSettings[K] | undefined }) =>
     Effect.gen(function* () {
-      const r = { id: crypto.randomUUID(), ...ROUTINE_DEFAULTS, ...defined(input), watchSeen: null, watchAt: null, enabled: true, lastRunAt: null, lastStatus: null, dayRanOn: null, version: null, schedule: null, watchEvery: 5, createdAt: now() } as typeof routines.$inferSelect
+      const r = { id: crypto.randomUUID(), timezone: null, ...ROUTINE_DEFAULTS, ...defined(input), watchSeen: null, watchAt: null, enabled: true, lastRunAt: null, lastStatus: null, dayRanOn: null, version: null, schedule: null, watchEvery: 5, createdAt: now() } as typeof routines.$inferSelect
       yield* db.insert(routines).values(r)
       return r
     }).pipe(Effect.orDie),
-  updateRoutine: (id: string, input: { [K in "name" | "prompt" | "cron" | "token" | "watch" | "watchSeen" | "watchAt" | "enabled" | "nextRunAt" | "lastRunAt" | "lastStatus" | "onDayStart" | "dayRanOn" | "lookFirst" | "delivery" | "tell" | "urgent" | "version" | "schedule" | "watchEvery" | "runIn" | "runChatId"]?: (typeof routines.$inferInsert)[K] | undefined }) =>
+  updateRoutine: (id: string, input: { [K in "name" | "prompt" | "cron" | "token" | "watch" | "watchSeen" | "watchAt" | "enabled" | "nextRunAt" | "lastRunAt" | "lastStatus" | "onDayStart" | "dayRanOn" | "lookFirst" | "delivery" | "tell" | "urgent" | "version" | "schedule" | "timezone" | "watchEvery" | "runIn" | "runChatId"]?: (typeof routines.$inferInsert)[K] | undefined }) =>
     Effect.gen(function* () {
       const set = defined(input)
       if (Object.keys(set).length) yield* db.update(routines).set(set).where(eq(routines.id, id))

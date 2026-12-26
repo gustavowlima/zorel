@@ -1,7 +1,7 @@
 // The steps as a flow on the canvas (apps/desktop routines/flow/canvas.rs): a card per step, paths between them, steps
 // dragged anywhere; a connection drawn from a handle rewires the path (a split's yes and no are two handles); double
 // click or Enter opens a step's fields in a dialog; Delete removes the selected steps.
-import { Button, Dialog, DialogActions, cx } from "@zorel/ui"
+import { Dialog, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { useMemo, useRef } from "react"
 import { FlowCanvas, type FlowEdge, type FlowNode } from "../../../components/flow-canvas"
@@ -82,9 +82,8 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         onNodeOpen={(id) => ed.setOpen(id)}
         onNodesDelete={(ids) => ed.edit((x) => ids.reduce((acc, id) => remove(acc, id), x))}
       />
-      <Dialog title={shown ? tk(`flows.kind.${shown.kind}`) : ""} isOpen={open !== undefined} onClose={() => ed.setOpen(null)}>
+      <Dialog title={shown ? tk(`flows.kind.${shown.kind}`) : ""} isOpen={open !== undefined} onClose={() => ed.setOpen(null)} closeLabel={t("common.close")}>
         {shown && <StepFields ed={ed} g={g} n={shown} />}
-        <DialogActions><Button variant="secondary" onPress={() => ed.setOpen(null)}>{t("common.close")}</Button></DialogActions>
       </Dialog>
     </div>
   )

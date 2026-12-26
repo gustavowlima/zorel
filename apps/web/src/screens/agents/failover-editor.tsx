@@ -62,7 +62,7 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
           {error && <ErrorText>{error}</ErrorText>}
         </Card>
       )}
-      <Dialog title={t("failover.title")} isOpen={open} onClose={() => setOpen(false)} size="lg">
+      <Dialog title={t("failover.title")} isOpen={open} onClose={() => setOpen(false)} size="lg" closeLabel={t("common.close")}>
         <Hint>{t("failover.intro")}</Hint>
         {targets.length > 0 && (
           <SortableList
@@ -81,9 +81,8 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
             )}
           </SortableList>
         )}
-        <Actions className="justify-between">
+        <Actions>
           <Button size="sm" isDisabled={full} onPress={() => onChange([...targets, freshTarget(primary.model, targets, catalog.models)])}><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
-          <Button size="sm" onPress={() => setOpen(false)}>{t("common.close")}</Button>
         </Actions>
       </Dialog>
     </div>

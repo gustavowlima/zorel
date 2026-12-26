@@ -1,7 +1,7 @@
 // zorel_preview (preview.ts): the project's dev server on a free port, in a shell of the chat, its page in the chat's
-// browser. It runs outside the agent's sandbox, so below full access the person approves the exact command.
+// browser. It runs outside the agent's sandbox: startsAlone says when it needs no approval; else the person approves the exact command.
 import { Effect } from "effect"
-import { PREVIEW_TOOL, previewUrl } from "../preview"
+import { PREVIEW_TOOL, previewUrl, startsAlone } from "../preview"
 import { textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
@@ -23,7 +23,8 @@ const previewCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, 
   const s = yield* step(`Preview ${plan.label}`, PREVIEW_TOOL.name)
   const alwaysKey = plan.key.slice(plan.key.indexOf("|") + 1)
   // "Always" for this command, chosen on an earlier card, holds from then on.
-  if (turnAccess(agent, row) !== "full" && !perms.always.includes(alwaysKey)) {
+  const role = rt.people.role?.(yield* rt.personOfTurn(chat.id, row))
+  if (!startsAlone(turnAccess(agent, row), { inProject: chat.projectId !== null, role, runs: plan.runs, dir: plan.dir }) && !perms.always.includes(alwaysKey)) {
     const card = { kind: "tool" as const, tool: PREVIEW_TOOL.name, summary: `${nameOf(agent)} wants to run the dev server: ${plan.line}`, args: plan.line, cwd: plan.dir, params: { line: plan.line, dir: plan.dir }, about: { what: "zorel", tool: "preview" } as const }
     const outcome = yield* askApproval(chat, row, agent, s, card, alwaysKey)
     if (outcome === "denied" || outcome === "expired") {

@@ -81,6 +81,20 @@ test("a project opens to its chats; the empty states say so", () => {
   expect(screen.getByText("No channels yet")).toBeTruthy()
 })
 
+test("the project of the open chat folds too, and stands for the chat while folded", () => {
+  const one = [chat("inp", "In project", { projectId: "p1" }), chat("two", "Second", { projectId: "p1" })]
+  show(data({ chats: one }), false, "/chat/inp")
+  const row = () => screen.getByRole("treeitem", { name: /Atlas/ })
+  expect(screen.getByText("In project")).toBeTruthy()
+  expect(row().dataset.active).toBeUndefined()
+  fireEvent.click(row())
+  expect(screen.queryByText("In project")).toBeNull()
+  expect(row().getAttribute("aria-expanded")).toBe("false")
+  expect(row().dataset.active).toBe("true")
+  fireEvent.click(row())
+  expect(screen.getByText("In project")).toBeTruthy()
+})
+
 test("five chats per group until Show more, and the open chat always shows", () => {
   const many = Array.from({ length: 8 }, (_, i) => chat(`c${i}`, `Chat ${i}`, { createdAt: 100 - i }))
   show(data({ chats: many }), false, "/chat/c7")

@@ -20,6 +20,9 @@ Parts of this project derive from:
   Used: provider logos (Claude, Codex, opencode, OpenRouter, Ollama) in
   apps/web/public/brand/providers (first drawn for the old web app's provider-icon.tsx), from @lobehub/icons-static-svg 1.102.0.
 
+- Mermaid (https://github.com/mermaid-js/mermaid), MIT License, Copyright Knut Sveidqvist.
+  Used: drawing the diagrams in replies (apps/web/src/components/viewers/mermaid.ts), from mermaid 12.4.1.
+
 - Simple Icons (https://github.com/simple-icons/simple-icons), CC0-1.0.
   Used: connector logos and brand colours in apps/web/public/brand/connectors and the app's connector screens
   (apps/web/src/screens/settings), from simple-icons 13.21.0. The brands remain their owners'

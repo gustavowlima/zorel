@@ -10,6 +10,7 @@ import { Link, useNavigate } from "react-router"
 import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
+import { runBroke } from "../../shell/rules"
 import { agentLook, type Around, type Routine, type Week } from "./data"
 import { DAY_MS, dayMonth, hm, minutesOf, weekStart, weekdayAbbr, weekdayIndex } from "./dates"
 import { tk } from "./i18n"
@@ -31,12 +32,12 @@ const DRAG_PX = 4
 /** The week sliding in from the side it moved to (`--slide`). */
 const SLIDE = "flex min-w-0 flex-1 animate-[slide-in-solid_220ms_ease-out] motion-reduce:animate-none"
 
-/** A block's fill by how the run ended (a coming one is dashed): colour, then border. */
+/** A block's wash by how the run ended (a coming one is dashed). It lies over the card's own fill, so the hour and now lines pass behind the words. */
 const LOOK: Record<Look, string> = {
-  needs: "bg-wait-soft text-warning",
-  something: "bg-accent-faint text-accent-text",
-  nothing: "bg-control text-fg-muted",
-  planned: "border-border-strong border-dashed bg-transparent text-fg-muted"
+  needs: "[--wash:var(--color-wait-soft)] text-warning",
+  something: "[--wash:var(--color-accent-soft)] text-accent-text",
+  nothing: "[--wash:var(--color-bg-control)] text-fg-muted",
+  planned: "border-border-strong border-dashed text-fg-muted"
 }
 
 /** The half hour (0 to 47) a pointer height inside a day column falls in. */
@@ -88,7 +89,8 @@ export function blocksOf(week: Week, routines: readonly Routine[], from: number)
   const runs = week.runs.flatMap((run): Block[] => {
     const r = routine(run.routineId)
     if (!r || !run.outcome) return []
-    return [{ key: run.id, run: run.id, day: day(run.createdAt), minutes: minutesOf(run.createdAt), title: r.name, meta: run.summary || tk(`routines.runs.outcome.${run.outcome}`), look: LOOK_OF[run.outcome], agent: r.agentId, routine: r.id, lane: 0, laneCount: 1, movable: false }]
+    const broke = runBroke(run.summary)
+    return [{ key: run.id, run: run.id, day: day(run.createdAt), minutes: minutesOf(run.createdAt), title: r.name, meta: broke ? tk(`routines.runs.${broke.how}`) : run.summary || tk(`routines.runs.outcome.${run.outcome}`), look: LOOK_OF[run.outcome], agent: r.agentId, routine: r.id, lane: 0, laneCount: 1, movable: false }]
   })
   const planned = week.planned.flatMap((p, i): Block[] => {
     const r = routine(p.routineId)
@@ -218,7 +220,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         {/* The space below midnight keeps a last-minute card visible without shifting its start. */}
         <div className="flex" style={{ height: DAY_PX + BLOCK_PX, minWidth: gridMinWidth }}>
           <div className="sticky left-0 z-2 flex-none bg-surface" style={{ width: HOURS_WIDTH }} aria-hidden>
-            {HOUR_MARKS.map((i) => <span key={i} className="absolute right-2 text-label text-fg-dim" style={{ top: HOUR_PX * (i + 1) - 7 }}>{hm((i + 1) * 60)}</span>)}
+            {HOUR_MARKS.map((i) => <span key={i} className="absolute right-2 -translate-y-1/2 text-label leading-label text-fg-dim tabular-nums" style={{ top: HOUR_PX * (i + 1) }}>{hm((i + 1) * 60)}</span>)}
           </div>
           <div key={`cols-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
             {DAYS.map((d) => {
@@ -259,7 +261,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                       <button
                         key={b.key}
                         type="button"
-                        className={cx("absolute z-1 flex touch-none flex-col justify-center overflow-hidden rounded-item border border-transparent px-1.5 text-start text-small font-[inherit] leading-[inherit] hover:border-fg-muted", LOOK[b.look], b.movable && "cursor-grab", moving && "z-2")}
+                        className={cx("absolute z-1 flex touch-none flex-col justify-center overflow-hidden rounded-item border border-transparent bg-surface bg-[image:linear-gradient(var(--wash,transparent),var(--wash,transparent))] px-1.5 text-start text-small font-[inherit] leading-label hover:border-fg-muted", LOOK[b.look], b.movable && "cursor-grab", moving && "z-2")}
                         aria-label={`${b.title}: ${meta}${moving ? "" : ` · ${hm(b.minutes)}`}`}
                         title={`${b.title}: ${meta}${moving ? "" : ` · ${hm(b.minutes)}`}`}
                         style={{ ...blockPosition(b), transform: moving ? `translate(${dx}px, ${dy}px)` : undefined }}
@@ -274,7 +276,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                       </button>
                     )
                   })}
-                  {d === today && <i className="absolute inset-x-0 z-2 h-0 border-t-2 border-danger before:absolute before:-top-1.25 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
+                  {d === today && <i className="pointer-events-none absolute inset-x-0 h-0 border-t-2 border-danger before:absolute before:-top-1.25 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
                 </div>
               )
             })}

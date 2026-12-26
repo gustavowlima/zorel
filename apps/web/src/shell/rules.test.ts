@@ -1,6 +1,6 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, searchesMessages, unreadDot, waitingOnYou } from "./rules"
+import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestText, runBroke, searchesMessages, unreadDot, waitingOnYou } from "./rules"
 import { agent as makeAgent, approval as makeApproval, task as makeTask } from "./test-support"
 
 setLocale("en")
@@ -89,4 +89,17 @@ test("an unread run carries a dot until it is opened", () => {
   expect(unreadDot({ readAt: null, outcome: "needs" })).toBe("waiting")
   expect(unreadDot({ readAt: null, outcome: "found" })).toBe("muted")
   expect(unreadDot({ readAt: 5, outcome: "needs" })).toBeUndefined()
+})
+
+test("what a request does reads whole: a command as it is, an edit as its lines, a cut one as it came", () => {
+  expect(requestText({ kind: "command", args: "git push", summary: "Run git push" })).toBe("git push")
+  expect(requestText({ kind: "edit", args: JSON.stringify({ file_path: "/a.ts", old_string: "one", new_string: "two\nthree" }), summary: "Edit a.ts" })).toBe("/a.ts\n- one\n+ two\n+ three")
+  expect(requestText({ kind: "edit", args: JSON.stringify({ file_path: "/b.ts", content: "new" }), summary: "Write b.ts" })).toBe("/b.ts\n+ new")
+  expect(requestText({ kind: "edit", args: '{"file_path": "/a.ts", "ol\n\n[9 more characters not shown]', summary: "x" })).toContain("more characters not shown")
+})
+
+test("a broken run is told in the interface's words, its details apart", () => {
+  expect(runBroke("The run failed: Set a key")).toEqual({ how: "failed", detail: "Set a key" })
+  expect(runBroke("The run was stopped")).toEqual({ how: "stopped", detail: "" })
+  expect(runBroke("Sales went up")).toBeUndefined()
 })

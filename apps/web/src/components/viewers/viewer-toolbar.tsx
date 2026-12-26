@@ -13,9 +13,9 @@ const clamp = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
 /** The next zoom level one step in (`1`) or out (`-1`) from `zoom`, kept inside the limits. */
 export const stepZoom = (zoom: number, direction: 1 | -1) => clamp(direction === 1 ? zoom * STEP : zoom / STEP)
 
-/** The scale at which a picture fills `box` without cropping; a small one is not enlarged (it stays at 1:1). */
-export const fitScale = (natural: { width: number; height: number }, box: { width: number; height: number }) =>
-  natural.width && natural.height ? Math.min(1, box.width / natural.width, box.height / natural.height) : 1
+/** The scale at which a picture fills `box` without cropping; a small one grows to `largest` at most (a photo stays at 1:1). */
+export const fitScale = (natural: { width: number; height: number }, box: { width: number; height: number }, largest = 1) =>
+  natural.width && natural.height ? Math.min(largest, box.width / natural.width, box.height / natural.height) : 1
 
 export const percent = (zoom: number) => Math.round(zoom * 100)
 

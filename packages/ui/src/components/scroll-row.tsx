@@ -14,11 +14,11 @@ const STEP = 200 // px an arrow scrolls
 // The edge that hides more fades out (a mask), by which sides have more. Complete class strings, so Tailwind sees them.
 const FADE = {
   none: "",
-  forward: "[mask-image:linear-gradient(to_right,black_calc(100%_-_var(--spacing)*10),transparent)]",
-  back: "[mask-image:linear-gradient(to_left,black_calc(100%_-_var(--spacing)*10),transparent)]",
-  both: "[mask-image:linear-gradient(to_right,transparent,black_calc(var(--spacing)*10),black_calc(100%_-_var(--spacing)*10),transparent)]"
+  forward: "[mask-image:linear-gradient(to_right,black_calc(100%_-_var(--spacing)*20),transparent_calc(100%_-_var(--spacing)*7))]",
+  back: "[mask-image:linear-gradient(to_left,black_calc(100%_-_var(--spacing)*20),transparent_calc(100%_-_var(--spacing)*7))]",
+  both: "[mask-image:linear-gradient(to_right,transparent_calc(var(--spacing)*7),black_calc(var(--spacing)*20),black_calc(100%_-_var(--spacing)*20),transparent_calc(100%_-_var(--spacing)*7))]"
 } as const
-const ARROW = "zr-scrollrow-arrow absolute top-1/2 z-1 inline-flex size-(--control-h-sm) -translate-y-1/2 cursor-default items-center justify-center rounded-item border-0 bg-surface p-0 text-fg-secondary hover:bg-hover hover:text-fg"
+const ARROW = "zr-scrollrow-arrow absolute top-1/2 z-1 inline-flex size-(--control-h-xs) -translate-y-1/2 cursor-default items-center justify-center rounded-item border-0 bg-transparent p-0 text-fg-secondary hover:bg-hover hover:text-fg"
 
 /** One row that never wraps: it scrolls sideways when its content does not fit (no scrollbar), fades the edge that hides
  * more, shows an arrow at that edge, and brings a focused child into view. Popovers of the children render in a portal, so

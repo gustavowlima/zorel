@@ -114,10 +114,9 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
         {body}
       </SettingsGroup>
       {error && <Note tone="danger">{error}</Note>}
-      <Dialog title={t("computer.add")} isOpen={picking} onClose={() => setPicking(false)} size="md">
+      <Dialog title={t("computer.add")} isOpen={picking} onClose={() => setPicking(false)} size="md" closeLabel={t("common.close")}>
         <p className="text-small text-fg-muted">{t("computer.intro")}</p>
         <AppPicker loaded={loaded} apps={apps} onToggle={toggle} />
-        <div className="zr-dialog-actions"><Button onPress={() => setPicking(false)}>{t("common.close")}</Button></div>
       </Dialog>
     </>
   )

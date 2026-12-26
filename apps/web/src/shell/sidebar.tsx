@@ -6,7 +6,7 @@
 import { formatAge, t } from "@zorel/i18n"
 import { AgentFace, Button, ConfirmDialog, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
 import { ChevronDown, More, CommentIcon, PanelLeft, Plus, Search } from "@zorel/icons"
-import { type ReactNode, useCallback, useMemo, useState } from "react"
+import { type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { engine } from "../engine"
 import { BrandMark } from "./brand-mark"
@@ -15,7 +15,7 @@ import { agentName, chatDetail, chatTitle, statusLabel } from "./labels"
 import { chatOf, homeProjectOf, paths, PLACES, placeOf } from "./navigation"
 import { faceState, flip, lifted, mergePlaces, ordered, setMember } from "./order"
 import { LOCAL_PLACES, NewWorkspaceDialog, PlaceSwitcher } from "./places"
-import { updatePrefs, usePrefs } from "./prefs"
+import { getPrefs, updatePrefs, usePrefs } from "./prefs"
 import { ActiveMarker, RowDetail, RowEnd, RowText, RowTitle } from "./row-parts"
 import { GLYPH, rowStyles } from "./row-styles"
 import { type PauseState, PauseButton, SidebarFoot } from "./sidebar-foot"
@@ -115,8 +115,12 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
   const closed = (key: string) => prefs.collapsedSections.includes(key)
   const projectsOpen = !closed("projects")
   const looseOpen = !closed(LOOSE)
-  const isExpanded = (p: Project) =>
-    prefs.expandedProjects.includes(p.id) || openProject === p.id || chats.some((c) => c.id === openChat && c.projectId === p.id)
+  // Going to a project or to one of its chats opens it once; after that it folds like any other.
+  const here = openProject ?? chats.find((c) => c.id === openChat)?.projectId
+  // biome-ignore lint/correctness/useExhaustiveDependencies: openChat is the trigger: another chat of a folded project opens it again.
+  useLayoutEffect(() => {
+    if (here && !getPrefs().expandedProjects.includes(here)) updatePrefs((p) => ({ expandedProjects: setMember(p.expandedProjects, here, true) }))
+  }, [here, openChat])
 
   // ----- the two trees' items, in visual order -----
   const placeItems: TreeItem[] = [
@@ -130,7 +134,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
   }
   const projectGroups = projectList.map((p) => {
     const members = projectChats(p.id)
-    return { project: p, members, group: groupOf(p.id, members), expanded: isExpanded(p) }
+    return { project: p, members, group: groupOf(p.id, members), expanded: prefs.expandedProjects.includes(p.id) }
   })
   const looseGroup = groupOf(LOOSE, loose)
   if (!folded) {
@@ -157,7 +161,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
   const placesNav = useNavTree({ items: placeItems, current: place, onReorder: (id, down) => onReorder(id, down, placeItems) })
   const listsNav = useNavTree({
     items: listItems,
-    current: openChat ? `chat-${openChat}` : openProject ? `project-${openProject}` : undefined,
+    current: here && !prefs.expandedProjects.includes(here) ? `project-${here}` : openChat ? `chat-${openChat}` : openProject ? `project-${openProject}` : undefined,
     onFold: fold,
     onReorder: (id, down) => onReorder(id, down, listItems),
     onMenu: (id) => (id.startsWith("section-") ? (id === "section-projects" ? setDialog({ kind: "newProject" }) : navigate(paths.home())) : openMenu(id))
@@ -297,7 +301,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                   onClick={() => navigate(p.path === "" ? paths.home() : `/${p.path}`)}
                 >
                   {place === id && <ActiveMarker />}
-                  <span className={GLYPH}><Icon size={18} aria-hidden /></span>
+                  <span className={cx(GLYPH, place === id && "text-accent-text")}><Icon size={18} aria-hidden /></span>
                   {!folded && <RowTitle>{label}</RowTitle>}
                 </div>
               )
@@ -316,6 +320,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                   const id = `project-${p.id}`
                   const waiting = countOf(members, "waiting")
                   const running = countOf(members, "running")
+                  const active = openProject === p.id || (!expanded && here === p.id) // folded over the open chat, it stands for it
                   return (
                     <div key={p.id} className="flex flex-col gap-0.5">
                       {/* biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see. */}
@@ -328,12 +333,12 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
                         aria-expanded={expanded}
                         aria-current={openProject === p.id ? "page" : undefined}
                         className={rowStyles({ kind: "project" })}
-                        data-active={openProject === p.id || undefined}
+                        data-active={active || undefined}
                         data-lifted={reorder.dragging === p.id || undefined}
                         onClick={() => updatePrefs((x) => ({ expandedProjects: flip(x.expandedProjects, p.id) }))}
                         onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
                       >
-                        {openProject === p.id && <ActiveMarker />}
+                        {active && <ActiveMarker />}
                         <span className={GLYPH}><Chevron open={expanded} /></span>
                         <RowTitle>{p.name}</RowTitle>
                         <RowEnd
@@ -391,6 +396,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
       <SidebarFoot
         folded={folded}
         place={<PlaceSwitcher places={LOCAL_PLACES} folded={folded} onNew={() => setDialog({ kind: "workspace" })} />}
+        here={pathname}
         paused={pause.paused}
         onTogglePause={pause.toggle}
         pending={pending}

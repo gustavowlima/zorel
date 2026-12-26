@@ -5,10 +5,10 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action), a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, IconButton, Pill, Spinner, cx } from "@zorel/ui"
+import { AgentFace, Button, EmptyState, IconButton, Pill, Spinner, cx, fullWindowStyles } from "@zorel/ui"
 import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { TabChip, TabLabel } from "../chat/panels/ui"
+import { TabChip, TabLabel, TabStrip } from "../chat/panels/ui"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
 import { m as text } from "./messages"
@@ -26,8 +26,8 @@ const SLOW_START_MS = 4000
 const tabName = (tab: Tab | undefined) => [tab?.title, tab?.url].find((name) => name && name !== BLANK) ?? t("browser.newTab")
 
 const PANEL = "flex min-h-0 flex-1 flex-col bg-canvas"
-/** Over the whole window (an agent's browser asked for in full screen). */
-const FULL = "fixed inset-0 z-60"
+/** Full window: the tabs keep their distance from the top edge. */
+const FULL = cx(fullWindowStyles, "pt-3")
 const MUTED = "m-0 text-small text-fg-muted"
 const PICTURE = "aspect-[16/10] w-full rounded-tag bg-code"
 /** The row of tabs and the toolbar share the panel's own side padding. */
@@ -231,7 +231,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   // ---------- cards ----------
   if (showingCards) {
     return (
-      <div className={cx(PANEL, full && FULL)}>
+      <div className={cx(PANEL, full && FULL)} data-tauri-drag-region={full || undefined}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-3 overflow-y-auto p-3.5 pt-0">
           <p className={cx(MUTED, "col-span-full")}>{t("browser.cardsHint")}</p>
           {owners.map((owner) => {
@@ -290,10 +290,11 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape bubbling up from the controls inside to leave full screen; it is not a control itself.
-    <div className={cx(PANEL, full && FULL, signingIn && "overflow-hidden rounded-block border border-border")} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest("[role=application]") && leaveFull()}>
+    <div className={cx(PANEL, full && FULL, signingIn && "overflow-hidden rounded-block border border-border")} data-tauri-drag-region={full || undefined} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest("[role=application]") && leaveFull()}>
       {/* No page yet: the address is the one way in, so there is no row of tabs to show. */}
       {!signingIn && (own.length > 0 || owners.length > 1) && (
-        <div className={cx(BAR, "overflow-x-auto pb-2")} role="tablist" aria-label={t("browser.title")}>
+        <div className={cx(BAR, "pb-2")}>
+        <TabStrip label={t("browser.title")} active={activeTab?.id}>
           {owners.length > 1 && (
             <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
               {t("browser.allBrowsers")}
@@ -308,6 +309,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
             </TabChip>
           ))}
           <IconButton icon={Plus} size="sm" label={t("browser.newTab")} onPress={newTab} />
+        </TabStrip>
         </div>
       )}
       {signingIn ? (

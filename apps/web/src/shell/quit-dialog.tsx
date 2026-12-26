@@ -81,7 +81,7 @@ export function QuitDialog() {
         <div className="h-1.5">{asked === "held" && <HoldProgress />}</div>
       </div>
       <DialogActions>
-        <Button variant="ghost" onPress={close}>{m("cancel")}</Button>
+        <Button onPress={close}>{m("cancel")}</Button>
         <Button variant="danger" autoFocus onPress={quit}>{m("quit")}</Button>
       </DialogActions>
     </Dialog>

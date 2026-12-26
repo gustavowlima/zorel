@@ -129,13 +129,14 @@ export const core = (db: Db, pagesDir?: string) => {
         .select({ chatId: messages.chatId, text: messages.text, at: messages.at, role: messages.role, agentId: messages.agentId })
         .from(messages)
         .where(and(inArray(messages.chatId, ids), sql`${messages.at} = (select max(m2.at) from messages m2 where m2.chat_id = ${messages.chatId})`))
-      return rows.map(({ hidden: _hidden, taskOf: _taskOf, taskBy: _taskBy, ...c }): Chat => {
+      return rows.map(({ hidden: _hidden, taskOf: _taskOf, taskBy: _taskBy, taskQuestion: _taskQuestion, taskTurn: _taskTurn, taskReport: _taskReport, ...c }): Chat => {
         const l = last.find((m) => m.chatId === c.id)
         return {
           ...c,
           agentIds: ms.filter((m) => m.chatId === c.id).map((m) => m.agentId),
           people: people.filter((p) => p.chatId === c.id).map((p) => ({ personId: p.personId, role: p.role })),
-          preview: l ? l.text.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS) || null : null,
+          preview: l ? l.text.replace(/^> [^\n]+\n\n/, "").replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS) || null : null,
+          // (without the message it quotes, when it answers one)
           // Who wrote the preview ("Ana: …"): the agent of a reply; null for the person's own message or none.
           previewAgentId: l?.role === "assistant" ? (l.agentId ?? null) : null,
           lastAt: l?.at ?? null

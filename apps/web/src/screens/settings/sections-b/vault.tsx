@@ -9,6 +9,7 @@ import { Failed, Loaded } from "../../../components/loaded"
 import { LogoTile } from "../../../components/logo-tile"
 import { LoginDialog, type VaultItem } from "../../../components/vault/login-dialog"
 import { engine } from "../../../engine"
+import { PageControls } from "../../../shell/top-bar"
 import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import type { Agent } from "./types"
@@ -25,7 +26,7 @@ function VaultUnavailable({ block, team, recheck, hasLogins }: { block: VaultBlo
   return (
     <Panel className="flex items-start gap-4 p-5">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-item bg-warning-soft text-warning">
-        <Lock size={19} aria-hidden />
+        <Lock size={20} aria-hidden />
       </span>
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 text-lead leading-lead font-semibold">{t("vault.unavailable")}</h2>
@@ -51,7 +52,7 @@ export default function Vault() {
   if (status.state.kind === "failed") return <Failed text={t("vault.checkFailed")} onRetry={status.reload} />
   const block = status.state.data
   const add = block ? undefined : (
-    <Button variant="primary" size="sm" onPress={() => setAdding(true)}>
+    <Button variant="primary" onPress={() => setAdding(true)}>
       <Plus size={16} aria-hidden />
       {t("vault.add")}
     </Button>
@@ -68,10 +69,10 @@ export default function Vault() {
           return (
             <>
               {unavailable ?? (
-                <Actions className="justify-between">
+                <>
                   <Lede>{t("vault.intro")}</Lede>
-                  {add}
-                </Actions>
+                  <PageControls>{add}</PageControls>
+                </>
               )}
               <SettingsGroup title={t("vault.savedLogins")}>
                 {all.map((item) => (
@@ -161,7 +162,7 @@ function Login({ item, team, passwordLocked, onBack, onChanged }: { item: VaultI
           hint={[item.origin, item.username].filter(Boolean).join(" · ")}
           control={
             <>
-              <Button variant="ghost" size="sm" onPress={remove}>{t("common.delete")}</Button>
+              <Button size="sm" onPress={remove}>{t("common.delete")}</Button>
               <Button size="sm" onPress={() => setEditing(true)}>{t("common.edit")}</Button>
             </>
           }

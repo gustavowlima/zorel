@@ -48,7 +48,7 @@ secret `x-zorel-token`, loopback only, Origin must match, no UI, no cookie, no e
   `/assets/` with a hash in the name `public, max-age=31536000, immutable`; SPA fallback to `index.html` only for a path with no
   extension (a missing `.js` is a 404, never the page); never `/api/*` or `/rpc`. One decode of the path; NUL, backslash, any dot
   segment (so `..`, `.env`, `.git`) and any link whose real path leaves the folder are refused. Every page carries a CSP
-  (`default-src 'self'`, `script-src 'self'`, `connect-src 'self'` plus the public origin and its `ws(s)` twin, `frame-ancestors 'none'`,
+  (`default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'` (WebAssembly only, for the code editor's colours), `connect-src 'self'` plus the public origin and its `ws(s)` twin, `frame-ancestors 'none'`,
   `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`; styles may be inline), `nosniff`, `Referrer-Policy: no-referrer`,
   `X-Frame-Options: DENY`, COOP same-origin. The engine's own forms use `default-src 'none'` with the style hashed.
 - **D12 Every connection is a device (owner, 2026-11-30).** A browser sign-in also inserts a `devices` row under the person: kind

@@ -142,9 +142,9 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
                 {canStart(now.state) && <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => void act(engine.settings.startComputer)}>{t("computer.start")}</Button>}
-                <Button variant="ghost" size="sm" onPress={() => void act(engine.settings.openComputerFolder)}><FolderOpen size={16} aria-hidden />{t("computer.openFolder")}</Button>
-                {canRestart(now.state) && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => void act(engine.settings.restartComputer)}><Refresh size={16} aria-hidden />{t("computer.restart")}</Button>}
-                {canErase(now.state) && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => setErasing(true)}>{t("computer.erase")}</Button>}
+                <Button size="sm" onPress={() => void act(engine.settings.openComputerFolder)}><FolderOpen size={16} aria-hidden />{t("computer.openFolder")}</Button>
+                {canRestart(now.state) && <Button size="sm" isDisabled={busy} onPress={() => void act(engine.settings.restartComputer)}><Refresh size={16} aria-hidden />{t("computer.restart")}</Button>}
+                {canErase(now.state) && <Button size="sm" isDisabled={busy} onPress={() => setErasing(true)}>{t("computer.erase")}</Button>}
               </div>
             </div>
           )}

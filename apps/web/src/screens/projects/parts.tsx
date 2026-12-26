@@ -4,13 +4,13 @@ import type { ComponentProps, ReactNode } from "react"
 
 /** The page's body: its blocks, a generous gap apart. */
 export function Body({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-8">{children}</div>
+  return <div className="flex flex-col gap-7">{children}</div>
 }
 
 /** One titled block of a tab (title, optional hint, then the content). */
 export function Block({ title, bar, children }: { title: ReactNode; bar?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2.5">
+    <section className="flex flex-col gap-2">
       {bar ? <div className="flex items-center gap-2"><Heading className="min-w-0 flex-1">{title}</Heading>{bar}</div> : <Heading>{title}</Heading>}
       {children}
     </section>

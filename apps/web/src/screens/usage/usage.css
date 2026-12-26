@@ -1,6 +1,5 @@
 /* Usage: the page's own layout; the look comes from tokens and @zorel/ui. */
-.zr-usage { gap: 40px; }
-.zr-usage-narrow { padding: 24px 20px; }
+.zr-usage { gap: 28px; }
 .zr-usage-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
 .zr-usage-title { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
 .zr-usage-subtitle { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
@@ -19,7 +18,7 @@
 .zr-usage-section-head { display: flex; align-items: baseline; gap: 12px; }
 .zr-usage-section-head h2 { margin: 0; font-size: var(--text-lead); line-height: var(--leading-lead); font-weight: 600; }
 .zr-usage-section-action { margin-left: auto; align-self: center; }
-.zr-usage-pair { display: flex; flex-wrap: wrap; gap: 40px; }
+.zr-usage-pair { display: flex; flex-wrap: wrap; gap: 28px; }
 .zr-usage-half { flex: 1 1 320px; min-width: 0; }
 
 .zr-usage-hero { display: flex; gap: 28px; padding: 20px; }
@@ -41,7 +40,7 @@
 .zr-usage-agent + .zr-usage-agent { border-top: 1px solid var(--color-border); border-top-left-radius: 0; border-top-right-radius: 0; }
 .zr-usage-agent-pick { cursor: default; }
 @media (hover: hover) and (pointer: fine) { .zr-usage-agent-pick:hover { background: var(--color-bg-hover); } }
-.zr-usage-agent[data-chosen] { border-color: var(--color-accent-line); background: var(--color-accent-faint); }
+.zr-usage-agent[data-chosen] { border-color: var(--color-accent-line); background: var(--color-bg-hover); }
 .zr-usage-agent-head { display: flex; align-items: center; gap: 12px; }
 .zr-usage-agent-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .zr-usage-agent-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -85,7 +84,7 @@
 .zr-usage-turn-link { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-tag); cursor: default; }
 .zr-usage-agent-cell { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
 
-.zr-usage-loading { display: flex; flex-direction: column; gap: 40px; }
+.zr-usage-loading { display: flex; flex-direction: column; gap: 28px; }
 .zr-usage-skeleton { min-height: 280px; display: flex; align-items: stretch; }
 .zr-usage-skeleton .zr-skel { flex: 1; height: auto; }
 .zr-usage-skeleton-tall { min-height: 340px; }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, setLocale, t } from "./index"
+import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, phraseParams, setLocale, t, zoneName } from "./index"
 
 test("t: plain, placeholders and numbers formatted", () => {
   expect(t("nav.needsYou")).toBe("Pending")
@@ -15,8 +15,8 @@ test("t: plural picks by count", () => {
 
 test("t: zero takes the plural, in pt-BR too", () => {
   setLocale("pt-BR")
-  expect(t("providers.usedBy", { count: 0 })).toBe("Usado por 0 agentes")
-  expect(t("providers.usedBy", { count: 1 })).toBe("Usado por 1 agente")
+  expect(t("providers.agentsUse", { count: 0 })).toBe("Usado por 0 agentes")
+  expect(t("providers.agentsUse", { count: 1 })).toBe("Usado por 1 agente")
   setLocale("en")
 })
 
@@ -40,6 +40,14 @@ test("formatters", () => {
   expect(t("storage.categories.other")).toBe("Other") // a branch with an "other" key is not a plural
   expect(formatAge(0, now)).toBe("") // missing timestamps from old data have no age
   expect(formatAge(1, now)).toBe("")
+})
+
+test("a server phrase names the zone and the day as the person reads them", () => {
+  setLocale("pt-BR")
+  const text = t("approval.titles.reminder", phraseParams({ date: "2026-12-26", time: "09:00", zone: "America/Sao_Paulo" }))
+  setLocale("en")
+  expect(text).toBe("criar um lembrete para 26 de dezembro às 09:00 (Horário de Brasília)")
+  expect(zoneName("Mars/Base")).toBe("Mars/Base")
 })
 
 test("pt-BR has exactly en's keys, plurals where en has them, and the same {placeholders}", async () => {

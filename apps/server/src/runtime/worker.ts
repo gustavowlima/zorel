@@ -2,7 +2,7 @@
 // (worktrees), the global and per-chat limits, pause, quiet-time learning, and boot recovery.
 import type { Agent } from "@zorel/contracts"
 import { ErrorCode } from "@zorel/contracts/events"
-import { Deferred, Effect, Fiber } from "effect"
+import { Deferred, Effect, Fiber, PubSub } from "effect"
 import { join } from "node:path"
 import { activeMembers } from "../agent-teams"
 import { answerSetting } from "../chat-model"
@@ -12,7 +12,7 @@ import type { TurnRow } from "../db"
 import { reachOf } from "../permissions"
 import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "../router"
 import type { RuntimeCore } from "./core"
-import { ev, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, WAITING_SLOT } from "./policy"
+import { CUT_MIDWAY, cutMidway, ev, keptSteps, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, WAITING_SLOT } from "./policy"
 
 const PAUSED_KEY = "paused"
 
@@ -63,7 +63,7 @@ export const makeWorker = (rt: RuntimeCore) =>
       Effect.gen(function* () {
         const self = workers.get(chatId)!
         const runs = runsOf(chatId)
-        let last: { text: string; agent: Agent | undefined } | undefined
+        let last: { text: string; agent: Agent | undefined; followUp: boolean } | undefined
         const routing = new Set<string>() // routed turns whose agent is being picked (router.ts), off the queue's path
         let failed: string | null | undefined // the last turn to end failed: its agent (the chat rests "failed", not idle)
         // A turn's own fiber (Stop interrupts it) under a supervisor that, whatever happened, chains its hand-offs and
@@ -76,13 +76,15 @@ export const makeWorker = (rt: RuntimeCore) =>
               Effect.gen(function* () {
                 const done = yield* Fiber.join(fiber).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
                 writers.delete(row.id)
+                rt.ending.delete(row.id)
+                const held = rt.cut.delete(row.id) && (yield* putBack(row.id))
                 last = done
                 failed = (yield* store.turnRow(row.id))?.state === "failed" ? (row.agentId ?? null) : undefined
                 // Still in runs while the copy is checked and removed: the agent's next turn waits for that, so it never
                 // starts in a copy that is being deleted.
                 yield* reclaimCopy(chatId, row.agentId, row.id, runs).pipe(quietly("copy check", chatId), Effect.ensuring(Effect.sync(() => runs.delete(row.id))))
                 yield* rt.clearStatus(chatId, row.agentId)
-                yield* rt.chain(row, done) // also when it failed: a hand-off waiting on it must not wait forever
+                if (!held) yield* rt.chain(row, done) // also when it failed: a hand-off waiting on it must not wait forever
               }).pipe(Effect.ensuring(Effect.suspend(() => Effect.andThen(wake(self), freeSlots))))
             )
           })
@@ -93,6 +95,7 @@ export const makeWorker = (rt: RuntimeCore) =>
           const queued = yield* store.queuedTurns(chatId)
           let blocked = false // a queued turn waits only for the global limit
           for (const turn of queued) {
+            if (limits.paused) break // it stays queued until resume
             if (limits.maxPerChat > 0 && runs.size >= limits.maxPerChat) break
             if (full()) {
               blocked = true
@@ -115,6 +118,7 @@ export const makeWorker = (rt: RuntimeCore) =>
             if (busy.has(key)) continue
             busy.add(key)
             if (!(yield* placed(row, runs))) continue // waits for a writer in its folder (placed says so)
+            if (limits.paused) break // paused while its folder was made ready
             yield* start(row)
           }
           if (!runs.size && !routing.size) {
@@ -131,12 +135,21 @@ export const makeWorker = (rt: RuntimeCore) =>
           if (!self.kicked) yield* Deferred.await(signal)
           self.signal = yield* Deferred.make<void>()
         }
+        // Paused with turns left: nothing here is over, so nothing is reported. Resume starts them (at once, if it came meanwhile).
+        if (limits.paused && (yield* store.queuedTurns(chatId)).length) {
+          yield* rt.setStatus(chatId, "idle", null, "")
+          workers.delete(chatId)
+          return limits.paused ? undefined : yield* ensureWorker(chatId)
+        }
         yield* rt.reportTask(chatId, last)
         workers.delete(chatId)
+        // A turn queued while it was closing (an answer to its question) woke a worker already past its queue.
+        if (self.kicked && (yield* store.queuedTurns(chatId)).length) return yield* ensureWorker(chatId)
         // A failed last turn leaves the chat "failed" (the sidebar says so) until its next turn starts.
         yield* rt.setStatus(chatId, failed === undefined ? "idle" : "failed", failed ?? null, "")
         yield* inBackground(consolidate(chatId, "window", (saved) => rt.remembered(chatId, saved)).pipe(Effect.provide(services), quietly("consolidation", chatId)))
         yield* learnWhenQuiet(chatId)
+        if (last) yield* rt.followUp(chatId, last.text) // not after a failure or a Stop
       }).pipe(Effect.ensuring(Effect.suspend(() => {
         if (!running.get(chatId)?.size) running.delete(chatId)
         return freeSlots
@@ -274,6 +287,7 @@ export const makeWorker = (rt: RuntimeCore) =>
         // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
         if (row.roundOf) yield* rt.chain(row, undefined)
       }
+      yield* rt.dropLostQuestions(true)
       for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
       for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
       // Learning no longer waits for review: proposals left from before are kept now. And what the person said that no
@@ -283,6 +297,32 @@ export const makeWorker = (rt: RuntimeCore) =>
       for (const chatId of yield* store.chatsToLearn()) yield* learnWhenQuiet(chatId)
     })
 
+    // A turn the pause cut goes back to the queue as it was, to go on at Resume (spec 047's resume). Unlike a crash, always:
+    // the person asked for both, and a step cut midway is told to the agent as cut. False: it had already ended.
+    // shortcut: it counts as one of the turn's RESUME_MAX, so after two pauses a crash leaves it interrupted, with Resume in the chat.
+    const putBack = (turnId: string) =>
+      Effect.gen(function* () {
+        const row = yield* store.turnRow(turnId)
+        if (row?.state === "queued") return true // cut before it started
+        if (row?.state !== "running") return false
+        for (const s of cutMidway(yield* store.stepsOf([turnId]))) yield* rt.publish(row.chatId, ev("step-finished", { step: yield* store.finishStep(s, { status: "refused", output: CUT_MIDWAY }) }))
+        yield* store.dropOpenSteps(turnId)
+        yield* store.requeueTurn(turnId)
+        yield* rt.publish(row.chatId, ev("queued", { turn: store.toTurn((yield* store.turnRow(turnId))!) }))
+        return true
+      })
+    // Stop on a reply the pause holds: it ends here, with what it had written and done.
+    const stopHeld = (row: TurnRow) =>
+      Effect.gen(function* () {
+        const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.interrupted, steps: keptSteps(yield* store.stepRowsOf(row.id), row.partialText.length), turnId: row.id, outside: row.outside, roundOf: row.roundOf, inputTokens: 0, outputTokens: 0 })
+        const turn = yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.interrupted, messageId: message.id })
+        yield* rt.publish(row.chatId, ev("interrupted", { turn, message }))
+        yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId: row.chatId, clientId: row.clientId, state: "interrupted", messageId: message.id, error: ErrorCode.interrupted, cost: null, quiet: false })
+        yield* rt.chain(row, undefined)
+        if (!workers.has(row.chatId) && !(yield* store.queuedTurns(row.chatId)).length) yield* rt.reportTask(row.chatId, undefined)
+      })
+    const held = (row: TurnRow) => row.state === "queued" && row.resumes > 0
+
     // Stop: one reply, or the chat's hand-offs and every reply at work.
     const interrupt = (chatId: string, turnId?: string) =>
       Effect.gen(function* () {
@@ -290,8 +330,12 @@ export const makeWorker = (rt: RuntimeCore) =>
         if (turnId) {
           const run = running.get(chatId)?.get(turnId)
           if (run) return yield* Fiber.interrupt(run.fiber)
-          const queued = (yield* store.activeTurns(chatId)).find((t) => t.id === turnId && t.state === "queued")
-          if (queued) yield* rt.publish(chatId, ev("interrupted", { turn: yield* store.finishTurn(queued.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null }), message: null }))
+          const queued = (yield* store.queuedTurns(chatId)).find((t) => t.id === turnId)
+          if (queued && held(queued)) return yield* stopHeld(queued)
+          if (queued) {
+            yield* rt.publish(chatId, ev("interrupted", { turn: yield* store.finishTurn(queued.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null }), message: null }))
+            yield* rt.answerQuestion(queued.id, undefined)
+          }
           return
         }
         // Stopped while waiting for a free slot: it leaves the line (nothing of it ran).
@@ -301,9 +345,14 @@ export const makeWorker = (rt: RuntimeCore) =>
           yield* rt.setStatus(chatId, "idle", null, "")
         }
         // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued.
-        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0)) {
+        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0 || held(t))) {
+          if (held(t)) {
+            yield* stopHeld(t)
+            continue
+          }
           const turn = yield* store.finishTurn(t.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null })
           yield* rt.publish(chatId, ev("interrupted", { turn, message: null }))
+          yield* rt.answerQuestion(t.id, undefined)
         }
         for (const run of [...(running.get(chatId)?.values() ?? [])]) yield* Fiber.interrupt(run.fiber)
       })
@@ -319,13 +368,16 @@ export const makeWorker = (rt: RuntimeCore) =>
         yield* store.setPreference(MAX_PER_CHAT_KEY, String(limits.maxPerChat))
         yield* freeSlots // a higher cap lets a chat's waiting agents start now
       })
-    // Pause everything: running turns stop, new ones wait queued, routines don't fire.
+    // Pause everything: running turns stop and go back to the queue, new ones wait there too, routines don't fire. Resume
+    // starts them all: a cut one goes on from where it stopped, in the same turn, so whoever waits for it still does.
     const setPaused = (next: boolean) =>
       Effect.gen(function* () {
         limits.paused = next
         yield* store.setPreference(PAUSED_KEY, next ? "1" : "0")
         if (next) {
-          for (const runs of [...running.values()]) for (const run of [...runs.values()]) yield* Fiber.interrupt(run.fiber)
+          const cut = [...running.values()].flatMap((runs) => [...runs]).filter(([id]) => !rt.ending.has(id))
+          for (const [id] of cut) rt.cut.add(id)
+          yield* Fiber.interruptAll(cut.map(([, run]) => run.fiber))
         } else for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
       })
     return { ensureWorker, recover, interrupt, setMaxRunning, setMaxPerChat, setPaused, paused: () => limits.paused }

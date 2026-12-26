@@ -31,7 +31,7 @@ export function ProjectList() {
   return (
     <Page className="gap-6" aria-label={t("nav.projects")}>
       <TopBar title={t("nav.projects")}>
-        <Button variant="primary" size="sm" onPress={() => setAdding("none")}>
+        <Button variant="primary" onPress={() => setAdding("none")}>
           <Plus size={16} aria-hidden />
           {t("nav.newProject")}
         </Button>
@@ -52,7 +52,7 @@ export function ProjectList() {
           action={
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onPress={() => setAdding("none")}>{t("nav.newProject")}</Button>
-              <Button variant="ghost" size="sm" onPress={() => setAdding("folder")}>{t("nav.fromFolder")}</Button>
+              <Button size="sm" onPress={() => setAdding("folder")}>{t("nav.fromFolder")}</Button>
             </div>
           }
         />

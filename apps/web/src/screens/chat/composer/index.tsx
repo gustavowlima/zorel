@@ -2,11 +2,15 @@
 // model picker under it, the queue of messages written while a reply runs, Send now, Stop, per-chat drafts, and, for a chat
 // with nobody to answer, the scene that asks to add someone. Home uses `MessageBox` directly (it creates the chat itself).
 import { t } from "@zorel/i18n"
-import { Button } from "@zorel/ui"
+import { Close } from "@zorel/icons"
+import { Button, IconButton } from "@zorel/ui"
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import { engine } from "../../../engine"
 import { SetupNotice, useMissing } from "../../../shell/setup-notice"
 import { useResource } from "../../../state/resource"
+import { mentions } from "../model/labels"
+import { readQuote, withQuote, type Quote } from "../model/quote"
+import { QuoteText } from "../rows/quote-card"
 import { ModelPicker, type ModelChoice } from "../model-picker"
 import type { EffortLevel } from "../model-picker/rules"
 import { useComposerExtras } from "./extras"
@@ -19,7 +23,6 @@ import { people, skillScopes, skills, type SkillLike } from "./sources"
 import { uploadFile } from "./upload"
 
 export { MessageBox, type Draft, type MessageBoxHandle, type MessageBoxProps } from "./message-box"
-export { PendingTray, step, type Decision, type Outcome } from "./pending-tray"
 export { QueueTray } from "./queue-tray"
 export { ComposerExtrasProvider, type ComposerExtras } from "./extras"
 export * from "./rules"
@@ -36,7 +39,15 @@ interface ComposerChat {
 
 type ComposerCommand = "new" | "changes" | "terminal" | "set-up"
 
-export interface ComposerHandle extends MessageBoxHandle {}
+/** The message being answered. `call`: the handle of the agent who wrote it, when someone else would answer. */
+export interface Answering extends Quote {
+  call?: string | undefined
+}
+
+export interface ComposerHandle extends MessageBoxHandle {
+  /** The next message answers this one. */
+  reply(to: Answering): void
+}
 
 export interface ComposerProps {
   chat: ComposerChat
@@ -88,6 +99,7 @@ function ChatComposer(props: ComposerProps) {
   artifactRef.current = artifact
   const box = useRef<MessageBoxHandle>(null)
   const [queue, setQueue] = useState<QueuedDraft[]>(() => readQueue(chat.id))
+  const [answering, setAnswering] = useState<Answering | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [picked, setPicked] = useState<ModelChoice | null>(null)
@@ -97,7 +109,16 @@ function ChatComposer(props: ComposerProps) {
   const commands = useResource(() => engine.composer.commands(chat.id))
   const models = useResource(() => engine.composer.models())
 
-  useImperativeHandle(props.ref, () => ({ focus: () => box.current?.focus(), append: (x) => box.current?.append(x), setDraft: (d) => box.current?.setDraft(d), restore: (d, why) => box.current?.restore(d, why) }), [])
+  /** A written message back in the box: the quote it carried goes over the text again. */
+  const unquoted = (draft: Draft): Draft => {
+    const { quote, text } = readQuote(draft.text)
+    setAnswering(quote ?? null)
+    return { ...draft, text }
+  }
+  const setDraft = (draft: Draft) => box.current?.setDraft(unquoted(draft))
+  const restore = (draft: Draft, why: string) => box.current?.restore(unquoted(draft), why)
+  const reply = (to: Answering) => (setAnswering(to), box.current?.focus())
+  useImperativeHandle(props.ref, () => ({ focus: () => box.current?.focus(), append: (x) => box.current?.append(x), setDraft, restore, reply }), [])
 
   const save = (next: QueuedDraft[]) => {
     queueRef.current = next
@@ -156,11 +177,14 @@ function ChatComposer(props: ComposerProps) {
 
   const deliver = async (draft: Draft) => {
     const failed = await send(draft)
-    if (failed) box.current?.restore(draft, failed)
+    if (failed) restore(draft, failed)
   }
 
-  const submit = (draft: Draft) => {
-    if (props.needsAgent) return box.current?.restore(draft, t("chat.needsAgent"))
+  const submit = (written: Draft) => {
+    const called = answering?.call && mentions(written.text).length === 0 ? `@${answering.call} ` : ""
+    const draft = answering ? { ...written, text: withQuote(answering, called + written.text) } : written
+    setAnswering(null)
+    if (props.needsAgent) return restore(draft, t("chat.needsAgent"))
     // While the queue's head is on its way, this one waits too, so they reach the engine in order.
     if (draining.current || busy || queueRef.current.length > 0) return save([...queueRef.current, draft])
     void deliver(draft)
@@ -269,11 +293,11 @@ function ChatComposer(props: ComposerProps) {
     )
   }
 
-  const placeholder = props.placeholder ?? (props.replyName ? t("chat.replyTo", { name: props.replyName }) : t("composer.placeholder"))
+  const placeholder = answering?.who ? t("chat.replyTo", { name: answering.who }) : props.placeholder ?? (props.replyName ? t("chat.replyTo", { name: props.replyName }) : t("composer.placeholder"))
   return (
     <div>
       <QueueTray
-        texts={queue.map((d) => d.text)}
+        texts={queue.map((d) => readQuote(d.text).text)}
         busy={busy}
         repliesAhead={props.repliesAhead ?? 0}
         joins={joins}
@@ -282,7 +306,7 @@ function ChatComposer(props: ComposerProps) {
           const draft = queueRef.current[n]
           if (!draft) return
           save(queueRef.current.filter((_, i) => i !== n))
-          box.current?.setDraft(draft)
+          setDraft(draft)
         }}
         onRemove={(n) => save(queueRef.current.filter((_, i) => i !== n))}
       />
@@ -297,6 +321,13 @@ function ChatComposer(props: ComposerProps) {
         queueing={busy}
         onStop={busy && !props.waitsOnCard ? stop : undefined}
         onSubmit={submit}
+        onEscape={answering ? () => setAnswering(null) : undefined}
+        above={answering && (
+          <div className="mb-1.5 flex items-start gap-2 rounded-item bg-control py-1.5 pr-1.5 pl-2.5 text-fg-secondary" data-testid="answering">
+            <QuoteText quote={answering} />
+            <IconButton size="xs" icon={Close} label={m("noReply")} onPress={() => (setAnswering(null), box.current?.focus())} />
+          </div>
+        )}
         initialText={readDraft(chat.id)}
         onTextChange={(text) => writeDraft(chat.id, text)}
         autoFocus

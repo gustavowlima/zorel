@@ -81,7 +81,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
   return (
     // The actions panel sits beside the whole screen, as the chat's panels do: RequestDetail fills `panelSlot`.
     <div className="flex h-full min-h-0">
-    <div className={`@container flex h-full min-h-0 min-w-0 flex-1 flex-col px-5.5 pt-4.5 pb-4 ${selected ? "overflow-hidden" : "overflow-auto"}`}>
+    <div className={`@container flex h-full min-h-0 min-w-0 flex-1 flex-col px-(--page-pad) pt-6 pb-4 ${selected ? "overflow-hidden" : "overflow-auto"}`}>
       <TopBar title={title} back={back} crumbs={
         <Crumbs>
           <Crumbs.Link onPress={back.onPress}>{parentTitle}</Crumbs.Link>
@@ -149,7 +149,7 @@ function DeleteRecordDialog({ meeting, onClose, onDone }: { meeting: Meeting; on
       <DialogBody>{mm("deleteRecordBody", { title: heading(meeting) })}</DialogBody>
       {failed && <Note tone="danger" className="py-0">{mm("deleteRecordFailed")}</Note>}
       <DialogActions>
-        <Button variant="ghost" onPress={onClose} isDisabled={busy}>{t("common.cancel")}</Button>
+        <Button onPress={onClose} isDisabled={busy}>{t("common.cancel")}</Button>
         <Button variant="danger" onPress={() => void remove()} isDisabled={busy}>{t("common.delete")}</Button>
       </DialogActions>
     </Dialog>
@@ -321,7 +321,7 @@ function FollowList({ follow, live, className, children }: { follow: number; liv
   )
 }
 
-const TITLE = "m-0 text-metric leading-tight font-semibold [overflow-wrap:anywhere]"
+const TITLE = "m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere]"
 /** How many names the line under the title spells out before counting the rest. */
 const NAMES_SHOWN = 3
 
@@ -528,7 +528,7 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
             </div>
           )}
           {showTranscript && (
-            <section className="flex min-h-0 min-w-0 flex-col gap-4 border-border p-4 not-first:border-t @min-[52rem]:p-6 @min-[52rem]:not-first:border-t-0 @min-[52rem]:not-first:border-l">
+            <section className="relative flex min-h-0 min-w-0 flex-col gap-4 border-border p-4 not-first:border-t @min-[52rem]:p-6 @min-[52rem]:not-first:border-t-0 @min-[52rem]:not-first:border-l">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                 <h3 className="m-0 text-lead leading-lead font-semibold">{mm("transcript")}</h3>
                 {segments.length > 0 && (

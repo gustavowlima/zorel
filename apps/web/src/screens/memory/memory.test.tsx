@@ -298,12 +298,13 @@ describe("the map", () => {
     expect(await screen.findByRole("complementary", { name: "Invoices" })).toBeTruthy()
   })
 
-  test("the map is read for the owner its tab picks, and kinds can be hidden", async () => {
+  test("the map is read for the owner its filter picks, and kinds can be hidden", async () => {
     engine.memory.map.mockResolvedValue(data)
     engine.memory.list.mockResolvedValue([fact("f1", "project:p1", "manual", "active")])
     open("/memory/map")
     await screen.findByLabelText(`${t("memory.mapLabel")}: ${t("memory.mapPoints", { count: 2 })} · ${t("memory.mapLinks", { count: 1 })}`)
-    fireEvent.click(screen.getByRole("tab", { name: /Zorel/ }))
+    fireEvent.click(screen.getByRole("button", { name: t("memory.owners") }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Zorel/ }))
     await waitFor(() => expect(engine.memory.map).toHaveBeenCalledWith("project:p1"))
     fireEvent.click(await screen.findByRole("button", { name: t("memory.kind.concept") }))
     expect(screen.queryByRole("button", { name: `Invoices · ${t("memory.kind.concept")}` })).toBeNull()

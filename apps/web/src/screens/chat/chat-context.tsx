@@ -3,12 +3,13 @@
 import { t } from "@zorel/i18n"
 import { createContext, useContext } from "react"
 import type { QuestionDraft } from "../inbox/approval-card"
-import type { Outcome } from "./composer"
 import type { Names } from "./model/rules"
 import type { Person } from "./people"
 import type { ProjectRow } from "./panels/types"
-import type { Agent, Chat, ChatState, Memory, ModelInfo, ProviderAccount } from "./types"
+import type { Agent, Chat, ChatState, Memory, Message, ModelInfo, ProviderAccount } from "./types"
 
+/** What the person answers to a request. */
+export type Outcome = "approved" | "always" | "denied"
 export type SendState = "sending" | "failed"
 
 export interface ChatActions {
@@ -31,8 +32,6 @@ export interface ChatActions {
   forgetMemory: (id: string) => void
   /** Continue on a stop card: the words go at once, not queued. */
   continueChain: (note: number, text: string) => void
-  /** Opens the Inbox (a decision waits there). */
-  openPending: () => void
   /** Sends the person's decision on a card (once per card: a second one for the same id is dropped). A question's answer rides as `reason`; a Connect card also opens Settings › Connectors, which its caller does. */
   decide: (approvalId: string, outcome: Outcome, reason?: string) => void
   /** Keeps what the person has picked or typed on a question card, so it outlives the row that unmounts when the list scrolls away. */
@@ -43,6 +42,10 @@ export interface ChatActions {
   moveMemory: (id: string, scope: string) => void
   toggle: (key: string) => void
   copy: (id: string, text: string) => void
+  /** The message box answers this message: its first words go quoted with what is sent. */
+  reply: (message: Message) => void
+  /** Scrolls to a message and marks it for a moment. */
+  showMessage: (id: string) => void
 }
 
 export interface ChatCtxValue {

@@ -184,8 +184,8 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
         body={t("workspace.closeBusyBody")}
         onClose={() => setAsk(null)}
         answers={[
-          { label: t("workspace.closeBusyAction"), variant: "danger", run: () => drop(gone) },
-          { label: t("common.cancel"), variant: "ghost" }
+          { label: t("common.cancel") },
+          { label: t("workspace.closeBusyAction"), variant: "danger", run: () => drop(gone) }
         ]}
       />
     )

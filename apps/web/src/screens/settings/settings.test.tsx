@@ -10,8 +10,10 @@ const settings = vi.hoisted(() => ({
   computer: vi.fn(), computerState: vi.fn(), startComputer: vi.fn(), restartComputer: vi.fn(), openComputerFolder: vi.fn(), eraseComputer: vi.fn(),
   desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn(), serverVersion: vi.fn(async () => ({ current: null, latest: null, behind: false }))
 }))
+const agents = vi.hoisted(() => vi.fn(async (): Promise<{ model: string }[]> => []))
+const readLimits = vi.hoisted(() => vi.fn(async () => ({})))
 // The team section reads its members from settingsB.team; this file only checks where the route lands, so that read stays pending.
-vi.mock("../../engine", () => ({ engine: { settings, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
+vi.mock("../../engine", () => ({ engine: { settings, usage: { readLimits }, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: agents }, changes: () => () => {} } }))
 const shellMock = vi.hoisted(() => ({
   appVersion: vi.fn(async () => "1.2.3"), checkUpdates: vi.fn(async () => "latest"), updateSource: vi.fn(async () => "ready"), opensAtLogin: vi.fn(async () => false), setOpensAtLogin: vi.fn(async (on: boolean) => on),
   setKeepAwake: vi.fn(async () => {}), notifyPrefs: vi.fn(async () => ({ enabled: true, sound: false })), setNotifyPrefs: vi.fn(async () => {}), sendTestNotice: vi.fn(async () => {}),
@@ -33,6 +35,8 @@ const account = (over: Record<string, unknown> = {}) => ({ id: "a1", label: "Cla
 const page = (path: string, element: React.ReactNode) => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/settings/providers/*" element={element} /><Route path="*" element={element} /></Routes></MemoryRouter>)
 
 beforeEach(() => {
+  readLimits.mockResolvedValue({})
+  agents.mockResolvedValue([])
   settings.accounts.mockResolvedValue([account(), account({ id: "a2", label: "Work", isDefault: false, loggedIn: false, identity: null })])
   settings.keys.mockResolvedValue([{ name: "ANTHROPIC_API_KEY", set: false, fromEnv: false }])
   settings.models.mockResolvedValue([])
@@ -67,24 +71,70 @@ test("removing an account asks first and never offers the default one", async ()
   await waitFor(() => expect(settings.removeAccount).toHaveBeenCalledWith("a2"))
 })
 
-test("a sign-in that prints a device code offers it to copy, and one that wants a code takes it", async () => {
+test("a sign-in that prints a device code shows it in the window, beside a button that opens the page and one that copies its link", async () => {
+  const write = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true })
   settings.signIn.mockResolvedValue({ url: "https://login.test/x", output: "Enter ABCD-1234 on the page" })
   page("/settings/providers/claude", <Providers />)
   fireEvent.click(await screen.findByRole("button", { name: "Sign in" }))
-  expect(await screen.findByText("ABCD-1234")).toBeTruthy()
+  const dialog = within(await screen.findByRole("dialog", { name: "Sign in to Claude" }))
+  expect(await dialog.findByText("ABCD-1234")).toBeTruthy()
+  expect(shellMock.openExternal).not.toHaveBeenCalled() // the code first, then the page
+  fireEvent.click(dialog.getByRole("button", { name: "Copy" }))
+  expect(write).toHaveBeenCalledWith("ABCD-1234")
+  fireEvent.click(dialog.getByRole("button", { name: "Copy link" }))
+  expect(write).toHaveBeenLastCalledWith("https://login.test/x")
+  fireEvent.click(dialog.getByRole("button", { name: "Open the sign-in page" }))
   expect(shellMock.openExternal).toHaveBeenCalledWith("https://login.test/x")
-  expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Connect" })).toBeNull()
+  expect(dialog.queryByRole("button", { name: "Connect" })).toBeNull()
 })
 
-test("a sign-in that shows no device code asks for the code to paste", async () => {
+test("a sign-in that shows no device code asks for the code to paste; a refused one ends with Try again", async () => {
   settings.signIn.mockResolvedValue({ url: "https://login.test/x", output: "Paste the code from the page" })
-  settings.sendLoginCode.mockResolvedValue(null)
+  settings.sendLoginCode.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("404"))
   page("/settings/providers/claude", <Providers />)
   fireEvent.click(await screen.findByRole("button", { name: "Sign in" }))
   fireEvent.change(await screen.findByLabelText("Paste the code"), { target: { value: " 9f8e " } })
   fireEvent.click(screen.getByRole("button", { name: "Connect" }))
   await waitFor(() => expect(settings.sendLoginCode).toHaveBeenCalledWith("a2", "9f8e"))
+  fireEvent.change(screen.getByLabelText("Paste the code"), { target: { value: "other" } })
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }))
+  expect((await screen.findByRole("alert")).textContent).toContain("The sign-in isn't waiting anymore")
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(settings.signIn).toHaveBeenCalledTimes(2))
+})
+
+test("a connected account reads its limits and shows every window; one signed out shows none", async () => {
+  const resetsAt = Date.now() + 3_600_000
+  readLimits.mockImplementation(async () => {
+    settings.accounts.mockResolvedValue([account({ usage: { readAt: Date.now(), windows: [{ id: "five_hour", usedPercent: 42, resetsAt }, { id: "seven_day", usedPercent: 81, resetsAt: null }] } }), account({ id: "a2", label: "Work", isDefault: false, loggedIn: false })])
+    return {}
+  })
+  page("/settings/providers/claude", <Providers />)
+  expect(await screen.findByText("Reading the limits…")).toBeTruthy()
+  const limits = within(await screen.findByTestId("limits-a1"))
+  expect(await limits.findByText("42%")).toBeTruthy()
+  expect(limits.getAllByRole("meter")).toHaveLength(2)
+  expect(limits.getByText("81%").className).toContain("text-danger")
+  expect(readLimits).toHaveBeenCalledTimes(1)
+  expect(screen.queryByTestId("limits-a2")).toBeNull()
+})
+
+test("adding an account names it and signs it in, in one window that closes once it is in", async () => {
+  const work = account({ id: "a9", label: "Claude · work", isDefault: false, loggedIn: false, identity: null })
+  settings.addAccount.mockResolvedValue(work)
+  settings.signIn.mockResolvedValue({ url: "https://login.test/x", output: "Paste the code from the page" })
+  page("/settings/providers/claude", <Providers />)
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }))
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: " Claude · work " } })
+  settings.accounts.mockResolvedValue([account(), { ...work, loggingIn: true }])
+  fireEvent.click(screen.getByRole("button", { name: "Add and sign in" }))
+  expect(settings.addAccount).toHaveBeenCalledWith("claude", "Claude · work")
+  expect(await screen.findByLabelText("Paste the code")).toBeTruthy()
+  expect(settings.signIn).toHaveBeenCalledWith("a9")
+  settings.accounts.mockResolvedValue([account(), { ...work, loggedIn: true, identity: "eva@x.test" }])
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 4000 })
+  expect(screen.getByText("eva@x.test")).toBeTruthy()
 })
 
 test("a key set in the server's environment cannot be replaced here, and a saved key is sent trimmed", async () => {
@@ -135,6 +185,14 @@ test("the provider list says a failed read and offers to try again", async () =>
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
 })
 
+test("the list has one row per provider: how many accounts are connected and how many agents run on it", async () => {
+  settings.accounts.mockResolvedValue([account(), account({ id: "a2", label: "Work", isDefault: false }), account({ id: "a3", label: "Old", isDefault: false, loggedIn: false })])
+  agents.mockResolvedValue([{ model: "claude-cli/opus" }, { model: "anthropic/opus" }, { model: "codex-cli/gpt" }])
+  page("/settings/providers", <Providers />)
+  expect(await screen.findByText("2 accounts connected · 2 agents use it")).toBeTruthy()
+  expect(screen.getAllByRole("button", { name: "Manage" })).toHaveLength(1)
+})
+
 test("a CLI that is not installed offers Install and says it once: no raw model id, no second state", async () => {
   settings.models.mockResolvedValue([{ id: "opencode/default", provider: "opencode", kind: "subscription", available: false, hint: "" }])
   page("/settings/providers", <Providers />)
@@ -146,6 +204,19 @@ test("a CLI that is not installed offers Install and says it once: no raw model 
   expect(await screen.findByText("Not installed")).toBeTruthy()
   expect(screen.queryByText("Not connected")).toBeNull()
   expect(screen.queryByText("opencode/default")).toBeNull()
+})
+
+test("without its program, a subscription offers Install first and no sign-in that can't work; a key still can", async () => {
+  settings.accounts.mockResolvedValue([account({ provider: "codex", label: "Codex", installed: false, loggedIn: false, identity: null })])
+  settings.clis.mockResolvedValue([{ id: "codex", name: "Codex", version: null, latest: "1.0", keeper: null, behind: false, update: false }])
+  page("/settings/providers", <Providers />)
+  expect(await screen.findByRole("button", { name: "Install: ChatGPT" })).toBeTruthy()
+  cleanup()
+  page("/settings/providers/chatgpt", <Providers />)
+  const install = await screen.findByRole("button", { name: /^Install/ })
+  expect(screen.getByText("Not installed")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull()
+  expect(install.compareDocumentPosition(screen.getByRole("button", { name: "Add key" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test("suggestions show the engine's choice and send the new one", async () => {

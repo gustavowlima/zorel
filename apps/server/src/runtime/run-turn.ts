@@ -7,10 +7,11 @@ import { members, prepare, projectFor } from "../chat"
 import type { AccountRow, TurnRow } from "../db"
 import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "../engines"
 import { permissionsOf } from "../permissions"
+import { personZone } from "../time-profile"
 import { ownedStore } from "../visibility"
 import type { AgentBudget } from "./budget"
 import type { RuntimeCore } from "./core"
-import { CONTINUE_PROMPT, ev, FAILOVER_KEY, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
+import { CONTINUE_PROMPT, ev, FAILOVER_KEY, keptSteps, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, seam, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
 
 // The command or target a step shows, as the transcript and the store keep it: an edit names its files, any other step
 // its detail, or its title when it has none.
@@ -23,7 +24,7 @@ type Attempt = { failure: EngineFailure | undefined; acted: boolean }
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, budgets } = rt
-  // What the turn starts with. A restart put it back in the queue (spec 047): the reply keeps what was saved, and the
+  // What the turn starts with. A restart or a pause put it back in the queue (spec 047): the reply keeps what was saved, and the
   // engine is told to go on from it (a fresh session, the original request is history). An agent over its token budget
   // for the period doesn't start: a refusal, and runTurn saves the failure. A budget is made only when it has tokens
   // (null or 0: none), so an agent without one takes no reservation; the reservation is released when the turn ends.
@@ -34,7 +35,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         const saved = yield* store.stepRowsOf(row.id)
         resume = resumePrompt(saved, row.partialText)
         acc.text = row.partialText
-        for (const s of saved) if (s.status !== "running" && s.status !== "waiting") acc.steps.push({ tool: s.tool ?? s.kind, args: s.args, status: s.status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at: acc.text.length })
+        acc.steps.push(...keptSteps(saved, acc.text.length))
         yield* rt.publish(row.chatId, ev("resumed", { turnId: row.id }))
         yield* Effect.logInfo("resumed", { turnId: row.id, resumes: row.resumes })
       }
@@ -58,12 +59,14 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       const timing = replyTiming()
       // Spec 035: the turn's model requests, timed here as the engine's events arrive (the stream batches them later).
       const calls: Array<{ model: string; accountId: string | null; startedAt: number; firstTokenAt: number | null; endedAt: number; usage: Usage }> = []
+      const callRow = (c: (typeof calls)[number], seq: number, estimated: boolean) => ({ turnId: row.id, seq, model: c.model, accountId: c.accountId, startedAt: c.startedAt, firstTokenAt: c.firstTokenAt, endedAt: c.endedAt, inputTokens: c.usage.inputTokens, outputTokens: c.usage.outputTokens, cachedTokens: c.usage.cachedTokens ?? 0, cost: pricing.cost(c.model, { cachedTokens: 0, ...c.usage }), estimated })
       // Workspace (§9.1): the project folder is the agents' cwd; a checkpoint before the turn and one after
       // give its diff and its undo.
       const project = projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined, row.agentId) // a worktree, when the chat or its agent has one
       const access: Access = turnAccess(agent, row)
       const cwd = workspace.cwdOf(chatId, project)
-      const treeBefore = yield* workspace.snapshot(project)
+      const resumed = row.resumes > 0
+      const treeBefore = (resumed && row.treeBefore) || (yield* workspace.snapshot(project)) // a resumed turn's changes count from its first start
       let markSeen: (at: number) => void = () => {}
       const save = (state: "completed" | "failed" | "interrupted", error: string | null) =>
         Effect.gen(function* () {
@@ -82,7 +85,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           // The turn's model calls, its reply and its end land together, or none of them does.
           const { message, turn } = yield* store.atomically(
             Effect.gen(function* () {
-              yield* store.addModelCalls(rows.map((c, seq) => ({ turnId: row.id, seq, model: c.model, accountId: c.accountId, startedAt: c.startedAt, firstTokenAt: c.firstTokenAt, endedAt: c.endedAt, inputTokens: c.usage.inputTokens, outputTokens: c.usage.outputTokens, cachedTokens: c.usage.cachedTokens ?? 0, cost: pricing.cost(c.model, { cachedTokens: 0, ...c.usage }), estimated: c.estimated })))
+              yield* store.addModelCalls(rows.map((c, seq) => callRow(c, seq, c.estimated)))
               const message = quiet
                 ? undefined
                 : yield* store.addMessage({
@@ -99,7 +102,11 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           yield* rt.publish(chatId, ev(TURN_END_EVENT[state], { turn, message: message ?? null }))
           yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId, clientId: row.clientId, state, messageId: message?.id ?? null, error, cost, quiet })
         })
-      const started = yield* store.startTurn(row.id)
+      // What a teammate sent back for this turn (a task's question, answer or report) may have come in while this agent was
+      // still writing its last reply, which would hide it: a session has everything up to its own reply. It is the newest
+      // message from here on (spec 055).
+      if (row.promptId && !row.quiet && !resumed) for (const id of [...(row.agentId ? yield* store.unreadReports({ messageId: row.promptId }, row.agentId) : []), row.promptId]) yield* store.bringMessage(id)
+      const started = yield* store.startTurn(row.id, treeBefore)
       yield* rt.publish(chatId, ev("turn-started", { turn: store.toTurn(started) }))
       const { resume, refused } = yield* preflight(row, agent, acc)
       if (refused) {
@@ -153,11 +160,17 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           // Native calls that need the person go to the approval card of this turn.
           const key = rt.sessionKey(attemptRow)
           rt.approvers.set(key, (req) =>
-            Effect.suspend(() => {
+            Effect.gen(function* () {
+              // The person may have given the agent full access since this turn started: from then on it doesn't ask.
+              if (agent && turnAccess(yield* store.agent(agent.id), row) === "full") return true
               approvalsWaiting++
-              return Effect.map(rt.askApproval(chat, attemptRow, agent, undefined, req), (outcome) => outcome === "approved" || outcome === "always")
+              return yield* rt.askApproval(chat, attemptRow, agent, undefined, req).pipe(
+                Effect.map((outcome) => outcome === "approved" || outcome === "always"),
+                Effect.ensuring(Effect.sync(() => {
+                  approvalsWaiting--
+                }))
+              )
             }).pipe(Effect.ensuring(Effect.sync(() => {
-              approvalsWaiting--
               lastActivity = Date.now()
             })))
           )
@@ -195,7 +208,8 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               for (const a of yield* store.openApprovals(chatId)) if (a.turnId === row.id) yield* rt.expire(chatId, a.id)
             })
           )
-          const turn = yield* prepare(ownedStore(store, yield* rt.personOfTurn(chatId, row)), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd)
+          const person = yield* rt.personOfTurn(chatId, row)
+          const turn = yield* prepare(ownedStore(store, person), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd, row.followUp, yield* personZone(store, person))
           if (continuation === undefined) acc.memoryIds = turn.shownMemoryIds ?? [] // the facts this reply carries (the memory scorecard)
           const nativeSkills = (yield* store.preference("nativeSkills")) === "1"
           const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, permissionsOf(agent).web, nativeSkills, permissionsOf(agent).hosts ?? [], (set) => {
@@ -236,6 +250,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
                   }
                   if (delta) {
                     if (!acc.text) yield* store.markFirstToken(row.id)
+                    if (resumed && acc.text === row.partialText) delta = seam(acc.text, delta) + delta
                     acc.text += delta
                     yield* rt.publish(chatId, ev("text", { turnId: row.id, delta }))
                     yield* store.savePartial(row.id, acc.text)
@@ -387,9 +402,14 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           const resets = holds.flatMap((h) => (h?.reason === "limit" ? [h.until] : []))
           if (resets.length === holds.length && resets.length) yield* store.setResumeAt(chatId, Math.min(...resets))
         }
-      }).pipe(Effect.onExit((exit) => (exit._tag === "Failure" ? save("interrupted", acc.error ?? ErrorCode.interrupted) : Effect.void)))
+      }).pipe(Effect.onExit((exit) => {
+        if (exit._tag === "Success") return Effect.sync(() => void rt.ending.add(row.id))
+        // Cut by the pause: no reply yet, the turn goes on at Resume. What it already spent counts.
+        if (rt.cut.has(row.id)) return store.addModelCalls(calls.map((c, seq) => callRow(c, seq, false)))
+        return save("interrupted", acc.error ?? ErrorCode.interrupted)
+      }))
       yield* save(acc.error ? "failed" : "completed", acc.error ?? null)
-      return acc.error ? undefined : { text: acc.text, agent, team, passed: passedIn(acc.steps) }
+      return acc.error ? undefined : { text: acc.text, agent, team, passed: passedIn(acc.steps), followUp: row.followUp }
     }).pipe(
       // After the save, so the tokens are counted before the reservation goes (no-op when none was taken).
       Effect.ensuring(row.agentId ? budgets.release(row.agentId, row.id) : Effect.void),

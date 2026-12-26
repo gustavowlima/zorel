@@ -42,7 +42,7 @@ export function FolderPicker({ title, folders, moving, currentParentId, onPick, 
         {rows.length === 0 && <p className="m-0 text-small text-fg-muted">{m("moveEmpty")}</p>}
         {error && <p role="alert" className="m-0 text-small text-danger">{error}</p>}
         <DialogActions>
-          <Button variant="ghost" onPress={onCancel}>{t("common.cancel")}</Button>
+          <Button onPress={onCancel}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={chosen === undefined}>{m("moveHere")}</Button>
         </DialogActions>
       </DialogForm>

@@ -1,16 +1,18 @@
-// Settings › Providers › a provider's subscriptions: its accounts (who, the usage window closest to its limit), Add
-// account, Remove (asked first), and a sign-in that waits for a device code or a pasted code.
-import { formatDuration, formatPercent, t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Field, IconButton, Pill, ProgressMeter, SettingsGroup, cx } from "@zorel/ui"
-import { Check, Copy, ExternalLink, Plus, Close } from "@zorel/icons"
-import { useState, type ReactNode } from "react"
+// Settings › Providers › a provider's subscriptions: its accounts (who, how much of each limit is used), Add
+// account and Remove (asked first). The sign-in itself is its own window (sign-in.tsx).
+import { formatAge, formatPercent, t } from "@zorel/i18n"
+import { Button, ConfirmDialog, Dialog, DialogActions, DialogForm, Field, IconButton, Pill, ProgressMeter, SettingsGroup, cx } from "@zorel/ui"
+import { Close, Plus } from "@zorel/icons"
+import { Fragment, useEffect, useRef, useState } from "react"
+import { useNavigate } from "react-router"
 import { LogoTile } from "../../components/logo-tile"
-import { errorBody } from "../../state/error-body"
 import { engine } from "../../engine"
+import { time } from "../usage/format"
 import { paceOf, toneOf, windowLabel } from "./labels"
-import { Hint, MONO, logFailure } from "./parts"
-import { deviceCode, type LoginStart, type Provider, type ProviderState } from "./provider-data"
-import { isWebLink, shell } from "./shell"
+import { Hint, logFailure } from "./parts"
+import type { Provider, ProviderState } from "./provider-data"
+import { SignIn } from "./sign-in"
+import { m } from "./sign-in-messages"
 import type { Account } from "./types"
 import type { ProviderData } from "./use-provider-data"
 
@@ -19,64 +21,22 @@ const INK = { ok: undefined, warning: "text-warning", critical: "text-danger" } 
 /** The tile is 36px in the settings column; the large mark (a provider's own page) only sets a larger letter. */
 const MARK_SIZE = { md: "", lg: "text-lead" } as const
 
-const ADD_PROVIDERS = new Set(["claude", "codex", "antigravity"])
-
 export function ProviderMark({ provider, size = "md" }: { provider: Provider; size?: "md" | "lg" }) {
   // HACK: no provider logos in the shared UI yet: a tile with the provider's initial. Replace with the logo assets.
   return <LogoTile kind="providers" name={t(`providers.names.${provider.id}`)} ids={[provider.mark, provider.id]} className={cx("inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg", MARK_SIZE[size])} />
 }
 
-export function Subscriptions({ provider, state, data, setError }: { provider: "claude" | "codex" | "antigravity"; state: ProviderState; data: ProviderData; setError: (m: string | null) => void }) {
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState("")
-  const [waiting, setWaiting] = useState<Record<string, LoginStart>>({})
+/** The window over the page: naming a new account, then (or at once, for one listed) signing it in. */
+type Flow = { step: "name" } | { step: "signIn"; account: Account }
+
+export function Subscriptions({ provider, name, state, data, setError }: { provider: "claude" | "codex" | "antigravity"; name: string; state: ProviderState; data: ProviderData; setError: (m: string | null) => void }) {
+  const [flow, setFlow] = useState<Flow | null>(null)
   const [removing, setRemoving] = useState<Account | null>(null)
   const accounts = [...state.accounts].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+  const close = () => setFlow(null)
 
-  const signIn = async (account: Pick<Account, "id">) => {
-    setError(null)
-    try {
-      const started = await engine.settings.signIn(account.id)
-      const start: LoginStart = { url: started.url, output: started.output ?? null }
-      if (start.url && isWebLink(start.url)) shell.openExternal(start.url).catch(logFailure("providers: open sign-in"))
-      // A server-side login waits for the person: a device code to type on the page, or a code to paste back. A local one only opens the browser.
-      if (start.output !== null || start.url === null) setWaiting((w) => ({ ...w, [account.id]: start }))
-    } catch (e) {
-      const body = errorBody(e)
-      if (body?._tag === "AccountLoginFailed" && body.reason === "busy") setError(t("accounts.busy"))
-      else if (body?._tag === "AccountLoginFailed" && body.reason === "cli_unavailable") setError(t("accounts.loginCliUnavailable"))
-      else if (body?._tag === "NotFound" || (e instanceof Error && /^404\b/.test(e.message))) setError(t("accounts.loginNotFound"))
-      else setError(t("accounts.loginFailed"))
-    }
-    data.accounts.reload()
-  }
-  const sendCode = async (id: string, code: string) => {
-    try {
-      await engine.settings.sendLoginCode(id, code)
-    } catch (e) {
-      console.error("providers: login code", e)
-      setError(t("accounts.codeFailed"))
-    }
-    setWaiting(({ [id]: _gone, ...rest }) => rest)
-    data.accounts.reload()
-  }
-  const add = async () => {
-    const label = name.trim()
-    if (label === "" || !ADD_PROVIDERS.has(provider)) return
-    try {
-      const account = await engine.settings.addAccount(provider, label)
-      setAdding(false)
-      setName("")
-      await signIn(account)
-    } catch (e) {
-      console.error("providers: add account", e)
-      setError(t("accounts.addFailed"))
-    }
-    data.accounts.reload()
-  }
   const remove = async (account: Account) => {
     setRemoving(null)
-    setWaiting(({ [account.id]: _gone, ...rest }) => rest)
     try {
       await engine.settings.removeAccount(account.id)
     } catch (e) {
@@ -90,24 +50,21 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
     <>
       <SettingsGroup title={t(accounts.length > 1 ? "settings.subscriptions" : "providers.subscriptions")}
         className="[&>.zr-set-card:empty]:hidden"
-        action={!adding && <Button variant="secondary" size="sm" onPress={() => setAdding(true)}>
+        action={<Button variant="secondary" size="sm" onPress={() => setFlow({ step: "name" })}>
           <Plus size={16} aria-hidden />
           {t("accounts.add")}
         </Button>}>
-        {adding && (
-          <div className="flex flex-col gap-3 py-3">
-            <Hint>{t("accounts.intro")}</Hint>
-            <Field label={t("accounts.name")} placeholder={t("accounts.namePlaceholder")} value={name} onChange={setName} autoFocus onKeyDown={(e) => e.key === "Enter" && void add()} />
-            <div className="flex flex-none items-center gap-2">
-              <Button variant="ghost" size="sm" onPress={() => { setAdding(false); setName("") }}>{t("common.cancel")}</Button>
-              <Button variant="primary" size="sm" isDisabled={name.trim() === ""} onPress={() => void add()}>{t("accounts.addAndSignIn")}</Button>
-            </div>
-          </div>
-        )}
         {accounts.map((a) => (
-          <AccountRow key={a.id} account={a} start={waiting[a.id]} onSignIn={() => void signIn(a)} onRemove={() => setRemoving(a)} onCode={(code) => void sendCode(a.id, code)} />
+          <AccountRow key={a.id} account={a} onRead={data.accounts.reload} onSignIn={() => (setError(null), setFlow({ step: "signIn", account: a }))} onRemove={() => setRemoving(a)} />
         ))}
       </SettingsGroup>
+      {flow && (
+        <Dialog title={flow.step === "name" ? m("addTitle", { name }) : m("title", { name })} isOpen onClose={close} closeLabel={flow.step === "signIn" ? t("common.close") : undefined}>
+          {flow.step === "name"
+            ? <NameAccount provider={provider} name={name} onCancel={close} onAdded={(account) => (setFlow({ step: "signIn", account }), data.accounts.reload())} />
+            : <SignIn account={accounts.find((a) => a.id === flow.account.id) ?? flow.account} onChanged={data.accounts.reload} onClose={close} />}
+        </Dialog>
+      )}
       <ConfirmDialog
         isOpen={removing !== null}
         title={t("accounts.removeTitle", { name: removing?.label ?? "" })}
@@ -121,17 +78,37 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
   )
 }
 
-function AccountRow({ account: a, start, onSignIn, onRemove, onCode }: { account: Account; start: LoginStart | undefined; onSignIn: () => void; onRemove: () => void; onCode: (code: string) => void }) {
+function NameAccount({ provider, name, onCancel, onAdded }: { provider: "claude" | "codex" | "antigravity"; name: string; onCancel: () => void; onAdded: (account: Account) => void }) {
+  const [label, setLabel] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const add = async () => {
+    if (label.trim() === "" || busy) return
+    setBusy(true)
+    try {
+      onAdded(await engine.settings.addAccount(provider, label.trim()))
+    } catch (e) {
+      console.error("providers: add account", e)
+      setError(t("accounts.addFailed"))
+      setBusy(false)
+    }
+  }
+  return (
+    <DialogForm onSubmit={(e) => { e.preventDefault(); void add() }}>
+      <Field label={t("accounts.name")} placeholder={m("nameExample", { name })} value={label} onChange={(next) => { setLabel(next); setError(undefined) }} error={error} autoFocus />
+      <Hint>{t("accounts.intro")}</Hint>
+      <DialogActions>
+        <Button onPress={onCancel}>{t("common.cancel")}</Button>
+        <Button type="submit" variant="primary" isDisabled={label.trim() === "" || busy}>{t("accounts.addAndSignIn")}</Button>
+      </DialogActions>
+    </DialogForm>
+  )
+}
+
+function AccountRow({ account: a, onRead, onSignIn, onRemove }: { account: Account; onRead: () => void; onSignIn: () => void; onRemove: () => void }) {
   // The first line that holds says where the sign-in stands.
-  const status = ([[start !== undefined, t("accounts.waitingCode")], [a.loggingIn, t("accounts.signingIn")], [a.loggedIn, a.identity ?? t("accounts.signedIn")], [true, t("accounts.signedOut")]] as const)
+  const status = ([[a.loggingIn, t("accounts.signingIn")], [a.loggedIn, a.identity ?? t("accounts.signedIn")], [true, t("accounts.signedOut")]] as const)
   const who = status.find(([holds]) => holds)![1]
-  const now = Date.now()
-  // The window closest to its limit.
-  const worst = a.usage?.windows.reduce<(typeof a.usage.windows)[number] | null>((m, w) => (m === null || w.usedPercent > m.usedPercent ? w : m), null) ?? null
-  const meter = worst && (() => {
-    const tone = toneOf(paceOf(worst.id, worst.usedPercent, worst.resetsAt, now))
-    return { used: worst.usedPercent, tone, reset: worst.resetsAt !== null ? formatDuration(Math.max(0, worst.resetsAt - now)) : windowLabel(worst.id) }
-  })()
 
   return (
     <div className="flex flex-col gap-2 py-3">
@@ -143,53 +120,51 @@ function AccountRow({ account: a, start, onSignIn, onRemove, onCode }: { account
           </div>
           <Hint>{who}</Hint>
         </div>
-        {meter && (
-          <div className="flex w-45 flex-none flex-col gap-1 text-small text-fg-muted">
-            <ProgressMeter kind="limit" used={meter.used / 100} label={windowLabel(worst!.id)} />
-            <span className={INK[meter.tone]}>{formatPercent(meter.used / 100)} · {meter.reset}</span>
-          </div>
-        )}
-        <Button variant={a.loggedIn ? "ghost" : "primary"} size="sm" onPress={onSignIn}>{a.loggedIn ? t("providers.reconnect") : t("accounts.signIn")}</Button>
+        <Button variant={a.loggingIn ? "secondary" : a.loggedIn ? "ghost" : "primary"} size="sm" onPress={onSignIn}>{a.loggingIn ? m("resume") : a.loggedIn ? t("providers.reconnect") : t("accounts.signIn")}</Button>
         {!a.isDefault && <IconButton icon={Close} label={t("accounts.removeTitle", { name: a.label })} onPress={onRemove} />}
       </div>
-      {start && <SignInSteps start={start} onCode={onCode} />}
+      {a.loggedIn && !a.loggingIn && <Limits account={a} onRead={onRead} />}
     </div>
   )
 }
 
-/** A sign-in that waits, as the CLI printed it: open the page; then type the device code shown (with Copy), or paste the code the page shows. A CLI that printed no link shows its own text instead. */
-function SignInSteps({ start, onCode }: { start: LoginStart; onCode: (code: string) => void }) {
-  const [copied, setCopied] = useState(false)
-  const [code, setCode] = useState("")
-  const device = start.output ? deviceCode(start.output) : null
-  const copy = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(logFailure("providers: copy code"))
-  }
-  const step = (n: number, text: string, controls: ReactNode) => (
-    <div className="flex gap-3">
-      <span className="inline-flex size-6 flex-none items-center justify-center rounded-full bg-control text-small" aria-hidden>{n}</span>
-      <div className="flex flex-col items-start gap-2"><p className="m-0">{text}</p>{controls}</div>
-    </div>
-  )
+/** What the subscription has used: each window's bar, percent and when it renews. Read when shown (the engine keeps a reading for four minutes). */
+function Limits({ account: a, onRead }: { account: Account; onRead: () => void }) {
+  const [reading, setReading] = useState(true)
+  const navigate = useNavigate()
+  const read = useRef(onRead)
+  read.current = onRead
+  useEffect(() => {
+    let here = true
+    engine.usage.readLimits(a.id).then(() => here && read.current(), logFailure("providers: limits")).finally(() => here && setReading(false))
+    return () => {
+      here = false
+    }
+  }, [a.id])
+  const now = Date.now()
+  const windows = a.usage?.windows ?? []
   return (
-    <div className="flex flex-col gap-4 pt-1">
-      {step(1, t("accounts.stepOpen"), start.url && isWebLink(start.url) ? (
-        <Button variant="secondary" size="sm" onPress={() => shell.openExternal(start.url!).catch(logFailure("providers: open sign-in"))}><ExternalLink size={16} aria-hidden />{t("accounts.openLogin")}</Button>
-      ) : null)}
-      {device
-        ? step(2, t("accounts.stepDevice"), (
-            <div className="flex flex-none items-center gap-2">
-              <code className={cx("rounded-control bg-control px-2.5 py-1", MONO)}>{device}</code>
-              <Button variant="ghost" size="sm" onPress={() => copy(device)}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("common.copied") : t("common.copy")}</Button>
-            </div>
-          ))
-        : step(2, t("accounts.stepPaste"), (
-            <div className="flex flex-none items-center gap-2">
-              <Field label={t("accounts.codePlaceholder")} value={code} onChange={setCode} onKeyDown={(e) => e.key === "Enter" && code.trim() && onCode(code.trim())} />
-              <Button variant="primary" size="sm" isDisabled={code.trim() === ""} onPress={() => onCode(code.trim())}>{t("accounts.connect")}</Button>
-            </div>
-          ))}
-      {start.url === null && start.output && <pre className={cx("m-0 rounded-block bg-code p-3 text-small whitespace-pre-wrap", MONO)}>{start.output}</pre>}
+    <div className="flex flex-col gap-2 border-t border-border pt-3 text-small text-fg-muted" data-testid={`limits-${a.id}`}>
+      {a.limitedUntil !== null && <span className="text-warning">{t("failover.limitedUntil", { time: time(a.limitedUntil, now) })}</span>}
+      {windows.length > 0 && (
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2">
+          {windows.map((w) => {
+            const pace = paceOf(w.id, w.usedPercent, w.resetsAt, now)
+            return (
+              <Fragment key={w.id}>
+                <span className="text-fg">{windowLabel(w.id)}</span>
+                <ProgressMeter kind="limit" used={pace.used} crosses={pace.runsOutAt !== null} label={`${windowLabel(w.id)} ${formatPercent(pace.used)}`} />
+                <span className={cx("text-right tabular-nums", INK[toneOf(pace)])}>{formatPercent(pace.used)}</span>
+                <span>{w.resetsAt !== null && t("usage.resets", { time: time(w.resetsAt, now) })}</span>
+              </Fragment>
+            )
+          })}
+        </div>
+      )}
+      <div className="flex min-h-7.5 items-center justify-between gap-3">
+        <span role="status">{reading && windows.length === 0 ? m("readingLimits") : a.usage ? t("usage.readAgo", { age: formatAge(a.usage.readAt, now) }) : t("usage.noReading")}</span>
+        <Button variant="ghost" size="sm" className="-mr-3" onPress={() => navigate("/usage")}>{m("seeUsage")}</Button>
+      </div>
     </div>
   )
 }

@@ -66,7 +66,7 @@ export function ChangePassword({ name }: { name: string }) {
           </div>
           {error && !currentError && !nextError && <Note tone="danger">{errorText(error)}</Note>}
           <DialogActions>
-            <Button variant="ghost" onPress={close} isDisabled={busy}>{t("common.cancel")}</Button>
+            <Button onPress={close} isDisabled={busy}>{t("common.cancel")}</Button>
             <Button variant="primary" type="submit" isDisabled={busy || !current || !next}>{t(busy ? "auth.ui.working" : "auth.change.title")}</Button>
           </DialogActions>
         </DialogForm>

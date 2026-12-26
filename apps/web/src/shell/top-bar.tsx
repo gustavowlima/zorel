@@ -6,25 +6,46 @@ import { createPortal } from "react-dom"
 /** undefined: no frame around; null: the frame has not mounted its slot yet. */
 export const TopBarSlot = createContext<HTMLElement | null | undefined>(undefined)
 
+/** A tool of the bar that is on (a filter in use, the trash open). */
+export const ACTIVE_TOOL = "data-[active]:bg-accent-soft data-[active]:text-accent"
+
+/** Where a page inside a screen (a settings section, a memory view) puts its own controls in the screen's top bar; `over`: a layer at the top of the content card, for what floats over it without moving it (the search). */
+export const PageControlsSlot = createContext<{ slot: HTMLElement | null; setSlot: (el: HTMLElement | null) => void; over: HTMLElement | null } | undefined>(undefined)
+
+/** A page's tabs, filters and actions, in the top bar, before the screen's own. In standalone views they render in place. */
+export function PageControls({ children }: { children: ReactNode }) {
+  const controls = useContext(PageControlsSlot)
+  if (controls === undefined) return <TopBarEnd>{children}</TopBarEnd>
+  return controls.slot ? createPortal(children, controls.slot) : null
+}
+
 /** The bar's row: the content of the frame's top bar, and of the panel bar beside the Artefatos list (same look, same heights). */
 export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2", className)} />
 }
 
+// With little room, a strip of tabs gives way (it scrolls sideways): the title and the buttons keep their size.
+const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[9999] [&_:has(>.zr-tab-list)]:min-w-30 [&_:has(>.zr-tab-list)]:overflow-x-auto [&_:has(>.zr-tab-list)]:rounded-control [&_:has(>.zr-tab-list)]:[scrollbar-width:none]"
+
 /** The actions, pushed to the end of the row. */
 export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("ml-auto flex items-center gap-2", className)} />
+  return <div {...props} className={cx("ml-auto flex items-center gap-2 whitespace-nowrap", TABS_GIVE_WAY, className)} />
 }
 
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
 export function TopBar({ title, crumbs, back, children }: { title: string; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
   const slot = useContext(TopBarSlot)
+  const controls = useContext(PageControlsSlot)
   // -top-px, here, in the crumbs and on the sidebar's name: letters sit 1px low in their line, and these share a row with icons.
   const body = (
     <TopBarRow>
-      {back && <BackButton label={back.label} onPress={back.onPress} />}
-      {crumbs ?? <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg", !back && "ml-2")}>{title}</h1>}
-      <TopBarEnd>{children}</TopBarEnd>
+      {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
+      {back && <span className="-ml-1.75 inline-flex flex-none"><BackButton label={back.label} onPress={back.onPress} /></span>}
+      {crumbs ?? <h1 className="relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg">{title}</h1>}
+      <TopBarEnd>
+        {controls && <div ref={controls.setSlot} className="contents" />}
+        {children}
+      </TopBarEnd>
     </TopBarRow>
   )
   if (slot === undefined) return body

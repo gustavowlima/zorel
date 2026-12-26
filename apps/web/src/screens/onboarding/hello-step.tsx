@@ -1,6 +1,6 @@
 // Hello: what to call the person; or an invite to a team.
 import { t } from "@zorel/i18n"
-import { Button, Collapse } from "@zorel/ui"
+import { Button, Collapse, Field } from "@zorel/ui"
 import { useState } from "react"
 import { platform } from "../../platform"
 import { FIELD, Head } from "./chrome"
@@ -21,7 +21,7 @@ export function HelloStep({ name, onName, onUseInvite }: { name: string; onName:
           <Button variant="link" className="px-0!" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>
           <Collapse open={inviteOpen}>
             <div className="flex gap-2 pt-3">
-              <input className="zr-input min-w-0 flex-1" aria-label={t("firstRun.inviteName")} placeholder={t("firstRun.invitePlaceholder")} value={invite} onChange={(e) => setInvite(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); takeInvite() } }} />
+              <Field label={t("firstRun.inviteName")} hideLabel className="min-w-0 flex-1 text-left" placeholder={t("firstRun.invitePlaceholder")} value={invite} onChange={setInvite} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); takeInvite() } }} />
               <Button isDisabled={invite.trim() === ""} onPress={takeInvite}>{t("firstRun.continue")}</Button>
             </div>
           </Collapse>

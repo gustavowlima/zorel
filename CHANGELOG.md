@@ -6,14 +6,80 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-26
+
 ### Added
 
+- **A real code editor in Files:** colours for each language, line numbers, find and replace, and several cursors, fast in large files too. Coming back to a tab keeps its undo history, and long lines can wrap.
+- **A provider's page shows what each subscription has used:** every limit with its bar, percent and when it renews, read when you open it.
+- **A task opens beside the list:** its state, who does it, where it came from and its work as it happens, where you can also answer. One that hasn't started shows the detail you wrote.
+- **Invite agents:** one dialog, in a project and in a chat's "Who answers", to bring in agents you already have. From a project's chat, one from outside also joins the project, and the dialog says so.
+- **What isn't committed yet** shows at the top of a chat's Diff tab, file by file with its diff, whoever made the change.
 - **Updating a provider's program** shows how much was downloaded, then that it is being installed, and says when it is done. You can leave the page meanwhile.
 
 ### Changed
 
+- **A team's lead takes a goal to its end**, whatever the work: it gets every message that calls no one, splits the goal, hands the parts out, hears back once when they're all in, and goes on until it's met. It stops to ask only what you alone can decide, and after 30 turns without you. An approval you haven't answered in 5 minutes no longer holds everyone: the lead goes on with the rest, and the approval stays yours.
+- **A task says what counts as done.** The agent writes a short list, "Done when", and marks each item with what proves it: the test that passed, the file, the link. You see it in the task, and how much is proven on its row. A task with an item unproven doesn't count as done, and a goal doesn't close with one.
+- **A goal with several parts closes only after a teammate approves the whole**, and if the project's files change after the approval, it needs a new one. The parts handed out for a goal close with it, instead of staying open on the board.
+- **The lead leaves each one's work to them**: the text to who writes, the tests to who tests, also when it could do it itself.
+- **An agent opens its project's own site to test it without asking**, when it works at Project only or more. On a team server that holds for work an owner or admin asked for; a member's still needs an admin's OK. A command that publishes, deletes or downloads still asks.
+- **On a team server, an agent can open the site it is running** (its preview) in its browser, and so can the teammates on the same work. Everything else on the server's own network stays closed.
+- **A teammate's question goes first to the agent that gave it the work**, and to you when that agent can't answer. A task carries what was asked around it, and an earlier one can go on where it stopped.
+- **What an agent asks stays where it asked.** The card is in the reply, no longer fixed above the message box, and says who asks. Once answered it stays there, quieter, with the request as it was and your answer: allowed or denied, by whom and when, or the option you chose, also after a reload. A teammate's request in a task shows under that task, to answer without opening it. While a card is out of sight, a small button says who asks and goes to it.
+- **Lead's check** (the faces in a chat's header): off until you choose an hour; then the lead looks at the open work and moves what is stuck.
+- **Dialogs end in one foot**: a band with the buttons, the same everywhere; lists to tick (invite agents, new channel, teams) lost their box and show each role under the name.
+- **Who answers** (the faces in a chat's header) shows each agent on one line with its role, and no longer offers a team that is already there.
+- **An agent created or changed from a chat shows at once on every screen**, with its name and face, and so do routines made there. Its step reads "New agent: Lia" instead of the tool's name.
+- **Code in a reply has its language's colours**, the same as the editor's.
+- **What you allowed or refused shows on the step that asked**, not in lines after the answer.
+- **An agent proposed in a chat** has a cleaner card, inside the reply of who proposes it, and its pencil opens the same form you create agents with: name, role, instructions, model, access and tools, all yours to change before Create.
+- **The list of what a chat keeps running** is tidier: each with its face or icon, what it is doing and its memory, and an icon to stop it.
+- **One search in Files** finds files by name and the code inside them, with the arrows walking the results. It replaces a tab and a field that searched different things. The tree is tighter, shows its levels, marks the open file and folds all folders at once.
+- **Diffs read like the editor:** the language's colours, the words that changed marked, and clear green and red. Changes is now called Diff. The "+" beside a line, or a drag over the line numbers, comments on it.
+- **The side panel keeps what you opened:** closing it, going to another chat or reloading brings its tabs back, and a closed panel keeps its open files. When its tabs don't fit, arrows and a soft fade show there are more.
+- **Files opens at once**, with the list it already knows, and reads it again behind.
+- **Fewer solid buttons beside a chat:** saving a file, seeing its changes and opening it in its app are icons, and actions repeated in a list are quiet.
+- **Signing in to a provider** has its own window, the same for every one: two steps, a button that opens the page or copies its link, a warning when a code doesn't work, and it closes by itself. In the first run on a server it also shows the code, which was missing.
 - **Skills and Vault lists:** the whole row lights up and opens, and a skill names its agents only when it is limited to some.
 - **A design pass over every screen:** one style of section headings, one blue action per view, lists that say a state once, questions from agents with who asked and full width, and clearer texts across Settings, Projects, Usage, Agents and Routines.
+- **One look for what is chosen:** every tab and view switch shows the choice with the same lighter grey, a filter or button that is on is blue, and the terminal wears the app's palette. An agent's full access is said in amber text, without a frame around the row.
+- **New greys:** the app's surfaces and texts lost their blue tint. The frame, the page and the cards are now neutral dark greys, each a clearer step from the next, and blue is kept for actions, focus and what is switched on.
+- **Quieter fields:** every text box and list wears the same thin edge, which brightens under the pointer, and switches that are off no longer look disabled.
+- **Windows that only show something** close with an X at the top, instead of a Close button at the bottom.
+- **Search floats over the page** instead of pushing it down when it opens.
+- **A page's controls are in the header:** tabs, filters and buttons of Tasks, Agents, Projects, Memory, Connectors, Vault, Devices and Skills moved to the top bar, always in the same place.
+- **Sharper alignment:** a screen's title and buttons line up with its content, page actions are all the same height, boxes share one corner, and every page starts at the same height.
+- **Conversations are tighter:** less empty space between messages, and a step says it failed, or how long it took, right after its title.
+- **Sidebar:** a project's chats line up with the project and the channels, so there is one column of names and more room for them.
+
+### Fixed
+
+- **"Every day at 7" is 7 where you are.** A routine or reminder you ask an agent for used the server's clock when the server was in another time zone. Now it keeps the zone of who asked, read from their browser or phone, and the card says it: "every day at 07:00 (Brasilia Time)". A routine made before keeps its old hour until you change its time.
+- **Pause all agents, then Resume:** what the pause cut now goes on from where it stopped, in the same reply. Before, it stayed interrupted, a teammate's cut task went back to whoever asked as "ended without an answer", and a queued message could start while everything was paused. The reply shows as paused meanwhile, and Stop on it ends it for good.
+- **A command cut midway** by the pause, or a tool cut by Stop, says "interrupted" instead of "refused" or "failed", and the agent checks whether it took effect before doing it again.
+- **A teammate that ends its task on a word along the way**, without the result, is asked once to hand it in, instead of that word going back as the answer.
+- **The project of the open chat folds** in the sidebar; it ignored the click. While folded, its row is marked in the chat's place. A row you clicked no longer keeps its buttons after the pointer leaves.
+- **Providers** lists each provider once, with how many accounts are connected and how many agents run on it. It used to say 0 agents.
+- **An approval in a chat shows what it approves:** the whole command, or the lines an edit takes out and puts in, and the folder. Notifications no longer cut a long command.
+- **Full access given while a reply runs** counts for the rest of that reply, instead of only from the next one.
+- **Routines' week** no longer cuts the second line of each run, and the time lines pass behind the runs.
+- **A routine that failed** says so in your language on Home and in the week, instead of repeating the technical error. The run's own page keeps it.
+- **Spreadsheets:** the tool bar has its own strip instead of covering the last rows.
+- **Project agents:** the row's menu is the standard three dots.
+- **Buttons side by side match:** Cancel has a fill like the button next to it, in every dialog and form. The open tab beside a chat has the tone of a reply's bubble, and the mark of an unsaved file turns into the X under the pointer. Diffs use the panel's whole width.
+- **Deleting a file** says Delete, with Undo right after; it used to name a trash that isn't anywhere in the app.
+- **Pin to the title bar works:** a pinned tab or terminal now shows at the top of the chat. Pressing it opens the panel there, pressing it again closes it; the menu used to save the pin and show nothing.
+- **Drawings in replies:** a Mermaid diagram or an SVG an agent writes is drawn in the reply, with its code, copy, download and a large view to zoom. SVG files open as pictures too.
+- **Reply to a message:** an arrow under each message quotes it over the message box, and what you send shows the quote in its bubble; pressing it goes to the original. In a chat with several agents, the agent you quote is the one who answers.
+- **The reload icon** is a clean round arrow, and the browser's tabs no longer touch the top edge in full window.
+- **A set of changes no longer shrinks inside its card** when you press its title.
+- **The side panel's options appear together and at once.** They used to come one by one, starting with the browser alone. That option is now called just Browser.
+- **Diff, Pull request and Worktrees** are offered again in a chat whose project has git: the panel asked for it before it knew the folder, and never asked again.
+- **Signing in to Claude and ChatGPT on a server** opens the right page: the link carried invisible terminal codes, so it landed on an error or on ChatGPT's home.
+- **A provider whose program is missing** says so and offers to install it first, instead of a sign-in that could only fail.
+- **Full window** in Files and in the agents' browser fills the whole window, instead of staying inside the side panel.
+- **An agent's steps** show only their titles; the command and its output open when you press one. The summary line no longer breaks into three.
 
 ## [0.8.1] - 2026-12-24
 

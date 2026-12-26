@@ -43,7 +43,7 @@ function Body({ initial, save, onClose, below, lead }: Pick<FrameProps, "save" |
       <div className="zr-dialog-actions mt-2">
         {lead}
         <span className="flex-1" />
-        <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+        <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={saving || sameShare(draft, initial)} onPress={submit}>{t("common.save")}</Button>
       </div>
     </ShareForm>

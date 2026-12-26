@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native"
 
 export const RotateRight = makeNativeIcon("rotate-right", (color) => ({
-  stroke: 1.5, body: <><Path d="M5.94 15.5A7 7 0 1 1 17.36 16.5M17.36 16.5L16.34 13M17.36 16.5L20.98 16.9" /></>
+  stroke: 1.5, body: <><Path d="M17.13 17.13A7.25 7.25 0 1 1 18.25 8.25M18.25 3.75V8.25H13.75" /></>
 }))

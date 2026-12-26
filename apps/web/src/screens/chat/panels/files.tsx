@@ -1,41 +1,46 @@
 // The Files tab (apps/desktop/src/screens/chat/files.rs): the project's files as a tree, folders first, what the chat's
-// turns changed marked (A/M/D, and on the folders holding it); a search keeps what matches. A file opens as a tab after
+// turns changed marked (A/M/D, a dot on the folders holding it); one search finds names and code. A file opens as a tab after
 // the tree's own and is edited in place: unsaved marks the tab, Ctrl/⌘+S saves through the engine (asking first when the
 // file changed on disk), closing an unsaved file asks. A row's right-click: open, open in app, show changes, reveal,
 // make a file, rename, move to Zorel's trash (Undo under the tree), add to chat, copy path. Drag rows onto a folder to
-// move them. The button at the end of the tabs takes the editor full window, where the sidebar also searches the files.
-// ponytail: the editor is a plain text area (no syntax colours, folding or indent guides); a code editor widget is the
-// upgrade when it is asked for.
+// move them. Full window keeps the tree beside the editor.
 import { kindOfFile } from "@zorel/client"
 import { engine } from "../../../engine"
 import { ContentView, EDITABLE } from "../../../components/viewers"
 import { chatFileSource } from "./file-source"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, SearchField, Segmented, Splitter, cx } from "@zorel/ui"
-import { ChevronDown, ChevronRight, Maximize, Collapse, PanelLeft, Refresh, Save, Close } from "@zorel/icons"
-import { useEffect, useMemo, useRef, useState } from "react"
-import { useResource } from "../../../state/resource"
+import { Button, IconButton, SearchField, Splitter, cx, fullWindowStyles } from "@zorel/ui"
+import { ChevronDown, ChevronRight, Close, Collapse, Diff, ExternalLink, FilePlus, Maximize, PanelLeft, Refresh, Save, WrapText } from "@zorel/icons"
+import { Fragment, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
 import { IS_MAC } from "../../../shell/platform"
-import { useShortcut } from "../../../shell/shortcuts"
-import { FindView, type FindMatch } from "./find"
+import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
+import { useProjectFiles } from "./context"
+import { FindResults, focusResult, useFind, type FindMatch } from "./find"
 import { VirtualRows } from "../../../components/virtual-rows"
-import { goneWith, lineRange, movable, type Row } from "./files-tree"
+import { m } from "../messages"
+import { ACTIVE_TOOL } from "../../../shell/top-bar"
+import type { EditorMemory } from "./code-editor"
+import { goneWith, movable, type Row } from "./files-tree"
 import { Choice, ContextMenu, TextPrompt, type ContextItem } from "./overlays"
 import type { ChangedTurn } from "./types"
-import { baseName, Empty, FileIcon, MONO, parentOf, StatusMark, TAB_CHIP, TabChip, TabLabel, Text } from "./ui"
+import { baseName, Empty, FileIcon, parentOf, StatusMark, TAB_CHIP, TabChip, TabLabel, TabStrip, Text, Tool } from "./ui"
 import { Loading, Failed } from "../../../components/loaded"
 import { useFileTree } from "./use-file-tree"
 import { useOpenDocs, type Doc } from "./use-open-docs"
 import { useSelection } from "./use-selection"
 
+const CodeEditor = lazy(() => import("./code-editor"))
+
 /** What floats over the tab: a row's menu or a dialog, never both. */
 type Overlay = { kind: "menu"; x: number; y: number; items: ContextItem[] } | { kind: "dialog"; node: React.ReactNode } | null
 
-const TREE_MIN = 200
+const TREE_MIN = 220
 const TREE_MAX = 480
 /** A tree row's height before it is measured. */
 const TREE_ROW_PX = 28
-const TREE_DEFAULT = 280
+const TREE_DEFAULT = 300
+/** How far each level of the tree steps in. */
+const TREE_STEP = 12
 
 interface FilesTabProps {
   chatId: string
@@ -52,9 +57,10 @@ interface FilesTabProps {
 }
 
 export function FilesTab({ chatId, projectId, folder, local, version, turns, onAddToChat, onShowChanges }: FilesTabProps) {
-  const files = useResource(() => (projectId ? engine.panels.files(projectId, chatId) : Promise.resolve([])), ["projects"])
+  const files = useProjectFiles(chatId, projectId, ["projects"])
   const list = files.state.kind === "ready" ? files.state.data : undefined
-  const { rows, openFolders, searching, query, setQuery, toggleFolder } = useFileTree(list)
+  const { rows, openFolders, toggleFolder, foldAll } = useFileTree(list)
+  const find = useFind(chatId)
   const { open, shown, setShown, docs, docsRef, readDoc, openFile, closeFile, follow, patchReady, dirty } = useOpenDocs(chatId, version, files.reload)
   const [{ selected, cursor }, select] = useSelection()
   const [error, setError] = useState<string | null>(null)
@@ -62,12 +68,19 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const [full, setFull] = useState(false)
   const [treeHidden, setTreeHidden] = useState(false)
   const [treeWidth, setTreeWidth] = useState(TREE_DEFAULT)
-  const [side, setSide] = useState<"files" | "find">("files")
   const [findSignal, setFindSignal] = useState(0)
+  const searchField = useRef<HTMLInputElement>(null)
+  const results = useRef<HTMLDivElement>(null)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [reveal, setReveal] = useState<{ path: string; line: number; start: number; end: number } | null>(null)
   const dragged = useRef<string[]>([])
   const panel = useRef<HTMLDivElement>(null)
+  // Coming back to a tab finds the file as it was left; closing the tab forgets it.
+  const id = useId()
+  const [memory] = useState<EditorMemory>(() => ({ id, texts: new Map() }))
+  useEffect(() => {
+    for (const path of memory.texts.keys()) if (!open.includes(path)) memory.texts.delete(path)
+  }, [open, memory])
 
   const changed = (path: string) => list?.some((f) => f.path === path && f.status !== null) ?? false
   const showDialog = (node: React.ReactNode) => setOverlay({ kind: "dialog", node })
@@ -82,9 +95,9 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
         body={t("explorer.unsavedBody")}
         onClose={closeOverlay}
         answers={[
-          { label: t("explorer.save"), variant: "primary", run: () => void save(path, true) },
+          { label: t("common.cancel") },
           { label: t("explorer.dontSave"), run: () => closeFile(path) },
-          { label: t("common.cancel"), variant: "ghost" }
+          { label: t("explorer.save"), variant: "primary", run: () => void save(path, true) }
         ]}
       />
     )
@@ -122,9 +135,9 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           body={t("explorer.changedBody")}
           onClose={closeOverlay}
           answers={[
-            { label: t("explorer.overwrite"), variant: "danger", run: () => void write(path, text, thenClose) },
+            { label: t("common.cancel") },
             { label: t("explorer.loadDisk"), run: () => readDoc(path) },
-            { label: t("common.cancel"), variant: "ghost" }
+            { label: t("explorer.overwrite"), variant: "danger", run: () => void write(path, text, thenClose) }
           ]}
         />
       )
@@ -196,19 +209,35 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     const turn = [...turns].sort((a, b) => b.at - a.at).find((each) => each.changes.some((c) => c.path === path))
     if (turn) onShowChanges(turn.turnId, path)
   }
+  /** Opens a file from outside the tree, and marks it there with its folders open. */
+  const openFound = (path: string) => {
+    for (let at = parentOf(path); at !== ""; at = parentOf(at)) toggleFolder(at, true)
+    select({ type: "only", path })
+    openFile(path)
+  }
   const openMatch = (match: FindMatch) => {
-    openFile(match.path)
+    openFound(match.path)
     setReveal({ path: match.path, line: match.line, start: match.start, end: match.end })
   }
   const startFind = () => {
-    setFull(true)
-    setTreeHidden(false)
-    setSide("find")
+    if (full) setTreeHidden(false)
+    else setShown(null)
     setFindSignal((n) => n + 1)
   }
 
-  // Mod+Shift+F with the focus in the panel opens Find in files.
+  // Mod+Shift+F with the focus in the panel goes to the search.
   useShortcut("findInFiles", startFind, { target: panel })
+  useEffect(() => {
+    if (findSignal > 0) searchField.current?.select()
+  }, [findSignal])
+  const searchKey = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape" && find.text !== "") find.setText("")
+    else if (event.key === "ArrowDown") focusResult(results.current, 1)
+    else if (event.key === "Enter") results.current?.querySelector<HTMLElement>("[data-result]")?.click()
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
 
   // ---------- the tree ----------
   const activate = (row: Row) => (row.folder ? toggleFolder(row.path) : openFile(row.path))
@@ -237,7 +266,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     else return
     event.preventDefault()
   }
-  const rowMenu = (row: Row, event: React.MouseEvent) => {
+  const rowMenu = (row: Pick<Row, "path" | "folder">, event: React.MouseEvent) => {
     event.preventDefault()
     const multi = selected.length > 1 && selected.includes(row.path)
     const paths = multi ? selected : [row.path]
@@ -262,11 +291,32 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     setOverlay({ kind: "menu", x: event.clientX, y: event.clientY, items })
   }
 
+  const searching = find.text.trim() !== ""
+  // With no file open there is nothing to switch between: the tree's own bar is the only one.
+  const bare = !full && open.length === 0
   const treeView = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex gap-2 px-3 py-2">
-        <SearchField fill label={t("explorer.search")} value={query} onChange={setQuery} />
-        <IconButton icon={Refresh} label={t("common.reload")} onPress={files.reload} />
+      <div className="flex h-10 flex-none items-center gap-0.5 border-b border-border pr-2 focus-within:border-border-strong">
+        <SearchField
+          fill
+          size="sm"
+          className="min-w-0 border-0 bg-transparent [&_input]:text-small [&_input]:text-ellipsis"
+          inputRef={searchField}
+          label={t("explorer.search")}
+          value={find.text}
+          onChange={find.setText}
+          onKeyDown={searchKey}
+        />
+        {searching ? (
+          <Tool icon={Close} label={t("select.clear")} onPress={() => (find.setText(""), searchField.current?.focus())} />
+        ) : (
+          <>
+            <Tool icon={FilePlus} label={t("explorer.newFile")} onPress={() => newFileIn("")} />
+            <Tool icon={Collapse} label={t("explorer.collapse")} isDisabled={openFolders.size === 0} onPress={foldAll} />
+            <Tool icon={Refresh} label={t("common.reload")} onPress={files.reload} />
+          </>
+        )}
+        {bare && <Tool icon={Maximize} label={t("explorer.full")} onPress={() => setFull(true)} />}
       </div>
       {error && (
         <Text tone="error" role="alert" className="p-4">
@@ -283,8 +333,11 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       )}
       {files.state.kind === "loading" && <Loading />}
       {files.state.kind === "failed" && <Failed detail={t("common.loadFailedHint")} onRetry={files.reload} />}
-      {files.state.kind === "ready" && rows.length === 0 && <Text className="p-4">{searching ? t("explorer.noMatch") : t("workspace.noFolderHint")}</Text>}
-      {files.state.kind === "ready" && rows.length > 0 && (
+      {files.state.kind === "ready" && searching && (
+        <FindResults ref={results} find={find} files={list ?? []} current={shown} onOpen={openMatch} onOpenFile={openFound} onFileMenu={(path, event) => rowMenu({ path, folder: false }, event)} onLeave={() => searchField.current?.focus()} />
+      )}
+      {files.state.kind === "ready" && !searching && rows.length === 0 && <Text className="p-4">{t("workspace.noFolderHint")}</Text>}
+      {files.state.kind === "ready" && !searching && rows.length > 0 && (
         <VirtualRows
           own
           items={rows}
@@ -293,7 +346,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           rowRole="none"
           reveal={cursor === null ? undefined : rows.findIndex((r) => r.path === cursor)}
           label={t("explorer.label")}
-          className="flex-1 overflow-y-auto px-1 pb-2 outline-none"
+          className="flex-1 overflow-y-auto px-1.5 py-1.5 outline-none"
           hostProps={{
             role: "tree",
             "aria-multiselectable": true,
@@ -306,7 +359,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
             }
           }}
           render={(row) => {
-            const isOpen = row.folder && (searching || openFolders.has(row.path))
+            const isOpen = row.folder && openFolders.has(row.path)
             const pick = selected.includes(row.path)
             return (
               // biome-ignore lint/a11y/useFocusableInteractive: the tree container owns focus and the keyboard cursor; rows only show it with data-cursor.
@@ -318,8 +371,8 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                 aria-selected={pick}
                 data-cursor={cursor === row.path || undefined}
                 draggable
-                className="flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-row pr-2 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg data-[cursor]:outline-1 data-[cursor]:outline-border-strong"
-                style={{ paddingLeft: 8 + row.depth * 14 }}
+                className="relative flex h-7 cursor-default items-center gap-2 rounded-control-sm pr-2 text-small text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg [[role=tree]:focus-visible_&]:data-[cursor]:outline-1 [[role=tree]:focus-visible_&]:data-[cursor]:outline-border-strong"
+                style={{ paddingLeft: 8 + row.depth * TREE_STEP }}
                 onClick={(e) => clickRow(row, e)}
                 onContextMenu={(e) => rowMenu(row, e)}
                 onDragStart={(e) => {
@@ -336,10 +389,14 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                   moveInto(row.path, dragged.current)
                 }}
               >
-                {row.folder ? isOpen ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden /> : <span className="w-3.5 flex-none" />}
-                <FileIcon path={row.path} folder={row.folder} />
+                {Array.from({ length: row.depth }, (_, level) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a level is its own place.
+                  <span key={level} aria-hidden className="absolute inset-y-0 w-px bg-border" style={{ left: 15 + level * TREE_STEP }} />
+                ))}
+                {row.folder ? isOpen ? <ChevronDown size={14} aria-hidden className="flex-none text-fg-muted" /> : <ChevronRight size={14} aria-hidden className="flex-none text-fg-muted" /> : <FileIcon path={row.path} />}
                 <span className="min-w-0 flex-1 truncate">{row.node.name}</span>
-                {row.node.status && <StatusMark status={row.node.status} />}
+                {row.node.status &&
+                  (row.folder ? <span role="img" aria-label={t("workspace.modified")} className="mx-1 size-1.5 flex-none rounded-full bg-warning" /> : <StatusMark status={row.node.status} />)}
               </div>
             )
           }}
@@ -351,12 +408,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   // ---------- tabs and the shown file ----------
   const sidebar = full ? (
     <div className="relative flex min-h-0 flex-none flex-col border-r border-border" style={{ width: treeWidth }}>
-      <div className="px-3 pt-2">
-        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is the Segmented component's own variant prop, not an ARIA role. */}
-        <Segmented role="tabs" label={t("explorer.label")} value={side} onChange={(id) => (setSide(id as "files" | "find"), id === "find" && setFindSignal((n) => n + 1))}
-          options={[{ id: "files", label: t("workspace.files") }, { id: "find", label: t("explorer.find") }]} />
-      </div>
-      {side === "files" ? treeView : <FindView chatId={chatId} focusSignal={findSignal} onOpen={openMatch} />}
+      {treeView}
       <Splitter label={t("explorer.resizeTree")} edge="right" value={treeWidth} min={TREE_MIN} max={TREE_MAX} onChange={setTreeWidth} />
     </div>
   ) : null
@@ -374,6 +426,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       changed={changed(shown)}
       reveal={reveal?.path === shown ? reveal : null}
       onRevealed={() => setReveal(null)}
+      memory={memory}
       onText={(text) => patchReady(shown, { text })}
       onSave={() => void save(shown)}
       onOpenInApp={() => void fs({ op: "open", path: shown })}
@@ -386,38 +439,35 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   )
 
   return (
-    <div className={cx("flex min-h-0 flex-1 flex-col bg-canvas", full && "fixed inset-0 z-60")} ref={panel}>
-      <div className="flex flex-none items-center gap-1 overflow-x-auto border-b border-border px-2 py-1.5" role="tablist" aria-label={t("workspace.files")}>
-        {full && (
-          <IconButton
-            icon={treeHidden ? PanelLeft : PanelLeft}
-            label={treeHidden ? t("explorer.showTree") : t("explorer.hideTree")}
-            onPress={() => setTreeHidden(!treeHidden)}
-          />
-        )}
+    <div className={cx("flex min-h-0 flex-1 flex-col bg-canvas", full && fullWindowStyles)} data-tauri-drag-region={full || undefined} ref={panel}>
+      {!bare && <div className="flex h-10 flex-none items-center gap-1 border-b border-border px-2">
+        {full && <Tool icon={PanelLeft} label={treeHidden ? t("explorer.showTree") : t("explorer.hideTree")} onPress={() => setTreeHidden(!treeHidden)} />}
+        <TabStrip label={t("workspace.files")} active={shown}>
         {!full && (
-          <button type="button" role="tab" aria-selected={shown === null} className={cx(TAB_CHIP, "bg-transparent")} onClick={() => setShown(null)}>
+          <button type="button" role="tab" aria-selected={shown === null} data-selected={shown === null || undefined} className={cx(TAB_CHIP, "bg-transparent pr-3")} onClick={() => setShown(null)}>
             {t("workspace.files")}
           </button>
         )}
         {open.map((path) => (
-          <TabChip key={path} role="presentation" selected={shown === path}>
-            <TabLabel role="tab" aria-selected={shown === path} onClick={() => setShown(path)}>
+          <TabChip key={path} role="presentation" selected={shown === path} className="group/tab">
+            <TabLabel role="tab" aria-selected={shown === path} onClick={() => (setShown(path), select({ type: "click", path, rows, toggle: false, extend: false }))}>
               <FileIcon path={path} size={12} />
               <span className="min-w-0 truncate">{baseName(path)}</span>
             </TabLabel>
             {dirty(path) ? (
-              <button type="button" className="mx-0.5 inline-flex size-(--control-h-xs) items-center justify-center bg-transparent" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
-                <span aria-hidden className="size-2 rounded-full bg-fg-secondary" />
+              <button type="button" className="inline-flex size-(--control-h-xs) flex-none cursor-default items-center justify-center rounded-control bg-transparent text-fg-secondary hover:bg-hover hover:text-fg" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
+                {/* The mark of what isn't saved gives way to the X under the pointer. */}
+                <span aria-hidden className="size-2 rounded-full bg-fg-secondary group-hover/tab:hidden group-has-[:focus-visible]/tab:hidden" />
+                <Close size={16} aria-hidden className="hidden group-hover/tab:block group-has-[:focus-visible]/tab:block" />
               </button>
             ) : (
               <IconButton className="size-(--control-h-xs)" icon={Close} label={t("explorer.closeFile", { name: baseName(path) })} onPress={() => askClose(path)} />
             )}
           </TabChip>
         ))}
-        <span className="min-w-0 flex-1" />
-        <IconButton icon={full ? Collapse : Maximize} label={full ? t("explorer.exitFull") : t("explorer.full")} onPress={() => setFull(!full)} />
-      </div>
+        </TabStrip>
+        <Tool icon={Maximize} label={full ? t("explorer.exitFull") : t("explorer.full")} onPress={() => setFull(!full)} />
+      </div>}
       <div className="flex min-h-0 flex-1">
         {full && !treeHidden && sidebar}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{body}</div>
@@ -428,7 +478,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   )
 }
 
-function FileView({ chatId, version, path, doc, saving, dirty, local, changed, reveal, onRevealed, onText, onSave, onOpenInApp, onShowChanges }: {
+function FileView({ chatId, version, path, doc, saving, dirty, local, changed, reveal, onRevealed, memory, onText, onSave, onOpenInApp, onShowChanges }: {
   chatId: string
   version: number
   path: string
@@ -439,57 +489,67 @@ function FileView({ chatId, version, path, doc, saving, dirty, local, changed, r
   changed: boolean
   reveal: { line: number; start: number; end: number } | null
   onRevealed: () => void
+  memory: EditorMemory
   onText: (text: string) => void
   onSave: () => void
   onOpenInApp: () => void
   onShowChanges: () => void
 }) {
-  const area = useRef<HTMLTextAreaElement>(null)
+  const area = useRef<HTMLDivElement>(null)
+  const [wrap, setWrap] = useState(false)
+  const shortcut = useShortcutLabel()
   const ready = doc?.state === "ready" ? doc : null
   // Mod+S in the editor saves; always handled, so the browser never opens its own save dialog.
   useShortcut("save", onSave, { target: area })
-  // A match from Find: selected once the text is there.
-  useEffect(() => {
-    if (!reveal || !ready || !area.current) return
-    const [from, to] = lineRange(ready.text, reveal.line, reveal.start, reveal.end)
-    area.current.focus()
-    area.current.setSelectionRange(from, to)
-    const lineHeight = Number.parseFloat(getComputedStyle(area.current).lineHeight) || 18
-    area.current.scrollTop = Math.max(0, (reveal.line - 3) * lineHeight)
-    onRevealed()
-  }, [reveal, ready, onRevealed])
   // The viewer table decides how a file shows; the text kinds keep this panel's own editor (open, edit, save).
   const editable = EDITABLE.has(kindOfFile(path).kind)
   const source = useMemo(() => chatFileSource(chatId, path, version, local ? onOpenInApp : undefined), [chatId, path, version, local])
   const editor = ready ? (
-    <textarea ref={area} className={cx("min-h-0 w-full flex-1 resize-none overflow-auto border-0 bg-code p-3 text-small leading-[1.5] whitespace-pre text-fg outline-none [tab-size:2]", MONO)} aria-label={path} spellCheck={false} value={ready.text} onChange={(e) => onText(e.target.value)} />
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only stops the editor's own keys from reaching the app; the editor inside has the role.
+    <div ref={area} onKeyDown={keepKeys} className="relative flex min-h-0 min-w-0 flex-1">
+      <Suspense fallback={<Loading />}>
+        <CodeEditor key={path} path={path} value={ready.text} onChange={onText} wrap={wrap} memory={memory} reveal={reveal} onRevealed={onRevealed} />
+      </Suspense>
+    </div>
   ) : null
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-2 border-b border-border px-3 py-2">
-        <FileIcon path={path} />
-        <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{path}</span>
-        {dirty && <Text as="span">{t("explorer.unsaved")}</Text>}
-        {editable && ready && (
-          <Button size="sm" variant={dirty ? "primary" : "secondary"} isDisabled={!dirty || saving} onPress={onSave}>
-            <Save size={16} aria-hidden /> {saving ? t("explorer.saving") : t("explorer.save")}
-          </Button>
-        )}
-        {local && (
-          <Button size="sm" variant="ghost" onPress={onOpenInApp}>
-            {t("explorer.openInApp")}
-          </Button>
-        )}
-        {changed && (
-          <Button size="sm" variant="ghost" onPress={onShowChanges}>
-            {t("explorer.showChanges")}
-          </Button>
-        )}
+      <div className="flex h-10 flex-none items-center gap-0.5 border-b border-border pr-2 pl-3">
+        <Breadcrumbs path={path} />
+        {editable && dirty && <Tool icon={Save} label={t("explorer.save")} hint={shortcut("save")} className="text-accent-text" isDisabled={saving} onPress={onSave} />}
+        {changed && <Tool icon={Diff} label={t("explorer.showChanges")} onPress={onShowChanges} />}
+        {editable && ready && <Tool icon={WrapText} label={m("wrapLines")} aria-pressed={wrap} data-active={wrap || undefined} className={ACTIVE_TOOL} onPress={() => setWrap(!wrap)} />}
+        {local && <Tool icon={ExternalLink} label={t("explorer.openInApp")} onPress={onOpenInApp} />}
       </div>
       {!editable && <ContentView source={source} />}
       {editable && (!doc || doc.state === "loading") && <Loading />}
       {editable && doc?.state === "cant" && <Empty title={t("explorer.cantShow")} />}
       {editable && ready && <ContentView source={source} text={ready.text} editor={editor} />}
+    </div>
+  )
+}
+
+/** Text typed in the editor, and its own find, are not the app's shortcuts (the editor sits in a shadow root, so they can't tell it is a field). */
+const keepKeys = (event: React.KeyboardEvent) => {
+  const mod = event.metaKey || event.ctrlKey
+  if (mod ? event.key.toLowerCase() === "f" && !event.shiftKey : event.key !== "Escape") event.stopPropagation()
+}
+
+/** Where the file is: its folders, then its name. */
+function Breadcrumbs({ path }: { path: string }) {
+  const parts = path.split("/")
+  const name = parts.pop()
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-1 text-small text-fg-muted" title={path}>
+      {parts.map((part, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a path's folders keep their places, and two may share a name.
+        <Fragment key={at}>
+          <span className="min-w-0 truncate">{part}</span>
+          <ChevronRight size={12} aria-hidden className="flex-none" />
+        </Fragment>
+      ))}
+      <FileIcon path={path} />
+      <span className="min-w-0 flex-none truncate text-fg">{name}</span>
     </div>
   )
 }

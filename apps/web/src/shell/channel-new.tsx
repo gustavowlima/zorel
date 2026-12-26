@@ -2,7 +2,6 @@
 // chat, names it and opens it.
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, PersonAvatar, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
-import { Lock } from "@zorel/icons"
 import { useState } from "react"
 import { useOpenNewAgent } from "../screens/agents/new-agent/new-agent-host"
 import { engine } from "../engine"
@@ -148,15 +147,12 @@ export function ChannelNewDialog({
             )}
           </DialogForm.Group>
         ) : (
-          <DialogForm.Callout>
-            <Lock size={16} aria-hidden />
-            <span>{t("channel.localNote")}</span>
-          </DialogForm.Callout>
+          <p className="zr-field-hint">{t("channel.localNote")}</p>
         )}
         {model === undefined && available.length > 0 && <p className="zr-field-hint">{t("channel.noAgent")}</p>}
         {problem && <Note tone="danger">{problem}</Note>}
         <div className="zr-dialog-actions">
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={busy || model === undefined}>{t("channel.create")}</Button>
         </div>
       </DialogForm>

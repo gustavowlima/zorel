@@ -5,6 +5,7 @@ import { Deferred, Duration, Effect } from "effect"
 import { describe } from "../approval-words"
 import { mayGiveFull } from "../access"
 import { Actions } from "../audit"
+import { listsChanged } from "../changes"
 import type { TurnRow } from "../db"
 import { APPROVAL_MS, type NativeApproval } from "../engines/session"
 import { permissionsOf, withAlways } from "../permissions"
@@ -15,11 +16,16 @@ import { effectiveAccess } from "../team"
 import { PREVIEW_TOOL } from "../preview"
 import type { RunStepApproval } from "./types"
 
+// How long a card in a task may wait before the agent that handed the task out goes on without it (spec 058). Mutable so
+// tests need not wait.
+export const HELD = { ms: 5 * 60_000 }
+
 export const makeApprovals = (rt: RuntimeCore) => {
   const { store, audit, nameOf } = rt
   // approval id → its waiter: the decision comes with the person's words (a question's answer, what to change in a
   // proposal) and, on an agent proposal, what they set before approving.
   const waiting = new Map<string, Deferred.Deferred<Decision>>()
+  const told = new WeakSet<TurnRow>() // turns whose wait was already passed on: once each, however many cards
   // One approval card (MCP tool or native call): persisted, published, waited on; expiry counts as denial.
   // alwaysKey: the rule "Always allow" would save on the agent (null: this call can only be allowed once).
   const askApproval = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null = null) =>
@@ -50,8 +56,13 @@ export const makeApprovals = (rt: RuntimeCore) => {
       if (s) yield* rt.publish(chat.id, ev("step-finished", { step: { ...s, status: "waiting" } }))
       yield* rt.announce(approval)
       yield* rt.setStatus(chat.id, "waiting", agent?.id ?? null, waits === "answer" ? QUESTION_LABEL : `${nameOf(agent)} waits for your OK`)
+      const soon = yield* Effect.timeoutOption(Deferred.await(d), Duration.millis(HELD.ms))
+      if (soon._tag === "None" && !told.has(row)) {
+        told.add(row)
+        yield* rt.heldUp(chat.id).pipe(Effect.catchCause((c) => Effect.logWarning("held card not passed on", String(c))))
+      }
       const decision = yield* Deferred.await(d).pipe(
-        Effect.timeoutOption(Duration.millis(APPROVAL_MS)),
+        Effect.timeoutOption(Duration.millis(APPROVAL_MS - HELD.ms)),
         Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(chat.id, approval.id))),
         Effect.ensuring(Effect.sync(() => waiting.delete(approval.id)))
       )
@@ -90,7 +101,7 @@ export const makeApprovals = (rt: RuntimeCore) => {
       // "Always allow": the rule goes on the agent (its Tools tab lists it, with a way to take it back).
       if (outcome === "always" && a.alwaysKey && a.agentId) {
         const target = yield* store.agent(a.agentId)
-        if (target) yield* store.updateAgent(target.id, { permissions: withAlways(permissionsOf(target), a.alwaysKey) })
+        if (target) yield* Effect.andThen(store.updateAgent(target.id, { permissions: withAlways(permissionsOf(target), a.alwaysKey) }), listsChanged("agents"))
       }
       const d = waiting.get(approvalId)
       if (d) yield* Deferred.succeed(d, { outcome, reason: reason?.trim() || null, overrides: overrides ?? [] })

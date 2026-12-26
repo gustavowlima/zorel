@@ -76,7 +76,7 @@ export function ProfilePhoto({ profile, onSaved }: { profile: WebProfile; onSave
           className="absolute right-0 bottom-0 rounded-full border border-border bg-bg-float! opacity-0 transition-opacity duration-(--dur-fast) ease-out group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onPress={() => picker.current?.click()} />
       </div>
       <div className="min-w-0">
-        <h2 className="m-0 text-metric leading-tight font-semibold wrap-anywhere">{profile.name}</h2>
+        <h2 className="m-0 text-metric leading-metric font-semibold wrap-anywhere">{profile.name}</h2>
         <p className="m-0 mt-1 text-body text-fg-muted">{t(`people.roles.${profile.role}`)}</p>
       </div>
       {photo && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => void save(null)}>{t("settings.profile.removePhoto")}</Button>}

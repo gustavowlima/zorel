@@ -1,7 +1,7 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, DialogActions, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
+import { Button, Dialog, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ErrorIcon, Sliders } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
@@ -111,12 +111,12 @@ export function FlowEditorPage() {
           {flowView && <Button variant="secondary" aria-label={t("flows.settings")} onPress={() => setSettings(true)}><Sliders size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{t("flows.settings")}</span></Button>}
           {ed.isNew ? (
             <>
-              <Button variant="ghost" onPress={() => go("/routines")}>{t("common.cancel")}</Button>
+              <Button onPress={() => go("/routines")}>{t("common.cancel")}</Button>
               <Button variant="primary" isDisabled={ed.busy || ed.name.trim() === "" || !ed.agent} onPress={() => void create()}>{t("routines.create")}</Button>
             </>
           ) : (
             <>
-              {ed.dirty && <Button variant="ghost" onPress={ed.discard}>{t("flows.discard")}</Button>}
+              {ed.dirty && <Button onPress={ed.discard}>{t("flows.discard")}</Button>}
               <Button variant="primary" isDisabled={problem} onPress={() => void ed.save()}>{t("common.save")}</Button>
             </>
           )}
@@ -125,7 +125,7 @@ export function FlowEditorPage() {
       {ed.restored && (
         <div className={NOTICE} role="status">
           <span className="flex-1">{ed.isNew ? t("newRoutine.restored") : t("flows.restored")}</span>
-          <Button variant="secondary" size="sm" onPress={ed.isNew ? ed.startOver : ed.discard}>{ed.isNew ? t("newRoutine.startOver") : t("flows.discard")}</Button>
+          <Button variant="secondary" onPress={ed.isNew ? ed.startOver : ed.discard}>{ed.isNew ? t("newRoutine.startOver") : t("flows.discard")}</Button>
         </div>
       )}
       {ed.failure && !ed.failure.node && (
@@ -152,10 +152,9 @@ export function FlowEditorPage() {
           ) : <span className="ms-auto text-fg-dim">{keycap("submit")}</span>}
         </footer>
       )}
-      <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)}>
+      <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)} closeLabel={t("common.close")}>
         {ed.isNew && <DraftCard ed={ed} fixed={query.get("agent") !== null} bare />}
         <DeliveryCard ed={ed} bare />
-        <DialogActions><Button variant="secondary" onPress={() => setSettings(false)}>{t("common.close")}</Button></DialogActions>
       </Dialog>
     </RoutinePage>
   )

@@ -123,7 +123,7 @@ function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddSer
             {byHand ? t("servers.useInvite") : t("servers.byHand")}
           </Button>
           <span style={{ flex: 1 }} />
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" isDisabled={busy || refused} data-testid="add-server-connect">{busy ? t("servers.pairing") : t("servers.connect")}</Button>
         </Actions>
       </form>

@@ -65,7 +65,7 @@ export function ArtifactTitle({ id, title, shown = title, canRename, onList, hea
         <Crumbs.Current as={Heading}>
           <button type="button" className={cx(NAME, "enabled:hover:bg-hover")} disabled={!canRename} title={canRename ? m("rename") : undefined} onClick={() => setDraft(shown)}>
             <span className="truncate">{shown}</span>
-            {canRename && <Pencil size={13} aria-hidden />}
+            {canRename && <Pencil size={14} aria-hidden />}
           </button>
         </Crumbs.Current>
       ) : (
@@ -82,7 +82,7 @@ export function ArtifactTitle({ id, title, shown = title, canRename, onList, hea
               onCommit={(text) => { setDraft(text); save(text) }}
               onCancel={stop}
             />
-            {canRename && <Pencil size={13} aria-hidden style={{ visibility: "hidden" }} />}
+            {canRename && <Pencil size={14} aria-hidden style={{ visibility: "hidden" }} />}
             {error && <span role="alert" className="zr-visually-hidden">{error}</span>}
           </span>
         </Crumbs.Current>

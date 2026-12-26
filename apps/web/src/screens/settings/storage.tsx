@@ -150,7 +150,7 @@ export default function Storage() {
       <SettingsGroup title={t("storage.move.title")}>
         <SettingRow title={t("storage.move.export")} hint={t("storage.move.exportHint")} control={<Button variant="secondary" size="sm" onPress={exportWorkspace}>{t("storage.move.exportAction")}</Button>} />
         <SettingRow title={t("storage.move.import")} hint={importHint}
-          control={<>{pending && <Button variant="ghost" size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
+          control={<>{pending && <Button size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
       </SettingsGroup>
       <ResetZorel />
       <ConfirmDialog isOpen={cleaning !== null} title={t("storage.confirmTitle", { name: cleaning ? t(`storage.cleanups.${cleaning}`).toLowerCase() : "" })}

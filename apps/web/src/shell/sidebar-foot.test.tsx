@@ -28,7 +28,7 @@ beforeEach(() => {
 const onUsage = vi.fn()
 function Foot({ folded = false }: { folded?: boolean }) {
   const pause = usePaused()
-  return <SidebarFoot folded={folded} place={null} paused={pause.paused} pending={0} onInbox={() => {}} onTogglePause={pause.toggle} onUsage={onUsage} onSettings={() => {}} />
+  return <SidebarFoot folded={folded} place={null} here="/" paused={pause.paused} pending={0} onInbox={() => {}} onTogglePause={pause.toggle} onUsage={onUsage} onSettings={() => {}} />
 }
 
 test("the account closest to its limit comes first, signed-out ones are left out", () => {

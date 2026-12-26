@@ -49,7 +49,7 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
               <RowText title={s.title} meta={suggestionDetail(s, now)} />
             </span>
             <span className="flex flex-none items-center gap-1.5">
-              <Button variant="ghost" size="xs" onPress={() => onHide(s.id)}>
+              <Button size="xs" onPress={() => onHide(s.id)}>
                 {t("tasks.suggestHide")}
               </Button>
               <Button size="xs" onPress={() => onStart(s.id)}>

@@ -2,7 +2,7 @@
 // The address field takes a pasted link or "/" plus a title: the pages and sections of this document come up as a list to pick.
 import { getMarkRange } from "@tiptap/core"
 import type { Editor } from "@tiptap/core"
-import { Button, Dialog, MenuList, MenuRow, MenuSection } from "@zorel/ui"
+import { Button, Dialog, Field, MenuList, MenuRow, MenuSection } from "@zorel/ui"
 import { DocumentIcon, Hash } from "@zorel/icons"
 import { useMemo, useState } from "react"
 import { filterTargets, type LinkTarget } from "./link-picker"
@@ -52,14 +52,8 @@ export function LinkDialog({ editor, targets, onClose }: { editor: Editor; targe
   return (
     <Dialog title={m("linkTitle")} isOpen onClose={onClose} header={(title) => <span className="zr-visually-hidden">{title}</span>}>
       <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); save() }}>
-        <label className="flex flex-col gap-2">
-          <span className="zr-field-label">{m("linkText")}</span>
-          <input className="zr-input" value={text} onChange={(event) => setText(event.target.value)} />
-        </label>
-        <label className="flex flex-col gap-2">
-          <span className="zr-field-label">{m("linkField")}</span>
-          <input className="zr-input" value={url} autoFocus placeholder={m("linkFieldHint")} onChange={(event) => { setUrl(event.target.value); setActive(0) }} onKeyDown={onUrlKey} />
-        </label>
+        <Field label={m("linkText")} value={text} onChange={setText} />
+        <Field label={m("linkField")} value={url} autoFocus placeholder={m("linkFieldHint")} onChange={(next) => { setUrl(next); setActive(0) }} onKeyDown={onUrlKey} />
         {picking && (
           <div className="max-h-55 overflow-y-auto">
           <MenuList label={m("linkPicker")} role="listbox">
@@ -71,7 +65,7 @@ export function LinkDialog({ editor, targets, onClose }: { editor: Editor; targe
           </div>
         )}
         <div className="flex items-center gap-2">
-          {existing && <Button variant="ghost" onPress={remove}>{m("linkRemove")}</Button>}
+          {existing && <Button onPress={remove}>{m("linkRemove")}</Button>}
           <span className="flex-1" />
           <Button variant="secondary" onPress={onClose}>{m("linkCancel")}</Button>
           <Button type="submit" variant="primary" isDisabled={!valid}>{m("linkSave")}</Button>

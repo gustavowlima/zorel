@@ -208,7 +208,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
                       </Button>
                     )}
                     {owner && state === "stateReady" && (
-                      <Button size="sm" variant="primary" isDisabled={action.busy !== null} onPress={() => void join(agent)}>
+                      <Button size="sm" isDisabled={action.busy !== null} onPress={() => void join(agent)}>
                         {t("worktrees.join")}
                       </Button>
                     )}
@@ -252,7 +252,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
           body={t("worktrees.discardBody")}
           onClose={() => setDiscard(null)}
           answers={[
-            { label: t("common.cancel"), variant: "ghost" },
+            { label: t("common.cancel") },
             { label: t("worktrees.discard"), variant: "danger", run: () => void drop(discard) }
           ]}
         />

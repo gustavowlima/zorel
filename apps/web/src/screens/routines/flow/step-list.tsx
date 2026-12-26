@@ -2,7 +2,7 @@
 // between steps; a split's yes and no paths step in, each tagged. A step opens in place (one at a time) with its
 // fields; + adds a step after it (on a split, on its yes or its no path); arrows move a plain step along its path; the
 // bin removes one.
-import { Button, Menu, cx } from "@zorel/ui"
+import { IconButton, Menu, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ChevronDown, ChevronUp, Plus, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
@@ -23,6 +23,9 @@ export function issueOf(ed: FlowEditorState, g: Graph): { node: string; message:
   return { node: p.node, message: (p.field ? missing(p.field) : undefined) ?? p.message }
 }
 
+/** The room of an action a row does not have. */
+const SLOT = "size-(--control-h-sm) flex-none"
+
 function AddMenu({ ed, item }: { ed: FlowEditorState; item: Item }) {
   const n = item.node
   const paths: Array<Branch | undefined> = n.kind === "end" ? [] : splits(n.kind) ? ["yes", "no"] : [undefined]
@@ -35,7 +38,7 @@ function AddMenu({ ed, item }: { ed: FlowEditorState; item: Item }) {
   )
   return (
     <Menu
-      trigger={<Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.add")}><Plus size={16} aria-hidden /></Button>}
+      trigger={<IconButton icon={Plus} label={t("flows.list.add")} />}
       items={entries}
       onAction={(key) => {
         const [path, kind] = key.split(":") as [string, Item["node"]["kind"]]
@@ -65,10 +68,13 @@ export function StepList({ ed, g }: { ed: FlowEditorState; g: Graph }) {
                   <Lines.Sub className={cx(flagged && "text-warning")}>{flagged ?? detail(n, ed.servers)}</Lines.Sub>
                 </Lines>
               </button>
-              {canMove(g, n.id, false) && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.up", { step: name })} onPress={() => ed.edit((x) => moved(x, n.id, false))}><ChevronUp size={16} aria-hidden /></Button>}
-              {canMove(g, n.id, true) && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.down", { step: name })} onPress={() => ed.edit((x) => moved(x, n.id, true))}><ChevronDown size={16} aria-hidden /></Button>}
-              {n.kind !== "end" && <AddMenu ed={ed} item={item} />}
-              {n.kind !== "trigger" && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.remove", { step: name })} onPress={() => { if (open) ed.setOpen(null); ed.edit((x) => remove(x, n.id)) }}><Trash size={16} aria-hidden /></Button>}
+              {/* Adding and removing keep their column on every row: the start has nothing to remove, the end nothing to add. */}
+              <div className="flex flex-none items-center gap-1">
+              {canMove(g, n.id, false) && <IconButton icon={ChevronUp} label={t("flows.list.up", { step: name })} onPress={() => ed.edit((x) => moved(x, n.id, false))} />}
+              {canMove(g, n.id, true) && <IconButton icon={ChevronDown} label={t("flows.list.down", { step: name })} onPress={() => ed.edit((x) => moved(x, n.id, true))} />}
+              {n.kind === "end" ? <span className={SLOT} /> : <AddMenu ed={ed} item={item} />}
+              {n.kind === "trigger" ? <span className={SLOT} /> : <IconButton icon={Trash} label={t("flows.list.remove", { step: name })} onPress={() => { if (open) ed.setOpen(null); ed.edit((x) => remove(x, n.id)) }} />}
+              </div>
             </div>
             {open && (
               <div className="pb-4">

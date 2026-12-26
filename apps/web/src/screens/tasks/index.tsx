@@ -3,16 +3,16 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, ContextMenu, EmptyState, Segmented, Select, type SelectOption, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, ContextMenu, EmptyState, IconButton, Menu, Presence, Segmented, type MenuProps, type SelectOption, cx } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
 import { ROW_LIST } from "../row-list"
 import { Toast } from "../toast"
-import { Clock, Plus } from "@zorel/icons"
+import { Board as BoardIcon, Clock, Filter, List, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import { useNavigate } from "react-router"
+import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { useShortcut } from "../../shell/shortcuts"
-import { TopBar } from "../../shell/top-bar"
+import { ACTIVE_TOOL, PageControls, TopBar } from "../../shell/top-bar"
 import { time } from "../agenda/format"
 import { Board } from "./board"
 import { useLive, useSuggestions, useTasksData, type TasksData } from "./data"
@@ -23,6 +23,7 @@ import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, suggestionExp
 import { SuggestInvite } from "./suggest-invite"
 import { Suggestions } from "./suggestions"
 import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
+import { TaskDrawer } from "./task-drawer"
 import { taskEntries, taskIcon, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
 
@@ -48,6 +49,11 @@ export default function Tasks() {
   const [updateFailed, setUpdateFailed] = useState(false)
   const [menu, setMenu] = useState<{ task: Task; state: TaskState; at: { x: number; y: number } } | null>(null)
   const [deleting, setDeleting] = useState<Task | null>(null)
+
+  // The task open beside the list lives in the address, so Back from its chat finds it open.
+  const [params, setParams] = useSearchParams()
+  const openId = params.get("task")
+  const see = (id: string | null) => setParams(id ? { task: id } : {}, { replace: true })
 
   const open = useCallback((chatId: string) => navigate(`/chat/${encodeURIComponent(chatId)}`), [navigate])
 
@@ -136,6 +142,8 @@ export default function Tasks() {
           suggestions={shownSuggestions}
           suggestFailed={suggestFailed}
           updateFailed={updateFailed}
+          openId={openId}
+          onSee={(task) => see(task.id)}
           onOpen={open}
           onClose={close}
           onStart={start}
@@ -155,6 +163,7 @@ export default function Tasks() {
   )
 
   const ready = data.state.kind === "ready" ? data.state.data : null
+  const seen = ready && openId ? [...ready.open, ...ready.closed].find((task) => task.id === openId) : undefined
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <TopBar title={t("tasks.title")}>
@@ -162,7 +171,14 @@ export default function Tasks() {
         <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: tabLabel(id) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
         {newButton("tasks-new")}
       </TopBar>
-      {body}
+      <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
+        <Presence show={seen !== undefined}>
+          {ready && seen && (
+            <TaskDrawer key={seen.id} task={seen} state={stateOf(seen, approvals, statuses)} crew={{ agents: ready.agents, statuses }} onAction={act} onOpen={open} onClose={() => see(null)} />
+          )}
+        </Presence>
+      </div>
       {created && (
         <Toast className="absolute bottom-6 left-1/2 -translate-x-1/2 gap-4 p-2 pl-4">
           <span>{created.task.taskChatId ? t("tasks.new.started") : t("tasks.new.planned")}</span>
@@ -224,6 +240,8 @@ interface BoardProps extends TaskMenuProps {
   suggestions: Parameters<typeof Suggestions>[0]["suggestions"]
   suggestFailed: boolean
   updateFailed: boolean
+  openId: string | null
+  onSee: (task: Task) => void
   onOpen: (chatId: string) => void
   onClose: (task: Task, closed: "done" | null) => void
   onStart: (task: Task) => void
@@ -250,7 +268,7 @@ function TasksBoard(p: BoardProps) {
   if (tab === "suggestions") {
     if (p.suggestions.length === 0) return <EmptyState scene="tasks" title={t("tasks.suggestionsEmpty")} />
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-(--page-pad) pt-5.5 pb-6.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-(--page-pad) pt-6 pb-6.5">
         <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} />
       </div>
     )
@@ -264,36 +282,33 @@ function TasksBoard(p: BoardProps) {
     if (!channels.some((o) => o.id === task.chatId)) channels.push({ id: task.chatId, label: `# ${task.chatTitle}` })
     if (!agents.some((o) => o.id === task.agentId)) agents.push({ id: task.agentId, label: agentName(data.agents, task.agentId), mark: <Face agents={data.agents} id={task.agentId} size={16} /> })
   }
-  const count = t("tasks.open", { count: open.length })
-
-  const filtersBar = (
-    // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filters.
-    <div className="flex flex-none flex-wrap items-center gap-2 pr-(--page-pad)" role="group" aria-label={m("filters")}>
-      <Select
-        label={t("tasks.filter.channel")}
-        prefix={`${t("tasks.filter.channel")}:`}
-        options={channels}
-        value={filters.channel ?? ""}
-        onChange={(id) => p.setFilters({ ...filters, channel: id || null })}
+  const filtered = filters.channel !== null || filters.agent !== null
+  const section = (label: string, prefix: string, options: SelectOption[], chosen: string | null): MenuProps["items"] => [
+    { type: "section", label },
+    ...options.map((o) => ({ id: `${prefix}:${o.id}`, label: o.label, checked: o.id === (chosen ?? "") }))
+  ]
+  const controls = (
+    <PageControls>
+      <Menu
+        trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={filtered || undefined} />}
+        items={[...section(t("tasks.filter.channel"), "channel", channels, filters.channel), { type: "separator" }, ...section(t("tasks.filter.agent"), "agent", agents, filters.agent)]}
+        lead="check"
+        onAction={(id) => {
+          const [kind, ...rest] = id.split(":")
+          p.setFilters({ ...filters, [kind === "agent" ? "agent" : "channel"]: rest.join(":") || null })
+        }}
       />
-      <Select
-        label={t("tasks.filter.agent")}
-        prefix={`${t("tasks.filter.agent")}:`}
-        options={agents}
-        value={filters.agent ?? ""}
-        onChange={(id) => p.setFilters({ ...filters, agent: id || null })}
-      />
-      <span className="ml-auto text-small text-fg-muted tabular-nums">{count}</span>
       <Segmented
         label={t("tasks.view.name")}
+        iconOnly
         options={[
-          { id: "list", label: t("tasks.view.list") },
-          { id: "board", label: t("tasks.view.board") }
+          { id: "list", label: t("tasks.view.list"), icon: List },
+          { id: "board", label: t("tasks.view.board"), icon: BoardIcon }
         ]}
         value={view}
         onChange={(id) => p.setView(id as (typeof VIEWS)[number])}
       />
-    </div>
+    </PageControls>
   )
 
   const nothing = open.length === 0 && (today || closed.length === 0)
@@ -305,7 +320,8 @@ function TasksBoard(p: BoardProps) {
         open={open}
         closed={closed}
         crew={crew}
-        onOpen={p.onOpen}
+        openId={p.openId}
+        onSee={p.onSee}
         onClose={p.onClose}
         onNewPlanned={() => p.onNew(false)}
         onSeeAll={p.onSeeAll}
@@ -332,6 +348,8 @@ function TasksBoard(p: BoardProps) {
                     task={task}
                     state={state}
                     crew={crew}
+                    openId={p.openId}
+                    onSee={p.onSee}
                     onOpen={p.onOpen}
                     onStart={p.onStart}
                     onDone={(x) => p.onClose(x, "done")}
@@ -346,7 +364,7 @@ function TasksBoard(p: BoardProps) {
           <Group state="done" title={t("tasks.group.done")} count={closed.length}>
             <ul className={ROW_LIST}>
               {closed.map((task) => (
-                <TaskRow key={task.id} task={task} state="done" crew={crew} onOpen={p.onOpen} onMenu={p.onMenu} onAction={p.onAction} />
+                <TaskRow key={task.id} task={task} state="done" crew={crew} openId={p.openId} onSee={p.onSee} onOpen={p.onOpen} onMenu={p.onMenu} onAction={p.onAction} />
               ))}
             </ul>
           </Group>
@@ -356,8 +374,8 @@ function TasksBoard(p: BoardProps) {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-5.5 pl-(--page-pad)">
-      {filtersBar}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-6 pl-(--page-pad)">
+      {controls}
       {p.updateFailed && (
         <p className="m-0 text-small text-danger" role="alert">
           {m("updateFailed")}
@@ -381,7 +399,7 @@ function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string)
   }
   const now = Date.now()
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pr-(--page-pad) pb-6.5">
+    <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-(--page-pad) pt-6 pb-6.5">
       <ul className={ROW_LIST}>
         {routines.map((r) => (
           <li key={r.id} className={ROW}>

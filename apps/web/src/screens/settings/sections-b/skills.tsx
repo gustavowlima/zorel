@@ -13,14 +13,15 @@ import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
 import { type Resource, useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
+import { PageControls } from "../../../shell/top-bar"
 import { dayMonth } from "./format"
 import { fileCounts, lineDiff, scopeParts, SEARCH_FROM, skillLists, stripFrontMatter, titleOf } from "./rules/skills"
 import { shell } from "./shell"
 import type { Agent, FileSkill, Memory, MemoryVersion, Project } from "./types"
 import { MONO } from "../parts"
-import { Actions, Badge, Column, ErrorLine, FieldBlock, GROUP_TITLE, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
+import { Actions, Column, ErrorLine, FieldBlock, GROUP_TITLE, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
 import { UsedByBadge, UsedByField, useUsedBy } from "./used-by"
-import { BackButton, useConfirm } from "./ui"
+import { BackButton } from "./ui"
 import { Failed } from "../../../components/loaded"
 import { isTeammate, usedBy, usedByLabel } from "../../agents/rules"
 
@@ -143,6 +144,9 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
 
   return (
     <>
+      <PageControls>
+        <Button variant="primary" onPress={() => setCreating(true)}><Plus size={16} aria-hidden />{t("skills.new")}</Button>
+      </PageControls>
       <SettingsGroup>
         <SettingRow
           title={t("skills.native")}
@@ -166,12 +170,6 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
       <SettingsGroup
         title={t("skills.zorelHead")}
         hint={t("skills.inUseCount", { n: lists.active.length })}
-        action={
-          <Button variant="ghost" size="sm" onPress={() => setCreating(true)}>
-            <Plus size={16} aria-hidden />
-            {t("skills.new")}
-          </Button>
-        }
       >
         {lists.active.length === 0 ? <Note>{t("skills.noneYetHint")}</Note> : lists.active.map(zorelRow)}
       </SettingsGroup>
@@ -317,7 +315,7 @@ function ZorelSkill({ memory: m, ctx, onBack, onChanged }: { memory: Memory; ctx
       {!editing && (
         <Actions>
           {!forgotten && <Button size="sm" onPress={() => setEditing(true)} data-testid="skill-edit"><Pencil size={16} aria-hidden />{t("common.edit")}</Button>}
-          {active && <Button variant="ghost" size="sm" onPress={() => setState("forgotten")}>{t("settings.archive")}</Button>}
+          {active && <Button size="sm" onPress={() => setState("forgotten")}>{t("settings.archive")}</Button>}
           {forgotten && <Button size="sm" onPress={() => setState("active")}>{t("knowledge.restore")}</Button>}
         </Actions>
       )}
@@ -350,7 +348,7 @@ function EditForm({ memory: m, limitable, team, onCancel, onSaved }: { memory: M
       {error && <ErrorLine>{error}</ErrorLine>}
       <Actions>
         <Button variant="primary" size="sm" isDisabled={!ready} onPress={save} data-testid="skill-save">{t("common.save")}</Button>
-        <Button variant="ghost" size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
+        <Button size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
       </Actions>
     </FieldBlock>
   )

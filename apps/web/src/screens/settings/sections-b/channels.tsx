@@ -90,7 +90,6 @@ export default function Channels() {
                         )}
                         {s.users > 0 && (
                           <Button
-                            variant="ghost"
                             size="sm"
                             data-testid="telegram-unpair"
                             onPress={() => ask({ title: t("channels.unpairTitle"), body: t("channels.unpairBody"), action: t("channels.unpair"), onConfirm: () => void change(engine.settingsB.telegramUnpair) })}
@@ -110,7 +109,7 @@ export default function Channels() {
                   />
                 )}
               </SettingsGroup>
-              <Lede className="max-w-140">{t("channels.telegramIntro")}</Lede>
+              <Lede>{t("channels.telegramIntro")}</Lede>
               {failed && <Note tone="danger">{t("channels.saveFailed")}</Note>}
             </>
           )

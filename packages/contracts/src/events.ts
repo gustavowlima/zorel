@@ -5,7 +5,9 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Access, AdminsOnly, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index"
 import { SelectionContext } from "./artifacts"
-import { ProposedAgent } from "./inputs"
+import { Name } from "./entities"
+import { Text } from "./flow"
+import { AgentDescription, AgentTitle, ProposedAgent } from "./inputs"
 
 export { WorkStep }
 
@@ -110,8 +112,12 @@ export const Approval = Schema.Struct({
 }).annotate({ identifier: "Approval" })
 export type Approval = typeof Approval.Type
 
-// What the person set on a proposed agent before approving it (on the card): its AI and its powers.
+// What the person set on a proposed agent before approving it (on the card): any of what the creation form holds.
 export const AgentOverride = Schema.Struct({
+  name: Schema.optional(Name),
+  title: Schema.optional(AgentTitle),
+  description: Schema.optional(AgentDescription),
+  instructions: Schema.optional(Text(8000)),
   model: Schema.optional(ModelId),
   accountId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
   effort: Schema.optional(Schema.NullOr(Effort)),
@@ -122,6 +128,16 @@ export type AgentOverride = typeof AgentOverride.Type
 
 export const ApprovalOutcome = Schema.Literals(["approved", "always", "denied", "expired"])
 export type ApprovalOutcome = typeof ApprovalOutcome.Type
+
+// How a request in a chat ended: it stays in the reply that asked.
+export const DecidedApproval = Schema.Struct({
+  approval: Approval,
+  outcome: ApprovalOutcome,
+  reason: Schema.NullOr(Schema.String), // what the person said with it
+  at: Millis,
+  personId: Schema.NullOr(Id) // who decided; null: nobody did in time, or it isn't known
+}).annotate({ identifier: "DecidedApproval" })
+export type DecidedApproval = typeof DecidedApproval.Type
 
 // ---------- status of each chat (sidebar) ----------
 
@@ -153,16 +169,17 @@ const ChatSnapshot = Schema.Struct({
   messages: Schema.Array(Message), // since the summary: the latest ones, `hasOlder` when more come before
   hasOlder: Schema.optionalKey(Schema.Boolean),
   turns: Schema.Array(Turn), // in progress and queued
-  partial: Schema.Array(Schema.Struct({ turnId: Id, text: Schema.String })), // text so far of the running ones
-  steps: Schema.Array(WorkStep), // of the turns in progress
+  partial: Schema.Array(Schema.Struct({ turnId: Id, text: Schema.String })), // text so far of the running ones, and of a queued one the pause cut
+  steps: Schema.Array(WorkStep), // of the same turns
   approvals: Schema.Array(Approval), // open
+  decided: Schema.optionalKey(Schema.Array(DecidedApproval)), // the latest ones answered here, oldest first
   status: ChatStatus
 })
 
 export const ChatEvent = Schema.TaggedUnion({
   snapshot: { snapshot: ChatSnapshot }, // always first; reconnect = subscribe again
   message: { message: Message }, // your new message (the agent's arrives in turn-completed)
-  queued: { turn: Turn },
+  queued: { turn: Turn }, // of a turn already running: the pause cut it, it goes on at Resume
   "turn-started": { turn: Turn },
   text: { turnId: Id, delta: Schema.String }, // batched every 100 ms or 8 KiB
   reasoning: { turnId: Id, delta: Schema.String },
@@ -175,7 +192,7 @@ export const ChatEvent = Schema.TaggedUnion({
   // `reason` is the router's words.
   handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String), stop: Schema.optional(ChainStop) },
   failover: { turnId: Id, switch: Switch }, // the turn moves to the next alternative; its partial text is dropped
-  resumed: { turnId: Id }, // the server restarted mid-turn: the agent goes on from what was saved (spec 047)
+  resumed: { turnId: Id }, // the server restarted mid-turn, or the pause ended: the agent goes on from what was saved (spec 047)
   continuing: { turnId: Id }, // the connection dropped mid-reply: the same agent is asked to go on once; text and steps are kept
   // An agent in "auto" memory mode saved facts from this chat on its own: the chat says what, and Undo forgets one
   // (PATCH /api/memories/:id with state "forgotten"). Sent after the chat's consolidation, to anyone subscribed.
@@ -205,6 +222,7 @@ const SendPayload = {
   text: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100_000)),
   model: Schema.optional(ModelId),
   attachmentIds: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_ATTACHMENTS))), // uploaded first (POST /api/chats/:id/attachments)
+  timeZone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))), // the sender's own clock: "every day at 7" is 7 there
   artifact: Schema.optional(SelectionContext) // the artifact open beside the chat and what is selected in it (spec 044 plan 3.6), structured, not pasted text
 }
 

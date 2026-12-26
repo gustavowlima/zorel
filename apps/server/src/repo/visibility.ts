@@ -43,9 +43,9 @@ export const visibilityRepo = ({ db, first, chat, setPeople, project }: Core) =>
   turnsIn: (state: TurnRow["state"]) => Effect.orDie(db.select().from(turns).where(eq(turns.state, state)).orderBy(asc(turns.createdAt))),
   activeTurns: (chatId: string) =>
     Effect.orDie(db.select().from(turns).where(and(eq(turns.chatId, chatId), inArray(turns.state, ["queued", "running"]))).orderBy(asc(turns.createdAt)).pipe(Effect.map((r) => r.map(toTurn)))),
-  startTurn: (id: string) =>
-    Effect.orDie(db.update(turns).set({ state: "running", startedAt: now() }).where(eq(turns.id, id)).returning().pipe(Effect.map((r) => r[0]!))),
-  // Boot recovery: the turn goes back to the queue with its partial text, one more resume on the count.
+  startTurn: (id: string, treeBefore: string | null = null) =>
+    Effect.orDie(db.update(turns).set({ state: "running", startedAt: now(), ...(treeBefore && { treeBefore }) }).where(eq(turns.id, id)).returning().pipe(Effect.map((r) => r[0]!))),
+  // Boot recovery and pause: the turn goes back to the queue with its partial text, one more resume on the count.
   requeueTurn: (id: string) =>
     Effect.orDie(db.update(turns).set({ state: "queued", startedAt: null, resumes: sql`${turns.resumes} + 1` }).where(eq(turns.id, id)).pipe(Effect.asVoid)),
   markFirstToken: (id: string) => Effect.orDie(db.update(turns).set({ firstTokenAt: now() }).where(and(eq(turns.id, id), isNull(turns.firstTokenAt))).pipe(Effect.asVoid)),

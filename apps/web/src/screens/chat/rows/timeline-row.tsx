@@ -1,9 +1,10 @@
 // One row of the timeline, by its kind: a lookup table, not a chain of conditions.
 import type { ReactElement } from "react"
 import { useChatCtx } from "../chat-context"
-import { isStop, noteText, type Row } from "../model/rules"
+import { isStop, noteText, proposalOf, type Row } from "../model/rules"
 import { HandOffRow } from "./handoff-row"
 import { ProposalRow } from "./proposal-row"
+import { RequestCard } from "./request-card"
 import { EmptyRow, MemoryRow, SummaryRow } from "./misc-rows"
 import { LiveReply } from "./live-reply"
 import { Separator } from "./reply-frame"
@@ -32,6 +33,14 @@ function MemoryOf({ id }: { id: string }) {
   return memory ? <MemoryRow memory={memory} /> : null
 }
 
+/** A request whose turn is not on screen (its reply shows the card itself): alone, on the replies' margin. */
+function RequestRow({ id }: { id: string }) {
+  const { approvals } = useChatCtx().chat
+  const approval = approvals.find((a) => a.id === id)
+  if (!approval) return null
+  return <div className="flex max-w-205 flex-col pl-11">{proposalOf(approvals)?.id === id ? <ProposalRow /> : <RequestCard approval={approval} />}</div>
+}
+
 const DRAW: { [K in Row["kind"]]: (row: Extract<Row, { kind: K }>, loaded: boolean) => ReactElement | null } = {
   message: (row) => <MessageRow index={row.index} />,
   note: (row) => <NoteRow index={row.index} />,
@@ -40,7 +49,7 @@ const DRAW: { [K in Row["kind"]]: (row: Extract<Row, { kind: K }>, loaded: boole
   live: (row) => <LiveReply turnId={row.turnId} />,
   summary: () => <SummaryRow />,
   empty: (_, loaded) => <EmptyRow loaded={loaded} />,
-  proposal: () => <ProposalRow />
+  request: (row) => <RequestRow id={row.id} />
 }
 
 export function TimelineRow({ row, loaded }: { row: Row; loaded: boolean }) {

@@ -3,7 +3,7 @@
 // address would reach what only that host can. Only http(s) to a public address passes; data:, blob: and about: carry no
 // network. Where a connection goes is decided where it is made, by the browser's way out (egress-proxy.ts): a redirect,
 // a WebSocket and a name that changes its answer all pass there. Not applied on a computer's own Zorel, where an agent
-// previewing its localhost dev server is the point.
+// previewing its localhost dev server is the point; on a team server a browser reaches the previews of its own chats alone.
 import { Data, Effect } from "effect"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"

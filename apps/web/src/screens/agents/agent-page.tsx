@@ -162,22 +162,6 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   return (
     <Screen className={SCREEN}>
       <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} back={{ label: t("mobile.chat.back", { place: t("agents.title") }), onPress: () => navigate("/agents") }} crumbs={<Crumbs><Crumbs.Link onPress={() => navigate("/agents")}>{t("agents.title")}</Crumbs.Link><Crumbs.Current as="span">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</Crumbs.Current></Crumbs>}>
-        {dirty && agent && (<><Hint as="span">{t("agent.unsaved")}</Hint><Button variant="ghost" size="sm" onPress={discard}>{t("agent.discard")}</Button></>)}
-        {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" />} items={menu} onAction={onMenu} />}
-        {dirty ? (
-          <Button variant="primary" size="sm" isDisabled={!canSave(draft, busy, pending)} onPress={() => void save()}>{agent ? t("common.save") : t("agent.create")}</Button>
-        ) : (
-          <Button variant="primary" size="sm" onPress={() => void talk()}>{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
-        )}
-      </TopBar>
-      <div className="flex flex-wrap items-center gap-4 pt-1 pb-2">
-        <AgentFace name={agent ? agent.name : draft.name} color={agent ? agent.color : draft.color} position={position} size={56} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="m-0 text-metric leading-tight font-semibold [overflow-wrap:anywhere]">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
-          <span className="flex items-center gap-1.5 text-body-sm text-fg-muted">{agent && <Dot />}{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
-        </div>
-      </div>
-      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">
         {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
         <Segmented role="tabs"
           label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
@@ -185,6 +169,20 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
           value={tab}
           onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
         />
+        {dirty && agent && (<><Hint as="span" className="whitespace-nowrap @max-[960px]/topbar:hidden">{t("agent.unsaved")}</Hint><Button onPress={discard}>{t("agent.discard")}</Button></>)}
+        {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" size="md" iconSize={16} />} items={menu} onAction={onMenu} />}
+        {dirty ? (
+          <Button variant="primary" isDisabled={!canSave(draft, busy, pending)} onPress={() => void save()}>{agent ? t("common.save") : t("agent.create")}</Button>
+        ) : (
+          <Button variant="primary" onPress={() => void talk()}>{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
+        )}
+      </TopBar>
+      <div className="flex flex-wrap items-center gap-4 pt-1 pb-5.5">
+        <AgentFace name={agent ? agent.name : draft.name} color={agent ? agent.color : draft.color} position={position} size={56} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h1 className="m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere]">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
+          <span className="flex items-center gap-1.5 text-body-sm text-fg-muted">{agent && <Dot />}{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
+        </div>
       </div>
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {agent?.archivedAt != null && (

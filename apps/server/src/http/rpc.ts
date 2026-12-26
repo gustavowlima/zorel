@@ -7,7 +7,7 @@ import { decidable } from "../visibility"
 import { Actor } from "../access"
 import { Runtime } from "../runtime"
 import { notices } from "../routines"
-import { noteActivity } from "../time-profile"
+import { noteActivity, noteZone } from "../time-profile"
 import { seen } from "../route-helpers"
 
 export const EXPIRED_SHOWN_MS = 24 * 60 * 60 * 1000 // an unanswered card stays in the Pendências this long, marked expired
@@ -44,7 +44,7 @@ export const RpcHandlers = ZorelRpc.toLayer(
             })
     })
     return {
-      send: (p) => reach(p.chatId).pipe(Effect.tap(() => noteActivity(store)), Effect.flatMap((personId) => runtime.send(p, { personId }))), // the person is here (spec 012)
+      send: (p) => reach(p.chatId).pipe(Effect.tap((personId) => Effect.andThen(noteZone(store, personId, p.timeZone), noteActivity(store))), Effect.flatMap((personId) => runtime.send(p, { personId }))), // the person is here (spec 012)
       steer: (p) => reach(p.chatId).pipe(Effect.flatMap((personId) => runtime.steer(p.chatId, p.text, p.attachmentIds, personId))),
       interrupt: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.interrupt(p.chatId, p.turnId)), Effect.ignore({ log: "Warn" })),
       retry: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.retry(p.chatId, p.messageId))),

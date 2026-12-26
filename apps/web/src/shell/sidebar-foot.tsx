@@ -6,6 +6,7 @@ import { Bell, Chart, Pause, Play, Gear } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
 import { subscribe } from "../state/resource"
+import { paths } from "./navigation"
 import { UsageRow, useUsageRows } from "./usage-row"
 
 export type PauseState = ReturnType<typeof usePaused>
@@ -39,7 +40,10 @@ export function PauseButton({ paused, onToggle }: { paused: boolean; onToggle: (
   )
 }
 
-export function SidebarFoot({ folded, place, paused, pending, onTogglePause, onInbox, onUsage, onSettings }: { folded: boolean; place: React.ReactNode; paused: boolean; pending: number; onTogglePause: () => void; onInbox: () => void; onUsage: () => void; onSettings: () => void }) {
+/** The button of the page that is open: the wash and the blue glyph of an open row above it. */
+const HERE = "bg-select text-accent-text"
+
+export function SidebarFoot({ folded, place, here, paused, pending, onTogglePause, onInbox, onUsage, onSettings }: { folded: boolean; place: React.ReactNode; /** The path that is open. */ here: string; paused: boolean; pending: number; onTogglePause: () => void; onInbox: () => void; onUsage: () => void; onSettings: () => void }) {
   const usage = useUsageRows()
   const none = usage.rows.length === 0
   // Each child fades in when the sidebar unfolds; folded, the foot is a column.
@@ -50,18 +54,18 @@ export function SidebarFoot({ folded, place, paused, pending, onTogglePause, onI
         {place}
         <span className="relative inline-flex">
           <Tooltip text={t("nav.notifications")}>
-            <IconButton icon={Bell} label={pending > 0 ? `${t("nav.notifications")}, ${pending}` : t("nav.notifications")} onPress={onInbox} />
+            <IconButton icon={Bell} label={pending > 0 ? `${t("nav.notifications")}, ${pending}` : t("nav.notifications")} className={here === paths.inbox ? HERE : undefined} onPress={onInbox} />
           </Tooltip>
           {pending > 0 && <i className="pointer-events-none absolute top-1.25 right-1.25 size-2 rounded-full border-2 border-surface bg-accent" aria-hidden />}
         </span>
         {none && (
           <Tooltip text={t("nav.usage")}>
-            <IconButton icon={Chart} label={t("nav.usage")} onPress={onUsage} />
+            <IconButton icon={Chart} label={t("nav.usage")} className={here === paths.usage ? HERE : undefined} onPress={onUsage} />
           </Tooltip>
         )}
         {folded && <PauseButton paused={paused} onToggle={onTogglePause} />}
         <Tooltip text={t("nav.settings")}>
-          <IconButton icon={Gear} label={t("nav.settings")} onPress={onSettings} />
+          <IconButton icon={Gear} label={t("nav.settings")} className={here.startsWith(paths.settings) ? HERE : undefined} onPress={onSettings} />
         </Tooltip>
       </div>
     </>

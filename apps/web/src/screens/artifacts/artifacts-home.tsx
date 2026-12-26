@@ -19,7 +19,7 @@ import { engine } from "../../engine"
 import { read, write } from "../../platform/local-store"
 import { Crumbs } from "../../shell/crumbs"
 import { useScreenSearch } from "../../shell/screen-search"
-import { TopBar } from "../../shell/top-bar"
+import { ACTIVE_TOOL, TopBar } from "../../shell/top-bar"
 import type { ArtifactFolder, ArtifactMeta, EditableKind, MenuEntry } from "@zorel/client"
 import { ArtifactList, type ViewMode } from "./artifact-list"
 import { ActiveFilters } from "./active-filters"
@@ -35,7 +35,6 @@ import { uploadArtifact } from "./upload"
 import { useArtifacts, useDebounced } from "./use-artifacts"
 
 // A tool that is on (a sort or filter in effect, the trash view): the accent tint.
-const ACTIVE_TOOL = "data-[active]:bg-accent-soft data-[active]:text-accent"
 
 const VIEW_KEY = "zorel.artifacts.view"
 // The kind each New row creates, for its icon colour (Upload is a plain file: neutral).
@@ -186,7 +185,7 @@ export function ArtifactsHome() {
         />
         <IconButton className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
         {current?.canManage && <IconButton icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
-        <Menu trigger={<Button variant="primary" size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
+        <Menu trigger={<Button variant="primary"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
       </TopBar>
       <input ref={picker} type="file" multiple hidden aria-hidden tabIndex={-1} onChange={(event) => {
         const files = [...(event.target.files ?? [])]
@@ -197,7 +196,7 @@ export function ArtifactsHome() {
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a file drop target and a context-menu area; it is not a control (the toolbar and cards inside are). */}
         <div
           ref={main}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto px-(--page-pad) py-4 [--search-top:0px] data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto px-(--page-pad) pt-6 pb-4 data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
           data-part="drop-area"
           data-dropping={dragging || undefined}
           onContextMenu={(e) => { if (e.target === e.currentTarget && !trashed) { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) } }}

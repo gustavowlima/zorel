@@ -170,7 +170,7 @@ function OpenRouterKeyDialog({ onClose, onSaved }: { onClose: () => void; onSave
         <Field label={t("providers.pasteKey", { name: "OpenRouter" })} description={meetingsText("openRouterHint")} type="password" autoComplete="off"
           placeholder={t("keys.paste")} value={value} onChange={setValue} autoFocus validationBehavior="aria" {...(error !== undefined && { error })} />
         <DialogActions>
-          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={!value.trim()}>{t("common.save")}</Button>
         </DialogActions>
       </DialogForm>
@@ -261,7 +261,7 @@ function OpenRouterModelRow({ value, onChange }: { value: string | null; onChang
 /** The picker's quiet trigger drawn as the Select field the other rows have. */
 const FIELD_TRIGGER = cx(
   "[&_.zr-model-trigger]:min-w-40 [&_.zr-model-trigger]:rounded-item [&_.zr-model-trigger]:border-border-field [&_.zr-model-trigger]:bg-field [&_.zr-model-trigger]:pr-2.5 [&_.zr-model-trigger]:pl-3 [&_.zr-model-trigger]:text-fg",
-  "[&_.zr-model-trigger:hover]:border-border-floating [&_.zr-model-trigger[aria-expanded=true]]:border-border-field-focus [&_.zr-model-trigger>svg:last-child]:ml-auto"
+  "[&_.zr-model-trigger:hover]:border-border-field-hover [&_.zr-model-trigger[aria-expanded=true]]:border-border-field-focus [&_.zr-model-trigger>svg:last-child]:ml-auto"
 )
 
 /** The model Revise with AI starts with: the app's model picker, with each account's usage, narrowed to the models notes can use. */

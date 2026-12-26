@@ -21,7 +21,7 @@ const searchStyles = cva(
   [
     "zr-search inline-flex cursor-text items-center gap-2 rounded-item border border-border-field bg-field pr-1.5 pl-3 text-fg-muted",
     "transition-[background-color,border-color] duration-(--dur-fast) ease-out",
-    "hover:not-focus-within:border-border-floating focus-within:border-border-field-focus"
+    "hover:not-focus-within:border-border-field-hover focus-within:border-border-field-focus"
   ],
   { variants: { size: { md: "h-(--field-h)", sm: "h-(--control-h-sm)" }, fill: { true: "w-full", false: "w-70" } }, defaultVariants: { size: "md", fill: false } }
 )

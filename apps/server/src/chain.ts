@@ -78,6 +78,10 @@ export function planChain<A extends Who>(i: ChainInput<A>): ChainPlan<A> {
   }
 }
 
+// A goal is open and nobody works (spec 058): its agent is called again, up to MAX_STALL times with nothing new started or
+// finished in between.
+export const followUpPlan = (state: ChainState): "call" | "stall" => (state.stall >= MAX_STALL ? "stall" : "call")
+
 // The round's last answer came in: it counts once toward MAX_STALL, however many answered; the asker wraps up unless a
 // teammate already called it back, and only within the budget.
 export function closeRoundPlan(round: { readonly covered: boolean; readonly progress: boolean }, spent: number): { readonly wrapUp: boolean; readonly overBudget: boolean } {

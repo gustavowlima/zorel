@@ -41,18 +41,29 @@ export const chatsRepo = ({ db, first, withMembers, chat, setMembers, setPeople,
   openTasks: (only: { readonly chatId?: string; readonly id?: string } = {}) =>
     Effect.orDie(
       db
-        .select({ id: chats.id, taskOf: chats.taskOf, taskBy: chats.taskBy })
+        .select({ id: chats.id, taskOf: chats.taskOf, taskBy: chats.taskBy, question: chats.taskQuestion, turn: chats.taskTurn })
         .from(chats)
         .where(and(sql`${chats.taskOf} is not null`, only.chatId === undefined ? undefined : eq(chats.taskOf, only.chatId), only.id === undefined ? undefined : eq(chats.id, only.id)))
     ),
-  closeTask: (id: string) => Effect.orDie(db.update(chats).set({ taskOf: null }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
+  // A task's report is in (`report`: its message): it waits no more. Answers the task chats of the same turn that still
+  // work (spec 058); one transaction, so of two that end together one sees none left.
+  closeTask: (id: string, report: string | null = null) =>
+    Effect.orDie(
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          const [own] = yield* tx.update(chats).set({ taskOf: null, taskReport: report }).where(eq(chats.id, id)).returning({ turn: chats.taskTurn })
+          if (!own?.turn) return []
+          return (yield* tx.select({ id: chats.id }).from(chats).where(and(eq(chats.taskTurn, own.turn), sql`${chats.taskOf} is not null`))).map((c) => c.id)
+        })
+      )
+    ),
   // Tasks (spec 027): stored are open or closed and the last report's outcome; the live state is derived by the clients.
   // A planned task's text (made by hand, not started): read when it starts.
   taskDetail: (id: string) => Effect.orDie(db.select({ detail: tasks.detail }).from(tasks).where(eq(tasks.id, id)).pipe(Effect.map((r) => r[0]?.detail ?? null))),
-  createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null; kind?: "work" | "review"; round?: number; subjectHash?: string | null }) =>
+  createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null; kind?: "work" | "review"; round?: number; subjectHash?: string | null; tree?: string | null }) =>
     Effect.gen(function* () {
       const at = now()
-      const row = { id: crypto.randomUUID(), kind: "work" as const, round: 1, subjectHash: null, verdict: null, ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
+      const row = { id: crypto.randomUUID(), kind: "work" as const, round: 1, subjectHash: null, tree: null, verdict: null, checks: [], ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
       yield* db.insert(tasks).values(row)
       return row
     }).pipe(Effect.orDie),

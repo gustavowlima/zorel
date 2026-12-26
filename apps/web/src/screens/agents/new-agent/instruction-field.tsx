@@ -84,7 +84,7 @@ export function InstructionField({ value, onChange, model, open, onOpen }: {
           )}
           {failure && <span role="alert" className="text-small text-danger">{failure}</span>}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="ghost" onPress={close}>{t(proposal === null ? "common.cancel" : "newAgent.discard")}</Button>
+            <Button size="sm" onPress={close}>{t(proposal === null ? "common.cancel" : "newAgent.discard")}</Button>
             {proposal !== null ? (
               <Button size="sm" variant="primary" isDisabled={!proposal.trim()} onPress={() => { onChange(proposal.trim()); close() }}>{t("newAgent.apply")}</Button>
             ) : !busy && <Button size="sm" variant="primary" autoFocus onPress={() => void improve()}>{t(failure ? "common.retry" : "newAgent.revise")}</Button>}

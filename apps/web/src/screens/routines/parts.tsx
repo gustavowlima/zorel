@@ -5,7 +5,7 @@ import type { ComponentProps, ElementType } from "react"
 
 /** A routines page: fills the panel, scrolls inside. The editor and the run trace start from it too. */
 export function RoutinePage({ className, ...props }: ComponentProps<"section">) {
-  return <section {...props} className={cx("flex h-full min-h-0 flex-col gap-4 overflow-auto px-5.5 pt-5 pb-4", className)} />
+  return <section {...props} className={cx("flex h-full min-h-0 flex-col gap-4 overflow-auto px-(--page-pad) pt-6 pb-4", className)} />
 }
 
 /** Fields and lines one under another. */
@@ -43,7 +43,7 @@ export function Chip({ className, ...props }: ComponentProps<"button">) {
       type="button"
       {...props}
       className={cx(
-        "h-(--control-h-sm) rounded-full border border-border-strong bg-field px-3 text-fg-secondary [font:inherit] aria-pressed:border-accent-line aria-pressed:bg-accent-faint aria-pressed:text-fg",
+        "h-(--control-h-sm) rounded-full border border-border-strong bg-field px-3 text-fg-secondary [font:inherit] aria-pressed:border-accent-line aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
         className
       )}
     />
@@ -53,7 +53,7 @@ export function Chip({ className, ...props }: ComponentProps<"button">) {
 /** How a run ended, as a dot (the word travels with it, colour is never the only sign). */
 const DOT: Record<string, string> = {
   needs: "border-warning bg-warning",
-  something: "border-fg bg-fg"
+  something: "border-accent-text bg-accent-text"
 }
 
 export function Dot({ outcome }: { outcome: string | null | undefined }) {

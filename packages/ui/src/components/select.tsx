@@ -28,8 +28,8 @@ export interface SelectProps {
   onChange: (id: string) => void
   placeholder?: string
   size?: ControlSize
-  /** `toolbar`: quiet like a ToolButton (no fill or border at rest, fitted to its text), for a row of tools. */
-  variant?: "field" | "toolbar"
+  /** `toolbar`: quiet like a ToolButton (no fill or border at rest, fitted to its text), for a row of tools. `filter`: the tray of the tabs beside it, for what narrows a page. */
+  variant?: "field" | "filter" | "toolbar"
   /** Only for `toolbar`: the least width of the closed select, so a short value does not jump. */
   minWidth?: number
   /** What the closed select says, when it is not the label of the chosen option (the value in effect, "Mixed"). */

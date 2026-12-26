@@ -34,7 +34,7 @@ export default function Appearance() {
     const chosen = (hex ?? "") === accent
     const label = hex === null ? t("appearance.accentReset") : `${t("appearance.accent")} ${hex}`
     return (
-      <button key={hex ?? "default"} type="button" className={cx("size-6 cursor-default rounded-full border-2 border-transparent p-0", chosen && "ring-2 ring-fg")} style={{ background: hex ?? "var(--color-accent)" }} aria-label={label} aria-pressed={chosen} onClick={() => choose(hex ?? "")} />
+      <button key={hex ?? "default"} type="button" className={cx("size-6 cursor-default rounded-full border-2 border-transparent p-0", chosen && "ring-2 ring-fg")} style={{ background: hex ?? DEFAULT_ACCENT }} aria-label={label} aria-pressed={chosen} onClick={() => choose(hex ?? "")} />
     )
   }
 

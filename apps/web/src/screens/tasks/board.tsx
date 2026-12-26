@@ -5,7 +5,7 @@ import { Check, Grip, Info, Plus, RotateLeft } from "@zorel/icons"
 import { useEffect, useId, useState, type DragEvent } from "react"
 import "../motion.css"
 import { m } from "./messages"
-import { columnTakes, COLUMN_CAP, dropOn, OPEN, workChat, type TaskState } from "./rules"
+import { columnTakes, COLUMN_CAP, dropOn, OPEN, type TaskState } from "./rules"
 import { agentName, Count, detail, Face, STATE_TONE, StateDot, where, type Crew } from "./task-row"
 import { menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
@@ -18,7 +18,9 @@ export interface BoardProps extends TaskMenuProps {
   open: { task: Task; state: TaskState }[]
   closed: Task[]
   crew: Crew
-  onOpen: (chatId: string) => void
+  /** The task open beside the board. */
+  openId: string | null
+  onSee: (task: Task) => void
   onClose: (task: Task, closed: "done" | null) => void
   /** A planned task by hand: the Queued column's "+". */
   onNewPlanned: () => void
@@ -31,7 +33,7 @@ interface Dragged {
   closed: boolean
 }
 
-export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSeeAll, onMenu, onAction }: BoardProps) {
+export function Board({ open, closed, crew, openId, onSee, onClose, onNewPlanned, onSeeAll, onMenu, onAction }: BoardProps) {
   const hint = useId()
   const [drag, setDrag] = useState<Dragged | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
@@ -104,7 +106,7 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
                       data-testid={`task-card-${task.id}`}
                       onContextMenu={menuAnywhere(menu)}
                     >
-                      <button className="flex w-full cursor-default flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover motion-reduce:transition-none" {...itemEvents(() => onOpen(workChat(task)), menu)}>
+                      <button className="flex w-full cursor-default flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover aria-[current]:bg-hover motion-reduce:transition-none" aria-current={openId === task.id || undefined} {...itemEvents(() => onSee(task), menu)}>
                         <span className="line-clamp-2 max-w-full pr-14 text-body-sm leading-small font-semibold wrap-anywhere" title={task.title}>{task.title}</span>
                         <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={source}>{source}</span>
                         {activity && <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={activity}>{activity}</span>}

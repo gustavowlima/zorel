@@ -14,14 +14,20 @@ export interface TabLayout {
   split: Split
   sessions: string[]
 }
+/** The side panel's tabs a chat was left with. */
+export interface SideTabs {
+  open: Tab[]
+  current: Tab | undefined
+}
 export interface Workspace {
   sidePins: Tab[]
   shellPins: Record<string, ShellPin[]>
   layouts: Record<string, TabLayout[]>
+  sideTabs: Record<string, SideTabs>
 }
 
 const KEY = "zorel.workspace"
-const empty = (): Workspace => ({ sidePins: [], shellPins: {}, layouts: {} })
+const empty = (): Workspace => ({ sidePins: [], shellPins: {}, layouts: {}, sideTabs: {} })
 
 // ---------- pure rules (each returns a new value) ----------
 
@@ -53,6 +59,12 @@ function withShellPins(w: Workspace, chat: string, pins: ShellPin[]): Workspace 
 export function setLayout(w: Workspace, chat: string, tabs: TabLayout[]): Workspace {
   const { [chat]: _gone, ...rest } = w.layouts
   return { ...w, layouts: tabs.length > 0 ? { ...rest, [chat]: tabs } : rest }
+}
+
+/** Remembers the side panel's tabs (none open forgets the chat). */
+export function setSideTabs(w: Workspace, chat: string, tabs: SideTabs): Workspace {
+  const { [chat]: _gone, ...rest } = w.sideTabs
+  return { ...w, sideTabs: tabs.open.length > 0 ? { ...rest, [chat]: tabs } : rest }
 }
 
 /**
