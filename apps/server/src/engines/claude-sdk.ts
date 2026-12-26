@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, relative, resolve } from "node:path"
 import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, type TurnFile } from "#server/engines"
 import { bwrapPath } from "#server/engines/bwrap"
-import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope"
+import { confinement, ensureReach, type Reach, within } from "#server/engines/fs-scope"
 import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy"
 import { type Approver, asked, CliFailed, type EngineSession, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, prepared, withoutAppEnv } from "#server/engines/session"
 import { which } from "../cli/index"
@@ -198,11 +198,12 @@ export const SANDBOX_FLAG = {
 // The sandbox allows hosts, not ports: a site's :port is left out here, so a port-only grant allows the whole host.
 export const sandboxPolicy = (hosts: ReadonlyArray<string>) => ({ ...SANDBOX_POLICY, network: { ...SANDBOX_POLICY.network, allowedDomains: [...new Set(hosts.map((h) => h.replace(/:\d+$/, "")))] } })
 // The sandboxed shell's files (fs-scope.ts confinement, in the SDK's syntax): the project and tmp are the SDK's own;
-// the agent's folder and a worktree's main .git are added to writes, and the closed folders to both lists. The SDK
-// applies the narrower rule where they overlap, as Seatbelt and bubblewrap do with the rules in order.
+// the agent's folder and a worktree's main .git are added to writes, and the closed folders are closed to reads. For
+// reads the SDK applies the narrower rule; for writes a denied folder closes all inside it, the agent's own folder and
+// copy in Zorel's data included. So only a closed folder inside an open one is denied: no other can be written anyway.
 export function sandboxFiles(cwd: string, reach: Reach, access: Access = "workspace") {
   const box = confinement({ cwd, reach, access })
-  return { denyRead: box.read.deny, allowRead: box.read.allow, allowWrite: box.write, denyWrite: box.read.deny }
+  return { denyRead: box.read.deny, allowRead: box.read.allow, allowWrite: box.write, denyWrite: box.read.deny.filter((d) => box.write.some((w) => within(w, d))) }
 }
 // The settings layers a session opens with. Without a sandbox (full access, or Windows) only the policy lock remains.
 // The folders go in the flag layer: they widen (allowRead, allowWrite), which the policy tier would drop.
