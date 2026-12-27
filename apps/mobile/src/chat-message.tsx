@@ -8,7 +8,7 @@ import { formatTime, type MessageKey, t } from "@zorel/i18n"
 import type { ReactNode } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import type { Device } from "./pairing"
-import { Face, toneOf } from "./face"
+import { Face, type FaceState, toneOf } from "./face"
 import { Markdown } from "./markdown-view"
 import { PictureThumb, type ShownFile } from "./picture-thumb"
 import { agentHues, color, face, radius, size, space } from "./theme"
@@ -71,13 +71,13 @@ export function Bubble({ text, files, failed = false, onRetry, author, device }:
 }
 
 // DeskMessage: face 26, the name and the time; the body under it, indented, with the agent's line down the side.
-function Shell({ agentId, agents, at, working = false, children }: { agentId: string | null; agents: ReadonlyArray<Agent>; at?: number; working?: boolean; children: ReactNode }) {
+function Shell({ agentId, agents, at, state = "idle", children }: { agentId: string | null; agents: ReadonlyArray<Agent>; at?: number; state?: FaceState; children: ReactNode }) {
   const agent = agents.find((a) => a.id === agentId)
   return (
     <View style={styles.reply}>
       <View style={[styles.line, { backgroundColor: hueOf(agentId, agents) }]} />
       <View style={styles.head}>
-        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={working ? "working" : "idle"} />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={state} />
         <T kind="body" strong="medium" numberOfLines={1} style={styles.name}>
           {agent?.name ?? t("common.assistant")}
         </T>
@@ -94,14 +94,15 @@ function Shell({ agentId, agents, at, working = false, children }: { agentId: st
 
 const ENDING: Record<NonNullable<ReturnType<typeof endingOf>>, MessageKey> = { interrupted: "chat.interrupted", cancelled: "chat.cancelled", failed: "chat.failed" }
 
-// A reply: its text, the trace chip (its round's when it was one) and how it ended.
-export function Reply({ message: m, agents, round }: { message: Message; agents: ReadonlyArray<Agent>; round: ReadonlyArray<Message> }) {
+// A reply: its text, the trace chip (its round's when it was one), what it asked the person (children) and how it ended.
+export function Reply({ message: m, agents, round, children }: { message: Message; agents: ReadonlyArray<Agent>; round: ReadonlyArray<Message>; children?: ReactNode }) {
   const ending = endingOf(m)
   const chip = chipOf(round)
   return (
     <Shell agentId={m.agentId} agents={agents} at={m.at}>
       {m.text ? <Markdown text={m.text} /> : null}
       {(chip.steps > 0 || m.turnId) && <TraceChip chip={chip} turnId={m.roundOf ?? m.turnId} />}
+      {children}
       {ending && (
         <T kind="small" tone={ending === "failed" ? "danger" : "muted"}>
           {t(ENDING[ending])}
@@ -111,17 +112,20 @@ export function Reply({ message: m, agents, round }: { message: Message; agents:
   )
 }
 
-// A reply being written: the author's ring, the live chip (opens the trace as it runs) and the text with a blue cursor.
-export function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyArray<Agent> }) {
+// A reply being written: the author's ring, the live chip (opens the trace as it runs), what it asks (children) and the text
+// with a blue cursor.
+export function LiveReply({ live, agents, children }: { live: LiveTurn; agents: ReadonlyArray<Agent>; children?: ReactNode }) {
+  const waiting = live.steps.some((s) => s.status === "waiting") // on the person: nothing is being written
   return (
-    <Shell agentId={live.agentId} agents={agents} working={!live.paused}>
+    <Shell agentId={live.agentId} agents={agents} state={live.paused ? "idle" : waiting ? "waiting" : "working"}>
       {live.text ? <Markdown text={live.text} live={!live.paused} /> : null}
       <TraceChip chip={liveChip(live.steps)} turnId={live.turnId} />
+      {children}
       {live.paused ? (
         <T kind="small" tone="muted">
           {t("activity.paused")}
         </T>
-      ) : (
+      ) : waiting ? null : (
         <T kind="body" tone="accentText" accessible={false}>
           {CURSOR}
         </T>

@@ -1,14 +1,13 @@
 // A conversation, live (frame 06; design spec §5.5; plan M2): the history, then `subscribeChat` folded with the same reducer as
 // the web (@zorel/contracts/chat-state). Replies come in with a blue cursor and their work folded into one line; the
 // box says "Message {name}", "Who answers?" picks someone else, and while someone works the button stops their reply
-// (`interrupt`). What waits on the person sits over the box as one stacked tray, "1 of 2" with arrows, the next one
-// peeking behind it (spec 030), never as cards in the timeline. The top is icons only (D14): back, the Zorel mark (the
+// (`interrupt`). What waits on the person is a card in the reply that asked, where its answer stays (asks.tsx);
+// "Waiting for you" over the list goes back to it when it's scrolled away. The top is icons only (D14): back, the Zorel mark (the
 // menu page) and the channel's options (an amber dot when something here waits on you). Coming back to the front
 // reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
 import { type Agent, type Chat, isPassReply, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
-import type { Approval } from "@zorel/contracts/events"
 import { t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
 import { getRandomBytes } from "expo-crypto"
@@ -21,7 +20,8 @@ import { ChannelOptionsButton } from "../../chat-menu"
 import { Bubble, LiveReply, Reply } from "../../chat-message"
 import { openChat, placeName } from "../../chats"
 import { type Attaching, Composer } from "../../composer"
-import { MemoryCard, RequestCard, type TrayNav, WaitCard } from "../../decide"
+import { AskCard } from "../../asks"
+import { MemoryCard } from "../../decide"
 import { ModelPicker } from "../../model-picker"
 import { type MoreAction, MoreSheet, SkillsSheet } from "../../more"
 import { KeptCard, NoteLineView } from "../../notes"
@@ -35,16 +35,18 @@ import { Empty, Notice, SkeletonRows } from "../../ui-feedback"
 import { styles as ui } from "../../ui-styles"
 import { Button } from "../../ui-buttons"
 import { T } from "../../ui-text"
-import { addressed, agentName, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, questionOptions, rounds, skillsFor, skillToken, type Stop, unechoed, waitingOn } from "../../view"
+import { addressed, agentName, type Ask, asksOf, looseAsks, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, rounds, skillsFor, skillToken, type Stop, unechoed } from "../../view"
 import { ContinueCard, PassLine } from "../../trace"
 import { WhoAnswers } from "../../who"
 
 const SEND_TIMEOUT_MS = 15_000
+const AWAY = 160 // this far from the end, a card there is out of sight
 
 type Item =
   | { key: string; kind: "message"; message: Message; round: ReadonlyArray<Message> }
   | { key: string; kind: "outgoing"; out: Outgoing }
   | { key: string; kind: "live"; live: LiveTurn }
+  | { key: string; kind: "ask"; ask: Ask; agentId: string | null }
   | { key: string; kind: "note"; line: NoteLine }
   | { key: string; kind: "stop"; stop: Stop }
   | { key: string; kind: "kept"; memory: { id: string; scope: string; text: string } }
@@ -227,17 +229,23 @@ export default function Conversation() {
       if (drawn) timeline.push({ at: n.at, item: { key: `note-${i}`, ...drawn } })
       if (n.kind === "remembered") for (const m of n.memories) timeline.push({ at: n.at, item: { key: `kept-${m.id}`, kind: "kept", memory: m } })
     })
+    const loose = looseAsks(messages, fold.lives, fold)
+    for (const { at, ...asked } of loose) if (at !== undefined) timeline.push({ at, item: { key: asked.ask.key, kind: "ask", ...asked } })
     const out = timeline.sort((a, b) => a.at - b.at).map((x) => x.item)
     for (const o of unechoed(outbox, messages)) out.push({ key: o.clientId, kind: "outgoing", out: o })
     for (const m of proposed) out.push({ key: `proposed-${m.id}`, kind: "proposed", memory: m })
     for (const l of fold.lives) out.push({ key: l.turnId, kind: "live", live: l })
+    for (const { at, ...asked } of loose) if (at === undefined) out.push({ key: asked.ask.key, kind: "ask", ...asked })
     return out.reverse() // the list is inverted: newest at the bottom, by the box
-  }, [messages, fold.notes, agents, outbox, proposed, fold.lives])
+  }, [messages, fold, agents, outbox, proposed])
 
   const reconnecting = fold.ready && link !== "live"
-  // Only what this person may decide sits in the tray; the rest is a quiet line (spec 030 D5, D6).
+  // Only what this person may decide has buttons; the rest is a quiet line (spec 030 D5, D6).
   const here = useMemo(() => (chat ? [chat] : undefined), [chat])
-  const { mine, others } = useWhoDecides(fold.approvals, here)
+  const { mine } = useWhoDecides(fold.approvals, here)
+  const mineIds = useMemo(() => new Set(mine.map((a) => a.id)), [mine])
+  const list = useRef<FlatList<Item>>(null)
+  const [away, setAway] = useState(false)
   // A name on each message of another person, only in a shared channel.
   const authorOf = (m: Message) => (chat?.visibility === "shared" && m.authorPersonId && m.authorPersonId !== team.me ? (personName(team.people, m.authorPersonId) ?? t("mobile.chat.someoneElse")) : undefined)
 
@@ -263,20 +271,22 @@ export default function Conversation() {
           <Empty title={t("mobile.chat.empty")} />
         ) : (
           <FlatList
+            ref={list}
             inverted
+            onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > AWAY)}
+            scrollEventThrottle={100}
             data={items}
             keyExtractor={(i) => i.key}
-            renderItem={({ item }) => <Entry item={item} agents={agents} lead={lead?.id} onRetry={send} onContinue={sendText} authorOf={authorOf} device={device ?? undefined} />}
+            renderItem={({ item }) => <Entry item={item} fold={fold} mine={mineIds} agents={agents} lead={lead?.id} onRetry={send} onContinue={sendText} authorOf={authorOf} device={device ?? undefined} />}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
           />
         )}
-        {!gone && others.length > 0 && (
-          <T kind="small" tone="muted" style={styles.others} accessibilityLiveRegion="polite">
-            {t("mobile.chat.waitingOn", { names: waitingOn(others, team.people).join(", ") })}
-          </T>
+        {!gone && away && mine.length > 0 && (
+          <View style={styles.back}>
+            <Button compact label={t("mobile.chat.waitingYou")} onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })} />
+          </View>
         )}
-        {!gone && mine.length > 0 && <Tray approvals={mine} agents={agents} />}
         {!gone && chat && nobodyAnswers(chat, agents) ? (
           // Nobody to answer: no send, only the way to add an agent (the channel's options page).
           <Empty title={t("chat.noAgent")} body={t("chat.noAgentHint")}>
@@ -307,10 +317,15 @@ export default function Conversation() {
   )
 }
 
-function Entry({ item, agents, lead, onRetry, onContinue, authorOf, device }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void; onContinue: (text: string) => Promise<boolean>; authorOf: (m: Message) => string | undefined; device: Device | undefined }) {
+function Entry({ item, fold, mine, agents, lead, onRetry, onContinue, authorOf, device }: { item: Item; fold: ChatState; mine: ReadonlySet<string>; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void; onContinue: (text: string) => Promise<boolean>; authorOf: (m: Message) => string | undefined; device: Device | undefined }) {
+  const cards = (agentId: string | null, asks: ReadonlyArray<Ask>) => asks.map((ask) => <AskCard key={ask.key} ask={ask} agentId={agentId} mine={mine} />)
   switch (item.kind) {
     case "message":
-      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments} author={authorOf(item.message)} device={device} /> : isPassReply(item.message) ? <PassLine agentId={item.message.agentId} agents={agents} /> : <Reply message={item.message} agents={agents} round={item.round} />
+      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments} author={authorOf(item.message)} device={device} /> : isPassReply(item.message) ? <PassLine agentId={item.message.agentId} agents={agents} /> : (
+        <Reply message={item.message} agents={agents} round={item.round}>
+          {cards(item.message.agentId, asksOf(item.message.turnId, item.message.steps, fold))}
+        </Reply>
+      )
     case "outgoing":
       return <Bubble text={item.out.text} files={item.out.files} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} device={device} />
     case "stop":
@@ -322,57 +337,18 @@ function Entry({ item, agents, lead, onRetry, onContinue, authorOf, device }: { 
     case "proposed":
       return <MemoryCard memory={item.memory} />
     case "live":
-      return <LiveReply live={item.live} agents={agents} />
+      return (
+        <LiveReply live={item.live} agents={agents}>
+          {cards(item.live.agentId, asksOf(item.live.turnId, item.live.steps, fold))}
+        </LiveReply>
+      )
+    case "ask":
+      return cards(item.agentId, [item.ask])
   }
-}
-
-// The stacked tray over the box: one decision at a time, "1 of N", arrows to the others. It keeps its place when one is
-// decided (the next slides into the same index).
-function Tray({ approvals, agents }: { approvals: ReadonlyArray<Approval>; agents: ReadonlyArray<Agent> }) {
-  const [at, setAt] = useState(0)
-  const i = Math.min(at, approvals.length - 1)
-  const tray: TrayNav = { at: i, of: approvals.length, go: setAt }
-  return (
-    <View style={styles.tray}>
-      <Request key={approvals[i]!.id} approval={approvals[i]!} tray={tray} agents={agents} />
-    </View>
-  )
-}
-
-// What waits on the person, inside the conversation: a request with Decline · Approve opening the decision sheet; a
-// question shows what was asked. Answering from the phone needs the server's signed answer (spec 021 M3, Back-end),
-// so it says to answer on the computer meanwhile.
-function Request({ approval: a, tray, agents }: { approval: Approval; tray: TrayNav; agents: ReadonlyArray<Agent> }) {
-  if (a.kind !== "question") return <RequestCard approval={a} withFace={false} tray={tray} />
-  const options = questionOptions(a)
-  return (
-    <WaitCard head={t("mobile.chat.asksYou", { name: agentName(agents, a.agentId) })} tray={tray}>
-      <T kind="lead" strong="semibold" selectable>
-        {a.preview ?? a.summary}
-      </T>
-      {options.length > 0 && (
-        <View style={styles.options}>
-          {options.map((o) => (
-            <View key={o} style={styles.option}>
-              <T kind="body" tone="secondary">
-                {o}
-              </T>
-            </View>
-          ))}
-        </View>
-      )}
-      <T kind="small" tone="muted">
-        {t("mobile.pending.answerOnComputer")}
-      </T>
-    </WaitCard>
-  )
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  tray: { paddingHorizontal: margin.list, paddingBottom: space.s },
-  others: { paddingHorizontal: margin.list, paddingBottom: space.s },
-  list: { paddingHorizontal: margin.list, paddingVertical: space.s, gap: space.m },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
-  option: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border }
+  back: { alignItems: "center", paddingBottom: space.s },
+  list: { paddingHorizontal: margin.list, paddingVertical: space.s, gap: space.m }
 })

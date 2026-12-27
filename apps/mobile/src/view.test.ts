@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, isPassReply, type Message, type Project, type Task } from "@zorel/contracts"
-import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view"
+import { ASK_TOOL_NAME, type Approval, type ChatStatus, type WorkStep } from "@zorel/contracts/events"
+import { asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -361,5 +361,47 @@ describe("turn trace (spec 035)", () => {
     expect(stopOf(note, [ana, leo], [message("u", "user", "go", { at: 200 })]).continuedAt).toBe(200)
     expect(stopOf({ ...note, to: [], stop: "budget" }, [ana], []).send).toBeUndefined()
     expect(noteItem(note, [ana, leo], [])?.kind).toBe("stop")
+  })
+})
+
+describe("what an agent asked, in the reply that asked", () => {
+  const ask = (id: string, over: Partial<Approval> = {}): Approval => ({ id, chatId: "c1", turnId: "t1", stepId: null, agentId: "a1", kind: "command", tool: "run", summary: id, args: "{}", cwd: null, alwaysKey: null, createdAt: 5, expiresAt: 9, ...over })
+  const question = ask("q", { kind: "question", tool: ASK_TOOL_NAME, stepId: "s1", summary: "Which one?", args: '{"options":["A","B"]}' })
+  const kinds = (asks: ReadonlyArray<{ kind: string; key: string }>) => asks.map((a) => `${a.kind} ${a.key}`)
+
+  test("a saved reply keeps its question with the answer, or as skipped, and only its own requests", () => {
+    const steps = [
+      { tool: "read", args: "", status: "ok" as const, result: "x", title: "Read" },
+      { tool: ASK_TOOL_NAME, args: '{"options":["A","B"]}', status: "ok" as const, result: "B", title: "Which one?" },
+      { tool: ASK_TOOL_NAME, args: "{}", status: "refused" as const, result: "", title: "And when?" }
+    ]
+    const receipts = [{ approval: question, outcome: "approved" as const }, { approval: ask("ran"), outcome: "denied" as const }, { approval: ask("other", { turnId: "t2" }), outcome: "approved" as const }]
+    const asks = asksOf("t1", steps, { approvals: [ask("open"), ask("elsewhere", { turnId: "t2" })], receipts })
+    expect(kinds(asks)).toEqual(["asked t1-1", "asked t1-2", "decided ran", "open open"])
+    expect(asks[0]).toMatchObject({ question: "Which one?", options: ["A", "B"], answer: "B" })
+    expect(asks[1]).toMatchObject({ options: [], answer: "" })
+    expect(asksOf(null, steps, { approvals: [ask("routine", { turnId: null })], receipts: [] })).toEqual([])
+  })
+
+  test("a live question is the open card while it waits, then its answer with the request's options", () => {
+    const step = { id: "s1", turnId: "t1", kind: "tool", title: "Which one?", detail: "", tool: ASK_TOOL_NAME, files: [], status: "waiting", startedAt: 0, durationMs: null, changes: [], output: "" } as WorkStep
+    expect(kinds(asksOf("t1", [step], { approvals: [question], receipts: [] }))).toEqual(["open q"])
+    const after = asksOf("t1", [{ ...step, status: "ok", output: "My own" }], { approvals: [], receipts: [{ approval: question, outcome: "approved" }] })
+    expect(after).toMatchObject([{ kind: "asked", options: ["A", "B"], answer: "My own" }])
+  })
+
+  test("one no reply on screen asked stands alone: what waits last, what was answered at its time", () => {
+    const routine = ask("routine", { turnId: null, agentId: "a2" })
+    const passed = message("m", "assistant", "", { turnId: "t3", steps: [{ tool: "zorel_pass", args: "", status: "ok", result: "" }] })
+    const saved = message("m1", "assistant", "done", { turnId: "t1" })
+    const receipts = [
+      { approval: ask("drawn"), outcome: "approved" as const, at: 7 },
+      { approval: { ...question, turnId: "t3" }, outcome: "approved" as const, reason: "A", at: 8 }
+    ]
+    const loose = looseAsks([saved, passed], [{ turnId: "t4" }], { approvals: [routine, ask("live", { turnId: "t4" })], receipts })
+    expect(loose).toMatchObject([
+      { at: 8, agentId: "a1", ask: { kind: "asked", question: "Which one?", answer: "A" } },
+      { at: undefined, agentId: "a2", ask: { kind: "open", key: "routine" } }
+    ])
   })
 })
