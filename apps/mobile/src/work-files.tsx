@@ -237,7 +237,7 @@ function Reader({ chat, path, onClose, onAsk }: { chat: Chat; path: string; onCl
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   search: { paddingHorizontal: margin.list, paddingBottom: space.s },
-  searchField: { minHeight: size.pill, borderRadius: radius.round, paddingHorizontal: space.l, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border, color: color.text, ...type.body },
+  searchField: { minHeight: size.pill, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.field, borderWidth: 1, borderColor: color.borderStrong, color: color.text, ...type.body },
   up: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.touch, paddingHorizontal: margin.list + space.xs },
   list: { paddingHorizontal: margin.list, paddingBottom: space.xxl },
   piece: { backgroundColor: color.surface, borderLeftWidth: 1, borderRightWidth: 1, borderColor: color.border, overflow: "hidden" },

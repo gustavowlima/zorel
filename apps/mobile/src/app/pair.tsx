@@ -266,7 +266,7 @@ export default function Connect() {
         <View style={[styles.screen, { paddingBottom: insets.bottom + space.l }]}>
           <BackTop place={t("mobile.connect.doneTitleNoName")} title={t("mobile.connect.suggestFirst")} sub={t("suggest.title")} onBack={() => setStep("done")} />
           <ScrollView contentContainerStyle={styles.page}>
-            <T kind="display" strong="bold" accessibilityRole="header">
+            <T kind="display" strong="semibold" accessibilityRole="header">
               {t("suggest.title")}
             </T>
             <T kind="lead" tone="muted">
@@ -428,7 +428,7 @@ export default function Connect() {
         {top}
         <ScrollView contentContainerStyle={styles.welcome}>
           <Logo size={logoSize.connect} />
-          <T kind="display" strong="bold" accessibilityRole="header" style={[ui.center, styles.title]}>
+          <T kind="display" strong="semibold" accessibilityRole="header" style={[ui.center, styles.title]}>
             {t("mobile.connect.welcomeTitle")}
           </T>
           <T kind="lead" tone="muted" style={ui.center}>
@@ -495,7 +495,7 @@ const styles = StyleSheet.create({
   choices: { gap: space.m, marginTop: space.s },
   welcome: { flexGrow: 1, alignItems: "center", gap: space.s, paddingHorizontal: margin.connect },
   title: { marginTop: space.l },
-  finder: { width: FINDER, height: FINDER, marginTop: space.xl, marginBottom: space.xs + 2, borderRadius: radius.sheet, overflow: "hidden", backgroundColor: color.code },
+  finder: { width: FINDER, height: FINDER, marginTop: space.xl, marginBottom: space.xs + 2, borderRadius: radius.sheet, overflow: "hidden", backgroundColor: color.frame },
   finderOff: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.m, padding: space.xxl },
   corner: { position: "absolute", width: size.touch, height: size.touch, borderColor: color.text },
   tl: { left: CORNER_GAP, top: CORNER_GAP, borderLeftWidth: CORNER_W, borderTopWidth: CORNER_W, borderTopLeftRadius: radius.card },

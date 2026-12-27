@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   list: { gap: space.s + 2, paddingHorizontal: margin.list, paddingBottom: space.l },
   group: { gap: space.s + 2 },
-  search: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.touch, paddingHorizontal: space.m + 2, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  search: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.touch, paddingHorizontal: space.m + 2, borderRadius: radius.control, backgroundColor: color.field, borderWidth: 1, borderColor: color.borderStrong },
   searchInput: { flex: 1, color: color.text, paddingVertical: space.s },
   none: { paddingHorizontal: space.xs, paddingTop: space.s }
 })

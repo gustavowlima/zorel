@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
   well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
   actions: { flexDirection: "row", gap: space.s },
   turn: { flexDirection: "row", gap: space.s, paddingHorizontal: space.l, paddingBottom: space.m },
-  code: { paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code, borderWidth: 1, borderColor: color.border },
+  code: { paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code },
   mono: { fontFamily: MONO },
   sheet: { flex: 1, backgroundColor: color.raised },
   sheetBody: { gap: space.l, padding: margin.list, paddingTop: space.xxl },

@@ -183,11 +183,11 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
 const styles = StyleSheet.create({
   bar: { gap: space.s, paddingHorizontal: space.m, paddingTop: space.s, backgroundColor: color.canvas },
   who: { flexDirection: "row", alignItems: "center", gap: space.s, alignSelf: "flex-start", minHeight: size.touch - space.m, paddingHorizontal: space.xs },
-  box: { gap: space.s + 2, paddingTop: 14, paddingBottom: space.s + 2, paddingLeft: space.l, paddingRight: space.m, borderRadius: radius.composer, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
+  box: { gap: space.s + 2, paddingTop: 14, paddingBottom: space.s + 2, paddingLeft: space.l, paddingRight: space.m, borderRadius: radius.composer, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
   input: { minHeight: 42, maxHeight: 140, padding: 0, color: color.text },
   tools: { flexDirection: "row", alignItems: "center", gap: space.s, height: 32 + space.xs },
   more: { marginLeft: -7 },
-  send: { width: size.send, height: size.send, borderRadius: size.send / 2, alignItems: "center", justifyContent: "center" },
+  send: { width: size.send, height: size.send, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
   mentions: { paddingVertical: space.xs, borderRadius: radius.card, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
   group: { paddingHorizontal: space.m, paddingTop: space.s },
   mention: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, paddingHorizontal: space.m },

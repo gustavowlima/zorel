@@ -1,5 +1,5 @@
-// A conversation's pieces (frame 06, DeskBubble and DeskMessage): the person's bubble on the right; an agent's reply
-// with its face, name and time, a thin line in its hue down the side, its Markdown in text-2 and its trace chip
+// A conversation's pieces (frame 06, DeskBubble and DeskMessage): the person's blue bubble on the right, as on the desktop; an agent's reply
+// with its face, name and time, its Markdown in a quiet bubble and its trace chip
 // ("5 etapas · 27 s ›", trace.tsx); the reply being written with a blue cursor; and the crew of the
 // top (the chat's faces, overlapped, with the amber or blue dot of what they are doing).
 import type { Agent, Message } from "@zorel/contracts"
@@ -11,20 +11,15 @@ import type { Device } from "./pairing"
 import { Face, type FaceState, toneOf } from "./face"
 import { Markdown } from "./markdown-view"
 import { PictureThumb, type ShownFile } from "./picture-thumb"
-import { agentHues, color, face, radius, size, space } from "./theme"
+import { color, face, radius, size, space } from "./theme"
 import { T } from "./ui-text"
 import { TraceChip } from "./trace"
 import { chipOf, endingOf, isPicture, liveChip } from "./view"
 
 const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)
-const LINE_W = 2
 
-const hueOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => {
-  const agent = agents.find((a) => a.id === agentId)
-  return agent ? toneOf(agent, agents) : agentHues[0]
-}
-
-// The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.
+// The person's message: a blue bubble on the right, its bottom right corner tighter. Someone else's (a shared channel) is their
+// name over the text on the left, behind a thin rule.
 // A picture shows as a thumbnail (opens full screen); any other file as a chip with its name.
 export function Bubble({ text, files, failed = false, onRetry, author, device }: { text: string; files?: ReadonlyArray<ShownFile> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined; device?: Device | undefined }) {
   return (
@@ -34,8 +29,8 @@ export function Bubble({ text, files, failed = false, onRetry, author, device }:
           {author}
         </T>
       )}
-      <View style={[styles.bubble, failed && styles.faded]}>
-        <T kind="body" selectable>
+      <View style={[author === undefined ? styles.bubble : styles.ruled, failed && styles.faded]}>
+        <T kind="body" tone={author === undefined ? "onAccent" : "text"} selectable>
           {text}
         </T>
       </View>
@@ -70,12 +65,11 @@ export function Bubble({ text, files, failed = false, onRetry, author, device }:
   )
 }
 
-// DeskMessage: face 26, the name and the time; the body under it, indented, with the agent's line down the side.
+// DeskMessage: the face, the name and the time; the body under it, indented by the face.
 function Shell({ agentId, agents, at, state = "idle", children }: { agentId: string | null; agents: ReadonlyArray<Agent>; at?: number; state?: FaceState; children: ReactNode }) {
   const agent = agents.find((a) => a.id === agentId)
   return (
     <View style={styles.reply}>
-      <View style={[styles.line, { backgroundColor: hueOf(agentId, agents) }]} />
       <View style={styles.head}>
         <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={state} />
         <T kind="body" strong="medium" numberOfLines={1} style={styles.name}>
@@ -92,6 +86,9 @@ function Shell({ agentId, agents, at, state = "idle", children }: { agentId: str
   )
 }
 
+// What an agent wrote: a quiet bubble, its top left corner tighter (towards the face).
+const Said = ({ children }: { children: ReactNode }) => <View style={styles.said}>{children}</View>
+
 const ENDING: Record<NonNullable<ReturnType<typeof endingOf>>, MessageKey> = { interrupted: "chat.interrupted", cancelled: "chat.cancelled", failed: "chat.failed" }
 
 // A reply: its text, the trace chip (its round's when it was one), what it asked the person (children) and how it ended.
@@ -100,7 +97,7 @@ export function Reply({ message: m, agents, round, children }: { message: Messag
   const chip = chipOf(round)
   return (
     <Shell agentId={m.agentId} agents={agents} at={m.at}>
-      {m.text ? <Markdown text={m.text} /> : null}
+      {m.text ? <Said><Markdown text={m.text} /></Said> : null}
       {(chip.steps > 0 || m.turnId) && <TraceChip chip={chip} turnId={m.roundOf ?? m.turnId} />}
       {children}
       {ending && (
@@ -118,7 +115,7 @@ export function LiveReply({ live, agents, children }: { live: LiveTurn; agents: 
   const waiting = live.steps.some((s) => s.status === "waiting") // on the person: nothing is being written
   return (
     <Shell agentId={live.agentId} agents={agents} state={live.paused ? "idle" : waiting ? "waiting" : "working"}>
-      {live.text ? <Markdown text={live.text} live={!live.paused} /> : null}
+      {live.text ? <Said><Markdown text={live.text} live={!live.paused} /></Said> : null}
       <TraceChip chip={liveChip(live.steps)} turnId={live.turnId} />
       {children}
       {live.paused ? (
@@ -137,14 +134,14 @@ export function LiveReply({ live, agents, children }: { live: LiveTurn; agents: 
 const styles = StyleSheet.create({
   mine: { alignItems: "flex-end", gap: space.xs },
   theirs: { alignItems: "flex-start" }, // another person's message in a shared channel: on the left, named
-  bubble: { maxWidth: "92%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.controlActive, borderRadius: radius.bubble, borderBottomRightRadius: radius.bubbleTail },
+  bubble: { maxWidth: "92%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.accent, borderRadius: radius.bubble, borderBottomRightRadius: radius.bubbleTail },
+  ruled: { maxWidth: "92%", paddingLeft: space.m, borderLeftWidth: 2, borderLeftColor: color.borderStrong },
+  said: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.surface, borderRadius: radius.bubble, borderTopLeftRadius: radius.bubbleTail },
   faded: { opacity: 0.6 },
   files: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s, maxWidth: "92%" },
   file: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   retry: { flexDirection: "row", gap: space.s, minHeight: size.touch - space.l, alignItems: "center" },
   reply: { gap: space.s },
-  // The hue line starts under the face (36 from the top) and runs to the reply's end, centred on the face.
-  line: { position: "absolute", left: face.m / 2 - LINE_W / 2, top: face.m + space.s + 2, bottom: 2, width: LINE_W, borderRadius: radius.round, opacity: 0.55 },
   head: { flexDirection: "row", alignItems: "center", gap: space.s },
   name: { flexShrink: 1 },
   body: { gap: space.s, paddingLeft: face.m + space.s }

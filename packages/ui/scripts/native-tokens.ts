@@ -17,7 +17,7 @@ function resolve(name: string): string {
 
 const names = {
   canvas: "bg-canvas", surface: "bg-surface", raised: "bg-raised", float: "bg-float",
-  frame: "bg-frame", code: "bg-frame", control: "bg-control", controlActive: "control-active",
+  frame: "bg-frame", code: "bg-code", field: "bg-field", control: "bg-control", controlActive: "control-active",
   fill: "select", fillFaint: "bg-hover", text: "text", secondary: "text-secondary", muted: "text-muted", dim: "text-dim",
   accent: "accent", onAccent: "on-accent", accentText: "accent-text", accentSoft: "accent-soft",
   addSoft: "diff-add", delSoft: "diff-del", warning: "warning", warningSoft: "warning-soft",

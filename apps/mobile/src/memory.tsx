@@ -270,6 +270,6 @@ function FactRow({ memory: m, origin, action, onPress, muted = false }: { memory
 const styles = StyleSheet.create({
   group: { gap: space.m },
   head: { flexDirection: "row", alignItems: "center", gap: space.s, paddingLeft: space.xs },
-  search: { ...type.body, minHeight: size.cardButton, paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border, color: color.text },
+  search: { ...type.body, minHeight: size.cardButton, paddingHorizontal: space.l, borderRadius: radius.control, backgroundColor: color.field, borderWidth: 1, borderColor: color.borderStrong, color: color.text },
   fact: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.row, paddingVertical: space.s + 2, paddingLeft: space.l, paddingRight: space.m }
 })

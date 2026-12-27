@@ -64,8 +64,7 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
   )
 }
 
-// DeskSegmented: a pill track (faint fill, hairline), options 28 high, the chosen one on the selection fill with a
-// hairline. Used as tabs inside an open screen (at most 4 one-word segments), read as "{name}, tab {i} of {n}".
+// DeskSegmented: a tray with the controls' corner (faint fill, hairline), options 28 high, the chosen one on the active fill. Used as tabs inside an open screen (at most 4 one-word segments), read as "{name}, tab {i} of {n}".
 export function Segments<K extends string>({ items, value, onChange }: { items: ReadonlyArray<{ readonly id: K; readonly label: string }>; value: K; onChange: (k: K) => void }) {
   return (
     <View accessibilityRole="tablist" style={styles.segments}>
@@ -79,7 +78,7 @@ export function Segments<K extends string>({ items, value, onChange }: { items: 
             accessibilityState={{ selected: on }}
             onPress={() => onChange(it.id)}
             hitSlop={(size.touch - SEGMENT_H) / 2}
-            style={[styles.segment, on && styles.selected]}
+            style={[styles.segment, on && styles.segmentOn]}
           >
             <T kind="small" strong="medium" tone={on ? "text" : "muted"} numberOfLines={1}>
               {it.label}

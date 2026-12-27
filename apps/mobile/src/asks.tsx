@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
   option: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, paddingVertical: space.s, paddingHorizontal: space.m },
   next: { borderTopWidth: 1, borderTopColor: color.border },
   pressed: { backgroundColor: color.fillFaint },
-  input: { minHeight: size.touch, maxHeight: size.touch * 3, paddingVertical: space.s + 2, paddingHorizontal: space.m, borderRadius: radius.control, borderWidth: 1, borderColor: color.border, backgroundColor: color.canvas, color: color.text },
+  input: { minHeight: size.touch, maxHeight: size.touch * 3, paddingVertical: space.s + 2, paddingHorizontal: space.m, borderRadius: radius.control, borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.field, color: color.text },
   chosen: { flexDirection: "row", alignItems: "flex-start", gap: space.s },
   mark: { width: space.l, height: type.body.lineHeight, alignItems: "center", justifyContent: "center" },
   dot: { width: space.xs, height: space.xs, borderRadius: space.xs / 2, backgroundColor: color.dim },

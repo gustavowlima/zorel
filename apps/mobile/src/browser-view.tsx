@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   middle: { flex: 1 },
   browser: { flex: 1, marginHorizontal: space.m, borderRadius: radius.card, borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surface, overflow: "hidden" },
-  stage: { flex: 1, overflow: "hidden", backgroundColor: color.code },
+  stage: { flex: 1, overflow: "hidden", backgroundColor: color.frame },
   page: { width: "100%", overflow: "hidden" },
   frame: { transformOrigin: "0 0" },
   cursor: { position: "absolute", flexDirection: "row", alignItems: "flex-start", gap: space.xs, maxWidth: "70%" },
