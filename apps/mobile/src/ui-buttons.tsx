@@ -1,5 +1,5 @@
 import type { ColorValue } from "react-native"
-// The phone's buttons (the canvas's DeskButton and the round icon button). Every one has a role and a name for the
+// The phone's buttons (the canvas's DeskButton and the icon button). Every one has a role and a name for the
 // screen reader; nothing is smaller than 44.
 import type { ReactNode } from "react"
 import { ActivityIndicator, Animated, Pressable } from "react-native"
@@ -9,20 +9,20 @@ import { T, type Tone } from "./ui-text"
 import { styles } from "./ui-styles"
 
 // DeskButton: primary is the one solid blue action of a screen; secondary the tonal fill; ghost text only (text-2);
-// link a blue text action; danger the destructive one in red text. Always a pill; main 50 high, compact (a card's) 40.
+// link a blue text action; danger the destructive one in red text. The controls' corner; main 44 high, compact (a card's) 40.
 type Variant = "primary" | "secondary" | "ghost" | "link" | "danger"
 const BUTTON: Record<Variant, { fill?: ColorValue; ink: Tone }> = {
   primary: { fill: color.accent, ink: "onAccent" },
   secondary: { fill: color.control, ink: "text" },
   ghost: { ink: "secondary" },
   link: { ink: "accentText" },
-  danger: { ink: "danger" }
+  danger: { fill: color.dangerSoft, ink: "danger" }
 }
 type ButtonProps = {
   label: string
   onPress: () => void
   variant?: Variant
-  compact?: boolean // a card's button (40) instead of a main one (50)
+  compact?: boolean // a card's button (40) instead of a main one (44)
   busy?: boolean
   disabled?: boolean
   hint?: string // read after the name (what will happen)
@@ -52,7 +52,7 @@ export function Button({ label, onPress, variant = "primary", compact = false, b
         ) : (
           <>
             {icon}
-            <T kind="lead" strong={variant === "primary" ? "semibold" : "medium"} tone={ink}>
+            <T kind="body" strong="medium" tone={ink}>
               {label}
             </T>
           </>
@@ -62,7 +62,7 @@ export function Button({ label, onPress, variant = "primary", compact = false, b
   )
 }
 
-// A round icon-only button (the composer's +, a row's ⋯): 36 visible, 44 to touch, ghost or the tonal fill.
+// An icon-only button (the composer's +, a row's ⋯): 36 visible, 44 to touch, ghost or the tonal fill.
 export function IconButton({ label, onPress, children, filled = false, disabled = false }: { label: string; onPress: () => void; children: ReactNode; filled?: boolean; disabled?: boolean }) {
   return (
     <Pressable

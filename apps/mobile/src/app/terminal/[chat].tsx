@@ -242,7 +242,7 @@ function Screen() {
     return (
       <View style={styles.screen}>
         {top}
-        <Empty title={t("mobile.terminal.devOnlyTitle")} body={t("mobile.terminal.devOnlyBody")} />
+        <Empty scene="terminal" title={t("mobile.terminal.devOnlyTitle")} body={t("mobile.terminal.devOnlyBody")} />
       </View>
     )
   if (chats === undefined || project === undefined)
@@ -256,7 +256,7 @@ function Screen() {
     return (
       <View style={styles.screen}>
         {top}
-        <Empty title={t("mobile.work.noFolderTitle")} body={t("mobile.work.noFolderBody")} />
+        <Empty scene="terminal" title={t("mobile.work.noFolderTitle")} body={t("mobile.work.noFolderBody")} />
       </View>
     )
 

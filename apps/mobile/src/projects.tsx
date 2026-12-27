@@ -60,7 +60,7 @@ function ProjectsList() {
       ) : projects.data === undefined ? (
         <Notice tone="danger" text={t("mobile.recent.failed")} action={{ label: t("mobile.recent.retry"), onPress: projects.reload }} />
       ) : rows.length === 0 ? (
-        <Empty title={t("mobile.projects.empty")} body={t("mobile.projects.emptyHint")} />
+        <Empty scene="projects" title={t("mobile.projects.empty")} body={t("mobile.projects.emptyHint")} />
       ) : (
         <PlaceScroll>
           <Card divided>

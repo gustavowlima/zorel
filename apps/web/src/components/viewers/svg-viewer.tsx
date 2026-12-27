@@ -6,7 +6,7 @@ import { useMemo } from "react"
 import { useResource } from "../../state/resource"
 import { Failed } from "../loaded"
 import { ImageViewer } from "./image-viewer"
-import { readySvg } from "./svg"
+import { readySvg } from "@zorel/ui/drawing/svg"
 import { Unsupported } from "./unsupported"
 import type { ViewerProps, ViewerSource } from "./types"
 

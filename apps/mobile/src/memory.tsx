@@ -145,7 +145,7 @@ function MemoryList() {
       {data === undefined && !failed ? (
         <SkeletonRows count={4} label={t("mobile.memory.loading")} />
       ) : data === undefined ? (
-        <Empty title={t("mobile.memory.failed")}>
+        <Empty scene="offline" title={t("mobile.memory.failed")}>
           <Button label={t("mobile.memory.retry")} onPress={reload} variant="secondary" />
         </Empty>
       ) : (
@@ -184,7 +184,7 @@ function MemoryList() {
                 {t("mobile.memory.noMatch")}
               </T>
             ) : (
-              <Empty title={t("mobile.memory.emptyTitle")} body={t("mobile.memory.emptyBody")} />
+              <Empty scene="memory" title={t("mobile.memory.emptyTitle")} body={t("mobile.memory.emptyBody")} />
             )
           ) : null}
           {groups.map((g) => {
@@ -270,6 +270,6 @@ function FactRow({ memory: m, origin, action, onPress, muted = false }: { memory
 const styles = StyleSheet.create({
   group: { gap: space.m },
   head: { flexDirection: "row", alignItems: "center", gap: space.s, paddingLeft: space.xs },
-  search: { ...type.body, minHeight: size.cardButton, paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border, color: color.text },
+  search: { ...type.body, minHeight: size.cardButton, paddingHorizontal: space.l, borderRadius: radius.control, backgroundColor: color.field, borderWidth: 1, borderColor: color.borderStrong, color: color.text },
   fact: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.row, paddingVertical: space.s + 2, paddingLeft: space.l, paddingRight: space.m }
 })

@@ -140,8 +140,14 @@ export const createChat = (d: Device, { agent, agentIds = [agent.id], projectId 
 export const listModels = (d: Device) => request(d, (api) => api.settings.models())
 export const listAccounts = (d: Device) => request(d, (api) => api.accounts.list())
 export const listUsage = (d: Device) => request(d, (api) => api.settings.usage({ query: { offset: -new Date().getTimezoneOffset() } }))
-export const setChatModel = (d: Device, chatId: string, payload: Pick<typeof ChatPatch.Type, "model" | "modelPinned" | "accountId" | "effort">) =>
-  request(d, (api) => api.chats.update({ params: { id: chatId }, payload }))
+// `c` only when the account changes: that is "global", so it goes signed (capabilities.ts).
+export const setChatModel = (d: Device, chatId: string, payload: Pick<typeof ChatPatch.Type, "model" | "modelPinned" | "accountId" | "effort">, c?: Confirmation) =>
+  request(d, (api) => api.chats.update({ params: { id: chatId }, payload }), c)
+// The chat won't go on by itself when the limit ends.
+export const cancelResume = (d: Device, chatId: string) => request(d, (api) => api.chats.update({ params: { id: chatId }, payload: { resumeAt: null } }))
+// An agent's own copy of the project: joined to it, or thrown away with its branch. Both are "decide".
+export const mergeAgentCopy = (d: Device, id: string, agentId: string, c: Confirmation) => request(d, (api) => api.chats.mergeAgentWorktree({ params: { id, agentId } }), c)
+export const discardAgentCopy = (d: Device, id: string, agentId: string, c: Confirmation) => request(d, (api) => api.chats.discardAgentWorktree({ params: { id, agentId } }), c)
 export const renameChat = (d: Device, chatId: string, title: string): Promise<Chat> => request(d, (api) => api.chats.update({ params: { id: chatId }, payload: { title } }))
 // + › Summarize the chat: older messages folded into its summary.
 export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))

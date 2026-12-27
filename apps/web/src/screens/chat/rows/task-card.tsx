@@ -1,4 +1,5 @@
 // A teammate's report on a task as a card (task.rs): how it went, what came of it, how it was checked, and "Open the task".
+import { type Report } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
 import { PanelRight } from "@zorel/icons"
 import { Button, cx } from "@zorel/ui"
@@ -6,7 +7,6 @@ import { TONE } from "../ui"
 import { Dot, RowCard } from "./parts"
 import { useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
-import type { Report } from "../model/rules"
 
 const STATUS_TONE = { done: "success", partial: "warning", blocked: "danger" } as const
 

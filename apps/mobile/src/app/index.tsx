@@ -1,5 +1,5 @@
-// Início (frame 02), where the app opens: the greeting, pill badges for what's pending, at work and come in today
-// (each only when it isn't zero), then "Needs you" with one request from Pendências ("See all {n}" when there are
+// Início (frame 02), where the app opens: as on the desktop who answers, the greeting and what to do, a pill for what came
+// in today (only when it isn't zero), then "Needs you" with one request from Pendências ("See all {n}" when there are
 // more), the chats at work now in one card, the two latest conversations in one card, and the box. A new account sees one "Start here" block with three ideas
 // that fill the box. First-time tips (coachmark.tsx, tips.ts) point at the menu and at the box.
 import { t } from "@zorel/i18n"
@@ -9,15 +9,16 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "re
 import { Coachmark, ExampleChips, useTips } from "../coachmark"
 import { ChatRow, NewChatBox, PlaceGate, useChats, WorkingRow } from "../chats"
 import { MemoryCard, QuestionCard, RequestCard } from "../decide"
+import { Face, toneOf } from "../face"
 import { FirstRun, useFirstRun } from "../first-run"
 import { useLink } from "../link"
 import { PlaceTop } from "../nav"
 import { ProjectLine } from "../projects"
 import { usePending } from "../pending"
-import { useTasks, useWaitingCount } from "../tasks-live"
+import { useTasks } from "../tasks-live"
 import { getToday } from "../server"
 import { useProjects } from "../use-load"
-import { color, margin, space } from "../theme"
+import { color, face, margin, space } from "../theme"
 import { Notice, SkeletonRows } from "../ui-feedback"
 import { Card, Pill, Section } from "../ui-lists"
 import { styles as ui } from "../ui-styles"
@@ -41,7 +42,6 @@ function HomeView() {
   const { chats, failed, reload } = useChats()
   const pending = usePending()
   const tasks = useTasks()
-  const count = useWaitingCount()
   const projects = useProjects()
   const [ready, setReady] = useState<number | undefined>(undefined)
   const [fill, setFill] = useState<{ readonly text: string } | undefined>(undefined)
@@ -71,8 +71,8 @@ function HomeView() {
   const requests = pending.approvals.length + pending.memories.length
   const feed = homeFeed({ loaded: chats !== undefined && pending.loaded, pending: requests, working: working.length, recent: recent.length })
   const titleOf = (chatId: string) => chats?.find((c) => c.id === chatId)?.title || t("mobile.recent.untitled")
-  const part = t(`mobile.home.${partOfDay(new Date().getHours())}`)
-  const greeting = device?.person ? t("mobile.home.hello", { part, name: device.person }) : part
+  const greeting = device?.person ? t("mobile.home.hello", { part: t(`mobile.home.${partOfDay(new Date().getHours())}`), name: device.person }) : t("home.title")
+  const answers = newChatChoices(chats ?? [], agents)[0]
   const first = pending.approvals[0]
 
   return (
@@ -85,14 +85,20 @@ function HomeView() {
       ) : null}
       <KeyboardAvoidingView style={ui.grow} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <T kind="body" tone="muted" style={styles.greet}>
-            {greeting}
-          </T>
-          {(count > 0 || working.length > 0 || (ready ?? 0) > 0) && (
+          <View style={styles.greet}>
+            {answers && <Face name={answers.name} tone={toneOf(answers, agents)} size={face.xl} />}
+            <View style={ui.grow}>
+              <T kind="title" strong="semibold" accessibilityRole="header">
+                {greeting}
+              </T>
+              <T kind="body" tone="secondary">
+                {t("mobile.home.write")}
+              </T>
+            </View>
+          </View>
+          {ready !== undefined && ready > 0 && (
             <View style={styles.badges}>
-              {count > 0 && <Pill dot={color.warning} label={t("mobile.home.badge.pending", { count: count })} />}
-              {working.length > 0 && <Pill dot={color.accent} label={t("mobile.home.badge.working", { count: working.length })} />}
-              {ready !== undefined && ready > 0 && <Pill dot={color.success} label={t("mobile.home.badge.ready", { count: ready })} />}
+              <Pill dot={color.success} label={t("mobile.home.badge.ready", { count: ready })} />
             </View>
           )}
           {feed.kind === "loading" ? (
@@ -180,8 +186,8 @@ function HomeView() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   body: { gap: space.s + 2, paddingHorizontal: margin.list, paddingBottom: space.l },
-  greet: { paddingHorizontal: space.xs },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: space.s, paddingHorizontal: space.xs },
+  greet: { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.xs, paddingVertical: space.s },
+  badges: { flexDirection: "row", paddingHorizontal: space.xs },
   start: { gap: space.s, padding: margin.card },
   ideas: { marginVertical: space.xs }
 })

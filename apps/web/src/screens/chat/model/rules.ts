@@ -1,14 +1,12 @@
 // The chat's own rules (crates/zorel-model trace.rs and steps.rs, screens/chat task.rs, feed.rs and reply.rs): which rows
 // the timeline has, how a reply ended, what the trace chip counts, a teammate's report, a decided request in words.
 // Pure and without React, so each is tested alone.
-import { ASK_TOOL_NAME, type BudgetPeriod } from "@zorel/client"
+import { ASK_TOOL_NAME, type BudgetPeriod, readQuote } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { optionsOf } from "../../../shell/rules"
-import { PERIOD_WORD } from "../../agents/budget-period"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, WorkStep } from "../types"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
-import { readQuote } from "./quote"
 
 const lastIndex = <T>(items: ReadonlyArray<T>, test: (item: T) => boolean): number => {
   for (let i = items.length - 1; i >= 0; i--) if (test(items[i]!)) return i
@@ -60,9 +58,6 @@ export const handoffsOf = (chats: ReadonlyArray<{ id: string; parentId: string |
 /** What an agent kept from this chat on its own and did not forget: a fact it saved here (a memory the engine extracted by itself stays on Memory). */
 const keptHere = (memory: Memory, chatId: string): boolean =>
   !!memory.agentId && memory.chatId === chatId && memory.kind === "fact" && memory.origin === "auto" && memory.state !== "forgotten"
-
-/** The open agent proposal: the latest `zorel_create_agent` request (any agent may propose, always through this card). */
-export const proposalOf = (approvals: ReadonlyArray<Approval>): Approval | undefined => findLast(approvals, (a) => a.tool === "zorel_create_agent")
 
 /** A memory kept mid-turn goes under the reply that kept it (a reply is stamped when it ends, after the memory). */
 const underReply = (messages: ReadonlyArray<Message>, memory: Memory): number => {
@@ -121,22 +116,6 @@ export function followUpName(messages: ReadonlyArray<Message>, agents: ReadonlyA
 }
 
 // ---------- a turn's steps (steps.rs) ----------
-
-/** How a turn ended, from its error: stopped, cancelled, restarted, a limit (warning), or a failure (danger). The budget's
- *  message names the agent's period; when the agent is not known (`period` undefined) it names none. */
-export function ending(error: string | null | undefined, period: BudgetPeriod | undefined): { tone: "warning" | "danger"; text: string } | undefined {
-  if (!error) return undefined
-  const codes: Record<string, () => string> = {
-    cancelled: () => t("chat.cancelled"),
-    server_restarted: () => t("chat.serverRestarted"),
-    reply_limit: () => t("chat.replyLimit"),
-    budget_limit: () => (period ? t("chat.budgetLimit", { period: t(PERIOD_WORD[period]) }) : t("chat.budgetLimitNoPeriod"))
-  }
-  const known = codes[error]
-  if (known) return { tone: "warning", text: known() }
-  if (error === "interrupted" || error.startsWith("interrompido")) return { tone: "warning", text: t("chat.interrupted") }
-  return { tone: "danger", text: error }
-}
 
 /** What a decided tool call ran, for its receipt: its command or the path it touched, else the tool's name. */
 export function commandOf(tool: string, args: string): string {
@@ -359,42 +338,6 @@ export const continueText = (handles: ReadonlyArray<string>, goOn: string): stri
 export const waitingNames = (to: ReadonlyArray<string>, memberIds: ReadonlyArray<string>, agents: ReadonlyArray<Pick<Agent, "id" | "name">>): string[] =>
   to.filter((id) => memberIds.includes(id)).flatMap((id) => agents.filter((a) => a.id === id).map((a) => a.name))
 export { joinNames }
-
-// ---------- a teammate's report on a task (task.rs) ----------
-
-type ReportStatus = "done" | "partial" | "blocked"
-export interface Report {
-  status: ReportStatus
-  result: string
-  evidence: string
-  task: string
-}
-
-const tidy = (text: string) => text.trim().replace(/[.;,]+$/, "").trim()
-
-/** A teammate's report, when the text keeps the shape "Status: … Result: … Evidence: …" and ends with the task's link; anything else stays plain text. */
-export function report(text: string): Report | undefined {
-  const body = text.trimEnd()
-  const open = body.lastIndexOf("](#/chat/")
-  if (open < 0) return undefined
-  const link = body.slice(open + 9)
-  if (!link.endsWith(")")) return undefined
-  const task = link.slice(0, -1)
-  if (!/^[\p{L}\p{N}_-]+$/u.test(task)) return undefined
-  const start = body.slice(0, open).lastIndexOf("[")
-  if (start < 0) return undefined
-  // Labels may come bold either way ("**Status:**" or "**Status**:").
-  const head = body.slice(0, start).replaceAll("**", "")
-  const status = /^\s*status\s*:\s*(done|partial|blocked)/i.exec(head)?.[1]?.toLowerCase() as ReportStatus | undefined
-  if (!status) return undefined
-  const result = /result\s*:/i.exec(head)
-  if (!result) return undefined
-  const after = head.slice(result.index + result[0].length)
-  const evidence = /evidence/i.exec(after)
-  if (!evidence) return { status, result: tidy(after), evidence: "", task }
-  const rest = after.slice(evidence.index + evidence[0].length).trimStart()
-  return { status, result: tidy(after.slice(0, evidence.index)), evidence: tidy(rest.startsWith(":") ? rest.slice(1) : rest), task }
-}
 
 /** The status the engine reports for a chat (waits and failed) in words, for the crew drawer. */
 interface CrewActivity {

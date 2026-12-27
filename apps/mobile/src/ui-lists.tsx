@@ -6,8 +6,8 @@ import { color, size, space } from "./theme"
 import { T, type Tone } from "./ui-text"
 import { styles } from "./ui-styles"
 
-// A card (opaque surface, radius 20, hairline). `divided` puts an inset hairline between its children, starting at
-// `inset` (the text column: 58 after a 26 face, margin.card for rows without one).
+// A card (opaque surface, radius 16, hairline). `divided` puts an inset hairline between its children, starting at
+// `inset` (the text column: 56 after a 28 face, margin.card for rows without one).
 export function Card({ children, divided = false, inset = size.rowInset, style }: { children: ReactNode; divided?: boolean; inset?: number; style?: StyleProp<ViewStyle> }) {
   const items = divided ? Children.toArray(children).filter(isValidElement) : null
   return (
@@ -82,11 +82,11 @@ export function Row({ title, sub, lead, trailing, time, onPress, label, hint, st
   )
 }
 
-// A section's head over a card: 13/600 in text-2, an optional count beside it, an optional blue link at the right.
+// A section's head over a card: 15/600 as on the desktop, an optional count beside it, an optional blue link at the right.
 export function Section({ title, count, action }: { title: string; count?: number | string | undefined; action?: { label: string; onPress: () => void; hint?: string } | undefined }) {
   return (
     <View style={styles.section}>
-      <T kind="section" strong="semibold" tone="secondary" accessibilityRole="header">
+      <T kind="lead" strong="semibold" accessibilityRole="header">
         {title}
         {count !== undefined ? <T kind="section" tone="muted">{`  ${count}`}</T> : null}
       </T>

@@ -75,7 +75,7 @@ function Screen() {
     return (
       <View style={styles.screen}>
         {top}
-        <Empty title={t("mobile.work.noFolderTitle")} body={t("mobile.work.noFolderBody")} />
+        <Empty scene="projects" title={t("mobile.work.noFolderTitle")} body={t("mobile.work.noFolderBody")} />
       </View>
     )
   return (

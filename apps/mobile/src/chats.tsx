@@ -84,7 +84,7 @@ export function PlaceGate({ children }: { children: ReactNode }) {
   if (removed)
     return (
       <View style={styles.screen}>
-        <Empty title={t("mobile.removed.title")} body={t("mobile.removed.body", { team: team.name })}>
+        <Empty scene="offline" title={t("mobile.removed.title")} body={t("mobile.removed.body", { team: team.name })}>
           <Button label={t("mobile.removed.again")} onPress={() => forget().then(() => router.replace("/pair"))} />
         </Empty>
       </View>

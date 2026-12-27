@@ -22,7 +22,7 @@ export function PlaceTop({ title, actions, menuRef }: { title: string; actions?:
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-      <T kind="display" strong="bold" accessibilityRole="header" numberOfLines={1} style={ui.grow}>
+      <T kind="display" strong="semibold" accessibilityRole="header" numberOfLines={1} style={ui.grow}>
         {title}
       </T>
       {actions}
@@ -91,7 +91,7 @@ export function CollapsingPage({ back, mark, title, sub, children }: { back: str
       >
         <Animated.View style={[styles.hero, { opacity: large, transform: reduced ? [] : [{ scale: large.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
           {mark(56)}
-          <T kind="display" strong="bold" accessibilityRole="header" numberOfLines={1}>
+          <T kind="display" strong="semibold" accessibilityRole="header" numberOfLines={1}>
             {title}
           </T>
           {sub}

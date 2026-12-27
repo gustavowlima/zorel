@@ -1,7 +1,8 @@
 // One row of the timeline, by its kind: a lookup table, not a chain of conditions.
+import { proposalOf } from "@zorel/client"
 import type { ReactElement } from "react"
 import { useChatCtx } from "../chat-context"
-import { isStop, noteText, proposalOf, type Row } from "../model/rules"
+import { isStop, noteText, type Row } from "../model/rules"
 import { HandOffRow } from "./handoff-row"
 import { ProposalRow } from "./proposal-row"
 import { RequestCard } from "./request-card"

@@ -13,6 +13,7 @@ export const palette = {
     canvas: "#f5f5f6",
     frame: "#ebebed",
     code: "#ebebed",
+    field: "#ffffff",
     surface: "#ffffff",
     raised: "#ffffff",
     float: "#ffffff",
@@ -47,15 +48,15 @@ export const color = Object.fromEntries(
 
 // The type scale: size/line height. allowFontScaling (React Native's default) multiplies it by the system's text size.
 export const type = {
-  label: { fontSize: 11.5, lineHeight: 16 }, // counters, badges, tags (600–700)
-  small: { fontSize: 12.5, lineHeight: 18 }, // a row's sub, metadata, time, badges
+  label: { fontSize: 12, lineHeight: 16 }, // counters, badges, tags (600–700)
+  small: { fontSize: 13, lineHeight: 18 }, // a row's sub, metadata, time, badges
   section: { fontSize: 13, lineHeight: 18 }, // a section head (600), hints
   body: { fontSize: 14, lineHeight: 21 }, // previews, fields, card bodies, the greeting
-  row: { fontSize: 14.5, lineHeight: 20 }, // a row's title (500; 600 in cards with an action)
-  lead: { fontSize: 15, lineHeight: 22 }, // messages, buttons
-  item: { fontSize: 15.5, lineHeight: 21 }, // a menu item
-  title: { fontSize: 17, lineHeight: 24 }, // sheet and empty-state titles, an open screen's title
-  display: { fontSize: 28, lineHeight: 34, letterSpacing: -0.84 } // a place's large title (700)
+  row: { fontSize: 14, lineHeight: 21 }, // a row's title (500; 600 in cards with an action)
+  lead: { fontSize: 15, lineHeight: 23 }, // section heads, a card's question
+  item: { fontSize: 15, lineHeight: 23 }, // a menu item
+  title: { fontSize: 17, lineHeight: 24, letterSpacing: -0.3 }, // sheet and empty-state titles, an open screen's title
+  display: { fontSize: 28, lineHeight: 34, letterSpacing: -0.6 } // a place's large title (600)
 } as const satisfies Record<string, TextStyle>
 
 export const weight = { regular: "400", medium: "500", semibold: "600", bold: "700" } as const satisfies Record<string, TextStyle["fontWeight"]>
@@ -67,9 +68,9 @@ export const margin = { list: space.l, title: space.xl, card: space.l, connect: 
 
 export const size = {
   touch: 44, // the smallest target
-  button: 50, // main buttons
+  button: 44, // main buttons (the desktop's large one)
   cardButton: 40, // a card's buttons
-  field: 50,
+  field: 44,
   top: 56, // a place's top
   backTop: 52, // an open screen's top
   pill: 38, // the menu button
@@ -79,10 +80,10 @@ export const size = {
   send: 36, // the composer's send (its target is 44)
   toolbar: 52, // the browser's bar in control, a diff's pager
   row: 60, // a row in a card
-  rowInset: 58, // where a row's divider starts (the text column)
+  rowInset: 56, // where a row's divider starts (the text column)
   thumb: 96, // a tab's thumbnail
   picture: 200 // a picture in a message (a square thumbnail; the viewer shows it whole)
 } as const
 
-export const face = { xl: 44, l: 34, m: 26, s: 20, xs: 16 } as const
+export const face = { xl: 44, l: 36, m: 28, s: 20, xs: 16 } as const
 export const logoSize = { connect: 30, menu: 18 } as const

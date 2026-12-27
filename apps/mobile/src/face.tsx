@@ -11,12 +11,15 @@ import { agentHues, color, palette } from "./theme"
 
 export type FaceState = "idle" | "working" | "waiting" | "done"
 
+// The hue of an agent with no colour of its own, by its place in the team: the first six repeat, as on the desktop (hueColor).
+export const hueAt = (position: number): string => agentHues[position % 6] ?? agentHues[0]
+
 // A named or custom agent color wins over the positional hue.
 export function toneOf(agent: Pick<Agent, "id" | "color">, agents: ReadonlyArray<Pick<Agent, "id">>) {
   if (agent.color?.startsWith("#")) return agent.color
   const named = AGENT_HUES.findIndex((hue) => hue === agent.color)
   const position = Math.max(0, agents.findIndex((a) => a.id === agent.id))
-  return agentHues[(named >= 0 ? named : position) % agentHues.length] ?? agentHues[0]
+  return named >= 0 ? (agentHues[named] ?? agentHues[0]) : hueAt(position)
 }
 
 type Rgb = readonly [number, number, number]

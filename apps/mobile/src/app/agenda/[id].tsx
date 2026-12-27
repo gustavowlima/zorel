@@ -39,7 +39,7 @@ function Page() {
       <BackTop place={t("mobile.agenda.title")} title={item?.title ?? t("mobile.agenda.meeting")} sub={when} />
       <PlaceScroll>
         {!item ? (
-          <Empty title={t("mobile.agenda.notFound")} />
+          <Empty scene="agenda" title={t("mobile.agenda.notFound")} />
         ) : (
           <>
             {link ? (

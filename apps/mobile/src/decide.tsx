@@ -11,11 +11,13 @@ import { useEffect, useState } from "react"
 import { Alert, Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { AskFrame } from "./ask-frame"
-import { confirmIdentity, type Unlock, unlockKind } from "./biometric"
+import { type Unlock, unlockKind } from "./biometric"
 import { Face, toneOf } from "./face"
 import { type From, openChat } from "./chats"
+import { useDecision } from "./decision"
 import { useLink } from "./link"
 import { type Receipt, usePending } from "./pending"
+import { ProposalCard } from "./proposal"
 import { color, face, margin, radius, size, space } from "./theme"
 import { Button } from "./ui-buttons"
 import { Notice } from "./ui-feedback"
@@ -79,6 +81,7 @@ function ConnectCard({ approval: a, chatTitle }: { approval: Approval } & Where)
 
 export function RequestCard({ approval: a, chatTitle, withFace = true }: { approval: Approval } & Where) {
   if (a.tool === "zorel_connect" || a.tool === VAULT_TOOL) return <ConnectCard approval={a} chatTitle={chatTitle} />
+  if (a.proposal?.kind === "create") return <ProposalCard key={a.id} approval={a} drafts={a.proposal.agents} chatTitle={chatTitle} />
   return <ActionCard approval={a} chatTitle={chatTitle} withFace={withFace} />
 }
 
@@ -139,11 +142,10 @@ function ActionCard({ approval: a, chatTitle, withFace = true }: { approval: App
 // (pageSheet); Android's Back closes it.
 function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; start: "ask" | "deny"; onClose: () => void }) {
   const insets = useSafeAreaInsets()
-  const { agents, report } = useLink()
-  const { decide, toast } = usePending()
+  const { agents } = useLink()
+  const { send, busy: sending, problem, gone, retry } = useDecision(a, onClose)
+  const busy = sending !== undefined
   const [step, setStep] = useState(start)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<"failed" | "none" | "offline" | "gone" | undefined>(undefined)
   const [unlock, setUnlock] = useState<Unlock | undefined>(undefined)
   const who = agentName(agents, a.agentId)
   const agent = agents.find((x) => x.id === a.agentId)
@@ -152,41 +154,6 @@ function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; st
   useEffect(() => {
     unlockKind().then(setUnlock, () => setUnlock("none"))
   }, [])
-
-  const send = async (outcome: "approved" | "denied") => {
-    setBusy(true)
-    setProblem(undefined)
-    if (outcome === "approved") {
-      const confirmed = await confirmIdentity(t("mobile.pending.confirmPrompt", { name: who }), t("mobile.cancel")).catch(() => "failed" as const)
-      if (confirmed !== "ok") {
-        setBusy(false)
-        setProblem(confirmed === "none" ? "none" : "failed")
-        return
-      }
-    }
-    try {
-      const result = await decide(a, outcome)
-      setBusy(false)
-      if (result === "gone") return setProblem("gone")
-      onClose()
-      toast(outcome === "approved" ? t("mobile.pending.approvedToast", { name: who }) : t("mobile.pending.deniedToast", { name: who }), a.chatId)
-    } catch (e) {
-      report(e)
-      setBusy(false)
-      setProblem("offline")
-    }
-  }
-
-  const problemText =
-    problem === "failed"
-      ? t("mobile.pending.lockFailed")
-      : problem === "none"
-        ? t("mobile.pending.noLock")
-        : problem === "offline"
-          ? t("mobile.pending.offline")
-          : problem === "gone"
-            ? t("mobile.pending.gone")
-            : undefined
 
   return (
     <Modal visible animationType="slide" presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"} onRequestClose={onClose}>
@@ -224,22 +191,22 @@ function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; st
               </T>
             </View>
           )}
-          {problemText && <Notice tone={problem === "gone" ? "info" : "danger"} text={problemText} />}
+          {problem && <Notice tone={gone ? "info" : "danger"} text={problem} />}
         </ScrollView>
         <View style={styles.sheetActions}>
           {step === "ask" ? (
             <>
               <Button
-                label={problem === "offline" ? t("mobile.connect.retry") : approveLabel(words.action, unlock)}
+                label={retry ? t("mobile.connect.retry") : approveLabel(words.action, unlock)}
                 busy={busy}
-                disabled={problem === "gone"}
+                disabled={gone}
                 onPress={() => void send("approved")}
               />
               <Button variant="secondary" label={t("mobile.pending.deny")} disabled={busy} onPress={() => setStep("deny")} />
             </>
           ) : (
             <>
-              <Button variant="secondary" label={t("mobile.pending.deny")} busy={busy} disabled={problem === "gone"} onPress={() => void send("denied")} />
+              <Button variant="secondary" label={t("mobile.pending.deny")} busy={busy} disabled={gone} onPress={() => void send("denied")} />
               <Button variant="link" label={t("mobile.pending.back")} disabled={busy} onPress={() => (start === "deny" ? onClose() : setStep("ask"))} />
             </>
           )}
@@ -408,7 +375,7 @@ const styles = StyleSheet.create({
   well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
   actions: { flexDirection: "row", gap: space.s },
   turn: { flexDirection: "row", gap: space.s, paddingHorizontal: space.l, paddingBottom: space.m },
-  code: { paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code, borderWidth: 1, borderColor: color.border },
+  code: { paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code },
   mono: { fontFamily: MONO },
   sheet: { flex: 1, backgroundColor: color.raised },
   sheetBody: { gap: space.l, padding: margin.list, paddingTop: space.xxl },

@@ -47,7 +47,7 @@ export function FilesPane({ chat, projectId, onAsk }: { chat: Chat; projectId: s
   if (files === undefined) return <SkeletonRows count={5} label={t("mobile.work.loading")} />
   if (files === "failed")
     return (
-      <Empty title={t("common.loadFailed")}>
+      <Empty scene="offline" title={t("common.loadFailed")}>
         <Button variant="secondary" label={t("common.retry")} onPress={load} />
       </Empty>
     )
@@ -76,7 +76,7 @@ export function FilesPane({ chat, projectId, onAsk }: { chat: Chat; projectId: s
       ) : null}
       {query ? (
         found.length === 0 ? (
-          <Empty title={t("mobile.work.noneFound")} />
+          <Empty scene="projects" title={t("mobile.work.noneFound")} />
         ) : (
           <FlatList
             data={found}
@@ -91,7 +91,7 @@ export function FilesPane({ chat, projectId, onAsk }: { chat: Chat; projectId: s
           />
         )
       ) : entries.length === 0 ? (
-        <Empty title={t("mobile.work.emptyFolder")} />
+        <Empty scene="projects" title={t("mobile.work.emptyFolder")} />
       ) : (
         <FlatList
           data={entries}
@@ -195,9 +195,9 @@ function Reader({ chat, path, onClose, onAsk }: { chat: Chat; path: string; onCl
         {file === undefined ? (
           <SkeletonRows count={4} label={t("mobile.work.loading")} />
         ) : file === "failed" ? (
-          <Empty title={t("common.loadFailed")} />
+          <Empty scene="offline" title={t("common.loadFailed")} />
         ) : !opensHere(file) ? (
-          <Empty title={t("mobile.work.cantShow")} />
+          <Empty scene="projects" title={t("mobile.work.cantShow")} />
         ) : markdown && !asText ? (
           <ScrollView contentContainerStyle={styles.doc}>
             <Markdown text={file.contents ?? ""} />
@@ -237,7 +237,7 @@ function Reader({ chat, path, onClose, onAsk }: { chat: Chat; path: string; onCl
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   search: { paddingHorizontal: margin.list, paddingBottom: space.s },
-  searchField: { minHeight: size.pill, borderRadius: radius.round, paddingHorizontal: space.l, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border, color: color.text, ...type.body },
+  searchField: { minHeight: size.pill, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.field, borderWidth: 1, borderColor: color.borderStrong, color: color.text, ...type.body },
   up: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.touch, paddingHorizontal: margin.list + space.xs },
   list: { paddingHorizontal: margin.list, paddingBottom: space.xxl },
   piece: { backgroundColor: color.surface, borderLeftWidth: 1, borderRightWidth: 1, borderColor: color.border, overflow: "hidden" },

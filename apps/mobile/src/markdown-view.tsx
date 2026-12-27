@@ -1,12 +1,14 @@
 // Draws a reply's Markdown (markdown.ts's model) on the phone's one scale (design spec §11.2; frame 06): paragraphs in
-// BODY text-2, every heading in BODY 600 white, lists with muted markers two levels deep, links underlined in accent-text that open
+// BODY, every heading in BODY 600 white, lists with muted markers two levels deep, links underlined in accent-text that open
 // "Open {host}?" (the text of a link may lie about where it goes), images as a chip that opens the same sheet, inline
 // code and code blocks in mono (blocks scroll sideways, keep 14 lines until opened, and copy), quotes, tables that
 // scroll, rules. While a reply is written, it's read again at most every 100 ms.
 import { t } from "@zorel/i18n"
+import { drawingOf } from "@zorel/ui/drawing/svg"
 import * as Clipboard from "expo-clipboard"
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react"
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { DrawingBlock } from "./drawing"
 import { openLink } from "./open-link"
 import { type Block, codePreview, hostOf, type Inline, inlineText, isWebLink, parse } from "./markdown"
 import { color, radius, space, type, weight } from "./theme"
@@ -35,7 +37,9 @@ export function Markdown({ text, live = false }: { text: string; live?: boolean 
   const [link, setLink] = useState<string | undefined>(undefined)
   return (
     <View style={styles.doc}>
-      <Blocks blocks={doc} onLink={setLink} />
+      <Writing.Provider value={live}>
+        <Blocks blocks={doc} onLink={setLink} />
+      </Writing.Provider>
       <LinkSheet href={link} onClose={() => setLink(undefined)} />
     </View>
   )
@@ -82,7 +86,7 @@ function BlockView({ block: b, first, onLink }: { block: Block; first: boolean; 
         </View>
       )
     case "code":
-      return <CodeBlock lang={b.lang} text={b.text} />
+      return <Code lang={b.lang} text={b.text} />
     case "quote":
       return (
         <View style={styles.quote}>
@@ -101,7 +105,7 @@ function Inlines({ items, onLink, strong = false, header = false }: { items: Rea
   const chips = items.filter((i) => i.t === "image")
   return (
     <>
-      <T kind="body" strong={strong ? "semibold" : "regular"} tone={header ? "text" : "secondary"} selectable accessibilityRole={header ? "header" : undefined}>
+      <T kind="body" strong={strong ? "semibold" : "regular"} selectable accessibilityRole={header ? "header" : undefined}>
         {items.map((item, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: inline pieces have no identity besides their order
           <Fragment key={i}>{inlineView(item, onLink)}</Fragment>
@@ -148,6 +152,14 @@ function inlineView(item: Inline, onLink: (href: string) => void) {
     case "image":
       return null // drawn as a chip after the paragraph
   }
+}
+
+const Writing = createContext(false) // a reply still being written: its drawings wait for the whole text
+
+function Code({ lang, text }: { lang: string; text: string }) {
+  const drawing = useContext(Writing) ? undefined : drawingOf(lang, text)
+  const code = <CodeBlock lang={lang} text={text} />
+  return drawing ? <DrawingBlock kind={drawing} text={text} code={code} /> : code
 }
 
 // A code block: its language and Copy on top, mono SMALL without wrapping (it scrolls sideways), 14 lines until opened.
@@ -286,12 +298,12 @@ const styles = StyleSheet.create({
   em: { fontStyle: "italic" },
   del: { textDecorationLine: "line-through" },
   link: { color: color.accentText, textDecorationLine: "underline" },
-  inlineCode: { fontFamily: MONO, fontSize: type.small.fontSize, color: color.text, backgroundColor: color.fillFaint, borderRadius: space.xs },
+  inlineCode: { fontFamily: MONO, fontSize: type.small.fontSize, color: color.text, backgroundColor: color.code, borderRadius: space.xs },
   chip: { alignSelf: "flex-start", paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
-  code: { gap: space.s, paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code, borderWidth: 1, borderColor: color.border },
+  code: { gap: space.s, paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.card, backgroundColor: color.code },
   codeTop: { flexDirection: "row", alignItems: "center", gap: space.s },
   mono: { fontFamily: MONO, ...type.small },
-  quote: { paddingVertical: space.s, paddingHorizontal: space.m, borderLeftWidth: 2, borderLeftColor: color.borderStrong, borderRadius: space.xs, backgroundColor: color.fillFaint, gap: space.s },
+  quote: { paddingLeft: space.m, borderLeftWidth: 2, borderLeftColor: color.borderStrong, gap: space.s },
   table: { flexGrow: 0 },
   tr: { flexDirection: "row" },
   trLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },

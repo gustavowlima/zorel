@@ -1,5 +1,6 @@
 // A finished reply: who answers (face and name, unless it continues the previous one), its text cut where its steps began,
 // how it ended (a warning line, or Failed with Try again / Continue), what hangs under it (copy, details, the trace chip).
+import { report } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
 import { Button, Menu } from "@zorel/ui"
 import { chatIconButton } from "../ui"
@@ -8,7 +9,8 @@ import { engine } from "../../../engine"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
-import { continues, cutAtAnswers, ending, isPass, placeReceipts, report, workOf } from "../model/rules"
+import { continues, cutAtAnswers, isPass, placeReceipts, workOf } from "../model/rules"
+import { ending } from "@zorel/ui/reply-ending"
 import type { Message, Step } from "../types"
 import { ArtifactCards } from "./artifact-cards"
 import { AskedCard } from "./asked-card"
@@ -64,9 +66,9 @@ function Ending({ message, last }: { message: Message; last: boolean }) {
       </div>
     )
   return (
-    <RowCard surface className="flex items-center gap-3 px-3 py-2.5" role="alert">
-      <ErrorIcon size={16} className="text-danger" aria-hidden />
-      <div className="min-w-0 flex-1">
+    <RowCard surface className="flex flex-wrap items-center gap-3 px-3 py-2.5" role="alert">
+      <ErrorIcon size={16} className="shrink-0 text-danger" aria-hidden />
+      <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
         <strong className="font-medium">{t("chat.failed")}</strong>
         <p className="m-0 mt-0.5 text-fg-secondary">{end.text}</p>
       </div>

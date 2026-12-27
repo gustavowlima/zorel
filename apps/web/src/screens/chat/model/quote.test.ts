@@ -1,6 +1,6 @@
+import { excerpt, isFrom, readQuote, withQuote } from "@zorel/client"
 import { expect, test } from "vitest"
 import { mentions } from "./labels"
-import { excerpt, isFrom, readQuote, withQuote } from "./quote"
 
 test("a quote goes out as Markdown and comes back in its two parts", () => {
   for (const who of ["Rafa", undefined]) {

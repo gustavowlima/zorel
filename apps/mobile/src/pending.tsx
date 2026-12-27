@@ -5,7 +5,7 @@
 // after each decision. Approving is signed by this phone's key (decideApproval) after the system's lock; this file
 // only sends; the screens ask for the lock and the confirmation.
 import type { Chat, Memory } from "@zorel/contracts"
-import type { Approval } from "@zorel/contracts/events"
+import type { AgentOverride, Approval } from "@zorel/contracts/events"
 import { t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
 import { getRandomBytes } from "expo-crypto"
@@ -35,8 +35,8 @@ type PendingValue = {
   readonly memories: ReadonlyArray<Memory> // proposed (state "pending")
   readonly receipts: ReadonlyArray<Receipt> // decided from this phone, this session
   readonly refresh: () => void
-  // Signed by this phone, with the answer when it's a question's. "gone": decided elsewhere, expired, or not the person's to see. Throws when it couldn't send.
-  readonly decide: (a: Approval, outcome: "approved" | "denied", answer?: string) => Promise<"done" | "gone">
+  // Signed by this phone, with the answer when it's a question's, or what the person changed on the agents it proposes. "gone": decided elsewhere, expired, or not the person's to see. Throws when it couldn't send.
+  readonly decide: (a: Approval, outcome: "approved" | "denied", said?: { readonly answer?: string | undefined; readonly overrides?: ReadonlyArray<AgentOverride> | undefined }) => Promise<"done" | "gone">
   // Keep or discard a proposed memory (or undo a kept one): "refused" when the server won't take it from a phone.
   readonly settleMemory: (m: Pick<Memory, "id">, state: "active" | "forgotten") => Promise<"done" | "refused">
   readonly toast: (text: string, chatId: string) => void
@@ -116,11 +116,11 @@ export function PendingProvider({ children }: { children: ReactNode }) {
   }, [waiting, live, loadRequests])
 
   const decide = useCallback(
-    async (a: Approval, outcome: "approved" | "denied", answer?: string) => {
+    async (a: Approval, outcome: "approved" | "denied", { answer, overrides }: { readonly answer?: string | undefined; readonly overrides?: ReadonlyArray<AgentOverride> | undefined } = {}) => {
       const d = deviceRef.current
       if (!d) throw new Error("zorel: no device")
       const s = await session(d)
-      const result = await decideApproval(d, s, a.id, outcome, fetchFor(d) as unknown as Fetch, Base64Url.encode(getRandomBytes(18)), undefined, answer, a.actionHash)
+      const result = await decideApproval(d, s, a.id, outcome, fetchFor(d) as unknown as Fetch, Base64Url.encode(getRandomBytes(18)), undefined, answer, a.actionHash, overrides && JSON.stringify(overrides))
       setOpen((all) => all.filter((x) => x.id !== a.id))
       if (result === "done") setReceipts((all) => [{ approval: a, outcome, at: Date.now() }, ...all])
       loadRequests()

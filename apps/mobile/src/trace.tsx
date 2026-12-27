@@ -100,7 +100,7 @@ function TraceSheet({ turnId, onClose }: { turnId: string; onClose: () => void }
       {load.kind === "loading" ? (
         <SkeletonRows count={3} label={t("mobile.trace.loading")} />
       ) : load.kind === "failed" || !view ? (
-        <Empty title={t("mobile.trace.failed")} body={t("mobile.trace.failedHint")}>
+        <Empty scene="offline" title={t("mobile.trace.failed")} body={t("mobile.trace.failedHint")}>
           <Button
             compact
             variant="secondary"

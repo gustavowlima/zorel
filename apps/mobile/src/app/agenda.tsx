@@ -67,7 +67,7 @@ function Days() {
           ))}
         </View>
         {failed ? (
-          <Empty title={t("mobile.agenda.loadFailed")} />
+          <Empty scene="offline" title={t("mobile.agenda.loadFailed")} />
         ) : agenda === undefined ? (
           <SkeletonRows count={3} label={t("common.loading")} />
         ) : (
@@ -118,7 +118,7 @@ function Connect() {
 }
 
 function DayList({ list, today }: { list: ReadonlyArray<AgendaItem>; today: boolean }) {
-  if (list.length === 0) return <Empty title={t("mobile.agenda.empty")} />
+  if (list.length === 0) return <Empty scene="agenda" title={t("mobile.agenda.empty")} />
   if (!today) return <Group title={t("mobile.agenda.all")} items={list} />
   const { next, later, earlier } = splitDay(list, Date.now())
   return (

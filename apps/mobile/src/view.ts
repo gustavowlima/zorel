@@ -2,10 +2,11 @@
 // a line names, how a reply is laid out). Tested in view.test.ts.
 import { type Agent, type Chat, isPassReply, isTeammate, type Memory, type Message, type Project, skillHandle, type Step, type Task, type TraceRow, type TraceTurn, type TraceWhy, workSteps } from "@zorel/contracts"
 import type { TeamMember } from "@zorel/contracts/routes"
-import { type Approval, ASK_TOOL_NAME, type ChainStop, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
+import { type AgentOverride, type Approval, ASK_TOOL_NAME, type ChainStop, ErrorCode, type ChatStatus, type Phrase, type ProposedAgent, type WorkStep } from "@zorel/contracts/events"
 import type { ChatState, LiveTurn, Note, Receipt } from "@zorel/contracts/chat-state"
 import { PICTURE_TYPES, pictureTypeOf } from "@zorel/contracts/files"
 import { formatDuration, formatTime, locale, type MessageKey, phraseParams, t } from "@zorel/i18n"
+import type { ModelChoice } from "@zorel/ui/model-picker"
 
 // A file a message names: from the server it has a mime; a file still going out has only its name and local uri.
 export type FileLike = { readonly name: string; readonly mime?: string | undefined }
@@ -427,4 +428,28 @@ export function stopOf(note: Extract<Note, { kind: "handoff" }>, agents: Readonl
     send: handles.length ? t("mobile.trace.continueText", { handles: handles.join(" ") }) : undefined,
     continuedAt: messages.find((m) => m.role === "user" && m.at > note.at)?.at
   }
+}
+
+// What changing the chat's model sends. The account goes only when it changes, because naming one is signed; one of another
+// provider needs no clearing: the server uses the new provider's own.
+export function modelPatch(chat: Pick<Chat, "model" | "accountId">, { model, accountId, pinned, effort }: ModelChoice) {
+  const provider = (id: string) => id.split("/")[0]
+  const same = accountId === chat.accountId || (accountId === null && provider(model) !== provider(chat.model))
+  return { model, modelPinned: pinned, effort, ...(same ? {} : { accountId }) }
+}
+
+// ---------- agents an agent proposes ----------
+
+// What an agent may use, as a card counts it: web search and the own browser (one each) and the connectors not off.
+export const powersOf = (p: ProposedAgent["permissions"]): number => Number(p.web) + Number(p.browser) + Object.values(p.grants).filter((g) => g !== "none").length
+
+// An agent needs a name and something that says how it works.
+export const mayCreate = (d: Pick<ProposedAgent, "name" | "description" | "instructions">): boolean => d.name.trim() !== "" && (d.instructions.trim() !== "" || d.description.trim() !== "")
+
+// What the person changed on a proposed agent, and nothing else (empty: the proposal stands). Blank instructions follow what it does.
+export function overrideOf(draft: ProposedAgent, edit: ProposedAgent | undefined): AgentOverride {
+  if (!edit) return {}
+  const description = edit.description.trim()
+  const made = { name: edit.name.trim(), title: edit.title.trim(), description, instructions: edit.instructions.trim() || description, model: edit.model, access: edit.access, permissions: edit.permissions }
+  return Object.fromEntries(Object.entries(made).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(draft[key as keyof typeof made])))
 }

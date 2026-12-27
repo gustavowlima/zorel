@@ -9,11 +9,11 @@ export const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   center: { textAlign: "center" },
   button: { flexDirection: "row", gap: space.s, minHeight: size.touch, paddingHorizontal: space.xl, alignItems: "center", justifyContent: "center", borderRadius: radius.button },
-  iconButton: { width: size.send, height: size.send, borderRadius: size.send / 2, alignItems: "center", justifyContent: "center" },
+  iconButton: { width: size.send, height: size.send, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
   card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: color.border, overflow: "hidden" },
   divider: { height: 1, marginRight: space.l, backgroundColor: color.border },
   row: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.row, paddingVertical: space.s + 2, paddingHorizontal: space.l },
-  selected: { backgroundColor: color.fill, borderWidth: 1, borderColor: color.border },
+  selected: { backgroundColor: color.fill },
   time: { alignSelf: "flex-start", marginTop: 3 },
   section: { flexDirection: "row", alignItems: "baseline", gap: space.s, paddingHorizontal: space.xs, paddingTop: space.s },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 11, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
@@ -23,7 +23,7 @@ export const styles = StyleSheet.create({
   boxOn: { backgroundColor: color.accent, borderColor: color.accent },
   knob: { width: 16, height: 16, borderRadius: 8, backgroundColor: color.onAccent },
   field: { gap: space.s },
-  input: { minHeight: size.field, borderRadius: radius.card, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, borderWidth: 1, borderColor: color.border },
+  input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.m, backgroundColor: color.field, color: color.text, borderWidth: 1, borderColor: color.borderStrong },
   notice: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginVertical: space.s, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.card, borderWidth: 1, backgroundColor: color.float },
   noticeDot: { width: space.s, height: space.s, borderRadius: space.xs },
   noticeAction: { minHeight: size.touch, justifyContent: "center" },
@@ -36,6 +36,7 @@ export const styles = StyleSheet.create({
   skeletonFace: { width: face.xl, height: face.xl, borderRadius: face.xl / 2, backgroundColor: color.surface },
   skeletonLine: { height: space.m, borderRadius: space.m / 2, backgroundColor: color.surface },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.s, padding: margin.connect },
-  segments: { flexDirection: "row", alignSelf: "stretch", gap: 2, padding: 3, borderRadius: radius.segment, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
-  segment: { flex: 1, height: SEGMENT_H, paddingHorizontal: space.m, alignItems: "center", justifyContent: "center", borderRadius: radius.segment, borderWidth: 1, borderColor: "transparent" }
+  segments: { flexDirection: "row", alignSelf: "stretch", gap: 2, padding: 3, borderRadius: radius.control, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  segment: { flex: 1, height: SEGMENT_H, paddingHorizontal: space.m, alignItems: "center", justifyContent: "center", borderRadius: radius.segment },
+  segmentOn: { backgroundColor: color.controlActive }
 })

@@ -33,9 +33,9 @@ let fingerprint: string
 let store: Repository
 let dispose = async () => {}
 // What the server's runtime was asked to decide: the route's checks are what's under test, not the runtime.
-const decided: Array<ReadonlyArray<string>> = []
+const decided: Array<ReadonlyArray<unknown>> = []
 const FakeRuntime = Layer.succeed(Runtime, {
-  decide: (id: string, outcome: string, reason?: string) => Effect.sync(() => void decided.push(reason === undefined ? [id, outcome] : [id, outcome, reason]))
+  decide: (id: string, outcome: string, reason?: string, overrides?: unknown) => Effect.sync(() => void decided.push([id, outcome, ...(reason === undefined ? [] : [reason]), ...(overrides === undefined ? [] : [overrides])]))
 } as unknown as Runtime["Service"])
 
 beforeAll(async () => {
@@ -190,6 +190,23 @@ test("an approval signed by the phone after a code-only sign-in: decided once, o
   expect((await send(body("approved", "approved", nonce(), Date.now() - 5 * 60_000))).status).toBe(403) // too old
   expect((await send(body("approved"), {})).status).toBe(403) // a signature without the device's session
   expect(decided).toHaveLength(2)
+
+  // Agents changed on the card before Create: the edits go with the decision, their hash inside the signed text.
+  decided.length = 0
+  const proposal = await cardIn(owner)
+  const edits = JSON.stringify([{ name: "Lia", access: "ask" }, {}])
+  expect(await decideApproval(phone, session, proposal.id, "approved", http, nonce(), Date.now(), undefined, undefined, edits)).toBe("done")
+  expect(decided).toEqual([[proposal.id, "approved", [{ name: "Lia", access: "ask" }, {}]]])
+  const edited = async (overrides: string, signedEdits = overrides, outcome = "approved", label = `approve-edit.${mine.id}.${outcome}.${Base64Url.encode(sha256(new TextEncoder().encode(signedEdits)))}`) => {
+    const at = Date.now(), n = nonce()
+    return (await send(JSON.stringify({ approvalId: mine.id, outcome, overrides, timestamp: at, nonce: n, signature: signText(phone.secretKey, `${phone.deviceId}.${label}.${at}.${n}`) }))).status
+  }
+  expect(await edited('[{"access":"full"}]', '[{"access":"ask"}]')).toBe(403) // the edits changed after signing
+  expect(await edited('[{"access":"full"}]', "", "approved", `approve.${mine.id}.approved`)).toBe(403) // edits added to a plain approval
+  expect(await edited('[{"access":"root"}]')).toBe(400) // not a valid agent
+  expect(await edited("not json")).toBe(400)
+  expect(await edited("[]", "[]", "denied")).toBe(400) // only an approval creates
+  expect(decided).toHaveLength(1)
 
   // A question answered from the phone: the answer goes with the decision, its hash inside the signed text.
   decided.length = 0

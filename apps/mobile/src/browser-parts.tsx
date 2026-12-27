@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   chip: { height: CHIP_H, maxWidth: CHIP_MAX, paddingHorizontal: space.m, justifyContent: "center", borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   address: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.backTop - space.s - 2, paddingHorizontal: space.m + 2, borderBottomWidth: 1, borderBottomColor: color.border },
   addressControl: { paddingHorizontal: space.xs },
-  addressField: { flex: 1, minHeight: size.pill, borderRadius: radius.round, paddingHorizontal: space.m, backgroundColor: color.fillFaint, color: color.text, ...type.small },
+  addressField: { flex: 1, minHeight: size.pill, borderRadius: radius.control, paddingHorizontal: space.m, backgroundColor: color.fillFaint, color: color.text, ...type.small },
   addressRead: { flexDirection: "row", alignItems: "center", gap: space.s },
   mono: { fontFamily: MONO },
   round: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center" },
