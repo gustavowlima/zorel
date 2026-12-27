@@ -8,9 +8,12 @@ import { TextSelection } from "@tiptap/pm/state"
 import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react"
 import { insertPictures, pictureFiles } from "./paste-image"
 import { clipboardTextParser, clipboardTextSerializer, createExtensions, fieldOf, headingsOfPage, type PMNode, readPages, type Ref, targetExists } from "@zorel/doc-core"
+import { t } from "@zorel/i18n"
+import { Close } from "@zorel/icons"
+import { IconButton } from "@zorel/ui"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useCommentsHost } from "../../comments/use-comments"
-import { usePagesOpen } from "../../shared/pages-open"
+import { togglePagesOpen, usePagesOpen } from "../../shared/pages-open"
 import { caretAwareness, inkOn } from "./awareness"
 import { CommentBubble } from "./comment-bubble"
 import { CommentMarks } from "./comment-marks"
@@ -48,6 +51,7 @@ import { DocDock } from "./dock"
 import { DocFind, findState, replaceCurrent, replaceEvery, setFind, stepFind } from "./find"
 import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
 import { type Panel, PanelForms, safeHref } from "./panels"
+import { usePhone } from "../../../shell/phone-nav"
 import type { EditorProps } from "../../shell/types"
 import "./doc.css"
 
@@ -202,6 +206,7 @@ export function DocEditor(props: EditorProps) {
   useFindShortcut(root, () => setFinding(true))
   const found = useEditorState({ editor, selector: ({ editor: current }) => (current ? { total: findState(current.state).matches.length, at: findState(current.state).at } : { total: 0, at: 0 }) })
   const pagesOpen = usePagesOpen()
+  const phone = usePhone()
   const headings = useHeadings(editor)
   const activeHeading = useActiveHeading(editor, headings, scroller)
   const actions = usePageActions(pages, artifact.id)
@@ -319,8 +324,9 @@ export function DocEditor(props: EditorProps) {
         {editable && <DocDock onFind={() => setFinding(true)} editor={editor} facts={factsNow} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} />}
       </div>
       {nav && pagesOpen && (
-        <aside className="doc-pages-side box-border w-65 flex-none overflow-y-auto border-l border-border px-2 py-3" aria-label={m("pagesList")}>
-          <PagesNav {...nav} />
+        <aside className="doc-pages-side box-border w-65 flex-none overflow-y-auto border-l border-border px-2 py-3 phone:fixed phone:inset-0 phone:z-40 phone:w-auto phone:border-l-0 phone:bg-canvas phone:pt-[calc(0.75rem+var(--safe-t))] phone:pb-[calc(0.75rem+var(--safe-b))]" aria-label={m("pagesList")}>
+          <div className="hidden justify-end phone:flex"><IconButton icon={Close} label={t("common.close")} onPress={togglePagesOpen} /></div>
+          <PagesNav {...nav} onGo={(page, block) => (phone && togglePagesOpen(), nav.onGo(page, block))} />
         </aside>
       )}
     </div>

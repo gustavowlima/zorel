@@ -15,7 +15,8 @@ import { TONE, type Tone } from "./ui"
 
 const SMALL = "text-small leading-small"
 const MUTED_SMALL = cx(SMALL, TONE.muted)
-const LABEL = "flex w-80 min-w-0 flex-none items-center gap-2 pr-3"
+const LABEL_W = "w-80 flex-none phone:w-1/2"
+const LABEL = `flex min-w-0 items-center gap-2 pr-3 ${LABEL_W}`
 // What a bar leaves free at its right for its words ("16s · US$ 0,11", the slowest tag); the time scale stops there too.
 const WORDS = "9.5rem"
 const ROW_BASE = "flex w-full items-center bg-transparent p-0 text-left text-fg [font:inherit]"
@@ -166,7 +167,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
       <>
         <p className={cx("m-0 -mt-3", MUTED_SMALL)}>{subtitle}</p>
         <SearchField fill value={query} onChange={setQuery} label={t("chat.trace.search")} />
-        <dl className="m-0 grid grid-cols-6 border-b border-border p-0">
+        <dl className="m-0 grid grid-cols-6 border-b phone:grid-cols-3 border-border p-0">
           {stats.map(([label, value, bad]) => (
             <div key={label} className="flex min-w-0 flex-col gap-1 py-3 pr-4">
               <dt className={cx(MUTED_SMALL, "truncate text-small-sm")}>{label}</dt>
@@ -174,11 +175,11 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
             </div>
           ))}
         </dl>
-        <div className="flex max-h-[50vh] min-h-0">
+        <div className="flex max-h-[50vh] min-h-0 phone:max-h-none phone:flex-col">
           <div className="min-w-0 flex-1 overflow-y-auto">
             <div className={cx("flex h-(--control-h-sm) items-center border-b border-border", SMALL, TONE.dim)}>
-              <span className="w-80 flex-none">{t("chat.trace.steps")}</span>
-              <span className="min-w-0 flex-1" style={{ paddingRight: WORDS }}>
+              <span className={LABEL_W}>{t("chat.trace.steps")}</span>
+              <span className="min-w-0 flex-1 phone:hidden" style={{ paddingRight: WORDS }}>
                 <span className="flex justify-between">{[0, 1, 2, 3].map((k) => <span key={k}>{formatDuration(((trace.to - trace.from) * k) / 3)}</span>)}</span>
               </span>
             </div>
@@ -276,7 +277,7 @@ function Detail({ row, turn, title }: { row: TraceRow; turn: TraceTurn; title: s
   const switches = turn.switches.map((sw) => switchText(sw, ctx.accounts, ctx.models))
   const why = WHY[turn.why.kind]!(turn, (id) => agentName(ctx.agents, id))
   return (
-    <aside className="flex w-80 flex-none flex-col gap-2.5 overflow-y-auto border-l border-border px-5" aria-label={title}>
+    <aside className="flex w-80 flex-none flex-col gap-2.5 overflow-y-auto border-l border-border px-5 phone:w-auto phone:border-t phone:border-l-0 phone:px-0 phone:pt-4" aria-label={title}>
       <p className={cx("m-0", MUTED_SMALL)}>{eyebrow}</p>
       <strong className="font-medium">{title}</strong>
       <dl className="m-0">

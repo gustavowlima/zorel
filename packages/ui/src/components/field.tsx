@@ -41,7 +41,7 @@ export function Field({ label, description, error, multiline, placeholder, size 
     <TextField {...props} className={cx("zr-field flex flex-col gap-1.5", typeof className === "string" && className)} isInvalid={props.isInvalid ?? error !== undefined}>
       <Label className={hideLabel ? cx(fieldLabelStyles, visuallyHidden) : fieldLabelStyles}>{label}</Label>
       {multiline ? <TextArea ref={input} className={cx(box, "zr-textarea")} data-size={size} placeholder={placeholder} /> : action ? (
-        <div className="relative grid">
+        <div className="relative grid grid-cols-[minmax(0,1fr)]">
           {single}
           <div className="absolute inset-y-0 right-1.25 flex items-center">{action}</div>
         </div>

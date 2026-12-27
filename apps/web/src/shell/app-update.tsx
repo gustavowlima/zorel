@@ -72,7 +72,7 @@ export function AppUpdateBanner() {
   if (!update.version || update.version === later) return null
   return (
     <>
-      <Banner tone={update.failed ? "warning" : "info"} action={update.action} onAction={update.restart} dismissLabel={m("later")} onDismiss={() => setLater(update.version)} className="mb-2 flex-none rounded-card border">{update.text}</Banner>
+      <Banner tone={update.failed ? "warning" : "info"} action={update.action} onAction={update.restart} dismissLabel={m("later")} onDismiss={() => setLater(update.version)} className="mb-2 flex-none rounded-card border phone:mx-3">{update.text}</Banner>
       {update.dialog}
     </>
   )

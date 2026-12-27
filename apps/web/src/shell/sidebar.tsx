@@ -32,7 +32,7 @@ const ROW_TOOL = "flex-none rounded-inset text-fg-muted"
 const WAITING = "flex-none rounded-full px-0 text-center text-label leading-small font-semibold text-warning"
 
 // The sidebar: 268px, 56px folded; the width eases and the screen follows. On macOS (overlay title bar) the window controls sit above its first row (the top padding).
-const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:pt-10 motion-reduce:transition-none"
+const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out phone:w-full data-[folded]:w-14 data-[folded]:items-center data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:pt-10 motion-reduce:transition-none"
 // Its first row: the mark, search, pause and the fold button (folded, the mark over the button); on macOS the controls sit above it, in the top padding.
 const HEAD = "flex h-(--control-h) shrink-0 items-center gap-1 pl-2.5 data-[folded]:h-auto data-[folded]:flex-col data-[folded]:p-0"
 // The first place starts where the screen's panel does: 8px + the head + 8px is the top bar's height.
@@ -72,7 +72,7 @@ function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; 
   )
 }
 
-export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: () => void; folded: boolean; pause: PauseState }) {
+export function Sidebar({ onPalette, onFold, folded: foldedProp, pause }: { onPalette: () => void; onFold: () => void; folded: boolean; pause: PauseState }) {
   const { loaded, failed, reload, chats, projects, agents, models, statuses, pending } = useShell()
   const prefs = usePrefs()
   const navigate = useNavigate()
@@ -169,7 +169,6 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
 
   const keycap = useShortcutLabel()
   const searchLabel = `${t("nav.searchOrGo")} (${keycap("palette")})`
-  const toggleFold = () => updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded }))
   const goChat = (c: Chat) => navigate(paths.chat(c.id))
   const closeDialog = () => setDialog(undefined)
   const goHomeAfterDelete = (match: boolean) => match && navigate(paths.home())
@@ -263,7 +262,7 @@ export function Sidebar({ onPalette, folded: foldedProp, pause }: { onPalette: (
             <PauseButton paused={pause.paused} onToggle={pause.toggle} />
           </>
         )}
-        <IconButton icon={PanelLeft} label={t(folded ? "nav.showSidebar" : "nav.hideSidebar", { key: keycap("sidebar") })} className="text-fg-secondary" onPress={toggleFold} />
+        <IconButton icon={PanelLeft} label={t(folded ? "nav.showSidebar" : "nav.hideSidebar", { key: keycap("sidebar") })} className="text-fg-secondary" onPress={onFold} />
       </div>
 
       <div className={SCROLL}>

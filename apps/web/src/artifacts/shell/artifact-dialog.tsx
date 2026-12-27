@@ -23,7 +23,7 @@ export function ArtifactDialog({ id, onClose }: { id: string; onClose: () => voi
   }, [])
   return createPortal(
     // The press, not the click: selecting text and letting go over the backdrop must not close it.
-    <div className="fixed inset-0 z-100 flex items-center justify-center bg-overlay p-6 animate-fade-in motion-reduce:animate-none max-[720px]:p-3" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-100 flex items-center justify-center bg-overlay p-6 animate-fade-in motion-reduce:animate-none max-[720px]:p-3 touch:pt-[calc(0.75rem+var(--safe-t))] touch:pb-[calc(0.75rem+var(--safe-b))]" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={box}
         role="dialog"

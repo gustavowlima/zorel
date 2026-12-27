@@ -63,7 +63,7 @@ export function useRoutineActions(reload: () => void) {
 
 export function PauseToast({ id, onUndo }: { id: string; onUndo: (id: string) => void }) {
   return (
-    <Toast className="fixed inset-x-0 bottom-6 mx-auto w-max max-w-9/10 gap-3 py-2 pr-3 pl-4">
+    <Toast className="fixed inset-x-0 bottom-[calc(1.5rem+var(--safe-b))] mx-auto w-max max-w-9/10 gap-3 py-2 pr-3 pl-4">
       <span>{t("routines.toast.paused")}</span>
       <Button variant="secondary" size="sm" onPress={() => onUndo(id)}>{t("routines.toast.undo")}</Button>
     </Toast>

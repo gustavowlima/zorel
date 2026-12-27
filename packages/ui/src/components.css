@@ -16,10 +16,26 @@
   --animate-sweep: zr-sweep 1.5s ease-in-out infinite;
   --animate-float-in: zr-float-in var(--dur-fast) var(--ease-out);
   --animate-drawer-in: zr-drawer-in var(--dur) var(--ease-out);
+  --animate-nav-in: zr-nav-in var(--dur) var(--ease-out);
+  --animate-nav-out: zr-nav-in var(--dur) ease-in reverse;
   --animate-rail-in: zr-rail-in var(--dur-fast) var(--ease-out);
 }
 /* Settings > Appearance > motion off sets html[data-motion="off"]: `motion-off:` styles an element under it. */
 @custom-variant motion-off (&:where(html[data-motion="off"] *));
+/* `phone:` a window as narrow as a phone's: one column, full-screen panels. `touch:` a finger instead of a pointer, at any width. */
+@custom-variant phone (@media (max-width: 760px));
+@custom-variant touch (@media (pointer: coarse));
+/* The notch, the rounded corners and the home indicator (only a touch screen has them); --safe-b is 0 while the keyboard covers
+   the indicator (apps/web shell/phone-nav.tsx). --dialog-room: the tallest a dialog gets, its overlay's margins and those taken out. */
+:root {
+  --safe-t: 0px; --safe-r: 0px; --safe-b: 0px; --safe-l: 0px;
+  --dialog-room: calc(var(--app-h, 100dvh) - 1.5rem - 2px - var(--safe-t) - var(--safe-b));
+}
+@media (pointer: coarse) {
+  :root { --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); }
+}
+/* What fills the window keeps its content inside those. */
+@utility pad-safe { padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
 
 @keyframes zr-spin { to { transform: rotate(360deg); } }
 @keyframes zr-appear { to { opacity: 1; } }
@@ -29,6 +45,7 @@
 @keyframes zr-rise { from { opacity: 0; transform: scale(0.96); } }
 @keyframes zr-float-in { from { translate: 0 6px; } }
 @keyframes zr-drawer-in { from { opacity: 0; transform: translateX(16px); } }
+@keyframes zr-nav-in { from { transform: translateX(-100%); } }
 @keyframes zr-drawer-out { to { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-rail-in { from { opacity: 0; transform: translate(6px, -50%); } }
 @keyframes zr-set-flash { from { background: var(--color-accent-faint); } to { background: transparent; } }
@@ -205,6 +222,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-group { display: flex; flex-direction: column; gap: 10px; }
 .mem-group + .mem-group { margin-top: 12px; }
 .mem-group-title { display: flex; align-items: baseline; gap: 6px; padding: 6px 4px 0; }
+@media (max-width: 760px) { .mem-group-title { flex-wrap: wrap; row-gap: 0; } }
 .mem-group-title h2 { margin: 0; font-size: var(--text-body-xs); font-weight: 600; }
 .mem-group-title .zr-button { margin-left: auto; height: auto; padding: 0; background: none; color: var(--color-accent-text); font-weight: 400; }
 .mem-fact { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: var(--row-h); padding: 10px 12px 10px 20px; transition: background 150ms ease; }
@@ -250,6 +268,11 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-page-row[aria-current="page"] { background: var(--color-select); }
 .mem-page-title { display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .mem-pages-main { flex: 1; min-width: 0; overflow: auto; }
+/* A phone shows the list or the page, never both. */
+@media (max-width: 760px) {
+  .mem-pages-list { width: auto; flex: 1; border-right: 0; padding: 16px; }
+  .mem-pages[data-open] > .mem-pages-list, .mem-pages:not([data-open]) > .mem-pages-main { display: none; }
+}
 .mem-pages-main > .mem-empty-main, .mem-map-page > .mem-empty-main { flex: 1; height: 100%; } /* the empty page is centred in the whole pane, not in 320px at the top */
 .mem-column { gap: 20px; }
 .mem-versions { border-top: 1px solid var(--color-border); padding-top: 20px; }
@@ -304,6 +327,13 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-map-count { position: absolute; left: 24px; bottom: 30px; }
 .mem-panel { width: 360px; flex: none; overflow: auto; padding: 16px; gap: 12px; align-items: flex-start; }
 .mem-panel > .mem-card { align-self: stretch; }
+@media (max-width: 760px) {
+  .mem-kinds { left: 0; right: 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .mem-kind { flex: none; }
+  .mem-zoom { right: 16px; }
+  .mem-map-count { left: 16px; }
+  .mem-panel { padding: calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b)); }
+}
 .mem-panel-head { display: flex; justify-content: space-between; align-items: flex-start; align-self: stretch; }
 .mem-kind-label { font-size: var(--text-label); font-weight: 600; }
 .mem-linked { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: none; border: 0; color: var(--color-text); font: inherit; text-align: left; }

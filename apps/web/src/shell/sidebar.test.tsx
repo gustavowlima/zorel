@@ -36,11 +36,12 @@ const data = (over: Partial<ShellData> = {}): Partial<ShellData> => ({
   statuses: new Map([["asks", status("asks", "waiting", { agentId: "a1" })]]),
   ...over
 })
+const onFold = vi.fn()
 const show = (d: Partial<ShellData> = data(), folded = false, at = "/") =>
   render(
     <ShortcutsProvider defaultOptions={{ platform: "mac" }}>
       <Shell data={d} at={at}>
-        <Sidebar folded={folded} pause={{ paused: false, toggle: () => {} }} onPalette={() => {}} />
+        <Sidebar folded={folded} pause={{ paused: false, toggle: () => {} }} onPalette={() => {}} onFold={onFold} />
         <Where />
       </Shell>
     </ShortcutsProvider>
@@ -143,7 +144,7 @@ test("folded, it is a rail: each place is named by its icon", () => {
   expect(screen.getByRole("treeitem", { name: "Tasks" })).toBeTruthy()
   expect(screen.getByRole("treeitem", { name: "Search or go to…" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Open the sidebar (⌘.)" }))
-  expect(JSON.parse(localStorage.getItem("zorel.prefs")!).sidebarFolded).toBe(true)
+  expect(onFold).toHaveBeenCalledOnce()
 })
 
 test("Rename trims the name and sends it", async () => {

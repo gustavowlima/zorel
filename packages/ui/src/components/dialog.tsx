@@ -38,7 +38,7 @@ function FitHeight({ children }: { children: ReactNode }) {
     return () => watch.disconnect()
   }, [])
   return (
-    <div className="zr-modal-fit max-h-[calc(100dvh-1.5rem-2px)] overflow-y-auto overscroll-contain rounded-[inherit] transition-[height] duration-(--dur) ease-out" style={height === undefined ? undefined : { height }}>
+    <div className="zr-modal-fit max-h-(--dialog-room) overflow-y-auto overscroll-contain rounded-[inherit] transition-[height] duration-(--dur) ease-out" style={height === undefined ? undefined : { height }}>
       <div ref={inner}>{children}</div>
     </div>
   )
@@ -50,7 +50,7 @@ const WIDTH = { sm: "var(--dialog-w-sm)", md: "var(--dialog-w-md)", lg: "var(--d
 export function Dialog({ title, isOpen, onClose, children, size = "md", width, className, contentClassName, closeLabel, header }: DialogProps) {
   const heading = <Heading slot="title" className={TITLE}>{title}</Heading>
   return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay fixed inset-0 z-100 flex items-center justify-center p-3 bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
+    <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay fixed inset-x-0 top-0 z-100 flex h-[var(--app-h,100%)] items-center justify-center pt-[calc(0.75rem+var(--safe-t))] pr-[calc(0.75rem+var(--safe-r))] pb-[calc(0.75rem+var(--safe-b))] pl-[calc(0.75rem+var(--safe-l))] bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
       <Modal className={cx("zr-modal min-w-0 w-full rounded-dialog border border-border-floating bg-dialog shadow-float data-[entering]:animate-pop-in data-[exiting]:animate-modal-out", className)} style={{ maxWidth: width ?? WIDTH[size] }}>
         <FitHeight>
           <AriaDialog className={cx("zr-dialog flex flex-col gap-4 px-(--dialog-pad-x) py-(--dialog-pad-y) outline-none [@media(max-height:540px)]:[--dialog-pad-y:16px] [@media(max-height:540px)]:[&_.zr-empty]:py-0 [@media(max-height:540px)]:[&_.zr-empty-art]:mb-0 [@media(max-height:540px)]:[&_.zr-empty-art]:max-w-[min(100%,32dvh)]", contentClassName)}>

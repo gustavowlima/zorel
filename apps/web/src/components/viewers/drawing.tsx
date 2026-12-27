@@ -64,7 +64,7 @@ export function DrawingBlock({ kind, text, copied, onCopy, code }: { kind: Drawi
       )}
       {source && (
         <Dialog title={title} isOpen={large} onClose={() => setLarge(false)} width={1200} header={(heading) => <DialogHeader title={heading} closeLabel={t("common.close")} onClose={() => setLarge(false)} />}>
-          <div className="flex h-[calc(100dvh-10rem)] overflow-hidden rounded-block border border-border"><ImageViewer source={source} /></div>
+          <div className="flex h-[calc(var(--dialog-room)-8.5rem+2px)] overflow-hidden rounded-block border border-border"><ImageViewer source={source} /></div>
         </Dialog>
       )}
     </div>

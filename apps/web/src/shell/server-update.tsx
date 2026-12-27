@@ -106,7 +106,7 @@ export function ServerUpdateBanner() {
   const latest = server.latest
   return (
     <>
-      <Banner tone={server.trouble ? "warning" : "info"} {...(server.action && { action: server.action.label, onAction: server.action.run })} {...(!server.updating && { dismissLabel: t("serverUpdate.dismiss"), onDismiss: () => updatePrefs(() => ({ dismissedServerVersion: latest })) })} className="mb-2 min-h-12 flex-none rounded-card border">
+      <Banner tone={server.trouble ? "warning" : "info"} {...(server.action && { action: server.action.label, onAction: server.action.run })} {...(!server.updating && { dismissLabel: t("serverUpdate.dismiss"), onDismiss: () => updatePrefs(() => ({ dismissedServerVersion: latest })) })} className="mb-2 min-h-12 flex-none rounded-card border phone:mx-3">
         {server.progress || t("serverUpdate.banner", { version: latest })}
       </Banner>
       {server.dialog}

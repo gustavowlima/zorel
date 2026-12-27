@@ -7,6 +7,7 @@ import { useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
 import { read, write } from "../../platform/local-store"
 import { useScreenSearch } from "../../shell/screen-search"
+import { usePhone } from "../../shell/phone-nav"
 import { TopBar } from "../../shell/top-bar"
 import { MemoryContext, useLoadedMemory } from "./data"
 import { FactsView } from "./facts-view"
@@ -30,6 +31,8 @@ export default function Memory() {
   const [query, setQuery] = useState("")
   const location = useLocation()
   const navigate = useNavigate()
+  const phone = usePhone()
+  const inPage = /\/memory\/pages\/./.test(location.pathname)
   const current = location.pathname.includes("/memory/pages") ? "pages" : location.pathname.endsWith("/memory/map") ? "map" : "facts"
   const search = useScreenSearch({ label: t("memory.search"), value: query, onChange: setQuery, enabled: current === "facts" })
   // A visit to the list opens the map when that is the view the person left on (the Pages tab is never remembered).
@@ -38,7 +41,7 @@ export default function Memory() {
 
   return (
     <MemoryContext.Provider value={data}>
-      <TopBar title={t("memory.title")}>
+      <TopBar title={t("memory.title")} {...(phone && inPage && { back: { label: t("pages.pages"), onPress: () => navigate("/memory/pages") } })}>
         {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
         <Segmented role="tabs"

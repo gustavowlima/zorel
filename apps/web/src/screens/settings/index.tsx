@@ -8,6 +8,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams }
 import { cx } from "@zorel/ui"
 import { platform } from "../../platform"
 import { useScreenSearch } from "../../shell/screen-search"
+import { usePhone } from "../../shell/phone-nav"
 import { TopBar } from "../../shell/top-bar"
 import { applySavedAccent } from "./accent"
 import { providerPage } from "./provider-data"
@@ -26,7 +27,7 @@ import Storage from "./storage"
 import Suggestions from "./suggestions"
 
 /** A nav row: quiet until hovered, washed with a hairline when it is the open section. */
-const NAV_LINK = "flex h-8 items-center gap-2.5 rounded-row px-2.5 text-body font-medium text-fg-secondary no-underline transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg"
+const NAV_LINK = "flex h-8 items-center gap-2.5 rounded-row px-2.5 text-body font-medium text-fg-secondary no-underline touch:h-11 transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg"
 
 interface SectionEntry {
   id: string
@@ -86,6 +87,9 @@ export default function Settings() {
   const onTeam = team === true
   const body = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
+  // On a phone the list and the section are two pages: /settings is the list, and a section has a way back to it.
+  const phone = usePhone()
+  const inSection = /^\/settings\/./.test(pathname)
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0
   }, [pathname])
@@ -150,10 +154,10 @@ export default function Settings() {
 
   return (
     <div className="zr-settings flex h-full min-h-0">
-      <TopBar title={t("settings.title")}>
+      <TopBar title={t("settings.title")} {...(phone && inSection && { back: { label: t("settings.title"), onPress: () => navigate("/settings") } })}>
         {search.button}
       </TopBar>
-      <nav className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border px-3.5 py-6" aria-label={t("settings.sections")}>
+      <nav data-away={inSection || searching || undefined} className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border px-3.5 py-6 phone:w-full phone:border-r-0 phone:px-2 phone:py-3 phone:data-[away]:hidden" aria-label={t("settings.sections")}>
         {sections.filter((s) => !s.hidden).map((s) => (
           <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg [&>svg]:text-accent-text")} onClick={() => setQuery("")}>
             <s.Icon size={16} aria-hidden />
@@ -162,14 +166,14 @@ export default function Settings() {
           </NavLink>
         ))}
       </nav>
-      <div className="min-w-0 flex-1 overflow-y-auto" ref={body}>
+      <div data-away={!inSection && !searching || undefined} className="min-w-0 flex-1 overflow-y-auto phone:data-[away]:hidden" ref={body}>
         <div className="flex flex-col gap-4 px-(--page-pad) py-6">
           {search.bar}
           {searching ? (
             <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
           ) : (
             <Routes>
-              <Route index element={<Navigate to="general" replace />} />
+              <Route index element={phone ? null : <Navigate to="general" replace />} />
               <Route path=":section/*" element={<SectionView sections={sections} ready={team !== undefined} />} />
             </Routes>
           )}

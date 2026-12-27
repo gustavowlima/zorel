@@ -152,7 +152,7 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
           onKeyDown={onKeyDown}
         />
       </div>
-      <div id="palette-list" role="listbox" aria-label={t("palette.label")} ref={list} className="max-h-[min(23.5rem,calc(100dvh-6rem))] overflow-y-auto overscroll-contain p-2">
+      <div id="palette-list" role="listbox" aria-label={t("palette.label")} ref={list} className="max-h-[min(23.5rem,calc(var(--dialog-room)-4.5rem+2px))] overflow-y-auto overscroll-contain p-2">
         {flat.length === 0 && <p className="m-0 px-3 py-1 text-body-xs text-fg-muted">{t("palette.empty")}</p>}
         {groups.map(([title, items]) => (
           // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names a group of options inside the listbox.

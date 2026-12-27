@@ -101,8 +101,8 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
         ))}
       </ul>}
       {d.connectors.length < MAX_DESTINATIONS && (
-        <div className="flex items-center justify-between gap-3">
-          <span className="zr-field-hint min-w-0 flex-1">{t("deliver.addHint")}</span>
+        <div className="flex items-center justify-between gap-3 phone:flex-wrap">
+          <span className="zr-field-hint min-w-0 flex-1 phone:basis-48">{t("deliver.addHint")}</span>
           <Button variant="secondary" size="sm" className="flex-none whitespace-nowrap" onPress={onAdd}>{t("deliver.choose")}</Button>
         </div>
       )}

@@ -1,6 +1,6 @@
 // The top bar's breadcrumb, composed by the screen: <Crumbs><Crumbs.Link onPress={back}>Agents</Crumbs.Link><Crumbs.Current>Name</Crumbs.Current></Crumbs>.
 // Every part before the last steps back (a link, then its chevron); only the current page is the heading and the pure white one.
-import { ChevronRight } from "@zorel/icons"
+import { ChevronLeft, ChevronRight } from "@zorel/icons"
 import { cx } from "@zorel/ui"
 import type { ElementType, ReactNode } from "react"
 
@@ -8,15 +8,15 @@ import type { ElementType, ReactNode } from "react"
 export const crumbButtonStyles = "inline-flex h-(--control-h-sm) min-w-0 cursor-default items-center rounded-control bg-transparent px-1.5 font-[family-name:inherit] text-[length:inherit] leading-[inherit]"
 
 function Root({ children }: { children: ReactNode }) {
-  return <span className="relative -top-px -ml-1.5 flex min-w-0 items-center gap-1 text-body">{children}</span>
+  return <span className="relative -top-px -ml-1.5 flex min-w-0 items-center gap-1 text-body phone:min-h-10 phone:flex-[999_1_8rem]">{children}</span>
 }
 
-/** A step back: a quiet button followed by its separator. */
+/** A step back: a quiet button followed by its separator. A phone has room for one step: the nearest, as a chevron. */
 function Link({ onPress, children }: { onPress: () => void; children: ReactNode }) {
   return (
     <>
-      <button type="button" className={cx(crumbButtonStyles, "font-medium text-fg-muted hover:bg-hover hover:text-fg")} onClick={onPress}><span className="truncate">{children}</span></button>
-      <ChevronRight aria-hidden size={14} className="flex-none text-fg-dim select-none" />
+      <button type="button" className={cx(crumbButtonStyles, "zr-crumb font-medium text-fg-muted hover:bg-hover hover:text-fg phone:w-9 phone:flex-none phone:justify-center phone:has-[~.zr-crumb]:hidden")} onClick={onPress}><ChevronLeft aria-hidden size={16} className="hidden phone:block" /><span className="truncate phone:sr-only">{children}</span></button>
+      <ChevronRight aria-hidden size={14} className="flex-none text-fg-dim select-none phone:hidden" />
     </>
   )
 }
