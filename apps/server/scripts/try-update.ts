@@ -1,6 +1,6 @@
 // The server's update from the app, tried for real on a throwaway Linux machine with systemd and Docker
 // (.github/workflows/server-update.yml): never on one in use, it installs and removes Zorel. Three releases of this code:
-// 0.0.1 is installed by the wizard, 0.0.2 is asked for and takes its place, 0.0.3 doesn't start and is undone.
+// 0.0.1 is installed by the wizard, 0.0.2 is asked for with `zorel update` and takes its place, 0.0.3 doesn't start and is undone.
 //   bun apps/server/scripts/try-update.ts build                   the releases, in dist/try (a key made for this)
 //   sudo … bun apps/server/scripts/try-update.ts direct|docker
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -112,9 +112,15 @@ async function tryIt(method: "direct" | "docker") {
   writeFileSync("/etc/systemd/system/zorel-update.service.d/try.conf", `[Service]\nEnvironment=ZOREL_RELEASES=http://127.0.0.1:${PORT}\n`)
   await sh(["systemctl", "daemon-reload"])
 
+  // By the `zorel` command, which waits for the end and says it; the ones after are asked for as the app does.
   release("0.0.2")
-  await update("done", "0.0.2")
-  if (installed() !== "0.0.2") throw new Error(`installed: ${installed()}`)
+  const said = await sh(["zorel", "update"])
+  if (!said.includes("Zorel is now on 0.0.2.") || installed() !== "0.0.2") throw new Error(`zorel update: ${said}; installed: ${installed()}`)
+  if (!(await sh(["zorel", "update"])).includes("already on the latest version (0.0.2)")) throw new Error("zorel update, with nothing newer")
+  const now = await sh(["runuser", "-u", "nobody", "--", "zorel", "status"]) // anyone on the machine may
+  if (!now.startsWith("Zorel 0.0.2 · running")) throw new Error(`zorel status: ${now}`)
+  if (!(await sh(["zorel", "logs"]))) throw new Error("zorel logs is empty")
+  console.info(`ok: the zorel command\n${now}`)
 
   release("0.0.3")
   await update("undone", "0.0.3")

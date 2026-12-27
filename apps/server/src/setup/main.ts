@@ -103,11 +103,11 @@ async function finish(i: Installed, fresh = false) {
   const box = await step(t("setup.sandboxChecking"), t("setup.sandboxChecked"), machine.trySandbox(i.method))
   if (!box.ok) log.warn(t("setup.sandboxOff", { reason: box.out.split("\n").at(-1) ?? "" }))
   // Zorel works without it; then a newer version is installed by this wizard only.
-  await doing(Effect.catchTag(machine.enableUpdates(i), "SetupFailed", (e) => Effect.sync(() => log.warn(t("setup.updatesOff", { reason: e.reason })))))
+  const cli = await doing(Effect.catchTag(machine.enableUpdates(i), "SetupFailed", (e) => Effect.sync(() => log.warn(t("setup.updatesOff", { reason: e.reason })))))
   const needsOwner = info.needsOwner && !(await setupOwner(i))
   if (fresh) await signIn(i)
   if (i.access === "domain") log.info(t("setup.dnsNote", { host: new URL(i.url).host }))
-  log.info(t("setup.pairTip", { cmd: pairCommand(i.method) }))
+  log.info(t("setup.pairTip", { cmd: cli ? "zorel pair" : pairCommand(i.method) }))
   outro(needsOwner ? t("setup.doneUp", { url: i.url }) : t("setup.hasOwner", { url: i.url }))
 }
 

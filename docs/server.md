@@ -56,6 +56,20 @@ Run it again to **finish creating the owner** if the server still needs one, **u
 (the first owner's while there's none, else one for the owner's new computer), or **uninstall** (the data stays unless
 you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
 
+### The `zorel` command
+
+The setup also leaves a command on the server, on a machine with systemd running a published version (where the app's
+**Update** button works). It comes with the update to the version after 0.8.6 on a server you already have.
+
+| Command | What it does |
+|---|---|
+| `zorel status` | the version, the address, whether it answers, and how the last update went (no password) |
+| `zorel update` | installs the latest version, as the button does, and says how it ended |
+| `zorel pair [name]` | a one-time code for another computer or phone: the owner's, or that person's |
+| `zorel logs [-f]` | the last 100 lines the server wrote; `-f` keeps following |
+
+The last three ask for your password through `sudo`. Ctrl+C during `zorel update` leaves the update going.
+
 The releases publish `zorel-server-linux-x64.tar.gz`, `zorel-server-linux-arm64.tar.gz` and `SHA256SUMS`
 (`apps/server/scripts/release-linux.ts`, CI job `server-bundle`). To try a bundle before a release:
 `ZOREL_BUNDLE=/path/to/zorel-server-linux-<arch>.tar.gz sh server` (the script is `apps/site/server`).
@@ -272,6 +286,7 @@ Owners and admins see a notice in Zorel when a newer version is out (also in Set
 new version downloads while everyone works; then Zorel closes for about a minute and comes back by itself. Agents at work
 pause and go on from where they stopped. If the new version doesn't start, the one before comes back with its database,
 and the notice shows why. The update is written in the audit log. Nothing is updated without someone asking.
+In the server's terminal, `zorel update` does the same.
 
 Zorel itself can't change the program it runs from. It leaves an empty file, and a service of the machine
 (`zorel-update`, as root) does the rest. That service installs only the latest release, signed with Zorel's key and newer
