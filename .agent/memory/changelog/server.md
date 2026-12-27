@@ -313,3 +313,4 @@
 2026-12-26 | a team whose agent fails with a goal open goes on by itself (or tells the person), and a diary of it shows in Notifications | owner approved the "vigia + diario" as the first step to Zorel following everything
 2026-12-27 | a `zorel` command on the server's terminal (setup/cli.ts: status, update, pair, logs), put there with the update service and run by its program | owner asked to update from the terminal: "zorel nao tem cli?"
 2026-12-27 | web push to signed-in browsers (web-push.ts, own RFC 8291/8292, signed with the server's identity key), the subscription kept in the browser device's `push_token`; the runtime takes the sender once (events.ts `notify`), as an engine's callback runs outside the server's context | owner asked for the web app to be as native as possible on the iPhone
+2026-12-27 | POST /reset answers the account's e-mail; `pair` prints a /reset link where the web app is served | user locked out by the wrong e-mail after a reset

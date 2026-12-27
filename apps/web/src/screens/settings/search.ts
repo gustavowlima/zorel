@@ -3,6 +3,8 @@
 // keys its row draws with, plus every section's name and every provider (a provider opens its page). Case and accents
 // are folded ("sao" finds "São"), a title ranks above a description and a word's start above its middle.
 import { t, type MessageKey } from "@zorel/i18n"
+import { platform } from "../../platform"
+import type { Feature } from "../../platform/types"
 import { PROVIDER_IDS } from "./provider-data"
 import { m as reset } from "./reset-messages"
 
@@ -98,6 +100,8 @@ interface Spot {
   hint?: Words
   /** Only on this computer's own Zorel: a team server doesn't have it. */
   local?: true
+  /** Only where the shell has it (not in a browser). */
+  needs?: Feature
   /** The title drawn on the page that a search scrolls to (its own, or its group's when the row shows only in some states). */
   anchor?: Words
 }
@@ -123,11 +127,11 @@ const SPOTS: readonly Spot[] = [
   { section: "general", title: "day.zone" },
   { section: "general", title: "day.start" },
   { section: "general", title: "day.quiet", hint: "day.quietHint" },
-  { section: "general", title: "settings.general.startup.group" },
-  { section: "general", title: "settings.general.startup.login", hint: "appearance.openAtLoginHint" },
-  { section: "general", title: "settings.general.startup.awake", hint: "settings.general.startup.awakeHint" },
+  { section: "general", title: "settings.general.startup.group", needs: "openAtLogin" },
+  { section: "general", title: "settings.general.startup.login", hint: "appearance.openAtLoginHint", needs: "openAtLogin" },
+  { section: "general", title: "settings.general.startup.awake", hint: "settings.general.startup.awakeHint", needs: "keepAwake" },
   { section: "general", title: "settings.general.updates.group" },
-  { section: "general", title: "settings.general.updates.check", hint: "appearance.versionHint", anchor: "settings.general.updates.group" },
+  { section: "general", title: "settings.general.updates.check", hint: "appearance.versionHint", anchor: "settings.general.updates.group", needs: "updates" },
   { section: "team", title: "people.members" },
   { section: "team", title: "people.invite", hint: "people.inviteCreateHint", anchor: "people.invites" },
   { section: "team", title: "people.invites" },
@@ -185,7 +189,7 @@ export function find(query: string, { sections, team }: FindOptions): Found[] {
     if (match) found.push({ section, title, hint, anchor, provider, ...match })
   }
   for (const section of sections) add(section.id as SectionId, section.name, "", null, null)
-  for (const spot of SPOTS) if (!spot.local || !team) add(spot.section, say(spot.title), spot.hint ? say(spot.hint) : "", say(spot.anchor ?? spot.title), null)
+  for (const spot of SPOTS) if ((!spot.local || !team) && (!spot.needs || platform.supports(spot.needs))) add(spot.section, say(spot.title), spot.hint ? say(spot.hint) : "", say(spot.anchor ?? spot.title), null)
   for (const id of PROVIDER_IDS) add("providers", t(`providers.names.${id}`), "", null, id)
   const order = (s: SectionId) => Math.max(0, SECTION_ORDER.indexOf(s))
   const best = new Map<SectionId, number>()

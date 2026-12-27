@@ -29,19 +29,19 @@ const address = URL.parse(env.ZOREL_PUBLIC_URL ?? "")?.origin ?? ""
 // The identity key the running server made (only read: a server that never ran has none yet, and then no link).
 const stored = existsSync(join(home, "vault.key")) ? fileVault(home).get(SERVER_KEY) : undefined
 const fp = stored ? (await Effect.runPromise(serverIdentity(stored, () => Effect.void))).fingerprint : undefined
-const show = (title: string, made: { code: string; expiresAt: number }, how: string, browser = false) => {
+const show = (title: string, made: { code: string; expiresAt: number }, how: string, page?: { label: string; path: string }) => {
   const link = address && fp ? `  ${t("setup.pairInvite")}  ${pairingOffer(made, { url: address, fp }).link}\n\n` : ""
-  const web = browser && address ? `  ${t("setup.pairBrowser")}  ${address.replace(/\/$/, "")}/join?code=${made.code}\n\n` : "" // the web build's sign-up opens with the code filled in
+  const web = page && address ? `  ${page.label}  ${address}${page.path}?code=${made.code}\n\n` : "" // the web build's page opens with the code filled in
   console.log(`\n${title}\n\n${link}${web}  ${t("setup.pairAddress")}  ${address}\n  ${t("setup.pairCode")}  ${made.code}\n\n${how}\n`)
 }
 
 if (!hasTeam) {
-  show(t("setup.pairOwner"), issueCode(db, { role: "owner" }, OWNER_INVITE_MS), t("setup.pairHowOwner"), true)
+  show(t("setup.pairOwner"), issueCode(db, { role: "owner" }, OWNER_INVITE_MS), t("setup.pairHowOwner"), { label: t("setup.pairBrowser"), path: "/join" })
 } else {
   const person = (name ? db.query(`${MEMBER} WHERE lower(u.name) = lower(?) LIMIT 1`).get(name) : db.query(`${MEMBER} WHERE m.role LIKE '%owner%' LIMIT 1`).get()) as { id: string; name: string } | null
   if (!person) {
     console.error(t("setup.pairNoPerson", { name }))
     process.exit(1)
   }
-  show(t("setup.pairFor", { name: person.name }), issueCode(db, { personId: person.id }), t("setup.pairHow"))
+  show(t("setup.pairFor", { name: person.name }), issueCode(db, { personId: person.id }), t("setup.pairHow"), env.ZOREL_WEB_DIR ? { label: t("setup.pairPassword"), path: "/reset" } : undefined)
 }

@@ -52,7 +52,7 @@ export function useCopyCommand(command: string, done: string) {
 }
 
 /** What to say of the server's version and the one step there is: update it here, or copy the command. */
-function useServerUpdate() {
+export function useServerUpdate() {
   const { version, setVersion } = useServerVersion()
   const command = useCopyCommand(UPDATE_COMMAND, t("serverUpdate.copied"))
   const [open, setOpen] = useState<"confirm" | "why">()
@@ -115,9 +115,7 @@ export function ServerUpdateBanner() {
 }
 
 /** The same in Settings, where it is found again after being dismissed. */
-export function ServerVersionRow() {
-  const server = useServerUpdate()
-  if (!server) return null
+export function ServerVersionRow({ server }: { server: NonNullable<ReturnType<typeof useServerUpdate>> }) {
   const version = server.latest ?? ""
   const hint = server.progress || (server.behind ? (server.update ? t("serverUpdate.behindHere", { version }) : t("serverUpdate.behind", { version, command: UPDATE_COMMAND })) : server.latest ? t("serverUpdate.latest") : t("serverUpdate.unknown"))
   return (

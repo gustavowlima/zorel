@@ -253,7 +253,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions, id
             endSessions(personId)
             live.end({ personId }, ENDED.expired)
             audit("web.password_reset", personId, "reset code")
-            return json({ ok: true })
+            return json({ ok: true, email: email ?? current }) // who holds the code signs in with it next
           })
         )
       })

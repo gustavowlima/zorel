@@ -6,6 +6,21 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-27
+
+### Added
+
+- **Forgot my password:** the sign-in page has a link that says how to get a reset code, and `zorel pair` prints a link to set a new password.
+
+### Changed
+
+- **An agent's access in plain words:** its page asks when it should ask before editing or running commands (Always, Only outside the project, Never), and web search, the browser and the isolated Linux are switches. The same words are used everywhere, on the phone too. What each agent may do is the same as before; "This computer, unlocked" now reads as Never, which is what it was.
+
+### Fixed
+
+- **After setting a new password, Zorel says which e-mail to sign in with.** The reset page no longer asks for an e-mail it would ignore; it asks only when the account has none.
+- **In the browser, Settings shows only what works there:** the app version "0.0.0" with its update check, and the startup options, are gone from it. The server's version stays.
+
 ## [0.8.8] - 2026-12-27
 
 ### Added
@@ -375,6 +390,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.9]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.9
 [0.8.8]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.8
 [0.8.7]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.7
 [0.8.6]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.6

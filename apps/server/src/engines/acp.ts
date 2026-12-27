@@ -181,7 +181,7 @@ const run = Effect.fnUntraced(function* (t: AcpTurn, emit: (e: EngineEvent) => E
     mkdirSync(t.cwd, { recursive: true })
   })
   const cmd = commandFor(path, t)
-  if (!cmd) return yield* emit(failed(process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed or can't start here (docs/server.md), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`))
+  if (!cmd) return yield* emit(failed(process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed or can't start here (docs/server.md), or set this agent to never ask.` : `${t.bin} can't be confined on this system yet. Set this agent to never ask to run it here.`))
   const eventOf = updates()
   let refused = 0
   const rpc = yield* openRpc(cmd, {

@@ -132,7 +132,7 @@ function Editor({ agent: d, models, onChange, onClose }: { agent: ProposedAgent;
           <Field label={t("newAgent.form.title")} value={d.title} maxLength={60} onChangeText={(title) => set({ title })} />
           <Field label={t("newAgent.form.description")} value={d.description} maxLength={300} multiline onChangeText={(description) => set({ description })} />
           <Field label={t("newAgent.form.instructions")} hint={t("newAgent.instructionsHint")} value={d.instructions} maxLength={8000} multiline scrollEnabled={false} onChangeText={(instructions) => set({ instructions })} />
-          <Section title={t("newAgent.form.access")} />
+          <Section title={t("access.title")} />
           <Card divided inset={space.l}>
             {ACCESS.map(([id, title, hint]) => (
               <Row key={id} title={t(title)} sub={t(hint)} lines={3} selected={d.access === id} onPress={() => set({ access: id })} />

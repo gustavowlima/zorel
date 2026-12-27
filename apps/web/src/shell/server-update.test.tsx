@@ -6,7 +6,12 @@ const engine = vi.hoisted(() => ({ settings: { serverVersion: vi.fn(), updateSer
 vi.mock("../engine", () => ({ engine }))
 
 import { resetPrefs } from "./prefs"
-import { page, ServerUpdateBanner, ServerVersionRow, UPDATE_COMMAND } from "./server-update"
+import { page, ServerUpdateBanner, ServerVersionRow, UPDATE_COMMAND, useServerUpdate } from "./server-update"
+
+function Row() {
+  const server = useServerUpdate()
+  return server ? <ServerVersionRow server={server} /> : null
+}
 
 setLocale("en")
 const writeText = vi.fn(() => Promise.resolve())
@@ -47,7 +52,7 @@ test("nothing shows up to date, to a member, or outside a hosted server", async 
 })
 
 test("Settings keeps the version and the command after the notice is dismissed", async () => {
-  render(<ServerVersionRow />)
+  render(<Row />)
   expect(await screen.findByText("Team server: Zorel 0.7.4")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Copy command" })).toBeTruthy()
 })
@@ -79,7 +84,7 @@ test("where the server can update itself, Update asks first, follows it, and ope
 
 test("an update that was undone says so, shows why, and can be tried again", async () => {
   engine.settings.serverVersion.mockResolvedValue(here("undone", "no such table: chats"))
-  render(<ServerVersionRow />)
+  render(<Row />)
   expect(await screen.findByText(/the previous version is back/)).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "See why" }))
   expect(await screen.findByText("no such table: chats")).toBeTruthy()

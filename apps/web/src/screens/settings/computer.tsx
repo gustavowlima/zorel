@@ -1,15 +1,13 @@
-// An agent's own computer (GPUI computer.rs; parity 6.32-6.34): where the agent runs its commands. None (this computer,
-// inside its sandbox and access level), an isolated Linux container (Podman or Docker) where it installs and runs anything,
-// or this computer with no sandbox (full access). With a container: the engine's status, the computer now (for a saved
-// agent: off, getting its system, starting, running, stopped; Start, Open folder, Restart, Erase) and the folders of this
-// computer lent to it. The choice and the folders are the agent's permissions: the Tools tab owns the draft, this is
-// controlled (`own`, `lent`, `onChange`).
+// An agent's isolated Linux: a container (Podman or Docker), extra to the computer Zorel runs on, where it installs and runs
+// anything. On, it shows the engine's status, the container now (for a saved agent: off, getting its system, starting,
+// running, stopped; Start, Open folder, Restart, Erase) and the folders lent to it. The switch and the folders are the
+// agent's permissions: the Tools tab owns the draft, this is controlled (`own`, `lent`, `onChange`).
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Field, IconButton, Note, SettingRow, Segmented, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, Field, IconButton, Note, SettingRow, Switch, cx } from "@zorel/ui"
 import { Folder, FolderOpen, Plus, Refresh, Close } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
-import { MAX_LENT, canErase, canRestart, canStart, isChanging, ownWarns, withLent, withoutLent, type ComputerStateName, type OwnComputerChoice } from "./computer-rules"
+import { MAX_LENT, canErase, canRestart, canStart, isChanging, ownWarns, withLent, withoutLent, type ComputerStateName } from "./computer-rules"
 import { Hint, logFailure } from "./parts"
 import { platform } from "../../platform"
 import { shell } from "./shell"
@@ -17,7 +15,6 @@ import type { ComputerState, ComputerStatus } from "./types"
 
 /** How often a computer that is changing by itself is looked at again. */
 export const POLL_MS = 2_500
-const CHOICES: readonly OwnComputerChoice[] = ["none", "container", "host"]
 
 /** The dot beside a computer's state: green running, amber on its way, red unavailable, grey otherwise. */
 const STATE_DOT: Partial<Record<ComputerStateName, string>> = { running: "bg-success", pulling: "bg-warning", starting: "bg-warning", unavailable: "bg-danger" }
@@ -25,10 +22,9 @@ const STATE_DOT: Partial<Record<ComputerStateName, string>> = { running: "bg-suc
 const stateLabel = (state: ComputerStateName) => t(`computer.state.${state}`)
 const stateHint = (state: ComputerStateName) => t(`computer.stateHint.${state}`)
 
-/** The hint under the choice: what the computer is, or what the engine says is missing. */
-function ownHint(own: OwnComputerChoice, engineStatus: ComputerStatus | null, failed: boolean): string {
-  if (own === "none") return t("computer.ownNone")
-  if (own === "host") return t("computer.ownHost")
+/** The hint under the switch: what the computer is, or what the engine says is missing. */
+function ownHint(own: boolean, engineStatus: ComputerStatus | null, failed: boolean): string {
+  if (!own) return t("computer.ownOff")
   if (engineStatus?.engine) return t("computer.ownReady", { engine: engineStatus.engine === "podman" ? "Podman" : "Docker" })
   if (engineStatus?.problem) return engineStatus.problem
   if (engineStatus) return t("computer.ownChecking")
@@ -38,9 +34,9 @@ function ownHint(own: OwnComputerChoice, engineStatus: ComputerStatus | null, fa
 interface OwnComputerProps {
   /** The saved agent this computer belongs to; null for a new agent, which has no computer to show yet. */
   agentId: string | null
-  own: OwnComputerChoice
+  own: boolean
   lent: readonly string[]
-  onChange: (change: { own: OwnComputerChoice; lent: string[] }) => void
+  onChange: (change: { own: boolean; lent: string[] }) => void
   /** A team server's computer: folders are typed (the system's picker sees only this computer). */
   remote?: boolean
 }
@@ -64,7 +60,7 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
     })
   }, [])
   useEffect(() => {
-    if (own === "container" && status === null) loadEngine()
+    if (own && status === null) loadEngine()
   }, [own, status, loadEngine])
 
   /** The computer now (a saved agent's only). A failed read keeps what was shown. */
@@ -73,7 +69,7 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
     engine.settings.computerState(agentId).then(setNow).catch(logFailure("computer: state"))
   }, [agentId])
   useEffect(() => {
-    if (own === "container") refresh()
+    if (own) refresh()
   }, [own, refresh])
 
   // Looks again every few seconds while the computer changes or an action runs, and only then.
@@ -84,8 +80,7 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
     return () => clearInterval(timer)
   }, [changing, refresh])
 
-  const choose = (next: OwnComputerChoice) => {
-    if (next === own) return
+  const choose = (next: boolean) => {
     setNotice(null)
     onChange({ own: next, lent: [...lent] })
   }
@@ -118,21 +113,15 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
   return (
     <div>
       <SettingRow
-        lead={<Folder size={16} aria-hidden />}
         title={t("computer.own")}
         hint={ownHint(own, status, statusFailed)}
         tone={warn ? "warning" : undefined}
         control={
-          <Segmented
-            label={t("computer.own")}
-            value={own}
-            options={CHOICES.map((c) => ({ id: c, label: c === "none" ? t("agent.perm.level.none") : c === "container" ? t("computer.ownContainer") : t("computer.ownHostLabel") }))}
-            onChange={(id) => choose(id as OwnComputerChoice)}
-          />
+          <Switch aria-label={t("computer.own")} isSelected={own} onChange={choose}>{""}</Switch>
         }
       />
-      {own === "container" && ready && (
-        <div className="ml-12 flex flex-col gap-3 border-l border-border pb-3 pl-4 pt-1">
+      {own && ready && (
+        <div className="flex flex-col gap-3 border-l border-border pb-3 pl-4 pt-1">
           {agentId && now && (
             <div className="flex flex-col gap-2">
               <div className="flex flex-none items-center gap-2">

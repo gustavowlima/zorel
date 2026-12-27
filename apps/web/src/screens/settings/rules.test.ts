@@ -125,11 +125,10 @@ test("a limit window reads by its id, and a burn that empties it early is a warn
 
 // ---- computer (zorel-model computer.rs tests)
 test("a host or a container without an engine is warned about", () => {
-  expect(ownWarns("host", null)).toBe(true)
-  expect(ownWarns("container", null)).toBe(false)
-  expect(ownWarns("container", { engine: "podman", problem: null })).toBe(false)
-  expect(ownWarns("container", { engine: null, problem: "x" })).toBe(true)
-  expect(ownWarns("none", { engine: null, problem: null })).toBe(false)
+  expect(ownWarns(true, null)).toBe(false)
+  expect(ownWarns(true, { engine: "podman", problem: null })).toBe(false)
+  expect(ownWarns(true, { engine: null, problem: "x" })).toBe(true)
+  expect(ownWarns(false, { engine: null, problem: null })).toBe(false)
 })
 
 test("each state offers only what it can do", () => {

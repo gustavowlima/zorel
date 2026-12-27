@@ -6,9 +6,8 @@ import { Check } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { IS_MAC } from "../../platform/is-mac"
-import { platformText } from "../../platform/messages"
 import { onUpdate, RestartButton, useAppUpdate } from "../../shell/app-update"
-import { ServerVersionRow, useCopyCommand } from "../../shell/server-update"
+import { ServerVersionRow, useCopyCommand, useServerUpdate } from "../../shell/server-update"
 import { defineMessages } from "../../state/messages"
 import { InlineStatus, MONO, logFailure } from "./parts"
 import { shell, type UpdateAnswer } from "./shell"
@@ -48,7 +47,20 @@ function aboutHint(about: About): string {
   }
 }
 
+/** The app's own version (not in a browser, where the app is the server's), and the team server's when there is one. */
 export function AboutGroup() {
+  const app = platform.supports("updates")
+  const server = useServerUpdate()
+  if (!app && !server) return null
+  return (
+    <SettingsGroup title={t("settings.general.updates.group")}>
+      {app && <AppVersionRows />}
+      {server && <ServerVersionRow server={server} />}
+    </SettingsGroup>
+  )
+}
+
+function AppVersionRows() {
   const [about, setAbout] = useState<About>("idle")
   const [version, setVersion] = useState("")
 
@@ -57,13 +69,12 @@ export function AboutGroup() {
   }, [])
 
   const update = useAppUpdate()
-  const canCheck = platform.supports("updates")
   // "On its way" ends when the version arrives (useAppUpdate) or doesn't.
   useEffect(() => onUpdate((version) => { if (!version) setAbout((now) => (now === "found" ? "failed" : now)) }), [])
   // Known at once and without asking the feed, so a check that can't find anything is never offered.
   useEffect(() => {
-    if (canCheck) shell.updateSource().then((source) => { if (source !== "ready") setAbout(source) }, logFailure("about: update source"))
-  }, [canCheck])
+    shell.updateSource().then((source) => { if (source !== "ready") setAbout(source) }, logFailure("about: update source"))
+  }, [])
   const check = () => {
     // A check already running is not started again.
     if (about === "checking") return
@@ -75,10 +86,10 @@ export function AboutGroup() {
   }
 
   return (
-    <SettingsGroup title={t("settings.general.updates.group")}>
+    <>
       <SettingRow
         title={t("settings.general.updates.version", { version })}
-        hint={update.text ?? (canCheck ? aboutHint(about) : platformText("desktopOnly"))}
+        hint={update.text ?? aboutHint(about)}
         control={update.version ? <RestartButton update={update} /> : (
           <>
             {about === "latest" && (
@@ -87,14 +98,13 @@ export function AboutGroup() {
             {about === "noFeed" ? (
               <Button variant="link" className="px-0!" onPress={() => void shell.openExternal(SITE).catch(logFailure("about: site"))}>{m("site")}</Button>
             ) : about !== "unsupported" && (
-              <Button variant="secondary" size="sm" isDisabled={!canCheck || about === "checking"} onPress={check}>{t("settings.general.updates.check")}</Button>
+              <Button variant="secondary" size="sm" isDisabled={about === "checking"} onPress={check}>{t("settings.general.updates.check")}</Button>
             )}
           </>
         )}
       />
       {about === "noFeed" && <InstallCommandRow />}
-      <ServerVersionRow />
-    </SettingsGroup>
+    </>
   )
 }
 

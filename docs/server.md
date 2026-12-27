@@ -65,7 +65,7 @@ The setup also leaves a command on the server, on a machine with systemd running
 |---|---|
 | `zorel status` | the version, the address, whether it answers, and how the last update went (no password) |
 | `zorel update` | installs the latest version, as the button does, and says how it ended |
-| `zorel pair [name]` | a one-time code for another computer or phone: the owner's, or that person's |
+| `zorel pair [name]` | a one-time code for another computer or phone, or to set a new password: the owner's, or that person's |
 | `zorel logs [-f]` | the last 100 lines the server wrote; `-f` keeps following |
 
 The last three ask for your password through `sudo`. Ctrl+C during `zorel update` leaves the update going.
@@ -100,7 +100,7 @@ new code if it expired.
 
 ## The agents' sandbox
 
-Below Full access, agents run in bubblewrap (with socat): they write only where they may and can't open Zorel's data
+Unless an agent never asks (full access), agents run in bubblewrap (with socat): they write only where they may and can't open Zorel's data
 folder. The image and the installer bring both programs, but the machine must let them make namespaces:
 
 - **Docker** refuses that by default; the three `--security-opt` above allow it. They loosen the container's own walls
@@ -138,7 +138,7 @@ first. That site runs as the server's user, outside the agents' sandbox and with
 The saved logins are in `vault.json`, and the key that opens it is beside it. So the vault works only while every agent
 is kept out of that folder, and closes by itself (Settings › Vault says why) when:
 
-- an agent has **Full access**. Only an owner or admin can give it, on the agent's page or on an approval card;
+- an agent **never asks** (full access). Only an owner or admin can give it, on the agent's page or on an approval card;
 - an agent may use **Codex** where Zorel can't fence it (any system but Linux);
 - the sandbox can't start.
 
@@ -235,8 +235,10 @@ revoking the browser ends them.
   address) sign-in is locked for a minute, then longer; a right password releases the e-mail. Failures and locks are in the
   activity log. Behind a proxy, set `ZOREL_TRUSTED_PROXIES` so the address counted is the real one.
 - **Forgot the password / no e-mail yet** (also for people who joined from the app): an owner or admin makes them a code
-  (Settings › Team › New code), they open `/reset`, type it with the new password (and an e-mail if they have none), and every
-  session they had ends. There is no e-mail sending: a mailer is a hook (`makeAuth({ mailer })`), not built.
+  (Settings › Team › New code), they open `/reset` and type it with the new password (and an e-mail if they have none), and
+  every session they had ends. The sign-in page then says which e-mail to use. An owner with nobody to ask runs `zorel pair`
+  on the server: it prints a link to that page too. There is no e-mail sending: a mailer is a hook (`makeAuth({ mailer })`),
+  not built.
 - **Each browser is a device**: it shows in the person's devices (named from the browser, renamable), and revoking it, signing out,
   signing out everywhere, changing the password or removing the person ends its session at once. A session ends after 12 hours
   idle or 7 days.

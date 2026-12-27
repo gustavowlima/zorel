@@ -14,10 +14,14 @@ interface Problem {
   text: string
 }
 
+/** The account whose password was just set: kept for the sign-in page that follows, until someone signs in. */
+const RESET_EMAIL = "zorel.reset-email"
+
 const initial = (kind: Kind): Record<string, string> => {
   const values = Object.fromEntries(FORMS[kind].fields.map((f) => [f.name, ""]))
-  // An invitation link carries its code: the page opens with it filled in.
-  if (kind === "join") values.code = (new URLSearchParams(location.search).get("code") ?? "").slice(0, 32)
+  if (kind === "login") values.email = sessionStorage.getItem(RESET_EMAIL) ?? ""
+  // An invitation or reset link carries its code: the page opens with it filled in.
+  else values.code = (new URLSearchParams(location.search).get("code") ?? "").slice(0, 32)
   return values
 }
 
@@ -28,6 +32,9 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   const [refused, setRefused] = useState(0) // counts refusals, so a repeated one shakes its field again
   const [busy, setBusy] = useState(false)
   const [shown, setShown] = useState(false) // the password in the clear
+  const [askEmail, setAskEmail] = useState(false) // a reset for an account that has no e-mail yet
+  const [resetEmail] = useState(() => (kind === "login" ? sessionStorage.getItem(RESET_EMAIL) : null))
+  const fields = form.fields.filter((f) => kind !== "reset" || f.name !== "email" || askEmail)
   const needsLink = kind === "join" && !values.code // a sign-up opens from its invitation link
 
   // A server still waiting for its first owner has nobody to sign in: /login would bounce back, so no link points there.
@@ -35,7 +42,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   useEffect(() => {
     firstRun().then(setWaiting)
   }, [])
-  const text = needsLink ? t("auth.join.needLink") : form.lead && t(form.lead)
+  const text = needsLink ? t("auth.join.needLink") : resetEmail ? t("auth.reset.done", { email: resetEmail }) : form.lead && t(form.lead)
   const links = waiting === undefined ? [] : form.links.filter((l) => !(waiting && l.href === "/login"))
 
   // The field an error is about takes the focus, so the fix is where the cursor is.
@@ -50,13 +57,21 @@ export function AuthScreen({ kind }: { kind: Kind }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const empty = form.fields.find((f) => f.required && !values[f.name]?.trim())
+    const empty = fields.find((f) => f.required && !values[f.name]?.trim())
     if (empty) return refuse({ field: empty.name, text: t("auth.ui.empty", { field: t(empty.label) }) })
     setBusy(true)
     setProblem(undefined)
     const result = await send(kind, values)
-    if (result.ok) return location.assign(kind === "reset" ? "/login" : "/")
+    if (result.ok) {
+      if (kind === "reset" && result.email) sessionStorage.setItem(RESET_EMAIL, result.email)
+      else sessionStorage.removeItem(RESET_EMAIL)
+      return location.assign(kind === "reset" ? "/login" : "/")
+    }
     setBusy(false)
+    if (result.error === "bad_email" && kind === "reset" && !askEmail) {
+      setAskEmail(true)
+      return refuse({ field: "email", text: t("auth.reset.needEmail") })
+    }
     refuse({ field: FIELD_OF[result.error], text: t(ERROR_TEXT[result.error], { min: MIN_PASSWORD, max: 128 }) })
   }
 
@@ -71,10 +86,10 @@ export function AuthScreen({ kind }: { kind: Kind }) {
             <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{t(form.title)}</h1>
             {text && <p className="m-0 text-body text-pretty text-fg-muted">{text}</p>}
           </header>
-          {problem && !form.fields.some((f) => f.name === problem.field) && <p role="alert" className="m-0 text-body text-danger">{problem.text}</p>}
+          {problem && !fields.some((f) => f.name === problem.field) && <p role="alert" className="m-0 text-body text-danger">{problem.text}</p>}
           {!needsLink && (
             <div className="flex flex-col gap-5">
-              {form.fields.map((f) => {
+              {fields.map((f) => {
                 const secret = f.type === "password"
                 const hintId = f.auto === "new-password" ? `auth-${f.name}-hint` : undefined
                 return (
