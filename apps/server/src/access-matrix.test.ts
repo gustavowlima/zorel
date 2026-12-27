@@ -29,6 +29,7 @@ const SHARED = [
   "GET /api/diary", // spec 059: only the caller's own lines, of chats they see
   // Spec 031: the agenda reads and writes only the caller's own calendar sign-in; routines are filtered per person.
   "GET /api/agenda", "POST /api/agenda/meetings", "PATCH /api/agenda/meetings/:id", "DELETE /api/agenda/meetings/:id", "POST /api/agenda/meetings/now", "POST /api/agenda/meetings/:id/conference", "GET /api/agenda/meetings/:id/conference",
+  "GET /api/github/repositories", // read with the caller's own GitHub key only (github.ts)
   // Spec 032: the caller's own Google sign-in.
   "GET /api/agenda/google", "POST /api/agenda/google/connect", "DELETE /api/agenda/google",
   "GET /api/agenda/google/client", // the client id and the redirect URI only (never the secret); setting it is admins'
