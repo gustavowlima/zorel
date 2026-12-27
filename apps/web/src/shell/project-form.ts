@@ -1,5 +1,4 @@
-// The New project dialog's rules (GPUI sidebar_actions.rs): where the files live, what the name follows, and what is sent.
-export type Where = "none" | "folder" | "repo"
+// The New project dialog's rules: what the name follows, which repositories the list shows, and what is sent.
 
 /** The folder a repository suggests ("app" from https://github.com/me/app.git), as the engine names it (clone.ts). */
 export function repoName(url: string): string | undefined {
@@ -8,30 +7,26 @@ export function repoName(url: string): string | undefined {
   return name === "" ? undefined : name
 }
 
-/** What the name follows: the folder's name for a folder, the repository's for a clone, nothing without a folder. */
-export function suggestedName(where: Where, folder: string, repo: string): string {
-  if (where === "folder") return folder.trim().replace(/[/\\]+$/, "").split(/[/\\]/).pop() ?? ""
-  if (where === "repo") return repoName(repo) ?? ""
-  return ""
+/** Whether the text is a repository's address, not a search in the list. */
+export const isAddress = (text: string): boolean => /:\/\/|^[\w.-]+@[\w.-]+:/.test(text.trim())
+
+/** What the name follows: the repository's name, else the folder's; nothing while a search is being typed. */
+export function suggestedName(folder: string, repo: string): string {
+  if (repo.trim() !== "") return isAddress(repo) ? (repoName(repo) ?? "") : ""
+  return folder.trim().replace(/[/\\]+$/, "").split(/[/\\]/).pop() ?? ""
 }
 
 /** Whether the name takes `suggested` now: not once the person typed one, and not when it already shows it. */
 export const follows = (form: { named: boolean; applied: string }, suggested: string) => !form.named && form.applied !== suggested
 
-interface ProjectFields {
-  where: Where
-  name: string
-  folder: string
-  repo: string
-  cloneInto: string
-}
+/** The repositories whose name holds what was typed; none once an address is in the field. */
+export const matching = <R extends { name: string }>(all: readonly R[], typed: string): readonly R[] =>
+  isAddress(typed) ? [] : all.filter((r) => r.name.toLowerCase().includes(typed.trim().toLowerCase()))
 
-/** The request for the engine, or the key of what is missing (the dialog says it in words). */
-export function projectRequest(f: ProjectFields): { body: { name: string; brief: string; path: string | null; repository?: string } } | { missing: "name" | "folder" | "repository" } {
-  const name = f.name.trim()
+/** The request for the engine, or the key of what is missing (the dialog says it in words). With both, the repository is cloned into the folder. */
+export function projectRequest(f: { name: string; repo: string; folder: string }): { body: { name: string; brief: string; path: string | null; repository?: string } } | { missing: "name" | "repository" } {
+  const [name, repo, folder] = [f.name.trim(), f.repo.trim(), f.folder.trim()]
+  if (repo !== "" && !isAddress(repo)) return { missing: "repository" }
   if (name === "") return { missing: "name" }
-  const [folder, repo, into] = [f.folder.trim(), f.repo.trim(), f.cloneInto.trim()]
-  if (f.where === "folder") return folder === "" ? { missing: "folder" } : { body: { name, brief: "", path: folder } }
-  if (f.where === "repo") return repo === "" ? { missing: "repository" } : { body: { name, brief: "", path: into === "" ? null : into, repository: repo } }
-  return { body: { name, brief: "", path: null } }
+  return { body: { name, brief: "", path: folder === "" ? null : folder, ...(repo !== "" && { repository: repo }) } }
 }

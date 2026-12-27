@@ -17,6 +17,9 @@ const MAX_NEW_FILES = 200 // new files read for the panel's diff
 const OUT_CAP = 2_000 // git's message kept for an error
 const NO_REPO: GitStatus = { repo: false, branch: null, base: null, upstream: null, ahead: 0, behind: 0, files: [], remote: false, gh: false, pr: null, commits: [], conflicts: [] }
 
+// What signs git and gh in when the server has no login of its own (github.ts).
+type SignedIn = Record<string, string>
+
 const failed = (message: string) => new GitFailed({ message })
 // What a command printed, or its own words as the failure.
 const said = (program: string) => ({ out, err, code }: Ran) =>
@@ -153,22 +156,29 @@ const makeGit = Effect.gen(function* () {
     return theirs && theirs !== mine ? { repo: theirs, head: `${mine.split("/").at(-2)}:${branch}` } : { repo: mine, head: branch }
   })
 
+  /** The web address of the repository the folder follows; null without one. */
+  const repository = Effect.fn("git.repository")(function* (cwd: string) {
+    if (!(yield* isRepo(cwd))) return null
+    const repo = (yield* prPlace(cwd, ""))?.repo
+    return repo ? `https://${repo.split("/").length === 2 ? `github.com/${repo}` : repo}` : null
+  })
+
   // The branch's pull request; null without one, or when gh isn't signed in.
-  const prOf = Effect.fnUntraced(function* (cwd: string, branch: string) {
+  const prOf = Effect.fnUntraced(function* (cwd: string, branch: string, env: SignedIn) {
     const place = gh ? yield* prPlace(cwd, branch) : undefined
     if (!gh || !place) return null
-    const { out } = yield* clean(cwd, (run) => run(gh, ["pr", "view", place.head, "--repo", place.repo, "--json", "number,url,state,title"]))
+    const { out } = yield* clean(cwd, (run) => run(gh, ["pr", "view", place.head, "--repo", place.repo, "--json", "number,url,state,title"], env))
     const pr = JSON.parse(out) as { number: number; url: string; state: string; title: string }
     return { number: pr.number, url: pr.url, state: pr.state.toLowerCase(), title: pr.title }
   }, Effect.catchCause(() => Effect.succeed(null)))
 
-  const status = Effect.fn("git.status")(function* (cwd: string) {
+  const status = Effect.fn("git.status")(function* (cwd: string, env: SignedIn = {}) {
     if (!(yield* isRepo(cwd))) return NO_REPO
     const now = parsePorcelain(yield* git(cwd, ["status", "--porcelain=v1", "-b", "--untracked-files=all"]))
     const remote = (yield* word(cwd, ["remote"])) !== ""
     const { pr, conflicts, base, log } = yield* Effect.all(
       {
-        pr: remote && now.branch ? prOf(cwd, now.branch) : Effect.succeed(null),
+        pr: remote && now.branch ? prOf(cwd, now.branch, env) : Effect.succeed(null),
         conflicts: Effect.map(quiet(cwd, ["diff", "--name-only", "--diff-filter=U"]), linesOf),
         base: baseBranch(cwd),
         log: quiet(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"])
@@ -232,7 +242,7 @@ const makeGit = Effect.gen(function* () {
    * To the branch's upstream, or a new one of the same name on origin. The push itself carries the person's keys, so it
    * runs outside the sandbox and away from the repository (`clean`): its hooks don't run.
    */
-  const push = Effect.fn("git.push")(function* (cwd: string) {
+  const push = Effect.fn("git.push")(function* (cwd: string, env: SignedIn = {}) {
     const { branch, upstream } = yield* status(cwd)
     if (!branch) return yield* failed("Not on a branch.")
     const setting = (key: string) => (upstream ? word(cwd, ["config", "--get", `branch.${branch}.${key}`]) : Effect.succeed(""))
@@ -242,17 +252,17 @@ const makeGit = Effect.gen(function* () {
     const url = (yield* git(cwd, ["remote", "get-url", "--push", "--", remote])).trim()
     if (!isNetworkUrl(url)) return yield* failed("This remote isn't an address on the network: push it from a terminal.")
     const sha = (yield* git(cwd, ["rev-parse", "HEAD"])).trim()
-    yield* clean(cwd, (run) => Effect.flatMap(run("git", ["push", "--", url, `${sha}:${target}`]), said("git")))
+    yield* clean(cwd, (run) => Effect.flatMap(run("git", ["push", "--", url, `${sha}:${target}`], env), said("git")))
     yield* git(cwd, ["update-ref", `refs/remotes/${remote}/${branch}`, sha])
     if (!upstream) yield* quiet(cwd, ["branch", `--set-upstream-to=${remote}/${branch}`])
     return branch
   })
 
-  const createPr = Effect.fn("git.createPr")(function* (cwd: string, title: string, body: string) {
+  const createPr = Effect.fn("git.createPr")(function* (cwd: string, title: string, body: string, env: SignedIn = {}) {
     if (!gh) return yield* failed("The GitHub CLI (gh) is not installed.")
-    const place = yield* prPlace(cwd, yield* push(cwd))
+    const place = yield* prPlace(cwd, yield* push(cwd, env))
     if (!place) return yield* failed("This remote isn't a repository gh can open a pull request in.")
-    const out = yield* clean(cwd, (run) => Effect.flatMap(run(gh, ["pr", "create", "--repo", place.repo, "--head", place.head, "--title", title, "--body", body]), said("gh")))
+    const out = yield* clean(cwd, (run) => Effect.flatMap(run(gh, ["pr", "create", "--repo", place.repo, "--head", place.head, "--title", title, "--body", body], env), said("gh")))
     return out.trim().split("\n").at(-1) ?? ""
   })
 
@@ -400,7 +410,7 @@ const makeGit = Effect.gen(function* () {
   })
 
   return {
-    status, uncommitted, isRepo, isRoot, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
+    status, repository, uncommitted, isRepo, isRoot, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
     addWorktree, removeWorktree, mergeWorktree, discardWorktree, copyHoldsWork, worktreeSummary
   } as const
 })

@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { ask, DataDir, projectFor } from "../chat"
 import { branchFor, cleanMessage, Git, parsePrDraft } from "../git"
 import { Store } from "../db"
+import { makeGitHub } from "../github"
 import type { Engines } from "../engines"
 import { channelPolicy } from "../visibility"
 import { Actor } from "../access"
@@ -21,6 +22,9 @@ export const ChatGit = Effect.gen(function* () {
   const services = yield* Effect.context<Store | Engines | DataDir>()
   const runtime = yield* Runtime
   const git = yield* Git
+  const github = yield* makeGitHub
+  const projectOf = (chatId: string) => Effect.map(store.chat(chatId), (chat) => chat?.projectId ?? null)
+  const signIn = (chatId: string) => Effect.flatMap(projectOf(chatId), github.signIn)
   // What changes a repository goes on when the screen that asked closes: never half a merge, or a worktree gone and still on record.
   const stays = yield* staysRunning
   // A git step in the audit log, on the chat's project.
@@ -45,7 +49,7 @@ export const ChatGit = Effect.gen(function* () {
       return { chat, project, wt, agent }
     })
   return chatHandlers({
-    git: ({ params }) => Effect.flatMap(chatRoot(params.id), (root) => Effect.orDie(git.status(root))),
+    git: ({ params }) => Effect.flatMap(chatRoot(params.id), (root) => Effect.flatMap(signIn(params.id), (env) => Effect.orDie(git.status(root, env)))),
     gitDiff: ({ params }) => Effect.flatMap(chatRoot(params.id), git.uncommitted),
     // The chat's model drafts the message from the diff (commit) or the commits ahead of the default branch (PR).
     gitDraft: ({ params, payload }) =>
@@ -71,14 +75,14 @@ export const ChatGit = Effect.gen(function* () {
     gitPush: ({ params }) =>
       stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
-        yield* git.push(root)
+        yield* github.as(yield* projectOf(params.id), (env) => git.push(root, env))
         yield* gitAudit(params.id, Actions.gitPushed, {})
       }))
     ,
     gitPr: ({ params, payload }) =>
       stays(Effect.gen(function* () {
         const root = yield* chatRoot(params.id)
-        const url = yield* git.createPr(root, payload.title, payload.body)
+        const url = yield* github.as(yield* projectOf(params.id), (env) => git.createPr(root, payload.title, payload.body, env))
         yield* gitAudit(params.id, Actions.gitPrCreated, { url, title: payload.title })
         return { url }
       }))

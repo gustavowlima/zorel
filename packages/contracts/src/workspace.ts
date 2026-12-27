@@ -28,6 +28,16 @@ export const FolderListing = Schema.Struct({
 }).annotate({ identifier: "FolderListing" })
 export type FolderListing = typeof FolderListing.Type
 
+// The repositories a new project can start from. `git`: "own" on a person's computer (their git is signed in already, there
+// is nothing to list), "connect" on a server until they connect GitHub, then "ready" with theirs, last pushed first.
+export const GitHubRepositories = Schema.Struct({
+  git: Schema.Literals(["own", "connect", "ready"]),
+  repositories: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String, private: Schema.Boolean }))
+}).annotate({ identifier: "GitHubRepositories" })
+export type GitHubRepositories = typeof GitHubRepositories.Type
+// The repository a project's folder follows, as a web address (never what may be in its remote: a user, a password).
+export const ProjectRepository = Schema.Struct({ url: Schema.NullOr(Schema.String) }).annotate({ identifier: "ProjectRepository" })
+
 export const FileDiff = Schema.Struct({
   path: Schema.String,
   status: Schema.Literals(["added", "modified", "deleted"]),
@@ -142,7 +152,11 @@ export type GitCommitFile = typeof GitCommitFile.Type
 export const PreviewRequest = Schema.Struct({ script: Schema.optional(Text(100)), command: Schema.optional(Text(1000)), folder: Schema.optional(Text(500)) })
 // Why it didn't come up (the problem, or the server's last output).
 export class PreviewFailed extends Schema.Error<PreviewFailed>("zorel/PreviewFailed")({ _tag: Schema.tag("PreviewFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
-export class GitFailed extends Schema.Error<GitFailed>("zorel/GitFailed")({ _tag: Schema.tag("GitFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
+// `reason`: GitHub refused, and what the person can do: connect it, put a new key, or let the key reach the repository.
+export class GitFailed extends Schema.Error<GitFailed>("zorel/GitFailed")(
+  { _tag: Schema.tag("GitFailed"), message: Schema.String, reason: Schema.optionalKey(Schema.Literals(["github_connect", "github_key", "github_access"])) },
+  { httpApiStatus: 400 }
+) {}
 export const GitText = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(20_000))
 export const GitDraft = Schema.Struct({ title: Schema.String, body: Schema.String })
 export const WorkspaceFile = Schema.Struct({ path: Schema.String, status: Schema.NullOr(Schema.Literals(["added", "modified", "deleted"])) }).annotate({ identifier: "WorkspaceFile" })

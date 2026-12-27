@@ -6,6 +6,8 @@ import { HttpApiBuilder } from "effect/http-api"
 import { DataDir } from "../chat"
 import { Store } from "../db"
 import { cloneRepo, cloneTarget } from "../clone"
+import { makeGitHub } from "../github"
+import { Git } from "../git"
 import { Actor } from "../access"
 import { Actions, Audit, changed } from "../audit"
 import { forgetConnector, Secrets } from "../secrets"
@@ -22,6 +24,8 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
     const secrets = yield* Secrets
     const workspace = yield* Workspace
     const audit = yield* Audit
+    const github = yield* makeGitHub
+    const git = yield* Git
     // A folder is stored only after the Workspace accepts it (absolute, real, a directory, not root/home/data).
     const withPath = <T extends { path?: string | null | undefined }>(input: T) =>
       input.path ? Effect.map(workspace.validate(input.path), (path) => ({ ...input, path })) : Effect.succeed(input)
@@ -62,7 +66,10 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
           // With a repository: cloned first (clone.ts limits what it may reach), and the clone is the project's folder.
           // Who leaves while it clones gives it up: nothing stays on the disk, and asking again works.
           const opts = { server: process.env.ZOREL_SERVER === "1", dataDir }
-          return yield* cloneRepo(payload.repository, cloneTarget(payload.path, payload.repository), opts, (path) => make({ ...payload, path })).pipe(Effect.provide(platform))
+          const repository = payload.repository
+          return yield* github.as(null, (env) =>
+            Effect.flatMap(github.settings(env, repository), (config) => cloneRepo(repository, cloneTarget(payload.path, repository), { ...opts, env, config }, (path) => make({ ...payload, path })))
+          ).pipe(Effect.provide(platform))
         })
       )
       .handle("update", ({ params, payload }) =>
@@ -77,6 +84,14 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
           const after = yield* Effect.flatMap(withPath(payload), (p) => found(store.updateProject(params.id, p)))
           if (before) yield* audit.record(Actions.projectUpdated, { target: after, ...changed(before, after, ["name", "brief", "path", "agentIds", "teamIds", "sharedBrowser"]) })
           return after
+        })
+      )
+      .handle("repositories", () => github.repositories)
+      .handle("repository", ({ params }) =>
+        Effect.gen(function* () {
+          const project = yield* store.project(params.id)
+          if (!project) return yield* notFound()
+          return { url: project.path ? yield* git.repository(project.path) : null }
         })
       )
       .handle("files", ({ params, query }) =>

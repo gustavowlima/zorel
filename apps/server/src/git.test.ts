@@ -18,6 +18,7 @@ afterAll(() => runtime.dispose())
 const git = await runtime.runPromise(Git)
 const promised = <A extends unknown[], R, E>(f: (...args: A) => Effect.Effect<R, E>) => (...args: A) => runtime.runPromise(f(...args))
 const [status, commit, push, checkout, switchToNewBranch, branches, commitFiles, commitDraftPrompt] = [promised(git.status), promised(git.commit), promised(git.push), promised(git.checkout), promised(git.switchToNewBranch), promised(git.branches), promised(git.commitFiles), promised(git.commitDraftPrompt)]
+const repositoryUrl = promised(git.repository)
 const [addWorktree, removeWorktree, mergeWorktree, copyHoldsWork, worktreeSummary] = [promised(git.addWorktree), promised(git.removeWorktree), promised(git.mergeWorktree), promised(git.copyHoldsWork), promised(git.worktreeSummary)]
 
 test("what isn't committed yet comes file by file, and the index stays as it was", async () => {
@@ -135,6 +136,12 @@ test("status, draft, commit and branch in a real repository", async () => {
   writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
   writeFileSync(join(dir, "b.ts"), "export const b = 1\n")
   const s = await status(dir)
+  expect(await repositoryUrl(dir)).toBeNull()
+  Bun.spawnSync(["git", "remote", "add", "elsewhere", "https://ana:key@github.com/me/app.git"], { cwd: dir })
+  expect(await repositoryUrl(dir)).toBe("https://github.com/me/app")
+  Bun.spawnSync(["git", "remote", "set-url", "elsewhere", "git@git.example.com:team/site.git"], { cwd: dir })
+  expect(await repositoryUrl(dir)).toBe("https://git.example.com/team/site")
+  Bun.spawnSync(["git", "remote", "remove", "elsewhere"], { cwd: dir })
   expect(s).toMatchObject({ repo: true, branch: "main", base: "main", remote: false, pr: null })
   expect(s.files).toEqual([{ path: "a.ts", status: "modified" }, { path: "b.ts", status: "added" }])
   const prompt = await commitDraftPrompt(dir)

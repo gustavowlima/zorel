@@ -6,6 +6,19 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-28
+
+### Added
+
+- **Private GitHub repositories on a server:** connect GitHub in Settings, Connectors, and that is enough to make a project from a private repository, push its commits and open pull requests from the chat's Git panel. Each person uses their own key; it goes only to github.com, and is never kept in the project or given to an agent. Commits made in the clone carry your GitHub name, with the address GitHub gives to keep yours private.
+
+### Changed
+
+- **A new project asks only what matters:** its name and, if there is one, its repository, picked from a list of yours or pasted. It no longer asks where the files live: Zorel sets the folder up, and choosing one yourself is under Advanced. In the app on your own computer the folder stays in sight.
+- **A project shows the repository it follows,** with a link, instead of a folder on the server you can't see.
+- **When GitHub refuses, Zorel says what to do:** connect it, make a new key, or let the key reach that repository.
+- **Making a GitHub key takes fewer steps:** the link opens GitHub's form with the permissions already chosen; pick the repositories.
+
 ## [0.8.9] - 2026-12-27
 
 ### Added
@@ -390,6 +403,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.10]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.10
 [0.8.9]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.9
 [0.8.8]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.8
 [0.8.7]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.7

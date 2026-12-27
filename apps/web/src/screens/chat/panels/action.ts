@@ -1,5 +1,6 @@
 // Running one engine action with a busy name, a result line and a refusal line (what the GPUI tabs keep in their state).
 import { useCallback, useRef, useState } from "react"
+import { t } from "@zorel/i18n"
 import { engine } from "../../../engine"
 
 interface ActionState {
@@ -25,7 +26,7 @@ export function useAction() {
       return { value: result }
     } catch (error) {
       console.warn(step, error)
-      setState({ busy: null, error: engine.panels.refusalOf(error) ?? text.fallback, done: null })
+      setState({ busy: null, error: engine.panels.refusalOf(error, (reason) => t(`workspace.invalid.${reason}` as "workspace.invalid.missing")) ?? text.fallback, done: null })
       return undefined
     } finally {
       busy.current = false

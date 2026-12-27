@@ -6,6 +6,7 @@ import { CommentIcon } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { platform } from "../../platform"
 import { useResource } from "../../state/resource"
 import { People } from "./people"
 import { Block, Body, ErrorText, Muted } from "./parts"
@@ -107,6 +108,8 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
   const [brief, setBrief] = useState(project.brief)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const { state: followed } = useResource(() => engine.projects.repository(project.id))
+  const repository = followed.kind === "ready" ? followed.data.url : null
   const reset = () => {
     setName(project.name)
     setPath(project.path ?? "")
@@ -139,7 +142,14 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
     <Block title={t("project.about")}>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Field label={t("project.name")} value={name} onChange={setName} />
-        <Field label={t("workspace.folder")} description={t("workspace.folderHint")} placeholder={t("workspace.folderPlaceholder")} value={path} onChange={setPath} />
+        {repository && (
+          <div className="flex flex-col gap-1.5">
+            <span className="zr-field-label">{t("project.follows")}</span>
+            <a className="w-fit text-accent-text hover:underline" href={repository} target="_blank" rel="noreferrer noopener">{repository.replace("https://", "")}</a>
+          </div>
+        )}
+        {/* In a browser the folder is the server's: with a repository to show, it says nothing. */}
+        {!(repository && platform.kind === "web") && <Field label={t("workspace.folder")} description={t("workspace.folderHint")} placeholder={t("workspace.folderPlaceholder")} value={path} onChange={setPath} />}
         <Field label={t("project.brief")} description={t("project.briefHint")} multiline value={brief} onChange={setBrief} />
         {error && <ErrorText>{error}</ErrorText>}
         {dirty && (

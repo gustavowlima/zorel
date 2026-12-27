@@ -4689,6 +4689,72 @@
     "ProjectsFoldersSuccess": {
       "$ref": "#/$defs/FolderListing"
     },
+    "GitHubRepositories": {
+      "type": "object",
+      "properties": {
+        "git": {
+          "type": "string",
+          "enum": [
+            "own",
+            "connect",
+            "ready"
+          ]
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "private": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "private"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "git",
+        "repositories"
+      ],
+      "additionalProperties": true
+    },
+    "ProjectsRepositoriesSuccess": {
+      "$ref": "#/$defs/GitHubRepositories"
+    },
+    "ProjectRepository": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": true
+    },
+    "ProjectsRepositorySuccess": {
+      "$ref": "#/$defs/ProjectRepository"
+    },
     "ProjectsUpdateSuccess": {
       "$ref": "#/$defs/Project"
     },

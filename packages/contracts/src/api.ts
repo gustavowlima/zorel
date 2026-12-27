@@ -8,7 +8,7 @@ import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInpu
 import { LIMITS } from "./limits"
 import { VaultGroup } from "./vault"
 import { MeetingsGroup } from "./meetings"
-import { FileDiff, FindQuery, FindResult, FolderListing, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace"
+import { FileDiff, FindQuery, FindResult, FolderListing, GitHubRepositories, ProjectRepository, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace"
 
 // ---------- API ----------
 
@@ -206,6 +206,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("list", "/api/projects", { success: Schema.Array(Project) }))
       .add(HttpApiEndpoint.post("create", "/api/projects", { payload: NewProject, success: Project, error: [WorkspaceInvalid, GitFailed] }))
       .add(HttpApiEndpoint.get("folders", "/api/folders", { query: { dir: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1024))) }, success: FolderListing, error: WorkspaceInvalid }))
+      .add(HttpApiEndpoint.get("repositories", "/api/github/repositories", { success: GitHubRepositories, error: GitFailed }))
+      .add(HttpApiEndpoint.get("repository", "/api/projects/:id/repository", { params: idParam, success: ProjectRepository, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.patch("update", "/api/projects/:id", { params: idParam, payload: ProjectPatch, success: Project, error: [HttpApiError.NotFound, WorkspaceInvalid] }))
       // Files of the workspace (up to MAX_WORKSPACE_FILES), marked with what changed since the project's first checkpoint in this chat.
       .add(HttpApiEndpoint.get("files", "/api/projects/:id/files", { params: idParam, query: { chatId: Schema.optionalKey(Id) }, success: Schema.Array(WorkspaceFile), error: HttpApiError.NotFound }))

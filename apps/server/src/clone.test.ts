@@ -52,9 +52,14 @@ describe("cloning a project's repository", () => {
     expect(repoName("git@github.com:me/zorel.git")).toBe("zorel")
     expect(cloneTarget(null, "https://github.com/me/zorel.git", home)).toBe(join(home, "zorel"))
     expect(cloneTarget("~/work/x", "https://github.com/me/zorel", home)).toBe(join(home, "work/x"))
+    mkdirSync(join(home, "zorel"))
+    expect(cloneTarget(null, "https://github.com/me/zorel.git", home)).toBe(join(home, "zorel")) // empty: still free
+    writeFileSync(join(home, "zorel", "a"), "")
+    expect(cloneTarget("", "https://github.com/me/zorel.git", home)).toBe(join(home, "zorel-2"))
+    expect(cloneTarget("~/zorel", "https://github.com/me/zorel.git", home)).toBe(join(home, "zorel")) // asked for: said, not moved
     const data = join(home, "data")
     mkdirSync(data)
-    expect(targetProblem(join(home, "zorel"), data, home)).toBeNull()
+    expect(targetProblem(join(home, "new"), data, home)).toBeNull()
     expect(targetProblem(home, data, home)).not.toBeNull()
     expect(targetProblem(join(data, "x"), data, home)).not.toBeNull()
     expect(targetProblem(join(home, "missing", "x"), data, home)).toContain("doesn't exist")

@@ -67,5 +67,6 @@ test("a folder the engine refuses is said in words, git's own message as it is",
   const say = (reason: string) => `words:${reason}`
   expect(refusalOf({ body: { reason: "missing" } }, say)).toBe("words:missing")
   expect(refusalOf({ body: { message: "fatal: not found" } }, say)).toBe("fatal: not found")
+  expect(refusalOf({ body: { message: "fatal: not found", reason: "github_access" } }, say)).toBe("words:github_access")
   expect(refusalOf(new Error("offline"), say)).toBe("offline")
 })
