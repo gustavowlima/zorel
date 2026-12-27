@@ -25,7 +25,7 @@ const open = (id: string, name: string, url: string): CatalogEntry => ({ id, nam
 
 /** The catalog: hosted servers that sign in with OAuth, GitHub with a key, a few that need nothing. */
 export const CATALOG: readonly CatalogEntry[] = [
-  { id: "github", name: "GitHub", url: "https://api.githubcopilot.com/mcp/", command: "", auth: "token", tokenUrl: "https://github.com/settings/personal-access-tokens/new" },
+  { id: "github", name: "GitHub", url: "https://api.githubcopilot.com/mcp/", command: "", auth: "token", tokenUrl: "https://github.com/settings/personal-access-tokens/new?name=Zorel&contents=write&pull_requests=write&issues=write" },
   hosted("notion", "Notion", "https://mcp.notion.com/mcp"),
   hosted("linear", "Linear", "https://mcp.linear.app/mcp"),
   hosted("atlassian", "Jira & Confluence", "https://mcp.atlassian.com/v1/mcp"),

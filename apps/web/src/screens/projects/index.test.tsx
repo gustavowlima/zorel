@@ -7,9 +7,9 @@ const agent = (id: string, over: Record<string, unknown> = {}) => ({ id, name: i
 const project = (over: Record<string, unknown> = {}) => ({ id: "p1", name: "Atlas", brief: "Ship it", path: "/work/atlas", agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0, ...over })
 const server = (id: string, projectId: string | null) => ({ id, projectId, name: id, command: "npx", args: ["-y", "docs"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 
-const api = vi.hoisted(() => ({ list: vi.fn(), agents: vi.fn(), teams: vi.fn(), chats: vi.fn(), statuses: vi.fn(), update: vi.fn(), connectors: vi.fn(), addConnector: vi.fn(), patchConnector: vi.fn(), removeConnector: vi.fn(), testConnector: vi.fn(), signInConnector: vi.fn(), team: vi.fn(), projectMembers: vi.fn(), setMember: vi.fn() }))
+const api = vi.hoisted(() => ({ repository: vi.fn(async (): Promise<{ url: string | null }> => ({ url: null })), list: vi.fn(), agents: vi.fn(), teams: vi.fn(), chats: vi.fn(), statuses: vi.fn(), update: vi.fn(), connectors: vi.fn(), addConnector: vi.fn(), patchConnector: vi.fn(), removeConnector: vi.fn(), testConnector: vi.fn(), signInConnector: vi.fn(), team: vi.fn(), projectMembers: vi.fn(), setMember: vi.fn() }))
 const extra = vi.hoisted(() => ({ days: vi.fn(), memories: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { projects: api, usage: { days: extra.days }, chats: { memories: extra.memories }, changes: () => () => {} } }))
+vi.mock("../../engine", () => ({ engine: { projects: api, workspaces: { repositories: async () => ({ git: "ready", repositories: [] }) }, usage: { days: extra.days }, chats: { memories: extra.memories }, changes: () => () => {} } }))
 
 const show = async (path = "/p1") => {
   const { default: Projects } = await import("./index")
@@ -59,7 +59,13 @@ test("the empty list offers New project, which opens the dialog that adds one", 
   api.list.mockResolvedValue([])
   await open("/projects")
   fireEvent.click(await screen.findByRole("button", { name: "New project" }))
-  expect(await screen.findByRole("heading", { name: "Add project" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "New project" })).toBeTruthy()
+})
+
+test("the project says which repository it follows", async () => {
+  api.repository.mockResolvedValueOnce({ url: "https://github.com/me/app" })
+  await show()
+  expect((await screen.findByRole("link", { name: "github.com/me/app" })).getAttribute("href")).toBe("https://github.com/me/app")
 })
 
 test("a project's page loads, fails with Try again, and says when the project is gone", async () => {

@@ -1,6 +1,6 @@
 // The engine's projects endpoints (spec 036 phase 2): the project's data, the agents, teams and chats its page names, the
 // connectors only it gets (Tools tab) and, on a team server, who belongs to it.
-import { Agent, AgentTeam, Chat, McpServer, Project, ToolInfo } from "@zorel/contracts"
+import { Agent, AgentTeam, Chat, McpServer, Project, ProjectRepository, ToolInfo } from "@zorel/contracts"
 import { ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
 import type { Client } from "../client"
@@ -49,6 +49,8 @@ export const projectsApi = (client: Client) => ({
   list: () => client.get("/api/projects", Schema.Array(Project)),
   /** Saves some fields of a project; a folder the engine refuses comes back as an EngineError whose body says why. */
   update: (id: string, patch: ProjectPatch) => client.patch(`/api/projects/${encodeURIComponent(id)}`, patch, Project),
+  /** The web address of the repository the project's folder follows; `url: null` without one. */
+  repository: (id: string) => client.get(`/api/projects/${encodeURIComponent(id)}/repository`, ProjectRepository),
   agents: () => client.get("/api/agents", Schema.Array(Agent)),
   teams: () => client.get("/api/teams", Schema.Array(AgentTeam)),
   chats: () => client.get("/api/chats", Schema.Array(Chat)),

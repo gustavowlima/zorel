@@ -68,9 +68,11 @@ export function findQuery(options: FindOptions): string {
   return query.join("&")
 }
 
-/** git's or gh's own words from a refusal (`{ message }` in the engine's JSON body), else undefined. */
-export function refusalOf(error: unknown): string | undefined {
+/** Why an action was refused: its reason in the person's language (`say`) when the engine names one, else git's or gh's own words, else undefined. */
+export function refusalOf(error: unknown, say?: (reason: string) => string): string | undefined {
   const body = error instanceof EngineError ? error.body : undefined
+  const reason = typeof body === "object" && body !== null ? (body as { reason?: unknown }).reason : undefined
+  if (say && typeof reason === "string") return say(reason)
   const message = typeof body === "object" && body !== null ? (body as { message?: unknown }).message : undefined
   return typeof message === "string" && message !== "" ? message : undefined
 }

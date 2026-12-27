@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
-  workspaces: { renameChat: vi.fn(), removeChat: vi.fn(), removeProject: vi.fn(), reorderChats: vi.fn(), reorderProjects: vi.fn(), createChannel: vi.fn(), createProject: vi.fn(), folders: vi.fn(), paused: vi.fn(), setPaused: vi.fn() },
+  workspaces: { renameChat: vi.fn(), removeChat: vi.fn(), removeProject: vi.fn(), reorderChats: vi.fn(), reorderProjects: vi.fn(), createChannel: vi.fn(), createProject: vi.fn(), repositories: vi.fn(async () => ({ git: "ready", repositories: [] })), folders: vi.fn(), paused: vi.fn(), setPaused: vi.fn() },
   usage: { accounts: vi.fn(), readLimits: vi.fn() }
 }))
 vi.mock("../engine", () => ({ engine }))
@@ -218,5 +218,5 @@ test("New channel and New project open their dialogs", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   fireEvent.click(screen.getByRole("button", { name: "New project" }))
-  expect(await screen.findByRole("dialog", { name: "Add project" })).toBeTruthy()
+  expect(await screen.findByRole("dialog", { name: "New project" })).toBeTruthy()
 })

@@ -62,6 +62,8 @@ test("git's own words come from the refusal body", async () => {
   const error = await engine.panels.gitCommit("c1", "x").catch((e: unknown) => e)
   expect(error).toBeInstanceOf(EngineError)
   expect(refusalOf(error)).toBe("nothing to commit")
+  expect(refusalOf(error, (reason) => reason)).toBe("nothing to commit")
+  expect(refusalOf(new EngineError("x", { message: "fatal", reason: "github_key" }), (reason) => `say:${reason}`)).toBe("say:github_key")
   expect(refusalOf(new Error("x"))).toBeUndefined()
 })
 

@@ -269,6 +269,11 @@ server's address in a browser only says to use the app.
 - **API keys**: Settings › Providers, stored in the vault.
 - **Connectors (OAuth)**: the service sends you back to `ZOREL_PUBLIC_URL/api/oauth/callback`; register that
   address where the service asks for a redirect URL.
+- **GitHub**: each person connects theirs in Settings › Connectors with an access key (a fine-grained personal access
+  token: Contents and Pull requests with write, for the repositories they choose). The agents use it as a connector, and
+  on the server it also signs that person's own clones, pushes and pull requests in, over https. The key goes to
+  github.com only; an agent's shell never gets it, so a `git push` or `git pull` an agent runs itself still needs a login
+  of the server's own (`gh auth login` as the user Zorel runs as).
 
 ## Backup and restore
 

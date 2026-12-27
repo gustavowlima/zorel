@@ -2,7 +2,8 @@
 // folder becomes the project's. What a URL may reach is limited, because the clone runs on the machine Zorel runs on:
 // on a team server only https to public addresses (no file://, ext::, ssh with the server's keys, nor the server's
 // own network or the cloud's metadata address); on this computer https and ssh too (your own keys). Never a password
-// in the URL (it would stay in .git/config), and never a credential prompt (the clone fails instead of hanging).
+// in the URL (it would stay in .git/config), and never a credential prompt (the clone fails instead of hanging). A
+// private GitHub repository opens on a server with the GitHub the person connected (github.ts).
 import { GitFailed } from "@zorel/contracts"
 import { Effect, Exit, FileSystem } from "effect"
 import { ChildProcess } from "effect/process"
@@ -66,9 +67,13 @@ const publicHost = Effect.fnUntraced(function* (url: string) {
   return found.some((a) => isInternal(a.address)) ? "That address is on the server's own network; only public repositories can be cloned from here." : null
 })
 
-/** Where the clone goes: the folder asked for (~ is the home), else ~/<repository name>. */
+const isTaken = (dir: string) => existsSync(dir) && (!statSync(dir).isDirectory() || readdirSync(dir).some((f) => !f.startsWith(WORK)))
+
+/** Where the clone goes: the folder asked for (~ is the home), else ~/<repository name>, or the first free ~/<name>-2, -3… */
 export function cloneTarget(path: string | null | undefined, url: string, home = homedir()): string {
-  const raw = path?.trim() || `~/${repoName(url)}`
+  const asked = path?.trim()
+  const free = (name: string) => [name, ...Array.from({ length: 98 }, (_, i) => `${name}-${i + 2}`)].find((n) => !isTaken(join(home, n))) ?? name
+  const raw = asked || `~/${free(repoName(url))}`
   return resolve(raw === "~" ? home : raw.startsWith("~/") ? join(home, raw.slice(2)) : raw)
 }
 
@@ -83,18 +88,24 @@ export function targetProblem(dest: string, dataDir: string, home = homedir()): 
   const data = existsSync(dataDir) ? realpathSync(dataDir) : resolve(dataDir)
   if (real === sep || real === realpathSync(home) || real === data || real.startsWith(data + sep) || data.startsWith(real + sep)) return "That folder can't hold a project."
   // What a clone cut short left (Zorel was killed) doesn't count: the next one removes it.
-  if (existsSync(real) && (!statSync(real).isDirectory() || readdirSync(real).some((f) => !f.startsWith(WORK)))) return notEmpty(real)
+  if (isTaken(real)) return notEmpty(real)
   return null
+}
+
+/** `env`: what signs git in, for this command only. `config`: `-c` settings the new repository keeps (github.ts). */
+interface SignIn {
+  readonly env?: Record<string, string>
+  readonly config?: ReadonlyArray<string>
 }
 
 /**
  * Clones `url` into `dest` after the checks above and hands the folder to `use` (the project is made there). All or
  * nothing: a clone that fails or whose person leaves, or a `use` that fails, leaves the disk as it was.
  */
-export const cloneRepo = Effect.fn("clone.repo")(function* <A, E, R>(url: string, dest: string, opts: { server: boolean; dataDir: string }, use: (path: string) => Effect.Effect<A, E, R>) {
+export const cloneRepo = Effect.fn("clone.repo")(function* <A, E, R>(url: string, dest: string, opts: { server: boolean; dataDir: string } & SignIn, use: (path: string) => Effect.Effect<A, E, R>) {
   const bad = repoProblem(url, opts.server) ?? targetProblem(dest, opts.dataDir) ?? (opts.server ? yield* publicHost(url.trim()) : null)
   if (bad) return yield* new GitFailed({ message: bad })
-  return yield* gitClone(url.trim(), dest, opts.server ? "https" : "https:ssh", use)
+  return yield* gitClone(url.trim(), dest, opts.server ? "https" : "https:ssh", use, opts)
 })
 
 const gitFailed = (e: { readonly message: string }) => new GitFailed({ message: e.message })
@@ -102,7 +113,7 @@ const gitFailed = (e: { readonly message: string }) => new GitFailed({ message: 
 const busy = new Set<string>()
 
 /** git clone with only `protocols` allowed (git's GIT_ALLOW_PROTOCOL) and no prompts. */
-export const gitClone = Effect.fn("clone.git")(function* <A, E, R>(url: string, dest: string, protocols: string, use: (path: string) => Effect.Effect<A, E, R>) {
+export const gitClone = Effect.fn("clone.git")(function* <A, E, R>(url: string, dest: string, protocols: string, use: (path: string) => Effect.Effect<A, E, R>, signIn: SignIn = {}) {
   const git = which("git")
   if (!git) return yield* new GitFailed({ message: "git isn't installed on this machine." })
   const fs = yield* FileSystem.FileSystem
@@ -128,9 +139,9 @@ export const gitClone = Effect.fn("clone.git")(function* <A, E, R>(url: string, 
   yield* Effect.addFinalizer(() => remove(name))
 
   const { code, err } = yield* runToEnd(
-    ChildProcess.make(git, ["clone", "--", url, work], {
+    ChildProcess.make(git, ["clone", ...(signIn.config ?? []), "--", url, work], {
       stdin: "ignore",
-      env: { GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: protocols, GIT_SSH_COMMAND: "ssh -o BatchMode=yes" },
+      env: { GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: protocols, GIT_SSH_COMMAND: "ssh -o BatchMode=yes", ...signIn.env },
       extendEnv: true,
       forceKillAfter: "5 seconds"
     })

@@ -2,7 +2,7 @@
 // statuses, the palette's search, Home's brief, new channels and projects.
 // TODO(multi-engine): a place is an engine; listing, creating and switching them is the Rust shell's (phase 3). These
 // calls act on the engine the page is bound to now.
-import { AgentTeam, Chat, FolderListing, ModelInfo, Preferences, Project, Routine, SearchHit, Today } from "@zorel/contracts"
+import { AgentTeam, Chat, FolderListing, GitHubRepositories, ModelInfo, Preferences, Project, Routine, SearchHit, Today } from "@zorel/contracts"
 import { ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
 import { ownZone, type Client, type EngineError } from "../client"
@@ -36,8 +36,8 @@ interface NewChatRequest {
 /** The words of an engine's refusal of a project (a folder it won't use, git's own message), else the error's own. */
 export function refusalOf(error: unknown, say: (reason: string) => string): string {
   const body = (error as EngineError | undefined)?.body as { message?: unknown; reason?: unknown } | undefined
-  if (typeof body?.message === "string") return body.message
   if (typeof body?.reason === "string") return say(body.reason)
+  if (typeof body?.message === "string") return body.message
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -83,6 +83,8 @@ export const workspacesApi = (client: Client) => ({
     return { chat: renamed ?? chat, titled: renamed !== undefined }
   },
   createProject: (body: NewProject) => client.post("/api/projects", body, Project),
+  /** The person's GitHub repositories, to start a project from; whether they must connect GitHub first. */
+  repositories: () => client.get("/api/github/repositories", GitHubRepositories),
   /** The subfolders of one folder (the New project dialog's folder list); no `dir`: the home folder. */
   folders: (dir?: string) => client.get(`/api/folders${dir ? `?dir=${encodeURIComponent(dir)}` : ""}`, FolderListing),
   /** Home's brief: what came in since the last one. */
