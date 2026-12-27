@@ -1,9 +1,9 @@
 // What the phone's screens show, as pure functions of the server's data (no business rules: the order of a list, who
 // a line names, how a reply is laid out). Tested in view.test.ts.
-import { type Agent, type Chat, isTeammate, type Memory, type Message, type Project, skillHandle, type Task, type TraceRow, type TraceTurn, type TraceWhy, workSteps } from "@zorel/contracts"
+import { type Agent, type Chat, isPassReply, isTeammate, type Memory, type Message, type Project, skillHandle, type Step, type Task, type TraceRow, type TraceTurn, type TraceWhy, workSteps } from "@zorel/contracts"
 import type { TeamMember } from "@zorel/contracts/routes"
-import { type Approval, type ChainStop, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
-import type { Note } from "@zorel/contracts/chat-state"
+import { type Approval, ASK_TOOL_NAME, type ChainStop, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
+import type { ChatState, LiveTurn, Note, Receipt } from "@zorel/contracts/chat-state"
 import { PICTURE_TYPES, pictureTypeOf } from "@zorel/contracts/files"
 import { formatDuration, formatTime, locale, type MessageKey, phraseParams, t } from "@zorel/i18n"
 
@@ -149,6 +149,45 @@ export function questionOptions(a: Pick<Approval, "args">): string[] {
   } catch {
     return []
   }
+}
+
+// What an agent asked the person, drawn in the reply that asked: a question with its answer ("": skipped, or nobody answered
+// in time), a request already decided, and what still waits.
+export type Ask =
+  | { readonly kind: "asked"; readonly key: string; readonly question: string; readonly options: ReadonlyArray<string>; readonly answer: string }
+  | { readonly kind: "decided"; readonly key: string; readonly receipt: Receipt }
+  | { readonly kind: "open"; readonly key: string; readonly approval: Approval }
+const open = (approval: Approval): Ask => ({ kind: "open", key: approval.id, approval })
+
+// A reply's own: its questions come from its steps (also after a reload), the rest from the chat's lists, by turn.
+export function asksOf(turnId: string | null, steps: ReadonlyArray<Step | WorkStep>, { approvals, receipts }: Pick<ChatState, "approvals" | "receipts">): Ask[] {
+  if (!turnId) return []
+  const mine = receipts.filter((r) => r.approval.turnId === turnId)
+  const asked = steps.flatMap((s, i): Ask[] => {
+    if (s.tool !== ASK_TOOL_NAME || s.status === "running" || s.status === "waiting" || !s.title) return []
+    // A live step has no options: they are in its request.
+    const from = "args" in s ? s : mine.find((r) => r.approval.stepId === s.id)?.approval
+    return [{ kind: "asked", key: `${turnId}-${i}`, question: s.title, options: from ? questionOptions(from) : [], answer: s.status !== "ok" ? "" : "output" in s ? s.output : s.result }]
+  })
+  const decided = mine.filter((r) => r.approval.kind !== "question").map((receipt): Ask => ({ kind: "decided", key: receipt.approval.id, receipt }))
+  return [...asked, ...decided, ...approvals.filter((a) => a.turnId === turnId).map(open)]
+}
+
+// The ones no reply on screen asked (a routine's step, a reply that only passed): on their own, when they were answered; what
+// still waits has no time and goes last.
+export function looseAsks(messages: ReadonlyArray<Message>, lives: ReadonlyArray<Pick<LiveTurn, "turnId">>, { approvals, receipts }: Pick<ChatState, "approvals" | "receipts">): { readonly at: number | undefined; readonly agentId: string | null; readonly ask: Ask }[] {
+  const live = new Set(lives.map((l) => l.turnId))
+  const drawn = new Set([...live, ...messages.filter((m) => m.role === "assistant" && !isPassReply(m)).map((m) => m.turnId)])
+  return [
+    ...receipts
+      .filter((r) => !r.approval.turnId || !drawn.has(r.approval.turnId))
+      .map((receipt) => {
+        const a = receipt.approval
+        const ask: Ask = a.kind === "question" ? { kind: "asked", key: a.id, question: a.summary, options: questionOptions(a), answer: receipt.reason ?? "" } : { kind: "decided", key: a.id, receipt }
+        return { at: receipt.at ?? a.createdAt, agentId: a.agentId, ask }
+      }),
+    ...approvals.filter((a) => !a.turnId || !live.has(a.turnId)).map((a) => ({ at: undefined, agentId: a.agentId, ask: open(a) }))
+  ]
 }
 
 // Newest first, so the request that just came in is on top.

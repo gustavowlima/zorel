@@ -212,9 +212,8 @@ Scope from `Shared/zorel/paridade-celular-desktop.md` (the phone does what the d
 | The box | `src/composer.tsx`, `src/more.tsx` | @ lists the chat's agents then the others; + offers Photo, File (`expo-image-picker`, `expo-document-picker`), Call a teammate, Use a skill, Summarize, New chat in a project; files upload when picked and go by id |
 
 **Waits on the Back-end:**
-- **A question's answer from the phone.** The socket's `decide` refuses a device (FR-014) and the signed route
-  `POST /api/devices/:id/approve` takes no answer text. The card shows the question and its options and asks to answer
-  on the computer. Proposal: the signed route accepts `reason` (≤ 2000), with its hash in the signed text.
+- ~~A question's answer from the phone.~~ Done (2026-12-27): the signed route takes `reason` (≤ 2000) with its hash in the
+  signed text, and the question's card in the conversation sends it (`src/asks.tsx`). Signed, no phone lock.
 - Whether a phone's session may change memories (Keep, Discard, Undo): the cards already fall back.
 
 **Left for M4 (and later):** the conversation's `•••` (people, go to), attachments from Home's and Recentes' box (a
