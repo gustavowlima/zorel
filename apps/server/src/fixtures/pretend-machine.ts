@@ -34,9 +34,9 @@ export function pretend(starts: { readonly up: boolean; readonly slow?: boolean 
     }
   }
   // What was asked, what it says of itself, and what the release and its program are (setup/auto.ts).
-  const update = { asked: false, told: [] as ServerUpdate[], saved: { ...installed } as Installed, pulled: [] as string[], enabled: 0, release: undefined as Release | undefined, apply: (_image: string): Effect.Effect<unknown, unknown, Machine | FileSystem.FileSystem> => Effect.void }
+  const update = { asked: false, told: [] as ServerUpdate[], saved: { ...installed } as Installed, pulled: [] as string[], enabled: 0, release: undefined as Release | undefined, apply: (_image: string): Effect.Effect<unknown, unknown, Machine | FileSystem.FileSystem> => Effect.void, service: Effect.void as Effect.Effect<unknown, unknown, Machine | FileSystem.FileSystem> }
   const exec = ([program = "", verb = "", ...args]: ReadonlyArray<string>): Effect.Effect<{ ok: boolean; out: string }> =>
-    program === "sync" ? Effect.succeed(ok()) : program === "docker" ? Effect.sync(() => docker[verb]!(args)) : Effect.suspend(() => update.apply(args.at(-1)!)).pipe(Effect.provide(layer), Effect.as(ok()), Effect.orDie)
+    program === "sync" ? Effect.succeed(ok()) : program === "docker" ? Effect.sync(() => docker[verb]!(args)) : Effect.suspend(() => (program === "systemctl" ? update.service : update.apply(args.at(-1)!))).pipe(Effect.provide(layer), Effect.as(ok()), Effect.orDie)
   const machine = {
     backup: join(root, "backup"),
     run: exec,
@@ -56,6 +56,7 @@ export function pretend(starts: { readonly up: boolean; readonly slow?: boolean 
     alone: Effect.void,
     installed: Effect.sync(() => update.saved),
     saveInstall: (i: Installed) => Effect.sync(() => void (update.saved = i)),
+    askUpdate: () => Effect.sync(() => void (update.asked = true)),
     takeRequest: () => Effect.sync(() => { const was = update.asked; update.asked = false; return was }),
     told: Effect.sync(() => update.told.at(-1)),
     tell: (s: Omit<ServerUpdate, "at">) => Effect.sync(() => void update.told.push({ ...s, at: 1 })),

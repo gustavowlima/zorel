@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **A `zorel` command on the server:** `zorel update` installs the latest version, `zorel status` shows the version, the address and how the last update went, `zorel pair` makes a code for another computer or phone, and `zorel logs` shows what the server wrote. A server you already have gets it with this update.
+
 ## [0.8.6] - 2026-12-27
 
 ### Added

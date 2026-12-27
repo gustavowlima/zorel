@@ -14,6 +14,7 @@ export const CADDY_UNIT = "/etc/systemd/system/zorel-caddy.service"
 // The update asked for in Zorel (setup/auto.ts): a system service runs it with a program of its own, outside what Zorel may write.
 export const UPDATES = "/var/lib/zorel-update" // what it says of itself (status.json), which Zorel only reads
 export const HELPER = "/usr/local/lib/zorel/zorel-server"
+export const CLI = "/usr/local/bin/zorel" // the `zorel` command (setup/cli.ts), run by that same program
 export const UPDATE_UNIT = "/etc/systemd/system/zorel-update.service"
 export const UPDATE_PATH = "/etc/systemd/system/zorel-update.path"
 export const REQUEST = "update-request" // in Zorel's data folder: an empty file, the only thing Zorel can say to it
@@ -213,6 +214,11 @@ TimeoutStopSec=5min
 
 [Install]
 WantedBy=multi-user.target
+`
+/** The `zorel` command: a line that runs the program above, so it is as new as the last update. */
+export const cliFile = (): string => `#!/bin/sh
+# Written by Zorel's setup.
+exec ${HELPER} cli "$@"
 `
 export const updatePathFile = (data: string): string => `[Unit]
 Description=Zorel's update, when asked for in the app

@@ -7,12 +7,12 @@ import { Context, Data, Effect, FileSystem, Layer, Schedule, Schema, Stream } fr
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { existsSync, readFileSync, readlinkSync } from "node:fs"
-import { unlink } from "node:fs/promises"
+import { unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { versionOf } from "../cli/versions"
 import { runToEnd } from "../command"
 import {
-  type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HELPER, HOME, HOME_VOLUME, IMAGE,
+  type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CLI, cliFile, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HELPER, HOME, HOME_VOLUME, IMAGE,
   type Installed, languageOf, type Method, OPT, PORT, PROFILE, REPO, REQUEST, sandboxProbe, tailscaleUrl, UNIT, unitFile, UPDATE_PATH, UPDATE_UNIT, updatePathFile, UPDATES, updateUnitFile, VOLUME
 } from "./plan"
 import { releaseOf } from "./release"
@@ -274,6 +274,9 @@ const makeMachine = Effect.gen(function* () {
     yield* fs.write(BUSY, String(process.pid))
   })
 
+  // A `zorel` someone else put there is never replaced or removed.
+  const ownCli = Effect.map(Effect.option(files.readFileString(CLI)), (text) => text._tag === "Some" && text.value.includes(HELPER))
+
   /** Leaves (or refreshes) on the machine what updates Zorel when asked in the app; false where that can't be: no systemd, an image of one's own, a program that isn't a release. */
   const enableUpdates = Effect.fn("setup.enableUpdates")(function* (i: Installed) {
     if (!hasSystemd() || i.image || !updateKey()) return yield* Effect.as(disableUpdates, false)
@@ -287,6 +290,10 @@ const makeMachine = Effect.gen(function* () {
     yield* fs.mkdir(UPDATES)
     yield* fs.chmod(UPDATES, 0o755)
     if (!(yield* fs.exists(STATUS))) yield* tell({ state: "idle", version: null, reason: null })
+    if (!(yield* fs.exists(CLI)) || (yield* ownCli)) {
+      yield* fs.write(CLI, cliFile())
+      yield* fs.chmod(CLI, 0o755)
+    }
     yield* must(["systemctl", "daemon-reload"])
     yield* must(["systemctl", "enable", "zorel-update.service"])
     yield* must(["systemctl", "enable", "--now", "zorel-update.path"])
@@ -295,6 +302,7 @@ const makeMachine = Effect.gen(function* () {
   const disableUpdates = Effect.gen(function* () {
     yield* run(["systemctl", "disable", "--now", "zorel-update.path"])
     yield* run(["systemctl", "disable", "zorel-update.service"])
+    if (yield* ownCli) yield* fs.remove(CLI)
     for (const p of [UPDATE_PATH, UPDATE_UNIT, dirname(HELPER), UPDATES]) yield* fs.remove(p)
   })
 
@@ -311,6 +319,14 @@ const makeMachine = Effect.gen(function* () {
     if (!(yield* fs.exists(asked))) return false
     yield* tell({ state: "downloading", version: null, reason: null }) // before it goes: whoever follows the update never finds neither
     return yield* Effect.promise(() => unlink(asked).then(() => true, () => false))
+  })
+
+  /** Asks as Zorel does, from the terminal. The folder is the server's own: `wx` never follows a link left there. */
+  const askUpdate = Effect.fnUntraced(function* (method: Method) {
+    const request = join(yield* dataDir(method), REQUEST)
+    yield* Effect.tryPromise({ try: () => writeFile(request, "", { flag: "wx" }), catch: (e) => e as NodeJS.ErrnoException }).pipe(
+      Effect.catch((e) => (e.code === "EEXIST" ? Effect.void : Effect.fail(new SetupFailed({ reason: e.message })))) // asked already
+    )
   })
 
   /** The latest release, as signed. */
@@ -434,7 +450,7 @@ const makeMachine = Effect.gen(function* () {
   return {
     backup: BACKUP, run, must, hasDocker, installDocker, installed, saveInstall, fetchProgram, placeProgram, ensureUser, browserDeps, sandboxDeps, ownEnv, startDirect,
     dropContainer, pullImage, runContainer, trySandbox, setupTailscale, setupAccess, waitUp, lastLogs, uninstall,
-    alone, enableUpdates, tell, told, takeRequest, latestRelease, fetchBundle, dropBundle, pullExact
+    alone, enableUpdates, tell, told, askUpdate, takeRequest, latestRelease, fetchBundle, dropBundle, pullExact
   } as const
 })
 
