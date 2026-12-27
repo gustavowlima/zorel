@@ -222,6 +222,11 @@ owners and admins see every project.
 Set `ZOREL_WEB_DIR` to the web build and people can use Zorel at the server's address in a browser, besides the app. Nothing
 changes for the app and the phone: their device keys stay the way in.
 
+Notifications in a browser go through the push service of the browser's maker (Apple, Google, Mozilla or Microsoft), so
+the server needs to reach the internet for them. They arrive with Tailscale off; opening the chat needs it on. Each one is
+encrypted for that browser and says only that something needs you, which chat, and how many things wait. Signing out or
+revoking the browser ends them.
+
 - **First owner**: `zorel-server pair` prints the owner's code. Open `https://<address>/join`, type the code, your name, an
   e-mail and a password (12 to 128 characters; common ones are refused). That makes the owner and the team.
 - **Everyone else**: Settings › Team › Invite makes a code (it can be tied to one e-mail address). They open `/join`. There is no

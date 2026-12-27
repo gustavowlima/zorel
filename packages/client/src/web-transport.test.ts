@@ -44,7 +44,7 @@ interface Seen {
   url: string
   init: RequestInit
 }
-function make(answer: (url: string) => Response = () => new Response("{}", { status: 200 })) {
+function make(answer: (url: string) => Response = () => new Response("{}", { status: 200 }), more: Parameters<typeof createWebTransport>[0] = {}) {
   FakeSocket.all = []
   const seen: Seen[] = []
   const unauthorized: number[] = []
@@ -57,7 +57,8 @@ function make(answer: (url: string) => Response = () => new Response("{}", { sta
     socket: (url) => new FakeSocket(url),
     onUnauthorized: () => unauthorized.push(1),
     backoff: { first: 5, max: 20 },
-    pingEvery: 60_000
+    pingEvery: 60_000,
+    ...more
   })
   return { transport, seen, unauthorized }
 }
@@ -166,5 +167,37 @@ test("a socket refused before it opens checks the session, so a 401 reaches the 
   await wait(10)
   expect(seen.map((s) => s.url)).toEqual(["https://zorel.example/api/web/session"])
   expect(unauthorized).toHaveLength(1)
+  transport.close()
+})
+
+test("back in sight: a dropped socket reconnects without its wait, a dead one is replaced, a live one stays", async () => {
+  let back = 0
+  const { transport } = make(undefined, { backoff: { first: 60_000, max: 60_000 }, answerWithin: 10, onReconnect: () => void back++ })
+  const got: unknown[] = []
+  transport.stream("changes", null, (x) => got.push(x))
+  FakeSocket.all[0]!.open()
+  expect(back).toBe(0)
+  FakeSocket.all[0]!.drop(1006)
+  expect(FakeSocket.all).toHaveLength(1)
+  transport.wake()
+  expect(FakeSocket.all).toHaveLength(2)
+  // Alive: it answers the ping.
+  const live = FakeSocket.all[1]!
+  live.open()
+  transport.wake()
+  expect(live.sent.at(-1)).toEqual({ _tag: "Ping" })
+  live.down({ _tag: "Pong" })
+  await wait(20)
+  expect(FakeSocket.all).toHaveLength(2)
+  // Frozen while the phone was away: it never answers.
+  transport.wake()
+  await wait(30)
+  expect(FakeSocket.all).toHaveLength(3)
+  const next = FakeSocket.all[2]!
+  next.open()
+  expect(back).toBe(2)
+  expect(next.requests()).toHaveLength(1)
+  next.down({ _tag: "Chunk", requestId: next.requests()[0]!.id, values: [7] })
+  expect(got).toEqual([7])
   transport.close()
 })

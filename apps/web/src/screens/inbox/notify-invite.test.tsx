@@ -1,14 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { setPlatform } from "../../platform"
+import { createWebPlatform } from "../../platform/web"
 import { NotifyInvite } from "./notify-invite"
 
-const ASK = "Get a notice on this computer when an agent needs you."
+const ASK = "Get a notice on this device when an agent needs you, even with Zorel closed."
 const notices = { permission: "default", requestPermission: vi.fn(async () => (notices.permission = "granted")) }
 
 beforeEach(() => {
   localStorage.clear()
   notices.permission = "default"
   vi.stubGlobal("Notification", notices)
+  setPlatform(createWebPlatform({ origin: "https://zorel.example" }))
 })
 afterEach(() => {
   cleanup()

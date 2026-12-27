@@ -6,6 +6,18 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-27
+
+### Added
+
+- **Notifications in the browser, with Zorel closed:** when an agent needs you, a task comes back done, or a long answer is ready, your phone or computer tells you, and a tap opens the right chat. The notice never says what the chat is about. Turn it on in Settings, Notifications; on an iPhone (iOS 16.4 or later), Zorel has to be on the Home Screen first. The app's icon shows how many things wait for you.
+- **Zorel suggests installing itself:** on a phone or tablet, the home screen shows how to install it as an app, with a button where the browser allows one.
+- **A page of its own when the server can't be reached:** it says what to check, such as Tailscale, and tries again by itself.
+
+### Fixed
+
+- **Back from a locked phone, Zorel is up to date:** it reconnects at once and reads its lists again. Before, it could take a while, and a request made meanwhile might not show.
+
 ## [0.8.7] - 2026-12-27
 
 ### Added
@@ -363,6 +375,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.8]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.8
 [0.8.7]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.7
 [0.8.6]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.6
 [0.8.5]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.5

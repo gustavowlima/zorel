@@ -33,6 +33,7 @@ import { MUTED_NUM, Section } from "./section"
 import { greetingAt, m } from "./messages"
 import { suggestionsFor } from "./suggest"
 import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
+import { WebAppInvite } from "./web-app-invite"
 
 const COL = "w-full max-w-(--page-w)"
 /** How many things to pick up from the list offers. */
@@ -196,6 +197,7 @@ export default function Home() {
           </div>
         </header>
         <div className="flex w-full flex-col gap-2.5 [&_.zr-field-label]:sr-only">
+          <WebAppInvite />
           {missing && <SetupNotice missing={missing} />}
           <MessageBox
             ref={box}

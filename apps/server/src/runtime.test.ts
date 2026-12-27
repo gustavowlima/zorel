@@ -1,5 +1,6 @@
 // Phase 1 criteria (ARCHITECTURE §13): resend doesn't duplicate, interrupt keeps the partial,
 // kill -9 mid-turn becomes `interrupted` with the partial text on the next boot.
+import { Database } from "bun:sqlite"
 import { Actor } from "./access"
 import { expect, test } from "bun:test"
 import { workingAgents } from "@zorel/contracts/chat-state"
@@ -23,6 +24,7 @@ import { Secrets } from "./secrets"
 import { ASK_TOOL } from "./team"
 import { Tools } from "./tools"
 import { Pricing } from "./pricing"
+import { WebPush } from "./web-push"
 import { Workspace } from "./workspace"
 import { Connections } from "./connections"
 
@@ -1650,6 +1652,29 @@ test("ask_user: the question waits as a card and the answer comes back to the ag
     // The live step says the same as the kept one.
     expect(c.events.flatMap((e) => (e._tag === "step-finished" && e.step.tool === ASK_TOOL.name && e.step.status !== "waiting" ? [[e.step.status, e.step.output]] : []))).toEqual([["ok", "8080"]])
   })))
+
+// The engine calls the tool from outside the server's context: the way to the person's browsers must still be there.
+test("ask_user: the question reaches the person's browser, with its chat and how much waits", async () => {
+  const sent: unknown[] = []
+  const push = (to: { endpoint: string }, text: string) => Effect.sync(() => (sent.push([to.endpoint, JSON.parse(text)]), "sent" as const))
+  const path = join(mkdtempSync(join(tmpdir(), "zorel-rt-push-")), "z.db")
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y", ownerId: "ana" })
+    const db = new Database(path)
+    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, push_token) VALUES ('b', 'ana', 'b', 'browser', '', 'active', 0, ?)").run('{"endpoint":"https://web.push.apple.com/a"}')
+    db.close()
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: "ask-push", text: "start the server" })
+    while (!sent.length) yield* Effect.sleep("10 millis")
+    expect(sent).toEqual([["https://web.push.apple.com/a", { reason: "needs-you", chatId: chat.id, waiting: 1 }]])
+    const card = c.events.find((e) => e._tag === "approval")!
+    if (card._tag === "approval") yield* runtime.decide(card.approval.id, "approved", "8080")
+    yield* c.done
+    expect(sent).toHaveLength(1) // answered in a moment: the person was there
+  })).pipe(Effect.provide(Layer.provide(layer(path, Asking), Layer.succeed(WebPush, push)))) as Effect.Effect<void>)
+})
 
 // A long answer reads the same while the turn runs and after it ends: the live step and the kept one share one cap (STEP_RESULT_CHARS).
 test.each([[1500, 1500], [5000, STEP_RESULT_CHARS]])("ask_user: an answer of %i characters shows %i live and kept", (length, shown) =>

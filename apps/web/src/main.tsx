@@ -1,3 +1,4 @@
+import { startWebApp } from "./platform/web-app"
 import { kindOfPath } from "./screens/auth/forms"
 
 const RETRY_KEY = "zorel.startup-reload"
@@ -14,6 +15,8 @@ function reloadDevModule(error: unknown): boolean {
   location.reload()
   return true
 }
+
+if (!("__TAURI_INTERNALS__" in window)) startWebApp()
 
 async function open() {
   const root = document.getElementById("root")!

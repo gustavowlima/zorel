@@ -6,7 +6,6 @@ import { Effect } from "effect"
 import { listsChanged } from "../changes"
 import { members } from "../chat"
 import type { TurnRow } from "../db"
-import { notifyPerson } from "../push"
 import { accountOwner } from "../visibility"
 import type { RuntimeCore } from "./core"
 import { quietly } from "./policy"
@@ -39,7 +38,7 @@ export const makeWatch = (rt: RuntimeCore) => {
       const personId = yield* accountOwner(store, chatId)
       yield* store.recordSignal({ personId, source: DIARY_SOURCE, kind, key, at: Date.now(), payload: { chatId, ...entry } })
       yield* listsChanged("tasks", "chats") // the inbox reads its history again, and the chat when it goes on
-      if (entry.needsYou) yield* notifyPerson(store, chatId, "needs-you")
+      if (entry.needsYou) yield* rt.notify(chatId, "needs-you")
     })
 
   // A reply failed. until: when every account it could use is back from its limit.

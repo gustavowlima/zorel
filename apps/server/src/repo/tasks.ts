@@ -49,6 +49,16 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
         .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "phone"), isNotNull(devices.pushToken)))
         .pipe(Effect.map((rows) => rows.map((r) => r.token!)))
     ),
+  // The web push subscriptions of a person's signed-in browsers (web-push.ts), each in its device's push token.
+  browserPushes: (personId: string) =>
+    Effect.orDie(
+      db
+        .select({ subscription: devices.pushToken })
+        .from(devices)
+        .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "browser"), isNotNull(devices.pushToken)))
+        .pipe(Effect.map((rows) => rows.map((r) => ({ subscription: r.subscription! }))))
+    ),
+  dropBrowserPush: (subscription: string) => Effect.orDie(db.update(devices).set({ pushToken: null }).where(eq(devices.pushToken, subscription)).pipe(Effect.asVoid)),
   // A planned task (no chat of its own) starts: its chat, once. Answers whether it was still planned.
   setTaskChat: (id: string, taskChatId: string) =>
     Effect.orDie(db.update(tasks).set({ taskChatId, updatedAt: now() }).where(and(eq(tasks.id, id), isNull(tasks.taskChatId))).returning({ id: tasks.id }).pipe(Effect.map((rows) => rows.length > 0))),

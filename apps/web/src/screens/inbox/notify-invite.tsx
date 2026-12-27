@@ -6,10 +6,11 @@ import { Banner } from "@zorel/ui"
 import { useState } from "react"
 import { read, write } from "../../platform/local-store"
 import { defineMessages } from "../../state/messages"
+import { shell } from "../settings/shell"
 
 const m = defineMessages({
-  en: { title: "Know when you are needed", ask: "Get a notice on this computer when an agent needs you." },
-  "pt-BR": { title: "Saiba quando precisam de você", ask: "Receba um aviso neste computador quando um agente precisar de você." }
+  en: { title: "Know when you are needed", ask: "Get a notice on this device when an agent needs you, even with Zorel closed." },
+  "pt-BR": { title: "Saiba quando precisam de você", ask: "Receba um aviso neste aparelho quando um agente precisar de você, mesmo com o Zorel fechado." }
 })
 
 const KEY = "zorel.notifyInviteHidden"
@@ -18,7 +19,7 @@ const canAsk = () => typeof Notification !== "undefined" && Notification.permiss
 export function NotifyInvite() {
   const [asking, setAsking] = useState(canAsk)
   if (!asking) return null
-  const allow = () => Notification.requestPermission().then(() => setAsking(canAsk())).catch((error) => console.error("notification:", error))
+  const allow = () => shell.setNotifyPrefs({ enabled: true, sound: false }).catch((error) => console.error("notification:", error)).then(() => setAsking(canAsk()))
   const dismiss = () => {
     write(KEY, "1")
     setAsking(false)

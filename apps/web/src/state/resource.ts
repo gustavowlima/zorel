@@ -25,6 +25,12 @@ export function subscribe(listener: (item: ListChanged) => void) {
   }
 }
 
+const reloaders = new Set<() => void>()
+/** The engine was out of reach for a while and what changed meanwhile was not told: every list on screen is read again. */
+export const reloadLists = () => {
+  for (const reload of reloaders) reload()
+}
+
 // Snapshots live only in this app instance. Keys name both the resource and its query.
 const CACHE_MS = 5 * 60_000
 const CACHE_SIZE = 64
@@ -137,8 +143,10 @@ export function useResource<T>(load: () => Promise<T>, lists: readonly ListName[
     refresh(true)
     const watched = new Set(listsKey.split(","))
     const unsubscribe = listsKey === "" ? undefined : subscribe((item) => watched.has(item.list) && reload())
+    if (unsubscribe) reloaders.add(reload)
     return () => {
       version.current++
+      reloaders.delete(reload)
       unsubscribe?.()
     }
   }, [listsKey, refresh, reload])

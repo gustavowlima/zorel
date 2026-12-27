@@ -8,10 +8,13 @@ import type { AccountRow, TurnRow } from "../db"
 import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "../engines"
 import { permissionsOf } from "../permissions"
 import { personZone } from "../time-profile"
-import { ownedStore } from "../visibility"
+import { accountOwner, ownedStore } from "../visibility"
 import type { AgentBudget } from "./budget"
 import type { RuntimeCore } from "./core"
 import { CONTINUE_PROMPT, ev, FAILOVER_KEY, keptSteps, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, seam, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
+
+// shortcut: under this long the person is taken to be still looking at the chat; use the app's own presence when it says so.
+const LONG_ANSWER_MS = 20_000
 
 // The command or target a step shows, as the transcript and the store keep it: an edit names its files, any other step
 // its detail, or its title when it has none.
@@ -101,6 +104,12 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           markSeen(message?.at ?? Date.now()) // the session has everything up to its own reply
           yield* rt.publish(chatId, ev(TURN_END_EVENT[state], { turn, message: message ?? null }))
           yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId, clientId: row.clientId, state, messageId: message?.id ?? null, error, cost, quiet })
+          // Who asked may have put the phone away by now: it hears the answer is there. A task's report is announced where it
+          // lands (chain.ts), a routine's by its delivery.
+          const asked = state === "completed" && !quiet && row.depth === 0 && !row.automatic && !row.clientId?.startsWith("routine:") && chat.parentId === null
+          if (!asked || Date.now() - (started.startedAt ?? Date.now()) < LONG_ANSWER_MS) return
+          const owner = yield* accountOwner(store, chatId)
+          if ((row.personId ?? owner) === owner) yield* rt.notify(chatId, "your-turn")
         })
       // What a teammate sent back for this turn (a task's question, answer or report) may have come in while this agent was
       // still writing its last reply, which would hide it: a session has everything up to its own reply. It is the newest
