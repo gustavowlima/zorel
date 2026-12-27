@@ -4,7 +4,7 @@ import { cx } from "@zorel/ui"
 import type { ComponentProps, ReactNode } from "react"
 
 /** The dialog around the form: its own padding goes, for a fixed head and foot. */
-export const MODAL = "na-modal [&_.zr-dialog]:h-[min(var(--na-height,44rem),calc(100dvh-2rem))] [&_.zr-dialog]:gap-0! [&_.zr-dialog]:p-0!"
+export const MODAL = "na-modal [&_.zr-dialog]:h-[min(var(--na-height,44rem),calc(var(--dialog-room)-0.5rem+2px))] [&_.zr-dialog]:gap-0! [&_.zr-dialog]:p-0!"
 
 /** The modal's scrolling middle. `form` places the editor under a hairline. */
 export function Body({ form, className, ...props }: ComponentProps<"div"> & { form?: boolean }) {

@@ -5,7 +5,7 @@
 import { cx } from "@zorel/ui"
 
 const BASE = [
-  "group/row relative isolate flex min-h-8 cursor-default items-center gap-2.5 rounded-row pr-0.5 pl-2.5 text-body leading-5 font-medium text-fg-secondary outline-none select-none",
+  "group/row relative isolate flex min-h-8 touch:min-h-11 cursor-default items-center gap-2.5 rounded-row pr-0.5 pl-2.5 text-body leading-5 font-medium text-fg-secondary outline-none select-none",
   "transition-[background-color,color] duration-(--dur-fast) motion-reduce:transition-none data-[lifted]:opacity-50",
   "hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg",
   // Open: twice the wash of a hover (the ActiveMarker, which slides between rows), and no border (a border reads as a button or a field).

@@ -56,9 +56,9 @@ export default function Audit() {
         <Select label={t("audit.kind")} value={kind} options={KINDS.map((k) => ({ id: k, label: t(`audit.kinds.${k}`) }))} onChange={(k) => { setKind(k as AuditKind); setPage(0) }} size="sm" />
         <SearchField label={t("audit.search")} value={words} onChange={setWords} size="sm" fill className="min-w-40 flex-1" />
         {/* The range is one unit: when the row wraps, the two days move together, never apart. */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 phone:w-full phone:flex-wrap phone:*:[.zr-date]:min-w-36 phone:*:[.zr-date]:flex-1">
           <DatePicker size="sm" label={t("dateRange.from")} max={today} value={first} onChange={(day) => { setFirst(day); if (!last) setLast(day); setPage(0) }} />
-          <ArrowRight size={16} className="text-fg-muted" aria-hidden />
+          <ArrowRight size={16} className="text-fg-muted phone:hidden" aria-hidden />
           <DatePicker size="sm" label={t("dateRange.to")} max={today} min={first || undefined} value={last} onChange={(day) => { setLast(day); if (!first) setFirst(day); setPage(0) }} />
         </div>
         {filtered && <Button variant="ghost" size="sm" onPress={clear}>{t("audit.clearFilters")}</Button>}

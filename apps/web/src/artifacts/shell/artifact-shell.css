@@ -8,3 +8,7 @@
 @container editor (max-width: 680px) {
   .ash[data-mode="page"] .zr-drawer { position: absolute; inset: 0 0 0 auto; z-index: 30; max-width: 100%; box-shadow: var(--shadow-float); }
 }
+/* On a phone it covers the screen, like every side panel. */
+@media (max-width: 760px) {
+  .ash[data-mode] .zr-drawer { position: fixed; inset: 0; z-index: 40; width: auto !important; max-width: none; box-shadow: none; }
+}

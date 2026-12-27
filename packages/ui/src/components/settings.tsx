@@ -57,7 +57,7 @@ const LINK_ROW = cx(
 /** One setting: its title and hint on the left, its control on the right; `actions` sit on a quiet line under the hint. */
 export function SettingRow({ title, hint, control, actions, lead, tone, anchor, className }: { title: ReactNode; hint?: ReactNode; control?: ReactNode; actions?: ReactNode; lead?: ReactNode; tone?: "warning"; anchor?: string; className?: string }) {
   return (
-    <div className={cx("zr-set-row flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-2 py-3", className)} data-anchor={anchor ?? (typeof title === "string" ? title : undefined)}>
+    <div className={cx("zr-set-row flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-2 py-3 phone:has-[>.zr-set-control>.zr-switch:only-child]:flex-nowrap", className)} data-anchor={anchor ?? (typeof title === "string" ? title : undefined)}>
       <div className="zr-set-text flex min-w-0 shrink grow basis-70 items-center gap-3">
         {lead && <span className="zr-set-lead inline-flex flex-none text-fg-muted">{lead}</span>}
         <div className="zr-set-body flex min-w-0 flex-1 flex-col gap-0.5">

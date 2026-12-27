@@ -34,7 +34,7 @@ export function Splitter({ label, value, min, max, edge, step = 32, onChange, on
       aria-valuemax={max}
       aria-valuenow={Math.round(value)}
       tabIndex={0}
-      className={cx("zr-splitter absolute inset-y-0 z-5 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-0.75 after:w-px after:bg-transparent after:transition-colors after:duration-(--dur-fast) after:content-[''] hover:after:bg-accent focus-visible:after:bg-accent motion-reduce:after:transition-none", EDGE_SIDE[edge], className)}
+      className={cx("zr-splitter phone:hidden absolute inset-y-0 z-5 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-0.75 after:w-px after:bg-transparent after:transition-colors after:duration-(--dur-fast) after:content-[''] hover:after:bg-accent focus-visible:after:bg-accent motion-reduce:after:transition-none", EDGE_SIDE[edge], className)}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         start.current = { x: event.clientX, width: value }

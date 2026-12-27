@@ -52,6 +52,7 @@ beforeAll(async () => {
   writeFileSync(join(webDir, "index.html"), '<!doctype html><title>app</title><script type="module" src="/assets/index-AbCdEf12.js"></script>')
   writeFileSync(join(webDir, "assets", "index-AbCdEf12.js"), "console.log(1)")
   writeFileSync(join(webDir, "assets", "style.css"), "a{}")
+  writeFileSync(join(webDir, "manifest.webmanifest"), "{}")
   writeFileSync(join(webDir, ".env"), "SECRET=1")
   writeFileSync(join(dir, "secret.txt"), "outside the web folder")
   symlinkSync(join(dir, "secret.txt"), join(webDir, "link.txt"))
@@ -149,6 +150,8 @@ test("static: the build with its types, cache rules and security headers; the SP
   const js = await fetch(`${base}/assets/index-AbCdEf12.js`)
   expect(js.headers.get("content-type")).toBe("text/javascript;charset=utf-8")
   expect(js.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+  const manifest = await fetch(`${base}/manifest.webmanifest`) // read signed out: a phone asks for it from the sign-in page
+  expect([manifest.status, manifest.headers.get("content-type")]).toEqual([200, "application/manifest+json"])
   const css = await fetch(`${base}/assets/style.css`)
   expect(css.headers.get("content-type")).toBe("text/css;charset=utf-8")
   expect(css.headers.get("cache-control")).toBe("no-cache") // not hashed: always revalidated

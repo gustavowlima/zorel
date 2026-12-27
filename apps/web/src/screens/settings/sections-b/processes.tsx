@@ -118,7 +118,7 @@ function Line({ line, onOpen, onAct }: { line: ProcessLine; onOpen: (t: OpenTarg
       ) : (
         <div className={PROCESS_NAME}>{name}</div>
       )}
-      <span className="w-16 flex-none text-right text-fg-muted tabular-nums">{line.usage ? `${Math.round(line.usage.cpu)}%` : "–"}</span>
+      <span className="w-16 flex-none text-right text-fg-muted tabular-nums phone:hidden">{line.usage ? `${Math.round(line.usage.cpu)}%` : "–"}</span>
       <span className="w-18 flex-none text-right text-fg-muted tabular-nums">{line.usage ? formatBytes(line.usage.memory) : "–"}</span>
       <Button variant="ghost" size="sm" onPress={() => onAct(line.action.act)} data-testid={line.action.id}>{line.action.label}</Button>
     </div>
@@ -130,13 +130,13 @@ function Now({ usage, running }: { usage: ProcessList["usage"]; running: number 
   const stat = (label: string, value: string, hint: string) => (
     <div className="flex flex-1 flex-col">
       <Muted className="text-body-xs">{label}</Muted>
-      <span className="text-metric leading-7 font-semibold tracking-tight tabular-nums">{value}</span>
+      <span className="text-metric leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums phone:text-title">{value}</span>
       <Muted className="text-body-xs">{hint}</Muted>
     </div>
   )
   return (
     <Group title={t("processes.usage.nowTitle")} aside={<span className="inline-flex items-center gap-1.5 text-small text-success"><Dot color="var(--color-success)" />{t("processes.usage.live")}</span>}>
-      <Panel className="flex px-4.5 py-3.5 [&>*+*]:border-l [&>*+*]:border-border [&>*]:pr-4 [&>*+*]:pl-5">
+      <Panel className="flex px-4.5 py-3.5 [&>*+*]:border-l [&>*+*]:border-border [&>*]:pr-4 [&>*+*]:pl-5 phone:px-3 phone:[&>*]:pr-2 phone:[&>*+*]:pl-2.5">
         {stat(t("processes.usage.memory"), formatBytes(usage.memory), t("processes.usage.ofMemory", { total: formatBytes(usage.totalMemory) }))}
         {stat(t("processes.usage.cpu"), `${Math.round(usage.cpu)}%`, t("processes.usage.cores", { count: usage.cores }))}
         {stat(t("processes.usage.processes"), String(running), t("processes.usage.processesHint"))}

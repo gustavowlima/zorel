@@ -16,6 +16,7 @@
 
 .zr-usage-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .zr-usage-section-head { display: flex; align-items: baseline; gap: 12px; }
+@media (max-width: 760px) { .zr-usage-section-head { flex-wrap: wrap; gap: 0 12px; } }
 .zr-usage-section-head h2 { margin: 0; font-size: var(--text-lead); line-height: var(--leading-lead); font-weight: 600; }
 .zr-usage-section-action { margin-left: auto; align-self: center; }
 .zr-usage-pair { display: flex; flex-wrap: wrap; gap: 28px; }

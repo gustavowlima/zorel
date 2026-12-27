@@ -101,13 +101,13 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
   return (
     <div className={CARD}>
       {/* The head's hairline stops short of the card's edges. */}
-      <div className="relative flex h-11 flex-none after:absolute after:inset-x-3.5 after:bottom-0 after:h-px after:bg-border">
+      <div className="relative flex h-11 flex-none phone:h-13 after:absolute after:inset-x-3.5 after:bottom-0 after:h-px after:bg-border">
         <div className="w-12 flex-none" />
         <div className={cx("flex min-w-0 flex-1", SLIDE)} key={`head-${slideKey}`} style={slideStyle}>
           {dayList.map((day, d) => {
             const { name, number } = weekdayShort(atMinutes(day, 12 * 60) ?? from)
             return (
-              <div key={day} className={cx("flex flex-1 items-center justify-center gap-1 text-small-sm text-fg-muted", d === today && "text-fg")}>
+              <div key={day} className={cx("flex flex-1 items-center justify-center gap-1 text-small-sm text-fg-muted phone:flex-col phone:gap-0 phone:text-label", d === today && "text-fg")}>
                 <span>{name}</span>
                 <span className={cx("inline-flex h-6 items-center justify-center rounded-full text-body font-semibold text-fg-secondary tabular-nums", d === today && TODAY)} aria-current={d === today ? "date" : undefined}>
                   {number}

@@ -206,12 +206,12 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
         ListHeaderComponent={<Spacer height={TOP_PX} />}
         ListFooterComponent={<Spacer height={BOTTOM_PX} />}
         renderItem={({ item }) => (
-          <div className="mx-auto w-full max-w-(--chat-w) px-6 py-2.5">
+          <div className="mx-auto w-full max-w-(--chat-w) px-6 py-2.5 phone:px-(--page-pad)">
             <TimelineRow row={item} loaded={loaded} />
           </div>
         )}
       />
-      <ScrollRail items={marked.map((x) => x.mark)} activeId={active} label={m("railLabel")} onSelect={(id) => goTo(id, "start")} />
+      <ScrollRail className="phone:hidden" items={marked.map((x) => x.mark)} activeId={active} label={m("railLabel")} onSelect={(id) => goTo(id, "start")} />
       <span className="absolute right-6 bottom-3 flex items-center gap-2">
         {next ? (
           <Button variant="secondary" size="sm" onPress={() => goTo(next.key, next.atEnd ? "end" : "center")}>

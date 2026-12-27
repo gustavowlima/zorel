@@ -24,7 +24,7 @@ export function Skeleton({ rows = 3, row = "row", label, className }: { rows?: n
 
 /** One quiet bar the size of a line of text: the piece every settings skeleton is built from. */
 export function SkeletonBar({ w, h = "h-3.5", className }: { w: string; h?: string; className?: string }) {
-  return <span className={cx("zr-skel relative block overflow-hidden rounded-full bg-control", h, className)} style={{ "--w": w } as CSSProperties} aria-hidden />
+  return <span className={cx("zr-skel relative block max-w-full overflow-hidden rounded-full bg-control", h, className)} style={{ "--w": w } as CSSProperties} aria-hidden />
 }
 
 /** One setting row as it will look: a name bar, a hint bar (`lines` 2, the default, or 1 for a row with no hint) and a control. `seed` varies the widths between rows. */

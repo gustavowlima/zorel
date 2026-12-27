@@ -61,10 +61,10 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   }
 
   return (
-    <div className="zr-auth zr-screen-canvas relative h-full overflow-y-auto bg-frame text-fg">
+    <div className="zr-auth zr-screen-canvas relative h-full overflow-y-auto bg-frame pad-safe text-fg">
       <Hive className="absolute inset-0 opacity-50" />
-      <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
-        <Card className="pointer-events-auto w-full max-w-sm p-8">
+      <main className="pointer-events-none relative grid min-h-full grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
+        <Card className="pointer-events-auto w-full max-w-sm p-8 phone:p-6">
         <form noValidate onSubmit={submit} className="flex flex-col gap-8">
           <header className="flex flex-col items-center gap-3 text-center">
             <BrandMark className="mb-3 size-14" />

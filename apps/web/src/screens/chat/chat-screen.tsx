@@ -326,7 +326,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
               </div>
             ) : null}
             <Transcript key={chatId} chatId={chatId} rows={rows} loaded={chat.ready} reveal={reveal} label={m("transcript")} marks={marks} asks={asks} onLoadOlder={chat.hasOlder ? loadOlder : undefined} />
-            <div data-testid="chat-bottom" className="mx-auto flex w-full max-w-(--chat-w) flex-col gap-2 px-6 pb-(--inset-card)">
+            <div data-testid="chat-bottom" className="mx-auto flex w-full max-w-(--chat-w) flex-col gap-2 px-6 pb-(--inset-card) phone:px-3">
               {record?.resumeAt ? <ResumeNotice at={record.resumeAt} onCancel={() => void engine.chats.patch(chatId, { resumeAt: null }).catch(report("resume"))} /> : null}
               <Waits />
               {refused ? <p className={cx(NOTE, "text-small leading-small", TONE.muted)} role="status">{t(refused)}</p> : null}

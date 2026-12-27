@@ -91,9 +91,9 @@ export function Group({ state, title, count, note, children }: { state?: TaskSta
     <section className="flex flex-col gap-2" aria-label={title}>
       <header className="flex items-center gap-2 px-1">
         {state && <span className={cx("inline-flex", STATE_TONE[state])}><StateDot state={state} /></span>}
-        <h2 className="m-0 text-small font-semibold text-fg-secondary">{title}</h2>
+        <h2 className="m-0 flex-none text-small font-semibold text-fg-secondary">{title}</h2>
         <Count>{count}</Count>
-        {note && <span className="text-label font-medium text-fg-dim">· {note}</span>}
+        {note && <span className="truncate text-label font-medium text-fg-dim">· {note}</span>}
       </header>
       {children}
     </section>
@@ -101,15 +101,15 @@ export function Group({ state, title, count, note, children }: { state?: TaskSta
 }
 
 /** A row of the card: one row element with the hairline, the part that opens it (`Main`), its actions. */
-export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none", ROW_RULE)
+export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 phone:flex-wrap phone:gap-y-0 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none", ROW_RULE)
 
 /** The click target of a row: the face (or mark) and the text. */
-export const ROW_MAIN = "flex min-w-0 flex-1 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 text-left text-inherit [font:inherit]"
+export const ROW_MAIN = "flex min-w-0 flex-1 phone:basis-52 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 text-left text-inherit [font:inherit]"
 
 export function RowText({ title, meta }: { title: string; meta: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-body-sm leading-small font-medium">{title}</span>
+      <span className="truncate text-body-sm leading-small font-medium phone:line-clamp-2 phone:whitespace-normal">{title}</span>
       <span className="truncate text-small-sm leading-label text-fg-muted">{meta}</span>
     </span>
   )
@@ -138,7 +138,7 @@ export function TaskRow({ task, state, crew, openId, onSee, onOpen, onStart, onD
         <Face agents={crew.agents} id={task.agentId} />
         <RowText title={task.title} meta={meta(task, state, crew)} />
       </button>
-      <span className="flex flex-none items-center gap-1.5">
+      <span className="flex flex-none items-center gap-1.5 phone:my-1.5 phone:ml-auto">
         {state === "needs" && (
           <Button size="xs" onPress={() => onOpen(chat)}>
             {t("tasks.seeRequest")}

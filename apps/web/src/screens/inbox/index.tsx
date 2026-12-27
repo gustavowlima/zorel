@@ -149,9 +149,9 @@ export default function Inbox() {
 function GroupHead({ title, count, note, action }: { title: string; count?: number; note?: string; action?: React.ReactNode }) {
   return (
     <div className="mt-1.5 -mb-1 flex min-h-(--control-h-xs) items-center gap-2 px-1">
-      <h2 className="m-0 text-small font-semibold text-fg-secondary">{title}</h2>
+      <h2 className="m-0 flex-none text-small font-semibold text-fg-secondary">{title}</h2>
       {count ? <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-wait-soft px-1.25 text-label font-semibold text-warning tabular-nums">{count}</span> : null}
-      {note && <span className="text-label font-medium text-fg-dim">· {note}</span>}
+      {note && <span className="truncate text-label font-medium text-fg-dim">· {note}</span>}
       <span className="flex-1" />
       {action}
     </div>

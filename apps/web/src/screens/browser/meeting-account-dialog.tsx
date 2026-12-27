@@ -74,7 +74,7 @@ export function MeetingAccountDialog({ onClose, onSaved }: { onClose: () => void
       onClose={expanded ? () => setExpanded(false) : onClose}
       className="[&_.zr-modal-fit]:overflow-hidden [&_.zr-modal-fit]:transition-none"
       contentClassName={cx("gap-3 px-4 py-4 sm:px-5",
-        expanded ? "h-[calc(100dvh-1.5rem-2px)]" : "h-[min(42rem,calc(100dvh-1.5rem-2px))]")}
+        expanded ? "h-(--dialog-room)" : "h-[min(42rem,var(--dialog-room))]")}
       header={(title) => (
       <div className="flex items-start justify-between gap-3">
         {title}

@@ -21,15 +21,18 @@ export function PageControls({ children }: { children: ReactNode }) {
 
 /** The bar's row: the content of the frame's top bar, and of the panel bar beside the Artefatos list (same look, same heights). */
 export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2", className)} />
+  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-y-1 phone:py-1.5", className)} />
 }
 
 // With little room, a strip of tabs gives way (it scrolls sideways): the title and the buttons keep their size.
 const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[9999] [&_:has(>.zr-tab-list)]:min-w-30 [&_:has(>.zr-tab-list)]:overflow-x-auto [&_:has(>.zr-tab-list)]:rounded-control [&_:has(>.zr-tab-list)]:[scrollbar-width:none]"
 
-/** The actions, pushed to the end of the row. */
+// The one solid action stays in sight while the rest of the line scrolls under it.
+const MAIN_STAYS = "phone:[&>[data-variant=primary]]:sticky phone:[&>[data-variant=primary]]:right-0 phone:[&>[data-variant=primary]]:z-1 phone:[&>[data-variant=primary]]:ml-auto phone:[&>[data-variant=primary]]:shadow-[-8px_0_0_var(--color-bg-frame)]"
+
+/** The actions, pushed to the end of the row. On a phone, what doesn't fit beside the title takes the next line and scrolls sideways. */
 export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("ml-auto flex items-center gap-2 whitespace-nowrap", TABS_GIVE_WAY, className)} />
+  return <div {...props} className={cx("ml-auto flex items-center gap-2 whitespace-nowrap phone:ml-0 phone:max-w-full phone:grow phone:overflow-x-auto phone:[scrollbar-width:none] phone:[&::-webkit-scrollbar]:hidden", TABS_GIVE_WAY, MAIN_STAYS, className)} />
 }
 
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
@@ -40,8 +43,8 @@ export function TopBar({ title, crumbs, back, children }: { title: string; crumb
   const body = (
     <TopBarRow>
       {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
-      {back && <span className="-ml-1.75 inline-flex flex-none"><BackButton label={back.label} onPress={back.onPress} /></span>}
-      {crumbs ?? <h1 className="relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg">{title}</h1>}
+      {back && <span className={cx("-ml-1.75 inline-flex flex-none", crumbs !== undefined && "phone:hidden")}><BackButton label={back.label} onPress={back.onPress} /></span>}
+      {crumbs ?? <h1 className="relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg phone:flex-[999_1_6rem] phone:text-lead phone:leading-10">{title}</h1>}
       <TopBarEnd>
         {controls && <div ref={controls.setSlot} className="contents" />}
         {children}

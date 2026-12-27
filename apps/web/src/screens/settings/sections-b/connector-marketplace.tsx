@@ -171,7 +171,7 @@ export function Marketplace({ available, openId, onConnect, onGoogleClient, onCl
       isOpen
       onClose={onClose}
       width={900}
-      contentClassName="h-[min(46rem,calc(100dvh-1.5rem-2px))]"
+      contentClassName="h-[min(46rem,var(--dialog-room))]"
       // Back sits in the header before the title, Close at its end, as in the other dialogs.
       header={(heading) => (
         <DialogHeader title={heading} closeLabel={t("common.close")} onClose={onClose}

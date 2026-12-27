@@ -8,7 +8,7 @@ export type CardLook = "card" | "list" | "row"
 const LOOKS: Record<CardLook, string> = {
   card: "gap-3 px-6 py-5",
   list: "gap-2 rounded-none border-0 bg-transparent px-4 py-3",
-  row: "min-h-(--row-h) flex-row items-center gap-3 rounded-none border-0 bg-transparent px-3.5 py-2.5"
+  row: "min-h-(--row-h) flex-row items-center gap-3 phone:flex-wrap phone:gap-y-2 rounded-none border-0 bg-transparent px-3.5 py-2.5"
 }
 
 export function ApCard({ look = "card", className, ...props }: ComponentProps<typeof Card> & { look?: CardLook }) {
@@ -16,7 +16,7 @@ export function ApCard({ look = "card", className, ...props }: ComponentProps<ty
 }
 
 ApCard.Head = function Head({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex items-center gap-3 in-data-[look=row]:min-w-0 in-data-[look=row]:flex-1", className)} />
+  return <div {...props} className={cx("flex items-center gap-3 in-data-[look=row]:min-w-0 in-data-[look=row]:flex-1 phone:in-data-[look=row]:basis-full", className)} />
 }
 
 ApCard.Who = function Who({ className, ...props }: ComponentProps<"div">) {
@@ -32,5 +32,5 @@ ApCard.Meta = function Meta({ className, ...props }: ComponentProps<"span">) {
 }
 
 ApCard.Actions = function Actions({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex items-center gap-2", className)} />
+  return <div {...props} className={cx("flex items-center gap-2 phone:flex-wrap phone:in-data-[look=row]:ml-auto", className)} />
 }
