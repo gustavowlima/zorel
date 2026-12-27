@@ -4,6 +4,7 @@
 import { createWebTransport, type SocketFactory, type WebTransport, type WebTransportOptions } from "@zorel/client"
 import type { CallArgs, CallOptions, ChannelCommand, ChannelHandle, Feature, Platform } from "./types"
 import { UnsupportedError } from "./types"
+import { noticesAllowed, type PushDoor, showNotice, subscribe, turnNotices } from "./web-app"
 
 /** What a browser can do of the desktop shell's list (the rest needs the desktop app). */
 const FEATURES: Record<Feature, boolean> = {
@@ -27,6 +28,7 @@ interface WebPlatformOptions extends WebTransportOptions {
   /** Test seams for the browser's own doors. */
   open?: (url: string, target: string, features: string) => unknown
   notify?: (title: string, body: string) => void
+  notices?: { allowed(): boolean; turn(on: boolean, door: PushDoor): Promise<unknown> }
   chime?: () => void
   download?: (url: string, name: string) => void
   pickFile?: () => Promise<File | null>
@@ -97,12 +99,16 @@ function chime() {
   tone.onended = () => void ctx.close()
 }
 
-async function notify(title: string, body: string) {
-  if (typeof Notification === "undefined") throw new UnsupportedError("notifications")
-  const allowed = Notification.permission === "granted" || (await Notification.requestPermission()) === "granted"
-  if (!allowed) throw new Error("notifications are blocked in this browser")
-  new Notification(title, { body })
+/** On only when the browser allows it too: a switch that is on and brings nothing would lie. */
+const prefsOf = (options: WebPlatformOptions) => {
+  const prefs = readNotify(options.storage ?? localStorage)
+  return { ...prefs, enabled: prefs.enabled && (options.notices?.allowed ?? noticesAllowed)() }
 }
+
+const pushDoor = (t: WebTransport): PushDoor => ({
+  key: async () => ((await t.request("GET", "/api/web/push")) as { key: string }).key,
+  save: (subscription) => t.request("PUT", "/api/web/push", { subscription })
+})
 
 const bytesOf = (raw: Uint8Array | undefined) => {
   if (!raw) throw new Error("the body must be raw bytes")
@@ -161,9 +167,14 @@ const COMMANDS: Record<string, Command> = {
     ;(options.open ?? ((u, target, features) => window.open(u, target, features)))(url, "_blank", "noopener,noreferrer")
   },
   app_version: async ({ options }) => options.version ?? (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "web"),
-  notify_prefs_get: async ({ options }) => readNotify(options.storage ?? localStorage),
-  notify_prefs_set: async ({ options }, a) => void (options.storage ?? localStorage).setItem(NOTIFY_KEY, JSON.stringify(a.prefs)),
-  notify_test: async ({ options }, a) => (options.notify ? options.notify(String(a.title), String(a.body)) : notify(String(a.title), String(a.body))),
+  notify_prefs_get: async ({ options }) => prefsOf(options),
+  // On: the browser asks the person (first thing, while the press still counts), and the server learns where to reach it.
+  notify_prefs_set: async ({ t, options }, a) => {
+    const prefs = a.prefs as typeof DEFAULT_NOTIFY
+    if (prefs.enabled !== prefsOf(options).enabled) await (options.notices?.turn ?? turnNotices)(prefs.enabled, pushDoor(t))
+    ;(options.storage ?? localStorage).setItem(NOTIFY_KEY, JSON.stringify(prefs))
+  },
+  notify_test: async ({ options }, a) => (options.notify ? options.notify(String(a.title), String(a.body)) : showNotice(String(a.title), String(a.body))),
   notify_chime: async ({ options }) => (options.chime ?? chime)(),
   notify_system_settings_available: async () => false,
   notify_system_settings_open: unsupported("the system's notification settings"),
@@ -228,6 +239,17 @@ const CHANNELS: Record<ChannelCommand, (ctx: Context, args: Args, emit: (message
     }
     sockets.set(id, { send: (text) => ws.send(text), close: () => ws.close() })
   }
+}
+
+/** The browser's platform on a real page: awake again when the page is, and its notices kept in step with the server. */
+export function openWebPlatform(onReconnect: () => void): Platform {
+  const web = createWebPlatform({ onReconnect })
+  const { wake } = web.transport
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wake())
+  window.addEventListener("pageshow", wake)
+  window.addEventListener("online", wake)
+  if (prefsOf({}).enabled) subscribe(pushDoor(web.transport)).catch((error) => console.warn("notices:", error))
+  return web
 }
 
 export function createWebPlatform(options: WebPlatformOptions = {}): Platform & { transport: WebTransport } {

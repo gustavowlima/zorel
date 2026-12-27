@@ -2,7 +2,8 @@
 import type { Memory } from "@zorel/contracts"
 import type { Approval, ChatEvent, ChatStatus } from "@zorel/contracts/events"
 import { Effect, PubSub } from "effect"
-import { notifyPerson } from "../push"
+import { notifyPerson, type PushReason } from "../push"
+import { WebPush } from "../web-push"
 import type { RuntimeBase } from "./core"
 import { ev } from "./policy"
 import type { FinishedTurn } from "./types"
@@ -22,8 +23,12 @@ export const makeEvents = ({ store }: RuntimeBase) =>
     // ponytail: in memory, enough since a restart starts with no hubs at all.
     const gone = new Map<string, number>()
     const publish = (chatId: string, e: ChatEvent) => (gone.has(chatId) ? Effect.void : PubSub.publish(hubOf(chatId), e).pipe(Effect.asVoid))
+    // The person's phone and browsers hear it (push.ts). How to reach the browsers is taken here, once: an engine's callback
+    // (a tool that asks) runs outside the server's context.
+    const webPush = yield* WebPush
+    const notify = (chatId: string, reason: PushReason) => notifyPerson(store, chatId, reason).pipe(Effect.provideService(WebPush, webPush))
     // A card that waits for the person: shown in its chat, and their phone hears "needs you" (push.ts).
-    const announce = (approval: Approval) => Effect.andThen(publish(approval.chatId, ev("approval", { approval })), notifyPerson(store, approval.chatId, "needs-you"))
+    const announce = (approval: Approval) => Effect.andThen(publish(approval.chatId, ev("approval", { approval })), notify(approval.chatId, "needs-you"))
     // Memories kept or proposed from a chat: it shows them where they were learned (Keep / Discard, or Undo).
     const remembered = (chatId: string, saved: ReadonlyArray<Memory>) =>
       publish(chatId, ev("remembered", { memories: saved.map((m) => ({ id: m.id, scope: m.scope, text: m.text })) }))
@@ -78,6 +83,6 @@ export const makeEvents = ({ store }: RuntimeBase) =>
     // turn's end, or its 30-minute timer firing later, must not bring back a "running" nobody will clear).
     const backToWork = (chatId: string, agentId: string | null, label: string) =>
       Effect.suspend(() => (working.get(chatId)?.has(agentId ?? "-") ? setStatus(chatId, "running", agentId, label) : Effect.void))
-    return { hubs, hubOf, gone, publish, announce, remembered, statusHub, finishedHub, statuses, idle, waitsOf, setStatus, clearStatus, backToWork }
+    return { hubs, hubOf, gone, publish, notify, announce, remembered, statusHub, finishedHub, statuses, idle, waitsOf, setStatus, clearStatus, backToWork }
   })
 export type Events = Effect.Success<ReturnType<typeof makeEvents>>

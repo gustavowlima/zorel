@@ -63,6 +63,7 @@ import { MeetingRunner } from "./meetings/runner"
 import { MeetingBot } from "./meetings/bot"
 import { WorkspaceGroup } from "./http/workspace"
 import { TasksGroup } from "./http/tasks"
+import { WebPush, webPush } from "./web-push"
 import { RoutinesGroup } from "./http/routines"
 export { isLocalRequest, SESSION } from "./http/guard"
 export { keepsAnAgent } from "./http/agents"
@@ -149,7 +150,7 @@ export async function start() {
   AppLive(server?.routes, phones).pipe(
     HttpRouter.serve,
     Layer.provide(services(dbPath, dataDir, mode ? Secrets.file(dataDir) : undefined)),
-    Layer.provide(server ? Layer.succeed(People, server.people) : Layer.empty),
+    Layer.provide(server ? Layer.mergeAll(Layer.succeed(People, server.people), Layer.succeed(WebPush, server.push)) : Layer.empty),
     Layer.provide(BunHttpServer.layer({ port, hostname: mode?.host ?? "127.0.0.1" })),
     Layer.provide(LoggerLive),
     Layer.launch,
@@ -216,7 +217,7 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
       agenda.disconnectGoogle(personId).pipe(Effect.orDie)
     ], { concurrency: "unbounded", discard: true })
   })
-  return { routes: serverRoutes(mode, a, identity, onRemoved), people: directoryOf(a), needsOwner: !hasOwner(a) }
+  return { routes: serverRoutes(mode, a, identity, onRemoved), people: directoryOf(a), push: webPush(identity), needsOwner: !hasOwner(a) }
 })
 
 // Started by the desktop app: exit when it's gone (it crashed or was killed without stopping the server).

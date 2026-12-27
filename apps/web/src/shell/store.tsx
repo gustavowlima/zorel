@@ -3,6 +3,8 @@
 // root, so the sidebar, Home and the inbox never disagree.
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../engine"
+import { platform } from "../platform"
+import { setBadge } from "../platform/web-app"
 import { useResource } from "../state/resource"
 import { waitingOnYou } from "./rules"
 import type { Agent, Approval, Chat, ChatStatus, ModelInfo, Project, Statuses, Task, Team } from "./types"
@@ -120,6 +122,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       reloadApprovals: approvals.reload
     }
   }, [chats, projects, agents, teams, tasks, models, approvals, statuses])
+
+  useEffect(() => {
+    if (platform.kind === "web" && value.loaded) setBadge(value.pending)
+  }, [value.loaded, value.pending])
 
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>
 }

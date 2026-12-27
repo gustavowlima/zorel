@@ -511,3 +511,26 @@ test("web profile: photo belongs to the account and recent usage is personal", a
   expect((await api(path, pat.change, "PUT", { photo: null })).status).toBe(200)
   expect(await read(pat)).toMatchObject({ photo: null })
 })
+
+test("notices: a browser keeps one subscription, on its own device; signing out ends it", async () => {
+  const pat = await joinWith(inviteCode(), "Pat Push", "pat-push@example.com")
+  const path = "/api/web/push"
+  const kept = () => (a.db.query("SELECT COUNT(*) AS n FROM devices WHERE state = 'active' AND push_token IS NOT NULL").get() as { n: number }).n
+  const subscription = { endpoint: "https://web.push.apple.com/x", keys: { p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } }
+  expect((await api(path, ORIGIN)).status).toBe(401)
+  expect(Buffer.from(((await (await api(path, pat.jar)).json()) as { key: string }).key, "base64url")).toHaveLength(65)
+  expect((await api(path, pat.jar, "PUT", { subscription })).status).toBe(403) // no CSRF header
+  expect((await api(path, pat.change, "PUT", { subscription: { ...subscription, endpoint: "https://169.254.169.254/x" } })).status).toBe(400)
+  expect(kept()).toBe(0)
+  expect((await api(path, pat.change, "PUT", { subscription })).status).toBe(200)
+  expect(kept()).toBe(1)
+  // The same browser signed in again: the notice comes once, not twice.
+  const again = await signIn("pat-push@example.com")
+  expect((await api(path, again.change, "PUT", { subscription })).status).toBe(200)
+  expect(kept()).toBe(1)
+  expect((await api(path, again.change, "PUT", { subscription: null })).status).toBe(200)
+  expect(kept()).toBe(0)
+  expect((await api(path, again.change, "PUT", { subscription })).status).toBe(200)
+  expect((await api("/api/web/logout", again.change, "POST", {})).status).toBe(200)
+  expect(kept()).toBe(0)
+})

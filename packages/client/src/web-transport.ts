@@ -31,8 +31,12 @@ export interface WebTransportOptions {
   origin?: string
   /** The session ended: go to the engine's login page (default `location.assign("/login")`). */
   onUnauthorized?: () => void
+  /** The socket is back after a drop: what changed meanwhile was not told, so the lists on screen are read again. */
+  onReconnect?: () => void
   backoff?: { first: number; max: number }
   pingEvery?: number
+  /** How long `wake` waits for the engine to answer before it takes the socket for dead. */
+  answerWithin?: number
 }
 
 export interface WebTransport extends Transport {
@@ -42,6 +46,9 @@ export interface WebTransport extends Transport {
   socketUrl(path: string): string
   /** The session ended (a 401 or a socket closed with 4401): the page goes to /login. */
   unauthorized(): void
+  /** The page is back in sight (a phone froze it, the network changed): a dropped socket reconnects now, not at the end of
+   * its wait, and one that only looks open is found out and replaced. */
+  wake(): void
   /** Closes the RPC socket and stops reconnecting (tests, sign-out). */
   close(): void
 }
@@ -74,6 +81,7 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
   const makeSocket: SocketFactory = options.socket ?? ((url) => new WebSocket(url) as unknown as SocketLike)
   const { first: BACKOFF_FIRST, max: BACKOFF_MAX } = options.backoff ?? { first: 500, max: 10_000 }
   const pingEvery = options.pingEvery ?? 20_000
+  const answerWithin = options.answerWithin ?? 3_000
 
   async function raw(method: Method, path: string, init: { body?: BodyInit; headers?: Record<string, string> } = {}) {
     const headers: Record<string, string> = { ...init.headers }
@@ -100,6 +108,7 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
   let isOpen = false
   let closed = false
   let everOpened = false
+  let heard = 0 // counts what came from the engine, its answer to a ping included
   let nextId = 0
   let backoff = BACKOFF_FIRST
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -141,7 +150,9 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
     const ws = makeSocket(wsOf(origin, "/rpc"))
     socket = ws
     ws.onopen = () => {
+      heard++
       isOpen = true
+      const back = everOpened
       everOpened = true
       backoff = BACKOFF_FIRST
       for (const live of lost.splice(0)) {
@@ -150,9 +161,11 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
         ask(id, live.tag, live.payload)
       }
       for (const text of waiting.splice(0)) ws.send(text)
+      if (back) options.onReconnect?.()
       ping = setInterval(() => ws.send(JSON.stringify({ _tag: "Ping" })), pingEvery)
     }
     ws.onmessage = (event) => {
+      heard++
       if (typeof event.data !== "string") return
       let message: unknown
       try {
@@ -163,24 +176,26 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
       // The JSON serialization may batch several messages in an array.
       for (const m of Array.isArray(message) ? message : [message]) route(m as never)
     }
-    ws.onclose = (event) => {
-      const opened = isOpen
-      socket = undefined
-      isOpen = false
-      clearInterval(ping)
-      waiting.length = 0
-      lost.push(...streams.values())
-      streams.clear()
-      for (const call of calls.values()) call.reject(new Error("lost the connection to the engine"))
-      calls.clear()
-      if (closed) return
-      if (event.code === UNAUTHORIZED_CLOSE) return unauthorized()
-      // A socket that never opened may have been refused for want of a session: the cookie's state is one request away.
-      if (!opened && !everOpened) void raw("GET", "/api/web/session").catch(() => {})
-      if (lost.length > 0) {
-        retry = setTimeout(connect, backoff)
-        backoff = Math.min(backoff * 2, BACKOFF_MAX)
-      }
+    ws.onclose = (event) => ended(event.code)
+  }
+
+  function ended(code: number) {
+    const opened = isOpen
+    socket = undefined
+    isOpen = false
+    clearInterval(ping)
+    waiting.length = 0
+    lost.push(...streams.values())
+    streams.clear()
+    for (const call of calls.values()) call.reject(new Error("lost the connection to the engine"))
+    calls.clear()
+    if (closed) return
+    if (code === UNAUTHORIZED_CLOSE) return unauthorized()
+    // A socket that never opened may have been refused for want of a session: the cookie's state is one request away.
+    if (!opened && !everOpened) void raw("GET", "/api/web/session").catch(() => {})
+    if (lost.length > 0) {
+      retry = setTimeout(connect, backoff)
+      backoff = Math.min(Math.max(backoff * 2, BACKOFF_FIRST), BACKOFF_MAX)
     }
   }
 
@@ -219,6 +234,25 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
     raw,
     socketUrl: (path) => wsOf(origin, path),
     unauthorized,
+    wake() {
+      if (closed) return
+      if (!socket) {
+        if (lost.length === 0) return
+        clearTimeout(retry)
+        backoff = BACKOFF_FIRST
+        return connect()
+      }
+      const [asked, before] = [socket, heard]
+      if (isOpen) asked.send(JSON.stringify({ _tag: "Ping" }))
+      setTimeout(() => {
+        if (closed || socket !== asked || heard !== before) return
+        // Its own close may take a minute to be told: it is over for us now.
+        asked.onopen = asked.onmessage = asked.onclose = null
+        asked.close()
+        backoff = 0
+        ended(1006)
+      }, answerWithin)
+    },
     close() {
       closed = true
       clearTimeout(retry)

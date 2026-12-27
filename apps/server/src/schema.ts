@@ -648,7 +648,7 @@ export const devices = sqliteTable(
     usedAt: integer("used_at"),
     model: text(), // the phone's model as it reports it ("iPhone 15 Pro"), when it sent one
     os: text(), // the phone's system ("iOS 18.2", "Android 15"), when it sent one
-    pushToken: text("push_token"), // spec 030 (D15): its Expo push token, once the phone registered one
+    pushToken: text("push_token"), // a phone's Expo push token (spec 030, D15), or a browser's web push subscription as JSON (web-push.ts)
     // The app's install on the phone, as it reports it: a re-pair from the same install replaces the older device.
     installationId: text("installation_id")
   },

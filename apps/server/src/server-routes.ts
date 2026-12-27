@@ -14,6 +14,7 @@ import { CLOSE_GRACE_MS, LiveSessions, OpenSockets, SocketEnd } from "./live-ses
 import { mayReach } from "./visibility"
 import { GOOGLE_CALLBACK } from "./google"
 import { CSRF_HEADER, webRoutes } from "./web"
+import { WebPush, webPush } from "./web-push"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
 // signature), OAuth returns (state-bound), routine webhooks and public artifact links (token-bound) and whether this is a server.
@@ -78,6 +79,7 @@ export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity
   // Every request: an Origin, when sent, must be the public URL (other sites can't act or open sockets with the
   // person's cookie); a request that changes something from a browser must say it's same-origin; past the open paths,
   // a signed-in team member, who becomes the request's Actor.
+  const push = webPush(identity)
   const Guard = HttpRouter.middleware(
     (app) =>
       Effect.gen(function* () {
@@ -111,7 +113,7 @@ export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity
         const device = person.deviceId ? yield* deviceCheck(req, person.deviceId, path) : undefined
         if (device && "denied" in device) return device.denied
         const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
-        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, people), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)), Effect.provideService(OpenSockets, live))
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, people), Effect.provideService(WebPush, push), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)), Effect.provideService(OpenSockets, live))
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.

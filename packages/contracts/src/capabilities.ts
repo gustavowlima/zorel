@@ -45,6 +45,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/suggestions/:id/start", "work"], // one's own suggestion becomes a private channel and a task (spec 030)
   ["POST", "/api/suggestions/:id/hide", "work"],
   ["PUT", "/api/web/profile/photo", "work"], // only the signed-in person's own photo
+  ["PUT", "/api/web/push", "work"], // notices to the browser that asks, about its own person's chats
   ["PUT", "/api/suggestions/setting", "work"], // the person's own choice about their own accounts (asked in the phone's pairing, unsigned)
   // The person's own logins (spec 048): what an agent may sign in as is a decision, signed like an approval.
   ["POST", "/api/vault", "decide"],

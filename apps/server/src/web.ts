@@ -18,6 +18,7 @@ import { clip, codeFailure, issueCode, pairingOffer, peekCode, useCode } from ".
 import type { ServerMode } from "./server-mode"
 import { PROFILE_PHOTO_MAX_BYTES, type WebProfile } from "@zorel/contracts/routes"
 import { profilePhoto, profileUsage } from "./web-profile"
+import { pushKey, subscriptionOf } from "./web-push"
 
 export const CSRF_HEADER = "x-zorel-csrf" // the page sets it on every call that changes something; a form on another site can't
 
@@ -298,6 +299,26 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions, id
     }))
   )
 
+  // Notices to this browser (web-push.ts): the key it subscribes with, and the subscription kept on its device's row, so
+  // signing out or revoking the device ends them too. A subscription belongs to the browser: the sign-in before this one
+  // may have left it on an older device.
+  const PushKey = HttpRouter.add("GET", "/api/web/push", () => Effect.succeed(json({ key: pushKey(identity) })))
+  const PushSave = HttpRouter.add("PUT", "/api/web/push", (req) =>
+    safe("push", Effect.gen(function* () {
+      const p = yield* me(req)
+      if (!p?.browserId) return json({ error: "not_a_web_session" }, 400)
+      const body = (yield* Effect.orElseSucceed(req.json, () => null)) as { subscription?: unknown } | null
+      const subscription = body?.subscription === null ? null : subscriptionOf(body?.subscription) // null: no more notices here
+      if (subscription === undefined) return json({ error: "bad_subscription" }, 400)
+      const token = subscription && JSON.stringify(subscription)
+      a.db.transaction(() => {
+        if (token) a.db.query("UPDATE devices SET push_token = NULL WHERE push_token = ?").run(token)
+        a.db.query("UPDATE devices SET push_token = ? WHERE id = ?").run(token, p.browserId!)
+      })()
+      return json({ ok: true })
+    }))
+  )
+
   // Sign out: this browser's session, or every browser of the person (`all`). The sockets they opened close at once.
   const Logout = HttpRouter.add("POST", "/api/web/logout", (req) =>
     safe(
@@ -426,5 +447,5 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions, id
     noOwner() ? Effect.succeed(HttpServerResponse.empty({ status: 303, headers: { location: "/join", "cache-control": "no-store" } })) : serveApp(req)
   )
 
-  return Layer.mergeAll(FirstRun, LoginPage, Login, Join, Reset, Whoami, Profile, Photo, Logout, Pair, change("password"), change("email"), App)
+  return Layer.mergeAll(FirstRun, LoginPage, Login, Join, Reset, Whoami, Profile, Photo, PushKey, PushSave, Logout, Pair, change("password"), change("email"), App)
 }

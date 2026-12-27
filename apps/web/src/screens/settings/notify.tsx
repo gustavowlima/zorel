@@ -7,6 +7,13 @@ import { useEffect, useRef, useState } from "react"
 import { platform } from "../../platform"
 import { shell, type NotifyPrefs } from "./shell"
 import { logFailure } from "./parts"
+import { installWay } from "../../platform/web-app"
+import { defineMessages } from "../../state/messages"
+
+const m = defineMessages({
+  en: { installFirst: "On an iPhone or iPad, notices only work with Zorel on the Home Screen: tap Share, then Add to Home Screen, and turn them on there." },
+  "pt-BR": { installFirst: "No iPhone e no iPad, os avisos só funcionam com o Zorel na Tela de Início: toque em Compartilhar, depois em Adicionar à Tela de Início, e ative por lá." }
+})
 
 /** Notices are on unless the shell says off; the chime is off unless it says on (the web's defaults). */
 export const DEFAULT_NOTIFY: NotifyPrefs = { enabled: true, sound: false }
@@ -40,6 +47,7 @@ function useAction(run: () => Promise<unknown>, tag: string) {
 export function NotifyGroup() {
   const [prefs, setPrefs] = useState<NotifyPrefs>(DEFAULT_NOTIFY)
   const [hasSystemPage, setHasSystemPage] = useState(false)
+  const [refused, setRefused] = useState(false)
   const test = useAction(() => shell.sendTestNotice(t("app.name"), t("notify.test")), "notify: test")
   const listen = useAction(() => shell.playChime(), "notify: chime")
 
@@ -50,7 +58,12 @@ export function NotifyGroup() {
 
   const save = (next: NotifyPrefs) => {
     setPrefs(next)
-    shell.setNotifyPrefs(next).catch(logFailure("notify: save"))
+    setRefused(false)
+    shell.setNotifyPrefs(next).catch((error) => {
+      logFailure("notify: save")(error)
+      setPrefs(prefs) // the browser said no
+      setRefused(true)
+    })
   }
 
   return (
@@ -86,7 +99,7 @@ export function NotifyGroup() {
           control={<Button variant="ghost" size="sm" onPress={() => shell.openNotifySettings().catch(logFailure("notify: open"))}>{t("notify.open")}</Button>}
         />
       )}
-      {(test.phase === "failed" || listen.phase === "failed") && <Note tone="danger">{t("notify.failed")}</Note>}
+      {(refused || test.phase === "failed" || listen.phase === "failed") && <Note tone="danger">{installWay() === "share" ? m("installFirst") : t("notify.failed")}</Note>}
     </SettingsGroup>
   )
 }

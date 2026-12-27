@@ -28,6 +28,8 @@ function make(answer: (url: string, init: RequestInit) => Response = () => new R
   const spies = { open: vi.fn(), download: vi.fn(), notify: vi.fn(), chime: vi.fn() }
   const unauthorized = vi.fn()
   const store = new Map<string, string>()
+  let allowed = false
+  const turned: boolean[] = []
   const platform = createWebPlatform({
     origin: "https://zorel.example",
     fetch: (async (url: string, init: RequestInit) => {
@@ -39,9 +41,17 @@ function make(answer: (url: string, init: RequestInit) => Response = () => new R
     onUnauthorized: unauthorized,
     storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) },
     version: "9.9.9",
+    notices: {
+      allowed: () => allowed,
+      turn: async (on, door) => {
+        turned.push(on)
+        allowed = on
+        await (on ? door.key() : door.save(null))
+      }
+    },
     ...spies
   })
-  return { platform, seen, spies, unauthorized }
+  return { platform, seen, spies, unauthorized, turned }
 }
 
 test("it is the web, and says what a browser cannot do", () => {
@@ -145,10 +155,16 @@ test("links open with noopener and only as web addresses", async () => {
 })
 
 test("notification preferences are kept in the browser; a test notice and the chime use the browser's doors", async () => {
-  const { platform, spies } = make()
-  expect(await platform.call("notify_prefs_get")).toEqual({ enabled: true, sound: false })
+  const { platform, spies, seen, turned } = make(() => new Response('{"key":"k"}'))
+  // Off until the browser allows it, whatever is saved.
+  expect(await platform.call("notify_prefs_get")).toEqual({ enabled: false, sound: false })
+  await platform.call("notify_prefs_set", { prefs: { enabled: true, sound: false } })
+  await platform.call("notify_prefs_set", { prefs: { enabled: true, sound: true } })
+  expect(await platform.call("notify_prefs_get")).toEqual({ enabled: true, sound: true })
   await platform.call("notify_prefs_set", { prefs: { enabled: false, sound: true } })
   expect(await platform.call("notify_prefs_get")).toEqual({ enabled: false, sound: true })
+  expect(turned).toEqual([true, false]) // the sound alone asks nothing
+  expect(seen.map((s) => [s.init.method, s.url.slice(21), s.init.body])).toEqual([["GET", "/api/web/push", undefined], ["PUT", "/api/web/push", '{"subscription":null}']])
   await platform.call("notify_test", { title: "Zorel", body: "Hi" })
   expect(spies.notify).toHaveBeenCalledWith("Zorel", "Hi")
   await platform.call("notify_chime")

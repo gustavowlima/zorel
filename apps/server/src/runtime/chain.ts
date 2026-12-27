@@ -10,7 +10,6 @@ import { answerSetting } from "../chat-model"
 import { members } from "../chat"
 import { afterMention, mentioned, mentionedTeams } from "../context"
 import type { TurnRow } from "../db"
-import { notifyPerson } from "../push"
 import { Actions } from "../audit"
 import { addChecks, asksAsker, checksText, MAX_REVIEW_ROUNDS, MAX_TASK_QUESTIONS, REVIEW_SHAPE, reportOutcome, reviewVerdict, TASK_SHAPE, taskTitle, unproven } from "../tasks"
 import { HELD } from "./approvals"
@@ -288,7 +287,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const copyLine = part?.said || (copied && !answered ? "Its changes are not in the project: they are in its copy, where it goes on if you give it this task again (continues), or the person merges or discards them in its chat." : "")
       if (outcome) {
         const asked = yield* store.reportTask(chatId, outcome)
-        if (outcome === "done") yield* Effect.forEach(asked, (c) => notifyPerson(store, c, "your-turn"))
+        if (outcome === "done") yield* Effect.forEach(asked, (c) => rt.notify(c, "your-turn"))
         yield* tasksChanged
       }
       if (!task?.taskOf) return
