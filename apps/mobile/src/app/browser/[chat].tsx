@@ -34,7 +34,7 @@ function Screen() {
     return (
       <View style={styles.screen}>
         {top}
-        <Empty title={t("mobile.chat.failed")} />
+        <Empty scene="offline" title={t("mobile.chat.failed")} />
       </View>
     )
   return <BrowserView chat={chat} top={top} />

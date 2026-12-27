@@ -46,7 +46,7 @@ function Usage() {
         <Section title={t("mobile.usage.title")} />
         {usage.failed ? <Notice tone="danger" text={t("usage.failed")} action={{ label: t("common.retry"), onPress: usage.reload }} />
           : usage.data === undefined ? <SkeletonRows count={3} label={t("common.loading")} />
-            : usage.data === null ? <Empty title={t("mobile.usage.admin")} />
+            : usage.data === null ? <Empty scene="usage" title={t("mobile.usage.admin")} />
               : <>
                 <Segments value={range} onChange={setRange} items={RANGES.map((id) => ({ id, label: id === "month" ? t("usage.thisMonth") : t("usage.rangeDays", { count: Number(id) }) }))} />
                 <Segments value={metric} onChange={setMetric} items={[{ id: "tokens", label: t("usage.metricTokens") }, { id: "cost", label: t("usage.metricCost") }]} />
@@ -59,7 +59,7 @@ function Usage() {
                   <Card divided>{byModel.map((group) => <Row key={group.key} title={group.label} sub={figure(group.tokens, group.cost)} />)}</Card>
                   <Section title={t("usage.byAgent")} />
                   <Card divided>{byAgent.map((group) => <Row key={group.key} title={group.label} sub={figure(group.tokens, group.cost)} />)}</Card>
-                </> : <Empty title={t("usage.empty")} />}
+                </> : <Empty scene="usage" title={t("usage.empty")} />}
                 {agents.some((agent) => (agent.tokenBudget ?? 0) > 0) && <>
                   <Section title={t("mobile.usage.budgets")} />
                   <Card divided>
@@ -93,7 +93,7 @@ function Usage() {
                   {account.usage && <Row title={t("usage.readAgo", { age: formatAge(account.usage.readAt) })} />}
                 </Card>
               </View>
-            )) : <Empty title={t("usage.noReading")} />}
+            )) : <Empty scene="usage" title={t("usage.noReading")} />}
       </PlaceScroll>
     </PlaceScreen>
   )

@@ -52,7 +52,7 @@ function ArtifactsList() {
       ) : list.data === undefined ? (
         <Notice tone="danger" text={m("failed")} action={{ label: m("retry"), onPress: list.reload }} />
       ) : groups.length === 0 ? (
-        <Empty title={m("empty")} body={m("emptyHint")} />
+        <Empty scene="artifacts" title={m("empty")} body={m("emptyHint")} />
       ) : (
         <PlaceScroll>
           {groups.map((g) => (
@@ -110,7 +110,7 @@ const BODY: Record<Viewer, (props: { id: string; text: string | undefined; pictu
   sheet: ({ text }) => <SheetBody text={text ?? ""} />,
   board: ({ text }) => <BoardBody text={text ?? ""} />,
   image: ({ picture }) => (picture ? <Image source={{ uri: picture }} resizeMode="contain" style={styles.image} /> : null),
-  computer: () => <Empty title={m("onComputer")} />
+  computer: () => <Empty scene="artifacts" title={m("onComputer")} />
 }
 
 function Body({ meta }: { meta: ArtifactMeta }) {
@@ -133,7 +133,7 @@ function Body({ meta }: { meta: ArtifactMeta }) {
 
 function SheetBody({ text }: { text: string }) {
   const sheet = sheetPreview(text)
-  if (!sheet || sheet.rows.length === 0) return <Empty title={m("emptySheet")} />
+  if (!sheet || sheet.rows.length === 0) return <Empty scene="artifacts" title={m("emptySheet")} />
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       <View style={styles.table}>
@@ -155,7 +155,7 @@ function SheetBody({ text }: { text: string }) {
 
 function BoardBody({ text }: { text: string }) {
   const notes = boardTexts(text)
-  if (notes.length === 0) return <Empty title={m("emptyBoard")} />
+  if (notes.length === 0) return <Empty scene="artifacts" title={m("emptyBoard")} />
   return (
     <View style={styles.notes}>
       {notes.map((n, i) => (

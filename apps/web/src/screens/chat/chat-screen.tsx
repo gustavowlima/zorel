@@ -1,6 +1,7 @@
 // One chat (chat.rs): the timeline in a virtualised list that follows the tail, then what waits for you, the queue and the
 // message box with the chat's context meter. Beside it, the side panels, a task a teammate was given, and a crew member's
 // session. The state is the chat's event stream folded by the contract's reducer; the rows read it through one context.
+import { excerpt, proposalOf } from "@zorel/client"
 import type { SelectionContext } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, IconButton, Presence, SidePanel, cx } from "@zorel/ui"
@@ -21,10 +22,9 @@ import { FindBar } from "./find-bar"
 import { MarkdownProvider, copyText, type MarkdownEnv } from "./markdown"
 import { m } from "./messages"
 import { agentName, chatTitle, handleOf, taskName } from "./model/labels"
-import { excerpt } from "./model/quote"
 import { foreignAuthor } from "./people"
 import { shownCopies } from "./model/copies"
-import { followUpName, handoffsOf, proposalOf, turnMarks, waitsOnCard, wantedRows, type Row } from "./model/rules"
+import { followUpName, handoffsOf, turnMarks, waitsOnCard, wantedRows, type Row } from "./model/rules"
 import { Composer, ComposerExtrasProvider, type ComposerHandle } from "./composer"
 import { ChatProcesses, MemberPicker, Panels, PinnedTabs, useChatContext, useGitStatus, type ChangedTurn, type PanelRequest } from "./panels"
 import { projectCrew } from "../../shell/crew"

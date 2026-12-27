@@ -1,7 +1,10 @@
 // What a screen says back: a notice, a sheet, skeleton rows and an empty state.
 import type { ReactNode } from "react"
+import { type EmptyScene, SCENE_BOX, sceneMarkup } from "@zorel/ui/empty-scenes"
+import { drawn } from "@zorel/ui/native-tokens"
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { SvgXml } from "react-native-svg"
 import { color, margin, space } from "./theme"
 import { T } from "./ui-text"
 import { styles } from "./ui-styles"
@@ -85,14 +88,22 @@ export function CenterSpinner({ label }: { label: string }) {
   )
 }
 
-export function Empty({ title, body, children }: { title: string; body?: string | undefined; children?: ReactNode }) {
+// The desktop's own drawing (packages/ui empty-scenes), with its colour names replaced: SvgXml reads no CSS variables.
+const sceneXml = (scene: EmptyScene): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${SCENE_BOX.x} ${SCENE_BOX.y} ${SCENE_BOX.w} ${SCENE_BOX.h}">${sceneMarkup(scene).replace(/var\((--[\w-]+)\)/g, (_, name: string) => (drawn as Record<string, string>)[name] ?? "none")}</svg>`
+const SCENE_SCALE = 0.6
+
+export function Empty({ scene, title, body, children }: { scene: EmptyScene; title: string; body?: string | undefined; children?: ReactNode }) {
   return (
     <View style={styles.empty}>
-      <T kind="title" strong="semibold" accessibilityRole="header" style={styles.center}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <SvgXml xml={sceneXml(scene)} width={SCENE_BOX.w * SCENE_SCALE} height={SCENE_BOX.h * SCENE_SCALE} />
+      </View>
+      <T kind="body" strong="semibold" accessibilityRole="header" style={styles.center}>
         {title}
       </T>
       {body ? (
-        <T kind="body" tone="muted" style={styles.center}>
+        <T kind="small" tone="muted" style={styles.center}>
           {body}
         </T>
       ) : null}

@@ -55,7 +55,7 @@ function Place() {
     return (
       <View style={styles.screen}>
         {top}
-        <Empty title={t("mobile.recent.emptyTitle")} body={t("mobile.browser.noChats")} />
+        <Empty scene="browser" title={t("mobile.recent.emptyTitle")} body={t("mobile.browser.noChats")} />
       </View>
     )
   return (

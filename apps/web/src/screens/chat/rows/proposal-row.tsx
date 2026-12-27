@@ -1,6 +1,7 @@
 // An agent's proposal of new agents (its `zorel_create_agent` request, spec 042): a card in the reply of who proposes, to
 // Create or Discard. The pencil opens the creation form filled with the proposal; Create sends those edits as overrides.
 // Any agent may propose; nothing is created until the person approves here.
+import { proposalOf } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, IconButton } from "@zorel/ui"
 import { Pencil } from "@zorel/icons"
@@ -10,7 +11,6 @@ import { canCreate, type Fields } from "../../agents/new-agent/rules"
 import { useChatCtx } from "../chat-context"
 import { accessKey, factsOf, fieldsOfProposal, overrideOf, type ProposedAgent } from "../model/builder"
 import { providerLabel, splitModel } from "../model/labels"
-import { proposalOf } from "../model/rules"
 import { RowCard } from "./parts"
 import { ProposalEditor } from "./proposal-editor"
 

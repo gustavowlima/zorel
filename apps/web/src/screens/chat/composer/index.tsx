@@ -1,6 +1,7 @@
 // The chat's composer (GPUI `chat.rs` + `chat/send.rs`): the message box with the chat's people, skills and commands, its
 // model picker under it, the queue of messages written while a reply runs, Send now, Stop, per-chat drafts, and, for a chat
 // with nobody to answer, the scene that asks to add someone. Home uses `MessageBox` directly (it creates the chat itself).
+import { type Quote, readQuote, withQuote } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Close } from "@zorel/icons"
 import { Button, IconButton } from "@zorel/ui"
@@ -9,7 +10,6 @@ import { engine } from "../../../engine"
 import { SetupNotice, useMissing } from "../../../shell/setup-notice"
 import { useResource } from "../../../state/resource"
 import { mentions } from "../model/labels"
-import { readQuote, withQuote, type Quote } from "../model/quote"
 import { QuoteText } from "../rows/quote-card"
 import { ModelPicker, type ModelChoice } from "../model-picker"
 import type { EffortLevel } from "../model-picker/rules"

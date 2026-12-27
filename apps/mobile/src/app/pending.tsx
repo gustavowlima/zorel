@@ -83,11 +83,11 @@ function NotificationList() {
       {!loaded && !failed ? (
         <SkeletonRows count={2} label={t("mobile.pending.loading")} />
       ) : !loaded ? (
-        <Empty title={t("mobile.pending.failed")}>
+        <Empty scene="offline" title={t("mobile.pending.failed")}>
           <Button variant="secondary" label={t("mobile.recent.retry")} onPress={refresh} />
         </Empty>
       ) : nothing ? (
-        <Empty title={t("mobile.pending.emptyTitle")} body={t("mobile.pending.emptyBody")} />
+        <Empty scene="inbox" title={t("mobile.pending.emptyTitle")} body={t("mobile.pending.emptyBody")} />
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {waiting.length > 0 && <Section title={t("mobile.pending.waiting")} count={waiting.length} />}

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { ASK_TOOL_NAME } from "@zorel/client"
+import { ASK_TOOL_NAME, report } from "@zorel/client"
 import type { Message, Step, WorkStep } from "../types"
 import { t } from "@zorel/i18n"
-import { chip, noteText, continueText, continues, endingOf, askedOf, cutAtAnswers, findMessages, isAskTool, isPass, lastWords, report, revealStep, round, turnMarks, wantedRows, waitsOnCard, handoffsOf, commandOf, ending } from "./rules"
+import { chip, noteText, continueText, continues, endingOf, askedOf, cutAtAnswers, findMessages, isAskTool, isPass, lastWords, revealStep, round, turnMarks, wantedRows, waitsOnCard, handoffsOf, commandOf, ending } from "./rules"
 import { handleOf, mentions, toJoin, modelName } from "./labels"
 
 const msg = (id: string, agent: string, turn: string, roundOf: string | null, at: number, ms: number, steps: string[], text = "ok"): Message =>

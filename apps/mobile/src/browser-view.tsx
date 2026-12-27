@@ -229,7 +229,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
             {!state ? (
               <View style={styles.middle} accessible accessibilityRole="progressbar" accessibilityLabel={t("mobile.browser.opening")} />
             ) : tabs.length === 0 ? (
-              <Empty title={t("mobile.browser.emptyTitle")} body={t("mobile.browser.emptyBody")} />
+              <Empty scene="browser" title={t("mobile.browser.emptyTitle")} body={t("mobile.browser.emptyBody")} />
             ) : (
               <View style={[styles.page, { height: shownH || undefined }]} accessible accessibilityRole="image" accessibilityLabel={pageLabel} {...panHandlers}>
                 {frame ? (

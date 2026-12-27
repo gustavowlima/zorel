@@ -52,7 +52,7 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
   const nameOf = (agentId: string | null) => agentName(agents, agentId)
 
   if (messages === undefined) return <SkeletonRows count={4} label={t("mobile.work.loading")} />
-  if (groups.length === 0) return <Empty title={t("mobile.work.noChangesTitle")} body={t("mobile.work.noChangesBody")} />
+  if (groups.length === 0) return <Empty scene="projects" title={t("mobile.work.noChangesTitle")} body={t("mobile.work.noChangesBody")} />
 
   const index = open ? all.findIndex((x) => x.group.turnId === open.group.turnId && x.path === open.path) : -1
 
@@ -222,9 +222,9 @@ function DiffScreen({ open, index, count, onMove, onClose, chatTitle }: { open: 
         {turn === undefined ? (
           <SkeletonRows count={3} label={t("mobile.work.loading")} />
         ) : turn === "failed" ? (
-          <Empty title={t("common.loadFailed")} />
+          <Empty scene="offline" title={t("common.loadFailed")} />
         ) : !file?.patch ? (
-          <Empty title={t("mobile.work.noDiff")} />
+          <Empty scene="projects" title={t("mobile.work.noDiff")} />
         ) : (
           <ScrollView contentContainerStyle={styles.diff}>
             {blocks.map((b, i) =>

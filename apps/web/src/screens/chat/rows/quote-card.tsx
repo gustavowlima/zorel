@@ -1,9 +1,9 @@
 // The message an answer is about: who wrote it and its first words, in the bubble that answers and over the message box.
+import { isFrom, type Quote } from "@zorel/client"
 import { CornerUpLeft } from "@zorel/icons"
 import { cx } from "@zorel/ui"
 import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
-import { isFrom, type Quote } from "../model/quote"
 import type { Message } from "../types"
 import { chatIconButton } from "../ui"
 import { BARE } from "./parts"

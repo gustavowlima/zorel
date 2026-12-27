@@ -44,7 +44,7 @@ export function MemoryPages({ query, owner }: Props) {
       {shown.length ? <Card divided>
         {shown.map((page) => <Row key={page.id} title={page.title} sub={[owner(page.scope), formatAge(page.updatedAt), page.pinned && t("mobile.memory.pinned")].filter(Boolean).join(" · ")} onPress={() => { setFailed(false)
           setSelected(page) }} />)}
-      </Card> : <Empty title={t(query ? "memory.noMatch" : "pages.emptyTitle")} />}
+      </Card> : <Empty scene="memory" title={t(query ? "memory.noMatch" : "pages.emptyTitle")} />}
       <Sheet open={!!selected} onClose={() => !busy && setSelected(undefined)} title={selected?.title ?? ""} closeLabel={t("common.close")} leading={{ label: t("common.close"), onPress: () => !busy && setSelected(undefined) }}>
         {selected && <>
           {failed && <Notice tone="danger" text={t("mobile.memory.offline")} />}
@@ -68,7 +68,7 @@ export function MemoryGraph({ query, owner, memories }: Props & { memories: read
   })
   if (map.failed) return <Notice tone="danger" text={t("common.loadFailed")} action={{ label: t("common.retry"), onPress: map.reload }} />
   if (!map.data || !points) return <SkeletonRows count={3} label={t("mobile.memory.loading")} />
-  if (!points.length) return <Empty title={t(query ? "memory.noMatch" : "memory.mapEmpty")} />
+  if (!points.length) return <Empty scene="memory" title={t(query ? "memory.noMatch" : "memory.mapEmpty")} />
   return (
     <>
       <Graph points={points} links={map.data.links} selected={selected} onSelect={setSelected} />

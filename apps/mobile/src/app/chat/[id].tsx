@@ -264,11 +264,11 @@ export default function Conversation() {
       {notice && <Notice tone="info" text={notice} action={{ label: t("mobile.menu.close"), onPress: () => setNotice(undefined) }} />}
       <KeyboardAvoidingView style={ui.grow} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {gone ? (
-          <Empty title={t("mobile.chat.failed")} />
+          <Empty scene="offline" title={t("mobile.chat.failed")} />
         ) : !fold.ready && !history.length ? (
           <SkeletonRows count={3} label={t("mobile.recent.loading")} />
         ) : items.length === 0 ? (
-          <Empty title={t("mobile.chat.empty")} />
+          <Empty scene="chat" title={t("mobile.chat.empty")} />
         ) : (
           <FlatList
             ref={list}
@@ -289,7 +289,7 @@ export default function Conversation() {
         )}
         {!gone && chat && nobodyAnswers(chat, agents) ? (
           // Nobody to answer: no send, only the way to add an agent (the channel's options page).
-          <Empty title={t("chat.noAgent")} body={t("chat.noAgentHint")}>
+          <Empty scene="agents" title={t("chat.noAgent")} body={t("chat.noAgentHint")}>
             <Button label={t("chat.addAgent")} onPress={() => router.push({ pathname: "/channel/[id]", params: { id: chat.id } })} />
           </Empty>
         ) : !gone && (

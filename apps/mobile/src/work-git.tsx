@@ -111,11 +111,11 @@ export function GitPane({ chat, onBranch, onAsk }: { chat: Chat; onBranch: (b: s
   if (status === undefined) return <SkeletonRows count={3} label={t("mobile.work.loading")} />
   if (status === "failed")
     return (
-      <Empty title={t("common.loadFailed")}>
+      <Empty scene="offline" title={t("common.loadFailed")}>
         <Button variant="secondary" label={t("common.retry")} onPress={load} />
       </Empty>
     )
-  if (!status.repo) return <Empty title={t("mobile.work.noRepoTitle")} body={t("mobile.work.noRepoBody")} />
+  if (!status.repo) return <Empty scene="projects" title={t("mobile.work.noRepoTitle")} body={t("mobile.work.noRepoBody")} />
 
   const unpushed = status.commits.filter((c) => !c.pushed)
   const remote = status.upstream?.split("/")[0] ?? "origin"

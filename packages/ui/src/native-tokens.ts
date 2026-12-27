@@ -60,3 +60,36 @@ export const kindColor = {
   "html": "#5b94dc",
   "diagram": "#988fde"
 } as const
+
+export const drawn = {
+  "--color-eye": "#0b0c10",
+  "--color-illus-1": "#1a1a1a",
+  "--color-illus-2": "#242424",
+  "--color-illus-3": "#303030",
+  "--color-illus-line-1": "#444444",
+  "--color-illus-line-2": "#616161",
+  "--color-illus-sheet": "#bcbcbc",
+  "--color-illus-sheet-1": "#7f7f7f",
+  "--color-illus-sheet-2": "#9f9f9f",
+  "--color-illus-prong": "#b1b1b1",
+  "--color-brand-blue": "#007cf7",
+  "--color-brand-violet": "#795cf6",
+  "--color-brand-soft": "#bcd4ff",
+  "--color-on-accent": "#ffffff",
+  "--color-text": "#f2f2f2",
+  "--color-text-secondary": "#d6d6d6",
+  "--color-text-dim": "#989898",
+  "--color-bg-surface": "#1c1c1c",
+  "--color-bg-canvas": "#121212",
+  "--color-accent": "#2f6ad6",
+  "--color-success": "#4ebe7e",
+  "--color-warning": "#e5a04b",
+  "--color-danger": "#ff8983",
+  "--color-series-1": "#5b94dc",
+  "--color-series-2": "#d67854",
+  "--color-series-3": "#48aa84",
+  "--color-series-4": "#cc9e48",
+  "--color-series-5": "#d26e94",
+  "--color-series-6": "#96a654",
+  "--color-series-7": "#988fde"
+} as const

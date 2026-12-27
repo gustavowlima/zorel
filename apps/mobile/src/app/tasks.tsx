@@ -126,7 +126,7 @@ function TaskList() {
         routines.data === undefined && !routines.failed ? (
           <SkeletonRows count={3} label={t("mobile.tasks.loading")} />
         ) : scheduled.length === 0 ? (
-          <Empty title={t("mobile.tasks.scheduledEmpty")} />
+          <Empty scene="agenda" title={t("mobile.tasks.scheduledEmpty")} />
         ) : (
           <PlaceScroll>
             <Card divided>
@@ -139,7 +139,7 @@ function TaskList() {
       ) : !pending.loaded && !pending.failed ? (
         <SkeletonRows count={4} label={t("mobile.tasks.loading")} />
       ) : groups.length === 0 && (tab === "today" || done.length === 0) && !showSuggestions ? (
-        <Empty title={t("mobile.tasks.emptyTitle")} body={t("mobile.tasks.emptyBody")} />
+        <Empty scene="tasks" title={t("mobile.tasks.emptyTitle")} body={t("mobile.tasks.emptyBody")} />
       ) : (
         <PlaceScroll>
           {groups.map((g) => (

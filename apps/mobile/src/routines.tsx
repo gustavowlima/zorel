@@ -136,7 +136,7 @@ function RoutineList() {
       {routines === undefined && !failed ? (
         <SkeletonRows count={3} label={t("mobile.routines.loading")} />
       ) : routines !== undefined && routines.length === 0 ? (
-        <Empty title={t("mobile.routines.emptyTitle")} body={t("mobile.routines.emptyBody")} />
+        <Empty scene="agenda" title={t("mobile.routines.emptyTitle")} body={t("mobile.routines.emptyBody")} />
       ) : (
         <PlaceScroll>
           <Segments

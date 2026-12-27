@@ -78,7 +78,7 @@ function AgentList() {
       <PlaceTop title={t("mobile.agents.title")} />
       {failed ? <Notice tone="danger" text={t("mobile.agents.failed")} /> : null}
       {team.length === 0 ? (
-        <Empty title={t("mobile.agents.emptyTitle")} body={t("mobile.agents.emptyBody")} />
+        <Empty scene="agents" title={t("mobile.agents.emptyTitle")} body={t("mobile.agents.emptyBody")} />
       ) : (
         <PlaceScroll>
           {busy.length > 0 && (

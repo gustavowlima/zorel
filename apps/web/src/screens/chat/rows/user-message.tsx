@@ -1,12 +1,12 @@
 // Your message: a bubble on the right (16 on three corners, 4 at the tail); copy, time and "Edit from here" show on hover
 // or focus. Not while a reply runs: the engine cannot go back under a live turn. In a shared channel, someone else's
 // message is a byline (their initials in a round avatar, their name, the time) over the text on the left, behind a thin rule.
+import { readQuote } from "@zorel/client"
 import { formatTime, t } from "@zorel/i18n"
 import { Check, Copy, Pencil } from "@zorel/icons"
 import { cx } from "@zorel/ui"
 import { useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
-import { readQuote } from "../model/quote"
 import { foreignAuthor, initials } from "../people"
 import type { Message } from "../types"
 import { chatIconButton } from "../ui"

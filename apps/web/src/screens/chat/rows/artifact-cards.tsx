@@ -1,6 +1,7 @@
 // The artifacts an agent made or changed in a reply, as the cards of the Artifacts screen; one opens in a dialog over the
 // chat. The reply's steps carry each artifact's id (apps/server turn-tools/tool-effects.ts endArtifactStep); what the card shows is
 // read from the engine, so it follows later edits, and one in the trash or no longer shared with the person draws nothing.
+import { artifactsOf } from "@zorel/client"
 import { formatAge } from "@zorel/i18n"
 import { AgentFace, ArtifactCard, PersonAvatar } from "@zorel/ui"
 import { shownOf } from "../../../artifacts/shared/shown-title"
@@ -11,7 +12,6 @@ import { useResource } from "../../../state/resource"
 import { KIND_ICON } from "../../artifacts/kind-icons"
 import { Preview } from "../../artifacts/previews"
 import { useChatCtx } from "../chat-context"
-import { artifactsOf } from "../model/artifacts"
 import type { Message } from "../types"
 
 const SIZE = "w-64 max-w-full"

@@ -1,5 +1,6 @@
 // The reply being written: its steps as they happen, the text revealed smoothly, and what it does now (a light sweeps
 // across it; plainly while it waits), the time only after 5 s, and Stop beside it. Only this row draws per token.
+import { proposalOf } from "@zorel/client"
 import { ConnectCard } from "./connect-card"
 import { LoginRequestCard } from "../../../components/vault/login-request"
 import { AskedCard } from "./asked-card"
@@ -16,7 +17,7 @@ import { engine } from "../../../engine"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { agentName, splitModel, providerLabel } from "../model/labels"
-import { cutAtAnswers, lastWords, placeReceipts, proposalOf, shownText } from "../model/rules"
+import { cutAtAnswers, lastWords, placeReceipts, shownText } from "../model/rules"
 import { useRevealed } from "../use-revealed"
 import { ReplyFrame } from "./reply-frame"
 import { DecidedCard, isYesNo, RequestCard } from "./request-card"

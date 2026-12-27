@@ -8,6 +8,7 @@
     "./model-picker": "./src/model-picker.ts",
     "./memory-map": "./src/memory-map.ts",
     "./usage": "./src/usage.ts",
+    "./empty-scenes": "./src/components/empty-scenes.tsx",
     "./native-tokens": "./src/native-tokens.ts",
     "./tokens.css": "./src/tokens.css",
     "./auth-theme.css": "./src/auth-theme.css",

@@ -145,7 +145,7 @@ function MemoryList() {
       {data === undefined && !failed ? (
         <SkeletonRows count={4} label={t("mobile.memory.loading")} />
       ) : data === undefined ? (
-        <Empty title={t("mobile.memory.failed")}>
+        <Empty scene="offline" title={t("mobile.memory.failed")}>
           <Button label={t("mobile.memory.retry")} onPress={reload} variant="secondary" />
         </Empty>
       ) : (
@@ -184,7 +184,7 @@ function MemoryList() {
                 {t("mobile.memory.noMatch")}
               </T>
             ) : (
-              <Empty title={t("mobile.memory.emptyTitle")} body={t("mobile.memory.emptyBody")} />
+              <Empty scene="memory" title={t("mobile.memory.emptyTitle")} body={t("mobile.memory.emptyBody")} />
             )
           ) : null}
           {groups.map((g) => {

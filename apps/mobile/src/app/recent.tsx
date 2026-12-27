@@ -62,11 +62,11 @@ function RecentList() {
         {chats === undefined && !failed ? (
           <SkeletonRows count={4} label={t("mobile.recent.loading")} />
         ) : chats === undefined ? (
-          <Empty title={t("mobile.recent.failed")}>
+          <Empty scene="offline" title={t("mobile.recent.failed")}>
             <Button label={t("mobile.recent.retry")} onPress={reload} variant="secondary" />
           </Empty>
         ) : chats.length === 0 ? (
-          <Empty title={t("mobile.recent.emptyTitle")} body={t("mobile.recent.emptyBody")} />
+          <Empty scene="chat" title={t("mobile.recent.emptyTitle")} body={t("mobile.recent.emptyBody")} />
         ) : (
           <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
             <View style={styles.search}>
