@@ -6,20 +6,15 @@ import { CenterSpinner, Dialog, DialogHeader, IconButton, Segmented } from "@zor
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { downloadSource } from "./download-source"
 import { ImageViewer } from "./image-viewer"
-import { drawMermaid } from "./mermaid"
+import { drawMermaid } from "@zorel/ui/drawing/mermaid"
 import { m } from "./messages"
-import { looksLikeSvg, readySvg, svgTitle, svgUrl } from "./svg"
+import { type DrawingKind, readySvg, svgTitle, svgUrl } from "@zorel/ui/drawing/svg"
 import { svgSource } from "./svg-viewer"
-
-export type DrawingKind = "svg" | "mermaid"
 
 const LOOKS: Record<DrawingKind, { name: string; title: "drawing" | "diagram"; draw: (text: string) => Promise<string> }> = {
   svg: { name: "SVG", title: "drawing", draw: async (text) => readySvg(text) ?? Promise.reject(new Error("not a valid svg")) },
   mermaid: { name: "Mermaid", title: "diagram", draw: drawMermaid }
 }
-
-/** What a finished block draws: Mermaid by its name, an SVG by its content (it comes as `svg`, `xml` or `html`). */
-export const drawingOf = (language: string | undefined, text: string): DrawingKind | undefined => (language?.toLowerCase() === "mermaid" ? "mermaid" : looksLikeSvg(text) ? "svg" : undefined)
 
 type Drawn = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; svg: string }
 

@@ -4,9 +4,11 @@
 // code and code blocks in mono (blocks scroll sideways, keep 14 lines until opened, and copy), quotes, tables that
 // scroll, rules. While a reply is written, it's read again at most every 100 ms.
 import { t } from "@zorel/i18n"
+import { drawingOf } from "@zorel/ui/drawing/svg"
 import * as Clipboard from "expo-clipboard"
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react"
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { DrawingBlock } from "./drawing"
 import { openLink } from "./open-link"
 import { type Block, codePreview, hostOf, type Inline, inlineText, isWebLink, parse } from "./markdown"
 import { color, radius, space, type, weight } from "./theme"
@@ -35,7 +37,9 @@ export function Markdown({ text, live = false }: { text: string; live?: boolean 
   const [link, setLink] = useState<string | undefined>(undefined)
   return (
     <View style={styles.doc}>
-      <Blocks blocks={doc} onLink={setLink} />
+      <Writing.Provider value={live}>
+        <Blocks blocks={doc} onLink={setLink} />
+      </Writing.Provider>
       <LinkSheet href={link} onClose={() => setLink(undefined)} />
     </View>
   )
@@ -82,7 +86,7 @@ function BlockView({ block: b, first, onLink }: { block: Block; first: boolean; 
         </View>
       )
     case "code":
-      return <CodeBlock lang={b.lang} text={b.text} />
+      return <Code lang={b.lang} text={b.text} />
     case "quote":
       return (
         <View style={styles.quote}>
@@ -148,6 +152,14 @@ function inlineView(item: Inline, onLink: (href: string) => void) {
     case "image":
       return null // drawn as a chip after the paragraph
   }
+}
+
+const Writing = createContext(false) // a reply still being written: its drawings wait for the whole text
+
+function Code({ lang, text }: { lang: string; text: string }) {
+  const drawing = useContext(Writing) ? undefined : drawingOf(lang, text)
+  const code = <CodeBlock lang={lang} text={text} />
+  return drawing ? <DrawingBlock kind={drawing} text={text} code={code} /> : code
 }
 
 // A code block: its language and Copy on top, mono SMALL without wrapping (it scrolls sideways), 14 lines until opened.

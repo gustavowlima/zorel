@@ -63,6 +63,7 @@ export const kindColor = {
 
 export const drawn = {
   "--color-eye": "#0b0c10",
+  "--color-bg-logo-tile": "#ffffff",
   "--color-illus-1": "#1a1a1a",
   "--color-illus-2": "#242424",
   "--color-illus-3": "#303030",

@@ -8,6 +8,7 @@
     "android": "expo start --android"
   },
   "dependencies": {
+    "@expo/dom-webview": "58.0.2",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@zorel/board-core": "workspace:*",
@@ -15,6 +16,7 @@
     "@zorel/i18n": "workspace:*",
     "@zorel/icons": "workspace:*",
     "@zorel/sheet-core": "workspace:*",
+    "@zorel/table-core": "workspace:*",
     "@zorel/ui": "workspace:*",
     "effect": "4.2.1",
     "expo": "58.0.20",
@@ -36,7 +38,9 @@
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-gfm": "3.1.0",
     "micromark-extension-gfm": "3.0.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "react-native": "0.88.1",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "5.10.1",
@@ -46,7 +50,8 @@
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.2.7"
   },
   "expo": {
     "install": {

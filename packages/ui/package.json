@@ -9,6 +9,8 @@
     "./memory-map": "./src/memory-map.ts",
     "./reply-ending": "./src/reply-ending.ts",
     "./usage": "./src/usage.ts",
+    "./drawing/mermaid": "./src/drawing/mermaid.ts",
+    "./drawing/svg": "./src/drawing/svg.ts",
     "./empty-scenes": "./src/components/empty-scenes.tsx",
     "./native-tokens": "./src/native-tokens.ts",
     "./tokens.css": "./src/tokens.css",
@@ -22,6 +24,7 @@
     "@zorel/contracts": "workspace:*",
     "@zorel/icons": "workspace:*",
     "@zorel/i18n": "workspace:*",
+    "mermaid": "12.4.1",
     "class-variance-authority": "^0.7.1",
     "react-aria-components": "^1.22.1",
     "tailwind-merge": "^3.7.3"

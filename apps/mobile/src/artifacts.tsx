@@ -3,22 +3,28 @@
 import { boardTexts } from "@zorel/board-core/json"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
 import { sheetPreview } from "@zorel/sheet-core/preview"
+import { drawingOf } from "@zorel/ui/drawing/svg"
 import { useLocalSearchParams } from "expo-router"
+import { type ReactNode, useState } from "react"
 import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
-import { ArtifactCard } from "./artifact-card"
-import { artifactPicture, artifactText, listArtifacts } from "./artifacts-api"
+import { SvgXml } from "react-native-svg"
+import { ArtifactCard, NUMBER } from "./artifact-card"
+import { artifactBase64, artifactPicture, artifactText, getArtifact, listArtifacts } from "./artifacts-api"
 import { m } from "./artifacts-messages"
-import { artifactGroups, VIEWER_OF, type Viewer } from "./artifacts-view"
+import { artifactGroups, MAX_ROWS, shownDrawing, tableRows, type Viewer, viewerOf } from "./artifacts-view"
 import { PlaceGate } from "./chats"
-import { useLink } from "./link"
+import { DrawingBlock } from "./drawing"
 import { Markdown } from "./markdown-view"
 import { BackTop, PlaceTop } from "./nav"
+import type { Device } from "./pairing"
 import { PlaceScreen, PlaceScroll } from "./place-scroll"
 import { color, margin, radius, space } from "./theme"
 import { CenterSpinner, Empty, Notice } from "./ui-feedback"
 import { Section } from "./ui-lists"
-import { T } from "./ui-text"
+import { styles as ui } from "./ui-styles"
+import { MONO, T } from "./ui-text"
 import { useLoad } from "./use-load"
+import WebContent from "./web-content"
 
 const GROUP_TITLE = { today: "today", week: "week", older: "older" } as const
 
@@ -75,7 +81,7 @@ export function ArtifactScreen() {
 
 function ArtifactDetail() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const meta = useLoad(async (d) => (await listArtifacts(d)).find((a) => a.id === id) ?? null, [id])
+  const meta = useLoad((d) => getArtifact(d, id), [id])
   return (
     <PlaceScreen>
       <BackTop place={m("back")} title={meta.data?.title ?? ""} sub={meta.data ? `${m(`kind.${meta.data.kind}`)} · ${m("viewOnly")}` : undefined} />
@@ -90,67 +96,106 @@ function ArtifactDetail() {
   )
 }
 
-// One body per viewer (a lookup, never a chain on the kind).
-const BODY: Record<Viewer, (props: { id: string; text: string | undefined; picture: string | undefined }) => React.ReactNode> = {
-  markdown: ({ text }) => <Markdown text={text ?? ""} />,
-  sheet: ({ text }) => <SheetBody text={text ?? ""} />,
-  board: ({ text }) => <BoardBody text={text ?? ""} />,
-  image: ({ picture }) => (picture ? <Image source={{ uri: picture }} resizeMode="contain" style={styles.image} /> : null),
-  computer: () => <Empty scene="artifacts" title={m("onComputer")} />
+type Shown = { meta: ArtifactMeta; content: string } // its text; a picture's data URI; a PDF's base64
+// One body per viewer (a lookup, never a chain on the kind). A page and a PDF fill the screen and scroll by themselves.
+const BODY: Record<Exclude<Viewer, "computer">, (props: Shown) => ReactNode> = {
+  markdown: ({ content }) => <Scroll><Markdown text={content} /></Scroll>,
+  text: ({ content }) => <Scroll><T kind="small" selectable style={styles.mono}>{content}</T></Scroll>,
+  sheet: ({ content }) => <Rows rows={sheetPreview(content)?.rows ?? []} />,
+  table: ({ content }) => {
+    const table = tableRows(content)
+    return <Rows head={table?.head} rows={table?.rows ?? []} />
+  },
+  board: BoardBody,
+  drawing: ({ content }) => <Scroll><DrawingBlock kind={drawingOf(undefined, content) ?? "mermaid"} text={content} code={<T kind="small" tone="secondary" selectable style={styles.mono}>{content}</T>} /></Scroll>,
+  image: ({ content }) => <Scroll><Image source={{ uri: content }} resizeMode="contain" style={styles.image} /></Scroll>,
+  html: (props) => <Web kind="html" {...props} />,
+  pdf: (props) => <Web kind="pdf" {...props} />
 }
+
+const Scroll = ({ children }: { children: ReactNode }) => <ScrollView contentContainerStyle={styles.body}>{children}</ScrollView>
+
+const READ: Partial<Record<Viewer, (d: Device, id: string) => Promise<string | null>>> = { image: artifactPicture, pdf: artifactBase64, computer: async () => null }
 
 function Body({ meta }: { meta: ArtifactMeta }) {
-  const { device } = useLink()
-  const viewer = VIEWER_OF[meta.kind]
-  const content = useLoad(
-    async (d) => (viewer === "image" ? { picture: await artifactPicture(d, meta.id) } : viewer === "computer" ? {} : { text: await artifactText(d, meta.id) }),
-    [meta.id, viewer]
-  )
-  if (!device) return null
-  if (content.failed && !content.data) return <Notice tone="danger" text={m("unreadable")} action={{ label: m("retry"), onPress: content.reload }} />
-  if (!content.data) return <CenterSpinner label={m("loading")} />
-  const data = content.data as { text?: string; picture?: string }
+  const viewer = viewerOf(meta)
+  const content = useLoad((d) => (READ[viewer] ?? artifactText)(d, meta.id), [meta.id, viewer])
+  if (content.failed && content.data === undefined) return <Notice tone="danger" text={m("unreadable")} action={{ label: m("retry"), onPress: content.reload }} />
+  if (content.data === undefined) return <CenterSpinner label={m("loading")} />
+  if (content.data === null || viewer === "computer") return <Empty scene="artifacts" title={m("onComputer")} />
+  const Shown = BODY[viewer]
+  return <Shown meta={meta} content={content.data} />
+}
+
+function Web({ kind, meta, content }: Shown & { kind: "html" | "pdf" }) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading")
+  if (state === "failed") return <Empty scene="offline" title={m("unreadable")} />
   return (
-    <ScrollView contentContainerStyle={styles.body}>
-      {BODY[viewer]({ id: meta.id, text: data.text, picture: data.picture })}
-    </ScrollView>
+    <View style={ui.grow}>
+      {state === "loading" && <CenterSpinner label={m("loading")} />}
+      <WebContent kind={kind} text={content} name={meta.title} large onReady={async () => setState("ready")} onFailed={async () => setState("failed")} dom={{ style: ui.grow }} />
+    </View>
   )
 }
 
-function SheetBody({ text }: { text: string }) {
-  const sheet = sheetPreview(text)
-  if (!sheet || sheet.rows.length === 0) return <Empty scene="artifacts" title={m("emptySheet")} />
+const letter = (i: number): string => (i < 26 ? "" : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26))
+const CHAR_W = 7.5
+const COL = { min: 64, max: 200 }
+
+// A sheet (lettered columns, numbered rows) or a table (its own columns), as the desktop's editors draw them.
+function Rows({ head, rows }: { head?: ReadonlyArray<string> | undefined; rows: ReadonlyArray<ReadonlyArray<string>> }) {
+  if (rows.length === 0 && !head?.length) return <Empty scene="artifacts" title={m("emptySheet")} />
+  const shown = rows.slice(0, MAX_ROWS)
+  const names = head ?? Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, i) => letter(i))
+  const widths = names.map((n, c) => Math.min(COL.max, Math.max(COL.min, Math.max(n.length, ...shown.map((r) => (r[c] ?? "").length)) * CHAR_W + space.l)))
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <View style={styles.table}>
-        {sheet.rows.map((row, r) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a sheet's rows are positional
-          <View key={r} style={styles.tr}>
-            {row.map((c, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a sheet's cells are positional
-              <T key={i} kind="small" numberOfLines={1} style={styles.td}>
-                {c}
+    <ScrollView contentContainerStyle={styles.table}>
+      <ScrollView horizontal>
+        {/* biome-ignore-start lint/suspicious/noArrayIndexKey: rows and cells are positional */}
+        <View style={styles.grid2}>
+          {[names, ...shown].map((row, r) => (
+            <View key={r} style={[styles.tr, r === 0 && styles.headRow]}>
+              <T kind="label" tone="dim" style={styles.gutter}>
+                {r === 0 ? "" : r}
               </T>
-            ))}
-          </View>
-        ))}
-      </View>
+              {widths.map((width, c) => (
+                <T key={c} kind="small" strong={r === 0 ? "medium" : "regular"} tone={r === 0 ? "muted" : "text"} numberOfLines={1} selectable={r > 0} style={[styles.td, { width }, r > 0 && NUMBER.test(row[c] ?? "") && styles.number]}>
+                  {row[c] ?? ""}
+                </T>
+              ))}
+            </View>
+          ))}
+        </View>
+        {/* biome-ignore-end lint/suspicious/noArrayIndexKey: see the matching start */}
+      </ScrollView>
+      {rows.length > MAX_ROWS && (
+        <T kind="small" tone="muted" style={ui.center}>
+          {m("firstRows").replace("{rows}", String(MAX_ROWS))}
+        </T>
+      )}
     </ScrollView>
   )
 }
 
-function BoardBody({ text }: { text: string }) {
-  const notes = boardTexts(text)
-  if (notes.length === 0) return <Empty scene="artifacts" title={m("emptyBoard")} />
+// The board's drawing the server keeps with it, then its texts; one too big for that keeps only the texts.
+function BoardBody({ meta, content }: Shown) {
+  const notes = boardTexts(content)
+  const drawn = shownDrawing(meta.excerpt)
+  if (!drawn && notes.length === 0) return <Empty scene="artifacts" title={m("emptyBoard")} />
   return (
-    <View style={styles.notes}>
+    <Scroll>
+      {drawn ? (
+        <View style={styles.board}>
+          <SvgXml xml={meta.excerpt} width="100%" height="100%" />
+        </View>
+      ) : null}
       {notes.map((n, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a board's texts have no identity besides their order
         <View key={i} style={styles.note}>
-          <T kind="body">{n}</T>
+          <T kind="body" selectable>{n}</T>
         </View>
       ))}
-    </View>
+    </Scroll>
   )
 }
 
@@ -159,9 +204,14 @@ const styles = StyleSheet.create({
   group: { gap: space.s },
   body: { paddingHorizontal: margin.list, paddingBottom: space.xxl * 2, gap: space.m },
   image: { width: "100%", aspectRatio: 1, borderRadius: radius.menuItem },
-  table: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.border },
-  tr: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.border },
-  td: { width: 110, paddingHorizontal: space.s, paddingVertical: space.xs + 2 },
-  notes: { gap: space.s },
+  mono: { fontFamily: MONO },
+  table: { paddingHorizontal: margin.list, paddingBottom: space.xxl * 2, gap: space.m },
+  grid2: { borderWidth: 1, borderColor: color.border, borderRadius: radius.control, overflow: "hidden" },
+  tr: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: color.border },
+  headRow: { backgroundColor: color.control },
+  gutter: { width: 32, paddingVertical: space.s, textAlign: "center", backgroundColor: color.fillFaint, borderRightWidth: 1, borderRightColor: color.border },
+  td: { paddingHorizontal: space.s, paddingVertical: space.s, borderRightWidth: 1, borderRightColor: color.border },
+  number: { textAlign: "right", fontVariant: ["tabular-nums"] },
+  board: { aspectRatio: 1.5, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, backgroundColor: color.canvas, overflow: "hidden" },
   note: { padding: space.m, borderRadius: radius.menuItem, backgroundColor: color.fillFaint, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border }
 })

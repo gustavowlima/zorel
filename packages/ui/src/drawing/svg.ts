@@ -5,6 +5,10 @@ const ROOT = /<svg(?=[\s>])[^>]*>/i
 
 export const looksLikeSvg = (text: string) => /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(text) && /<\/svg>\s*$/i.test(text)
 
+export type DrawingKind = "svg" | "mermaid"
+/** What a finished code block draws: Mermaid by its name, an SVG by its content (it comes as `svg`, `xml` or `html`). */
+export const drawingOf = (language: string | undefined, text: string): DrawingKind | undefined => (language?.toLowerCase() === "mermaid" ? "mermaid" : looksLikeSvg(text) ? "svg" : undefined)
+
 export function readySvg(text: string): string | undefined {
   const root = ROOT.exec(text)?.[0]
   if (!root || !looksLikeSvg(text)) return undefined

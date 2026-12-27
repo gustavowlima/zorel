@@ -34,7 +34,7 @@ function DocPreview({ text }: { text: string }) {
 
 const MIN_ROWS = 7
 const MIN_COLS = 5
-const NUMBER = /^[-+]?[$€£R%\s]*\d[\d.,\s]*%?$/
+export const NUMBER = /^[-+]?[$€£R%\s]*\d[\d.,\s]*%?$/
 // Cells as the editor draws them; padded with empty ones, so a short sheet still reads as a grid.
 function GridPreview({ head, rows }: { head: ReadonlyArray<string>; rows: ReadonlyArray<ReadonlyArray<string>> }) {
   const padded = [...rows, ...Array.from({ length: Math.max(0, MIN_ROWS - rows.length) }, (): string[] => [])]

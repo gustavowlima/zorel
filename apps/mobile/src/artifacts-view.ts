@@ -1,6 +1,8 @@
 // What the phone shows of an artifact, as pure functions: the list grouped by day and how each kind opens (the text of a
 // sheet and of a board comes from `sheetPreview` and `boardTexts` of the cores). Lookup tables by kind, never a chain on it.
 import type { ArtifactKind, ArtifactMeta } from "@zorel/contracts/artifacts"
+import { type ContentKind, kindOfFile } from "@zorel/contracts/content-kind"
+import { type Field, findView, kindOf, parseTable, type Value, viewFields, visibleRecords } from "@zorel/table-core"
 import { inlineText, parse } from "./markdown"
 
 export type ArtifactGroup = "today" | "week" | "older"
@@ -17,10 +19,28 @@ export function artifactGroups(items: ReadonlyArray<ArtifactMeta>, now = Date.no
   })
 }
 
-/** How each kind opens on the phone. */
-export type Viewer = "markdown" | "sheet" | "board" | "image" | "computer"
-export const VIEWER_OF: Readonly<Record<ArtifactKind, Viewer>> = {
-  document: "markdown", sheet: "sheet", board: "board", table: "computer", image: "image", pdf: "computer", html: "computer", diagram: "computer", file: "computer"
+/** How each kind opens on the phone. A file opens by its name; what a phone can't show says so. */
+export type Viewer = "markdown" | "sheet" | "board" | "table" | "image" | "pdf" | "html" | "drawing" | "text" | "computer"
+const VIEWER_OF: Readonly<Record<Exclude<ArtifactKind, "file">, Viewer>> = {
+  document: "markdown", sheet: "sheet", board: "board", table: "table", image: "image", pdf: "pdf", html: "html", diagram: "drawing"
+}
+const FILE_VIEWER: Partial<Record<ContentKind, Viewer>> = { text: "text", code: "text", csv: "text", markdown: "markdown", image: "image", pdf: "pdf", html: "html", svg: "drawing" }
+export const viewerOf = ({ kind, title }: Pick<ArtifactMeta, "kind" | "title">): Viewer => (kind === "file" ? (FILE_VIEWER[kindOfFile(title).kind] ?? "computer") : VIEWER_OF[kind])
+
+/** Rows a phone lists of a sheet or a table; the rest stays on the computer. */
+export const MAX_ROWS = 200
+
+/** A saved table as its first view shows it: the visible columns, and the filtered and sorted records in words. */
+export function tableRows(file: string): { head: string[]; rows: string[][] } | null {
+  try {
+    const { table } = parseTable(file)
+    const view = findView(table)
+    const fields = view ? viewFields(table, view) : table.fields
+    const cell = (value: Value | undefined, f: Field) => (value === undefined ? "" : f.type === "checkbox" ? (value === true ? "✓" : "") : (kindOf(f)?.format(value, f) ?? String(value)))
+    return { head: fields.map((f) => f.name), rows: (view ? visibleRecords(table, view) : table.records).map((r) => fields.map((f) => cell(r.cells[f.id], f))) }
+  } catch {
+    return null
+  }
 }
 
 // ---------- a card's preview, from the excerpt the server keeps ----------

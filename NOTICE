@@ -21,7 +21,9 @@ Parts of this project derive from:
   apps/web/public/brand/providers (first drawn for the old web app's provider-icon.tsx), from @lobehub/icons-static-svg 1.102.0.
 
 - Mermaid (https://github.com/mermaid-js/mermaid), MIT License, Copyright Knut Sveidqvist.
-  Used: drawing the diagrams in replies (apps/web/src/components/viewers/mermaid.ts), from mermaid 12.4.1.
+  Used: drawing the diagrams in replies (packages/ui/src/drawing/mermaid.ts), from mermaid 12.4.1.
+- pdf.js (https://github.com/mozilla/pdf.js), Apache License 2.0, Copyright Mozilla Foundation.
+  Used: showing a PDF inside the phone app (apps/mobile/src/web-content.tsx), from pdfjs-dist 6.5.438.
 
 - Simple Icons (https://github.com/simple-icons/simple-icons), CC0-1.0.
   Used: connector logos and brand colours in apps/web/public/brand/connectors and the app's connector screens

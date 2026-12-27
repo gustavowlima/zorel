@@ -21,8 +21,21 @@ export const listArtifacts = async (d: Device): Promise<ReadonlyArray<ArtifactMe
 const decodeOne = Schema.decodeUnknownSync(ArtifactMeta)
 export const getArtifact = async (d: Device, id: string): Promise<ArtifactMeta> => decodeOne(await (await get(d, `/api/artifacts/${encodeURIComponent(id)}`)).json())
 
-/** The current version's bytes as text (documents are Markdown, sheets and boards JSON). */
-export const artifactText = async (d: Device, id: string): Promise<string> => (await get(d, `/api/artifacts/${encodeURIComponent(id)}/bytes`)).text()
+/** The most of a file a phone opens; a bigger one (they go to 200 MB) stays on the computer. */
+const MAX_SHOWN = 10 * 1024 * 1024
+async function current(d: Device, id: string): Promise<Response | null> {
+  const res = await authedFetch(d, `${d.server}/api/artifacts/${encodeURIComponent(id)}/bytes`, { headers: { range: `bytes=0-${MAX_SHOWN - 1}` } })
+  if (res.status === 416) return new Response("") // an empty file has no first byte
+  if (!res.ok) throw new Error(`zorel: artifact read refused (${res.status})`)
+  return Number(res.headers.get("content-range")?.split("/")[1] ?? 0) > MAX_SHOWN ? null : res
+}
+
+/** The current version as text (documents are Markdown, sheets and boards JSON), or a PDF's bytes in base64 as the web view takes them; null when too big for a phone. */
+export const artifactText = async (d: Device, id: string): Promise<string | null> => (await current(d, id))?.text() ?? null
+export async function artifactBase64(d: Device, id: string): Promise<string | null> {
+  const res = await current(d, id)
+  return res && Base64.encode(new Uint8Array(await res.arrayBuffer()))
+}
 
 /** An image artifact, or the small picture the server keeps of one, as a data URI, the way chat pictures show. */
 export const artifactPicture = (d: Device, id: string): Promise<string> => pictureAt(d, `/api/artifacts/${encodeURIComponent(id)}/bytes`)

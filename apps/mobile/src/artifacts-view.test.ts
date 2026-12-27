@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
-import { artifactGroups, VIEWER_OF, docLines, rowsOfExcerpt, shownDrawing, tableOfExcerpt } from "./artifacts-view"
+import { artifactGroups, docLines, rowsOfExcerpt, shownDrawing, tableOfExcerpt, tableRows, viewerOf } from "./artifacts-view"
 import { ARTIFACT_KINDS } from "@zorel/contracts/artifacts"
 
 const at = (iso: string) => new Date(iso).getTime()
@@ -13,7 +13,15 @@ test("groups by day, newest first, trashed and empty groups left out", () => {
 })
 
 test("every kind has a viewer", () => {
-  for (const k of ARTIFACT_KINDS) expect(VIEWER_OF[k]).toBeDefined()
+  for (const k of ARTIFACT_KINDS) expect(viewerOf({ kind: k, title: "x" })).toBeDefined()
+})
+
+test("a file opens by its name, and one the phone can't show says so", () => {
+  expect(["notes.md", "page.html", "report.pdf", "logo.svg", "main.ts", "film.mp4", "book.xlsx"].map((title) => viewerOf({ kind: "file", title }))).toEqual(["markdown", "html", "pdf", "drawing", "text", "computer", "computer"])
+})
+
+test("a broken table shows nothing instead of failing", () => {
+  expect(tableRows("nope")).toBeNull()
 })
 
 

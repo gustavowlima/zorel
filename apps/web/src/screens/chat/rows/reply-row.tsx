@@ -66,9 +66,9 @@ function Ending({ message, last }: { message: Message; last: boolean }) {
       </div>
     )
   return (
-    <RowCard surface className="flex items-center gap-3 px-3 py-2.5" role="alert">
-      <ErrorIcon size={16} className="text-danger" aria-hidden />
-      <div className="min-w-0 flex-1">
+    <RowCard surface className="flex flex-wrap items-center gap-3 px-3 py-2.5" role="alert">
+      <ErrorIcon size={16} className="shrink-0 text-danger" aria-hidden />
+      <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
         <strong className="font-medium">{t("chat.failed")}</strong>
         <p className="m-0 mt-0.5 text-fg-secondary">{end.text}</p>
       </div>

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import { Markdown, MarkdownProvider, type MarkdownEnv } from "./markdown"
 
 // jsdom measures no text, which Mermaid needs: its own drawing is checked in a browser.
-vi.mock("../../components/viewers/mermaid", () => ({ drawMermaid: async (text: string) => (text === "pie" ? '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' : Promise.reject(new Error("unknown"))) }))
+vi.mock("@zorel/ui/drawing/mermaid", () => ({ drawMermaid: async (text: string) => (text === "pie" ? '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' : Promise.reject(new Error("unknown"))) }))
 
 afterEach(cleanup)
 
