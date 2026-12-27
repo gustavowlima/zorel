@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-27
+
 ### Added
 
 - **A `zorel` command on the server:** `zorel update` installs the latest version, `zorel status` shows the version, the address and how the last update went, `zorel pair` makes a code for another computer or phone, and `zorel logs` shows what the server wrote. A server you already have gets it with this update.
@@ -361,6 +363,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.7]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.7
 [0.8.6]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.6
 [0.8.5]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.5
 [0.8.4]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.4
