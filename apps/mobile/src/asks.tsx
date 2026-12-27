@@ -37,7 +37,7 @@ function Question({ approval: a }: { approval: Approval }) {
   const send = (outcome: "approved" | "denied") => {
     setBusy(outcome)
     setProblem(undefined)
-    decide(a, outcome, outcome === "approved" ? answer : undefined)
+    decide(a, outcome, outcome === "approved" ? { answer } : {})
       .then(
         (result) => {
           drafts.delete(a.id)

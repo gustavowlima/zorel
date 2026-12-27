@@ -13,7 +13,7 @@ export const styles = StyleSheet.create({
   card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: color.border, overflow: "hidden" },
   divider: { height: 1, marginRight: space.l, backgroundColor: color.border },
   row: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.row, paddingVertical: space.s + 2, paddingHorizontal: space.l },
-  selected: { backgroundColor: color.fill, borderWidth: 1, borderColor: color.border },
+  selected: { backgroundColor: color.fill },
   time: { alignSelf: "flex-start", marginTop: 3 },
   section: { flexDirection: "row", alignItems: "baseline", gap: space.s, paddingHorizontal: space.xs, paddingTop: space.s },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 11, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },

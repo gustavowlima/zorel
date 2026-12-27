@@ -7,7 +7,8 @@
 import type { Database } from "bun:sqlite"
 import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilities"
 import { createHash } from "node:crypto"
-import { Effect, Layer, Option } from "effect"
+import { AgentOverride } from "@zorel/contracts/events"
+import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, startSession, type ZorelAuth } from "./auth"
 import { pathId } from "./http/path-id"
@@ -22,6 +23,8 @@ import type { ServerMode } from "./server-mode"
 
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
 const MAX_REASON = 2000 // an approval's reason or a question's answer, as the socket's decide takes it
+const MAX_OVERRIDES = 100_000 // the edits of a proposed crew, each agent's instructions included (up to 8,000 characters)
+const decodeOverrides = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(AgentOverride)))
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
 const b64u = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url")
@@ -233,7 +236,9 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   // its own session. With a `reason` (an answer to a question, or why it's denied; up to 2,000 characters) the text is
   // "<deviceId>.approve-reason.<approvalId>.<outcome>.<reasonSha256>.<timestamp>.<nonce>", the hash base64url SHA-256
   // of the reason's UTF-8: the answer can't be swapped or dropped on the way (another label, so a signature for one
-  // text never reads as the other). The approval must still be pending and belong to a chat the person sees (checked
+  // text never reads as the other). With `overrides` (what the person changed on the proposed agents before Create: the
+  // JSON text of AgentOverride[]) it is "<deviceId>.approve-edit.<approvalId>.approved.<overridesSha256>.<timestamp>.<nonce>".
+  // A server that doesn't know them refuses that signature, so an edit is never dropped in silence. The approval must still be pending and belong to a chat the person sees (checked
   // here, as the socket's decide does: the runtime decides any id it's given). Missing or not theirs, the same 404.
   const Approve = HttpRouter.add("POST", "/api/devices/:id/approve", (req) =>
     Effect.gen(function* () {
@@ -246,18 +251,23 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
       const reason = typeof body.reason === "string" ? body.reason : undefined
+      const edits = typeof body.overrides === "string" ? body.overrides : undefined
       const actionHash = typeof body.actionHash === "string" ? body.actionHash : undefined // not signed: it only refuses a stale card (spec 047)
       if (!me || !d || d.state !== "active" || d.person_id !== me.id || !outcome) return reply({ error: "not_allowed" }, 403)
       if ((body.reason !== undefined && reason === undefined) || (reason?.length ?? 0) > MAX_REASON) return reply({ error: "bad_reason" }, 400)
+      const overrides = edits === undefined ? undefined : edits.length <= MAX_OVERRIDES ? Option.getOrUndefined(decodeOverrides(edits)) : undefined
+      if (body.overrides !== undefined && (!overrides || outcome !== "approved" || reason !== undefined)) return reply({ error: "bad_overrides" }, 400)
       const text =
-        reason === undefined
+        edits !== undefined
+          ? `${d.id}.approve-edit.${approvalId}.${outcome}.${createHash("sha256").update(edits, "utf8").digest("base64url")}.${timestamp}.${nonce}`
+          : reason === undefined
           ? `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`
           : `${d.id}.approve-reason.${approvalId}.${outcome}.${createHash("sha256").update(reason, "utf8").digest("base64url")}.${timestamp}.${nonce}`
       if (!(yield* verifyDevice(d.public_key, text, signature)) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const store = yield* Store
       if (!(yield* decidable(me, approvalId))) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
-      const done = yield* runtime.decide(approvalId, outcome, reason, undefined, actionHash).pipe(Effect.as(true), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed(false), AdminsOnly: () => Effect.succeed("admins_only" as const) }))
+      const done = yield* runtime.decide(approvalId, outcome, reason, overrides, actionHash).pipe(Effect.as(true), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed(false), AdminsOnly: () => Effect.succeed("admins_only" as const) }))
       if (done === "admins_only") return reply({ error: done }, 403)
       if (done) yield* store.setApprovalDecider(approvalId, me.id)
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })

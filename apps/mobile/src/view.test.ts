@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, isPassReply, type Message, type Project, type Task } from "@zorel/contracts"
 import { ASK_TOOL_NAME, type Approval, type ChatStatus, type WorkStep } from "@zorel/contracts/events"
 import { capabilityOf, SIGNED_CAPABILITIES } from "@zorel/contracts/capabilities"
-import { modelPatch, asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view"
+import { mayCreate, modelPatch, overrideOf, powersOf, asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -418,4 +418,14 @@ test("changing the model names an account only when the account changes, since t
   const onWork = { model: "claude-cli/opus", accountId: "work" }
   expect("accountId" in modelPatch(onWork, { model: "codex-cli/gpt", accountId: null, pinned: true, effort: null })).toBe(false)
   expect("accountId" in modelPatch(onWork, { model: "claude-cli/opus", accountId: null, pinned: true, effort: null })).toBe(true)
+})
+
+test("Create sends only what the person changed on a proposed agent", () => {
+  const draft = { name: "Lia", title: "Revisora", description: "Revisa textos.", instructions: "Leia tudo.", model: "claude-cli/opus", access: "workspace" as const, permissions: { web: true, browser: false, grants: { m1: "read" as const, m2: "none" as const }, always: ["x"] }, reason: "" }
+  expect(overrideOf(draft, undefined)).toEqual({})
+  expect(overrideOf(draft, { ...draft, title: "Revisora " })).toEqual({})
+  expect(overrideOf(draft, { ...draft, name: " Bia ", access: "ask", instructions: " " })).toEqual({ name: "Bia", access: "ask", instructions: "Revisa textos." })
+  expect(overrideOf(draft, { ...draft, permissions: { ...draft.permissions, browser: true } })).toEqual({ permissions: { ...draft.permissions, browser: true } })
+  expect(powersOf(draft.permissions)).toBe(2)
+  expect([mayCreate(draft), mayCreate({ ...draft, name: " " }), mayCreate({ ...draft, description: "", instructions: " " })]).toEqual([true, false, false])
 })

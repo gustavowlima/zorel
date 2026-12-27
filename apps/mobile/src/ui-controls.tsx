@@ -48,7 +48,7 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
         accessibilityHint={error ?? hint}
         placeholderTextColor={color.muted}
         selectionColor={color.accent}
-        style={[styles.input, type.body, error ? { borderColor: color.danger, borderWidth: 1.5 } : null]}
+        style={[styles.input, type.body, input.multiline && { paddingVertical: space.m }, error ? { borderColor: color.danger, borderWidth: 1.5 } : null]}
         {...input}
       />
       {error ? (
