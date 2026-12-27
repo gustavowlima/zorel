@@ -1,6 +1,7 @@
 // What the phone shows of an artifact, as pure functions: the list grouped by day and how each kind opens (the text of a
 // sheet and of a board comes from `sheetPreview` and `boardTexts` of the cores). Lookup tables by kind, never a chain on it.
 import type { ArtifactKind, ArtifactMeta } from "@zorel/contracts/artifacts"
+import { inlineText, parse } from "./markdown"
 
 export type ArtifactGroup = "today" | "week" | "older"
 const DAY = 86_400_000
@@ -21,3 +22,42 @@ export type Viewer = "markdown" | "sheet" | "board" | "image" | "computer"
 export const VIEWER_OF: Readonly<Record<ArtifactKind, Viewer>> = {
   document: "markdown", sheet: "sheet", board: "board", table: "computer", image: "image", pdf: "computer", html: "computer", diagram: "computer", file: "computer"
 }
+
+// ---------- a card's preview, from the excerpt the server keeps ----------
+
+const MAX_LINES = 7
+/** A document's first lines, their Markdown marks dropped; `head`: a heading. */
+export const docLines = (markdown: string): Array<{ text: string; head: boolean }> =>
+  parse(markdown)
+    .flatMap((b): Array<{ text: string; head: boolean }> => {
+      if (b.t === "p" || b.t === "heading") return [{ text: inlineText(b.inlines).replace(/<[^>]*>/g, "").trim(), head: b.t === "heading" }]
+      if (b.t === "list") return b.items.flatMap((i) => (i.blocks[0]?.t === "p" ? [{ text: `• ${inlineText(i.blocks[0].inlines)}`, head: false }] : []))
+      return []
+    })
+    .filter((l) => l.text !== "")
+    .slice(0, MAX_LINES)
+
+const json = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** A sheet's top-left cells; anything else is none. */
+export const rowsOfExcerpt = (text: string): string[][] => {
+  const rows = json(text)
+  return Array.isArray(rows) ? rows.filter(Array.isArray).map((row) => row.map(String)) : []
+}
+
+/** A table's field names and first records (the server's tableExcerpt), each cell in words. */
+export function tableOfExcerpt(text: string): { head: string[]; rows: string[][] } | null {
+  const made = json(text) as { cols?: Array<{ n: string }>; rows?: unknown[][] } | null | undefined
+  if (!Array.isArray(made?.cols) || !Array.isArray(made.rows) || made.cols.length === 0) return null
+  const words = (cell: unknown) => (Array.isArray(cell) ? String(cell[0]) : cell === true ? "✓" : cell === false ? "" : String(cell ?? ""))
+  return { head: made.cols.map((c) => c.n), rows: made.rows.map((row) => row.map(words)) }
+}
+
+/** Whether a board's drawing shows anything: an empty board is its background alone. */
+export const shownDrawing = (svg: string): boolean => svg.startsWith("<svg") && !/^<svg[^>]*>\s*<rect[^>]*\/>\s*<\/svg>$/.test(svg.trim())

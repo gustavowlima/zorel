@@ -4,8 +4,9 @@
 // top (the chat's faces, overlapped, with the amber or blue dot of what they are doing).
 import type { Agent, Message } from "@zorel/contracts"
 import type { LiveTurn } from "@zorel/contracts/chat-state"
-import { formatTime, type MessageKey, t } from "@zorel/i18n"
-import type { ReactNode } from "react"
+import { readQuote, report } from "@zorel/contracts/chat-text"
+import { formatTime, t } from "@zorel/i18n"
+import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import type { Device } from "./pairing"
 import { Face, type FaceState, toneOf } from "./face"
@@ -14,14 +15,18 @@ import { PictureThumb, type ShownFile } from "./picture-thumb"
 import { color, face, radius, size, space } from "./theme"
 import { T } from "./ui-text"
 import { TraceChip } from "./trace"
-import { chipOf, endingOf, isPicture, liveChip } from "./view"
+import { MessageActions, QuoteCard, ReplyExtras, TaskCard } from "./reply-parts"
+import { chipOf, isPicture, liveChip } from "./view"
 
 const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)
 
 // The person's message: a blue bubble on the right, its bottom right corner tighter. Someone else's (a shared channel) is their
 // name over the text on the left, behind a thin rule.
 // A picture shows as a thumbnail (opens full screen); any other file as a chip with its name.
-export function Bubble({ text, files, failed = false, onRetry, author, device }: { text: string; files?: ReadonlyArray<ShownFile> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined; device?: Device | undefined }) {
+export function Bubble({ text: sent, message, files, failed = false, onRetry, author, device }: { text: string; message?: Message | undefined; files?: ReadonlyArray<ShownFile> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined; device?: Device | undefined }) {
+  const { quote, text } = readQuote(sent)
+  const [acting, setActing] = useState(false) // a tap shows Reply and Copy, which the desktop shows on hover
+  const tone = author === undefined ? "onAccent" : "text"
   return (
     <View style={[styles.mine, author !== undefined && styles.theirs]}>
       {author !== undefined && (
@@ -29,11 +34,18 @@ export function Bubble({ text, files, failed = false, onRetry, author, device }:
           {author}
         </T>
       )}
-      <View style={[author === undefined ? styles.bubble : styles.ruled, failed && styles.faded]}>
-        <T kind="body" tone={author === undefined ? "onAccent" : "text"} selectable>
+      <Pressable
+        disabled={!message}
+        accessibilityHint={message && t("mobile.chat.actionsHint")}
+        accessibilityState={{ expanded: acting }}
+        onPress={() => setActing(!acting)}
+        style={[author === undefined ? styles.bubble : styles.ruled, failed && styles.faded]}
+      >
+        {quote ? <QuoteCard quote={quote} messageId={message?.id} tone={author === undefined ? "onAccent" : "secondary"} /> : null}
+        <T kind="body" tone={tone}>
           {text}
         </T>
-      </View>
+      </Pressable>
       {files && files.length > 0 && (
         <View style={styles.files}>
           {files.map((file, i) =>
@@ -51,6 +63,7 @@ export function Bubble({ text, files, failed = false, onRetry, author, device }:
           )}
         </View>
       )}
+      {acting && message ? <MessageActions message={message} /> : null}
       {failed && onRetry && (
         <Pressable accessibilityRole="button" accessibilityLabel={`${t("mobile.chat.notSent")}. ${t("mobile.chat.tryAgain")}`} onPress={onRetry} hitSlop={space.m} style={styles.retry}>
           <T kind="small" tone="danger">
@@ -89,22 +102,18 @@ function Shell({ agentId, agents, at, state = "idle", children }: { agentId: str
 // What an agent wrote: a quiet bubble, its top left corner tighter (towards the face).
 const Said = ({ children }: { children: ReactNode }) => <View style={styles.said}>{children}</View>
 
-const ENDING: Record<NonNullable<ReturnType<typeof endingOf>>, MessageKey> = { interrupted: "chat.interrupted", cancelled: "chat.cancelled", failed: "chat.failed" }
-
 // A reply: its text, the trace chip (its round's when it was one), what it asked the person (children) and how it ended.
 export function Reply({ message: m, agents, round, children }: { message: Message; agents: ReadonlyArray<Agent>; round: ReadonlyArray<Message>; children?: ReactNode }) {
-  const ending = endingOf(m)
   const chip = chipOf(round)
+  const found = report(m.text) // a teammate's report on a task shows as its card, in place of the text
   return (
     <Shell agentId={m.agentId} agents={agents} at={m.at}>
-      {m.text ? <Said><Markdown text={m.text} /></Said> : null}
-      {(chip.steps > 0 || m.turnId) && <TraceChip chip={chip} turnId={m.roundOf ?? m.turnId} />}
-      {children}
-      {ending && (
-        <T kind="small" tone={ending === "failed" ? "danger" : "muted"}>
-          {t(ENDING[ending])}
-        </T>
-      )}
+      {found ? <TaskCard report={found} /> : m.text ? <Said><Markdown text={m.text} /></Said> : null}
+      <ReplyExtras message={m}>{children}</ReplyExtras>
+      <View style={styles.tail}>
+        {(chip.steps > 0 || m.turnId) && <TraceChip chip={chip} turnId={m.roundOf ?? m.turnId} />}
+        {m.text ? <MessageActions message={m} answers={found ? "" : m.text} /> : null}
+      </View>
     </Shell>
   )
 }
@@ -144,5 +153,6 @@ const styles = StyleSheet.create({
   reply: { gap: space.s },
   head: { flexDirection: "row", alignItems: "center", gap: space.s },
   name: { flexShrink: 1 },
-  body: { gap: space.s, paddingLeft: face.m + space.s }
+  body: { gap: space.s, paddingLeft: face.m + space.s },
+  tail: { flexDirection: "row", alignItems: "center", gap: space.m }
 })

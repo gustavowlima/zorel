@@ -6,6 +6,7 @@ import { type Approval, ASK_TOOL_NAME, type ChainStop, ErrorCode, type ChatStatu
 import type { ChatState, LiveTurn, Note, Receipt } from "@zorel/contracts/chat-state"
 import { PICTURE_TYPES, pictureTypeOf } from "@zorel/contracts/files"
 import { formatDuration, formatTime, locale, type MessageKey, phraseParams, t } from "@zorel/i18n"
+import type { ModelChoice } from "@zorel/ui/model-picker"
 
 // A file a message names: from the server it has a mime; a file still going out has only its name and local uri.
 export type FileLike = { readonly name: string; readonly mime?: string | undefined }
@@ -427,4 +428,12 @@ export function stopOf(note: Extract<Note, { kind: "handoff" }>, agents: Readonl
     send: handles.length ? t("mobile.trace.continueText", { handles: handles.join(" ") }) : undefined,
     continuedAt: messages.find((m) => m.role === "user" && m.at > note.at)?.at
   }
+}
+
+// What changing the chat's model sends. The account goes only when it changes, because naming one is signed; one of another
+// provider needs no clearing: the server uses the new provider's own.
+export function modelPatch(chat: Pick<Chat, "model" | "accountId">, { model, accountId, pinned, effort }: ModelChoice) {
+  const provider = (id: string) => id.split("/")[0]
+  const same = accountId === chat.accountId || (accountId === null && provider(model) !== provider(chat.model))
+  return { model, modelPinned: pinned, effort, ...(same ? {} : { accountId }) }
 }

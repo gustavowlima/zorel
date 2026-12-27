@@ -7,6 +7,7 @@
     "./auth": "./src/auth.ts",
     "./model-picker": "./src/model-picker.ts",
     "./memory-map": "./src/memory-map.ts",
+    "./reply-ending": "./src/reply-ending.ts",
     "./usage": "./src/usage.ts",
     "./empty-scenes": "./src/components/empty-scenes.tsx",
     "./native-tokens": "./src/native-tokens.ts",

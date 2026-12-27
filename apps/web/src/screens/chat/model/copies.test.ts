@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { shownCopies } from "./copies"
+import { shownCopies } from "@zorel/client"
 
 const worktrees = { a1: { branch: "zorel/ana" }, a2: { branch: "zorel/rex" } }
 const name = (id: string) => ({ a1: "Ana", a2: "Rex" })[id] ?? id

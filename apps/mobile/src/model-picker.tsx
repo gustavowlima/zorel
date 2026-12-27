@@ -3,6 +3,7 @@ import { t } from "@zorel/i18n"
 import { EFFORTS, entries, entryOf, modelName, noteOf, pick, providerTakesEffort, triggerLabel, validId, type ModelChoice } from "@zorel/ui/model-picker"
 import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
+import { ConfirmAct } from "./confirm"
 import { useLink } from "./link"
 import { listAccounts, listModels, setChatModel } from "./server"
 import { margin, space } from "./theme"
@@ -11,6 +12,7 @@ import { Field } from "./ui-controls"
 import { Notice, Sheet, SkeletonRows } from "./ui-feedback"
 import { Card, Row, Section } from "./ui-lists"
 import { useLoad } from "./use-load"
+import { modelPatch } from "./view"
 
 export function ModelPicker({ chat, onChange, onSaving }: { chat: Chat; onChange: (chat: Chat) => void; onSaving: (saving: boolean) => void }) {
   const { device, report } = useLink()
@@ -21,6 +23,7 @@ export function ModelPicker({ chat, onChange, onSaving }: { chat: Chat; onChange
   const [effort, setEffort] = useState(chat.effort)
   const [busy, setBusy] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [signing, setSigning] = useState<ModelChoice | undefined>(undefined) // another account: asks the phone's lock
   const catalog = useLoad(async (d) => {
     const [models, accounts] = await Promise.all([listModels(d), listAccounts(d)])
     return { models, accounts }
@@ -33,13 +36,19 @@ export function ModelPicker({ chat, onChange, onSaving }: { chat: Chat; onChange
   const typed = query.trim()
   const searching = typed.length > 0
   const label = triggerLabel(value, true, accounts, models)
-  const choose = async ({ model, accountId, pinned, effort }: ModelChoice) => {
+  const choose = async (choice: ModelChoice) => {
     if (!device || busy) return
+    const patch = modelPatch(chat, choice)
+    if ("accountId" in patch) {
+      setOpen(false)
+      setSigning(choice)
+      return
+    }
     setBusy(true)
     onSaving(true)
     setSaveFailed(false)
     try {
-      onChange(await setChatModel(device, chat.id, { model, accountId, modelPinned: pinned, effort }))
+      onChange(await setChatModel(device, chat.id, patch))
       setOpen(false)
     } catch (error) {
       report(error)
@@ -92,6 +101,16 @@ export function ModelPicker({ chat, onChange, onSaving }: { chat: Chat; onChange
           )}
         </ScrollView>
       </Sheet>
+      <ConfirmAct
+        open={signing !== undefined}
+        title={t("mobile.model.accountTitle")}
+        consequence={signing ? t("mobile.model.accountBody", { model: triggerLabel(signing, true, accounts, models) }) : ""}
+        verb={t("mobile.model.accountVerb")}
+        onConfirm={async (c) => {
+          if (device && signing) onChange(await setChatModel(device, chat.id, modelPatch(chat, signing), c))
+        }}
+        onClose={() => setSigning(undefined)}
+      />
     </>
   )
 }

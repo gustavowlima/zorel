@@ -4,7 +4,6 @@
 import { ASK_TOOL_NAME, type BudgetPeriod, readQuote } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { optionsOf } from "../../../shell/rules"
-import { PERIOD_WORD } from "../../agents/budget-period"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, WorkStep } from "../types"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
@@ -117,22 +116,6 @@ export function followUpName(messages: ReadonlyArray<Message>, agents: ReadonlyA
 }
 
 // ---------- a turn's steps (steps.rs) ----------
-
-/** How a turn ended, from its error: stopped, cancelled, restarted, a limit (warning), or a failure (danger). The budget's
- *  message names the agent's period; when the agent is not known (`period` undefined) it names none. */
-export function ending(error: string | null | undefined, period: BudgetPeriod | undefined): { tone: "warning" | "danger"; text: string } | undefined {
-  if (!error) return undefined
-  const codes: Record<string, () => string> = {
-    cancelled: () => t("chat.cancelled"),
-    server_restarted: () => t("chat.serverRestarted"),
-    reply_limit: () => t("chat.replyLimit"),
-    budget_limit: () => (period ? t("chat.budgetLimit", { period: t(PERIOD_WORD[period]) }) : t("chat.budgetLimitNoPeriod"))
-  }
-  const known = codes[error]
-  if (known) return { tone: "warning", text: known() }
-  if (error === "interrupted" || error.startsWith("interrompido")) return { tone: "warning", text: t("chat.interrupted") }
-  return { tone: "danger", text: error }
-}
 
 /** What a decided tool call ran, for its receipt: its command or the path it touched, else the tool's name. */
 export function commandOf(tool: string, args: string): string {

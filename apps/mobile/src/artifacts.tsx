@@ -3,33 +3,22 @@
 import { boardTexts } from "@zorel/board-core/json"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
 import { sheetPreview } from "@zorel/sheet-core/preview"
-import { router, useLocalSearchParams } from "expo-router"
-import { Image, ScrollView, StyleSheet, View } from "react-native"
+import { useLocalSearchParams } from "expo-router"
+import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { ArtifactCard } from "./artifact-card"
 import { artifactPicture, artifactText, listArtifacts } from "./artifacts-api"
 import { m } from "./artifacts-messages"
 import { artifactGroups, VIEWER_OF, type Viewer } from "./artifacts-view"
 import { PlaceGate } from "./chats"
-import { Chevron } from "./icons"
 import { useLink } from "./link"
 import { Markdown } from "./markdown-view"
 import { BackTop, PlaceTop } from "./nav"
 import { PlaceScreen, PlaceScroll } from "./place-scroll"
-import { rowTime } from "./rows"
-import { color, kindColor, margin, radius, space } from "./theme"
+import { color, margin, radius, space } from "./theme"
 import { CenterSpinner, Empty, Notice } from "./ui-feedback"
-import { Card, Row, Section } from "./ui-lists"
+import { Section } from "./ui-lists"
 import { T } from "./ui-text"
 import { useLoad } from "./use-load"
-
-/** The leading mark of a row: a small page in the kind's identity colour (the kind's word is in the row's sub, so colour is never the only cue). */
-function KindTile({ kind }: { kind: ArtifactMeta["kind"] }) {
-  const tint = kindColor[kind]
-  return (
-    <View style={[styles.tile, { backgroundColor: `${tint}29` }]}>
-      <View style={[styles.page, { borderColor: tint }]} />
-    </View>
-  )
-}
 
 const GROUP_TITLE = { today: "today", week: "week", older: "older" } as const
 
@@ -41,9 +30,14 @@ export function ArtifactsScreen() {
   )
 }
 
+const CARD_MIN = 200
 function ArtifactsList() {
   const list = useLoad(listArtifacts, [], { focus: true })
   const groups = artifactGroups(list.data ?? [])
+  // Two cards across, or more on a tablet.
+  const room = useWindowDimensions().width - margin.list * 2
+  const across = Math.max(2, Math.floor(room / CARD_MIN))
+  const cardW = Math.floor((room - space.m * (across - 1)) / across)
   return (
     <PlaceScreen>
       <PlaceTop title={m("title")} />
@@ -58,19 +52,11 @@ function ArtifactsList() {
           {groups.map((g) => (
             <View key={g.key} style={styles.group}>
               <Section title={m(GROUP_TITLE[g.key])} />
-              <Card divided>
+              <View style={styles.grid}>
                 {g.items.map((a) => (
-                  <Row
-                    key={a.id}
-                    title={a.title}
-                    sub={`${m(`kind.${a.kind}`)} · ${rowTime(a.updatedAt)}`}
-                    label={`${a.title}, ${m(`kind.${a.kind}`)}`}
-                    lead={<KindTile kind={a.kind} />}
-                    trailing={<Chevron direction="right" size={14} color={color.dim} />}
-                    onPress={() => router.push({ pathname: "/artifact/[id]", params: { id: a.id } })}
-                  />
+                  <ArtifactCard key={a.id} artifact={a} width={cardW} />
                 ))}
-              </Card>
+              </View>
             </View>
           ))}
         </PlaceScroll>
@@ -169,8 +155,7 @@ function BoardBody({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  tile: { width: 28, height: 28, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
-  page: { width: 12, height: 15, borderWidth: 1.5, borderRadius: 2.5 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.m },
   group: { gap: space.s },
   body: { paddingHorizontal: margin.list, paddingBottom: space.xxl * 2, gap: space.m },
   image: { width: "100%", aspectRatio: 1, borderRadius: radius.menuItem },

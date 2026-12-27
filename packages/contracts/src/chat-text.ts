@@ -101,3 +101,45 @@ export const artifactsOf = (steps: ReadonlyArray<Pick<Step, "tool" | "status" | 
 
 /** The open agent proposal: the latest `zorel_create_agent` request (any agent may propose, always through this card). */
 export const proposalOf = <A extends Pick<Approval, "tool">>(approvals: ReadonlyArray<A>): A | undefined => [...approvals].reverse().find((a) => a.tool === "zorel_create_agent")
+
+// ---------- copies ----------
+// Agents working in a copy of their own (spec 016): an agent that edited the same git project at the
+// same time got a worktree on its own branch. A copy waits while its owner's turn runs in the chat, so the person is asked
+// only once the work is done.
+export interface Copy {
+  agentId: string
+  name: string
+  branch: string
+}
+
+/** The copies to show now: each agent's, except those whose agent still works here and those about to join the project by themselves, by name. */
+export function shownCopies(worktrees: Readonly<Record<string, { branch: string; ready?: boolean | undefined }>>, working: ReadonlyArray<string>, nameOf: (agentId: string) => string): Copy[] {
+  return Object.entries(worktrees)
+    .filter(([agentId, wt]) => !wt.ready && !working.includes(agentId))
+    .map(([agentId, wt]) => ({ agentId, name: nameOf(agentId), branch: wt.branch }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// ---------- the browser an agent used in a reply ----------
+
+const DID = ["navigate", "read", "click", "type", "press", "hover", "select", "scroll", "wait", "tabs", "back", "upload", "dialog"]
+const didOf = (tool: string): string => {
+  const did = tool.replace(/^browser_/, "").replace(/^snapshot$/, "read")
+  return DID.includes(did) ? did : "steps"
+}
+
+/** Its last action (a key of `browser.card.did`) and the address it ended on, when a step says it; undefined: no browser in this reply. */
+export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args">>): { did: string; host: string | undefined } | undefined {
+  const used = steps.filter((s) => s.tool.startsWith("browser_")).reverse()
+  if (!used[0]) return undefined
+  const hosts = used.flatMap((s) => {
+    if (didOf(s.tool) !== "navigate") return []
+    try {
+      const url = (JSON.parse(s.args) as { url?: unknown } | null)?.url
+      return typeof url === "string" && url ? [/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url] : []
+    } catch {
+      return [] // a step recovered after a restart keeps its args cut short
+    }
+  })
+  return { did: didOf(used[0].tool), host: hosts[0] }
+}

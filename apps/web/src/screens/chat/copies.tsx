@@ -1,12 +1,12 @@
 // Agents working in a copy of their own, above the message box: one quiet row each with whose copy and its branch, Merge
 // into the project (a conflict leaves the project as it was) or Discard after a confirm. A refusal's words (git's own
 // message) show under the row.
+import type { Copy } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Button, ConfirmDialog } from "@zorel/ui"
 import { Branch } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
-import type { Copy } from "./model/copies"
 import { RowCard } from "./rows/parts"
 
 function CopyRow({ chatId, copy }: { chatId: string; copy: Copy }) {

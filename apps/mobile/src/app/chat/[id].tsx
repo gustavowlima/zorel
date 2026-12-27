@@ -7,6 +7,7 @@
 // reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
 import { type Agent, type Chat, isPassReply, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
+import { excerpt, type Quote, withQuote } from "@zorel/contracts/chat-text"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
 import { t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
@@ -17,6 +18,7 @@ import { router, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native"
 import { ChannelOptionsButton } from "../../chat-menu"
+import { ChatBottom } from "../../chat-bottom"
 import { Bubble, LiveReply, Reply } from "../../chat-message"
 import { openChat, placeName } from "../../chats"
 import { type Attaching, Composer } from "../../composer"
@@ -29,13 +31,14 @@ import { usePending, useWhoDecides } from "../../pending"
 import { useLink } from "../../link"
 import { BackTop, MarkButton } from "../../nav"
 import type { Device } from "../../pairing"
-import { consolidateChat, createChat, listChats, listMemories, listMessages, type Picked, TooBig, uploadAttachment } from "../../server"
+import { consolidateChat, createChat, listChats, listMemories, listMessages, type Picked, setChatModel, TooBig, uploadAttachment } from "../../server"
 import { color, margin, radius, space } from "../../theme"
 import { Empty, Notice, SkeletonRows } from "../../ui-feedback"
 import { styles as ui } from "../../ui-styles"
 import { Button } from "../../ui-buttons"
 import { T } from "../../ui-text"
 import { addressed, agentName, type Ask, asksOf, looseAsks, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, rounds, skillsFor, skillToken, type Stop, unechoed } from "../../view"
+import { type ReplyActions, ReplyCtx } from "../../reply-parts"
 import { ContinueCard, PassLine } from "../../trace"
 import { WhoAnswers } from "../../who"
 
@@ -70,10 +73,11 @@ export default function Conversation() {
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [skills, setSkills] = useState<ReadonlyArray<Memory>>([])
   const [notice, setNotice] = useState<string | undefined>(undefined)
+  const [quote, setQuote] = useState<Quote | undefined>(undefined) // the message being answered
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!device || !id) return
     listChats(device).then((all) => {
       const found = all.find((c) => c.id === id)
@@ -81,7 +85,8 @@ export default function Conversation() {
       else setGone(true)
     }, report)
     listMessages(device, id).then(setHistory, report)
-  }, [device, id, report, chatsChanged])
+  }, [device, id, report])
+  useEffect(load, [load, chatsChanged])
 
   // Opened from Work ("Ask {agent} …"): the box starts with it, not sent.
   useEffect(() => {
@@ -144,7 +149,7 @@ export default function Conversation() {
       if (!body) return
       send({
         clientId: Base64Url.encode(getRandomBytes(12)),
-        text: addressed(body, chosen, lead),
+        text: quote ? withQuote(quote, addressed(body, chosen, lead)) : addressed(body, chosen, lead),
         at: Date.now(),
         state: "sending",
         seen: messages.filter((m) => m.role === "user").map((m) => m.id),
@@ -152,8 +157,9 @@ export default function Conversation() {
         files: ready.map((f) => ({ name: f.name, mime: f.mime, uri: f.uri }))
       })
       setFiles([])
+      setQuote(undefined)
     },
-    [send, chosen, lead, messages, files]
+    [send, chosen, lead, messages, files, quote]
   )
 
   // The ContinueCard's "Continuar": "@a @b continuem", sent as the person's own message.
@@ -240,14 +246,38 @@ export default function Conversation() {
   }, [messages, fold, agents, outbox, proposed])
 
   const reconnecting = fold.ready && link !== "live"
+  // A name on each message of another person, only in a shared channel.
+  const authorOf = (m: Message) => (chat?.visibility === "shared" && m.authorPersonId && m.authorPersonId !== team.me ? (personName(team.people, m.authorPersonId) ?? t("mobile.chat.someoneElse")) : undefined)
   // Only what this person may decide has buttons; the rest is a quiet line (spec 030 D5, D6).
   const here = useMemo(() => (chat ? [chat] : undefined), [chat])
   const { mine } = useWhoDecides(fold.approvals, here)
   const mineIds = useMemo(() => new Set(mine.map((a) => a.id)), [mine])
   const list = useRef<FlatList<Item>>(null)
+  const actions = useMemo<ReplyActions>(() => {
+    const retry = (messageId: string) => (live && id ? live.retry(id, messageId).then(() => {}, (e: unknown) => (report(e), setNotice(t("mobile.chat.retryFailed")))) : Promise.resolve())
+    const newest = messages[messages.length - 1]
+    return {
+      chatId: id ?? "",
+      messages,
+      last: working || newest?.role !== "assistant" ? undefined : newest.id,
+      retry,
+      retryWith: async (model, messageId) => {
+        if (!device || !id) return
+        // No account: the server uses the new provider's own, and naming one would need the phone's lock.
+        const saved = await setChatModel(device, id, { model, effort: null }).catch((e: unknown) => (report(e), setNotice(t("mobile.model.saveFailed")), undefined))
+        if (!saved) return
+        setChat(saved)
+        await retry(messageId)
+      },
+      reply: (m) => setQuote({ who: m.role === "assistant" ? agentName(agents, m.agentId) : authorOf(m), text: excerpt(m.text) }),
+      goTo: (messageId) => {
+        const index = items.findIndex((i) => i.key === messageId)
+        if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true })
+      },
+      changed: load
+    }
+  }, [live, id, device, messages, working, agents, items, load, report, chat, team])
   const [away, setAway] = useState(false)
-  // A name on each message of another person, only in a shared channel.
-  const authorOf = (m: Message) => (chat?.visibility === "shared" && m.authorPersonId && m.authorPersonId !== team.me ? (personName(team.people, m.authorPersonId) ?? t("mobile.chat.someoneElse")) : undefined)
 
   return (
     <View style={styles.screen}>
@@ -270,8 +300,14 @@ export default function Conversation() {
         ) : items.length === 0 ? (
           <Empty scene="chat" title={t("mobile.chat.empty")} />
         ) : (
+          <ReplyCtx.Provider value={actions}>
           <FlatList
             ref={list}
+            // Rows are measured as they show: a far one is reached in two steps.
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
+              setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }), 100)
+            }}
             inverted
             onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > AWAY)}
             scrollEventThrottle={100}
@@ -281,12 +317,14 @@ export default function Conversation() {
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
           />
+          </ReplyCtx.Provider>
         )}
         {!gone && away && mine.length > 0 && (
           <View style={styles.back}>
             <Button compact label={t("mobile.chat.waitingYou")} onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })} />
           </View>
         )}
+        {!gone && chat && <ChatBottom chat={chat} status={fold.status} agents={agents} quote={quote} onQuoteClose={() => setQuote(undefined)} onChanged={load} />}
         {!gone && chat && nobodyAnswers(chat, agents) ? (
           // Nobody to answer: no send, only the way to add an agent (the channel's options page).
           <Empty scene="agents" title={t("chat.noAgent")} body={t("chat.noAgentHint")}>
@@ -321,7 +359,7 @@ function Entry({ item, fold, mine, agents, lead, onRetry, onContinue, authorOf, 
   const cards = (agentId: string | null, asks: ReadonlyArray<Ask>) => asks.map((ask) => <AskCard key={ask.key} ask={ask} agentId={agentId} mine={mine} />)
   switch (item.kind) {
     case "message":
-      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments} author={authorOf(item.message)} device={device} /> : isPassReply(item.message) ? <PassLine agentId={item.message.agentId} agents={agents} /> : (
+      return item.message.role === "user" ? <Bubble text={item.message.text} message={item.message} files={item.message.attachments} author={authorOf(item.message)} device={device} /> : isPassReply(item.message) ? <PassLine agentId={item.message.agentId} agents={agents} /> : (
         <Reply message={item.message} agents={agents} round={item.round}>
           {cards(item.message.agentId, asksOf(item.message.turnId, item.message.steps, fold))}
         </Reply>

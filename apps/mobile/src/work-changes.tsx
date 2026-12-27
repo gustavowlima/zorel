@@ -42,7 +42,7 @@ const LINE_TONE: Readonly<Record<DiffLine["kind"], { wash?: ColorValue; sign: st
 }
 
 export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; messages: ReadonlyArray<Message> | undefined; onReload: () => void; onAsk: (text: string) => void }) {
-  const { agents, device } = useLink()
+  const { agents } = useLink()
   const groups = useMemo(() => changeGroups(messages ?? []), [messages])
   const all = useMemo(() => groups.flatMap((g) => g.files.map((f) => ({ group: g, path: f.path }))), [groups])
   const [open, setOpen] = useState<Open | undefined>(undefined)
@@ -103,25 +103,11 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
           }}
         />
       </Sheet>
-      <ConfirmAct
-        open={undoing !== undefined}
-        title={t("mobile.work.undoTitle")}
-        consequence={undoing ? t("mobile.work.undoBody", { time: formatTime(undoing.at) }) : ""}
-        verb={t("mobile.work.undoVerb")}
-        preview={undoing ? <FileList paths={undoing.files.map((f) => f.path)} /> : null}
-        onConfirm={async (c) => {
-          const g = undoing
-          if (!g || !device) return
-          try {
-            await undoTurn(device, g.turnId, c)
-            onReload()
-          } catch (e) {
-            const files = (e as { _tag?: string; files?: ReadonlyArray<string> } | null)?._tag === "UndoConflict" ? (e as { files: ReadonlyArray<string> }).files : undefined
-            if (!files) throw e
-            setConflict({ group: g, files })
-          }
-        }}
+      <UndoReply
+        reply={undoing && { turnId: undoing.turnId, at: undoing.at, paths: undoing.files.map((f) => f.path) }}
         onClose={() => setUndoing(undefined)}
+        onDone={onReload}
+        onConflict={(files) => undoing && setConflict({ group: undoing, files })}
       />
       {open && index >= 0 && (
         <DiffScreen
@@ -162,6 +148,34 @@ function ChangeRow({ f, onPress }: { f: ChangeGroup["files"][number]; onPress: (
           <T kind="small" tone="danger">{` −${f.removed}`}</T>
         </T>
       }
+    />
+  )
+}
+
+// "Undo this reply?" (it is "decide": the sheet lists the files that go back and asks the phone's lock), from here and from the
+// reply itself. When later work touched the files the undo is refused, and `onConflict` says which.
+type Undoable = { readonly turnId: string; readonly at: number; readonly paths: ReadonlyArray<string> }
+export function UndoReply({ reply, onClose, onDone, onConflict }: { reply: Undoable | undefined; onClose: () => void; onDone: () => void; onConflict: (files: ReadonlyArray<string>) => void }) {
+  const { device } = useLink()
+  return (
+    <ConfirmAct
+      open={reply !== undefined}
+      title={t("mobile.work.undoTitle")}
+      consequence={reply ? t("mobile.work.undoBody", { time: formatTime(reply.at) }) : ""}
+      verb={t("mobile.work.undoVerb")}
+      preview={reply ? <FileList paths={reply.paths} /> : null}
+      onConfirm={async (c) => {
+        if (!reply || !device) return
+        try {
+          await undoTurn(device, reply.turnId, c)
+          onDone()
+        } catch (e) {
+          const files = (e as { _tag?: string; files?: ReadonlyArray<string> } | null)?._tag === "UndoConflict" ? (e as { files: ReadonlyArray<string> }).files : undefined
+          if (!files) throw e
+          onConflict(files)
+        }
+      }}
+      onClose={onClose}
     />
   )
 }

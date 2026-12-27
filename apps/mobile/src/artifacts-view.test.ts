@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
-import { artifactGroups, VIEWER_OF } from "./artifacts-view"
+import { artifactGroups, VIEWER_OF, docLines, rowsOfExcerpt, shownDrawing, tableOfExcerpt } from "./artifacts-view"
 import { ARTIFACT_KINDS } from "@zorel/contracts/artifacts"
 
 const at = (iso: string) => new Date(iso).getTime()
@@ -16,3 +16,13 @@ test("every kind has a viewer", () => {
   for (const k of ARTIFACT_KINDS) expect(VIEWER_OF[k]).toBeDefined()
 })
 
+
+test("a card's preview reads the excerpt the server keeps, and nothing else draws", () => {
+  expect(docLines("# Plan\n\nFirst **line**\n\n- one\n- two")).toEqual([{ text: "Plan", head: true }, { text: "First line", head: false }, { text: "• one", head: false }, { text: "• two", head: false }])
+  expect(rowsOfExcerpt('[["Item",2]]')).toEqual([["Item", "2"]])
+  expect(rowsOfExcerpt("nope")).toEqual([])
+  expect(tableOfExcerpt('{"cols":[{"n":"Done","k":"checkbox"},{"n":"Stage","k":"select"}],"rows":[[true,["Open","blue"]]]}')).toEqual({ head: ["Done", "Stage"], rows: [["✓", "Open"]] })
+  expect(tableOfExcerpt("{}")).toBeNull()
+  expect(shownDrawing('<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>')).toBe(false)
+  expect(shownDrawing('<svg viewBox="0 0 1 1"><rect width="1"/><path d="M0 0"/></svg>')).toBe(true)
+})

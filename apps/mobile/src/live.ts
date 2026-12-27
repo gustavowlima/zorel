@@ -33,6 +33,8 @@ const AGAIN = Schedule.spaced("1 second")
 
 export interface Live {
   readonly send: (payload: { chatId: string; clientId: string; text: string; attachmentIds?: ReadonlyArray<string> }) => Promise<{ readonly turnId: string }>
+  // Runs a failed or cut-short reply again.
+  readonly retry: (chatId: string, messageId: string) => Promise<unknown>
   readonly interrupt: (chatId: string, turnId?: string) => Promise<void>
   // The open requests of every chat the person sees, and the ones that ended unanswered in the last 24 h.
   readonly approvals: () => Promise<ReadonlyArray<Approval>>
@@ -82,6 +84,7 @@ export function connect(d: Device, token: string, onLink: (state: LinkState) => 
 
   return {
     send: (payload) => call((c) => c.send({ ...payload, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })),
+    retry: (chatId, messageId) => call((c) => c.retry({ chatId, messageId })),
     interrupt: (chatId, turnId) => call((c) => c.interrupt(turnId ? { chatId, turnId } : { chatId })),
     approvals: () => call((c) => c.approvals()),
     expired: () => call((c) => c.expiredApprovals()),
