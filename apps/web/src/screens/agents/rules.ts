@@ -198,9 +198,8 @@ export const enabledFiles = (files: readonly FileSkill[]) => files.filter((f) =>
 /** What the permissions amount to on a card: web search and the own browser (one each) and the connectors not off. */
 export const powersCount = (p: AgentPermissions) => Number(p.web) + Number(p.browser) + Object.values(p.grants).filter((g) => g !== "none").length
 
-/** How many powers the access meter counts: files and commands, the web, its browser, its own computer. */
-export const POWERS = 4
-export const accessGranted = (p: AgentPermissions) => 1 + Number(p.web) + Number(p.browser) + Number((p.computer ?? "none") !== "none")
+/** When it asks before editing or running a command. "This computer, unlocked" (`host`) was a second way to say "never": it reads as that. */
+export const accessOf = (a: Pick<Agent, "access" | "permissions">): Access => (a.permissions.computer === "host" ? "full" : a.access)
 
 const DEFAULT_PERMISSIONS: AgentPermissions = { web: true, browser: true, grants: {}, always: [] }
 
@@ -210,7 +209,7 @@ const FILE_KIND = "zorel.agent"
 const LEGACY_KIND = "zero.agent"
 
 /** The file for an agent: the profile without the account, which belongs to this computer. */
-export function exportAgentFile(agent: Pick<Agent, "name" | "title" | "description" | "instructions" | "model" | "effort" | "failover" | "access" | "memory" | "knowledge">) {
+export function exportAgentFile(agent: Pick<Agent, "name" | "title" | "description" | "instructions" | "model" | "effort" | "failover" | "access" | "permissions" | "memory" | "knowledge">) {
   return {
     kind: FILE_KIND,
     version: 1,
@@ -221,7 +220,7 @@ export function exportAgentFile(agent: Pick<Agent, "name" | "title" | "descripti
     model: agent.model,
     effort: agent.effort,
     failover: agent.failover.map((t) => ({ model: t.model, accountId: null })),
-    access: agent.access,
+    access: accessOf(agent),
     memory: agent.memory,
     knowledge: agent.knowledge
   }
@@ -328,8 +327,8 @@ export const savedDraft = (a: Agent, teams: string[]): Draft => ({
   effort: a.effort,
   backups: a.failover.map((f) => ({ model: f.model, accountId: f.accountId })),
   teams,
-  access: a.access,
-  permissions: a.permissions
+  access: accessOf(a),
+  permissions: a.permissions.computer === "host" ? { ...a.permissions, computer: "none" } : a.permissions
 })
 
 /** The profile as the engine holds it, in a stable shape (untrimmed: an edit that differs is a change). */

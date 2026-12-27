@@ -3,7 +3,6 @@
 // engine's computer routes.
 import type { AgentApp, ComputerState, ComputerStatus } from "./types"
 
-export type OwnComputerChoice = "none" | "container" | "host"
 export type ComputerStateName = ComputerState["state"]
 
 /** Most folders of this computer lent to one agent's computer (the contract's limit). */
@@ -11,9 +10,8 @@ export const MAX_LENT = 10
 /** The contract's rule for an app name: 1 to 100 characters, trimmed. */
 const MAX_APP_NAME = 100
 
-/** Whether the choice needs a warning: this computer with no sandbox, or a container with no engine to run it. Until the engine has answered (null) a container is not called wrong. */
-export const ownWarns = (own: OwnComputerChoice, engine: ComputerStatus | null): boolean =>
-  own === "host" || (own === "container" && engine !== null && engine.engine === null)
+/** Whether it is on with no engine to run it. Until the engine has answered (null) it is not called wrong. */
+export const ownWarns = (own: boolean, engine: ComputerStatus | null): boolean => own && engine !== null && engine.engine === null
 
 /** Start is offered when the computer is off or stopped. */
 export const canStart = (state: ComputerStateName) => state === "off" || state === "stopped"

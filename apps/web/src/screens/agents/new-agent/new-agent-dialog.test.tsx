@@ -185,7 +185,7 @@ test("a template exposes the instructions and submits the access and tools selec
   fireEvent.click(screen.getByTestId("template-code-reviewer"))
   expect(screen.queryByRole("slider")).toBeNull()
   expect(screen.getByLabelText("Full instructions")).toBeTruthy()
-  fireEvent.click(screen.getByRole("radio", { name: /Always ask/ }))
+  fireEvent.click(screen.getByRole("radio", { name: /Always asks/ }))
   const web = screen.getByRole("switch", { name: "Web search" }) as HTMLInputElement
   const initial = web.checked
   fireEvent.click(web)

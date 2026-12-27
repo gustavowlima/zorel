@@ -1,11 +1,13 @@
-// On the web a control that needs the desktop app is disabled with its reason (or replaced by the typed fallback),
+// On the web a setting that only the desktop app has is not drawn (or is replaced by the typed fallback),
 // and a section that cannot work is not in the menu (spec 036 D10).
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { setPlatform, type Platform } from "."
+import { engine } from "../engine"
 import { AboutGroup } from "../screens/settings/about"
 import { OwnComputer } from "../screens/settings/computer"
+import { find } from "../screens/settings/search"
 import Settings, { sectionList } from "../screens/settings"
 import { StartupGroup } from "../screens/settings/startup"
 
@@ -26,24 +28,36 @@ afterEach(() => {
   call.mockClear()
 })
 
-const disabled = (name: string | RegExp) => (screen.getByRole(name instanceof RegExp ? "button" : "switch", { name }) as HTMLInputElement | HTMLButtonElement).disabled
-
-test("startup rows are off with their reason and never ask the shell", async () => {
-  render(<StartupGroup />)
-  expect(screen.getByText("Only in the desktop app.")).toBeTruthy()
-  expect(screen.getAllByRole("switch").every((s) => (s as HTMLInputElement).disabled)).toBe(true)
+test("startup is not there, and never asks the shell", () => {
+  const { container } = render(<StartupGroup />)
+  expect(container.childElementCount).toBe(0)
   expect(call).not.toHaveBeenCalled()
 })
 
-test("the update check is disabled with its reason", async () => {
+test("Updates speaks only of the server, and is not there when its version isn't known", async () => {
+  const version = vi.spyOn(engine.settings, "serverVersion").mockRejectedValueOnce(new Error("not for this person"))
+  const { container } = render(<AboutGroup />)
+  await waitFor(() => expect(version).toHaveBeenCalled())
+  expect(container.childElementCount).toBe(0)
+  cleanup()
+  version.mockResolvedValue({ current: "0.8.8", latest: "0.8.8", behind: false })
   render(<AboutGroup />)
-  await screen.findByText("Version 1.0.0")
-  expect(screen.getByText("Only in the desktop app.")).toBeTruthy()
-  expect(disabled(/Check now/)).toBe(true)
+  expect(await screen.findByText(/0\.8\.8/)).toBeTruthy()
+  expect(screen.queryByText(/^Version /)).toBeNull()
+  expect(screen.queryByRole("button", { name: /Check now/ })).toBeNull()
+  version.mockRestore()
+})
+
+test("the settings search doesn't offer what a browser doesn't have", () => {
+  const sections = [{ id: "general", name: "General" }]
+  const titles = () => find("check now", { sections, team: true }).concat(find("login", { sections, team: true })).map((f) => f.title)
+  expect(titles()).toEqual([])
+  setPlatform(desktop)
+  expect(titles()).toContain("Check now")
 })
 
 test("without a system picker the folders to lend are typed", () => {
-  render(<OwnComputer agentId={null} own="container" lent={[]} onChange={() => {}} />)
+  render(<OwnComputer agentId={null} own lent={[]} onChange={() => {}} />)
   expect(screen.queryByRole("button", { name: /Lend folder/ })).toBeNull()
 })
 

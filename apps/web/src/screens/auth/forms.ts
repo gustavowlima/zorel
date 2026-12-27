@@ -53,10 +53,11 @@ export const FORMS: Record<Kind, Form> = {
   },
   reset: {
     title: "auth.reset.title",
+    lead: "auth.reset.lead",
     button: "auth.reset.button",
     fields: [
       { name: "code", label: "auth.field.resetCode", auto: "off", required: true, max: 32 },
-      { ...EMAIL, label: "auth.field.emailOptional", required: false },
+      EMAIL, // only for an account that has none yet: the screen shows it when the server asks
       NEW_PASSWORD
     ],
     links: [{ href: "/login", text: "auth.reset.back" }]

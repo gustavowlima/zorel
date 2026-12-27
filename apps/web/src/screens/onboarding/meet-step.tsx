@@ -32,8 +32,8 @@ export function MeetStep({ template, value, onChange }: { template: Template; va
       </div>
       <div className="flex flex-col items-center gap-2 text-center">
         <span className="text-small leading-small text-fg-muted" aria-hidden>{m("autonomy")}</span>
-        <Select label={m("autonomy")} options={TRUSTS.map((id) => ({ id, label: t(`firstRun.trustPick.${id}.title`) }))} value={value.trust} onChange={(id) => onChange({ trust: id as Trust })} />
-        <span className="text-small leading-small text-balance text-fg-muted">{t(`firstRun.trustPick.${value.trust}.hint`)}</span>
+        <Select label={m("autonomy")} options={TRUSTS.map((id) => ({ id, label: t(`access.${id}`) }))} value={value.trust} onChange={(id) => onChange({ trust: id as Trust })} />
+        <span className="text-small leading-small text-balance text-fg-muted">{t(`access.${value.trust}Hint`)}</span>
       </div>
     </>
   )

@@ -3,7 +3,6 @@ import { t } from "@zorel/i18n"
 import { SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { platform } from "../../platform"
-import { platformText } from "../../platform/messages"
 import { keepAwake, saveKeepAwake } from "./local-prefs"
 import { logFailure } from "./parts"
 import { shell } from "./shell"
@@ -35,8 +34,9 @@ export function StartupGroup() {
     shell.setKeepAwake(on).catch(logFailure("startup: keep awake"))
   }
 
+  if (!canLogin && !canAwake) return null // a browser
   return (
-    <SettingsGroup title={t("settings.general.startup.group")} {...(!canLogin && !canAwake && { hint: platformText("desktopOnly") })}>
+    <SettingsGroup title={t("settings.general.startup.group")}>
       <SettingRow
         title={t("settings.general.startup.login")}
         hint={canLogin ? t("appearance.openAtLoginHint") : undefined}

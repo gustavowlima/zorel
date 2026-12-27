@@ -181,3 +181,4 @@
 2026-12-17 | settings > artifact storage: the S3 form sits under its title, full width in two columns, instead of squeezed in the row's control | owner: broken layout
 2026-12-17 | settings > skills: the computer's skills are grouped by source (Claude Code, plugins, Codex...), each folded behind one summary row (used/off counts), opened by click or by a search; the repeated source badge is gone | owner: too cluttered (162 rows, a badge and a switch each)
 2026-12-17 | settings > people: the invite form asks for the person's e-mail first (required, checked), open invites list who they are for | owner: an invite must name the e-mail beforehand
+2026-12-27 | agent access is one question (Always / Only outside the project / Never) plus switches; "computer: host" reads as Never and is saved as full + none; desktop-only settings are not drawn in a browser | user: the names misled, and "No access" to a computer was not true

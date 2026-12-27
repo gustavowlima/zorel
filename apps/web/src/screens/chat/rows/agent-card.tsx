@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import { BARE } from "./parts"
 import { Button as AriaButton } from "react-aria-components"
 import { toneOf, useChatCtx } from "../chat-context"
+import { accessOf } from "../../agents/rules"
 import { modelName } from "../model/labels"
 
 const FACT = "flex items-center gap-2"
@@ -31,7 +32,7 @@ function AgentCard({ agentId }: { agentId: string }) {
       {description ? <p className="m-0 line-clamp-3 text-small leading-small text-fg-secondary">{description}</p> : null}
       <ul className="m-0 flex list-none flex-col gap-1.5 border-t border-border p-0 pt-2.5 text-small text-fg-secondary">
         <li className={FACT}><Chip size={16} className={FACT_ICON} aria-hidden />{modelName(agent.model, ctx.models)}</li>
-        <li className={FACT}><ShieldCheck size={16} className={FACT_ICON} aria-hidden />{t(ACCESS[agent.access])}</li>
+        <li className={FACT}><ShieldCheck size={16} className={FACT_ICON} aria-hidden />{t(ACCESS[accessOf(agent)])}</li>
         <li className={FACT}><Brain size={16} className={FACT_ICON} aria-hidden />{agent.memory === "read" ? t("agent.mem.readShort") : t("agent.mem.learns")}</li>
       </ul>
       <span className="text-small text-fg-dim">{t("agent.cardOpen")}</span>

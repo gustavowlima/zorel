@@ -291,7 +291,7 @@ test("reset code: an admin makes it, it sets the password, ends every session, a
   expect((await post("/reset", { code: inviteCode(), password: PW })).status).toBe(401) // an invitation isn't a reset code
   const done = await post("/reset", { code, password: "a-brand-new-passphrase-9" })
   expect(done.status).toBe(200)
-  expect(await done.json()).toEqual({ ok: true })
+  expect(await done.json()).toEqual({ ok: true, email: "bia@x.test" })
   expect(done.headers.get("set-cookie")).toBeNull()
   expect((await post("/reset", { code, password: "a-brand-new-passphrase-9" })).status).toBe(401) // once
   expect(audited("web.password_reset")).toBe(1)

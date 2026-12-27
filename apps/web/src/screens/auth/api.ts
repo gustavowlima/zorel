@@ -3,7 +3,7 @@ import { type AuthError, ERRORS, type Kind } from "./forms"
 const PATH: Record<Kind, string> = { login: "/login", join: "/join", reset: "/reset" }
 const CHANGE_ERRORS = ["wrong_password", "no_password", "signed_out"] as const
 export type ChangeError = AuthError | (typeof CHANGE_ERRORS)[number]
-type Outcome<E = AuthError> = { ok: true } | { ok: false; error: E }
+type Outcome<E = AuthError> = { ok: true; email?: string } | { ok: false; error: E }
 
 async function postForm<E extends string>(
   path: string, values: Record<string, string>, errors: readonly E[], post: typeof fetch, authenticated = false
@@ -18,8 +18,8 @@ async function postForm<E extends string>(
       ...(authenticated && { redirect: "error" }),
       body: JSON.stringify(values)
     })
-    if (res.ok) return { ok: true }
-    const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+    const body = (await res.json().catch(() => null)) as { error?: unknown; email?: unknown } | null
+    if (res.ok) return typeof body?.email === "string" ? { ok: true, email: body.email } : { ok: true }
     const code = authenticated && res.status === 401 ? "signed_out" : authenticated && res.status === 429 ? "locked" : body?.error
     const error = errors.find((known) => known === code)
     return { ok: false, error: error ?? "server_error" }

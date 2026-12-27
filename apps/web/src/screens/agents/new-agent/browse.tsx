@@ -24,7 +24,7 @@ export function templateViews(): TemplateView[] {
     tags: [
       ...tpl.connectors.map(connectorName),
       ...(tpl.browser ? [t("newAgent.form.browser")] : []),
-      ...(tpl.access === "ask" ? [t("newAgent.tag.ask")] : []),
+      ...(tpl.access === "ask" ? [t("access.ask")] : []),
       ...(tpl.knowledge === "write" ? [t("newAgent.tag.pages")] : [])
     ]
   }))

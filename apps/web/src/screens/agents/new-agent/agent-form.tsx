@@ -48,12 +48,6 @@ export interface AgentFormProps {
   levels?: readonly Access[]
 }
 
-const LEVEL = {
-  workspace: { label: "newAgent.workspaceLabel", hint: "newAgent.workspaceHint" },
-  ask: { label: "newAgent.askLabel", hint: "newAgent.askHint" },
-  full: { label: "access.full", hint: "access.fullHint" }
-} as const
-
 /** The place the agent joins when it is created: a switch, or a line when it joins none. */
 export function PlaceField({ place, addToPlace, onAddToPlace }: { place: { name: string } | null; addToPlace: boolean; onAddToPlace: (on: boolean) => void }) {
   return (
@@ -135,14 +129,14 @@ export function AgentForm(props: AgentFormProps) {
       {slot(
         "access",
         <div className="zr-field">
-          <span className="zr-field-label">{t("newAgent.form.access")}</span>
-          <div role="radiogroup" aria-label={t("newAgent.form.access")} className="flex flex-col gap-1">
+          <span className="zr-field-label">{t("access.title")}</span>
+          <div role="radiogroup" aria-label={t("access.title")} className="flex flex-col gap-1">
             {(props.levels ?? (["workspace", "ask"] as const)).map((mode) => (
               <label key={mode} className="na-choice flex cursor-default items-start gap-2.5 rounded-item border border-border px-3 py-2 text-body-sm">
                 <input type="radio" name={accessId} value={mode} checked={fields.access === mode} onChange={() => onEdit("access", mode)} className="mt-0.5 size-4 shrink-0 accent-accent" />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{t(LEVEL[mode].label)}</span>
-                  <span className="text-small leading-label text-fg-muted">{t(LEVEL[mode].hint)}</span>
+                  <span className="font-medium">{t(`access.${mode}`)}</span>
+                  <span className="text-small leading-label text-fg-muted">{t(`access.${mode}Hint`)}</span>
                 </span>
               </label>
             ))}

@@ -82,13 +82,40 @@ test("a new password shows its strength and can be shown", () => {
   expect((screen.getByLabelText("Password") as HTMLInputElement).type).toBe("text")
 })
 
-test("reset uses the meter and e-mail typed in the form", () => {
-  vi.stubGlobal("fetch", answer(200, { ok: true }))
+test("reset asks for an e-mail only when the account has none, and the meter uses it", async () => {
+  vi.stubGlobal("fetch", answer(400, { error: "bad_email" }))
   render(<AuthScreen kind="reset" />)
-  type("E-mail (optional)", "joaopedro@x.test")
+  expect(screen.queryByLabelText("E-mail")).toBeNull()
+  type("Reset code", "ABCD-1234")
+  type("Password", "joaopedro-7391-zq") // gitleaks:allow
+  fireEvent.click(screen.getByRole("button", { name: "Set password" }))
+  expect(await screen.findByText(/This account has no e-mail yet/)).toBeTruthy()
+  type("E-mail", "joaopedro@x.test")
   type("Password", "joaopedro-7391-zq")
   expect(screen.getByRole("meter").getAttribute("aria-valuetext")).toBe("Weak")
   expect(screen.getByText("Don't use your name or e-mail")).toBeTruthy()
+})
+
+test("a forgotten password: the way to a code, then the sign-in with the account's own e-mail filled in", async () => {
+  vi.stubGlobal("fetch", answer(200, { ok: true, email: "bia@x.test" }))
+  const login = render(<AuthScreen kind="login" />)
+  expect((await screen.findByRole("link", { name: "Forgot my password" })).getAttribute("href")).toBe("/reset")
+  login.unmount()
+  vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
+  const reset = render(<AuthScreen kind="reset" />)
+  expect(screen.getByText(/zorel\spair/)).toBeTruthy()
+  expect((screen.getByLabelText("Reset code") as HTMLInputElement).value).toBe("ABCD-1234")
+  type("Password", "a-long-enough-password")
+  fireEvent.click(screen.getByRole("button", { name: "Set password" }))
+  await waitFor(() => expect(location.assign).toHaveBeenCalledWith("/login"))
+  reset.unmount()
+  render(<AuthScreen kind="login" />)
+  expect(screen.getByText("Password set. Sign in with bia@x.test.")).toBeTruthy()
+  expect((screen.getByLabelText("E-mail") as HTMLInputElement).value).toBe("bia@x.test")
+  type("Password", "a-long-enough-password")
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(location.assign).toHaveBeenCalledWith("/"))
+  expect(sessionStorage.length).toBe(0)
 })
 
 test("send: a network failure and an unknown error read as the form's own", async () => {
