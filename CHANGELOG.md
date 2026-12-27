@@ -6,6 +6,17 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-27
+
+### Added
+
+- **Zorel in a phone's browser:** every screen now fits a phone or a tablet. On a phone, the sidebar is a menu that opens from the top bar and takes no room when closed, panels fill the screen, and Settings shows the list or the section, with Back. Buttons and menu rows are taller for a finger.
+- **Install Zorel on the home screen:** open your server's address on the phone, then Share, Add to Home Screen in Safari, or Install in Chrome. It opens in its own window with Zorel's icon. It needs a connection, and doesn't send notifications yet.
+
+### Fixed
+
+- **A reply's error fits a narrow chat:** a long error could run over the buttons beside it.
+
 ## [0.8.5] - 2026-12-27
 
 ### Added
@@ -346,6 +357,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.6]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.6
 [0.8.5]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.5
 [0.8.4]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.4
 [0.8.3]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.3
