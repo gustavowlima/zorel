@@ -3,7 +3,7 @@
 import { t } from "@zorel/i18n"
 import { Check } from "@zorel/icons"
 import { Button, Drawer, Spinner, cx } from "@zorel/ui"
-import { lazy, Suspense, type ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 import { time } from "../agenda/format"
 import "../chat/chat.css"
 import { m } from "./messages"
@@ -14,6 +14,8 @@ import type { Task } from "./types"
 
 // The chat screen is another place's chunk: read only once a task with a chat is open.
 const ChatScreen = lazy(() => import("../chat/chat-screen").then((mod) => ({ default: mod.ChatScreen })))
+const WaitDrawer = lazy(() => import("../chat/wait-drawer").then((mod) => ({ default: mod.WaitDrawer })))
+const PLACE = "max-w-full bg-canvas @max-[56rem]:absolute @max-[56rem]:inset-y-0 @max-[56rem]:right-0 @max-[56rem]:z-5 @max-[56rem]:shadow-float"
 
 function Part({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -44,7 +46,7 @@ function DoneWhen({ checks }: { checks: NonNullable<Task["checks"]> }) {
 }
 
 /** A subtask its agent does in the same conversation is done or not yet: what that chat is doing says nothing of this one. */
-const subState = (sub: Task, { statuses }: Crew): TaskState => (sub.closed || isYours(sub) ? "done" : sub.taskChatId ? stateOf(sub, [], statuses) : "queued")
+const subState = (sub: Task, { statuses, running }: Crew): TaskState => (sub.closed || isYours(sub) ? "done" : sub.taskChatId ? stateOf(sub, [], statuses, running) : "queued")
 
 interface TaskDrawerProps {
   task: Task
@@ -62,13 +64,17 @@ interface TaskDrawerProps {
 }
 
 export function TaskDrawer({ task, state, crew, subs = [], result, mark, onAction, onOpen, onClose }: TaskDrawerProps) {
+  const [wait, setWait] = useState<string>() // the command whose output takes this drawer's place (spec 063)
   const now = Date.now()
   const source = [where(task, crew), task.closedAt === null ? m("created", { time: time(task.createdAt, now) }) : m("closedAt", { time: time(task.closedAt, now) })].join(" · ")
-  const doing = state === "working" ? detail(task, state, crew) : null
+  const doing = state === "working" || (state === "waiting" && !mark) ? detail(task, state, crew) : null
   const names = [...new Set([task.agentId, ...subs.map((x) => x.agentId)])].map((id) => agentName(crew.agents, id)).join(", ")
   // The menu's entries, what moves the task first; Delete stays in the menu.
   const entries = taskEntries(task, state).flatMap((entry) => (entry.type === "item" && entry.id !== "delete" ? [entry] : []))
   const actions = [...entries.filter((entry) => entry.id !== "chat"), ...entries.filter((entry) => entry.id === "chat")]
+  if (wait && task.taskChatId) {
+    return <Suspense fallback={null}><WaitDrawer chatId={task.taskChatId} id={wait} agents={crew.agents} onBack={() => setWait(undefined)} onClose={onClose} className={PLACE} /></Suspense>
+  }
   return (
     <Drawer
       title={<span className="line-clamp-2 wrap-anywhere" title={task.title}>{task.title}</span>}
@@ -79,7 +85,7 @@ export function TaskDrawer({ task, state, crew, subs = [], result, mark, onActio
       width={480}
       min={360}
       max={720}
-      className="max-w-full bg-canvas @max-[56rem]:absolute @max-[56rem]:inset-y-0 @max-[56rem]:right-0 @max-[56rem]:z-5 @max-[56rem]:shadow-float"
+      className={PLACE}
     >
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex max-h-1/2 flex-none flex-col border-b border-border">
@@ -122,7 +128,7 @@ export function TaskDrawer({ task, state, crew, subs = [], result, mark, onActio
         {task.taskChatId ? (
           <div className="min-h-0 flex-1">
             <Suspense fallback={<div className="grid h-full place-items-center"><Spinner label={t("common.loading")} /></div>}>
-              <ChatScreen key={task.taskChatId} chatId={task.taskChatId} embedded onOpenTask={onOpen} />
+              <ChatScreen key={task.taskChatId} chatId={task.taskChatId} embedded onOpenTask={onOpen} onOpenWait={setWait} />
             </Suspense>
           </div>
         ) : (

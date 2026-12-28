@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Task } from "../../tasks/types"
-import type { Approval, ChatStatus, Message } from "../types"
+import type { Approval, ChatStatus, Message, Wait } from "../types"
 import { wantedRows } from "./rules"
 import { askedIn, foldedOf, resultOf, worksOf } from "./works"
 
@@ -12,7 +12,7 @@ const question = (id: string, chatId: string, createdAt = 1) => ({ id, chatId, a
 const asked = message("ask", 50, { role: "user", agentId: null, text: "Launch posts\nplease" })
 const reported = (id: string, at: number, text = "Status: done. Result: Two posts. Evidence: read twice.") => message(`r-${id}`, at, { agentId: "copy", text: `${text}\n\n[Open the task](#/chat/chat-${id})` })
 
-const works = (tasks: Task[], { messages = [asked, message("split", 150)], approvals = [] as Approval[], statuses = {} as Record<string, ChatStatus> } = {}) => worksOf({ chatId: "c", tasks, messages, approvals, statuses })
+const works = (tasks: Task[], { messages = [asked, message("split", 150)], approvals = [] as Approval[], statuses = {} as Record<string, ChatStatus>, running = [] as Wait[] } = {}) => worksOf({ chatId: "c", tasks, messages, approvals, statuses, running })
 const done = { closed: null, outcome: "done" } as const
 
 describe("the card of a request", () => {
@@ -39,6 +39,15 @@ describe("the card of a request", () => {
     expect(work!.parts.map((p) => p.state)).toEqual(["queued", "working", "needs", "ready", "ready", "dropped", "blocked", "failed", "partial"])
     expect([work!.ready, work!.total, work!.ended]).toEqual([2, 8, false])
     expect(askedIn([work!])).toMatchObject([{ approval: { id: "q" }, about: "needs" }])
+  })
+
+  it("a part whose agent left a command running waits for it, and isn't in line; one that asks or works says so first", () => {
+    const suite = (chatId: string) => ({ id: `w-${chatId}`, chatId, why: "Test suite", state: "running" }) as Wait
+    const [work] = works([task("a"), task("b"), task("c"), task("d", done)], {
+      running: ["chat-a", "chat-b", "chat-c", "chat-d"].map(suite), approvals: [question("q", "chat-b")], statuses: { "chat-c": status("chat-c") }
+    })
+    expect(work!.parts.map((p) => [p.state, p.wait?.id])).toEqual([["waiting", "w-chat-a"], ["needs", undefined], ["working", undefined], ["ready", undefined]])
+    expect(work!.ended).toBe(false)
   })
 
   it("measures what is proven: subtasks, else the items with a proof, and never 100 before the end", () => {

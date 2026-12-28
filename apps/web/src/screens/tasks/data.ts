@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
-import type { Agent, Approval, Chat, ChatStatus, Project, Routine, Suggestion, Task } from "./types"
+import type { Agent, Approval, Chat, ChatStatus, Project, Routine, Suggestion, Task, Wait } from "./types"
 
 export interface TasksData {
   open: Task[]
@@ -39,6 +39,8 @@ export function useSuggestions() {
     }
   }, ["tasks"], "tasks.suggestions")
 }
+
+const NO_WAITS: readonly Wait[] = []
 
 /** Each chat's last status and the open approvals: what a task's live state is derived from. */
 export function useLive() {
@@ -80,5 +82,6 @@ export function useLive() {
       stop()
     }
   }, [])
-  return { statuses, approvals }
+  const left = useResource(engine.tasks.runningWaits, ["tasks"], "waits").state // commands agents left running (spec 063)
+  return { statuses, approvals, running: left.kind === "ready" ? left.data : NO_WAITS }
 }

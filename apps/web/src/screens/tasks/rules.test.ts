@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { agent, ask, chat, status, suggestion, task } from "./fixtures"
-import { callable, columnTakes, defaultAgent, dropOn, keeps, lastUsed, minutesLeft, newTask, OPEN, recentlyClosed, stateOf, suggestionExpired, waitingOnYou, workChat } from "./rules"
+import { callable, columnTakes, defaultAgent, dropOn, inSentence, keeps, lastUsed, minutesLeft, newTask, OPEN, recentlyClosed, stateOf, suggestionExpired, waitingOnYou, workChat } from "./rules"
 
 const none = {}
 const at = (statuses: ReturnType<typeof status>[]) => Object.fromEntries(statuses.map((s) => [s.chatId, s]))
@@ -14,6 +14,16 @@ test("the live state follows the priority order", () => {
   expect(stateOf(task({ outcome: "partial" }), [], at([status({ state: "idle", waits })]))).toBe("waiting")
   expect(stateOf(task(), [], none)).toBe("queued")
   expect(stateOf(task({ closed: "done", outcome: "done" }), [ask("tc1")], none), "a closed task is Done, whatever else").toBe("done")
+})
+
+test("a task whose agent left a command running waits for it, unless something says more", () => {
+  const running = [{ chatId: "tc1", why: "Test suite" }] as never
+  expect(stateOf(task(), [], none, running)).toBe("waiting")
+  expect(stateOf(task({ outcome: "partial" }), [], at([status({ state: "idle" })]), running)).toBe("waiting")
+  expect(stateOf(task(), [], at([status()]), running)).toBe("working")
+  expect(stateOf(task(), [ask("tc1")], none, running)).toBe("needs")
+  expect(stateOf(task({ taskChatId: null, chatId: "tc1" }), [], none, running), "a planned task has nothing running").toBe("queued")
+  expect([inSentence("Test suite"), inSentence("CI checks"), inSentence("E2E")]).toEqual(["test suite", "CI checks", "E2E"])
 })
 
 test("an approval of another agent in the chat does not ask on this task's behalf", () => {

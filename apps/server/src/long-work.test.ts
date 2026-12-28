@@ -13,8 +13,8 @@ import { WAITS } from "./runtime/waits"
 
 const CALLED = "[Zorel, automatic] The command you left running"
 const minuteMs = WAITS.minuteMs
-const fileMax = WAITS.fileMax
-afterEach(() => Object.assign(WAITS, { minuteMs, fileMax }))
+const { fileMax, shownMax } = WAITS
+afterEach(() => Object.assign(WAITS, { minuteMs, fileMax, shownMax }))
 
 /** An agent that leaves `command` running when told "go", and answers its call back with what it was told. */
 const leaves = (command: string, more: Record<string, unknown> = {}, seen: string[] = []) =>
@@ -193,6 +193,48 @@ test("a long output keeps its start and its end, and the call back carries only 
     expect(seen[0]!.length).toBeLessThan(4_500)
     expect(seen[0]).toContain("last\n</output>")
     expect(seen[0]!.split("<output>")[1]).not.toContain("first")
+  }))
+}, 30_000)
+
+test("the screen reads what it prints while it runs: no text when nothing is new, and only the last part of a long one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-wait-"))
+  const go = join(dir, "go")
+  const script = join(dir, "say.js")
+  writeFileSync(script, `console.log("one"); const t = setInterval(() => { if (!require("fs").existsSync(${JSON.stringify(go)})) return; clearInterval(t); for (let i = 0; i < 400; i++) console.log("line " + i) }, 20)`)
+  return runWith(leaves(`${process.platform === "win32" ? "& " : ""}'${process.execPath}' '${script}'`), Effect.gen(function* () {
+    const { runtime, say, said, only } = yield* world()
+    yield* say("go")
+    yield* until(() => Effect.flatMap(only, (w) => (w ? Effect.map(runtime.waitTail(w.id), (o) => o.text === "one\n" || o.text === "one\r\n") : Effect.succeed(false))), 1500)
+    const { id } = yield* only
+    const first = yield* runtime.waitTail(id)
+    expect(first).toMatchObject({ cut: false, kept: true })
+    expect(yield* runtime.waitTail(id, first.size)).toEqual({ size: first.size, text: null, cut: false, kept: true })
+    WAITS.shownMax = 1_000
+    writeFileSync(go, "")
+    yield* said("Back: ended well")
+    const last = yield* runtime.waitTail(id, first.size)
+    expect(last.cut).toBe(true)
+    expect(last.size).toBeGreaterThan(3_000)
+    expect(last.text!.length).toBeLessThanOrEqual(1_000)
+    expect(last.text!.split(/\r?\n/)[0]).toMatch(/^line \d+$/) // a whole line
+    expect(last.text!.trimEnd()).toEndWith("line 399")
+    expect(yield* runtime.waitTail("gone")).toEqual({ size: 0, text: "", cut: false, kept: false })
+  })).finally(() => rmSync(dir, { recursive: true, force: true }))
+}, 30_000)
+
+test("past what the file keeps, the screen still sees the last lines while it runs", () => {
+  WAITS.fileMax = 500
+  const command = `${process.platform === "win32" ? "& " : ""}'${process.execPath}' -e 'for (let i = 0; i < 400; i++) console.log("line " + i); setTimeout(() => {}, 60000)'`
+  return runWith(leaves(command), Effect.gen(function* () {
+    const { runtime, say, only } = yield* world()
+    yield* say("go")
+    yield* until(() => Effect.flatMap(only, (w) => (w ? Effect.map(runtime.waitTail(w.id), (o) => o.text!.trimEnd().endsWith("line 399")) : Effect.succeed(false))), 1500)
+    const { id } = yield* only
+    const said = yield* runtime.waitTail(id)
+    expect(said.text).toStartWith("line 0")
+    expect(said.text).toContain("[… not kept …]")
+    expect((yield* runtime.waitTail(id, said.size)).text).toBeNull()
+    yield* runtime.stopWait(id)
   }))
 }, 30_000)
 

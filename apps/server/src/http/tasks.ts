@@ -1,4 +1,4 @@
-import { Api, type DiaryEntry } from "@zorel/contracts"
+import { Api, type DiaryEntry, type Wait } from "@zorel/contracts"
 import { tasksChanged } from "../changes"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -7,6 +7,8 @@ import { Actor } from "../access"
 import { Runtime } from "../runtime"
 import { DIARY_MS, DIARY_SOURCE } from "../runtime/watch"
 import { crewIds, notFound, projectOk, seen } from "../route-helpers"
+
+const shown = ({ id, chatId, agentId, command, why, state, exitCode, startedAt, endedAt }: Wait): Wait => ({ id, chatId, agentId, command, why, state, exitCode, startedAt, endedAt })
 
 // Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
 // Deleting one stops its work: nothing would show it any more.
@@ -35,7 +37,22 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           const v = yield* seen
           const access = yield* store.chatAccess(params.id)
           if (!access || !v.chat(access)) return yield* notFound()
-          return (yield* store.waitsOf(params.id)).map(({ id, chatId, agentId, command, why, state, exitCode, startedAt, endedAt }) => ({ id, chatId, agentId, command, why, state, exitCode, startedAt, endedAt }))
+          return (yield* store.waitsOf(params.id)).map(shown)
+        })
+      )
+      .handle("runningWaits", () =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const open = new Set((yield* store.chatAccessAll()).filter(v.chat).map((c) => c.id))
+          return (yield* store.openWaits()).filter((w) => w.state === "running" && open.has(w.chatId)).map(shown)
+        })
+      )
+      .handle("waitOutput", ({ params, query }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const [access, w] = [yield* store.chatAccess(params.id), yield* store.wait(params.wait)]
+          if (!access || !v.chat(access) || w?.chatId !== params.id) return yield* notFound()
+          return yield* runtime.waitTail(w.id, query.after)
         })
       )
       .handle("stopWait", ({ params }) =>

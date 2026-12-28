@@ -137,6 +137,7 @@ const makeRuntime = Effect.gen(function* () {
     interrupt: rt.interrupt,
     stopWait: (id) => rt.stopWait(id, "user"),
     dropWaits: rt.dropWaits,
+    waitTail: rt.waitTail,
     remembered: rt.remembered,
     forget: (chatId) => Effect.forEach([...sessions.keys()].filter((k) => k.startsWith(`${chatId}:`)), closeSession, { discard: true }),
     // A reply that failed, was stopped or passed its limit: the same agent answers again (the chat's lead if it left

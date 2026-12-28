@@ -1,6 +1,6 @@
 // The engine's tasks endpoints (spec 036 phase 2): tasks, the person's suggestions, and the few lists the Tasks screen
 // derives a task's live state from (chats, approvals, statuses) or a new task's choices from (projects, agents).
-import { Chat, Preferences, Project, Routine, Suggestion, Task, Wait, type NewTask } from "@zorel/contracts"
+import { Chat, Preferences, Project, Routine, Suggestion, Task, Wait, WaitOutput, type NewTask } from "@zorel/contracts"
 import { Approval, ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
 import type { Client, EngineError } from "../client"
@@ -21,6 +21,11 @@ export const tasksApi = (client: Client) => ({
   ofRequests: (chatId: string) => client.get(`/api/chats/${encodeURIComponent(chatId)}/request-tasks`, Schema.Array(Task)),
   /** What agents left running in a chat (spec 063), the ended ones too, oldest first. */
   waits: (chatId: string) => client.get(`/api/chats/${encodeURIComponent(chatId)}/waits`, Schema.Array(Wait)),
+  /** Every one running now, in any chat the person sees. */
+  runningWaits: () => client.get("/api/waits", Schema.Array(Wait)),
+  /** What one printed, its last part; `after` is the size already read (no text comes when nothing is new). */
+  waitOutput: (chatId: string, id: string, after?: number) =>
+    client.get(`/api/chats/${encodeURIComponent(chatId)}/waits/${encodeURIComponent(id)}/output${after === undefined ? "" : `?after=${after}`}`, WaitOutput),
   /** Stops one, with all it started; its agent is told. */
   stopWait: (chatId: string, id: string) => client.post(`/api/chats/${encodeURIComponent(chatId)}/waits/${encodeURIComponent(id)}/stop`, {}, Schema.Unknown),
   /** Closing or reopening is the person's choice: the agent's turn is not stopped. */

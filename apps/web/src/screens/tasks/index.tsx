@@ -37,7 +37,7 @@ const VIEWS = ["list", "board"] as const
 export default function Tasks() {
   const navigate = useNavigate()
   const data = useTasksData()
-  const { statuses, approvals } = useLive()
+  const { statuses, approvals, running } = useLive()
   const suggestions = useSuggestions()
   const [tab, setTab] = useState<Tab>("today")
   const [view, setView] = usePref<(typeof VIEWS)[number]>("zorel.tasksView", VIEWS, "list")
@@ -134,6 +134,7 @@ export default function Tasks() {
           data={d}
           statuses={statuses}
           approvals={approvals}
+          running={running}
           tab={tab}
           view={view}
           filters={filters}
@@ -175,7 +176,7 @@ export default function Tasks() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
         <Presence show={seen !== undefined}>
           {ready && seen && (
-            <TaskDrawer key={seen.id} task={seen} state={stateOf(seen, approvals, statuses)} crew={{ agents: ready.agents, statuses }} subs={seen.taskChatId ? [...ready.open, ...ready.closed].filter((task) => task.chatId === seen.taskChatId && task.kind !== "review" && task.closed !== "dropped") : []} onAction={act} onOpen={open} onClose={() => see(null)} />
+            <TaskDrawer key={seen.id} task={seen} state={stateOf(seen, approvals, statuses, running)} crew={{ agents: ready.agents, statuses, running }} subs={seen.taskChatId ? [...ready.open, ...ready.closed].filter((task) => task.chatId === seen.taskChatId && task.kind !== "review" && task.closed !== "dropped") : []} onAction={act} onOpen={open} onClose={() => see(null)} />
           )}
         </Presence>
       </div>
@@ -232,6 +233,7 @@ interface BoardProps extends TaskMenuProps {
   data: TasksData
   statuses: Crew["statuses"]
   approvals: Parameters<typeof stateOf>[1]
+  running: Crew["running"]
   tab: Tab
   view: (typeof VIEWS)[number]
   filters: Filters
@@ -254,13 +256,13 @@ interface BoardProps extends TaskMenuProps {
 
 function TasksBoard(p: BoardProps) {
   const { data, tab, view, filters } = p
-  const crew: Crew = { agents: data.agents, statuses: p.statuses }
+  const crew: Crew = { agents: data.agents, statuses: p.statuses, running: p.running }
   const now = Date.now()
   const today = tab === "today"
 
   const open = useMemo(
-    () => data.open.filter((task) => keeps(task, filters)).map((task) => ({ task, state: stateOf(task, p.approvals, p.statuses) })),
-    [data.open, filters, p.approvals, p.statuses]
+    () => data.open.filter((task) => keeps(task, filters)).map((task) => ({ task, state: stateOf(task, p.approvals, p.statuses, p.running) })),
+    [data.open, filters, p.approvals, p.statuses, p.running]
   )
   const closed = useMemo(() => recentlyClosed(data.closed, now).filter((task) => keeps(task, filters)), [data.closed, filters, now])
 

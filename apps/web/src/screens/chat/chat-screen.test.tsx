@@ -555,8 +555,70 @@ test("a command left running is one line under its reply, with the time so far a
   expect(line.textContent).toBe("Suite w1 running for 6m")
   expect(screen.getByRole("button", { name: /^Suite w0/ }).textContent).toBe("Suite w0 ended with an error in 12m")
   expect(screen.queryByRole("button", { name: "Stop: Suite w0" })).toBeNull()
-  fireEvent.click(line)
-  expect(await screen.findByText("bun test w1")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Stop: Suite w1" }))
   await waitFor(() => expect(JSON.stringify(ctl.requests)).toContain("/api/chats/c1/waits/w1/stop"))
+})
+
+const printed = (text: string | null, over: Record<string, unknown> = {}) => ({ size: 9, text, cut: false, kept: true, ...over })
+
+test("a press opens what the command prints beside the chat, live, and a second one closes it", async () => {
+  ctl.answers["/api/chats/c1/waits"] = [left("w1")]
+  ctl.answers["/api/chats/c1/waits/w1/output"] = printed("12 pass")
+  ctl.answers["/api/chats/c1/waits/w1/output?after=9"] = printed("12 pass\n13 pass", { size: 17, cut: true })
+  ctl.answers["/api/chats/c1/waits/w1/output?after=17"] = printed(null, { size: 17 })
+  await open()
+  await push(snapshot([message("m1", { role: "user", text: "Run them", agentId: null }), message("m2", { text: "They are running.", at: Date.now() })]))
+  const line = await screen.findByRole("button", { name: /^Suite w1/ })
+  fireEvent.click(line)
+  const panel = await screen.findByRole("complementary", { name: "Output: Suite w1" })
+  expect(line.getAttribute("aria-expanded")).toBe("true")
+  expect(within(panel).getByText("bun test w1")).toBeTruthy()
+  const out = await within(panel).findByRole("region", { name: "What the command printed" })
+  expect(out.textContent).toBe("12 pass")
+  await waitFor(() => expect(out.textContent).toBe("Only the last part is shown.12 pass\n13 pass"), { timeout: 4000 })
+  fireEvent.click(within(panel).getByRole("button", { name: "Stop: Suite w1" }))
+  await waitFor(() => expect(JSON.stringify(ctl.requests)).toContain("/api/chats/c1/waits/w1/stop"))
+  fireEvent.click(line)
+  await waitFor(() => expect(line.getAttribute("aria-expanded")).toBe("false"))
+}, 10_000)
+
+test("an ended command says so in words when its output is empty or no longer kept", async () => {
+  ctl.answers["/api/chats/c1/waits"] = [left("w1", { state: "ended", exitCode: 0, endedAt: Date.now() }), left("w2", { state: "stopped", endedAt: Date.now() })]
+  ctl.answers["/api/chats/c1/waits/w1/output"] = printed("")
+  ctl.answers["/api/chats/c1/waits/w2/output"] = printed("", { size: 0, kept: false })
+  await open()
+  await push(snapshot([message("m1", { text: "Running.", at: Date.now() })]))
+  fireEvent.click(await screen.findByRole("button", { name: /^Suite w1/ }))
+  expect(await screen.findByText("It printed nothing.")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /^Suite w2/ }))
+  expect(await screen.findByText("Its output is no longer kept: it stays for 7 days.")).toBeTruthy()
+})
+
+test("out of sight, the last command left running is the line over the box, and the way to what it prints", async () => {
+  ctl.answers["/api/chats/c1/waits"] = [left("w1"), left("w2")]
+  await open()
+  const measured = HTMLElement.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function (this: Element) { return this.hasAttribute("data-work") ? ({ top: 900, bottom: 1000 } as DOMRect) : measured.call(this as HTMLElement) }
+  delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect
+  await push(snapshot([message("m1", { text: "Running.", at: Date.now() })]))
+  const line = await within(screen.getByTestId("chat-bottom")).findByRole("button", { name: /Suite w2/ })
+  expect(line.textContent).toBe("Suite w2· 6m · 1 more")
+  fireEvent.click(line)
+  expect(await screen.findByRole("complementary", { name: "Output: Suite w2" })).toBeTruthy()
+})
+
+test("a part whose agent left a command running says what it waits for; in its drawer the output has a way back", async () => {
+  const suite = left("w1", { chatId: "chat-A", agentId: "a2", why: "Test suite" })
+  ctl.answers["/api/waits"] = [suite]
+  ctl.answers["/api/chats/chat-A/waits"] = [suite]
+  ctl.answers["/api/chats/chat-A/waits/w1/output"] = printed("12 pass")
+  const card = await openRequest([part("A"), part("B")])
+  await waitFor(() => expect(within(card).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Part ARexWaits for: test suite,\u00a06m", "Part BRexIn line"]))
+  fireEvent.click(within(card).getByRole("button", { name: /^Part A/ }))
+  const task = await screen.findByRole("complementary", { name: "Task: Part A" })
+  fireEvent.click(await within(task).findByRole("button", { name: /^Test suite/ }))
+  const panel = await screen.findByRole("complementary", { name: "Output: Test suite" })
+  expect(await within(panel).findByText("12 pass")).toBeTruthy()
+  fireEvent.click(within(panel).getByRole("button", { name: "Back to the task" }))
+  expect(await screen.findByRole("complementary", { name: "Task: Part A" })).toBeTruthy()
 })

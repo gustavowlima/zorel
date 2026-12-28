@@ -10,6 +10,7 @@ import { waitLabel } from "./model/labels"
 import { askedIn, foldedOf } from "./model/works"
 import { AnswerButton } from "./rows/answer-dialog"
 import { BARE } from "./rows/parts"
+import { Elapsed } from "./rows/work-card"
 import { TONE } from "./ui"
 
 const NOTICE = "flex items-center gap-3 rounded-card border border-border px-3 py-2 text-fg-secondary"
@@ -45,19 +46,35 @@ export function Waits() {
   )
 }
 
-/** The requests that go on while their card is out of sight, in one line: how far along, what waits for the person, and the way to the card. */
+const LINE = "flex min-h-(--control-h-xs) items-center gap-3 px-3 text-small text-fg-muted"
+const LINE_BUTTON = cx(BARE, "flex min-w-0 flex-1 items-center gap-1 hover:text-fg-secondary")
+const GO = <ChevronRight size={16} className="ml-auto flex-none text-fg-dim" aria-hidden />
+
+/** What goes on out of sight, in one line. A request first: how far along, what waits for the person, and the way to its card. Else the last command left running, and the way to what it prints. */
 export function WorkLine({ hidden, onShow }: { hidden: ReadonlySet<string>; onShow: (id: string) => void }) {
-  const { works, actions } = useChatCtx()
+  const { works, waits, actions } = useChatCtx()
   const away = works.filter((w) => !w.ended && hidden.has(w.id))
   const asked = askedIn(away)[0]
   const to = away.find((w) => w.parts.some((p) => p.approval && p.approval === asked?.approval)) ?? away.at(-1)
-  if (!to) return null
+  if (!to) {
+    const running = waits.filter((w) => w.state === "running" && hidden.has(w.id))
+    const last = running.at(-1)
+    return last ? (
+      <div className={LINE}>
+        <button type="button" className={LINE_BUTTON} onClick={() => actions.openWait(last.id)}>
+          <span className="min-w-0 truncate">{last.why}</span>
+          <span className="flex-none tabular-nums">· <Elapsed since={last.startedAt} />{running.length > 1 ? ` · ${m("waitsMore", { count: running.length - 1 })}` : ""}</span>
+          {GO}
+        </button>
+      </div>
+    ) : null
+  }
   return (
-    <div className="flex min-h-(--control-h-xs) items-center gap-3 px-3 text-small text-fg-muted">
-      <button type="button" className={cx(BARE, "flex min-w-0 flex-1 items-center gap-1 hover:text-fg-secondary")} onClick={() => onShow(to.id)}>
+    <div className={LINE}>
+      <button type="button" className={LINE_BUTTON} onClick={() => onShow(to.id)}>
         <span className="min-w-0 truncate">{away.length > 1 ? m("worksMoving", { count: away.length }) : to.title}</span>
         {away.length > 1 ? null : <span className="flex-none tabular-nums">· {to.percent}%</span>}
-        {asked ? null : <ChevronRight size={16} className="ml-auto flex-none text-fg-dim" aria-hidden />}
+        {asked ? null : GO}
       </button>
       {asked ? <AnswerButton approval={asked.approval} about={asked.about} onPress={() => actions.answer(asked.approval.id)} /> : null}
     </div>

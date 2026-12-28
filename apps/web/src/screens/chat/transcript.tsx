@@ -59,7 +59,7 @@ interface TranscriptProps {
   marks: ReadonlyArray<ScrollRailItem>
   /** What waits on the person, oldest first. */
   asks?: ReadonlyArray<Ask>
-  /** The requests whose card is watched, and who is told which of those cards are out of sight. */
+  /** The requests and running commands whose card or line (`data-work`) is watched, and who is told which are out of sight. */
   works?: ReadonlyArray<string>
   onWorksHidden?: (ids: ReadonlySet<string>) => void
   /** The list reached its first row and the chat has earlier messages: fetch the page before. */

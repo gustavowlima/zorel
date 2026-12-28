@@ -1,6 +1,6 @@
 # 063 Long work that doesn't hold the agent
 
-Status: accepted (owner, 2026-12-28). Step 1 built, steps 2 and 3 not started. Builds on 062 (request card), 059 (watcher) and 011 (approvals). One new table.
+Status: accepted (owner, 2026-12-28). Steps 1 and 2 built, step 3 not started. Builds on 062 (request card), 059 (watcher) and 011 (approvals). One new table.
 Tucano 0.9.2 (Apache-2.0) was read for comparison; no code copied.
 
 ## The problem
@@ -64,8 +64,8 @@ Output goes to a file in the data folder, 5 MB at most, removed after 7 days.
 
 ## In steps
 
-1. **Built.** The command: tool, permission, sandbox, call back, restart. The line in the chat with Stop; a press shows the command.
-2. The output beside the chat, the request's card, the line over the message box.
+1. **Built.** The command: tool, permission, sandbox, call back, restart. The line in the chat with Stop.
+2. **Built.** The output beside the chat, live; the request's card ("Waits for: test suite, 6 min") and the Tasks screen (under Waiting); the line over the message box, one at most: a request out of sight comes first, then the last command ("and 1 more").
 3. The time.
 
 Each step is useful alone and can be the last one.

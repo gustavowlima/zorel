@@ -25,6 +25,8 @@ export interface ChatActions {
   openTask: (chatId: string) => void
   /** A part of a request beside the chat, by its task's id (it may have no chat of its own). */
   openPart: (taskId: string) => void
+  /** What a command an agent left running prints, beside the chat; pressed again, it closes. */
+  openWait: (id: string) => void
   /** Stops a command an agent left running, with all it started (spec 063). */
   stopWait: (id: string) => void
   /** Opens the dialog that answers what a part of a request asks. */
@@ -69,6 +71,8 @@ export interface ChatCtxValue {
   /** What agents left running here, the ended ones too (spec 063), and the ones being stopped. */
   waits: ReadonlyArray<Wait>
   stopping: ReadonlySet<string>
+  /** The one open beside the chat. */
+  waitOpen: string | undefined
   names: Names
   /** A team server: who I am and its people (undefined and empty on this computer). */
   me: string | undefined

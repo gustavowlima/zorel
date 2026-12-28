@@ -1,7 +1,7 @@
 // Tasks (specs 027 and 030): the live state of each open task, derived from what the engine already holds (the open
 // approvals, the chats' statuses and the task's last report), so it never goes stale; the rules of a new task; the
 // board's drop rules. Pure (ported from zorel-model `tasks.rs`).
-import type { Agent, Approval, Chat, ChatStatus, NewTask, Suggestion, Task } from "./types"
+import type { Agent, Approval, Chat, ChatStatus, NewTask, Suggestion, Task, Wait } from "./types"
 
 /** One live state per open task, in priority order (027 design, "Live states"); `done` is the board's closed column. */
 export type TaskState = "needs" | "blocked" | "yours" | "working" | "waiting" | "queued" | "done"
@@ -15,24 +15,31 @@ export const workChat = (task: Task): string => task.taskChatId ?? task.chatId
 /** Sua vez: the agent reported done and the person has not closed it yet. */
 export const isYours = (task: Task): boolean => task.closed === null && task.outcome === "done"
 
+/** The command its agent left running in the task's own chat (spec 063), of all those running. */
+export const waitOf = (task: Task, running: readonly Wait[]): Wait | undefined => running.find((w) => w.chatId === task.taskChatId)
+
+/** "Test suite" goes on in a sentence as "test suite"; "CI" and "E2E" stay as they are. */
+export const inSentence = (words: string) => (/^\p{Lu}\p{Ll}/u.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words)
+
 /**
  * The task's live state, by priority: an open request of its agent in its chat, then the report, then what the chat is
- * doing.
+ * doing. One whose agent ended its reply and left a command running waits for it: it isn't in line.
  */
-export function stateOf(task: Task, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>): TaskState {
+export function stateOf(task: Task, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>, running: readonly Wait[] = []): TaskState {
   if (task.closed !== null) return "done"
   const chat = workChat(task)
   if (approvals.some((a) => a.chatId === chat && (a.agentId == null || a.agentId === task.agentId))) return "needs"
   if (task.outcome === "blocked") return "blocked"
   if (task.outcome === "done") return "yours"
   const status = statuses[chat]
-  if (!status) return "queued"
+  const idle = waitOf(task, running) ? "waiting" : "queued"
+  if (!status) return idle
   // Its last reply failed: nothing moves it but a person or whoever gave it.
   if (status.state === "failed" && (task.taskChatId !== null || status.agentId === task.agentId)) return "blocked"
   const byAgent = status.agentId === task.agentId || (status.agentIds ?? []).includes(task.agentId)
   if (status.state === "running" && byAgent) return "working"
   if ((status.waits ?? []).some((w) => w.agentId === task.agentId)) return "waiting"
-  return "queued"
+  return idle
 }
 
 /** Where a task made by hand comes from (POST /api/tasks): a channel the person sees, or a project (a new private channel there). */
