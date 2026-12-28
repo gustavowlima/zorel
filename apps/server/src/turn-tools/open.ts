@@ -22,7 +22,7 @@ import { ev } from "../runtime/policy"
 import { REMOTE_TOOLS } from "../ssh"
 import { ASK_TOOL, deferredServers, findToolsTool, KNOWLEDGE_TOOLS, MEETINGS_TOOL, MEMORY_TOOL, OPEN_WORK_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools } from "../team"
 import { reach } from "../connections"
-import { exposedName, NO_TOOLS, type Session, textResult, type ToolDef } from "../tools"
+import { exposedName, freeName, NO_TOOLS, type Session, textResult, type ToolDef } from "../tools"
 import { ownedStore } from "../visibility"
 import { access } from "./access"
 import { ARTIFACT_TOOLS, artifacts, focusNote } from "./artifacts"
@@ -111,8 +111,8 @@ export const makeOpenTools = (rt: RuntimeCore) => {
       for (const t of listed) {
         const r = mcpRoute(perms, s, t, askFirst)
         if (!r.expose) continue
-        const name = exposedName(s.name, t.name)
-        routes.set(name, { server: s.id, tool: t.name, approve: r.approve || reaching === "ask", writes: t.cls !== "read", alwaysKey: reaching === "ask" ? null : r.alwaysKey, channel: reaching === "ask" })
+        const name = freeName(exposedName(s.name, t.name), routes)
+        routes.set(name, { server: s.id, name: s.name, tool: t.name, approve: r.approve || reaching === "ask", writes: t.cls !== "read", alwaysKey: reaching === "ask" ? null : r.alwaysKey, channel: reaching === "ask" })
         own.push({ name, description: t.description, inputSchema: t.inputSchema })
       }
     }

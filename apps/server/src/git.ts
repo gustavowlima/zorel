@@ -157,6 +157,13 @@ const makeGit = Effect.gen(function* () {
     return theirs && theirs !== mine ? { repo: theirs, head: `${mine.split("/").at(-2)}:${branch}` } : { repo: mine, head: branch }
   })
 
+  /** The address its pushes go to: origin's, or the only remote's; null without one. */
+  const origin = Effect.fn("git.origin")(function* (cwd: string) {
+    const names = linesOf(yield* quiet(cwd, ["remote"]))
+    const name = names.includes("origin") ? "origin" : names[0]
+    return (name && (yield* word(cwd, ["remote", "get-url", "--push", "--", name]))) || null
+  })
+
   /** The web address of the repository the folder follows; null without one. */
   const repository = Effect.fn("git.repository")(function* (cwd: string) {
     if (!(yield* isRepo(cwd))) return null
@@ -411,7 +418,7 @@ const makeGit = Effect.gen(function* () {
   })
 
   return {
-    status, repository, uncommitted, isRepo, isRoot, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
+    status, repository, origin, uncommitted, isRepo, isRoot, commit, push, createPr, switchToNewBranch, checkout, branches, commitFiles, commitDraftPrompt, prDraftPrompt,
     addWorktree, removeWorktree, mergeWorktree, discardWorktree, copyHoldsWork, worktreeSummary
   } as const
 })

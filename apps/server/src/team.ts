@@ -5,6 +5,7 @@
 // an agent can only narrow a teammate's access, never widen it: widening is the person's, on the agent's page.
 // Models are checked by provider (any model of a known provider can be typed, as in the picker).
 import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
+import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
 import { handleOf } from "./context"
 import { PROVIDERS } from "./engines"
@@ -398,7 +399,8 @@ function powersOf(args: Record<string, unknown>, servers: ReadonlyArray<{ id: st
   if (listed) {
     for (const s of servers) grants[s.id] = "none"
     for (const c of listed) {
-      const s = servers.find((x) => x.name.toLowerCase() === String(c?.name ?? "").trim().toLowerCase())
+      const [s, ...others] = connectorsNamed(servers, String(c?.name ?? ""))
+      if (others.length > 0) throw new Error(`"${String(c?.name ?? "")}" has more than one account. Name one: ${[s!, ...others].map((x) => x.name).join(", ")}.`)
       if (!s) throw new Error(`No connector "${String(c?.name ?? "")}" here. The ones here: ${servers.map((x) => x.name).join(", ") || "(none)"}.`)
       const level: Grant = c.level === "write" ? "write" : "read"
       grants[s.id] = level

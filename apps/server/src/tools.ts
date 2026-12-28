@@ -359,6 +359,15 @@ export const withPings = (body: ReadableStream<Uint8Array>, onEnd: Effect.Effect
 
 // Exposed name: only [a-zA-Z0-9_-], up to 64 characters (common provider limit).
 export const exposedName = (server: string, tool: string) => `${server}__${tool}`.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 64)
+/** That name, or the first free one after it (…_2): two connectors may read the same once cut to those characters, and a
+ * call must never reach the other one's account. */
+export function freeName(name: string, taken: { has: (name: string) => boolean }): string {
+  if (!taken.has(name)) return name
+  for (let n = 2; ; n++) {
+    const next = `${name.slice(0, 63 - String(n).length)}_${n}`
+    if (!taken.has(next)) return next
+  }
+}
 
 export class Tools extends Context.Service<Tools, { readonly hub: Hub; readonly gateway: Effect.Success<typeof makeGateway> }>()("Tools") {
   // The gateway stops first, then the connections close.

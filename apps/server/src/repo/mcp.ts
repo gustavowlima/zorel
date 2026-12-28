@@ -1,4 +1,5 @@
 import type { McpServer } from "@zorel/contracts"
+import { tellApart } from "@zorel/contracts/connector-name"
 import { and, asc, eq, isNull, or } from "drizzle-orm"
 import { Effect } from "effect"
 import { mcpServers } from "../schema"
@@ -21,7 +22,7 @@ export const mcpRepo = ({ db, chat, mcpServer, project }: Core) => ({
   /** One connector, only if the person may use it: another person's reads as missing. */
   mcpServerOf: (id: string, personId: string) =>
     Effect.orDie(db.select().from(mcpServers).where(and(eq(mcpServers.id, id), ownedBy(personId))).pipe(Effect.map((r) => (r[0] ? toMcpServer(r[0]) : undefined)))),
-  // The enabled ones a chat sees for a person: the team's and theirs, global + its project's.
+  // The enabled ones a chat sees for a person: the team's and theirs, global + its project's. Two with one name say whose each is.
   mcpServersFor: (projectId: string | null, personId: string) =>
     Effect.orDie(
       db
@@ -29,7 +30,7 @@ export const mcpRepo = ({ db, chat, mcpServer, project }: Core) => ({
         .from(mcpServers)
         .where(and(eq(mcpServers.enabled, true), ownedBy(personId), projectId ? or(isNull(mcpServers.projectId), eq(mcpServers.projectId, projectId)) : isNull(mcpServers.projectId)))
         .orderBy(asc(mcpServers.createdAt))
-        .pipe(Effect.map((r) => r.map(toMcpServer)))
+        .pipe(Effect.map((r) => tellApart(r.map(toMcpServer))))
     ),
   createMcpServer: (input: Omit<McpServer, "id" | "enabled" | "createdAt">) =>
     Effect.gen(function* () {

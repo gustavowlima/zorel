@@ -1,5 +1,6 @@
 // Settings › Connectors and custom servers: the catalog, how a server is created and read back, and what a row says.
 // Ported from apps/desktop/src/screens/settings/{connectors,servers}.rs.
+import { accountName } from "@zorel/client"
 import type { McpServer, NewMcpServer, SignedIn, ToolInfo } from "../types"
 import { isAdmin } from "./team"
 
@@ -194,6 +195,24 @@ export const customServers = (servers: readonly McpServer[]): McpServer[] => ser
 
 /** A catalog entry's server in the list, if it is connected. */
 export const connectedOf = (servers: readonly McpServer[], c: CatalogEntry): McpServer | undefined => servers.find((s) => catalogOf(s)?.id === c.id)
+
+/** A service's accounts, each a connector of its own: the person's first, then the team's, in the order they were connected (a project's own are on its page). */
+export const accountsOf = <S extends McpServer>(servers: readonly S[], c: CatalogEntry): S[] =>
+  servers.filter((s) => s.projectId === null && catalogOf(s)?.id === c.id).sort((a, b) => Number(a.ownerId === null) - Number(b.ownerId === null) || a.createdAt - b.createdAt)
+
+/** What the person called this account ("Work" of "GitHub · Work"); undefined for the first one, which has the service's own name. */
+export function accountLabel(c: CatalogEntry, s: Pick<McpServer, "name">): string | undefined {
+  if (s.name === c.name) return undefined
+  const prefix = accountName(c.name, "")
+  return s.name.startsWith(prefix) ? s.name.slice(prefix.length) : s.name
+}
+
+/** Is there already an account of this service with that name (`except`: the one being renamed)? */
+export const accountTaken = (accounts: readonly Pick<McpServer, "id" | "name">[], c: CatalogEntry, account: string, except?: string): boolean =>
+  accounts.some((s) => s.id !== except && s.name.toLowerCase() === accountName(c.name, account).toLowerCase())
+
+/** The body that connects one more account of a service. */
+export const accountBody = (c: CatalogEntry, account: string, token?: string): NewMcpServer => ({ ...catalogBody(c, token), name: accountName(c.name, account) })
 
 /** The entries by category, in the order of `CATEGORIES`, skipping a category with none (a connector nobody classified goes with work). */
 export function byCategory(entries: readonly CatalogEntry[]): { category: Category; entries: CatalogEntry[] }[] {
