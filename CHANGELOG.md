@@ -6,6 +6,15 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **More than one account per connector:** connect a second GitHub, Notion, Linear and so on from Manage or from the store, and give it a name ("Work"). The accounts of a service show as one group, each with its own access, test, name and disconnect. Agents see the account in the names of its tools, and a new account gives them nothing until you allow it. On a server, a project's repository uses the GitHub account that reaches it, and a new project lists the repositories of all of them. Google Calendar still takes one account.
+
+### Fixed
+
+- **Two connectors with the same name no longer mix:** an agent's call could reach the other one's account. Your own and the team's now read "GitHub · personal" and "GitHub · team" to the agents and on the approval card.
+- **Reconnect says when there was nothing to sign in to:** a sign-in that is still valid is renewed without opening the browser, and the page now says so and how to use another account.
+
 ## [0.8.10] - 2026-12-28
 
 ### Added

@@ -67,7 +67,7 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
           // Who leaves while it clones gives it up: nothing stays on the disk, and asking again works.
           const opts = { server: process.env.ZOREL_SERVER === "1", dataDir }
           const repository = payload.repository
-          return yield* github.as(null, (env) =>
+          return yield* github.as(null, Effect.succeed(repository), (env) =>
             Effect.flatMap(github.settings(env, repository), (config) => cloneRepo(repository, cloneTarget(payload.path, repository), { ...opts, env, config }, (path) => make({ ...payload, path })))
           ).pipe(Effect.provide(platform))
         })

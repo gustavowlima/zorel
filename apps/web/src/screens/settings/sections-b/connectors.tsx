@@ -1,6 +1,7 @@
 // Settings › Connectors (ported from apps/desktop/src/screens/settings/{connectors,servers}.rs): apps the agents can reach.
-// Your accounts (Google Calendar); connected ones first (what it is, its mode, Manage: test, reconnect, disconnect); then the
-// catalog not connected yet as cards with Connect: OAuth ones sign in in the browser (Zorel looks again every 2 s until the
+// Your accounts (Google Calendar); connected ones first (what it is, its mode, Manage: test, reconnect, disconnect), a service
+// with several accounts as one group of them (connector-accounts.tsx); then the store, where Connect on a service already
+// connected adds one more account, with a name: OAuth ones sign in in the browser (Zorel looks again every 2 s until the
 // sign-in lands), GitHub takes a personal key, the rest need nothing and are tested at once. Writes always wait for approval
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
@@ -13,11 +14,13 @@ import { usePollUntil } from "../../../state/poll"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { PageControls } from "../../../shell/top-bar"
-import { CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, connectedOf, connectorBody, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
+import { accountName } from "@zorel/client"
+import { accountBody, accountLabel, accountsOf, accountTaken, CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, connectorBody, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
+import { ConnectedService, RenameDialog } from "./connector-accounts"
 import { about, Marketplace } from "./connector-marketplace"
 import { m } from "./connector-messages"
 import { ScopePill, useConnectorScope } from "./connector-scope"
-import { ConnectorState, CustomDialog, CustomRow, KeysDialog, Mark, modeEntries, TestedView, TokenDialog } from "./connector-dialogs"
+import { CustomDialog, CustomRow, KeysDialog, Mark, TokenDialog } from "./connector-dialogs"
 import { useGoogleConnector } from "./google-accounts"
 import { isAdmin } from "./rules/team"
 import { shell } from "./shell"
@@ -28,12 +31,15 @@ export default function Connectors() {
   const servers = useResource(engine.settingsB.servers)
   const signed = useResource(engine.settingsB.signedIn)
   const [error, setError] = useState<string | undefined>()
+  const [renewed, setRenewed] = useState<string | undefined>() // the connector whose sign-in was still good: nothing opened
   const google = useGoogleConnector(setError)
   const scope = useConnectorScope()
   const [tested, setTested] = useState<Record<string, Tested>>({})
   // The connector whose sign-in is open in the browser: looked at again every 2 s, for up to 5 minutes.
   const [waiting, setWaiting] = useState<string | undefined>()
-  const [tokenFor, setTokenFor] = useState<CatalogEntry | undefined>()
+  // What the connect dialog is for: a first key, one more account (`more`), or a new key for one there is (`server`).
+  const [tokenFor, setTokenFor] = useState<{ c: CatalogEntry; server?: McpServer; more?: boolean } | undefined>()
+  const [renaming, setRenaming] = useState<{ c: CatalogEntry; s: McpServer } | undefined>()
   const [keysFor, setKeysFor] = useState<McpServer | undefined>()
   const [adding, setAdding] = useState(false)
   // A shared link (?app=context7) opens the store on that connector's page.
@@ -63,13 +69,14 @@ export default function Connectors() {
       (e: unknown) => setTested((all) => ({ ...all, [id]: { kind: "failed", error: failureText(e) } }))
     )
   }
-  /** Opens the provider's page; the row waits until the sign-in lands. */
+  /** Opens the provider's page; the row waits until the sign-in lands. False: the sign-in was still good, and nothing opened. */
   const signIn = async (id: string) => {
+    setRenewed(undefined)
     const { authorizeUrl } = await engine.settingsB.signInServer(id)
-    if (authorizeUrl) {
-      void shell.openUrl(authorizeUrl)
-      setWaiting(id)
-    }
+    if (!authorizeUrl) return false
+    void shell.openUrl(authorizeUrl)
+    setWaiting(id)
+    return true
   }
   const patch = (s: McpServer, change: Parameters<typeof engine.settingsB.patchServer>[1]) =>
     void engine.settingsB.patchServer(s.id, change).then(reloadAll, (e: unknown) => {
@@ -85,16 +92,16 @@ export default function Connectors() {
     })
   const askRemove = (s: McpServer, title: string, body: string, action: string) => ask({ title, body, action, onConfirm: () => remove(s) })
 
-  /** Connects one from the catalog: create it (or reuse it), then sign in (OAuth) or test it (key, none). */
-  const connect = async (c: CatalogEntry, token?: string) => {
+  const accounts = (c: CatalogEntry) => (servers.state.kind === "ready" ? accountsOf(servers.state.data, c) : [])
+  /** Connects an account from the catalog: create it (or use `server`), then sign in (OAuth) or test it (key, none). `account`: what one more is called. */
+  const connect = async (c: CatalogEntry, { server, token, account }: { server?: McpServer | undefined; token?: string; account?: string } = {}) => {
     try {
-      const existing = servers.state.kind === "ready" ? connectedOf(servers.state.data, c) : undefined
       let id: string
-      if (existing) {
-        id = existing.id
+      if (server) {
+        id = server.id
         if (c.auth === "token") await engine.settingsB.connectServer(id, { Authorization: `Bearer ${(token ?? "").trim()}` }) // the person's own key
       } else {
-        id = (await engine.settingsB.addServer(withScope(catalogBody(c, token), scope.personal))).id
+        id = (await engine.settingsB.addServer(withScope(account ? accountBody(c, account, token) : catalogBody(c, token), scope.personal))).id
       }
       setError(undefined)
       if (c.auth === "oauth") await signIn(id)
@@ -114,10 +121,14 @@ export default function Connectors() {
   const picker = nothing && !isAdmin(scope.me?.role ?? "member") ? null : scope.picker
   const startConnecting = (c: CatalogEntry) => {
     closeStore()
+    const [there] = accounts(c)
     if (c.id === GOOGLE_ID) google.connect()
-    else if (c.auth === "token") setTokenFor(c)
+    else if (c.auth === "none") void connect(c, { server: there }) // no account to tell apart: one is enough
+    else if (there) setTokenFor({ c, more: true })
+    else if (c.auth === "token") setTokenFor({ c })
     else void connect(c)
   }
+  const reconnect = (c: CatalogEntry, s: McpServer) => (c.auth === "token" ? setTokenFor({ c, server: s }) : void signIn(s.id).then((opened) => (opened || setRenewed(s.name), reloadAll()), fail("connectors.failed")))
 
   return (
     <Column>
@@ -134,15 +145,16 @@ export default function Connectors() {
         </PageControls>
       )}
       {error && <Note tone="danger">{error}</Note>}
+      <div role="status" className="empty:sr-only">{renewed && <Note>{m("renewed", { name: renewed })}</Note>}</div>
       {google.overlays}
       <Loaded resource={servers.state} reload={servers.reload}>
         {(list) => {
-          const connected = CATALOG.flatMap((c) => {
-            const s = connectedOf(list, c)
-            return s ? [{ c, s }] : []
-          }).filter(({ s }) => scope.shows(s)).sort((a, b) => Number(a.s.ownerId === null) - Number(b.s.ownerId === null))
+          const connected = CATALOG.map((c) => ({ c, shown: accountsOf(list, c).filter((s) => scope.shows(s)) })).filter(({ shown }) => shown.length > 0)
+            .sort((a, b) => Number(a.shown[0]!.ownerId === null) - Number(b.shown[0]!.ownerId === null))
           const googleName = t("agenda.google")
-          const available = [...(google.connected ? [] : [googleEntry(googleName)]), ...CATALOG.filter((c) => !connected.some((x) => x.c.id === c.id))]
+          // A service with accounts stays in the store: it takes one more. One that has none to tell apart leaves it.
+          const available = [...(google.connected ? [] : [googleEntry(googleName)]), ...CATALOG.filter((c) => c.auth !== "none" || !connected.some((x) => x.c.id === c.id))]
+          const taken = new Set(CATALOG.filter((c) => c.auth !== "none" && accountsOf(list, c).length > 0).map((c) => c.id))
           const showGoogle = google.connected && scope.shows({ ownerId: scope.me?.id ?? "me" }) // the agenda sign-in is the person's own
           const total = connected.length + (showGoogle ? 1 : 0)
           return (
@@ -168,60 +180,25 @@ export default function Connectors() {
                       />
                     </div>
                   )}
-                  {connected.map(({ c, s }) => {
-                    const state = rowState(s, sign, waiting)
-                    const attention = state === "attention" || state === "notSignedIn"
-                    // Another person's call (the team's connector, for a member): they may test and sign in, not change or remove it.
-                    const manage = !scope.me || mayManageConnector(s, scope.me)
-                    const entries = [
-                      ...(manage ? [...modeEntries(s.mode), { type: "separator" as const }] : []),
-                      { id: "test", label: t("connectors.test") },
-                      ...(c.auth !== "none" ? [{ id: "reconnect", label: t("connectors.reconnect") }] : []),
-                      ...(manage ? [{ id: "disconnect", label: t("connectors.disconnect"), danger: true }] : [])
-                    ]
-                    return (
-                      <div key={s.id} data-testid={`conn-${c.id}`}>
-                        <SettingRow
-                          lead={<Mark name={c.name} id={c.id} />}
-                          anchor={c.name}
-                          title={<span className="flex items-center gap-2">{c.name}{scope.onTeam && <ScopePill s={s} />}</span>}
-                          hint={t(`connectors.about.${c.id}` as never)}
-                          control={
-                            <>
-                              <ConnectorState state={state} account={sign.accounts[s.id]} mode={s.mode} />
-                              {(state === "waiting" || (attention && manage)) && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  data-testid={`conn-cancel-${c.id}`}
-                                  onPress={() => (state === "waiting" ? setWaiting(undefined) : remove(s))}
-                                >
-                                  {t("common.cancel")}
-                                </Button>
-                              )}
-                              {attention ? (
-                                <Button variant="primary" size="sm" data-testid={`conn-finish-${c.id}`} onPress={() => (c.auth === "token" ? startConnecting(c) : void signIn(s.id).catch(fail("connectors.failed")))}>
-                                  {t("connectors.attention")}
-                                </Button>
-                              ) : state === "connected" ? (
-                                <Menu
-                                  trigger={<Button size="sm" data-testid={`conn-gear-${c.id}`}>{t("connectors.manage")}</Button>}
-                                  items={entries}
-                                  onAction={(id) => {
-                                    if (id.startsWith("mode:")) patch(s, { mode: id.slice(5) as Mode })
-                                    else if (id === "test") test(s.id)
-                                    else if (id === "reconnect") startConnecting(c)
-                                    else askRemove(s, t("mcp.removeTitle", { name: s.name }), t("mcp.removeBody"), t("connectors.disconnect"))
-                                  }}
-                                />
-                              ) : null}
-                            </>
-                          }
-                        />
-                        {tested[s.id] && <TestedView result={tested[s.id]!} readOnly={s.mode === "read"} />}
-                      </div>
-                    )
-                  })}
+                  {connected.map(({ c, shown }) => (
+                    <ConnectedService
+                      key={c.id}
+                      entry={c}
+                      accounts={shown}
+                      sign={sign}
+                      waiting={waiting}
+                      tested={tested}
+                      scope={scope}
+                      onMode={(s, mode) => patch(s, { mode })}
+                      onTest={(s) => test(s.id)}
+                      onReconnect={(s) => reconnect(c, s)}
+                      onRename={(s) => setRenaming({ c, s })}
+                      onDisconnect={(s) => askRemove(s, t("mcp.removeTitle", { name: s.name }), t("mcp.removeBody"), t("connectors.disconnect"))}
+                      onStopWaiting={() => setWaiting(undefined)}
+                      onDrop={remove}
+                      onAdd={() => startConnecting(c)}
+                    />
+                  ))}
                 </SettingsGroup>
               )}
               {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={m("empty")} action={nothing && (
@@ -230,7 +207,7 @@ export default function Connectors() {
                   <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
                 </Actions>
               )} />}
-              {browsing && <Marketplace available={available} {...(params.get("app") ? { openId: params.get("app")! } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
+              {browsing && <Marketplace available={available} connected={taken} {...(params.get("app") ? { openId: params.get("app")! } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
             </>
           )
         }}
@@ -258,7 +235,23 @@ export default function Connectors() {
       </Group>
       )}
       {keysFor && <KeysDialog server={keysFor} onClose={() => setKeysFor(undefined)} onConnect={(env) => (setKeysFor(undefined), void engine.settingsB.connectServer(keysFor.id, env).then(reloadAll, fail("connectors.failed")))} />}
-      {tokenFor && <TokenDialog entry={tokenFor} onClose={() => setTokenFor(undefined)} onConnect={(token) => (setTokenFor(undefined), void connect(tokenFor, token))} />}
+      {tokenFor && (
+        <TokenDialog
+          entry={tokenFor.c}
+          {...(tokenFor.more ? { taken: (account: string) => accountTaken(accounts(tokenFor.c), tokenFor.c, account) } : {})}
+          onClose={() => setTokenFor(undefined)}
+          onConnect={(token, account) => (setTokenFor(undefined), void connect(tokenFor.c, { server: tokenFor.server, ...(tokenFor.c.auth === "token" ? { token } : {}), account }))}
+        />
+      )}
+      {renaming && (
+        <RenameDialog
+          entry={renaming.c}
+          current={accountLabel(renaming.c, renaming.s) ?? ""}
+          taken={(account) => accountTaken(accounts(renaming.c), renaming.c, account, renaming.s.id)}
+          onClose={() => setRenaming(undefined)}
+          onSave={(account) => (setRenaming(undefined), patch(renaming.s, { name: accountName(renaming.c.name, account) }))}
+        />
+      )}
       {adding && (
         <CustomDialog
           onClose={() => setAdding(false)}

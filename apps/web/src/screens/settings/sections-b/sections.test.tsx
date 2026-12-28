@@ -458,3 +458,90 @@ test("Connectors on a desktop (no team): no choice, and a connector is made as i
   await waitFor(() => expect(called("addServer")).toHaveLength(1))
   expect(called("addServer")[0]?.[0]).not.toHaveProperty("personal")
 })
+
+const account = (id: string, app: string, name: string, over: Record<string, unknown> = {}) => teamServer(id, null, { ...catalogBody(CATALOG.find((c) => c.id === app)!), envKeys: app === "github" ? ["Authorization"] : [], name, ...over })
+
+test("Connectors: a connected service takes another account, from its menu or the store, with a name of its own", async () => {
+  fake.answer.signedIn = { signedIn: ["g1"], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [account("g1", "github", "GitHub")]
+  fake.answer.addServer = { id: "g2" }
+  fake.answer.testServer = { tools: [], error: null }
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-gear-github"))
+  click(await screen.findByRole("menuitem", { name: "Add another account" }))
+  const go = await screen.findByTestId("token-go-github")
+  fireEvent.change(screen.getByLabelText("GitHub key"), { target: { value: "ghp_two" } })
+  expect((go as HTMLButtonElement).disabled).toBe(true) // which account it is has to be said
+  fireEvent.change(screen.getByLabelText("Account name"), { target: { value: "Work" } })
+  click(go)
+  await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ name: "GitHub · Work", env: { Authorization: "Bearer ghp_two" } }))
+  expect(called("connectServer")).toEqual([]) // the first account's key stays
+
+  click(await screen.findByTestId("conn-explore"))
+  expect((await screen.findByTestId("conn-add-github")).textContent).toContain("Add account")
+})
+
+test("Connectors: several accounts are one group; each is tested, renamed and reconnected on its own", async () => {
+  fake.answer.signedIn = { signedIn: ["g1", "g2"], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [account("g1", "github", "GitHub", { createdAt: 1 }), account("g2", "github", "GitHub · Work", { createdAt: 2, mode: "read" })]
+  fake.answer.testServer = { tools: [], error: null }
+  fake.answer.patchServer = null
+  fake.answer.connectServer = null
+  view(<Connectors />)
+  const group = within(await screen.findByTestId("conn-github"))
+  expect(group.getByText("2 accounts")).toBeTruthy()
+  expect(screen.getByText(/· 1$/)).toBeTruthy() // one connected service
+  expect(within(group.getByTestId("conn-account-g1")).getByText("Main account")).toBeTruthy()
+  expect(within(group.getByTestId("conn-account-g2")).getByText("Work")).toBeTruthy()
+
+  click(group.getByTestId("conn-gear-g2"))
+  click(await screen.findByRole("menuitem", { name: t("connectors.reconnect") }))
+  fireEvent.change(await screen.findByLabelText("GitHub key"), { target: { value: "ghp_new" } })
+  click(screen.getByTestId("token-go-github"))
+  await waitFor(() => expect(called("connectServer")).toEqual([["g2", { Authorization: "Bearer ghp_new" }]]))
+
+  click(group.getByTestId("conn-gear-g1"))
+  click(await screen.findByRole("menuitem", { name: "Rename account" }))
+  const name = await screen.findByLabelText("Account name")
+  fireEvent.change(name, { target: { value: "work" } })
+  expect(screen.getByText("Another account has this name.")).toBeTruthy()
+  expect((screen.getByTestId("account-rename") as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(name, { target: { value: "Home" } })
+  click(screen.getByTestId("account-rename"))
+  await waitFor(() => expect(called("patchServer")[0]).toEqual(["g1", { name: "GitHub · Home" }]))
+})
+
+test("Connectors: a sign-in that was still good says it was renewed and how to change the account", async () => {
+  fake.answer.signedIn = { signedIn: ["l1"], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [account("l1", "linear", "Linear")]
+  fake.answer.signInServer = { authorizeUrl: null }
+  view(<Connectors />)
+  const reconnect = async () => {
+    click(await screen.findByTestId("conn-gear-linear"))
+    click(await screen.findByRole("menuitem", { name: t("connectors.reconnect") }))
+  }
+  await reconnect()
+  const said = await screen.findByText(/^The Linear sign-in was still valid/)
+  expect(said.closest("[role=status]")).toBeTruthy()
+  fake.answer.signInServer = { authorizeUrl: "https://linear.test/authorize" }
+  await reconnect() // the browser opens this time: the notice is over
+  await waitFor(() => expect(screen.queryByText(/^The Linear sign-in was still valid/)).toBeNull())
+})
+
+test("Connectors: one more account of a service with a sign-in says its name first, then opens the browser", async () => {
+  fake.answer.signedIn = { signedIn: ["l1"], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [account("l1", "linear", "Linear")]
+  fake.answer.addServer = { id: "l2" }
+  fake.answer.signInServer = { authorizeUrl: "https://linear.test/authorize" }
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-linear"))
+  fireEvent.change(await screen.findByLabelText("Account name"), { target: { value: "Acme" } })
+  click(screen.getByTestId("token-go-linear"))
+  await waitFor(() => expect(called("signInServer")).toEqual([["l2"]]))
+  expect(called("addServer")[0]?.[0]).toMatchObject({ name: "Linear · Acme", auth: "oauth" })
+})

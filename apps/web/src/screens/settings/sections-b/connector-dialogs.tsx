@@ -123,20 +123,30 @@ export function KeysDialog({ server, onClose, onConnect }: { server: McpServer; 
   )
 }
 
-/** GitHub's key: the key in a masked field, where to make one, Connect. */
-export function TokenDialog({ entry, onClose, onConnect }: { entry: CatalogEntry; onClose: () => void; onConnect: (token: string) => void }) {
+/** The name of an account, and what it is for; or that another one has it. Short: it goes in the name of every tool, which has 64 characters. */
+export function AccountField({ value, onChange, used }: { value: string; onChange: (v: string) => void; used: boolean }) {
+  return <Field autoFocus label={m("accountName")} placeholder={m("accountPlaceholder")} maxLength={20} value={value} onChange={onChange} {...(used ? { error: m("accountTaken") } : { description: m("accountWhy") })} />
+}
+
+/** Connects an account: its key in a masked field (GitHub) with where to make one, and, for one more account of a service (`taken`), what to call it. */
+export function TokenDialog({ entry, taken, onClose, onConnect }: { entry: CatalogEntry; taken?: (account: string) => boolean; onClose: () => void; onConnect: (token: string, account: string) => void }) {
   const [token, setToken] = useState("")
+  const [account, setAccount] = useState("")
+  const keyed = entry.auth === "token"
+  const used = taken?.(account) ?? false
+  const ready = (!keyed || token.trim() !== "") && (!taken || (account.trim() !== "" && !used))
   return (
-    <Dialog title={t("connectors.connectTitle", { name: entry.name })} isOpen onClose={onClose} size="sm">
+    <Dialog title={taken ? m("addAccountName", { name: entry.name }) : t("connectors.connectTitle", { name: entry.name })} isOpen onClose={onClose} size="sm">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          if (token.trim() !== "") onConnect(token.trim())
+          if (ready) onConnect(token.trim(), account.trim())
         }}
       >
-        <Muted className="block">{t("connectors.tokenWhy", { name: entry.name })}</Muted>
-        <Field autoFocus type="password" label={t("connectors.token", { name: entry.name })} placeholder={t("connectors.tokenPaste")} value={token} onChange={setToken} />
+        {taken && <AccountField value={account} onChange={setAccount} used={used} />}
+        <Muted className="block">{keyed ? t("connectors.tokenWhy", { name: entry.name }) : m("accountBrowser", { name: entry.name })}</Muted>
+        {keyed && <Field autoFocus={!taken} type="password" label={t("connectors.token", { name: entry.name })} placeholder={t("connectors.tokenPaste")} value={token} onChange={setToken} />}
         {entry.tokenUrl && (
           <Button variant="ghost" size="sm" onPress={() => void shell.openUrl(entry.tokenUrl!)} data-testid={`token-make-${entry.id}`}>
             <ExternalLink size={16} aria-hidden />
@@ -145,7 +155,7 @@ export function TokenDialog({ entry, onClose, onConnect }: { entry: CatalogEntry
         )}
         <Actions className="justify-end">
           <Button size="sm" onPress={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" size="sm" isDisabled={token.trim() === ""} data-testid={`token-go-${entry.id}`}>{t("connectors.connect")}</Button>
+          <Button type="submit" variant="primary" size="sm" isDisabled={!ready} data-testid={`token-go-${entry.id}`}>{t("connectors.connect")}</Button>
         </Actions>
       </form>
     </Dialog>
