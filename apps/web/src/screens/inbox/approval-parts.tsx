@@ -7,7 +7,8 @@ export type CardLook = "card" | "list" | "row"
 
 const LOOKS: Record<CardLook, string> = {
   card: "gap-3 px-6 py-5",
-  list: "gap-2 rounded-none border-0 bg-transparent px-4 py-3",
+  // What it asks and its buttons stand on the names' column, as in the chat.
+  list: "gap-2.5 rounded-none border-0 bg-transparent px-4 py-3.5 [&>:not(:first-child)]:ml-11 [&>pre]:w-auto phone:[&>:not(:first-child)]:ml-0",
   row: "min-h-(--row-h) flex-row items-center gap-3 phone:flex-wrap phone:gap-y-2 rounded-none border-0 bg-transparent px-3.5 py-2.5"
 }
 
@@ -32,5 +33,5 @@ ApCard.Meta = function Meta({ className, ...props }: ComponentProps<"span">) {
 }
 
 ApCard.Actions = function Actions({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex items-center gap-2 phone:flex-wrap phone:in-data-[look=row]:ml-auto", className)} />
+  return <div {...props} className={cx("flex items-center gap-2 [&>[data-variant=ghost]:first-child]:-ml-2.5 phone:flex-wrap phone:in-data-[look=row]:ml-auto", className)} />
 }

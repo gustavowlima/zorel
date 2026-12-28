@@ -6724,6 +6724,16 @@
             "additionalProperties": true
           }
         },
+        "requestId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "projectId": {
           "anyOf": [
             {
@@ -6804,6 +6814,12 @@
       "additionalProperties": true
     },
     "TasksListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Task"
+      }
+    },
+    "TasksOfRequestsSuccess": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Task"

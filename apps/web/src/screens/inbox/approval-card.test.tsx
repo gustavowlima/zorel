@@ -112,3 +112,14 @@ test("a card says what the reviewer decided, as the server recorded it, and says
   draw(null)
   expect(screen.getByText("Review by Rex: no verdict, not approved")).toBeTruthy()
 })
+
+test("an answer of one's own is the last line of the options, and takes the choice from them", () => {
+  const onDecide = show(approval("q1", { kind: "question", summary: "Which port?", args: '{"options":["3000","8080"]}' }))
+  fireEvent.click(screen.getByRole("radio", { name: "3000" }))
+  const own = screen.getByRole("textbox")
+  expect(own.closest("label")!.parentElement).toBe(screen.getByRole("radiogroup").parentElement)
+  fireEvent.change(own, { target: { value: "5000" } })
+  expect(screen.getAllByRole<HTMLInputElement>("radio").some((r) => r.checked)).toBe(false)
+  fireEvent.keyDown(own, { key: "Enter" })
+  expect(onDecide).toHaveBeenCalledWith("q1", "approved", "5000")
+})

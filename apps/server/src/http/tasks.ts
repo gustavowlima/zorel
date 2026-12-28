@@ -22,6 +22,14 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           return yield* store.tasks({ open: query.open !== "0", projectId: query.project, chatId: query.chat, before: query.before, limit: query.limit ?? 50, hidden })
         })
       )
+      .handle("ofRequests", ({ params }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const access = yield* store.chatAccess(params.id)
+          if (!access || !v.chat(access)) return yield* notFound()
+          return yield* store.requestTasks(params.id)
+        })
+      )
       .handle("diary", () =>
         Effect.gen(function* () {
           const me = (yield* Actor).id

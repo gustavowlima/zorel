@@ -5,7 +5,7 @@ import { ChevronRight, Clock, ErrorIcon, Success } from "@zorel/icons"
 import { Button, Collapse, cx } from "@zorel/ui"
 import { actionOf, approvalTitle, isAskMe, isConnect, isLoginRequest, isQuestion, receiptTitle, requestText } from "../../../shell/rules"
 import { ApprovalCard, QuestionActions, QuestionBody, RequestText, useAnswer } from "../../inbox/approval-card"
-import { useChatCtx } from "../chat-context"
+import { type ChatActions, useChatCtx } from "../chat-context"
 import { m } from "../messages"
 import { agentName } from "../model/labels"
 import type { Approval, Receipt, Step, WorkStep } from "../types"
@@ -16,23 +16,39 @@ import { ANSWER, FOOT, RequestFrame } from "./request-frame"
 /** A yes or no; the others (a question, a service to connect, a login) have a card of their own. */
 export const isYesNo = (a: Approval) => !isQuestion(a) && !isAskMe(a) && !isConnect(a) && !isLoginRequest(a)
 
+/** What a yes or no wants to do ("Wants to run a command on this computer"). */
+export const yesNoDoing = (a: Approval, name: string) => (a.title && !a.proposal ? m("wants", { action: actionOf(a.title) }) : approvalTitle(a, name))
+
+export function YesNoBody({ approval: a }: { approval: Approval }) {
+  const { agents } = useChatCtx()
+  return (
+    <>
+      <RequestText approval={a} />
+      {a.review ? <p className="m-0 text-small text-fg-muted">{t(`approval.review.${a.review.verdict ?? "none"}`, { agent: agentName(agents, a.review.by) })}</p> : null}
+    </>
+  )
+}
+
+export function YesNoActions({ approval: a, decide }: { approval: Approval; decide: ChatActions["decide"] }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+      {a.cwd ? <span className="min-w-0 max-w-full truncate text-small text-fg-muted" title={a.cwd}>{t("approval.folder", { path: a.cwd })}</span> : null}
+      <div className="ml-auto flex flex-wrap justify-end gap-2">
+        {a.alwaysKey !== null ? <Button size="sm" aria-description={t("approval.allowAlwaysHint")} onPress={() => decide(a.id, "always")}>{t("approval.allowAlways")}</Button> : null}
+        <Button size="sm" onPress={() => decide(a.id, "denied")}>{t("approval.deny")}</Button>
+        <Button variant="primary" size="sm" onPress={() => decide(a.id, "approved")}>{t("approval.allow")}</Button>
+      </div>
+    </div>
+  )
+}
+
 function YesNoCard({ approval: a }: { approval: Approval }) {
   const { agents, actions } = useChatCtx()
   const name = agentName(agents, a.agentId)
   return (
-    <RequestFrame look="open" agentId={a.agentId} doing={a.title && !a.proposal ? m("wants", { action: actionOf(a.title) }) : approvalTitle(a, name)} label={t("chat.tray.asks", { agent: name })}>
-      <RequestFrame.Body look="open">
-        <RequestText approval={a} />
-        {a.review ? <p className="m-0 text-small text-fg-muted">{t(`approval.review.${a.review.verdict ?? "none"}`, { agent: agentName(agents, a.review.by) })}</p> : null}
-      </RequestFrame.Body>
-      <div className={cx(FOOT, "flex-wrap bg-field py-2.5 pr-2.5")}>
-        {a.cwd ? <span className="min-w-0 max-w-full truncate text-small text-fg-muted" title={a.cwd}>{t("approval.folder", { path: a.cwd })}</span> : null}
-        <div className="ml-auto flex gap-2">
-          {a.alwaysKey !== null ? <Button size="sm" aria-description={t("approval.allowAlwaysHint")} onPress={() => actions.decide(a.id, "always")}>{t("approval.allowAlways")}</Button> : null}
-          <Button size="sm" onPress={() => actions.decide(a.id, "denied")}>{t("approval.deny")}</Button>
-          <Button variant="primary" size="sm" onPress={() => actions.decide(a.id, "approved")}>{t("approval.allow")}</Button>
-        </div>
-      </div>
+    <RequestFrame look="open" agentId={a.agentId} doing={yesNoDoing(a, name)} label={t("chat.tray.asks", { agent: name })}>
+      <RequestFrame.Body look="open"><YesNoBody approval={a} /></RequestFrame.Body>
+      <div className={cx(FOOT, "py-2.5 pr-2.5")}><YesNoActions approval={a} decide={actions.decide} /></div>
     </RequestFrame>
   )
 }
@@ -43,7 +59,7 @@ function QuestionRequest({ approval: a }: { approval: Approval }) {
   return (
     <RequestFrame look="open" agentId={a.agentId} doing={m("asksQuestion")} label={t("question.label", { agent: agentName(agents, a.agentId) })}>
       <RequestFrame.Body look="open"><QuestionBody answer={answer} /></RequestFrame.Body>
-      <div className={cx(FOOT, "justify-end bg-field py-2.5 pr-2.5")}>
+      <div className={cx(FOOT, "justify-end py-2.5 pr-2.5")}>
         <div className="flex gap-2"><QuestionActions answer={answer} size="sm" /></div>
       </div>
     </RequestFrame>

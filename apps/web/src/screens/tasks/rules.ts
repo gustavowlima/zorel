@@ -27,6 +27,8 @@ export function stateOf(task: Task, approvals: readonly Approval[], statuses: Re
   if (task.outcome === "done") return "yours"
   const status = statuses[chat]
   if (!status) return "queued"
+  // Its last reply failed: nothing moves it but a person or whoever gave it.
+  if (status.state === "failed" && (task.taskChatId !== null || status.agentId === task.agentId)) return "blocked"
   const byAgent = status.agentId === task.agentId || (status.agentIds ?? []).includes(task.agentId)
   if (status.state === "running" && byAgent) return "working"
   if ((status.waits ?? []).some((w) => w.agentId === task.agentId)) return "waiting"

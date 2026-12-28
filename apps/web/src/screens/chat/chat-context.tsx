@@ -4,6 +4,7 @@ import { t } from "@zorel/i18n"
 import { createContext, useContext } from "react"
 import type { QuestionDraft } from "../inbox/approval-card"
 import type { Names } from "./model/rules"
+import type { Work } from "./model/works"
 import type { Person } from "./people"
 import type { ProjectRow } from "./panels/types"
 import type { Agent, Chat, ChatState, Memory, Message, ModelInfo, ProviderAccount } from "./types"
@@ -22,6 +23,10 @@ export interface ChatActions {
   askUndo: (turnId: string) => void
   openTrace: (turnId: string) => void
   openTask: (chatId: string) => void
+  /** A part of a request beside the chat, by its task's id (it may have no chat of its own). */
+  openPart: (taskId: string) => void
+  /** Opens the dialog that answers what a part of a request asks. */
+  answer: (approvalId: string) => void
   openAgent: (agentId: string) => void
   /** The turn's changes in the side panel (the Changes tab). */
   viewChanges: (turnId: string) => void
@@ -57,6 +62,8 @@ export interface ChatCtxValue {
   models: ReadonlyArray<ModelInfo>
   accounts: ReadonlyArray<ProviderAccount>
   memories: ReadonlyArray<Memory>
+  /** The requests of this chat with a card (spec 062). */
+  works: ReadonlyArray<Work>
   names: Names
   /** A team server: who I am and its people (undefined and empty on this computer). */
   me: string | undefined

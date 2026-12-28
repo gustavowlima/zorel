@@ -8,10 +8,18 @@ section is also the release's notes on GitHub.
 
 ### Added
 
+- **One card for each request:** when what you asked is split between agents, the chat shows one card with how far along it is, who does each part and how it stands, in place of a line for each hand-off and a card for each report. It keeps up by itself, grows when the plan does, and folds to its title at the end. It uses no tokens.
+- **Answer without losing your place:** a part that needs you has a small Answer button; the question opens over the chat, and closing it answers nothing. While the card is off the screen, a line over the message box says how it goes and brings the same button.
+- **A part's details beside the chat:** press it to see its result, its subtasks, what counts as done and its own conversation.
 - **More than one account per connector:** connect a second GitHub, Notion, Linear and so on from Manage or from the store, and give it a name ("Work"). The accounts of a service show as one group, each with its own access, test, name and disconnect. Agents see the account in the names of its tools, and a new account gives them nothing until you allow it. On a server, a project's repository uses the GitHub account that reaches it, and a new project lists the repositories of all of them. Google Calendar still takes one account.
+
+### Changed
+
+- **Questions and permission requests are tidier,** in the chat and in Notifications: one column, and your own answer as the last of the options.
 
 ### Fixed
 
+- **A task whose reply failed no longer reads as Queued** in Tasks: it reads as Blocked.
 - **Two connectors with the same name no longer mix:** an agent's call could reach the other one's account. Your own and the team's now read "GitHub · personal" and "GitHub · team" to the agents and on the approval card.
 - **Reconnect says when there was nothing to sign in to:** a sign-in that is still valid is renewed without opening the browser, and the page now says so and how to use another account.
 - **A long result cut in the middle of an emoji no longer breaks the reply:** the cut now falls before the emoji, in tool results, knowledge pages, diffs and what the team router reads.

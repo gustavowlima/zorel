@@ -31,12 +31,12 @@ export const makeChaining = (rt: RuntimeCore) => {
   // depth and outside flag carry over: outside text and what it hands off run at "ask", spec 011). routeTeamId: an
   // @team call, routed among the team's members when it starts. roundOf / taskId: the round it answers in and the
   // task its hand-off opened.
-  const enqueueAgent = (chat: Chat, a: Agent, from: Pick<TurnRow, "depth" | "outside">, link: { routeTeamId?: string; roundOf?: string; taskId?: string } = {}) =>
+  const enqueueAgent = (chat: Chat, a: Agent, from: Pick<TurnRow, "depth" | "outside" | "requestId">, link: { routeTeamId?: string; roundOf?: string; taskId?: string } = {}) =>
     Effect.gen(function* () {
       const setting = answerSetting(chat, a) // pinned: the chat's model; automatic: this agent's
       const t = yield* store.enqueueChained({
         chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, depth: from.depth + 1, outside: from.outside, personId: rt.speaker.get(chat.id) ?? null,
-        ...(link.routeTeamId && { route: true, routeTeamId: link.routeTeamId }), roundOf: link.roundOf ?? null, taskId: link.taskId ?? null
+        ...(link.routeTeamId && { route: true, routeTeamId: link.routeTeamId }), roundOf: link.roundOf ?? null, taskId: link.taskId ?? null, requestId: from.requestId
       })
       yield* rt.publish(chat.id, ev("queued", { turn: store.toTurn(t) }))
       return t
@@ -114,7 +114,7 @@ export const makeChaining = (rt: RuntimeCore) => {
           if (plan.opensRound) yield* store.openRound(row.id)
           for (const p of plan.run) {
             // Agent to agent, the hand-off is a task too (spec 027): it lists under Tarefas until the teammate answers.
-            const made = p.title === undefined ? undefined : yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: p.agent.id, byAgentId: from!.id, title: p.title })
+            const made = p.title === undefined ? undefined : yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: p.agent.id, byAgentId: from!.id, title: p.title, requestId: row.requestId })
             yield* enqueueAgent(chat, p.agent, row, { ...(plan.opensRound && { roundOf: row.id }), ...(made && { taskId: made.id }) })
           }
           if (plan.run.some((p) => p.title !== undefined)) yield* tasksChanged
@@ -153,11 +153,11 @@ export const makeChaining = (rt: RuntimeCore) => {
   // its own chat instead of a new one.
   // turnId: the caller's turn, whose tasks report back together. planned: the board's own entry for this work, which
   // becomes the hand-off instead of a second one (spec 058). checks: what counts as done, added to what it already had.
-  const startTask: RuntimeCore["startTask"] = (origin, by, target, task, { reply, outside = false, review, context, continues, turnId, planned, checks = [] }) =>
+  const startTask: RuntimeCore["startTask"] = (origin, by, target, task, { reply, outside = false, review, context, continues, turnId, requestId, planned, checks = [] }) =>
     Effect.gen(function* () {
       const c = continues?.chat ?? (yield* taskChat(origin, by, target, review ? `Review: ${task}` : task, reply))
       // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
-      const id = continues?.id ?? planned ?? (yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(review ? `Review: ${task}` : task), ...(review && { kind: "review" as const, round: review.round, subjectHash: review.hash, tree: review.tree }) })).id
+      const id = continues?.id ?? planned ?? (yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(review ? `Review: ${task}` : task), requestId, ...(review && { kind: "review" as const, round: review.round, subjectHash: review.hash, tree: review.tree }) })).id
       if (continues) yield* store.reopenTask(id, c.id, reply ? origin.id : null)
       else if (planned) yield* store.setTaskChat(planned, c.id)
       const list = yield* store.editChecks(id, (had) => addChecks(had, checks))
@@ -204,7 +204,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const sent = yield* store.atomically(
         Effect.gen(function* () {
           const message = yield* store.addMessage({ chatId: origin.id, role: "assistant", agentId: agent.id, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, outside })
-          const turn = yield* store.enqueueTurn({ chatId: origin.id, agentId: asker.id, model, accountId, personId: rt.speaker.get(origin.id) ?? null, clientId: null, promptId: message.id, depth: 1, outside })
+          const turn = yield* store.enqueueTurn({ chatId: origin.id, agentId: asker.id, model, accountId, personId: rt.speaker.get(origin.id) ?? null, clientId: null, promptId: message.id, depth: 1, outside, requestId: task.requestId })
           yield* store.setTaskQuestion(chat.id, { text: question, turnId: turn.id, asked: (open.question?.asked ?? 0) + 1 })
           return { message, turn }
         })
@@ -308,7 +308,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const stuck = !done?.text.trim() || blocked
       if (!stuck && (yield* stillAtWork(left)) > 0) return
       const { who, model, accountId } = listener(origin, yield* members(store, origin), task.taskBy)
-      if (who) yield* callBack(origin, who, { model, accountId, promptId: message.id, outside }, task.turn ?? message.id)
+      if (who) yield* callBack(origin, who, { model, accountId, promptId: message.id, outside, requestId: its?.requestId }, task.turn ?? message.id)
     })
 
   // Of these task chats, how many work on. One whose card has waited too long doesn't count: its asker goes on without it.
@@ -329,7 +329,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       const { who, model, accountId } = listener(origin, yield* members(store, origin), task.taskBy)
       if (!who || who.builtin) return
       const promptId = task.turn ? (yield* store.unreadReports({ turnId: task.turn }, who.id)).at(-1) : undefined // the other parts' results, not lost to a reply under way
-      yield* callBack(origin, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(origin.id)).size > 0, followUp: true }, task.turn ?? taskChatId)
+      yield* callBack(origin, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(origin.id)).size > 0, followUp: true, requestId: (yield* store.taskOfChat(taskChatId))?.requestId }, task.turn ?? taskChatId)
     })
 
   // The agents stop here until the person writes: the chat says so, and so does the diary (spec 059).
@@ -341,7 +341,7 @@ export const makeChaining = (rt: RuntimeCore) => {
 
   // An agent goes on by itself (a result came back, a goal is still open): within the chain's budget, as any turn no person
   // asked for (spec 058). Past it the chat says so, with Continue.
-  const callBack = (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean }, turnId: string) =>
+  const callBack = (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean; requestId?: string | null | undefined }, turnId: string) =>
     Effect.gen(function* () {
       if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* stopped(chat.id, turnId, who, "budget")
       if (chat.resumeAt !== null) yield* Effect.andThen(store.setResumeAt(chat.id, null), listsChanged("chats")) // it goes on now: a try set for later isn't needed
@@ -365,13 +365,13 @@ export const makeChaining = (rt: RuntimeCore) => {
       if (!who) return
       if (plan === "stall") return yield* stopped(chatId, goal.id, who, "stall")
       yield* store.chainRoundClosed(chatId, false) // counts toward the stall until something moves
-      yield* callBack(chat, who, { model, accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, goal.id)
+      yield* callBack(chat, who, { model, accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true, requestId: goal.requestId }, goal.id)
     })
   // The watcher calls the agent of an open goal again (spec 059). promptId: what the failed reply was answering.
   const callGoal: RuntimeCore["callGoal"] = (chat, who, goalId, promptId) =>
     Effect.gen(function* () {
       const { model, accountId } = listener(chat, yield* members(store, chat), who.id)
-      yield* callBack(chat, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(chat.id)).size > 0, followUp: true }, goalId)
+      yield* callBack(chat, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(chat.id)).size > 0, followUp: true, requestId: (yield* store.task(goalId))?.requestId }, goalId)
     })
   return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callBack, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
 }

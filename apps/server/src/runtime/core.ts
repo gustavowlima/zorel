@@ -116,18 +116,18 @@ export interface Shared {
   readonly personOfTurn: (chatId: string, row: Pick<TurnRow, "personId">) => Effect.Effect<string>
   readonly addUserMessage: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside?: boolean, authorPersonId?: string | null) => Effect.Effect<string> // the message id
   readonly recipientsOf: (chat: Chat, text: string) => Effect.Effect<Recipients>
-  readonly enqueueRecipients: (chat: Chat, plan: Recipients, clientId: string | null, joined?: ReadonlyArray<string | null>, outside?: boolean, artifactContext?: SelectionContext, mark?: TurnMark) => Effect.Effect<string | undefined>
-  readonly enqueueFor: (chat: Chat, text: string, clientId: string | null, outside?: boolean, artifactContext?: SelectionContext, mark?: TurnMark) => Effect.Effect<string>
+  readonly enqueueRecipients: (chat: Chat, plan: Recipients, clientId: string | null, joined?: ReadonlyArray<string | null>, outside?: boolean, artifactContext?: SelectionContext, mark?: TurnMark, requestId?: string | null) => Effect.Effect<string | undefined>
+  readonly enqueueFor: (chat: Chat, text: string, clientId: string | null, outside?: boolean, artifactContext?: SelectionContext, mark?: TurnMark, requestId?: string | null) => Effect.Effect<string>
   // chain.ts
   readonly teamCalls: (chat: Chat, team: ReadonlyArray<Agent>, text: string, from?: string) => Effect.Effect<Array<{ first: Agent; teamId: string }>>
   readonly chain: (row: TurnRow, done: TurnDone | undefined) => Effect.Effect<void>
   readonly taskChat: (origin: Chat, by: Agent | undefined, target: Agent, label: string, reply: boolean) => Effect.Effect<Chat>
-  readonly startTask: (origin: Chat, by: Agent | undefined, target: Agent, task: string, opts: { readonly reply: boolean; readonly outside?: boolean; readonly review?: { readonly round: number; readonly hash: string; readonly tree: string | null }; readonly checks?: ReadonlyArray<string>; readonly context?: string; readonly continues?: { readonly id: string; readonly chat: Chat } | undefined; readonly turnId: string; readonly planned?: string | undefined }) => Effect.Effect<{ readonly id: string; readonly chatId: string }>
+  readonly startTask: (origin: Chat, by: Agent | undefined, target: Agent, task: string, opts: { readonly reply: boolean; readonly outside?: boolean; readonly review?: { readonly round: number; readonly hash: string; readonly tree: string | null }; readonly checks?: ReadonlyArray<string>; readonly context?: string; readonly continues?: { readonly id: string; readonly chat: Chat } | undefined; readonly turnId: string; readonly requestId: string | null; readonly planned?: string | undefined }) => Effect.Effect<{ readonly id: string; readonly chatId: string }>
   readonly askAsker: (chat: Chat, row: TurnRow, agent: Agent | undefined, question: string, options: ReadonlyArray<string>) => Effect.Effect<Agent | undefined>
   readonly answerQuestion: (turnId: string, answer: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<string | undefined>
   readonly followUp: (chatId: string, last: string) => Effect.Effect<void>
   readonly heldUp: (taskChatId: string) => Effect.Effect<void>
-  readonly callBack: (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean }, turnId: string) => Effect.Effect<void>
+  readonly callBack: (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean; requestId?: string | null | undefined }, turnId: string) => Effect.Effect<void>
   readonly callGoal: (chat: Chat, who: Agent, goalId: string, promptId: string | null) => Effect.Effect<void>
   // watch.ts
   readonly note: (chatId: string, kind: "work.failed" | "work.again" | "work.stopped", entry: DiaryNote, key?: string) => Effect.Effect<void>

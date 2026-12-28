@@ -58,17 +58,17 @@ export interface Report {
 
 const tidy = (text: string) => text.trim().replace(/[.;,]+$/, "").trim()
 
+/** The task chat a message closes with a link to ("[Open the task](#/chat/id)"), as the server ends every report. */
+export function taskLinkOf(text: string): string | undefined {
+  return /\[[^\]]*\]\(#\/chat\/([\p{L}\p{N}_-]+)\)$/u.exec(text.trimEnd())?.[1]
+}
+
 /** A teammate's report, when the text keeps the shape "Status: … Result: … Evidence: …" and ends with the task's link; anything else stays plain text. */
 export function report(text: string): Report | undefined {
+  const task = taskLinkOf(text)
+  if (!task) return undefined
   const body = text.trimEnd()
-  const open = body.lastIndexOf("](#/chat/")
-  if (open < 0) return undefined
-  const link = body.slice(open + 9)
-  if (!link.endsWith(")")) return undefined
-  const task = link.slice(0, -1)
-  if (!/^[\p{L}\p{N}_-]+$/u.test(task)) return undefined
-  const start = body.slice(0, open).lastIndexOf("[")
-  if (start < 0) return undefined
+  const start = body.lastIndexOf("[")
   // Labels may come bold either way ("**Status:**" or "**Status**:").
   const head = body.slice(0, start).replaceAll("**", "")
   const status = /^\s*status\s*:\s*(done|partial|blocked)/i.exec(head)?.[1]?.toLowerCase() as ReportStatus | undefined

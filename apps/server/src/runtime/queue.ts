@@ -76,18 +76,18 @@ export const makeQueue = (rt: RuntimeCore) => {
       return { lead, targets, calls }
     })
   // Queues a turn for each recipient, except `joined`: the agents whose running turns already took the message.
-  const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false, artifactContext?: SelectionContext, mark?: TurnMark) =>
+  const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false, artifactContext?: SelectionContext, mark?: TurnMark, requestId: string | null = null) =>
     Effect.gen(function* () {
       // your message: the chain's budget and stall count start again (outside text doesn't)
       const people = plan.targets.filter((a) => !joined?.includes(a?.id ?? null)).map((a) => ({ who: a }))
       // Each @team: one turn the router gives to the member who fits (the first one on any failure).
       const calls = plan.calls.map((c) => ({ who: c.first as Agent | undefined, route: true, routeTeamId: c.teamId }))
-      const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), ...(i === 0 && mark), depth: 0, outside })), { resetChain: !outside })
+      const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), ...(i === 0 && mark), depth: 0, outside, requestId })), { resetChain: !outside })
       return queued[0]?.id
     })
-  // Queues who answers this text: the mentioned members, or the lead.
-  const enqueueFor = (chat: Chat, text: string, clientId: string | null, outside = false, artifactContext?: SelectionContext, mark?: TurnMark) =>
-    recipientsOf(chat, text).pipe(Effect.flatMap((plan) => enqueueRecipients(chat, plan, clientId, undefined, outside, artifactContext, mark)), Effect.map((id) => id!))
+  // Queues who answers this text: the mentioned members, or the lead. requestId: the person's message, which what comes of it keeps.
+  const enqueueFor = (chat: Chat, text: string, clientId: string | null, outside = false, artifactContext?: SelectionContext, mark?: TurnMark, requestId?: string | null) =>
+    recipientsOf(chat, text).pipe(Effect.flatMap((plan) => enqueueRecipients(chat, plan, clientId, undefined, outside, artifactContext, mark, requestId)), Effect.map((id) => id!))
   return { speaker, queueTurns, queueTurn, personOfTurn, addUserMessage, recipientsOf, enqueueRecipients, enqueueFor }
 }
 export type Queue = ReturnType<typeof makeQueue>

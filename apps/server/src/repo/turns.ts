@@ -1,9 +1,12 @@
 import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import { modelCalls, chats, messages, turns } from "../schema"
+import { modelCalls, chats, messages, tasks, turns } from "../schema"
 import { now, type RefKind, type Ref } from "./shared"
 import type { Core } from "./core"
+
+// The request a turn works on (spec 062): in a task's own chat, always the task's.
+const requestOf = (chatId: string, given: string | null | undefined) => sql<string | null>`coalesce((select ${tasks.requestId} from ${tasks} where ${tasks.taskChatId} = ${chatId} limit 1), ${given ?? null})`
 
 export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core) => ({
   // ---------- turns (per-chat queue) ----------
@@ -14,12 +17,13 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
   liveTurnsOf: (personId: string) =>
     Effect.orDie(db.select({ id: turns.id, chatId: turns.chatId }).from(turns).where(and(eq(turns.personId, personId), inArray(turns.state, ["queued", "running"])))),
   turnRow: (id: string) => Effect.orDie(db.select().from(turns).where(eq(turns.id, id)).pipe(Effect.map(first))),
+  lastRequest: (chatId: string) => Effect.orDie(db.select({ id: turns.requestId }).from(turns).where(and(eq(turns.chatId, chatId), sql`${turns.requestId} is not null`)).orderBy(desc(turns.createdAt)).limit(1).pipe(Effect.map((r) => r[0]?.id ?? undefined))),
   turnByClientId: (clientId: string) => Effect.orDie(db.select().from(turns).where(eq(turns.clientId, clientId)).pipe(Effect.map(first))),
   // route: the agent is picked (router.ts) when the turn starts; agentId is the fallback (the lead).
   retargetTurn: (id: string, to: { agentId: string; model: string; accountId: string | null; routeNote: string }) =>
     Effect.orDie(db.update(turns).set({ ...to, route: false, routeTeamId: null }).where(eq(turns.id, id)).returning().pipe(Effect.map((r) => r[0]!))),
-  enqueueTurn: (input: { chatId: string; agentId: string | null; model: string; accountId?: string | null; clientId: string | null; artifactContext?: SelectionContext | null; depth: number; route?: boolean; routeTeamId?: string | null; outside?: boolean; personId?: string | null; roundOf?: string | null; taskId?: string | null; quiet?: boolean; promptId?: string | null; automatic?: boolean }) =>
-    Effect.orDie(db.insert(turns).values({ id: crypto.randomUUID(), ...input, state: "queued", createdAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
+  enqueueTurn: (input: { chatId: string; agentId: string | null; model: string; accountId?: string | null; clientId: string | null; artifactContext?: SelectionContext | null; depth: number; route?: boolean; routeTeamId?: string | null; outside?: boolean; personId?: string | null; roundOf?: string | null; taskId?: string | null; quiet?: boolean; promptId?: string | null; automatic?: boolean; requestId?: string | null | undefined }) =>
+    Effect.orDie(db.insert(turns).values({ id: crypto.randomUUID(), ...input, requestId: requestOf(input.chatId, input.requestId), state: "queued", createdAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
   addModelCalls: (rows: ReadonlyArray<Omit<typeof modelCalls.$inferInsert, "id">>) =>
     rows.length ? Effect.orDie(db.insert(modelCalls).values(rows.map((r) => ({ id: crypto.randomUUID(), ...r }))).pipe(Effect.asVoid)) : Effect.void,
   // A round's turns: the asker's and every teammate's that answered in it.
@@ -30,12 +34,12 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
   chainOf: (chatId: string) =>
     Effect.orDie(db.select({ spent: chats.chainSpent, stall: chats.chainStall, since: chats.chainSince }).from(chats).where(eq(chats.id, chatId)).pipe(Effect.map((r) => r[0] ?? { spent: 0, stall: 0, since: 0 }))),
   // A chained turn: queued and counted against the chain's budget in one write.
-  enqueueChained: (input: { chatId: string; agentId: string; model: string; accountId: string | null; depth: number; outside: boolean; personId: string | null; route?: boolean; routeTeamId?: string | null; roundOf?: string | null; taskId?: string | null; promptId?: string | null; followUp?: boolean }) =>
+  enqueueChained: (input: { chatId: string; agentId: string; model: string; accountId: string | null; depth: number; outside: boolean; personId: string | null; route?: boolean; routeTeamId?: string | null; roundOf?: string | null; taskId?: string | null; promptId?: string | null; followUp?: boolean; requestId?: string | null | undefined }) =>
     Effect.orDie(
       db.transaction((tx) =>
         Effect.gen(function* () {
           yield* tx.update(chats).set({ chainSpent: sql`${chats.chainSpent} + 1` }).where(eq(chats.id, input.chatId))
-          return (yield* tx.insert(turns).values({ id: crypto.randomUUID(), ...input, clientId: null, state: "queued", createdAt: now() }).returning())[0]!
+          return (yield* tx.insert(turns).values({ id: crypto.randomUUID(), ...input, requestId: requestOf(input.chatId, input.requestId), clientId: null, state: "queued", createdAt: now() }).returning())[0]!
         })
       )
     ),

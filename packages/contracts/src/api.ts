@@ -36,6 +36,7 @@ export const Task = Schema.Struct({
   verdict: Schema.optionalKey(Schema.NullOr(Schema.Literals(["approved", "changes_requested", "blocked"]))), // a review's verdict
   round: Schema.optionalKey(Schema.Number),
   checks: Schema.optionalKey(Schema.Array(TaskCheck)), // what counts as done
+  requestId: Schema.optionalKey(Schema.NullOr(Id)), // the person's message it came from (spec 062); null: a routine's, or from before
   projectId: Schema.NullOr(Id),
   chatTitle: Schema.String,
   createdAt: Millis,
@@ -237,6 +238,8 @@ export const Api = HttpApi.make("zorel")
   .add(
     HttpApiGroup.make("tasks")
       .add(HttpApiEndpoint.get("list", "/api/tasks", { query: TasksQuery, success: Schema.Array(Task), error: HttpApiError.BadRequest }))
+      // Spec 062: every task that came from what people asked in a chat, open or closed, its tasks' own tasks too.
+      .add(HttpApiEndpoint.get("ofRequests", "/api/chats/:id/request-tasks", { params: idParam, success: Schema.Array(Task), error: HttpApiError.NotFound }))
       // What happened to the person's agents in the last days, newest first (spec 059). Only theirs.
       .add(HttpApiEndpoint.get("diary", "/api/diary", { success: Schema.Array(DiaryEntry) }))
       // Closing or reopening (the person's own choice): the agent's turn is not stopped.
