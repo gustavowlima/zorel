@@ -86,3 +86,10 @@ test("a local-network page asks before an agent opens it; its own servers and th
 test("a connector that isn't here comes back as missing, for the Connect card", () => {
   expect(accessChange({ access: "workspace", permissions: p() }, { what: " Notion " }, [])).toEqual({ _tag: "missing", service: "Notion" })
 })
+
+test("a service with several accounts: its name asks which one, an account's own name is enough", () => {
+  const accounts = [{ id: "w", name: "GitHub · Work", mode: "approve" as const }, { id: "h", name: "GitHub · Home", mode: "approve" as const }]
+  expect(accessChange({ access: "workspace", permissions: p() }, { what: "GitHub" }, accounts)).toEqual({ _tag: "refused", why: "GitHub has more than one account. Ask for one by its name: GitHub · Work, GitHub · Home." })
+  expect(accessChange({ access: "workspace", permissions: p() }, { what: "github · home" }, accounts)).toMatchObject({ _tag: "change", label: "read GitHub · Home", next: { grants: { h: "read" } } })
+  expect(accessChange({ access: "workspace", permissions: p() }, { what: "GitHub" }, accounts.slice(0, 1))).toMatchObject({ _tag: "change", next: { grants: { w: "read" } } }) // only one: no question
+})

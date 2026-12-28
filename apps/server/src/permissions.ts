@@ -2,6 +2,7 @@
 // wait for the person, whether it may use the browser, and the "always allow" rules it was given. `access`
 // (files and shell) stays the engine's sandbox; this covers everything that reaches past the folder.
 import { type Access, type AgentPermissions, DEFAULT_PERMISSIONS, type Grant, MAX_ACCESS_HOSTS, normalizeAccessHost, type McpServer, type ToolInfo } from "@zorel/contracts"
+import { connectorsNamed } from "@zorel/contracts/connector-name"
 import type { MessageKey } from "@zorel/i18n"
 
 export const permissionsOf = (agent: { permissions?: AgentPermissions } | undefined): AgentPermissions => agent?.permissions ?? DEFAULT_PERMISSIONS
@@ -129,8 +130,9 @@ function requested(agent: { readonly access: Access; readonly permissions?: Agen
   if (w === "browser") return p.browser ? "You already have a browser." : { ...keep, label: "use its own browser", phrase: { key: "approval.titles.accessBrowser" }, next: { ...p, browser: true } }
   if (w === "full") return agent.access === "full" ? "You already have full access." : { ...keep, label: "use full access (the whole computer, without the sandbox)", phrase: { key: "approval.titles.accessFull" }, access: "full" }
   if (w === "hosts") return hostsChange(p, keep.access, ask.hosts)
-  const s = servers.find((x) => x.name.toLowerCase() === w)
+  const [s, ...others] = connectorsNamed(servers, w)
   if (!s) return { missing: ask.what.trim() }
+  if (others.length > 0) return `${ask.what.trim()} has more than one account. Ask for one by its name: ${[s, ...others].map((x) => x.name).join(", ")}.`
   const want: Grant = ask.level === "write" ? "write" : "read"
   const have = grantFor(p, s)
   if (have === want || have === "write") return `You already have ${have} access to ${s.name}.`

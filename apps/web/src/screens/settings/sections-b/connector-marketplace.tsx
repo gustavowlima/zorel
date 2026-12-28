@@ -36,7 +36,7 @@ function useCopied(text: string) {
 }
 
 /** One catalog entry, the whole card opens it (a click anywhere on it; the name is the keyboard way in): mark, name and access on a line, what it does under them, Connect at the end. It never wraps, so a narrow column truncates the text instead of dropping the button. */
-function ConnectorRow({ c, onOpen, onConnect }: { c: CatalogEntry; onOpen: (c: CatalogEntry) => void; onConnect: (c: CatalogEntry) => void }) {
+function ConnectorRow({ c, connected, onOpen, onConnect }: { c: CatalogEntry; connected: boolean; onOpen: (c: CatalogEntry) => void; onConnect: (c: CatalogEntry) => void }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a mouse shortcut to what the name's button already does by keyboard.
     <div
@@ -48,19 +48,19 @@ function ConnectorRow({ c, onOpen, onConnect }: { c: CatalogEntry; onOpen: (c: C
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
           <Button variant="link" className="h-auto! min-w-0 justify-start p-0! text-body! font-medium! text-fg! data-[hovered]:no-underline!" onPress={() => onOpen(c)} data-testid={`conn-open-${c.id}`}><span className="truncate">{c.name}</span></Button>
-          <span className="flex-none text-label text-fg-dim">{accessOf(c)}</span>
+          <span className="flex-none text-label text-fg-dim">{connected ? m("connected") : accessOf(c)}</span>
         </span>
         <span className="truncate text-small leading-small text-fg-muted" title={about(c.id)}>{about(c.id)}</span>
       </div>
-      <Button size="sm" className="flex-none" aria-label={m("connectName", { name: c.name })} onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`}>
+      <Button size="sm" className="flex-none" aria-label={m(connected ? "addAccountName" : "connectName", { name: c.name })} onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`}>
         <Plus size={16} aria-hidden />
-        {t("connectors.connect")}
+        {connected ? m("addAccount") : t("connectors.connect")}
       </Button>
     </div>
   )
 }
 
-function Catalog({ available, onOpen, onConnect }: { available: readonly CatalogEntry[]; onOpen: (c: CatalogEntry) => void; onConnect: (c: CatalogEntry) => void }) {
+function Catalog({ available, connected, onOpen, onConnect }: { available: readonly CatalogEntry[]; connected: ReadonlySet<string>; onOpen: (c: CatalogEntry) => void; onConnect: (c: CatalogEntry) => void }) {
   const [query, setQuery] = useState("")
   const [opened, setOpened] = useState<ReadonlySet<Category>>(new Set())
   const [tab, setTab] = useState<Category | "all">("all")
@@ -98,7 +98,7 @@ function Catalog({ available, onOpen, onConnect }: { available: readonly Catalog
                   ) : undefined}
                 />
                 <SettingsCard columns={2} className="gap-x-0! overflow-hidden px-0!">
-                  {(folds && !open ? entries.slice(0, PREVIEW) : entries).map((c) => <ConnectorRow key={c.id} c={c} onOpen={onOpen} onConnect={onConnect} />)}
+                  {(folds && !open ? entries.slice(0, PREVIEW) : entries).map((c) => <ConnectorRow key={c.id} c={c} connected={connected.has(c.id)} onOpen={onOpen} onConnect={onConnect} />)}
                 </SettingsCard>
               </section>
             )
@@ -114,7 +114,7 @@ function PromptRow({ text }: { text: string }) {
   return <SettingRow title={text} control={<IconButton icon={copied ? Check : Copy} label={`${copied ? m("promptCopied") : m("copyPrompt")}: ${text}`} onPress={copy} />} />
 }
 
-function Detail({ c, onConnect, onGoogleClient }: { c: CatalogEntry; onConnect: (c: CatalogEntry) => void; onGoogleClient?: () => void }) {
+function Detail({ c, connected, onConnect, onGoogleClient }: { c: CatalogEntry; connected: boolean; onConnect: (c: CatalogEntry) => void; onGoogleClient?: () => void }) {
   const info = INFO[c.id]
   const lang = locale()
   const link = useCopied(linkTo(c.id))
@@ -125,14 +125,14 @@ function Detail({ c, onConnect, onGoogleClient }: { c: CatalogEntry; onConnect: 
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="m-0 text-metric leading-metric font-semibold">{c.name}</h2>
-            <Pill tone="neutral">{m("notConnected")}</Pill>
+            <Pill tone="neutral">{m(connected ? "connected" : "notConnected")}</Pill>
           </div>
           <span className="text-body text-fg-muted">{about(c.id)}</span>
         </div>
         <div className="flex flex-none items-center gap-2">
           {c.id === GOOGLE_ID && onGoogleClient && <Button size="sm" onPress={onGoogleClient} data-testid="google-client">{m("googleClient")}</Button>}
           <Button variant="secondary" size="sm" onPress={link.copy}><Link size={16} aria-hidden />{link.copied ? m("linkCopied") : m("copyLink")}</Button>
-          <Button variant="primary" size="sm" onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`} aria-label={m("connectName", { name: c.name })}><Plus size={16} aria-hidden />{t("connectors.connect")}</Button>
+          <Button variant="primary" size="sm" onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`} aria-label={m(connected ? "addAccountName" : "connectName", { name: c.name })}><Plus size={16} aria-hidden />{connected ? m("addAccount") : t("connectors.connect")}</Button>
         </div>
       </header>
       {info && (
@@ -163,7 +163,8 @@ function Detail({ c, onConnect, onGoogleClient }: { c: CatalogEntry; onConnect: 
   )
 }
 
-export function Marketplace({ available, openId, onConnect, onGoogleClient, onClose }: { available: readonly CatalogEntry[]; openId?: string; onConnect: (c: CatalogEntry) => void; onGoogleClient?: () => void; onClose: () => void }) {
+/** `connected`: the ids of the services that have an account already: Connect adds one more. */
+export function Marketplace({ available, connected, openId, onConnect, onGoogleClient, onClose }: { available: readonly CatalogEntry[]; connected: ReadonlySet<string>; openId?: string; onConnect: (c: CatalogEntry) => void; onGoogleClient?: () => void; onClose: () => void }) {
   const [open, setOpen] = useState<CatalogEntry | undefined>(() => available.find((c) => c.id === openId))
   return (
     <Dialog
@@ -178,7 +179,7 @@ export function Marketplace({ available, openId, onConnect, onGoogleClient, onCl
           lead={open && <BackButton label={m("back")} onPress={() => setOpen(undefined)} />} />
       )}
     >
-      {open ? <Detail c={open} onConnect={onConnect} {...(onGoogleClient ? { onGoogleClient } : {})} /> : <Catalog available={available} onOpen={setOpen} onConnect={onConnect} />}
+      {open ? <Detail c={open} connected={connected.has(open.id)} onConnect={onConnect} {...(onGoogleClient ? { onGoogleClient } : {})} /> : <Catalog available={available} connected={connected} onOpen={setOpen} onConnect={onConnect} />}
     </Dialog>
   )
 }

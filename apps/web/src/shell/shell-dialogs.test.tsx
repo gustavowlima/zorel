@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
+import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
-const engine = vi.hoisted(() => ({ workspaces: { createProject: vi.fn(), folders: vi.fn(), repositories: vi.fn(), refusalOf: (e: Error & { reason?: string }, say: (r: string) => string) => (e.reason ? say(e.reason) : e.message) }, settingsB: { servers: vi.fn(async () => []), addServer: vi.fn(async () => ({ id: "s1" })) } }))
+const engine = vi.hoisted(() => ({ workspaces: { createProject: vi.fn(), folders: vi.fn(), repositories: vi.fn(), refusalOf: (e: Error & { reason?: string }, say: (r: string) => string) => (e.reason ? say(e.reason) : e.message) }, settingsB: { servers: vi.fn(async (): Promise<unknown[]> => []), addServer: vi.fn(async () => ({ id: "s1" })), connectServer: vi.fn(async () => null) } }))
 vi.mock("../engine", () => ({ engine }))
 
+import { CATALOG } from "../screens/settings/sections-b/rules/connectors"
 import { cleanTitle, NewProjectDialog } from "./shell-dialogs"
 
 setLocale("en")
@@ -53,7 +55,7 @@ test("a private repository is found in the person's list, names the project and 
 
 test("without GitHub connected the dialog connects it, and what was typed stays", async () => {
   engine.workspaces.repositories.mockResolvedValueOnce({ git: "connect", repositories: [] }).mockResolvedValue({ git: "ready", repositories: [{ name: "me/app", url: "https://github.com/me/app.git", private: true }] })
-  render(<NewProjectDialog onClose={() => {}} onCreated={() => {}} />)
+  render(<MemoryRouter><NewProjectDialog onClose={() => {}} onCreated={() => {}} /></MemoryRouter>)
   type("Name", "Atlas")
   fireEvent.click(await screen.findByRole("button", { name: "Connect GitHub" }))
   fireEvent.change(await screen.findByLabelText("GitHub key"), { target: { value: "k" } })
@@ -61,6 +63,38 @@ test("without GitHub connected the dialog connects it, and what was typed stays"
   expect(await screen.findByRole("button", { name: /me\/app/ })).toBeTruthy()
   expect(nameNow()).toBe("Atlas")
   expect(engine.settingsB.addServer).toHaveBeenCalledWith(expect.objectContaining({ personal: true, env: { Authorization: "Bearer k" } }))
+})
+
+test("a new key replaces the only account's; with several, Settings asks whose it is and no key is touched", async () => {
+  const github = (id: string, name: string) => ({ id, name, projectId: null, ownerId: "me", command: "", args: [], url: CATALOG.find((c) => c.id === "github")!.url, createdAt: 1 })
+  engine.workspaces.repositories.mockRejectedValue(Object.assign(new Error("x"), { reason: "github_key" }))
+  const open = async () => {
+    const onClose = vi.fn()
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<NewProjectDialog onClose={onClose} onCreated={() => {}} />} />
+          <Route path="/settings/connectors" element="the connectors" />
+        </Routes>
+      </MemoryRouter>
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Connect GitHub" }))
+    return onClose
+  }
+  engine.settingsB.addServer.mockClear()
+  engine.settingsB.servers.mockResolvedValueOnce([github("g1", "GitHub"), github("g2", "GitHub · Work")])
+  const onClose = await open()
+  expect(await screen.findByText("the connectors")).toBeTruthy()
+  expect(onClose).toHaveBeenCalled()
+  expect(engine.settingsB.connectServer).not.toHaveBeenCalled()
+  cleanup()
+
+  engine.settingsB.servers.mockResolvedValueOnce([github("g1", "GitHub")])
+  await open()
+  fireEvent.change(await screen.findByLabelText("GitHub key"), { target: { value: "k2" } })
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(engine.settingsB.connectServer).toHaveBeenCalledWith("g1", { Authorization: "Bearer k2" }))
+  expect(engine.settingsB.addServer).not.toHaveBeenCalled()
 })
 
 test("what the engine refuses is said in words and the dialog stays", async () => {

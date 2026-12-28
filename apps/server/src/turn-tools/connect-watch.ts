@@ -1,4 +1,5 @@
 // Waits for a service the person is connecting in Settings, then queues the agent's next turn (turn-tools/access.ts).
+import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { Cause, Effect } from "effect"
 import type { TurnToolCtx } from "./context"
 
@@ -10,12 +11,11 @@ const CONNECT_FOR = 30 * 60_000
  * Replace with an event when connector changes are published: add the list to `ListChanged` and subscribe to `changes` here. */
 export function watchConnect({ rt, chat, row, agent, person }: Pick<TurnToolCtx, "rt" | "chat" | "row" | "agent" | "person">, service: string): void {
   const until = Date.now() + CONNECT_FOR
-  const want = service.toLowerCase()
   const watch = Effect.gen(function* () {
     for (;;) {
       yield* Effect.sleep(CONNECT_EVERY)
       const servers = yield* rt.store.mcpServersFor(chat.projectId, person)
-      if (servers.some((x) => x.enabled && x.name.toLowerCase() === want)) {
+      if (connectorsNamed(servers.filter((x) => x.enabled), service).length > 0) {
         yield* rt.queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth })
         return
       }

@@ -8,6 +8,7 @@ import { type FindResult, MAX_FIND_FILES, MAX_FIND_MATCHES } from "@zorel/contra
 import { Effect, FileSystem } from "effect"
 import { lstatSync } from "node:fs"
 import { inside } from "./fs-ops"
+import { cutAt } from "./text"
 
 const MAX_FILE_BYTES = 1024 * 1024
 const PREVIEW_CHARS = 200 // the line shown, at most
@@ -30,7 +31,6 @@ export function globsOf(list: string | undefined): Bun.Glob[] {
     .map((g) => new Bun.Glob(g))
 }
 
-const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff
 const bytes = (s: string) => Buffer.byteLength(s, "utf8")
 
 // One line's matches as [start, end) in UTF-16 units; empty matches are skipped.
@@ -45,8 +45,8 @@ export function previewOf(line: string, found: ReadonlyArray<[number, number]>) 
   let from = Math.min(first, line.length > PREVIEW_CHARS ? Math.max(indent, first - LEAD_CHARS) : indent)
   let to = Math.min(line.length, from + PREVIEW_CHARS)
   // Never cut an emoji (a surrogate pair) in half: the client's JSON reader refuses a lone half.
-  if (isLow(line.charCodeAt(from)) && from > 0) from--
-  if (to < line.length && isLow(line.charCodeAt(to))) to--
+  from = cutAt(line, from)
+  to = cutAt(line, to)
   const preview = line.slice(from, to)
   const ranges = found
     .filter(([s]) => s < to)

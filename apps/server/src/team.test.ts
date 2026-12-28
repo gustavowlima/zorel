@@ -64,6 +64,9 @@ test("a proposal carries its powers: web, browser, connectors by name (others no
   expect(input.permissions).toEqual({ web: false, browser: false, grants: { s1: "read", s2: "none" }, always: [] })
   expect(input.notes).toEqual({ reason: "PRs pile up", connectors: "GitHub (read)" })
   expect(() => createInput({ name: "Rev", instructions: "x", connectors: [{ name: "Jira" }] }, caller, servers)).toThrow('No connector "Jira"')
+  const accounts = [{ id: "s1", name: "GitHub · Home" }, { id: "s2", name: "GitHub · Work" }]
+  expect(() => createInputs({ name: "Rev", instructions: "x", connectors: [{ name: "GitHub" }] }, caller, accounts)).toThrow("Name one: GitHub · Home, GitHub · Work.")
+  expect(createInputs({ name: "Rev", instructions: "x", connectors: [{ name: "github work" }] }, caller, accounts)[0]!.permissions.grants).toEqual({ s1: "none", s2: "read" })
   // Nothing about connectors: it follows each server's own mode.
   expect(createInput({ name: "Rev", instructions: "x" }, caller, servers).permissions.grants).toEqual({})
 })

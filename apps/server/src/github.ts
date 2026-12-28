@@ -3,13 +3,18 @@
 // key goes in the command's environment, for github.com only: never in its arguments, the project's config or an agent's
 // shell. On a person's own computer nothing changes: their git and gh are already signed in.
 import { GitFailed, type GitHubRepositories } from "@zorel/contracts"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import { Actor } from "./access"
 import { reasonOf } from "./command"
 import { Connections } from "./connections"
+import { ghRepo } from "./git-run"
 import { hasOwnEnv, mcpEnv, Secrets } from "./secrets"
 
 const CONNECTOR = "https://api.githubcopilot.com/"
+const CHOSEN_MS = 10 * 60_000
+
+// How far a key reaches a repository, from GitHub's answer about it: 2 when it may push, 1 when it only reads.
+const reachOf = (answer: unknown) => ((answer as { permissions?: { push?: unknown } } | null)?.permissions?.push === true ? 2 : 1)
 
 /** What signs git (https://github.com only) and gh in with this key. */
 export const signedIn = (key: string): Record<string, string> => ({
@@ -55,19 +60,42 @@ export function authorOf(user: unknown): string[] {
 export const makeGitHub = Effect.gen(function* () {
   const connections = yield* Connections
   const secrets = yield* Secrets
-  const keyOf = Effect.fnUntraced(function* (projectId: string | null) {
+  // The requesting person's own keys, one for each GitHub account they connected; none on their own computer.
+  const keysOf = Effect.fnUntraced(function* (projectId: string | null) {
+    if (process.env.ZOREL_SERVER !== "1") return []
     const me = yield* Actor
-    const mine = (yield* connections.list).find((s) => s.enabled && s.url.startsWith(CONNECTOR) && (s.projectId === null || s.projectId === projectId) && hasOwnEnv(secrets, s.id, me.id))
-    return mine && mcpEnv(secrets, mine.id, me.id).Authorization?.replace(/^(Bearer|token)\s+/i, "")
+    return (yield* connections.list).flatMap((s) => {
+      if (!s.enabled || !s.url.startsWith(CONNECTOR) || !(s.projectId === null || s.projectId === projectId) || !hasOwnEnv(secrets, s.id, me.id)) return []
+      const key = mcpEnv(secrets, s.id, me.id).Authorization?.replace(/^(Bearer|token)\s+/i, "")
+      return key ? [key] : []
+    })
   })
-  /** What signs git and gh in as the requesting person; nothing on their own computer, or before they connect GitHub. */
-  const signIn = Effect.fnUntraced(function* (projectId: string | null) {
-    const key = process.env.ZOREL_SERVER === "1" ? yield* keyOf(projectId) : undefined
+  // Which of several accounts a repository answers to, asked of GitHub once in a while (the Git panel looks often).
+  const chosen = new Map<string, { key: string; at: number }>()
+  const keyFor = Effect.fnUntraced(function* (keys: ReadonlyArray<string>, origin: Effect.Effect<string | null>) {
+    if (keys.length < 2) return keys[0]
+    const url = yield* origin
+    const repo = url ? ghRepo(url.trim()) : undefined
+    if (repo?.split("/").length !== 2) return keys[0] // not on github.com
+    const id = JSON.stringify([repo, ...keys])
+    const now = yield* Clock.currentTimeMillis
+    const known = chosen.get(id)
+    if (known && now - known.at < CHOSEN_MS) return known.key
+    const reach = yield* Effect.forEach(keys, (key) => Effect.match(ask(key, `/repos/${repo}`), { onSuccess: reachOf, onFailure: () => 0 }), { concurrency: "unbounded" })
+    const best = Math.max(...reach)
+    const key = keys[reach.indexOf(best)]!
+    // Kept only when it may push: a lesser answer may be the right account failing for a moment.
+    if (best === 2) chosen.set(id, { key, at: now })
+    return key
+  })
+  /** What signs git and gh in as the requesting person, with their account that reaches the repository at `origin` (looked up only when there are several); nothing on their own computer, or before they connect GitHub. */
+  const signIn = Effect.fnUntraced(function* (projectId: string | null, origin: Effect.Effect<string | null>) {
+    const key = yield* keyFor(yield* keysOf(projectId), origin)
     return key ? signedIn(key) : {}
   })
   /** Runs `work` signed in like that; when GitHub refuses, the failure says what the person can do. */
-  const as = <A, E, R>(projectId: string | null, work: (env: Record<string, string>) => Effect.Effect<A, E | GitFailed, R>) =>
-    Effect.flatMap(signIn(projectId), (env) =>
+  const as = <A, E, R>(projectId: string | null, origin: Effect.Effect<string | null>, work: (env: Record<string, string>) => Effect.Effect<A, E | GitFailed, R>) =>
+    Effect.flatMap(signIn(projectId, origin), (env) =>
       Effect.mapError(work(env), (e) => {
         const reason = process.env.ZOREL_SERVER === "1" && e instanceof GitFailed ? refusal(e.message, "GH_TOKEN" in env) : undefined
         return reason && e instanceof GitFailed ? new GitFailed({ message: e.message, reason }) : e
@@ -75,12 +103,20 @@ export const makeGitHub = Effect.gen(function* () {
     )
   /** The `-c` settings of a clone of `url` made signed in with `env`: who its commits are by. */
   const settings = (env: Record<string, string>, url: string) => (env.GH_TOKEN && /^https:\/\/github\.com\//i.test(url.trim()) ? author(env.GH_TOKEN) : Effect.succeed([]))
-  /** The requesting person's repositories, to start a project from. */
+  /** The requesting person's repositories, of every account they connected, to start a project from. */
   // shortcut: the 100 last pushed; an older one is pasted as an address. Read more pages when someone misses one.
-  const repositories = as(null, (env) => {
-    if (process.env.ZOREL_SERVER !== "1") return Effect.succeed<GitHubRepositories>({ git: "own", repositories: [] })
-    if (!env.GH_TOKEN) return Effect.succeed<GitHubRepositories>({ git: "connect", repositories: [] })
-    return Effect.map(ask(env.GH_TOKEN, "/user/repos?per_page=100&sort=pushed"), (answer): GitHubRepositories => ({ git: "ready", repositories: repositoriesOf(answer) }))
-  })
+  const repositories = as(null, Effect.succeed(null), () =>
+    Effect.gen(function* () {
+      if (process.env.ZOREL_SERVER !== "1") return { git: "own", repositories: [] } satisfies GitHubRepositories
+      const keys = yield* keysOf(null)
+      if (keys.length === 0) return { git: "connect", repositories: [] } satisfies GitHubRepositories
+      const answers = yield* Effect.forEach(keys, (key) => Effect.result(ask(key, "/user/repos?per_page=100&sort=pushed")), { concurrency: "unbounded" })
+      const lists = answers.flatMap((a) => (a._tag === "Success" ? [repositoriesOf(a.success)] : []))
+      // One account that refuses doesn't hide the others' repositories; when all do, the first says why.
+      const refused = answers.find((a) => a._tag === "Failure")
+      if (lists.length === 0 && refused?._tag === "Failure") return yield* refused.failure
+      return { git: "ready", repositories: [...new Map(lists.flat().map((r) => [r.url, r])).values()] } satisfies GitHubRepositories
+    })
+  )
   return { signIn, as, settings, repositories } as const
 })

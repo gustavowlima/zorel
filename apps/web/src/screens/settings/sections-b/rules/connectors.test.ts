@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { CATALOG, catalogBody, catalogOf, connectedOf, connectorBody, customServers, hiddenInReadMode, mayManageConnector, parsePasted, rowState, withScope } from "./connectors"
+import { accountBody, accountLabel, accountsOf, accountTaken, CATALOG, catalogBody, catalogOf, connectedOf, connectorBody, customServers, hiddenInReadMode, mayManageConnector, parsePasted, rowState, withScope } from "./connectors"
 
 const server = (over: object) => ({ id: "s1", projectId: null, name: "x", command: "", args: [], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0, ...over }) as never
 
@@ -78,4 +78,16 @@ test("a connector is made as the team's unless it is the person's own; the team'
   const hers = { ownerId: "ana" }
   expect([mayManageConnector(team, { id: "ana", role: "member" }), mayManageConnector(team, { id: "ana", role: "admin" }), mayManageConnector(team, { id: "ana", role: "owner" })]).toEqual([false, true, true])
   expect([mayManageConnector(hers, { id: "ana", role: "member" }), mayManageConnector(hers, { id: "bia", role: "admin" }), mayManageConnector(hers, { id: "bia", role: "owner" })]).toEqual([true, false, false])
+})
+
+test("a service's accounts: the person's before the team's, each with its name, and no two with the same", () => {
+  const github = CATALOG.find((c) => c.id === "github")!
+  const gh = (id: string, name: string, over: object = {}) => server({ id, name, url: github.url, ownerId: "ana", ...over }) as Parameters<typeof accountsOf>[0][number]
+  const main = gh("a", "GitHub", { createdAt: 1 })
+  const work = gh("b", "GitHub · Work", { createdAt: 2 })
+  const list = [gh("t", "GitHub", { ownerId: null }), work, main, gh("p", "GitHub", { projectId: "p1" }), server({ id: "x", url: "https://mine.test" })]
+  expect(accountsOf(list, github).map((s) => s.id)).toEqual(["a", "b", "t"]) // a project's own is on its page
+  expect([accountLabel(github, main), accountLabel(github, work), accountLabel(github, gh("c", "Acme"))]).toEqual([undefined, "Work", "Acme"])
+  expect([accountTaken([main, work], github, " work "), accountTaken([main, work], github, "Home"), accountTaken([main, work], github, "Work", "b")]).toEqual([true, false, false])
+  expect(accountBody(github, " Home ", "k")).toEqual({ ...catalogBody(github, "k"), name: "GitHub · Home" })
 })

@@ -15,7 +15,7 @@ import { reachOf } from "./engines/fs-scope"
 import { routerModel } from "./router"
 import { ftsQuery } from "./db"
 import { Secrets } from "./secrets"
-import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, guarded, injectionWarning, needsApproval, readResult, textResult } from "./tools"
+import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, freeName, guarded, injectionWarning, needsApproval, readResult, resultText, textResult } from "./tools"
 
 const REACH = reachOf("/tmp/zorel-data", "c", undefined) // what every turn names (tests)
 const feed = (p: Parser, file: string) =>
@@ -105,6 +105,11 @@ test("tool policy: annotation > name; sensitive beats read", () => {
   expect(needsApproval("approve", "write")).toBe(true)
   expect(needsApproval("auto", "sensitive")).toBe(false)
   expect(exposedName("Meu Jira", "get.issue")).toBe("Meu_Jira__get_issue")
+  expect(exposedName("GitHub · Work", "get_issue")).toBe("GitHub_Work__get_issue")
+  // Two accounts that read the same keep a name each, within the limit.
+  const taken = new Set(["a__x", "a__x_2", "b".repeat(64)])
+  expect([freeName("c__x", taken), freeName("a__x", taken)]).toEqual(["c__x", "a__x_3"])
+  expect(freeName("b".repeat(64), taken)).toBe(`${"b".repeat(62)}_2`)
 })
 
 test("consolidation: takes JSON with text around it, drops scopes not allowed", () => {
@@ -423,6 +428,21 @@ test("named points tolerate a plural", () => {
   expect(namedPoints("when do releases go out?", points)).toEqual(["1"])
   expect(namedPoints("two deploys", points)).toEqual(["1"])
   expect(namedPoints("the bus", points)).toEqual(["2"]) // short words aren't cut
+})
+
+test("a result cut in the middle of an emoji leaves it whole, and the rest is read from there", () => {
+  const whole = (text: string) => !/\p{Surrogate}/u.test(text)
+  const big = `${"x".repeat(COMPACT_HEAD - 1)}${"🎉".repeat(10_000)}`
+  const shown = (compact("chat-emoji", textResult(big)).content[0] as { text: string }).text
+  expect(whole(shown)).toBe(true)
+  const [, id, offset] = shown.match(/"id":"(r\d+)","offset":(\d+)/)!
+  expect(Number(offset)).toBe(COMPACT_HEAD - 1)
+  for (const at of [Number(offset), COMPACT_HEAD, COMPACT_HEAD + 1]) for (const length of [1, 2, 501]) {
+    const read = (readResult("chat-emoji", { id, offset: at, length }).content[0] as { text: string }).text
+    expect([whole(read), read.startsWith("🎉")]).toEqual([true, true])
+  }
+  expect(whole(resultText(textResult(`x${"🎉".repeat(30_000)}`)))).toBe(true)
+  expect(whole(readPage("Big", `x${"🎉".repeat(30_000)}`).text)).toBe(true)
 })
 
 test("a large tool result reaches the agent shortened, and the rest stays readable from that chat only", () => {
