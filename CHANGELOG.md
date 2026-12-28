@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.11] - 2026-12-28
+
 ### Added
 
 - **One card for each request:** when what you asked is split between agents, the chat shows one card with how far along it is, who does each part and how it stands, in place of a line for each hand-off and a card for each report. It keeps up by itself, grows when the plan does, and folds to its title at the end. It uses no tokens.
@@ -425,6 +427,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.11]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.11
 [0.8.10]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.10
 [0.8.9]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.9
 [0.8.8]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.8
