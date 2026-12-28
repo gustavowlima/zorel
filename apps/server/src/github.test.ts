@@ -19,9 +19,9 @@ afterEach(() => {
 
 const connector = (over: Partial<McpServer>) => ({ id: "gh", projectId: null, ownerId: null, url: "https://api.githubcopilot.com/mcp/", enabled: true, ...over }) as McpServer
 // What the requests of `person` are signed in with, given these connectors and keys.
-const envOf = (person: string, servers: McpServer[], keys: Record<string, string>, projectId: string | null = null) =>
+const envOf = (person: string, servers: McpServer[], keys: Record<string, string>, projectId: string | null = null, url: string | null = null) =>
   Effect.runPromise(
-    Effect.flatMap(makeGitHub, (github) => github.signIn(projectId)).pipe(
+    Effect.flatMap(makeGitHub, (github) => github.signIn(projectId, Effect.succeed(url))).pipe(
       Effect.provide([Layer.succeed(Connections, { list: Effect.succeed(servers) } as unknown as ConnectionsService), Secrets.memory(keys)]),
       Effect.provideService(Actor, { id: person, role: "member" })
     )
@@ -39,6 +39,72 @@ test("a person's requests use the GitHub they connected themselves: never a team
   expect((await envOf("ana", [connector({ projectId: "p1" })], keys, "p1")).GH_TOKEN).toBe("ana-key")
   delete process.env.ZOREL_SERVER
   expect(await envOf("ana", [connector({})], keys)).toEqual({})
+})
+
+test("with several GitHub accounts, a repository uses the one that may push to it, and the list has them all", async () => {
+  process.env.ZOREL_SERVER = "1"
+  const servers = [connector({ id: "home" }), connector({ id: "work" }), connector({ id: "old" })]
+  const keys = { [mcpEnvName("home", "ana")]: key("home-key"), [mcpEnvName("work", "ana")]: key("work-key"), [mcpEnvName("old", "ana")]: key("old-key") }
+  const real = globalThis.fetch
+  const asked: string[] = []
+  // home reads the public repository and lists its own; work pushes to both of the company's; old was revoked.
+  globalThis.fetch = (async (url: string, init: { headers: { Authorization: string } }) => {
+    const path = url.replace("https://api.github.com", "")
+    const who = init.headers.Authorization.replace("Bearer ", "")
+    asked.push(`${who} ${path}`)
+    if (who === "old-key") return new Response("{}", { status: 401 })
+    if (path.startsWith("/user/repos")) return Response.json([who === "home-key" ? { full_name: "ana/blog", clone_url: "https://github.com/ana/blog.git" } : { full_name: "acme/app", clone_url: "https://github.com/acme/app.git", private: true }, { full_name: "acme/open", clone_url: "https://github.com/acme/open.git" }])
+    if (who === "work-key" && path.startsWith("/repos/acme/")) return Response.json({ permissions: { push: true } })
+    return path === "/repos/acme/open" ? Response.json({ permissions: { push: false } }) : new Response("{}", { status: 404 })
+  }) as unknown as typeof fetch
+  try {
+    for (const url of ["https://github.com/acme/app.git", "https://github.com/acme/open"]) expect((await envOf("ana", servers, keys, null, url)).GH_TOKEN).toBe("work-key")
+    expect((await envOf("ana", servers, keys, null, "https://github.com/other/hidden")).GH_TOKEN).toBe("home-key") // none reaches it: the first
+    asked.length = 0
+    expect((await envOf("ana", servers, keys, null, "https://gitlab.com/acme/app")).GH_TOKEN).toBe("home-key")
+    expect((await envOf("ana", servers.slice(0, 1), keys, null, "https://github.com/acme/app")).GH_TOKEN).toBe("home-key")
+    expect(asked).toEqual([]) // nothing to choose: GitHub isn't asked
+    const list = (ids: string[]) =>
+      Effect.runPromise(
+        Effect.flatMap(makeGitHub, (github) => Effect.result(github.repositories)).pipe(
+          Effect.provide([Layer.succeed(Connections, { list: Effect.succeed(servers.filter((s) => ids.includes(s.id))) } as unknown as ConnectionsService), Secrets.memory(keys)]),
+          Effect.provideService(Actor, { id: "ana", role: "member" })
+        )
+      )
+    expect(await list(["old", "home", "work"])).toMatchObject({ success: { git: "ready", repositories: [{ name: "ana/blog" }, { name: "acme/open" }, { name: "acme/app" }] } })
+    expect(await list(["old"])).toMatchObject({ failure: { reason: "github_key" } })
+  } finally {
+    globalThis.fetch = real
+  }
+})
+
+test("the account picked for a repository is kept only when it may push, and one account never looks the repository up", async () => {
+  process.env.ZOREL_SERVER = "1"
+  const servers = [connector({ id: "home" }), connector({ id: "work" })]
+  const keys = { [mcpEnvName("home", "ana")]: key("home-key"), [mcpEnvName("work", "ana")]: key("work-key") }
+  const real = globalThis.fetch
+  let asked = 0
+  let down = true // GitHub fails once for the account that may push
+  globalThis.fetch = (async (_url: string, init: { headers: { Authorization: string } }) => {
+    asked++
+    if (init.headers.Authorization === "Bearer home-key") return Response.json({ permissions: { push: false } })
+    return down ? new Response("{}", { status: 502 }) : Response.json({ permissions: { push: true } })
+  }) as unknown as typeof fetch
+  const looks = (list: McpServer[], origin: Effect.Effect<string | null>, times: number) =>
+    Effect.runPromise(
+      Effect.flatMap(makeGitHub, (github) => Effect.forEach(Array.from({ length: times }), () => Effect.tap(github.signIn(null, origin), () => Effect.sync(() => (down = false))))).pipe(
+        Effect.map((envs) => envs.map((env) => env.GH_TOKEN)),
+        Effect.provide([Layer.succeed(Connections, { list: Effect.succeed(list) } as unknown as ConnectionsService), Secrets.memory(keys)]),
+        Effect.provideService(Actor, { id: "ana", role: "member" })
+      )
+    )
+  try {
+    expect(await looks(servers, Effect.succeed("https://github.com/acme/app"), 3)).toEqual(["home-key", "work-key", "work-key"])
+    expect(asked).toBe(4) // the third look used what the second kept
+    expect(await looks(servers.slice(0, 1), Effect.die("looked up"), 1)).toEqual(["home-key"])
+  } finally {
+    globalThis.fetch = real
+  }
 })
 
 test("git sends the key to github.com over https and nowhere else", () => {
@@ -99,7 +165,7 @@ test("a refusal says what to do; anything else keeps git's own words", async () 
 
   process.env.ZOREL_SERVER = "1"
   const failure = await Effect.runPromise(
-    Effect.flatMap(makeGitHub, (github) => Effect.flip(github.as(null, () => Effect.fail(new GitFailed({ message: ask }))))).pipe(
+    Effect.flatMap(makeGitHub, (github) => Effect.flip(github.as(null, Effect.succeed(null), () => Effect.fail(new GitFailed({ message: ask }))))).pipe(
       Effect.provide([Layer.succeed(Connections, { list: Effect.succeed([]) } as unknown as ConnectionsService), Secrets.memory()])
     )
   )

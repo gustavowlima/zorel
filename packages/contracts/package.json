@@ -13,6 +13,7 @@
     "./refs": "./src/refs.ts",
     "./comments": "./src/comments.ts",
     "./browser": "./src/browser.ts",
+    "./connector-name": "./src/connector-name.ts",
     "./content-kind": "./src/content-kind.ts",
     "./doc": "./src/doc.ts",
     "./live": "./src/live.ts",

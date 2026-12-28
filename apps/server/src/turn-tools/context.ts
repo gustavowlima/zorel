@@ -19,6 +19,7 @@ import type { ToolEffect } from "./tool-effects"
 export type ToolResult = CallToolResult
 export interface McpRoute {
   readonly server: string
+  readonly name: string // the connector's, as this turn tells it from another of the same name
   readonly tool: string
   readonly approve: boolean
   readonly writes: boolean

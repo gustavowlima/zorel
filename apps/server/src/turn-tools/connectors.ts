@@ -34,7 +34,7 @@ export const routeCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, pe
   if (route.approve) {
     const card = cardText(JSON.stringify(args, null, 2))
     if (!card) return textResult(TOO_LARGE, true)
-    const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: route.channel ? `${nameOf(agent)} wants to use ${name} from your own connectors; the answer shows in this channel` : `${nameOf(agent)} wants to use ${name}`, args: card, cwd: null, params: args, scope: `${route.server}:${person}`, about: { what: "connector", connector: routed.name, tool: route.tool } }, agent ? route.alwaysKey : null)
+    const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: route.channel ? `${nameOf(agent)} wants to use ${name} from your own connectors; the answer shows in this channel` : `${nameOf(agent)} wants to use ${name}`, args: card, cwd: null, params: args, scope: `${route.server}:${person}`, about: { what: "connector", connector: route.name, tool: route.tool } }, agent ? route.alwaysKey : null)
     if (outcome === "denied" || outcome === "expired") {
       keep({ tool: name, args: shown, status: "refused", result: "" })
       yield* finish(s, "refused")
@@ -60,7 +60,7 @@ export const routeCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, pe
   )
   // Who used which connection: a call that may change something leaves a line (reads stay in the turn's steps).
   if (route.writes) yield* audit.record(Actions.mcpUsed, { target: server, ...(agent && { actor: { type: "agent" as const, id: agent.id } }), after: { tool: route.tool, chatId: chat.id, turnId: row.id, personId: person }, outcome: r.isError ? ("failure" as const) : ("success" as const) })
-  const shownResult = guarded(r, `${server.name} (${route.tool})`) // the warning, if any, shows in the step too
+  const shownResult = guarded(r, `${route.name} (${route.tool})`) // the warning, if any, shows in the step too
   const out = resultText(shownResult)
   keep({ tool: name, args: shown, status: r.isError ? "error" : "ok", result: out.slice(0, STEP_RESULT_CHARS) })
   yield* finish(s, r.isError ? "error" : "ok", out)

@@ -150,7 +150,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
   if (connecting)
     return (
       <Suspense fallback={null}>
-        <ConnectGitHub onClose={() => setConnecting(false)} onConnected={() => (setConnecting(false), setError(undefined), load())} onFailed={() => (setConnecting(false), setRefused(t("connectors.failed")))} />
+        <ConnectGitHub onClose={() => setConnecting(false)} onLeave={onClose} onConnected={() => (setConnecting(false), setError(undefined), load())} onFailed={() => (setConnecting(false), setRefused(t("connectors.failed")))} />
       </Suspense>
     )
   return (
