@@ -32,6 +32,8 @@ export function taskState(t: Task, statuses: Readonly<Record<string, ChatStatus>
   if (asking.has(chat) || s?.state === "waiting") return "needsYou"
   if (t.outcome === "blocked") return "blocked"
   if (isYourTurn(t)) return "yourTurn"
+  // Its last reply failed: nothing moves it but a person or whoever gave it.
+  if (s?.state === "failed" && (t.taskChatId !== null || s.agentId === t.agentId)) return "blocked"
   if (s?.state === "running") return "working"
   return awaited(t, statuses, running) ? "waiting" : "queued"
 }

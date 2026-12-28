@@ -54,6 +54,13 @@ describe("tasks", () => {
     expect(taskState(task("x", { outcome: "done" }), {}, none, running)).toBe("yourTurn")
     expect(taskState(task("x"), { "t-x": status("t-x", "running") }, none, running)).toBe("working")
   })
+  test("one whose last reply failed is blocked, not in line; in a shared chat only by its own agent", () => {
+    const none = new Set<string>()
+    expect(taskState(task("x"), { "t-x": status("t-x", "failed") }, none)).toBe("blocked")
+    const shared = task("x", { taskChatId: null })
+    expect(taskState(shared, { c1: status("c1", "failed", { agentId: "a1" }) }, none)).toBe("blocked")
+    expect(taskState(shared, { c1: status("c1", "failed", { agentId: "a2" }) }, none)).toBe("queued")
+  })
   test("a wait in another chat changes nothing", () => {
     const none = new Set<string>()
     expect(taskState(task("x"), {}, none, [wait("t-y"), wait("c1")])).toBe("queued")
