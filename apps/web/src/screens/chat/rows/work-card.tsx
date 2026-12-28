@@ -5,6 +5,7 @@ import { formatDuration } from "@zorel/i18n"
 import { Check, ChevronRight } from "@zorel/icons"
 import { AgentFace, Collapse, cx } from "@zorel/ui"
 import { useEffect, useState } from "react"
+import { inSentence } from "../../tasks/rules"
 import { toneOf, useChatCtx } from "../chat-context"
 import { m } from "../messages"
 import { agentName } from "../model/labels"
@@ -33,9 +34,6 @@ function stateText({ task, state, subs, isNew }: Part): string {
   if (state === "working" && subs.length) return m("partWorkingOf", { done: subs.filter(isDone).length, total: subs.length })
   return state === "queued" && isNew ? m("partNew") : m(`part_${state}`)
 }
-
-/** "Test suite" goes on in a sentence as "test suite"; "CI" and "E2E" stay as they are. */
-const inSentence = (words: string) => (/^\p{Lu}\p{Ll}/u.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words)
 
 /** The same, and what it waits for with the time so far: the name is cut before the time is. */
 export function PartState({ part }: { part: Part }) {

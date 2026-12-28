@@ -1,7 +1,7 @@
 // One card per request (spec 062): what a person asked, as the parts it became, read from the tasks, the chats' statuses and
 // the open approvals the app already has. Pure and without React.
 import { report, taskLinkOf } from "@zorel/client"
-import { stateOf, workChat } from "../../tasks/rules"
+import { stateOf, waitOf, workChat } from "../../tasks/rules"
 import type { Task } from "../../tasks/types"
 import type { Approval, ChatStatus, Message, Wait } from "../types"
 
@@ -50,10 +50,10 @@ function shareOf({ task, state, subs }: Part): number {
   return all ? done / all : 0
 }
 
-function partStateOf(task: Task, approval: Approval | undefined, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>): PartState {
+function partStateOf(task: Task, approval: Approval | undefined, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>, running: readonly Wait[]): PartState {
   if (task.closed === "dropped") return "dropped"
   if (approval) return "needs"
-  const state = stateOf(task, approvals, statuses)
+  const state = stateOf(task, approvals, statuses, running)
   if (state === "done" || state === "yours") return "ready"
   if (state === "blocked" && task.outcome !== "blocked") return "failed"
   return state === "queued" && task.outcome === "partial" ? "partial" : state
@@ -63,10 +63,8 @@ function partStateOf(task: Task, approval: Approval | undefined, approvals: read
 export function partOf(task: Task, { tasks, approvals, statuses, running = [] }: Pick<WorksInput, "tasks" | "approvals" | "statuses" | "running">, split = Number.POSITIVE_INFINITY): Part {
   const subs = task.taskChatId ? tasks.filter((x) => x.chatId === task.taskChatId && !isReview(x) && x.closed !== "dropped") : []
   const approval = task.taskChatId && task.closed === null ? approvals.filter((a) => a.chatId === task.taskChatId).sort((a, b) => a.createdAt - b.createdAt)[0] : undefined
-  const stands = partStateOf(task, approval, approvals, statuses)
-  // Its agent ended the reply and is called back at the command's end: until then it waits, it isn't in line.
-  const wait = stands === "queued" || stands === "partial" ? running.find((w) => w.chatId === task.taskChatId) : undefined
-  const state = wait ? "waiting" : stands
+  const state = partStateOf(task, approval, approvals, statuses, running)
+  const wait = state === "waiting" ? waitOf(task, running) : undefined
   return { task, state, subs, approval, wait, agentIds: [...new Set([task.agentId, ...subs.map((x) => x.agentId)])], isNew: task.createdAt > split && state !== "ready" && state !== "dropped" }
 }
 

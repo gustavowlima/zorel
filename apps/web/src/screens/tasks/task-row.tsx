@@ -8,13 +8,15 @@ import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
 import { ROW_RULE } from "../row-list"
 import { m } from "./messages"
-import { workChat, type TaskState } from "./rules"
+import { inSentence, waitOf, workChat, type TaskState } from "./rules"
 import { canStart, menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
-import type { Agent, ChatStatus, Task } from "./types"
+import type { Agent, ChatStatus, Task, Wait } from "./types"
 
 export interface Crew {
   agents: readonly Agent[]
   statuses: Readonly<Record<string, ChatStatus>>
+  /** The commands agents left running (spec 063). */
+  running: readonly Wait[]
 }
 
 /** An agent's name, or Zorel's when there is none. */
@@ -26,7 +28,10 @@ export function Face({ agents, id, size = 28 }: { agents: readonly Agent[]; id: 
 }
 
 /** What the state says about a task: its age, what the agent is doing, when it closed; null when the state says it all. */
-export function detail(task: Task, state: TaskState, { statuses }: Crew, now = Date.now()): string | null {
+export function detail(task: Task, state: TaskState, { agents, statuses, running }: Crew, now = Date.now()): string | null {
+  const left = waitOf(task, running)
+  const mates = (statuses[workChat(task)]?.waits ?? []).filter((w) => w.agentId === task.agentId).flatMap((w) => w.on)
+  const awaited = mates.length ? mates.map((id) => agentName(agents, id)).join(", ") : left && inSentence(left.why)
   const details: Record<TaskState, string | null> = {
     yours: t("tasks.finished", { age: formatAge(task.updatedAt, now) }),
     queued: t("tasks.openFor", { age: formatAge(task.createdAt, now) }),
@@ -34,7 +39,7 @@ export function detail(task: Task, state: TaskState, { statuses }: Crew, now = D
     done: task.closedAt == null ? null : time(task.closedAt, now),
     needs: null,
     blocked: null,
-    waiting: null
+    waiting: awaited ? m("waitsFor", { what: awaited }) : null
   }
   return details[state]
 }

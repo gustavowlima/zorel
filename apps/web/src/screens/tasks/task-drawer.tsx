@@ -46,7 +46,7 @@ function DoneWhen({ checks }: { checks: NonNullable<Task["checks"]> }) {
 }
 
 /** A subtask its agent does in the same conversation is done or not yet: what that chat is doing says nothing of this one. */
-const subState = (sub: Task, { statuses }: Crew): TaskState => (sub.closed || isYours(sub) ? "done" : sub.taskChatId ? stateOf(sub, [], statuses) : "queued")
+const subState = (sub: Task, { statuses, running }: Crew): TaskState => (sub.closed || isYours(sub) ? "done" : sub.taskChatId ? stateOf(sub, [], statuses, running) : "queued")
 
 interface TaskDrawerProps {
   task: Task
@@ -67,7 +67,7 @@ export function TaskDrawer({ task, state, crew, subs = [], result, mark, onActio
   const [wait, setWait] = useState<string>() // the command whose output takes this drawer's place (spec 063)
   const now = Date.now()
   const source = [where(task, crew), task.closedAt === null ? m("created", { time: time(task.createdAt, now) }) : m("closedAt", { time: time(task.closedAt, now) })].join(" · ")
-  const doing = state === "working" ? detail(task, state, crew) : null
+  const doing = state === "working" || (state === "waiting" && !mark) ? detail(task, state, crew) : null
   const names = [...new Set([task.agentId, ...subs.map((x) => x.agentId)])].map((id) => agentName(crew.agents, id)).join(", ")
   // The menu's entries, what moves the task first; Delete stays in the menu.
   const entries = taskEntries(task, state).flatMap((entry) => (entry.type === "item" && entry.id !== "delete" ? [entry] : []))

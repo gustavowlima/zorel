@@ -9,6 +9,7 @@ export type Chat = Item<Engine["tasks"]["chats"]>
 export type Project = Item<Engine["tasks"]["projects"]>
 export type Routine = Item<Engine["tasks"]["routines"]>
 export type Suggestion = Item<Engine["tasks"]["suggestions"]>
+export type Wait = Item<Engine["tasks"]["runningWaits"]>
 export type Agent = Item<Engine["agents"]["list"]>
 export type ChatStatus = Parameters<Parameters<Engine["tasks"]["statuses"]>[0]>[0]
 export type NewTask = Parameters<Engine["tasks"]["create"]>[0]

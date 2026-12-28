@@ -10,5 +10,5 @@ export function useTaskState(chatId: string): TaskState | undefined {
   const live = useLive()
   if (tasks.kind !== "ready") return undefined
   const task = tasks.data.find((x) => x.taskChatId === chatId)
-  return task ? stateOf(task, live.approvals, live.statuses) : undefined
+  return task ? stateOf(task, live.approvals, live.statuses, live.running) : undefined
 }

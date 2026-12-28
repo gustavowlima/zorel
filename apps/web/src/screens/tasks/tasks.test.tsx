@@ -9,7 +9,7 @@ const e = vi.hoisted(() => {
   const fn = () => vi.fn()
   return {
     open: fn(), closed: fn(), chats: fn(), projects: fn(), routines: fn(), approvals: fn(), suggestions: fn(), close: fn(), remove: fn(), create: fn(), start: fn(),
-    startSuggestion: fn(), hideSuggestion: fn(), setting: fn(), setSetting: fn(), agents: fn(), push: { current: undefined as undefined | ((s: ChatStatus) => void) }
+    startSuggestion: fn(), hideSuggestion: fn(), setting: fn(), setSetting: fn(), agents: fn(), running: fn(), push: { current: undefined as undefined | ((s: ChatStatus) => void) }
   }
 })
 
@@ -19,7 +19,7 @@ vi.mock("../../engine", () => ({
     agents: { list: e.agents },
     settings: { suggestions: e.setting, setSuggestions: e.setSetting },
     tasks: {
-      open: e.open, closed: e.closed, chats: e.chats, projects: e.projects, routines: e.routines, approvals: e.approvals, suggestions: e.suggestions,
+      open: e.open, closed: e.closed, chats: e.chats, projects: e.projects, routines: e.routines, approvals: e.approvals, suggestions: e.suggestions, runningWaits: e.running,
       close: e.close, remove: e.remove, create: e.create, start: e.start, startSuggestion: e.startSuggestion, hideSuggestion: e.hideSuggestion,
       statuses: (cb: (s: ChatStatus) => void) => {
         e.push.current = cb
@@ -42,6 +42,7 @@ beforeEach(() => {
   e.projects.mockResolvedValue([project("p1", "Website")])
   e.routines.mockResolvedValue([])
   e.approvals.mockResolvedValue([])
+  e.running.mockResolvedValue([])
   e.suggestions.mockResolvedValue([])
   e.setting.mockResolvedValue({ enabled: false })
   e.setSetting.mockResolvedValue({ enabled: true })
@@ -76,6 +77,17 @@ test("a task in your turn offers Review and Mark as done, and the others nothing
   const other = screen.getByTestId("task-row-t2")
   expect(within(other).queryByRole("button", { name: "Review" })).toBeNull()
   expect(within(other).getByRole("status").textContent).toBe("Queued")
+})
+
+test("a task that waits, for a command its agent left running or for a teammate, is under Waiting and says for what", async () => {
+  e.open.mockResolvedValue([task({ id: "t1", taskChatId: "tc1" }), task({ id: "t2", taskChatId: "tc2" }), task({ id: "t3", taskChatId: "tc3" })])
+  e.running.mockResolvedValue([{ id: "w1", chatId: "tc1", agentId: "a1", command: "bun test", why: "Test suite", state: "running", exitCode: null, startedAt: 1, endedAt: null }])
+  show()
+  const group = await screen.findByRole("region", { name: "Waiting" })
+  expect(within(group).getByTestId("task-row-t1").textContent).toContain("waits for: test suite")
+  act(() => e.push.current?.(status({ chatId: "tc3", state: "idle", waits: [{ agentId: "a1", on: ["a2"], taskChatId: null }] })))
+  expect(within(group).getByTestId("task-row-t3").textContent).toContain("waits for: a2")
+  expect(within(screen.getByRole("region", { name: "Queued" })).getByTestId("task-row-t2")).toBeTruthy()
 })
 
 test("the groups come in priority order and the closed ones only on All", async () => {

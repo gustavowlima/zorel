@@ -421,8 +421,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
               <TaskDrawer
                 key={part.task.id}
                 task={part.task}
-                state={stateOf(part.task, allApprovals, statuses)}
-                crew={{ agents: data.agents, statuses }}
+                state={stateOf(part.task, allApprovals, statuses, running)}
+                crew={{ agents: data.agents, statuses, running }}
                 subs={part.subs}
                 result={result ? (
                   <div className="flex flex-col gap-1.5 text-body-sm wrap-anywhere">
