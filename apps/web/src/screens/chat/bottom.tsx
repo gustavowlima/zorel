@@ -1,11 +1,15 @@
 // What waits above the box (chat.rs `bottom`): the notice that every route hit its limit and the chat goes on by itself, the
-// teammates an agent waits on (with their task), (the queue, Send now, Stop and the box are the composer's).
+// teammates an agent waits on (with their task), the requests whose card is out of sight, (the queue, Send now, Stop and the box are the composer's).
 import { formatTime, t } from "@zorel/i18n"
-import { Button } from "@zorel/ui"
-import { Clock } from "@zorel/icons"
+import { Button, cx } from "@zorel/ui"
+import { ChevronRight, Clock } from "@zorel/icons"
 import { useShell } from "../../shell/store"
 import { useChatCtx } from "./chat-context"
+import { m } from "./messages"
 import { waitLabel } from "./model/labels"
+import { askedIn, foldedOf } from "./model/works"
+import { AnswerButton } from "./rows/answer-dialog"
+import { BARE } from "./rows/parts"
 import { TONE } from "./ui"
 
 const NOTICE = "flex items-center gap-3 rounded-card border border-border px-3 py-2 text-fg-secondary"
@@ -22,11 +26,12 @@ export function ResumeNotice({ at, onCancel }: { at: number; onCancel: () => voi
   )
 }
 
-/** The teammates an agent here waits on: a line each, and the task it gave, opened beside the chat. Not a task that waits for the person: its request is in the conversation. */
+/** The teammates an agent here waits on: a line each, and the task it gave, opened beside the chat. Not a task that waits for the person, whose request is in the conversation, nor one on a request's card. */
 export function Waits() {
   const ctx = useChatCtx()
   const { approvals } = useShell()
-  const waits = (ctx.chat.status?.waits ?? []).filter((wait) => !approvals.some((a) => a.chatId === wait.taskChatId))
+  const folded = foldedOf(ctx.works)
+  const waits = (ctx.chat.status?.waits ?? []).filter((wait) => !folded.has(wait.taskChatId ?? "") && !approvals.some((a) => a.chatId === wait.taskChatId))
   return (
     <>
       {waits.map((wait) => (
@@ -37,5 +42,24 @@ export function Waits() {
         </div>
       ))}
     </>
+  )
+}
+
+/** The requests that go on while their card is out of sight, in one line: how far along, what waits for the person, and the way to the card. */
+export function WorkLine({ hidden, onShow }: { hidden: ReadonlySet<string>; onShow: (id: string) => void }) {
+  const { works, actions } = useChatCtx()
+  const away = works.filter((w) => !w.ended && hidden.has(w.id))
+  const asked = askedIn(away)[0]
+  const to = away.find((w) => w.parts.some((p) => p.approval && p.approval === asked?.approval)) ?? away.at(-1)
+  if (!to) return null
+  return (
+    <div className="flex min-h-(--control-h-xs) items-center gap-3 px-3 text-small text-fg-muted">
+      <button type="button" className={cx(BARE, "flex min-w-0 flex-1 items-center gap-1 hover:text-fg-secondary")} onClick={() => onShow(to.id)}>
+        <span className="min-w-0 truncate">{away.length > 1 ? m("worksMoving", { count: away.length }) : to.title}</span>
+        {away.length > 1 ? null : <span className="flex-none tabular-nums">· {to.percent}%</span>}
+        {asked ? null : <ChevronRight size={16} className="ml-auto flex-none text-fg-dim" aria-hidden />}
+      </button>
+      {asked ? <AnswerButton approval={asked.approval} about={asked.about} onPress={() => actions.answer(asked.approval.id)} /> : null}
+    </div>
   )
 }

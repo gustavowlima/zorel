@@ -26,7 +26,7 @@ vi.mock("@legendapp/list/react", async () => {
   return { LegendList }
 })
 // The live row holds the question card's answer field.
-vi.mock("./rows/timeline-row", () => ({ TimelineRow: ({ row }: { row: { key: string } }) => (row.key === "t1" ? <div data-request="q1"><input data-ask-id="q1" aria-label="answer" /></div> : <span>{row.key}</span>) }))
+vi.mock("./rows/timeline-row", () => ({ TimelineRow: ({ row }: { row: { key: string } }) => (row.key === "t1" ? <div data-request="q1"><input data-ask-id="q1" aria-label="answer" /></div> : <span data-work={row.key === "m0" ? "ask" : undefined}>{row.key}</span>) }))
 
 import { Transcript } from "./transcript"
 import type { Row } from "./model/rules"
@@ -39,7 +39,7 @@ const rows: Row[] = [
 const view = (over: Partial<Parameters<typeof Transcript>[0]> = {}) => <Transcript chatId="c1" rows={rows} loaded reveal={undefined} label="Transcript" marks={[]} {...over} />
 const ask = { id: "q1", key: "t1", atEnd: true, label: "Ana asks you", face: { name: "Ana", color: null, position: 0 } }
 // Where the card is on screen: jsdom measures nothing, so a test says when it is below the view.
-const cardAt = (top: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { return (this.hasAttribute("data-request") ? { top, bottom: top + 100 } : { top: 0, bottom: 600 }) as DOMRect })
+const cardAt = (top: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { return (this.hasAttribute("data-request") || this.hasAttribute("data-work") ? { top, bottom: top + 100 } : { top: 0, bottom: 600 }) as DOMRect })
 const looked = () => act(async () => { await new Promise((r) => setTimeout(r, 200)) })
 const READING = "zorel.reading."
 const away = () => act(() => ctl.onScroll!({ nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 5000 }, layoutMeasurement: { height: 600 } } }))
@@ -172,4 +172,15 @@ test("a request already waiting when the chat opens at a saved place only offers
   away() // the restore lands away from the tail
   await looked()
   expect(screen.getByRole("button", { name: "Ana asks you" })).toBeTruthy()
+})
+
+test("the chat is told which cards of a request are out of sight, again when they come back", async () => {
+  const onWorksHidden = vi.fn()
+  cardAt(700)
+  render(view({ works: ["ask", "far"], onWorksHidden }))
+  await looked()
+  expect(onWorksHidden.mock.lastCall![0]).toEqual(new Set(["ask", "far"])) // below the view, and one whose row isn't mounted
+  cardAt(100)
+  away()
+  expect(onWorksHidden.mock.lastCall![0]).toEqual(new Set(["far"]))
 })

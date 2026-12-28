@@ -367,6 +367,9 @@ export const turns = sqliteTable(
     // already called the asker back, closed once every teammate answered) and whether an answer made progress.
     roundOf: text("round_of"),
     taskId: text("task_id"),
+    // Spec 062: the person's message this turn works on, handed down to every turn and task that comes from it. Null: no
+    // person asked (a routine), or it is from before.
+    requestId: text("request_id"),
     roundState: text("round_state", { enum: ["open", "covered", "closed"] }),
     roundProgress: integer("round_progress", { mode: "boolean" }).notNull().default(false)
   },
@@ -690,11 +693,12 @@ export const tasks = sqliteTable(
     subjectHash: text("subject_hash"), // SHA-256 of what the review was asked about
     tree: text(), // the project's files when the review was asked (a checkpoint's tree; null: no folder)
     checks: text({ mode: "json" }).$type<ReadonlyArray<TaskCheck>>().notNull().default([]), // what counts as done (spec 058)
+    requestId: text("request_id"), // the person's message it came from (spec 062), its own tasks' too; null: a routine's, or from before
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     closedAt: integer("closed_at")
   },
-  (t) => [index("tasks_by_chat").on(t.chatId, t.closed, t.createdAt), index("tasks_by_task_chat").on(t.taskChatId)]
+  (t) => [index("tasks_by_chat").on(t.chatId, t.closed, t.createdAt), index("tasks_by_task_chat").on(t.taskChatId), index("tasks_by_request").on(t.requestId)]
 )
 
 // Spec 033: suggestions are made by detectors (deterministic rules, no AI) reading the signals log. Not a task until

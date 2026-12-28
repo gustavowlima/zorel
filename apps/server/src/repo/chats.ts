@@ -5,6 +5,9 @@ import { pages, chats, messages, tasks } from "../schema"
 import { now, taskView } from "./shared"
 import type { Core } from "./core"
 
+/** The most tasks a chat's request cards read, the latest ones. */
+const REQUEST_TASKS_MAX = 500
+
 export const chatsRepo = ({ db, first, withMembers, chat, setMembers, setPeople, project }: Core) => ({
   // ---------- chats and messages ----------
   chats: () => Effect.orDie(db.select().from(chats).where(eq(chats.hidden, false)).orderBy(desc(chats.createdAt)).pipe(Effect.flatMap(withMembers))),
@@ -60,10 +63,10 @@ export const chatsRepo = ({ db, first, withMembers, chat, setMembers, setPeople,
   // Tasks (spec 027): stored are open or closed and the last report's outcome; the live state is derived by the clients.
   // A planned task's text (made by hand, not started): read when it starts.
   taskDetail: (id: string) => Effect.orDie(db.select({ detail: tasks.detail }).from(tasks).where(eq(tasks.id, id)).pipe(Effect.map((r) => r[0]?.detail ?? null))),
-  createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null; kind?: "work" | "review"; round?: number; subjectHash?: string | null; tree?: string | null }) =>
+  createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null; kind?: "work" | "review"; round?: number; subjectHash?: string | null; tree?: string | null; requestId?: string | null }) =>
     Effect.gen(function* () {
       const at = now()
-      const row = { id: crypto.randomUUID(), kind: "work" as const, round: 1, subjectHash: null, tree: null, verdict: null, checks: [], ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
+      const row = { id: crypto.randomUUID(), kind: "work" as const, round: 1, subjectHash: null, tree: null, verdict: null, checks: [], ...input, requestId: input.requestId ?? null, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
       yield* db.insert(tasks).values(row)
       return row
     }).pipe(Effect.orDie),
@@ -87,6 +90,19 @@ export const chatsRepo = ({ db, first, withMembers, chat, setMembers, setPeople,
         .orderBy(...(q.open ? [desc(tasks.createdAt)] : [desc(tasks.closedAt)]))
         .limit(q.limit)
         .pipe(Effect.map((rows) => rows.map(taskView)))
+    ),
+  // Every task that came from what people asked in a chat (spec 062), its tasks' own tasks too, oldest first.
+  requestTasks: (chatId: string) =>
+    Effect.orDie(
+      db
+        .select({ task: tasks, projectId: chats.projectId, chatTitle: chats.title })
+        .from(tasks)
+        .innerJoin(chats, eq(chats.id, tasks.chatId))
+        .innerJoin(messages, eq(messages.id, tasks.requestId))
+        .where(eq(messages.chatId, chatId))
+        .orderBy(desc(tasks.createdAt))
+        .limit(REQUEST_TASKS_MAX)
+        .pipe(Effect.map((rows) => rows.map(taskView).reverse()))
     ),
   task: (id: string) =>
     Effect.orDie(

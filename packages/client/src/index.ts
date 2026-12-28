@@ -52,7 +52,7 @@ export { Anchor, Author, COMMENT_ERRORS, MAX_BODY, MAX_QUOTE, MAX_THREADS, type 
 export { kindOfFile, type ContentKind } from "@zorel/contracts/content-kind"
 export { STEP_CUT } from "@zorel/contracts/steps"
 /** What a message's text and steps carry that is drawn as more than text (the phone reads the same). */
-export { artifactsOf, browserUse, type Copy, excerpt, isFrom, proposalOf, type Quote, readQuote, type Report, report, shownCopies, withQuote } from "@zorel/contracts/chat-text"
+export { artifactsOf, browserUse, type Copy, excerpt, isFrom, proposalOf, type Quote, readQuote, type Report, report, shownCopies, taskLinkOf, withQuote } from "@zorel/contracts/chat-text"
 export { SHEET_LIMITS, type SheetPreview } from "@zorel/contracts/files"
 
 /** Spec 045: the live room of an artifact (a Yjs document and its awareness over one binary socket). */

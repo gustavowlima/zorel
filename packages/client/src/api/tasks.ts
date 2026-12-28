@@ -17,6 +17,8 @@ export const tasksApi = (client: Client) => ({
   open: () => client.get("/api/tasks?open=1", Schema.Array(Task)),
   /** The closed tasks, newest first, as far as `limit` (Todas and the board's Done column read the last 100). */
   closed: (limit = 100) => client.get(`/api/tasks?open=0&limit=${limit}`, Schema.Array(Task)),
+  /** Every task that came from what people asked in a chat, open or closed, its tasks' own tasks too (spec 062). */
+  ofRequests: (chatId: string) => client.get(`/api/chats/${encodeURIComponent(chatId)}/request-tasks`, Schema.Array(Task)),
   /** Closing or reopening is the person's choice: the agent's turn is not stopped. */
   close: (id: string, closed: TaskClosed) => client.patch(`/api/tasks/${encodeURIComponent(id)}`, { closed }, Task),
   /** Deletes a task and the ones its own chat gave: their work stops, the conversations stay. */

@@ -6,7 +6,7 @@ import { toneOf, useChatCtx } from "../chat-context"
 import { ENTER, RowCard } from "./parts"
 
 const LOOKS = {
-  open: { card: cx("bg-surface", ENTER), head: "items-start px-4 pt-4", face: 36, who: "flex-col", name: "text-body leading-5 text-fg", doing: "leading-4", body: "gap-3 pt-3 pr-4 pb-4 pl-16" },
+  open: { card: cx("bg-surface", ENTER), head: "items-center px-4 pt-3.5", face: 28, who: "flex-col", name: "text-body leading-5 text-fg", doing: "leading-small", body: "gap-3 pt-3 pr-4 pb-4 pl-14 phone:pl-4" },
   answered: { card: "bg-canvas", head: "items-center px-4 pt-3", face: 24, who: "flex-wrap items-baseline gap-x-1.5", name: "text-body-sm text-fg-secondary", doing: "", body: "gap-2 pt-2 pr-4 pb-3 pl-13" }
 } as const
 type Look = keyof typeof LOOKS

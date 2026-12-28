@@ -6,6 +6,20 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **One card for each request:** when what you asked is split between agents, the chat shows one card with how far along it is, who does each part and how it stands, in place of a line for each hand-off and a card for each report. It keeps up by itself, grows when the plan does, and folds to its title at the end. It uses no tokens.
+- **Answer without losing your place:** a part that needs you has a small Answer button; the question opens over the chat, and closing it answers nothing. While the card is off the screen, a line over the message box says how it goes and brings the same button.
+- **A part's details beside the chat:** press it to see its result, its subtasks, what counts as done and its own conversation.
+
+### Changed
+
+- **Questions and permission requests are tidier,** in the chat and in Notifications: one column, and your own answer as the last of the options.
+
+### Fixed
+
+- **A task whose reply failed no longer reads as Queued** in Tasks: it reads as Blocked.
+
 ## [0.8.10] - 2026-12-28
 
 ### Added

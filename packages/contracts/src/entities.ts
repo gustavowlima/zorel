@@ -588,6 +588,8 @@ export const Step = Schema.Struct({
 export type Step = typeof Step.Type
 // Spec 035: the tool a teammate calls when a hand-off asks nothing of it; its reply keeps no text.
 export const PASS_TOOL_NAME = "zorel_pass"
+/** How the client id of the Continue button's message starts: it goes on with the request before it, not a new one (spec 062). */
+export const CONTINUE_PREFIX = "continue:"
 // The steps that did work: not Thought or Replied (counted and shown as work, they'd put a pill on every answer), nor
 // a pass (it did nothing).
 export const workSteps = <S extends { readonly tool: string | null }>(steps: ReadonlyArray<S>) => steps.filter((s) => s.tool !== "thought" && s.tool !== "reply" && s.tool !== PASS_TOOL_NAME)

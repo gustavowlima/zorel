@@ -2,7 +2,7 @@
 // models, accounts, memories, context, trace) and what it does (send, steer, interrupt, retry, decide, rewind, undo).
 // The pure folds the screen needs (the chat state reducer, the reply layout, the steps summary) are the contract's own;
 // they are handed out here so a component never imports the contract.
-import { Agent, Chat, ContextUsage, Memory, Message, ModelInfo, ProviderAccount, Trace } from "@zorel/contracts"
+import { Agent, Chat, CONTINUE_PREFIX, ContextUsage, Memory, Message, ModelInfo, ProviderAccount, Trace } from "@zorel/contracts"
 import type { ChatPatch } from "@zorel/contracts"
 import { emptyChat, reduceChat, workingAgents } from "@zorel/contracts/chat-state"
 import { ChatEvent } from "@zorel/contracts/events"
@@ -64,9 +64,9 @@ export const chatsApi = (client: Client) => ({
     client.stream("subscribeChat", { chatId }, ChatEvent, onEvent, onError),
 
   // ---- what the screen does ----
-  /** Sends a message (the agents it names must be in the chat already: `patch` their ids first). */
-  send: (chatId: string, input: { text: string; attachmentIds?: string[] }) =>
-    client.rpc("send", { chatId, clientId: clientId(), text: input.text, timeZone: ownZone(), ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }, Sent),
+  /** Sends a message (the agents it names must be in the chat already: `patch` their ids first). `goesOn`: it continues the request before it. */
+  send: (chatId: string, input: { text: string; attachmentIds?: string[]; goesOn?: boolean }) =>
+    client.rpc("send", { chatId, clientId: `${input.goesOn ? CONTINUE_PREFIX : ""}${clientId()}`, text: input.text, timeZone: ownZone(), ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }, Sent),
   /** Into the reply in progress when its engine takes it (`joined`), else that reply stops and this is a turn of its own. */
   steer: (chatId: string, input: { text: string; attachmentIds?: string[] }) =>
     client.rpc("steer", { chatId, text: input.text, ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }, Steered),

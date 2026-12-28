@@ -91,7 +91,7 @@ const taskCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Record<str
     }
   }
   const reply = args.reply !== false
-  const made = yield* startTask(chat, agent, target, task, { reply, outside: row.outside, context: lender ? "" : yield* contextFor(ctx, earlier?.id ?? planned?.id), continues: earlier, turnId: row.id, planned: planned?.id, checks })
+  const made = yield* startTask(chat, agent, target, task, { reply, outside: row.outside, context: lender ? "" : yield* contextFor(ctx, earlier?.id ?? planned?.id), continues: earlier, turnId: row.id, requestId: row.requestId, planned: planned?.id, checks })
   tasked.set(row.id, new Set([...(tasked.get(row.id) ?? []), target.id]))
   yield* finish(s, "ok", `#/chat/${made.chatId}`)
   const later = ` Task id: ${made.id} (pass it as continues to go on with this same work later).`
@@ -138,7 +138,7 @@ const reviewCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Record<s
   for (let up = open.find((t) => t.id === chat.id); up?.taskOf; up = open.find((t) => t.id === up!.taskOf)) depth++
   if (depth >= MAX_TASK_DEPTH) return textResult("This is already a task inside a task: answer with what you have.", true)
   const s = yield* step(`Review by ${target.name}`, REVIEW_TOOL.name)
-  const { chatId: id } = yield* startTask(chat, agent, target, `${focus ? `Check: ${focus}\n\n` : ""}${subject}`, { reply: true, outside: row.outside, review: { round, hash, tree }, turnId: row.id })
+  const { chatId: id } = yield* startTask(chat, agent, target, `${focus ? `Check: ${focus}\n\n` : ""}${subject}`, { reply: true, outside: row.outside, review: { round, hash, tree }, turnId: row.id, requestId: row.requestId })
   tasked.set(row.id, new Set([...(tasked.get(row.id) ?? []), target.id]))
   yield* finish(s, "ok", `#/chat/${id}`)
   return textResult(`Review asked of ${target.name} (round ${round} of ${MAX_REVIEW_ROUNDS}). The verdict comes back here as a message, and you continue then. Until it says approved, don't call this work approved.`)
@@ -176,7 +176,7 @@ const notYet = Effect.fnUntraced(function* (ctx: TurnToolCtx, goal: Task, parts:
 
 // zorel_task (spec 027): the plan of this chat. Create for anyone in it; retitle or close only the tasks of this chat.
 const boardTaskCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Record<string, unknown>) {
-  const { rt, chat, agent } = ctx
+  const { rt, chat, row, agent } = ctx
   const { store, nameOf } = rt
   const all = visibleTo(yield* store.agents(), [...chat.agentIds, ...(yield* crewIds(store, chat.projectId))])
   const title = typeof args.title === "string" ? taskTitle(args.title) : ""
@@ -188,7 +188,7 @@ const boardTaskCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Recor
     if (!who) return textResult(args.agent === undefined ? "Name the agent (id or @handle)." : `No agent "${String(args.agent)}" here. Find one with zorel_list_agents.`, true)
     if (who.id !== agent?.id && !chat.agentIds.includes(who.id)) return textResult(`${who.name} isn't in this chat. Suggest the user add them here, or keep the task for yourself.`, true)
     if (!items.length && who.id === agent?.id && chat.agentIds.length > 1) return textResult("Say what counts as done: done_when, 1 to 8 short items you can prove.", true)
-    const made = yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent?.id ?? null, title })
+    const made = yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent?.id ?? null, title, requestId: row.requestId })
     if (items.length) yield* store.editChecks(made.id, (had) => addChecks(had, items))
     yield* tasksChanged
     return textResult(JSON.stringify({ id: made.id, title: made.title, agent: nameOf(who) }))

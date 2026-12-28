@@ -42,7 +42,10 @@ export interface Ask {
 }
 /** How long the list takes to mount and measure a card, before it is looked for on screen. */
 const LOOK_MS = 150
+/** How much of a card must show for it to be in sight: about a line of it. */
+const SEEN_PX = 32
 const NO_ASKS: ReadonlyArray<Ask> = []
+const NO_WORKS: ReadonlyArray<string> = []
 
 interface TranscriptProps {
   /** The chat shown: its reading place is kept under this id. */
@@ -56,6 +59,9 @@ interface TranscriptProps {
   marks: ReadonlyArray<ScrollRailItem>
   /** What waits on the person, oldest first. */
   asks?: ReadonlyArray<Ask>
+  /** The requests whose card is watched, and who is told which of those cards are out of sight. */
+  works?: ReadonlyArray<string>
+  onWorksHidden?: (ids: ReadonlySet<string>) => void
   /** The list reached its first row and the chat has earlier messages: fetch the page before. */
   onLoadOlder?: (() => void) | undefined
 }
@@ -66,7 +72,7 @@ const logged = (what: string) => (error: unknown) => console.error(what, error)
 const writing = (el: Element | null) =>
   (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) ? el.value !== "" : el instanceof HTMLElement && el.isContentEditable && (el.textContent ?? "").trim() !== ""
 
-export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = NO_ASKS, onLoadOlder }: TranscriptProps) {
+export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = NO_ASKS, works = NO_WORKS, onWorksHidden, onLoadOlder }: TranscriptProps) {
   const list = useRef<LegendListRef>(null)
   const box = useRef<HTMLDivElement>(null)
   const [away, setAway] = useState(false)
@@ -100,29 +106,35 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
   useLayoutEffect(() => flush, [flush])
 
   const latestAsks = useRef(asks)
+  const latestWorks = useRef({ works, onWorksHidden })
   useLayoutEffect(() => {
     latestAsks.current = asks
+    latestWorks.current = { works, onWorksHidden }
   })
   const look = useCallback(() => {
     const view = box.current?.getBoundingClientRect()
     if (!view) return
-    const out = latestAsks.current.filter(({ id }) => {
-      const card = box.current?.querySelector(`[data-request="${CSS.escape(id)}"]`)?.getBoundingClientRect()
-      return !card || card.bottom < view.top || card.top > view.bottom
-    })
+    const unseen = (name: string) => (id: string) => {
+      const card = box.current?.querySelector(`[${name}="${CSS.escape(id)}"]`)?.getBoundingClientRect()
+      return !card || card.bottom < view.top + SEEN_PX || card.top > view.bottom - SEEN_PX
+    }
+    latestWorks.current.onWorksHidden?.(new Set(latestWorks.current.works.filter(unseen("data-work"))))
+    const out = latestAsks.current.filter(({ id }) => unseen("data-request")(id))
     setHidden((was) => (was.length === out.length && out.every((ask, i) => ask.id === was[i]) ? was : out.map((ask) => ask.id)))
   }, [])
   const asked = asks.map((ask) => ask.id).join()
+  const watched = works.join()
   useEffect(() => {
-    if (!asked) return setHidden([])
+    if (!asked) setHidden([])
+    if (!asked && !watched) return
     const id = setTimeout(look, LOOK_MS)
     return () => clearTimeout(id)
-  }, [asked, rows, look])
+  }, [asked, watched, rows, look])
 
   const onScroll = useCallback(({ nativeEvent }: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
     const near = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < NEAR_BOTTOM_PX
     setAway((was) => (was === !near ? was : !near))
-    if (latestAsks.current.length > 0) look()
+    if (latestAsks.current.length > 0 || latestWorks.current.works.length > 0) look()
     if (!placed.current) return
     scrolled.current = { near }
     clearTimeout(saveTimer.current)

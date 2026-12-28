@@ -461,3 +461,85 @@ test("Reply quotes a message over the box, calls the agent who wrote it, and the
   await push(snapshot([...before, message("m4", { role: "user", text, agentId: null })]))
   expect((await screen.findByTitle("Go to the message")).textContent).toBe("RexUse one table")
 })
+
+// ---- one card for each request (spec 062) ----
+const part = (id: string, over: Record<string, unknown> = {}) => ({ id, chatId: "c1", taskChatId: `chat-${id}`, agentId: "a2", byAgentId: "a1", requestId: "m1", title: `Part ${id}`, closed: null, outcome: null, projectId: null, chatTitle: "Checkout", createdAt: 1500, updatedAt: 1600, closedAt: null, ...over })
+const partChat = (id: string) => ({ ...taskChat, id: `chat-${id}`, title: `Rex: Part ${id}` })
+const split = [message("m1", { role: "user", text: "Launch posts", agentId: null }), message("m2", { text: "I split it in two.", at: 2000 })]
+const openRequest = async (parts: unknown[], approvals: unknown[] = [], messages = split) => {
+  ctl.answers["/api/chats"] = [chat, partChat("A"), partChat("B")]
+  ctl.answers["/api/chats/c1/request-tasks"] = parts
+  ctl.answers.approvals = approvals
+  render(<MemoryRouter><ShellProvider><ChatScreen chatId="c1" /></ShellProvider></MemoryRouter>)
+  await screen.findByRole("heading", { name: "Checkout" })
+  await push(snapshot(messages))
+  return screen.findByRole("region", { name: "Launch posts" })
+}
+const asks = { ...question, id: "q7", chatId: "chat-A", agentId: "a2" }
+const reportOf = (id: string) => message(`r${id}`, { agentId: "a2", at: 3000, text: `Status: done. Result: Two posts, ready. Evidence: read twice.\n\n[Open the task](#/chat/chat-${id})` })
+
+test("a request that became two parts is one card: how far along, a line each, and no hand-off lines or reports", async () => {
+  const card = await openRequest([part("A", { outcome: "done" }), part("B")], [], [...split, reportOf("A")])
+  expect(within(card).getByRole("progressbar", { name: "Progress" }).getAttribute("aria-valuenow")).toBe("50")
+  expect(within(card).getByText("1 of 2 tasks ready")).toBeTruthy()
+  expect(within(card).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Part ARexReady", "Part BRexIn line"])
+  expect(screen.queryByRole("button", { name: "Task: Part A" })).toBeNull()
+  expect(screen.queryByText("Two posts, ready")).toBeNull()
+})
+
+test("a part that asks has a button in place of its state; the question is answered in a dialog, and closing it answers nothing", async () => {
+  const card = await openRequest([part("A"), part("B")], [asks])
+  expect(screen.queryByRole("radio")).toBeNull() // nothing opened in the conversation
+  fireEvent.click(within(card).getByRole("button", { name: "Answer: Part A" }))
+  const sent = ctl.rpcs.filter(([tag]) => tag === "decide").length
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(ctl.rpcs.filter(([tag]) => tag === "decide")).toHaveLength(sent)
+  fireEvent.click(within(card).getByRole("button", { name: "Answer: Part A" }))
+  const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).getByText("Which port?")).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole("radio", { name: "8080" }))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(ctl.rpcs.findLast(([tag]) => tag === "decide")).toEqual(["decide", { approvalId: "q7", outcome: "approved", reason: "8080" }]))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
+test("a permission a part asks for is reviewed in the same dialog", async () => {
+  const card = await openRequest([part("A"), part("B")], [{ ...asks, kind: "command", tool: "Bash", summary: "Run curl", args: "curl x", actionHash: "h9" }])
+  fireEvent.click(within(card).getByRole("button", { name: "Review: Part A" }))
+  const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).getByText("curl x")).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole("button", { name: "Deny" }))
+  await waitFor(() => expect(ctl.rpcs.findLast(([tag]) => tag === "decide")).toEqual(["decide", { approvalId: "q7", outcome: "denied", actionHash: "h9" }]))
+})
+
+test("a part opens beside the chat with what came of it and its subtasks", async () => {
+  const sub = part("S", { chatId: "chat-A", taskChatId: null, byAgentId: "a2", title: "Pictures" })
+  const card = await openRequest([part("A", { outcome: "done" }), part("B"), sub], [], [...split, reportOf("A")])
+  fireEvent.click(within(card).getByRole("button", { name: /^Part A/ }))
+  const panel = await screen.findByRole("complementary", { name: "Task: Part A" })
+  expect(within(within(panel).getByRole("region", { name: "Result" })).getByText("Two posts, ready")).toBeTruthy()
+  expect(within(panel).getByRole("region", { name: "Subtasks" }).textContent).toContain("Pictures")
+})
+
+test("a card that ended folds to its title, and opens to its lines", async () => {
+  const card = await openRequest([part("A", { outcome: "done" }), part("B", { outcome: "done" })])
+  const head = within(card).getByRole("button", { name: /2 tasks ready in/ })
+  expect(within(card).queryByRole("progressbar")).toBeNull()
+  expect(head.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(head)
+  expect(head.getAttribute("aria-expanded")).toBe("true")
+  expect(within(card).getAllByRole("listitem")).toHaveLength(2)
+})
+
+test("while its card is out of sight a request is one line over the box, and its question is answered from there", async () => {
+  await openRequest([part("A"), part("B")], [asks])
+  const measured = HTMLElement.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function (this: Element) { return this.hasAttribute("data-work") ? ({ top: 900, bottom: 1000 } as DOMRect) : measured.call(this as HTMLElement) }
+  delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect
+  await push(snapshot([...split, message("m3", { text: "Meanwhile.", at: 2500 })]))
+  const bottom = screen.getByTestId("chat-bottom")
+  expect(await within(bottom).findByRole("button", { name: /Launch posts\s*· 0%/ })).toBeTruthy()
+  fireEvent.click(within(bottom).getByRole("button", { name: "Answer: Part A" }))
+  expect(await screen.findByRole("dialog")).toBeTruthy()
+})

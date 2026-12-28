@@ -175,7 +175,7 @@ export default function Tasks() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
         <Presence show={seen !== undefined}>
           {ready && seen && (
-            <TaskDrawer key={seen.id} task={seen} state={stateOf(seen, approvals, statuses)} crew={{ agents: ready.agents, statuses }} onAction={act} onOpen={open} onClose={() => see(null)} />
+            <TaskDrawer key={seen.id} task={seen} state={stateOf(seen, approvals, statuses)} crew={{ agents: ready.agents, statuses }} subs={seen.taskChatId ? [...ready.open, ...ready.closed].filter((task) => task.chatId === seen.taskChatId && task.kind !== "review" && task.closed !== "dropped") : []} onAction={act} onOpen={open} onClose={() => see(null)} />
           )}
         </Presence>
       </div>
