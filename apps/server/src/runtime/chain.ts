@@ -246,6 +246,9 @@ export const makeChaining = (rt: RuntimeCore) => {
   // the asking agent takes the next turn there (or the chat's lead, if it left). Once per task.
   const reportTask: RuntimeCore["reportTask"] = (chatId, done) =>
     Effect.gen(function* () {
+      // Its agent left a command running (spec 063) and goes on when that ends: this isn't its result yet. The second look
+      // is for one that ended while this chat's worker was closing: its turn is in the queue.
+      if ((yield* store.openWaits(chatId)).length || (yield* store.queuedTurns(chatId)).length) return
       const [task] = yield* store.openTasks({ id: chatId })
       // Its agent ended its turn to wait for the asker's answer (spec 055): not a report. One that failed or was stopped
       // waits no more, and reports as any other.
@@ -263,7 +266,7 @@ export const makeChaining = (rt: RuntimeCore) => {
       // An answer without its Status line is often a word on the way, not the result: its agent is asked once to hand it in.
       if (task && own && !own.closed && !said && done?.agent && done.text.trim() && !done.followUp) {
         const chat = yield* store.chat(chatId)
-        if (chat && (yield* store.chainOf(chatId)).spent < MAX_CHAIN_TURNS) return yield* callBack(chat, done.agent, { model: chat.model, accountId: chat.accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, own.id)
+        if (chat && (yield* store.chainOf(chatId)).spent < MAX_CHAIN_TURNS) return void (yield* callBack(chat, done.agent, { model: chat.model, accountId: chat.accountId, outside: (yield* store.outsideIds(chatId)).size > 0, followUp: true }, own.id))
       }
       const outcome = said === "done" && missing ? "partial" : said
       const verdict = review && done?.text ? reviewVerdict(done.text) : null
@@ -341,13 +344,19 @@ export const makeChaining = (rt: RuntimeCore) => {
 
   // An agent goes on by itself (a result came back, a goal is still open): within the chain's budget, as any turn no person
   // asked for (spec 058). Past it the chat says so, with Continue.
-  const callBack = (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean; requestId?: string | null | undefined }, turnId: string) =>
+  const callBack = (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean; requestId?: string | null | undefined; waitId?: string; personId?: string | null }, turnId: string) =>
     Effect.gen(function* () {
-      if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* stopped(chat.id, turnId, who, "budget")
+      if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* Effect.as(stopped(chat.id, turnId, who, "budget"), false)
       if (chat.resumeAt !== null) yield* Effect.andThen(store.setResumeAt(chat.id, null), listsChanged("chats")) // it goes on now: a try set for later isn't needed
       const turn = yield* store.enqueueChained({ chatId: chat.id, agentId: who.id, depth: 1, personId: rt.speaker.get(chat.id) ?? null, ...input })
       yield* rt.publish(chat.id, ev("queued", { turn: store.toTurn(turn) }))
       yield* rt.ensureWorker(chat.id)
+      return true
+    })
+  const callFor: RuntimeCore["callFor"] = (chat, agentId, input, turnId) =>
+    Effect.gen(function* () {
+      const { who, model, accountId } = listener(chat, yield* members(store, chat), agentId)
+      return who ? yield* callBack(chat, who, { model, accountId, ...input }, turnId) : false
     })
 
   // A team's chat went quiet (spec 058): nobody works in it or on a task it waits for. A goal still open on its board calls
@@ -356,7 +365,7 @@ export const makeChaining = (rt: RuntimeCore) => {
     Effect.gen(function* () {
       if (last.trim() === NOTHING_TO_REPORT) return
       const chat = yield* store.chat(chatId)
-      if (!chat || chat.agentIds.length < 2 || (yield* store.openTasks({ chatId })).length) return
+      if (!chat || chat.agentIds.length < 2 || (yield* store.openTasks({ chatId })).length || (yield* store.openWaits(chatId)).length) return
       const goals = (yield* store.plannedTasks(chatId)).filter((t) => t.outcome !== "blocked") // blocked: it waits for the person
       const goal = goals[0]
       if (!goal) return
@@ -373,6 +382,6 @@ export const makeChaining = (rt: RuntimeCore) => {
       const { model, accountId } = listener(chat, yield* members(store, chat), who.id)
       yield* callBack(chat, who, { model, accountId, ...(promptId && { promptId }), outside: (yield* store.outsideIds(chat.id)).size > 0, followUp: true, requestId: (yield* store.task(goalId))?.requestId }, goalId)
     })
-  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callBack, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
+  return { teamCalls, chain, taskChat, startTask, reportTask, followUp, callBack, callFor, callGoal, heldUp, askAsker, answerQuestion, dropLostQuestions }
 }
 export type Chaining = ReturnType<typeof makeChaining>

@@ -6825,6 +6825,112 @@
         "$ref": "#/$defs/Task"
       }
     },
+    "Wait": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "running",
+            "ended",
+            "stopped",
+            "limit",
+            "cut"
+          ]
+        },
+        "exitCode": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "endedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "chatId",
+        "agentId",
+        "command",
+        "why",
+        "state",
+        "exitCode",
+        "startedAt",
+        "endedAt"
+      ],
+      "additionalProperties": true
+    },
+    "TasksWaitsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Wait"
+      }
+    },
     "DiaryEntry": {
       "type": "object",
       "properties": {

@@ -190,6 +190,8 @@ interface TurnInput {
   readonly canPropose?: boolean | undefined // false: the agent only reads (no zorel_propose_skill)
   readonly messages: ReadonlyArray<Message> // since the summary, in order; the last is from the user or another agent
   readonly board?: string | undefined // the chat's open tasks (tasks.ts boardText), for the agent that leads it
+  readonly called?: string | undefined // no one wrote either: long work it left running ended, and how (spec 063)
+  readonly running?: string | undefined // what it still has running in this chat
   readonly followUp?: keyof typeof FOLLOW_UP | undefined // no one wrote: the server calls the agent to go on (spec 058)
   readonly cwd: string
   readonly filesDir?: string | undefined // where this chat's attachments live (<dataDir>/attachments/<chat>)
@@ -300,6 +302,7 @@ export function buildTurn(i: TurnInput): Turn {
       )
     : undefined
   const board = section("The team's board (open work, as Zorel has it now)", handsOver ? i.board : "")
+  const running = section("Commands you left running (zorel_wait with the id reads or stops one; you're called back when it ends)", i.running)
   const summary = section("Summary of what came before in this conversation", i.chat.summary)
   // Recalled text is old data people and tools wrote: it opens with a notice, and nothing in it can close <context>.
   const excerpts = (i.excerpts ?? []).map((e) => `- [${e.chatTitle} · ${e.author} · ${new Date(e.at).toISOString().slice(0, 10)}] ${e.text}`).join("\n")
@@ -307,7 +310,7 @@ export function buildTurn(i: TurnInput): Turn {
   const retrieved = recalledParts.length ? section("Recalled", [UNTRUSTED_NOTICE, ...recalledParts].join("\n\n")) : undefined
   // "Tomorrow at 9" is the person's: the server may be hours away from them, on another day.
   const now = i.zone && `Now, where the person is: ${new Intl.DateTimeFormat("en-CA", { timeZone: i.zone, dateStyle: "short", timeStyle: "short", hourCycle: "h23" }).format(new Date())}, ${new Intl.DateTimeFormat("en-US", { timeZone: i.zone, weekday: "long" }).format(new Date())} (${i.zone}).`
-  const dynamic = noClose([now, copy, ...skillBodies, summary, board, retrieved].filter(Boolean).join("\n\n"))
+  const dynamic = noClose([now, copy, ...skillBodies, summary, board, running, retrieved].filter(Boolean).join("\n\n"))
   const system = [stable, dynamic].filter(Boolean).join("\n\n")
   const size = (xs: ReadonlyArray<unknown>) => xs.reduce<number>((n, x) => n + (typeof x === "string" ? x.length : 0), 0)
   const parts = {
@@ -335,6 +338,7 @@ export function buildTurn(i: TurnInput): Turn {
       }),
     HISTORY_CHARS
   )
+  if (i.called) messages.push({ role: "user", text: i.called, at: Date.now() })
   if (i.followUp) messages.push({ role: "user", text: FOLLOW_UP[i.followUp], at: Date.now() })
   const memories = i.pinned.map((m) => ({ id: m.id, text: m.text }))
   const shownMemoryIds = [...i.pinned, ...i.retrieved].map((m) => m.id)

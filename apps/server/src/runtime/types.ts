@@ -34,6 +34,9 @@ export interface RuntimeService {
   // Corrects the agent mid-turn when the engine supports it (Codex); otherwise queues it like `send`.
   readonly steer: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, personId?: string) => Effect.Effect<{ readonly joined: boolean }, ChatNotFound>
   readonly interrupt: (chatId: string, turnId?: string) => Effect.Effect<void>
+  // Long work left running (spec 063): the person stops one, and its agent is told; or a chat's all go, with nobody called.
+  readonly stopWait: (id: string) => Effect.Effect<void>
+  readonly dropWaits: (chatId: string) => Effect.Effect<void>
   readonly retry: (chatId: string, messageId: string) => Effect.Effect<void, ChatNotFound>
   // The chat's Run: the person starts the project's server (as zorel_preview does, with no approval: it's theirs).
   readonly preview: (chatId: string, input: { script?: string | undefined; command?: string | undefined; folder?: string | undefined }) => Effect.Effect<{ url: string } | { error: string }, ChatNotFound>

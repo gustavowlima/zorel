@@ -163,7 +163,7 @@ export const knownNames = (store: Repository, chat: Pick<Chat, "projectId" | "ag
 // ---------- context ----------
 
 // `cwd`: where the agent works (the project folder, or the chat's empty Zorel folder; see Workspace).
-export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined, model: string, dataDir: string, tools: TurnTools | undefined, cwd = join(dataDir, "runs", chat.id), followUp = false, zone?: string) =>
+export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined, model: string, dataDir: string, tools: TurnTools | undefined, cwd = join(dataDir, "runs", chat.id), followUp = false, zone?: string, waits?: { readonly called: string | undefined; readonly running: string }) =>
   Effect.gen(function* () {
     const scopes = scopesOf(chat, agent?.id ?? null)
     const who = agent?.id ?? null // the skills restricted to other agents stay out of its prompt
@@ -191,6 +191,8 @@ export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined,
       model,
       project: projectFor(chat, project, agent?.id), // the agent's own copy, else the chat's worktree, else the project folder
       zone,
+      called: waits?.called,
+      running: waits?.running,
       ownCopy: agent ? chat.agentWorktrees[agent.id] : undefined,
       agent,
       members: team,

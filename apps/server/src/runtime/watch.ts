@@ -64,7 +64,7 @@ export const makeWatch = (rt: RuntimeCore) => {
       if (!mine?.payload.goal || mine.payload.next !== at) return false
       const goal = (yield* openGoals(chat))[0]
       // Someone is at work, or a part still reports back: that calls the agent by itself.
-      if (!goal || (yield* store.activeTurns(chatId)).length || (yield* store.openTasks({ chatId })).length) return true
+      if (!goal || (yield* store.activeTurns(chatId)).length || (yield* store.openTasks({ chatId })).length || (yield* store.openWaits(chatId)).length) return true
       const row: TurnRow | undefined = yield* store.turnRow(mine.key)
       const team = yield* members(store, chat)
       const who = team.find((a) => a.id === row?.agentId) ?? team.find((a) => a.id === goal.byAgentId) ?? team[0]

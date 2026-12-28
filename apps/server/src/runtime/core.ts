@@ -35,6 +35,7 @@ import type { Previews } from "./previews"
 import type { Decision } from "./policy"
 import type { Sessions } from "./sessions"
 import type { RuntimeService, TurnMark } from "./types"
+import type { Waits } from "./waits"
 
 export const makeBase = Effect.gen(function* () {
   const store = yield* Store
@@ -127,7 +128,9 @@ export interface Shared {
   readonly answerQuestion: (turnId: string, answer: { text: string; agent: Agent | undefined } | undefined) => Effect.Effect<string | undefined>
   readonly followUp: (chatId: string, last: string) => Effect.Effect<void>
   readonly heldUp: (taskChatId: string) => Effect.Effect<void>
-  readonly callBack: (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean; requestId?: string | null | undefined }, turnId: string) => Effect.Effect<void>
+  readonly callBack: (chat: Chat, who: Agent, input: { model: string; accountId: string | null; promptId?: string; outside: boolean; followUp?: boolean; requestId?: string | null | undefined; waitId?: string; personId?: string | null }, turnId: string) => Effect.Effect<boolean>
+  /** Calls an agent (the lead, if it left) for long work it left running. False: the chain has no turn left. */
+  readonly callFor: (chat: Chat, agentId: string | null, input: { waitId: string; outside: boolean; personId: string | null; requestId: string | null | undefined }, turnId: string) => Effect.Effect<boolean>
   readonly callGoal: (chat: Chat, who: Agent, goalId: string, promptId: string | null) => Effect.Effect<void>
   // watch.ts
   readonly note: (chatId: string, kind: "work.failed" | "work.again" | "work.stopped", entry: DiaryNote, key?: string) => Effect.Effect<void>
@@ -151,4 +154,4 @@ export interface Shared {
 }
 
 // The token budgets' reservations: one set per runtime (budget.ts), read by the turn runner.
-export type RuntimeCore = RuntimeBase & Events & Sessions & Failover & Previews & Shared & { readonly budgets: Budgets }
+export type RuntimeCore = RuntimeBase & Events & Sessions & Failover & Previews & Waits & Shared & { readonly budgets: Budgets }

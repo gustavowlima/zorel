@@ -56,6 +56,19 @@ export const MessagesQuery = {
   before: Schema.optionalKey(Schema.NumberFromString),
   limit: Schema.optionalKey(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 200 })))
 }
+// A command an agent left running (spec 063): it ended its reply and goes on when this ends. cut: Zorel closed under it.
+export const Wait = Schema.Struct({
+  id: Id,
+  chatId: Id,
+  agentId: Schema.NullOr(Id),
+  command: Schema.String,
+  why: Schema.String, // the agent's few words
+  state: Schema.Literals(["running", "ended", "stopped", "limit", "cut"]),
+  exitCode: Schema.NullOr(Schema.Number), // null with "ended": it could not run
+  startedAt: Millis,
+  endedAt: Schema.NullOr(Millis)
+}).annotate({ identifier: "Wait" })
+export type Wait = typeof Wait.Type
 export const TaskPatch = Schema.Struct({ closed: Schema.NullOr(TaskClosed) }) // null: reopen
 // Spec 030: a task the person writes by hand, the same path as a hand-off with the person as its author. Where it comes
 // from: a chat they see (chatId) or a project (projectId: a new private channel there), exactly one. start: false
@@ -240,6 +253,9 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("list", "/api/tasks", { query: TasksQuery, success: Schema.Array(Task), error: HttpApiError.BadRequest }))
       // Spec 062: every task that came from what people asked in a chat, open or closed, its tasks' own tasks too.
       .add(HttpApiEndpoint.get("ofRequests", "/api/chats/:id/request-tasks", { params: idParam, success: Schema.Array(Task), error: HttpApiError.NotFound }))
+      // Spec 063: what agents left running in a chat, the ended ones too, oldest first; and Stop.
+      .add(HttpApiEndpoint.get("waits", "/api/chats/:id/waits", { params: idParam, success: Schema.Array(Wait), error: HttpApiError.NotFound }))
+      .add(HttpApiEndpoint.post("stopWait", "/api/chats/:id/waits/:wait/stop", { params: Schema.Struct({ id: Schema.String, wait: Schema.String }), error: HttpApiError.NotFound }))
       // What happened to the person's agents in the last days, newest first (spec 059). Only theirs.
       .add(HttpApiEndpoint.get("diary", "/api/diary", { success: Schema.Array(DiaryEntry) }))
       // Closing or reopening (the person's own choice): the agent's turn is not stopped.

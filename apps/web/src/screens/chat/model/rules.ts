@@ -5,7 +5,7 @@ import { ASK_TOOL_NAME, type BudgetPeriod, readQuote } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { optionsOf } from "../../../shell/rules"
 import { m } from "../messages"
-import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, WorkStep } from "../types"
+import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, Wait, WorkStep } from "../types"
 import { foldable, type Work } from "./works"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
 
@@ -33,6 +33,8 @@ export type Row =
   | { kind: "handoff"; key: string; id: string }
   /** What one request became: the card of its parts (spec 062). */
   | { kind: "work"; key: string; id: string }
+  /** A command an agent left running (spec 063). */
+  | { kind: "wait"; key: string; id: string }
   | { kind: "live"; key: string; turnId: string }
   | { kind: "summary"; key: string }
   | { kind: "empty"; key: string }
@@ -49,6 +51,7 @@ interface RowsInput {
   /** The requests with a card, and the task chats those cards stand for (their lines and reports leave the timeline). */
   works?: ReadonlyArray<Pick<Work, "id" | "by" | "at" | "ended">>
   folded?: ReadonlySet<string>
+  waits?: ReadonlyArray<Pick<Wait, "id" | "agentId" | "startedAt" | "endedAt">>
 }
 
 /** A task chat handed from this chat: its id and when the hand-off happened. */
@@ -82,22 +85,26 @@ const afterSplit = (messages: ReadonlyArray<Message>, work: Pick<Work, "by" | "a
 export const workKey = (id: string): string => `work-${id}`
 
 /** Messages, notes and the memories learned here in time order, then the turns that run, then the requests whose reply isn't here. */
-export function wantedRows({ chat, chatId, summary, memories, handoffs = [], works = [], folded = NONE }: RowsInput): Row[] {
+export function wantedRows({ chat, chatId, summary, memories, handoffs = [], works = [], folded = NONE, waits = [] }: RowsInput): Row[] {
   // A request older than the messages loaded: on top of them while it goes on; ended, it comes in with its page.
   const early = (w: { at: number }) => chat.hasOlder && w.at < (chat.messages[0]?.at ?? 0)
   const cards = works.filter((w) => !w.ended || !early(w))
   const cardOf = (w: { id: string }): Row => ({ kind: "work", key: workKey(w.id), id: w.id })
-  // While the reply that splits it is still being written, its card is under it.
-  const underLive = cards.filter((w) => !early(w) && afterSplit(chat.messages, w) === undefined && chat.lives.some((live) => live.agentId === w.by))
+  // While the reply that splits it is still being written, its card is under it. A command left running goes by the same rules.
+  const isUnderLive = (w: Pick<Work, "by" | "at">) => !early(w) && afterSplit(chat.messages, w) === undefined && chat.lives.some((live) => live.agentId === w.by)
+  const underLive = cards.filter(isUnderLive)
+  const left = waits.map((w) => ({ id: w.id, by: w.agentId, at: w.startedAt, ended: w.endedAt !== null })).filter((w) => !w.ended || !early(w))
+  const waitOf = (w: { id: string }): Row => ({ kind: "wait", key: `wait-${w.id}`, id: w.id })
   const timed: { at: number; row: Row }[] = [
     ...chat.messages.flatMap((message, index) => (folded.has(foldable(message) ?? "") ? [] : [{ at: message.at, row: { kind: "message", key: message.id, index } as Row }])),
     ...cards.filter((w) => !underLive.includes(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: cardOf(w) })),
+    ...left.filter((w) => !isUnderLive(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: waitOf(w) })),
     ...chat.notes.map((note, index) => ({ at: note.at, row: { kind: "note", key: `note-${index}`, index } as Row })),
     ...handoffs.filter((h) => !folded.has(h.id)).map((h) => ({ at: h.createdAt, row: { kind: "handoff", key: `handoff-${h.id}`, id: h.id } as Row })),
     ...memories.filter((memory) => keptHere(memory, chatId)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
   ]
   timed.sort((a, b) => a.at - b.at)
-  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf)]
+  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf), ...left.filter(isUnderLive).map(waitOf)]
   if (summary.trim()) rows.unshift({ kind: "summary", key: "summary" })
   for (const a of chat.approvals) if (!chat.lives.some((live) => live.turnId === a.turnId)) rows.push({ kind: "request", key: `request-${a.id}`, id: a.id })
   return rows.length === 0 ? [{ kind: "empty", key: "empty" }] : rows

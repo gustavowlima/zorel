@@ -32,6 +32,7 @@ import { makeSessions } from "./runtime/sessions"
 import type { RuntimeService } from "./runtime/types"
 import { makeParts } from "./runtime/parts"
 import { makeWatch } from "./runtime/watch"
+import { makeWaits } from "./runtime/waits"
 import { makeWorker } from "./runtime/worker"
 
 /** How many of a chat's latest messages the opening snapshot carries; earlier ones come a page at a time. */
@@ -49,6 +50,7 @@ const makeRuntime = Effect.gen(function* () {
   Object.assign(rt, yield* makeFailover(base))
   Object.assign(rt, { budgets: yield* makeBudgets(base) })
   Object.assign(rt, yield* makePreviews(base))
+  Object.assign(rt, makeWaits(rt))
   const shared = {
     ...makeApprovals(rt),
     ...makeQueue(rt),
@@ -133,6 +135,8 @@ const makeRuntime = Effect.gen(function* () {
       }),
 
     interrupt: rt.interrupt,
+    stopWait: (id) => rt.stopWait(id, "user"),
+    dropWaits: rt.dropWaits,
     remembered: rt.remembered,
     forget: (chatId) => Effect.forEach([...sessions.keys()].filter((k) => k.startsWith(`${chatId}:`)), closeSession, { discard: true }),
     // A reply that failed, was stopped or passed its limit: the same agent answers again (the chat's lead if it left
@@ -207,7 +211,7 @@ const makeRuntime = Effect.gen(function* () {
         const h = hubs.get(chatId)
         hubs.delete(chatId)
         const sessionsGo = Effect.forEach([...sessions.keys()].filter((k) => k.startsWith(`${chatId}:`)), closeSession, { discard: true })
-        const rest = Effect.andThen(sessionsGo, rt.dropLostQuestions(false)) // a task that asked this chat asks the person instead
+        const rest = Effect.andThen(Effect.andThen(sessionsGo, rt.dropWaits(chatId)), rt.dropLostQuestions(false)) // a task that asked this chat asks the person instead
         return h ? Effect.andThen(PubSub.shutdown(h), rest) : rest
       }),
 

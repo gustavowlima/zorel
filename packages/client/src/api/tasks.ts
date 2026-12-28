@@ -1,11 +1,11 @@
 // The engine's tasks endpoints (spec 036 phase 2): tasks, the person's suggestions, and the few lists the Tasks screen
 // derives a task's live state from (chats, approvals, statuses) or a new task's choices from (projects, agents).
-import { Chat, Preferences, Project, Routine, Suggestion, Task, type NewTask } from "@zorel/contracts"
+import { Chat, Preferences, Project, Routine, Suggestion, Task, Wait, type NewTask } from "@zorel/contracts"
 import { Approval, ChatStatus } from "@zorel/contracts/events"
 import { Schema } from "effect"
 import type { Client, EngineError } from "../client"
 
-export type { Approval, Chat, ChatStatus, NewTask, Project, Routine, Suggestion, Task }
+export type { Approval, Chat, ChatStatus, NewTask, Project, Routine, Suggestion, Task, Wait }
 
 /** A closed task is `done` (the person's choice) or `dropped`; null reopens it. */
 type TaskClosed = "done" | "dropped" | null
@@ -19,6 +19,10 @@ export const tasksApi = (client: Client) => ({
   closed: (limit = 100) => client.get(`/api/tasks?open=0&limit=${limit}`, Schema.Array(Task)),
   /** Every task that came from what people asked in a chat, open or closed, its tasks' own tasks too (spec 062). */
   ofRequests: (chatId: string) => client.get(`/api/chats/${encodeURIComponent(chatId)}/request-tasks`, Schema.Array(Task)),
+  /** What agents left running in a chat (spec 063), the ended ones too, oldest first. */
+  waits: (chatId: string) => client.get(`/api/chats/${encodeURIComponent(chatId)}/waits`, Schema.Array(Wait)),
+  /** Stops one, with all it started; its agent is told. */
+  stopWait: (chatId: string, id: string) => client.post(`/api/chats/${encodeURIComponent(chatId)}/waits/${encodeURIComponent(id)}/stop`, {}, Schema.Unknown),
   /** Closing or reopening is the person's choice: the agent's turn is not stopped. */
   close: (id: string, closed: TaskClosed) => client.patch(`/api/tasks/${encodeURIComponent(id)}`, { closed }, Task),
   /** Deletes a task and the ones its own chat gave: their work stops, the conversations stay. */
