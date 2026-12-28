@@ -23,6 +23,7 @@ import { DataDir, DbPath } from "./chat"
 import { Store } from "./db"
 import { Engines, type EngineEvent } from "./engines"
 import { AppLive, SESSION } from "./main"
+import { freePort } from "./preview"
 import { Pricing } from "./pricing"
 import { Runtime } from "./runtime"
 import { Secrets } from "./secrets"
@@ -61,7 +62,7 @@ type Booted = { base: string; stop: () => Promise<void> }
 // The real app on a file database, with the fake engine. The engine is the only thing swapped in.
 const boot = async (dir: string, engines: Layer.Layer<Engines>): Promise<Booted> => {
   const dbPath = join(dir, "zorel.db")
-  const port = 40000 + Math.floor(Math.random() * 10000)
+  const port = freePort()
   const base = `http://localhost:${port}`
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)

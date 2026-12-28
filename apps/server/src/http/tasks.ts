@@ -30,6 +30,22 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           return yield* store.requestTasks(params.id)
         })
       )
+      .handle("waits", ({ params }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const access = yield* store.chatAccess(params.id)
+          if (!access || !v.chat(access)) return yield* notFound()
+          return (yield* store.waitsOf(params.id)).map(({ id, chatId, agentId, command, why, state, exitCode, startedAt, endedAt }) => ({ id, chatId, agentId, command, why, state, exitCode, startedAt, endedAt }))
+        })
+      )
+      .handle("stopWait", ({ params }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const [access, w] = [yield* store.chatAccess(params.id), yield* store.wait(params.wait)]
+          if (!access || !v.chat(access) || w?.chatId !== params.id) return yield* notFound()
+          yield* runtime.stopWait(w.id)
+        })
+      )
       .handle("diary", () =>
         Effect.gen(function* () {
           const me = (yield* Actor).id
@@ -65,6 +81,7 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
             // One by one: Stop on the whole chat leaves the person's own messages queued, and a task's first turn is one.
             for (const turn of yield* store.activeTurns(chatId)) if (turn.state === "queued") yield* runtime.interrupt(chatId, turn.id)
             yield* runtime.interrupt(chatId)
+            yield* runtime.dropWaits(chatId)
           }
         }).pipe(Effect.uninterruptible)
       )

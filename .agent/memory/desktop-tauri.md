@@ -55,3 +55,6 @@ updated: 2026-12-07
 - Out of sight: `Transcript` reports the hidden `[data-work]` cards (`onWorksHidden`), `WorkLine` (bottom.tsx) shows one line for all of them. Find and ?at= on a folded report go to its card (`rowOf` in chat-screen).
 - A task with a request opens in the Tasks screen's `TaskDrawer` (props `subs`, `result`, `mark`); an older one still in `TaskPanel`.
 - To look at it with sample data: build apps/web with `platform-transport` swapped for a fake `Transport`; the whole app runs on it.
+
+## a command left running (spec 063, 2026-12-28, owner)
+- `WaitRow` (rows/wait-row.tsx): row kind `wait` from model/rules.ts, under the reply whose turn left it; data from `engine.tasks.waits(chatId)`, refreshed by the tasks change. Stop = `actions.stopWait`. Only the command opens on it: the output beside the chat is step 2.

@@ -12,6 +12,7 @@ import { Separator } from "./reply-frame"
 import { ReplyRow } from "./reply-row"
 import { ContinueCard } from "./trace-row"
 import { UserMessage } from "./user-message"
+import { WaitRow } from "./wait-row"
 import { WorkCard } from "./work-card"
 
 function NoteRow({ index }: { index: number }) {
@@ -41,6 +42,11 @@ function WorkRow({ id }: { id: string }) {
   return work ? <div className="max-w-205 pl-11 phone:pl-0"><WorkCard work={work} /></div> : null
 }
 
+function WaitOf({ id }: { id: string }) {
+  const wait = useChatCtx().waits.find((w) => w.id === id)
+  return wait ? <WaitRow wait={wait} /> : null
+}
+
 /** A request whose turn is not on screen (its reply shows the card itself): alone, on the replies' margin. */
 function RequestRow({ id }: { id: string }) {
   const { approvals } = useChatCtx().chat
@@ -55,6 +61,7 @@ const DRAW: { [K in Row["kind"]]: (row: Extract<Row, { kind: K }>, loaded: boole
   memory: (row) => <MemoryOf id={row.id} />,
   handoff: (row) => <HandOffRow id={row.id} />,
   work: (row) => <WorkRow id={row.id} />,
+  wait: (row) => <WaitOf id={row.id} />,
   live: (row) => <LiveReply turnId={row.turnId} />,
   summary: () => <SummaryRow />,
   empty: (_, loaded) => <EmptyRow loaded={loaded} />,

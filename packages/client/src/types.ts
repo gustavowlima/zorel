@@ -39,6 +39,7 @@ export type {
   TraceRow,
   TraceTurn,
   UsageSample,
+  Wait,
   WorkStep
 } from "@zorel/contracts"
 export type { Approval, ApprovalOutcome, ChainStop, ChatEvent, ChatStatus } from "@zorel/contracts/events"

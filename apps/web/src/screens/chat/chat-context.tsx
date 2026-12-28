@@ -7,7 +7,7 @@ import type { Names } from "./model/rules"
 import type { Work } from "./model/works"
 import type { Person } from "./people"
 import type { ProjectRow } from "./panels/types"
-import type { Agent, Chat, ChatState, Memory, Message, ModelInfo, ProviderAccount } from "./types"
+import type { Agent, Chat, ChatState, Memory, Message, ModelInfo, ProviderAccount, Wait } from "./types"
 
 /** What the person answers to a request. */
 export type Outcome = "approved" | "always" | "denied"
@@ -25,6 +25,8 @@ export interface ChatActions {
   openTask: (chatId: string) => void
   /** A part of a request beside the chat, by its task's id (it may have no chat of its own). */
   openPart: (taskId: string) => void
+  /** Stops a command an agent left running, with all it started (spec 063). */
+  stopWait: (id: string) => void
   /** Opens the dialog that answers what a part of a request asks. */
   answer: (approvalId: string) => void
   openAgent: (agentId: string) => void
@@ -64,6 +66,9 @@ export interface ChatCtxValue {
   memories: ReadonlyArray<Memory>
   /** The requests of this chat with a card (spec 062). */
   works: ReadonlyArray<Work>
+  /** What agents left running here, the ended ones too (spec 063), and the ones being stopped. */
+  waits: ReadonlyArray<Wait>
+  stopping: ReadonlySet<string>
   names: Names
   /** A team server: who I am and its people (undefined and empty on this computer). */
   me: string | undefined

@@ -319,6 +319,27 @@ export const mcpServers = sqliteTable("mcp_servers", {
 
 // ---------- turn runtime (ARCHITECTURE §5) ----------
 
+/** Long work an agent left running (spec 063): it ended its reply, and is called back once when this ends. */
+export const waits = sqliteTable(
+  "waits",
+  {
+    id: text().primaryKey(),
+    chatId: text("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+    agentId: text("agent_id"),
+    turnId: text("turn_id").notNull(), // the reply that left it: who it speaks for, its request and whether outside text started it
+    command: text().notNull(),
+    cwd: text().notNull(),
+    why: text().notNull(), // the agent's few words for the person
+    limitMs: integer("limit_ms").notNull(),
+    state: text({ enum: ["running", "ended", "stopped", "limit", "cut"] }).notNull(), // cut: Zorel closed under it
+    exitCode: integer("exit_code"), // of one that ended by itself
+    called: integer({ mode: "boolean" }).notNull().default(false), // its agent was called back, or needs no call
+    startedAt: integer("started_at").notNull(),
+    endedAt: integer("ended_at")
+  },
+  (t) => [index("waits_by_chat").on(t.chatId, t.startedAt), index("waits_open").on(t.called)]
+)
+
 export const turns = sqliteTable(
   "turns",
   {
@@ -343,6 +364,7 @@ export const turns = sqliteTable(
     promptId: text("prompt_id"), // also: what a teammate sent back that this turn answers (spec 055)
     // Spec 058: nobody was at work and a goal was still open, so the server called the agent that owns it to go on.
     followUp: integer("follow_up", { mode: "boolean" }).notNull().default(false),
+    waitId: text("wait_id"), // spec 063: the long work whose end this turn answers
     // Started by an automatic routine run (webhook, watch, schedule, day start, or a flow step of one; not "Run now", not a
     // person): counted against its agent's hourly cap (routines.ts overAutomaticCap).
     automatic: integer({ mode: "boolean" }).notNull().default(false),

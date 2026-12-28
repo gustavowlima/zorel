@@ -85,6 +85,15 @@ describe("rows", () => {
   it("a chat with only a hand-off is not empty", () => {
     expect(wantedRows({ ...base, handoffs: [{ id: "t1", createdAt: 1 }], chat: chat([]) })).toEqual([{ kind: "handoff", key: "handoff-t1", id: "t1" }])
   })
+  it("puts a command left running under the reply that left it, or under the reply still being written", () => {
+    const wait = { id: "w", agentId: "a", startedAt: 1500, endedAt: null }
+    const said = [msg("a", "a", "t", null, 1000, 1, []), msg("b", "a", "t", null, 2000, 1, []), msg("c", "a", "t", null, 3000, 1, [])]
+    expect(wantedRows({ ...base, waits: [wait], chat: chat(said) }).map((r) => r.key)).toEqual(["a", "b", "wait-w", "c"])
+    expect(wantedRows({ ...base, waits: [{ ...wait, startedAt: 3500 }], chat: { ...chat(said), lives: [{ turnId: "t1", agentId: "a" }] as never } }).map((r) => r.key)).toEqual(["a", "b", "c", "t1", "wait-w"])
+    // Older than the messages loaded: on top while it runs, with its page once it ended.
+    const page = { ...chat(said), hasOlder: true }
+    expect(wantedRows({ ...base, waits: [{ ...wait, startedAt: 10 }, { ...wait, id: "x", startedAt: 5, endedAt: 9 }], chat: page }).map((r) => r.key)).toEqual(["wait-w", "a", "b", "c"])
+  })
   it("handoffsOf takes the task chats of one parent", () => {
     const chats = [{ id: "x", parentId: "c", createdAt: 3 }, { id: "y", parentId: "other", createdAt: 4 }, { id: "c", parentId: null, createdAt: 1 }]
     expect(handoffsOf(chats, "c")).toEqual([{ id: "x", createdAt: 3 }])

@@ -46,8 +46,9 @@ import { tasks } from "./tasks"
 import { team } from "./team"
 import { answer } from "./tool-effects"
 import { vault, VAULT_TOOLS } from "./vault"
+import { wait, WAIT_TOOL } from "./wait"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, wait, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -137,7 +138,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = yield* idleTools(rt, chat, agent, mem)
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, MEETINGS_TOOL, ...(agent?.builtin === "meetings" ? [OPEN_WORK_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...(rt.engines.runsCommands?.(row.model) === false ? [] : [WAIT_TOOL]), MEETINGS_TOOL, ...(agent?.builtin === "meetings" ? [OPEN_WORK_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Artifacts (spec 044): read and edit documents, sheets, boards and tables live, with the agent shown as present.
     // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.

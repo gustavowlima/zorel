@@ -15,10 +15,10 @@ import { BARE, RowCard } from "./parts"
 
 const MINUTE = 60_000
 /** Whole minutes ("6 min"); seconds only in the first one. */
-const spent = (ms: number) => formatDuration(ms < MINUTE ? Math.max(1000, ms) : Math.round(ms / MINUTE) * MINUTE)
+export const spent = (ms: number) => formatDuration(ms < MINUTE ? Math.max(1000, ms) : Math.round(ms / MINUTE) * MINUTE)
 
 /** The time since the request, a step a minute, while it goes on. */
-function Elapsed({ since }: { since: number }) {
+export function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), MINUTE)

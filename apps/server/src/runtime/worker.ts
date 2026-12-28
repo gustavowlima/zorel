@@ -222,6 +222,7 @@ export const makeWorker = (rt: RuntimeCore) =>
         const wt = chat?.agentWorktrees[agentId]
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         if (!chat || !wt || !project?.path) return
+        if (yield* rt.waitsIn(chatId, wt.path)) return // a command it left there still runs; its agent is called back, and this looks again then
         const repo = project.path
         // A task's copy started with what the project hadn't committed: it holds work when it isn't like that any more.
         const holds = wt.base === undefined ? yield* rt.git.copyHoldsWork(repo, wt.path, wt.branch) : (yield* rt.workspace.snapshot({ ...project, path: wt.path })) !== wt.base
@@ -315,6 +316,7 @@ export const makeWorker = (rt: RuntimeCore) =>
       yield* rt.dropLostQuestions(true)
       for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
       for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
+      yield* rt.recoverWaits
       // Learning no longer waits for review: proposals left from before are kept now. And what the person said that no
       // learning read before the app closed gets its quiet learning (the timers lived in memory).
       const adopted = yield* store.adoptPending()

@@ -35,6 +35,7 @@ import { SANDBOX_EXEC } from "./engines/seatbelt"
 import { MEETING_ACCOUNT_KEY, MEETING_ACCOUNT_NEEDS_SIGN_IN } from "./meetings/account"
 import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets"
 import { Tools } from "./tools"
+import { freePort } from "./preview"
 import { Pricing } from "./pricing"
 import { Workspace } from "./workspace"
 import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft"
@@ -131,7 +132,7 @@ const FakeEngines = Layer.succeed(Engines, {
 })
 
 // ---------- server ----------
-const port = 40000 + Math.floor(Math.random() * 10000)
+const port = freePort()
 const base = `http://localhost:${port}`
 let stop: () => Promise<void>
 

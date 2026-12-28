@@ -103,6 +103,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const [task, setTask] = useState<string>()
   const [answering, setAnswering] = useState<string>()
   const [hiddenWorks, setHiddenWorks] = useState<ReadonlySet<string>>(NO_IDS)
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(NO_IDS)
   const [crew, setCrew] = useState<string>()
   const [rewinding, setRewinding] = useState<{ id: string; at: number }>()
   const [undoing, setUndoing] = useState<string>()
@@ -141,6 +142,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const statuses = useMemo(() => Object.fromEntries(allStatuses), [allStatuses])
   const works = useMemo(() => worksOf({ chatId, tasks: requestTasks, messages: chat.messages, approvals: allApprovals, statuses }), [chatId, requestTasks, chat.messages, allApprovals, statuses])
   const folded = useMemo(() => foldedOf(works), [works])
+  const left = useResource(() => engine.tasks.waits(chatId), ["tasks"], `waits:${chatId}`).state // commands left running (spec 063)
+  const waits = left.kind === "ready" ? left.data : none
   const seeWorks = useCallback((ids: ReadonlySet<string>) => setHiddenWorks((was) => (was.size === ids.size && [...ids].every((id) => was.has(id)) ? was : ids)), [])
   /** Where a message is: its own row, or the card its report is in. */
   const rowOf = (key: string) => {
@@ -149,8 +152,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     return work ? workKey(work.id) : key
   }
   const rows: Row[] = useMemo(
-    () => wantedRows({ chat, chatId, summary: record?.summary ?? "", memories: data.memories, handoffs, works, folded }),
-    [chat, chatId, record?.summary, data.memories, handoffs, works, folded]
+    () => wantedRows({ chat, chatId, summary: record?.summary ?? "", memories: data.memories, handoffs, works, folded, waits }),
+    [chat, chatId, record?.summary, data.memories, handoffs, works, folded, waits]
   )
   // A task chat says whose task it is: the chat it was handed from.
   const origin = record?.parentId ? data.chats.find((c) => c.id === record.parentId) : undefined
@@ -229,6 +232,10 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
       openTask,
       openPart,
       answer: setAnswering,
+      stopWait: (id) => {
+        setStopping((now) => new Set(now).add(id))
+        engine.tasks.stopWait(chatId, id).catch(report("stop a command")).finally(() => setStopping((now) => new Set([...now].filter((x) => x !== id))))
+      },
       openAgent: (id) => navigate(`/agents/${id}`),
       decide,
       draft: (id, draft) => setDrafts((now) => ({ ...now, [id]: draft })),
@@ -263,7 +270,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   // ---- the context every row reads ----
   const names = useMemo(() => ({ agents: data.agents, accounts: data.accounts, models: data.models }), [data.agents, data.accounts, data.models])
   const value: ChatCtxValue = {
-    chatId, chat, record, agents: data.agents, chats: data.chats, models: data.models, accounts: data.accounts, memories: data.memories, works, names,
+    chatId, chat, record, agents: data.agents, chats: data.chats, models: data.models, accounts: data.accounts, memories: data.memories, works, waits, stopping, names,
     me: panelsData.kind === "ready" ? panelsData.data.me : undefined,
     people: panelsData.kind === "ready" ? panelsData.data.people : none,
     projects: panelsData.kind === "ready" ? panelsData.data.projects : none,

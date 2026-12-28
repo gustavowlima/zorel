@@ -573,6 +573,8 @@ interface EnginesService {
   // Native session for providers that have one; undefined = use `run`; string = could not open (shown as the turn error).
   readonly open?: (o: OpenSession) => Effect.Effect<EngineSession | string | undefined>
   readonly hasSession?: (model: string) => boolean
+  /** Whether an agent on this model has a shell of its own (a direct API model has none). Absent: it has. */
+  readonly runsCommands?: (model: string) => boolean
   // The slash commands Claude Code offers in a folder, with an account's login.
   readonly commands?: (configDir: string | undefined, cwd: string) => Effect.Effect<ReadonlyArray<EngineCommand>>
 }
@@ -665,6 +667,9 @@ export const readAntigravityLimits = Effect.fnUntraced(function* (home: string |
   return windows
 })
 
+// An API-key model runs in OpenCode when it is here. ZOREL_API_ENGINE=direct keeps the direct engine (tests, or if OpenCode misbehaves).
+const throughOpenCode = (provider: string) => PROVIDERS[provider]?.kind === "api" && process.env.ZOREL_API_ENGINE !== "direct" && !!which("opencode")
+
 export class Engines extends Context.Service<Engines, EnginesService>()("Engines") {
   static layer = Layer.effect(
     Engines,
@@ -687,8 +692,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
           // An API-key model in a chat turn runs in OpenCode (files, shell, edits, its tools) when it's installed;
           // internal tasks (summaries, titles) and machines without it keep the direct API engine.
           const p = PROVIDERS[provider]
-          // ZOREL_API_ENGINE=direct keeps the direct engine (tests, or if OpenCode misbehaves).
-          if (p?.kind === "api" && t.tools && process.env.ZOREL_API_ENGINE !== "direct" && which("opencode")) {
+          if (p && t.tools && throughOpenCode(provider)) {
             const key = p.key ? secrets.get(p.key) : undefined
             if (p.key && !key) return one({ type: "error", message: `Set ${p.key} (in Settings or the environment) to use ${provider}.`, failure: { reason: "auth" } })
             const { model } = splitModel(t.model)
@@ -708,6 +712,10 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
           return api(secrets, t)
         },
         hasSession: (model: string) => NATIVE.has(splitModel(model).provider),
+        runsCommands: (model: string) => {
+          const { provider } = splitModel(model)
+          return NATIVE.has(provider) || provider in ACP || throughOpenCode(provider)
+        },
         open: (o: OpenSession) => Effect.provide(SESSION_OPENERS[splitModel(o.model).provider]?.(o) ?? Effect.succeed(undefined), platform)
       }
     })

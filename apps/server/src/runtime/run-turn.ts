@@ -220,7 +220,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
             })
           )
           const person = yield* rt.personOfTurn(chatId, row)
-          const turn = yield* prepare(ownedStore(store, person), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd, row.followUp, yield* personZone(store, person))
+          const turn = yield* prepare(ownedStore(store, person), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd, row.followUp, yield* personZone(store, person), { called: row.waitId ? yield* rt.waitNote(row.waitId) : undefined, running: yield* rt.waitsText(chatId, row.agentId) })
           if (continuation === undefined) acc.memoryIds = turn.shownMemoryIds ?? [] // the facts this reply carries (the memory scorecard)
           const nativeSkills = (yield* store.preference("nativeSkills")) === "1"
           const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, permissionsOf(agent).web, nativeSkills, permissionsOf(agent).hosts ?? [], (set) => {

@@ -543,3 +543,20 @@ test("while its card is out of sight a request is one line over the box, and its
   fireEvent.click(within(bottom).getByRole("button", { name: "Answer: Part A" }))
   expect(await screen.findByRole("dialog")).toBeTruthy()
 })
+
+// ---- a command an agent left running (spec 063) ----
+const left = (id: string, over: Record<string, unknown> = {}) => ({ id, chatId: "c1", agentId: "a1", command: `bun test ${id}`, why: `Suite ${id}`, state: "running", exitCode: null, startedAt: Date.now() - 6 * 60_000, endedAt: null, ...over })
+
+test("a command left running is one line under its reply, with the time so far and Stop; an ended one says how", async () => {
+  ctl.answers["/api/chats/c1/waits"] = [left("w0", { startedAt: 1000, endedAt: 1000 + 12 * 60_000, state: "ended", exitCode: 1 }), left("w1")]
+  await open()
+  await push(snapshot([message("m1", { role: "user", text: "Run them", agentId: null }), message("m2", { text: "They are running.", at: Date.now() })]))
+  const line = await screen.findByRole("button", { name: /^Suite w1/ })
+  expect(line.textContent).toBe("Suite w1 running for 6m")
+  expect(screen.getByRole("button", { name: /^Suite w0/ }).textContent).toBe("Suite w0 ended with an error in 12m")
+  expect(screen.queryByRole("button", { name: "Stop: Suite w0" })).toBeNull()
+  fireEvent.click(line)
+  expect(await screen.findByText("bun test w1")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Stop: Suite w1" }))
+  await waitFor(() => expect(JSON.stringify(ctl.requests)).toContain("/api/chats/c1/waits/w1/stop"))
+})
