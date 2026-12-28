@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agenda, type Agent, Api, Attachment, type Chat, ChatPatch, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, MemoryPatch, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type WorkspaceFile } from "@zorel/contracts"
+import { type Agenda, type Agent, Api, Attachment, type Chat, ChatPatch, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, MemoryPatch, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type Wait, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, TeamApi, type TeamView } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
@@ -107,6 +107,8 @@ export const updateMemory = (d: Device, id: string, payload: typeof MemoryPatch.
 // Tasks (spec 027): the open ones, or the closed ones newest first. Concluding one (Sua vez) is work, not a decision.
 export const listOpenTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "1" } }))
 export const listClosedTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "0", limit: 50 } }))
+// The commands agents left running (spec 063).
+export const listRunningWaits = (d: Device): Promise<ReadonlyArray<Wait>> => request(d, (api) => api.tasks.runningWaits())
 export const concludeTask = (d: Device, id: string): Promise<Task> => request(d, (api) => api.tasks.update({ params: { id }, payload: { closed: "done" } }))
 
 // A task made by hand: started (its own chat opens) or planned; Iniciar starts a planned one.

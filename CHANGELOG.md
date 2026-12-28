@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Fixed
+
+- **On the phone, a task with a command left running no longer reads as Queued:** in Tasks it sits under Waiting and says what it waits for.
+
 ## [0.8.11] - 2026-12-28
 
 ### Added

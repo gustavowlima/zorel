@@ -15,7 +15,7 @@ import { BackTop, PlaceTop } from "../nav"
 import { PlaceScroll } from "../place-scroll"
 import { usePending } from "../pending"
 import { hideSuggestion, listSuggestions, startSuggestion, startTask } from "../server"
-import { doneInDays, groupTasks, isPlanned, suggestionExpiry, suggestionLive, taskChat, type TaskState } from "../tasks"
+import { awaited, doneInDays, groupTasks, isPlanned, suggestionExpiry, suggestionLive, taskChat, type TaskState } from "../tasks"
 import { useTasks } from "../tasks-live"
 import { useLoad, useRoutines } from "../use-load"
 import { color, space } from "../theme"
@@ -34,7 +34,7 @@ const GROUP: Record<TaskState, { title: () => string; tone: Tone }> = {
   needsYou: { title: () => t("mobile.tasks.group.needsYou"), tone: "warning" },
   blocked: { title: () => t("mobile.tasks.group.blocked"), tone: "danger" },
   working: { title: () => t("mobile.tasks.group.working"), tone: "accentText" },
-  waitingAgent: { title: () => t("mobile.tasks.group.waitingAgent"), tone: "muted" },
+  waiting: { title: () => t("mobile.tasks.group.waiting"), tone: "muted" },
   queued: { title: () => t("mobile.tasks.group.queued"), tone: "dim" }
 }
 
@@ -98,9 +98,17 @@ function TaskList() {
 
   const mine = (x: Task) => !chat || x.chatId === chat || x.taskChatId === chat
   const asking = useMemo(() => new Set(pending.approvals.map((a) => a.chatId)), [pending.approvals])
-  const groups = groupTasks(tasks.open.filter(mine), statuses, asking)
+  const groups = groupTasks(tasks.open.filter(mine), statuses, asking, tasks.running)
   const done = doneInDays(tasks.closed.filter(mine), DONE_DAYS)
   const sub = (x: Task) => t("mobile.tasks.by", { agent: agentName(agents, x.agentId), chat: x.chatTitle || t("mobile.recent.untitled") })
+  // What it waits for goes beside the agent, before the channel: the end of the line is what a phone cuts.
+  const waitingSub = (x: Task) => {
+    const on = awaited(x, statuses, tasks.running)
+    if (!on) return sub(x)
+    const what = "why" in on ? on.why : on.mates.map((id) => agentName(agents, id)).join(", ")
+    const agent = `${agentName(agents, x.agentId)} · ${t("mobile.tasks.waitsFor", { what })}`
+    return t("mobile.tasks.by", { agent, chat: x.chatTitle || t("mobile.recent.untitled") })
+  }
   const open = (x: Task) => openChat(taskChat(x), "tasks")
 
   const add = (
@@ -151,7 +159,7 @@ function TaskList() {
                     <Row
                       key={x.id}
                       title={x.title}
-                      sub={sub(x)}
+                      sub={g.state === "waiting" ? waitingSub(x) : sub(x)}
                       subTone={GROUP[g.state].tone}
                       onPress={() => open(x)}
                       trailing={isPlanned(x) ? <Button compact variant="secondary" label={t("mobile.tasks.start")} onPress={() => startPlanned(x)} /> : undefined}
