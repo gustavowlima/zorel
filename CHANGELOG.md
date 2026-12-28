@@ -14,6 +14,7 @@ section is also the release's notes on GitHub.
 
 - **Two connectors with the same name no longer mix:** an agent's call could reach the other one's account. Your own and the team's now read "GitHub · personal" and "GitHub · team" to the agents and on the approval card.
 - **Reconnect says when there was nothing to sign in to:** a sign-in that is still valid is renewed without opening the browser, and the page now says so and how to use another account.
+- **A long result cut in the middle of an emoji no longer breaks the reply:** the cut now falls before the emoji, in tool results, knowledge pages, diffs and what the team router reads.
 
 ## [0.8.10] - 2026-12-28
 
