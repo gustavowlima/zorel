@@ -330,6 +330,7 @@ export const waits = sqliteTable(
     command: text().notNull(),
     cwd: text().notNull(),
     why: text().notNull(), // the agent's few words for the person
+    until: integer(), // it waits for this time, not for a command (command is then empty)
     limitMs: integer("limit_ms").notNull(),
     state: text({ enum: ["running", "ended", "stopped", "limit", "cut"] }).notNull(), // cut: Zorel closed under it
     exitCode: integer("exit_code"), // of one that ended by itself

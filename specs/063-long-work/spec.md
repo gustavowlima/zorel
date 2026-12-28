@@ -66,9 +66,23 @@ Output goes to a file in the data folder, 5 MB at most, removed after 7 days.
 
 1. **Built.** The command: tool, permission, sandbox, call back, restart. The line in the chat with Stop.
 2. **Built.** The output beside the chat, live; the request's card ("Waits for: test suite, 6 min") and the Tasks screen (under Waiting); the line over the message box, one at most: a request out of sight comes first, then the last command ("and 1 more").
-3. The time.
+3. The time. See below.
 
 Each step is useful alone and can be the last one.
+
+## Step 3: the time
+
+- **How it is asked:** `zorel_wait` with `after` (minutes from now, 1 to 1440) and `why`, and no `command`. `after` with `command`, `minutes` or
+  `internet` is refused with a line that says which to use. Nothing runs, so nothing is asked of the person.
+- **The row** is the same table: `until` is the time, `command` is empty. It counts in the 3 at once of a chat.
+- **When it comes** the agent is called back once, the same way ("ended", no exit code), and told it was the time it asked for and why. The
+  chain's budget holds a "look again every 30 minutes" back, as any chain.
+- **Zorel closed meanwhile:** a time isn't cut. The next start waits for what is left of it, or calls at once when it passed. The clock
+  is what counts, so a computer that slept calls when it wakes.
+- **Cancel** (person) or `stop` (agent) ends it, as Stop does a command: the person's is told to the agent once, the agent's own isn't.
+- **On screen:** the same quiet line with a clock, the agent's words and "at 14:30" (with the day, when it isn't today), and Cancel. It has
+  no output, so a press opens nothing, and it isn't in the line over the message box: nothing is running. After: "went on at 14:30",
+  "cancelled". On a request's card and in Tasks: "Waits until 14:30".
 
 ## Left out
 
