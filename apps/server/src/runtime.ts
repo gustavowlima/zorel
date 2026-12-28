@@ -3,6 +3,7 @@
 // Chaining: a reply that mentions another member queues that member's turn (see chain: repeats, stalls and the budget stop it).
 // This file wires the parts (runtime/*.ts, turn-tools/*.ts) over one shared core and answers the public interface.
 import { BunServices } from "@effect/platform-bun"
+import { CONTINUE_PREFIX } from "@zorel/contracts"
 import type { Turn } from "@zorel/contracts/events"
 import { ChatNeedsAgent, ChatNotFound } from "@zorel/contracts/events"
 import { Context, Effect, Layer, PubSub, Schedule, Stream } from "effect"
@@ -103,9 +104,12 @@ const makeRuntime = Effect.gen(function* () {
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
         if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* Effect.andThen(store.setResumeAt(chat.id, null), listsChanged("chats")) // you went on yourself
         const messageId = yield* rt.addUserMessage(chat.id, input.text, input.attachmentIds, outside, opts?.personId ?? null)
+        // Spec 062: a person's message is a request; "go on" belongs to the one before it, and a routine's prompt to nobody's.
+        const goesOn = input.clientId.startsWith("resume:") || input.clientId.startsWith(CONTINUE_PREFIX)
+        const requestId = opts?.run ? null : ((goesOn ? yield* store.lastRequest(chat.id) : undefined) ?? messageId)
         // A routine run's prompt: its turn may end quiet, and then this message is hidden (the turn's promptId).
         const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null }
-        return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact, mark) }
+        return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact, mark, requestId) }
       }),
 
     // "Send now". The message goes into a running reply when that reply is the recipient's own (the one named, or the
@@ -123,8 +127,8 @@ const makeRuntime = Effect.gen(function* () {
         const lives = attachmentIds?.length ? [] : [...to].flatMap((id) => steering.get(steerKey(chatId, id)) ?? [])
         const joined: Array<string | null> = []
         for (const live of lives) if (yield* live.steer(text)) joined.push(live.agentId)
-        yield* rt.addUserMessage(chatId, text, attachmentIds, false, personId ?? null) // it joins those running turns, or waits as the next turn
-        yield* rt.enqueueRecipients(chat, plan, null, joined)
+        const messageId = yield* rt.addUserMessage(chatId, text, attachmentIds, false, personId ?? null) // it joins those running turns, or waits as the next turn
+        yield* rt.enqueueRecipients(chat, plan, null, joined, false, undefined, undefined, messageId)
         return { joined: joined.length > 0 }
       }),
 
@@ -152,7 +156,7 @@ const makeRuntime = Effect.gen(function* () {
         if (!m || m.chatId !== chatId || m.role !== "assistant" || !m.error) return
         const team = yield* members(store, chat)
         const who = team.find((a) => a.id === m.agentId) ?? team[0]
-        yield* rt.queueTurn(chat, { who, clientId: null, depth: 0 })
+        yield* rt.queueTurn(chat, { who, clientId: null, depth: 0, requestId: m.turnId ? (yield* store.turnRow(m.turnId))?.requestId : null })
       }),
     goOn: rt.goOn,
     paused: rt.paused,

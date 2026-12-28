@@ -6,6 +6,7 @@ import { t } from "@zorel/i18n"
 import { optionsOf } from "../../../shell/rules"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, WorkStep } from "../types"
+import { foldable, type Work } from "./works"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
 
 const lastIndex = <T>(items: ReadonlyArray<T>, test: (item: T) => boolean): number => {
@@ -30,19 +31,24 @@ export type Row =
   | { kind: "note"; key: string; index: number }
   | { kind: "memory"; key: string; id: string }
   | { kind: "handoff"; key: string; id: string }
+  /** What one request became: the card of its parts (spec 062). */
+  | { kind: "work"; key: string; id: string }
   | { kind: "live"; key: string; turnId: string }
   | { kind: "summary"; key: string }
   | { kind: "empty"; key: string }
   | { kind: "request"; key: string; id: string }
 
 interface RowsInput {
-  chat: Pick<ChatState, "messages" | "notes" | "lives" | "approvals">
+  chat: Pick<ChatState, "messages" | "notes" | "lives" | "approvals" | "hasOlder">
   chatId: string
   /** The chat's summary of its earlier messages (blank: none). */
   summary: string
   memories: ReadonlyArray<Memory>
   /** The tasks handed from this chat (task chats whose parent it is), each placed by when it was created. */
   handoffs?: ReadonlyArray<HandOff>
+  /** The requests with a card, and the task chats those cards stand for (their lines and reports leave the timeline). */
+  works?: ReadonlyArray<Pick<Work, "id" | "by" | "at" | "ended">>
+  folded?: ReadonlySet<string>
 }
 
 /** A task chat handed from this chat: its id and when the hand-off happened. */
@@ -55,6 +61,8 @@ export interface HandOff {
 export const handoffsOf = (chats: ReadonlyArray<{ id: string; parentId: string | null; createdAt: number }>, chatId: string): HandOff[] =>
   chats.filter((c) => c.parentId === chatId).map((c) => ({ id: c.id, createdAt: c.createdAt }))
 
+const NONE: ReadonlySet<string> = new Set()
+
 /** What an agent kept from this chat on its own and did not forget: a fact it saved here (a memory the engine extracted by itself stays on Memory). */
 const keptHere = (memory: Memory, chatId: string): boolean =>
   !!memory.agentId && memory.chatId === chatId && memory.kind === "fact" && memory.origin === "auto" && memory.state !== "forgotten"
@@ -65,16 +73,31 @@ const underReply = (messages: ReadonlyArray<Message>, memory: Memory): number =>
   return reply ? reply.at + 0.5 : memory.createdAt
 }
 
+/** The card goes under the reply that split the request (a reply is stamped when it ends, after its hand-offs). */
+const afterSplit = (messages: ReadonlyArray<Message>, work: Pick<Work, "by" | "at">): number | undefined => {
+  const reply = messages.find((m) => m.role === "assistant" && m.agentId === work.by && m.at >= work.at)
+  return reply && reply.at + 0.6
+}
+
+export const workKey = (id: string): string => `work-${id}`
+
 /** Messages, notes and the memories learned here in time order, then the turns that run, then the requests whose reply isn't here. */
-export function wantedRows({ chat, chatId, summary, memories, handoffs = [] }: RowsInput): Row[] {
+export function wantedRows({ chat, chatId, summary, memories, handoffs = [], works = [], folded = NONE }: RowsInput): Row[] {
+  // A request older than the messages loaded: on top of them while it goes on; ended, it comes in with its page.
+  const early = (w: { at: number }) => chat.hasOlder && w.at < (chat.messages[0]?.at ?? 0)
+  const cards = works.filter((w) => !w.ended || !early(w))
+  const cardOf = (w: { id: string }): Row => ({ kind: "work", key: workKey(w.id), id: w.id })
+  // While the reply that splits it is still being written, its card is under it.
+  const underLive = cards.filter((w) => !early(w) && afterSplit(chat.messages, w) === undefined && chat.lives.some((live) => live.agentId === w.by))
   const timed: { at: number; row: Row }[] = [
-    ...chat.messages.map((message, index) => ({ at: message.at, row: { kind: "message", key: message.id, index } as Row })),
+    ...chat.messages.flatMap((message, index) => (folded.has(foldable(message) ?? "") ? [] : [{ at: message.at, row: { kind: "message", key: message.id, index } as Row }])),
+    ...cards.filter((w) => !underLive.includes(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: cardOf(w) })),
     ...chat.notes.map((note, index) => ({ at: note.at, row: { kind: "note", key: `note-${index}`, index } as Row })),
-    ...handoffs.map((h) => ({ at: h.createdAt, row: { kind: "handoff", key: `handoff-${h.id}`, id: h.id } as Row })),
+    ...handoffs.filter((h) => !folded.has(h.id)).map((h) => ({ at: h.createdAt, row: { kind: "handoff", key: `handoff-${h.id}`, id: h.id } as Row })),
     ...memories.filter((memory) => keptHere(memory, chatId)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
   ]
   timed.sort((a, b) => a.at - b.at)
-  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId }))]
+  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf)]
   if (summary.trim()) rows.unshift({ kind: "summary", key: "summary" })
   for (const a of chat.approvals) if (!chat.lives.some((live) => live.turnId === a.turnId)) rows.push({ kind: "request", key: `request-${a.id}`, id: a.id })
   return rows.length === 0 ? [{ kind: "empty", key: "empty" }] : rows

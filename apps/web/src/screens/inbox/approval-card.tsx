@@ -3,8 +3,8 @@
 import { LoginRequestActions, siteName } from "../../components/vault/login-request"
 import { formatAge, t } from "@zorel/i18n"
 import { AgentFace, Button, Field, Collapse, cx } from "@zorel/ui"
-import { Check, ChevronDown, ChevronUp } from "@zorel/icons"
-import { type ReactNode, useState } from "react"
+import { ChevronDown, ChevronUp } from "@zorel/icons"
+import { type ReactNode, useId, useState } from "react"
 import { agentName, chatTitle } from "../../shell/labels"
 import { actionOf, approvalTitle, capitalized, contextLine, isAskMe, isConnect, isLoginRequest, isQuestion, optionsOf, requestText } from "../../shell/rules"
 import { useShell } from "../../shell/store"
@@ -117,37 +117,54 @@ export function useAnswer(a: Approval, onDecide: Decide, draft?: QuestionDraft, 
 }
 type Answer = ReturnType<typeof useAnswer>
 
+const CHOICE = "relative flex min-h-10 cursor-default items-center gap-2.5 px-3 py-0.5 text-left text-body-sm text-fg hover:bg-hover"
+/** A choice's mark: a quiet ring, filled around a dot once it is the answer. */
+const ChoiceMark = ({ on }: { on: boolean }) => <span className={cx("size-4 flex-none rounded-full", on ? "border-5 border-accent bg-on-accent" : "border-[1.5px] border-fg-dim")} aria-hidden />
+
 /** The question, its options and the field for an answer of one's own. */
 export function QuestionBody({ answer: { a, picked, typed, edit, send } }: { answer: Answer }) {
   const options = optionsOf(a)
+  const id = useId() // the same question may be on screen twice: in a task's chat and in the dialog over it
+  const field = (
+    <input
+      id={id}
+      className={options.length > 0 ? "h-(--control-h) min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm text-fg outline-none placeholder:text-fg-dim" : "h-(--control-h) rounded-item border border-border-strong bg-field px-3 text-body-sm text-fg outline-none placeholder:text-fg-dim focus-visible:border-border-field-focus"}
+      data-ask-id={a.id}
+      value={typed}
+      placeholder={t(options.length > 0 ? "question.other" : "question.placeholder")}
+      aria-label={t("question.answer")}
+      onChange={(e) => edit({ picked: e.target.value ? null : picked, typed: e.target.value })}
+      onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), send())}
+    />
+  )
   return (
     <>
       {/* ap-ask-question: kept as the hook the chat test finds the question by. */}
       <p className="ap-ask-question m-0 text-lead leading-lead font-semibold text-fg">{a.summary}</p>
-      {options.length > 0 && (
-        // Real radios, one group per question: one Tab stop, the arrows move the choice. The input is invisible; its mark is drawn beside it.
-        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-item border border-border" role="radiogroup" aria-label={a.summary}>
-          {options.map((o) => (
-            <label key={o} className="relative flex min-h-(--control-h) cursor-default items-center gap-2.5 px-3 py-1.5 text-left text-body-sm text-fg hover:bg-hover">
-              <input type="radio" className="peer absolute inset-0 m-0 size-full cursor-[inherit] opacity-0" name={`ask-${a.id}`} value={o} checked={picked === o} onChange={() => edit({ picked: o, typed: "" })} />
-              <span className="inline-flex size-4 flex-none items-center justify-center rounded-full border-2 border-fg-dim text-on-accent peer-checked:border-accent peer-checked:bg-accent" aria-hidden>{picked === o ? <Check size={16} /> : null}</span>
-              {o}
-            </label>
-          ))}
+      {options.length > 0 ? (
+        // One list: what it offers, then an answer of one's own as its last line.
+        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-item border border-border">
+          {/* Real radios, one group per question: one Tab stop, the arrows move the choice. The input is invisible; its mark is drawn beside it. */}
+          <div className="flex flex-col divide-y divide-border" role="radiogroup" aria-label={a.summary}>
+            {options.map((o) => (
+              <label key={o} className={CHOICE}>
+                <input type="radio" className="peer absolute inset-0 m-0 size-full cursor-[inherit] opacity-0" name={`ask-${id}`} value={o} checked={picked === o} onChange={() => edit({ picked: o, typed: "" })} />
+                <ChoiceMark on={picked === o} />
+                {o}
+              </label>
+            ))}
+          </div>
+          <label htmlFor={id} className={cx(CHOICE, "cursor-text")}>
+            <ChoiceMark on={typed.trim() !== ""} />
+            {field}
+          </label>
         </div>
+      ) : (
+        <label htmlFor={id} className="flex flex-col gap-1.5 text-small text-fg-muted">
+          <span>{t("question.answer")}</span>
+          {field}
+        </label>
       )}
-      <label className="flex flex-col gap-1.5 text-small text-fg-muted">
-        <span>{options.length > 0 ? t("question.other") : t("question.answer")}</span>
-        <input
-          className="h-(--control-h) rounded-item border border-border-strong bg-field px-3 text-body-sm text-fg outline-none placeholder:text-fg-dim focus-visible:border-border-field-focus"
-          data-ask-id={a.id}
-          value={typed}
-          placeholder={t("question.placeholder")}
-          aria-label={t("question.answer")}
-          onChange={(e) => edit({ picked: e.target.value ? null : picked, typed: e.target.value })}
-          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), send())}
-        />
-      </label>
     </>
   )
 }
@@ -176,7 +193,7 @@ function QuestionCard({ a, onDecide, onOpenChat, draft, onDraft, list }: { a: Ap
       </ApCard.Head>
       <QuestionBody answer={answer} />
       <ApCard.Actions>
-        {onOpenChat && <Button size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
+        {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
         <span className="flex-1" />
         <QuestionActions answer={answer} size={size} />
       </ApCard.Actions>

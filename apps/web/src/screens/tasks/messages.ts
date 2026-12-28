@@ -3,11 +3,11 @@ import { defineMessages } from "../../state/messages"
 
 export const m = defineMessages({
   en: {
-    state: "Status",
-    assignee: "Agent",
-    from: "From",
-    created: "Created",
-    closedAt: "Completed",
+    created: "created {time}",
+    closedAt: "completed {time}",
+    now: "Now",
+    result: "Result",
+    subtasks: "Subtasks",
     doneWhen: "Done when",
     noProof: "No proof yet",
     proven: "{done} of {total} proven",
@@ -27,11 +27,11 @@ export const m = defineMessages({
     reopenHint: "Drag to any open column to reopen the task."
   },
   "pt-BR": {
-    state: "Situação",
-    assignee: "Agente",
-    from: "Origem",
-    created: "Criada",
-    closedAt: "Concluída",
+    created: "criada {time}",
+    closedAt: "concluída {time}",
+    now: "Agora",
+    result: "Resultado",
+    subtasks: "Subtarefas",
     doneWhen: "Pronto quando",
     noProof: "Ainda sem comprovação",
     proven: "{done} de {total} comprovados",
