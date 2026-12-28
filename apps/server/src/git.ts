@@ -11,6 +11,7 @@ import { which } from "./cli/index"
 import type { Ran } from "./command"
 import { readText } from "./fs-ops"
 import { ghRepo, isNetworkUrl, makeGitRun } from "./git-run"
+import { firstOf } from "./text"
 
 const MAX_DIFF = 40_000 // diff text handed to the model for a draft, and shown of one file
 const MAX_NEW_FILES = 200 // new files read for the panel's diff
@@ -87,7 +88,7 @@ function parseShortstat(out: string): { files: number; added: number; removed: n
   return { files: n(/(\d+) files? changed/), added: n(/(\d+) insertions?\(\+\)/), removed: n(/(\d+) deletions?\(-\)/) }
 }
 
-const clip = (s: string) => (s.length > MAX_DIFF ? `${s.slice(0, MAX_DIFF)}\n[… diff cut at ${MAX_DIFF} characters]` : s)
+const clip = (s: string) => (s.length > MAX_DIFF ? `${firstOf(s, MAX_DIFF)}\n[… diff cut at ${MAX_DIFF} characters]` : s)
 const linesOf = (out: string) => out.split("\n").filter(Boolean)
 
 // A new file's start, read as the Files panel reads it: a link that leaves the folder gives nothing.

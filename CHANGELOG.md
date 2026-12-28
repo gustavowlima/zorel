@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A long result cut in the middle of an emoji no longer breaks the reply:** the cut now falls before the emoji, in tool results, knowledge pages, diffs and what the team router reads.
+
 ## [0.8.10] - 2026-12-28
 
 ### Added

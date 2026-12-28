@@ -51,3 +51,8 @@ export const ftsQuery = (text: string) =>
     .filter((t) => t.length > 2 && !STOPWORDS.has(t))
     .map((t) => `"${t}"*`)
     .join(" OR ")
+
+/** Where to cut `text` so no emoji is left in half: `at`, or one before it. Half of one (a lone surrogate) is refused by JSON readers, the providers' too. */
+export const cutAt = (text: string, at: number): number => (at > 0 && at < text.length && /[\uDC00-\uDFFF]/.test(text[at]!) && /[\uD800-\uDBFF]/.test(text[at - 1]!) ? at - 1 : at)
+/** The first `max` characters, never half an emoji at the end. */
+export const firstOf = (text: string, max: number): string => text.slice(0, cutAt(text, max))

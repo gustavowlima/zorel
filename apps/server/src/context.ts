@@ -10,6 +10,7 @@ import { Option, Schema } from "effect"
 import { handleFromName, normalize, STOPWORDS } from "./db"
 import type { Turn, TurnMessage, TurnTools } from "./engines"
 import type { Reach } from "./engines/fs-scope"
+import { firstOf } from "./text"
 
 export const WINDOW = 30 // messages kept verbatim after a consolidation
 export const MAX_AFTER = 50 // more than this since the summary triggers a consolidation
@@ -201,7 +202,7 @@ interface TurnInput {
 // "[Done in this turn: edited src/a.ts (+2 −1); ran `bun test` (ok)]", or nothing.
 function workNote(m: Message): string {
   const files = m.changes.map((c) => `${c.status === "added" ? "created" : c.status === "deleted" ? "deleted" : "edited"} ${c.path} (+${c.added} −${c.removed})`)
-  const runs = m.steps.filter((s) => s.tool === "run").map((s) => `ran \`${s.args.slice(0, 120)}\` (${s.status === "ok" ? "ok" : s.status === "refused" ? "refused" : "failed"})`)
+  const runs = m.steps.filter((s) => s.tool === "run").map((s) => `ran \`${firstOf(s.args, 120)}\` (${s.status === "ok" ? "ok" : s.status === "refused" ? "refused" : "failed"})`)
   const all = [...files, ...runs]
   if (!all.length) return ""
   return `\n\n[Done in this turn: ${all.join("; ")}${m.revertedAt ? ". The user undid these changes later." : ""}]`
@@ -275,7 +276,7 @@ export function buildTurn(i: TurnInput): Turn {
   // Titles only (a file skill's own description too): the steps come with zorel_read_skill when the task matches.
   const skillList = section(
     `Available skills (approved procedures; when the task matches one, read its steps with zorel_read_skill before starting${i.canPropose === false ? "" : "; if you find a better way, propose it with zorel_propose_skill and improves"})`,
-    i.skills.all.slice(0, SKILL_TITLES).map((s) => `- ${s.title}${s.id.startsWith("file:") && s.text ? `: ${s.text.replace(/\s+/g, " ").slice(0, 120)}` : ""}`).join("\n")
+    i.skills.all.slice(0, SKILL_TITLES).map((s) => `- ${s.title}${s.id.startsWith("file:") && s.text ? `: ${firstOf(s.text.replace(/\s+/g, " "), 120)}` : ""}`).join("\n")
   )
   // Pinned pages: titles only (stable, cheap); the body comes with zorel_knowledge_read when needed.
   const pageList = section("Pinned knowledge pages (read more with zorel_knowledge_read; search others with zorel_knowledge_search)", pinnedPagesText(i.pages ?? []))
@@ -551,9 +552,9 @@ export function readPage(title: string, body: string, section?: string): { text:
     return { text: `# ${title} › ${h.title}\n\n${cut(part)}` }
   }
   if (body.length <= PAGE_READ_CHARS) return { text: `# ${title}\n\n${body}` }
-  return { text: `# ${title} (first ${PAGE_READ_CHARS} of ${body.length} characters; read a part with section)\n\nSections:\n${toc || "(none)"}\n\n${body.slice(0, PAGE_READ_CHARS)}…` }
+  return { text: `# ${title} (first ${PAGE_READ_CHARS} of ${body.length} characters; read a part with section)\n\nSections:\n${toc || "(none)"}\n\n${firstOf(body, PAGE_READ_CHARS)}…` }
 }
-const cut = (t: string) => (t.length > PAGE_READ_CHARS ? `${t.slice(0, PAGE_READ_CHARS)}… (cut: read a smaller section)` : t)
+const cut = (t: string) => (t.length > PAGE_READ_CHARS ? `${firstOf(t, PAGE_READ_CHARS)}… (cut: read a smaller section)` : t)
 
 // The heading above the first place any of the words appears ("Deploy › Rollback"), for a search hit.
 export function sectionOf(body: string, words: ReadonlyArray<string>): string | undefined {

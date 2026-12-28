@@ -17,6 +17,7 @@ import { McpOAuth } from "./oauth"
 import { LOCAL_ACTOR } from "./access"
 import { scopedRun } from "./scoped-run"
 import { mcpEnv, Secrets, type SecretStore } from "./secrets"
+import { cutAt, firstOf } from "./text"
 
 // A tool argument as text ("" for anything else). With max: trimmed and cut to that many characters; without, as sent
 // (typed text keeps its spaces).
@@ -60,7 +61,7 @@ export const needsApproval = (mode: McpServer["mode"], cls: ToolInfo["cls"]) => 
 export const textResult = (text: string, isError = false): CallToolResult => ({ content: [{ type: "text", text }], isError })
 export function resultText(r: CallToolResult): string {
   const text = (r.content ?? []).map((c) => (c.type === "text" ? c.text : `[${c.type}]`)).join("\n")
-  return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[… result cut]` : text
+  return text.length > MAX_RESULT_CHARS ? `${firstOf(text, MAX_RESULT_CHARS)}\n[… result cut]` : text
 }
 
 // ---------- outside text (spec 004) ----------
@@ -111,8 +112,9 @@ export function compact(chatId: string, r: CallToolResult): CallToolResult {
   if (kept.size > KEPT_CHATS) kept.delete(kept.keys().next().value!)
   const id = `r${++entry.n}`
   entry.results = [...entry.results, { id, text }].slice(-KEPT_PER_CHAT)
-  const line = `[Result shortened: ${text.length.toLocaleString("en-US")} characters in all, the first ${COMPACT_HEAD.toLocaleString("en-US")} shown. Read more with zorel_read_result {"id":"${id}","offset":${COMPACT_HEAD}}, or {"id":"${id}","find":"some text"} for the lines holding it.]`
-  return { ...r, content: [...content.filter((c) => c.type !== "text"), { type: "text", text: `${text.slice(0, COMPACT_HEAD)}\n${line}` }] }
+  const head = cutAt(text, COMPACT_HEAD)
+  const line = `[Result shortened: ${text.length.toLocaleString("en-US")} characters in all, the first ${head.toLocaleString("en-US")} shown. Read more with zorel_read_result {"id":"${id}","offset":${head}}, or {"id":"${id}","find":"some text"} for the lines holding it.]`
+  return { ...r, content: [...content.filter((c) => c.type !== "text"), { type: "text", text: `${text.slice(0, head)}\n${line}` }] }
 }
 
 // zorel_read_result: a slice of a shortened result, or its lines holding a text. Bad input is a tool error.
@@ -132,10 +134,10 @@ export function readResult(chatId: string, args: Record<string, unknown>): CallT
     }
     return textResult(`${out}[${k} matching lines${k < lines.length ? ` of ${lines.length}` : ""}]`)
   }
-  const offset = Number.isInteger(args.offset) && (args.offset as number) >= 0 ? (args.offset as number) : 0
+  const offset = Number.isInteger(args.offset) && (args.offset as number) >= 0 ? cutAt(text, args.offset as number) : 0
   if (offset >= text.length) return textResult(`The result has ${text.length} characters.`, true)
-  const length = Number.isInteger(args.length) ? Math.min(COMPACT_AT, Math.max(1, args.length as number)) : COMPACT_HEAD
-  const end = Math.min(text.length, offset + length)
+  const length = Number.isInteger(args.length) ? Math.min(COMPACT_AT, Math.max(2, args.length as number)) : COMPACT_HEAD
+  const end = cutAt(text, Math.min(text.length, offset + length))
   return textResult(`${text.slice(offset, end)}\n[characters ${offset}–${end} of ${text.length}]`)
 }
 
