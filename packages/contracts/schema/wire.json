@@ -6931,6 +6931,58 @@
         "$ref": "#/$defs/Wait"
       }
     },
+    "WaitOutput": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cut": {
+          "type": "boolean"
+        },
+        "kept": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "size",
+        "text",
+        "cut",
+        "kept"
+      ],
+      "additionalProperties": true
+    },
+    "TasksWaitOutputSuccess": {
+      "$ref": "#/$defs/WaitOutput"
+    },
+    "TasksRunningWaitsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Wait"
+      }
+    },
     "DiaryEntry": {
       "type": "object",
       "properties": {

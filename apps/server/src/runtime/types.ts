@@ -7,6 +7,7 @@ import type { Effect, Stream } from "effect"
 import type { ApprovalAbout } from "../approval-words"
 import type { ArtifactPorts } from "../turn-tools/context"
 import type { PartJoined } from "./core"
+import type { Waits } from "./waits"
 
 export interface SendInput {
   readonly chatId: string
@@ -37,6 +38,7 @@ export interface RuntimeService {
   // Long work left running (spec 063): the person stops one, and its agent is told; or a chat's all go, with nobody called.
   readonly stopWait: (id: string) => Effect.Effect<void>
   readonly dropWaits: (chatId: string) => Effect.Effect<void>
+  readonly waitTail: Waits["waitTail"]
   readonly retry: (chatId: string, messageId: string) => Effect.Effect<void, ChatNotFound>
   // The chat's Run: the person starts the project's server (as zorel_preview does, with no approval: it's theirs).
   readonly preview: (chatId: string, input: { script?: string | undefined; command?: string | undefined; folder?: string | undefined }) => Effect.Effect<{ url: string } | { error: string }, ChatNotFound>

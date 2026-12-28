@@ -3,7 +3,7 @@
 import { report, taskLinkOf } from "@zorel/client"
 import { stateOf, workChat } from "../../tasks/rules"
 import type { Task } from "../../tasks/types"
-import type { Approval, ChatStatus, Message } from "../types"
+import type { Approval, ChatStatus, Message, Wait } from "../types"
 
 export type PartState = "queued" | "working" | "waiting" | "needs" | "ready" | "partial" | "blocked" | "failed" | "dropped"
 
@@ -15,6 +15,8 @@ export interface Part {
   subs: Task[]
   /** What its own chat asks the person, the oldest first; undefined: nothing. */
   approval: Approval | undefined
+  /** The command its agent left running and waits for (spec 063). */
+  wait: Wait | undefined
   /** Given after the request was first split, and not ready yet. */
   isNew: boolean
 }
@@ -58,11 +60,14 @@ function partStateOf(task: Task, approval: Approval | undefined, approvals: read
 }
 
 /** One task as a part: `split` is when the reply that began the split ended (what is given after it is new). */
-export function partOf(task: Task, { tasks, approvals, statuses }: Pick<WorksInput, "tasks" | "approvals" | "statuses">, split = Number.POSITIVE_INFINITY): Part {
+export function partOf(task: Task, { tasks, approvals, statuses, running = [] }: Pick<WorksInput, "tasks" | "approvals" | "statuses" | "running">, split = Number.POSITIVE_INFINITY): Part {
   const subs = task.taskChatId ? tasks.filter((x) => x.chatId === task.taskChatId && !isReview(x) && x.closed !== "dropped") : []
   const approval = task.taskChatId && task.closed === null ? approvals.filter((a) => a.chatId === task.taskChatId).sort((a, b) => a.createdAt - b.createdAt)[0] : undefined
-  const state = partStateOf(task, approval, approvals, statuses)
-  return { task, state, subs, approval, agentIds: [...new Set([task.agentId, ...subs.map((x) => x.agentId)])], isNew: task.createdAt > split && state !== "ready" && state !== "dropped" }
+  const stands = partStateOf(task, approval, approvals, statuses)
+  // Its agent ended the reply and is called back at the command's end: until then it waits, it isn't in line.
+  const wait = stands === "queued" || stands === "partial" ? running.find((w) => w.chatId === task.taskChatId) : undefined
+  const state = wait ? "waiting" : stands
+  return { task, state, subs, approval, wait, agentIds: [...new Set([task.agentId, ...subs.map((x) => x.agentId)])], isNew: task.createdAt > split && state !== "ready" && state !== "dropped" }
 }
 
 /** The rounds of one review are one line: the last of each reviewer. */
@@ -75,10 +80,12 @@ interface WorksInput {
   messages: readonly Message[]
   approvals: readonly Approval[]
   statuses: Readonly<Record<string, ChatStatus>>
+  /** The commands agents left running, in any chat. */
+  running?: readonly Wait[]
 }
 
 /** The requests of this chat that became two parts or more, oldest first. One hand-off alone stays the line it is. */
-export function worksOf({ chatId, tasks, messages, approvals, statuses }: WorksInput): Work[] {
+export function worksOf({ chatId, tasks, messages, approvals, statuses, running }: WorksInput): Work[] {
   const reported = new Map(messages.flatMap((message) => { const id = foldable(message); return id ? [[id, message.at] as const] : [] }))
   const byRequest = new Map<string, Task[]>()
   for (const x of tasks) if (x.chatId === chatId && x.requestId) byRequest.set(x.requestId, [...(byRequest.get(x.requestId) ?? []), x])
@@ -88,7 +95,7 @@ export function worksOf({ chatId, tasks, messages, approvals, statuses }: WorksI
     if (!first || given.filter((x) => !isReview(x)).length < 2) return []
     // The split ends with the reply that began it; what is given after that is new.
     const split = messages.find((x) => x.role === "assistant" && x.agentId === first.byAgentId && x.at >= first.createdAt)?.at ?? Number.POSITIVE_INFINITY
-    const parts = given.map((task) => partOf(task, { tasks, approvals, statuses }, split))
+    const parts = given.map((task) => partOf(task, { tasks, approvals, statuses, running }, split))
     const counted = parts.filter((p) => !isReview(p.task) && p.state !== "dropped")
     const ready = counted.filter((p) => p.state === "ready").length
     const reviewing = parts.some((p) => isReview(p.task) && ["queued", "working", "waiting", "needs"].includes(p.state))

@@ -28,10 +28,19 @@ export function Elapsed({ since }: { since: number }) {
 }
 
 /** How a part stands, in words. */
-export function stateText({ task, state, subs, isNew }: Part): string {
+function stateText({ task, state, subs, isNew }: Part): string {
   if (state === "ready" && task.kind === "review") return m(task.verdict === "changes_requested" ? "partChanges" : "partApproved")
   if (state === "working" && subs.length) return m("partWorkingOf", { done: subs.filter(isDone).length, total: subs.length })
   return state === "queued" && isNew ? m("partNew") : m(`part_${state}`)
+}
+
+/** "Test suite" goes on in a sentence as "test suite"; "CI" and "E2E" stay as they are. */
+const inSentence = (words: string) => (/^\p{Lu}\p{Ll}/u.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words)
+
+/** The same, and what it waits for with the time so far: the name is cut before the time is. */
+export function PartState({ part }: { part: Part }) {
+  if (!part.wait) return <span className="flex-none">{stateText(part)}</span>
+  return <span className="flex min-w-0" title={part.wait.why}><span className="truncate">{m("partWaitsFor", { what: inSentence(part.wait.why) })}</span><span className="flex-none">,&nbsp;<Elapsed since={part.wait.startedAt} /></span></span>
 }
 
 function PartLine({ part }: { part: Part }) {
@@ -46,7 +55,7 @@ function PartLine({ part }: { part: Part }) {
           {task.title}
           <span className="ml-2 text-small text-fg-dim">{names}</span>
         </span>
-        {approval ? null : <span className="flex-none text-small text-fg-dim tabular-nums">{stateText(part)}</span>}
+        {approval ? null : <span className={cx("flex text-small text-fg-dim tabular-nums", part.wait ? "max-w-3/5 min-w-0" : "flex-none")}><PartState part={part} /></span>}
       </button>
       {approval ? <AnswerButton className="mr-3" approval={approval} about={task.title} onPress={() => actions.answer(approval.id)} /> : null}
     </li>
@@ -76,7 +85,7 @@ export function WorkCard({ work }: { work: Work }) {
     )
   }
   const fresh = parts.filter((p) => p.isNew).length
-  const moving = parts.filter((p) => p.state === "working").length
+  const moving = parts.filter((p) => p.state === "working" || p.wait).length
   return (
     <RowCard as="section" aria-label={title} data-work={work.id} className="p-1">
       <div className="flex flex-col gap-2 px-3 pt-2.5 pb-3">

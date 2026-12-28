@@ -69,6 +69,14 @@ export const Wait = Schema.Struct({
   endedAt: Schema.NullOr(Millis)
 }).annotate({ identifier: "Wait" })
 export type Wait = typeof Wait.Type
+// What it printed, the last part of it. `text` null: nothing came since the size the reader already has.
+export const WaitOutput = Schema.Struct({
+  size: Schema.Number,
+  text: Schema.NullOr(Schema.String),
+  cut: Schema.Boolean, // the start is not in `text`
+  kept: Schema.Boolean // false: its days are over
+}).annotate({ identifier: "WaitOutput" })
+export type WaitOutput = typeof WaitOutput.Type
 export const TaskPatch = Schema.Struct({ closed: Schema.NullOr(TaskClosed) }) // null: reopen
 // Spec 030: a task the person writes by hand, the same path as a hand-off with the person as its author. Where it comes
 // from: a chat they see (chatId) or a project (projectId: a new private channel there), exactly one. start: false
@@ -255,6 +263,9 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("ofRequests", "/api/chats/:id/request-tasks", { params: idParam, success: Schema.Array(Task), error: HttpApiError.NotFound }))
       // Spec 063: what agents left running in a chat, the ended ones too, oldest first; and Stop.
       .add(HttpApiEndpoint.get("waits", "/api/chats/:id/waits", { params: idParam, success: Schema.Array(Wait), error: HttpApiError.NotFound }))
+      .add(HttpApiEndpoint.get("waitOutput", "/api/chats/:id/waits/:wait/output", { params: Schema.Struct({ id: Schema.String, wait: Schema.String }), query: { after: Schema.optionalKey(Schema.NumberFromString) }, success: WaitOutput, error: HttpApiError.NotFound }))
+      // Every one running now in the chats the person sees: a request's card says which part waits for one.
+      .add(HttpApiEndpoint.get("runningWaits", "/api/waits", { success: Schema.Array(Wait) }))
       .add(HttpApiEndpoint.post("stopWait", "/api/chats/:id/waits/:wait/stop", { params: Schema.Struct({ id: Schema.String, wait: Schema.String }), error: HttpApiError.NotFound }))
       // What happened to the person's agents in the last days, newest first (spec 059). Only theirs.
       .add(HttpApiEndpoint.get("diary", "/api/diary", { success: Schema.Array(DiaryEntry) }))

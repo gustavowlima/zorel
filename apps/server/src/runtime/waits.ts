@@ -1,10 +1,10 @@
 // Long work an agent leaves running (spec 063): the agent ends its reply, the command goes on here, and its agent is called
 // back once when it ends, whatever way it ends. The command lives in the runtime's own scope: it ends with Zorel, and the
 // next start tells its agent it was cut. Zorel never runs one again by itself.
-import type { Agent, Chat } from "@zorel/contracts"
+import type { Agent, Chat, WaitOutput } from "@zorel/contracts"
 import { Deferred, Duration, Effect, Fiber, FileSystem, Stream } from "effect"
 import { ChildProcess } from "effect/process"
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
+import { closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { tasksChanged } from "../changes"
 import { exitNumber, reasonOf } from "../command"
@@ -19,7 +19,7 @@ import type { RuntimeCore } from "./core"
 import { quietly } from "./policy"
 
 /** Mutable so tests need not wait or write megabytes. */
-export const WAITS = { perChat: 3, minuteMs: 60_000, defaultMinutes: 60, maxMinutes: 360, fileMax: 5 * 1024 * 1024, keepMs: 7 * 24 * 60 * 60_000 }
+export const WAITS = { perChat: 3, minuteMs: 60_000, defaultMinutes: 60, maxMinutes: 360, fileMax: 5 * 1024 * 1024, shownMax: 200 * 1024, keepMs: 7 * 24 * 60 * 60_000 }
 const TAIL_CHARS = 3_000
 const TAIL_BYTES = 64 * 1024
 
@@ -55,6 +55,8 @@ export interface Waits {
   readonly waitsText: (chatId: string, agentId: string | null) => Effect.Effect<string>
   /** What it printed: the start (up to fileMax) and, past that, the last part. */
   readonly waitOutput: (id: string) => string
+  /** What the screen shows of it, read every few seconds: the last `shownMax` bytes, and no text when it is still the size `after`. */
+  readonly waitTail: (id: string, after?: number) => Effect.Effect<WaitOutput>
   /** A start after Zorel closed: what was running was cut, and every agent not called back yet is. */
   readonly recoverWaits: Effect.Effect<void>
 }
@@ -72,9 +74,34 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
     } catch {
       kept = "" // it printed nothing, or its week is over
     }
-    const now = live.get(id)
-    return now?.over ? `${kept}\n[… not kept …]\n${plain(now.tail.read())}` : kept
+    return kept + past(id)
   }
+  /** What came after the file was full, while it runs (at its end it goes in the file). */
+  const past = (id: string) => {
+    const now = live.get(id)
+    return now?.over ? `\n[… not kept …]\n${plain(now.tail.read())}` : ""
+  }
+
+  const waitTail: Waits["waitTail"] = (id, after) =>
+    Effect.sync(() => {
+      let file: number
+      try {
+        file = openSync(fileOf(id), "r")
+      } catch {
+        return { size: 0, text: "", cut: false, kept: false }
+      }
+      try {
+        const held = fstatSync(file).size
+        const [size, cut] = [held + (live.get(id)?.over ?? 0), held > WAITS.shownMax]
+        if (size === after) return { size, text: null, cut, kept: true }
+        const bytes = new Uint8Array(Math.min(held, WAITS.shownMax))
+        readSync(file, bytes, 0, bytes.length, held - bytes.length)
+        const text = plain(bytes)
+        return { size, text: (cut ? text.slice(text.indexOf("\n") + 1) : text) + past(id), cut, kept: true } // from a whole line on
+      } finally {
+        closeSync(file)
+      }
+    })
 
   const dropOld = Effect.sync(() => {
     mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -196,5 +223,5 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
     for (const w of yield* store.openWaits()) yield* callWait(w.state === "running" ? ((yield* store.endWait(w.id, { state: "cut", exitCode: null })) ?? w) : w)
   }).pipe(quietly("long work after a restart"))
 
-  return { startWait, stopWait, dropWaits, waitsIn, waitNote, waitsText, waitOutput, recoverWaits }
+  return { startWait, stopWait, dropWaits, waitsIn, waitNote, waitsText, waitOutput, waitTail, recoverWaits }
 }

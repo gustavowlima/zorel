@@ -26,7 +26,7 @@ import { foreignAuthor } from "./people"
 import { followUpName, handoffsOf, turnMarks, waitsOnCard, wantedRows, workKey, type Row } from "./model/rules"
 import { foldable, foldedOf, partOf, resultOf, worksOf } from "./model/works"
 import { AnswerButton, AnswerDialog } from "./rows/answer-dialog"
-import { stateText } from "./rows/work-card"
+import { PartState } from "./rows/work-card"
 import { stateOf, workChat } from "../tasks/rules"
 import { TaskDrawer } from "../tasks/task-drawer"
 import { useResource } from "../../state/resource"
@@ -41,6 +41,7 @@ import { type Ask, Transcript } from "./transcript"
 import { useChatData } from "./use-chat-data"
 import { useChatLog } from "./use-chat-log"
 import { useTaskState } from "./use-task-state"
+import { WaitDrawer } from "./wait-drawer"
 import type { Message } from "./types"
 import { TONE } from "./ui"
 
@@ -51,6 +52,8 @@ const TASK_STATE_TONE: Record<string, string> = { needs: "text-warning", blocked
 // The editors are big and only needed once an artifact is opened: their own chunk.
 const ArtifactDialog = lazy(() => import("../../artifacts/shell/artifact-dialog").then((mod) => ({ default: mod.ArtifactDialog })))
 
+/** Over the chat when there is no room beside it (the same as a task's). */
+const BESIDE = "@max-[56rem]:absolute @max-[56rem]:inset-y-0 @max-[56rem]:right-0 @max-[56rem]:z-5 @max-[56rem]:shadow-float"
 const NO_IDS: ReadonlySet<string> = new Set()
 const MARK_MS = 2400
 const COPIED_MS = 1200
@@ -59,6 +62,8 @@ interface ChatScreenProps {
   chatId: string
   embedded?: boolean
   onOpenTask?: (chatId: string) => void
+  /** The place shows what a command prints itself (a task's drawer); else it opens in this chat. */
+  onOpenWait?: (id: string) => void
   /** Inside the box's bar (the Conversa panel's context chips). */
   bar?: ReactNode
   /** The artifact open beside this chat and its selection: each message carries it to the turn. */
@@ -67,7 +72,7 @@ interface ChatScreenProps {
 
 const OLDER_PAGE = 100
 
-export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact }: ChatScreenProps) {
+export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, bar, artifact }: ChatScreenProps) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const data = useChatData()
@@ -99,8 +104,9 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const [undoErrors, setUndoErrors] = useState<Readonly<Record<string, string>>>({})
   const [drafts, setDrafts] = useState<Readonly<Record<string, QuestionDraft>>>({})
   const [trace, setTrace] = useState<string>()
-  // The task open beside the chat, by its id or its own chat's; the request being answered; the cards out of sight.
+  // The task open beside the chat, by its id or its own chat's, or the command (one takes the other's place); the request being answered; the cards out of sight.
   const [task, setTask] = useState<string>()
+  const [waitOpen, setWaitOpen] = useState<string>()
   const [answering, setAnswering] = useState<string>()
   const [hiddenWorks, setHiddenWorks] = useState<ReadonlySet<string>>(NO_IDS)
   const [stopping, setStopping] = useState<ReadonlySet<string>>(NO_IDS)
@@ -140,7 +146,9 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const asked = useResource(() => engine.tasks.ofRequests(chatId), ["tasks"], `request-tasks:${chatId}`).state
   const requestTasks = asked.kind === "ready" ? asked.data : none
   const statuses = useMemo(() => Object.fromEntries(allStatuses), [allStatuses])
-  const works = useMemo(() => worksOf({ chatId, tasks: requestTasks, messages: chat.messages, approvals: allApprovals, statuses }), [chatId, requestTasks, chat.messages, allApprovals, statuses])
+  const leftNow = useResource(engine.tasks.runningWaits, ["tasks"], "waits").state
+  const running = leftNow.kind === "ready" ? leftNow.data : none
+  const works = useMemo(() => worksOf({ chatId, tasks: requestTasks, messages: chat.messages, approvals: allApprovals, statuses, running }), [chatId, requestTasks, chat.messages, allApprovals, statuses, running])
   const folded = useMemo(() => foldedOf(works), [works])
   const left = useResource(() => engine.tasks.waits(chatId), ["tasks"], `waits:${chatId}`).state // commands left running (spec 063)
   const waits = left.kind === "ready" ? left.data : none
@@ -198,11 +206,16 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     else if (engine.chats.isAdminsOnly(error)) setRefused("agent.perm.adminsOnly")
     else console.error("decide", error)
   }, [])
-  const openTask = useCallback((id: string) => (onOpenTask ? onOpenTask(id) : setTask(id)), [onOpenTask])
+  const openTask = useCallback((id: string) => (onOpenTask ? onOpenTask(id) : (setTask(id), setWaitOpen(undefined))), [onOpenTask])
   const openPart = useCallback((id: string) => {
     const part = onOpenTask && requestTasks.find((x) => x.id === id)
-    part ? onOpenTask(workChat(part)) : setTask(id)
+    part ? onOpenTask(workChat(part)) : (setTask(id), setWaitOpen(undefined))
   }, [onOpenTask, requestTasks])
+  const openWait = useCallback((id: string) => {
+    if (onOpenWait) return onOpenWait(id)
+    setTask(undefined)
+    setWaitOpen((now) => (now === id ? undefined : id))
+  }, [onOpenWait])
   // The one way a card is decided. A card is decided once: Enter twice must not send a second answer, which the engine would refuse as gone.
   const sent = useRef(new Set<string>())
   const decide = useCallback((id: string, outcome: Outcome, reason?: string) => {
@@ -232,6 +245,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
       openTask,
       openPart,
       answer: setAnswering,
+      openWait,
       stopWait: (id) => {
         setStopping((now) => new Set(now).add(id))
         engine.tasks.stopWait(chatId, id).catch(report("stop a command")).finally(() => setStopping((now) => new Set([...now].filter((x) => x !== id))))
@@ -264,13 +278,13 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
       reply: (message) => replyTo.current(message),
       showMessage: mark
     }),
-    [chatId, copy, decide, mark, navigate, onDecideFailed, openPart, openTask, proposal, toggle]
+    [chatId, copy, decide, mark, navigate, onDecideFailed, openPart, openTask, openWait, proposal, toggle]
   )
 
   // ---- the context every row reads ----
   const names = useMemo(() => ({ agents: data.agents, accounts: data.accounts, models: data.models }), [data.agents, data.accounts, data.models])
   const value: ChatCtxValue = {
-    chatId, chat, record, agents: data.agents, chats: data.chats, models: data.models, accounts: data.accounts, memories: data.memories, works, waits, stopping, names,
+    chatId, chat, record, agents: data.agents, chats: data.chats, models: data.models, accounts: data.accounts, memories: data.memories, works, waits, stopping, waitOpen, names,
     me: panelsData.kind === "ready" ? panelsData.data.me : undefined,
     people: panelsData.kind === "ready" ? panelsData.data.people : none,
     projects: panelsData.kind === "ready" ? panelsData.data.projects : none,
@@ -331,7 +345,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   }
 
   const shown = task === undefined ? undefined : requestTasks.find((x) => x.id === task || x.taskChatId === task)
-  const part = shown && partOf(shown, { tasks: requestTasks, approvals: allApprovals, statuses })
+  const part = shown && partOf(shown, { tasks: requestTasks, approvals: allApprovals, statuses, running })
   const result = shown?.taskChatId ? resultOf(chat.messages, shown.taskChatId) : undefined
   const toAnswer = answering === undefined ? undefined : allApprovals.find((a) => a.id === answering)
   const act = (id: string) => {
@@ -371,7 +385,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
                 <Button variant="ghost" size="sm" onPress={() => navigate(`/chat/${record.parentId}`)}>{t("task.openOrigin")}</Button>
               </div>
             ) : null}
-            <Transcript key={chatId} chatId={chatId} rows={rows} loaded={chat.ready} reveal={reveal && { ...reveal, key: rowOf(reveal.key) }} label={m("transcript")} marks={marks} asks={asks} works={works.filter((w) => !w.ended).map((w) => w.id)} onWorksHidden={seeWorks} onLoadOlder={chat.hasOlder ? loadOlder : undefined} />
+            <Transcript key={chatId} chatId={chatId} rows={rows} loaded={chat.ready} reveal={reveal && { ...reveal, key: rowOf(reveal.key) }} label={m("transcript")} marks={marks} asks={asks} works={[...works.filter((w) => !w.ended), ...waits.filter((w) => w.state === "running")].map((w) => w.id)} onWorksHidden={seeWorks} onLoadOlder={chat.hasOlder ? loadOlder : undefined} />
             <div data-testid="chat-bottom" className="mx-auto flex w-full max-w-(--chat-w) flex-col gap-2 px-6 pb-(--inset-card) phone:px-3">
               {record?.resumeAt ? <ResumeNotice at={record.resumeAt} onCancel={() => void engine.chats.patch(chatId, { resumeAt: null }).catch(report("resume"))} /> : null}
               <Waits />
@@ -416,12 +430,15 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
                     {result.evidence ? <p className="m-0 text-small text-fg-muted">{result.evidence}</p> : null}
                   </div>
                 ) : null}
-                mark={part.approval ? <AnswerButton approval={part.approval} about={part.task.title} onPress={() => setAnswering(part.approval!.id)} /> : stateText(part)}
+                mark={part.approval ? <AnswerButton approval={part.approval} about={part.task.title} onPress={() => setAnswering(part.approval!.id)} /> : <span className="flex max-w-3/5 min-w-0 text-small text-fg-muted" role={part.wait ? undefined : "status"}><PartState part={part} /></span>}
                 onAction={(_task, id) => act(id)}
                 onOpen={openTask}
                 onClose={() => setTask(undefined)}
               />
             ) : task ? <TaskPanel id={task} onClose={() => setTask(undefined)} /> : null}
+          </Presence>
+          <Presence show={waitOpen !== undefined}>
+            {waitOpen && <WaitDrawer key={waitOpen} chatId={chatId} id={waitOpen} agents={data.agents} onClose={() => setWaitOpen(undefined)} className={embedded ? "absolute inset-0 z-5 min-w-full" : BESIDE} />}
           </Presence>
           <Presence show={crew !== undefined && !embedded}>
             {crew && <CrewDrawer

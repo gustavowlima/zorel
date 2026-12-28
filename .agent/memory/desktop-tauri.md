@@ -57,4 +57,7 @@ updated: 2026-12-07
 - To look at it with sample data: build apps/web with `platform-transport` swapped for a fake `Transport`; the whole app runs on it.
 
 ## a command left running (spec 063, 2026-12-28, owner)
-- `WaitRow` (rows/wait-row.tsx): row kind `wait` from model/rules.ts, under the reply whose turn left it; data from `engine.tasks.waits(chatId)`, refreshed by the tasks change. Stop = `actions.stopWait`. Only the command opens on it: the output beside the chat is step 2.
+- `WaitRow` (rows/wait-row.tsx): row kind `wait` from model/rules.ts, under the reply whose turn left it; data from `engine.tasks.waits(chatId)`, refreshed by the tasks change. Stop = `actions.stopWait`.
+- step 2 (2026-12-28, owner approved the preview): `WaitDrawer` (wait-drawer.tsx) shows the output beside the chat, read every 2 s with the size it already has. `actions.openWait`; a task and an output never show side by side. An embedded chat hands it to its place with `onOpenWait` (TaskDrawer swaps itself for the output, with a back arrow); without it, the output covers that chat.
+- a part waits for a command when its task's chat has one running and nothing else moves it: `Part.wait` (model/works.ts), from `engine.tasks.runningWaits()`. `WorkLine` (bottom.tsx) is one line at most: a request first, then the last command. `data-work` marks what the transcript watches for being out of sight.
+- the Tasks screen's own list still says "In line" for such a task: `stateOf` (tasks/rules.ts) knows no commands.
