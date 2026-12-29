@@ -97,13 +97,20 @@ const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSuccee
 const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => pathId(req, -back)
 // Claims: a few per minute per address, whatever the code (the code itself is 60 bits).
 export const claimLimit = (max = 10) => {
-  const hits = new Map<string, number[]>()
+  const hits = new Map<string, number[]>() // in the order of each address's last counted hit: the stale ones come first
   return (ip: string) => {
     const now = Date.now()
     const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000)
+    if (recent.length >= max) return false // not kept: a flood of refused ones would grow without end
     recent.push(now)
+    hits.delete(ip)
     hits.set(ip, recent)
-    return recent.length <= max
+    // A flood of addresses can't grow it either: past 10,000 the one longest quiet is forgotten.
+    for (const [key, times] of hits) {
+      if (hits.size <= 10_000 && now - times.at(-1)! < 60_000) break
+      hits.delete(key)
+    }
+    return true
   }
 }
 // The client's address: the forwarded one only behind a proxy the server was told to trust.

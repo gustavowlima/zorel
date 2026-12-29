@@ -17,6 +17,7 @@ password. The desktop and phone apps can connect a device with a one-time code. 
 |---|---|---|
 | `ZOREL_SERVER` | yes | `1` turns server mode on (the image sets it) |
 | `ZOREL_PUBLIC_URL` | yes | The address people type in the app, e.g. `https://zorel.example.com`. Origins and OAuth returns come from it |
+| `ZOREL_MCP_URL` | no | A public address for Zorel's MCP server alone, e.g. `https://mcp.example.com` (see [Zorel's MCP server](#zorels-mcp-server)) |
 | `ZOREL_LISTEN` | no | Where the server listens. Default `127.0.0.1:4317`; the image uses `0.0.0.0:4317` |
 | `ZOREL_TRUSTED_PROXIES` | no | Comma-separated addresses of your reverse proxies; only their `X-Forwarded-For` is believed |
 | `ZOREL_HOME` | no | The data folder (the image uses `/data`) |
@@ -282,6 +283,20 @@ for it; the computer it runs on has to reach `ZOREL_PUBLIC_URL` (with Tailscale,
 tailnet). The address is `ZOREL_PUBLIC_URL/mcp`, with the token in `Authorization: Bearer …`. Files go to one-use addresses under
 `/mcp/files/`: a reverse proxy in front must let a request of up to 50 MB through.
 
+claude.ai and other AIs on the web call from their own servers, so they don't reach a Zorel on Tailscale. Give the MCP server a
+public name and keep the rest private:
+
+1. In Cloudflare, make a tunnel on this machine with the hostname `mcp.example.com`, pointing at `http://127.0.0.1:4317`.
+2. Set `ZOREL_MCP_URL=https://mcp.example.com` and restart Zorel. Integration then shows this address.
+
+At that name Zorel answers only `/mcp` and its file addresses; the app, the sign-in and the API answer 404. With
+`ZOREL_MCP_URL` set, those answer only at the name of `ZOREL_PUBLIC_URL` or of an origin in `ZOREL_ALLOWED_ORIGINS`, and on the
+machine itself (`localhost`, `127.0.0.1`): a visit by the machine's IP or by another name gets 404. So a proxy in front must
+pass the `Host` header as it came (as above; one that replaces it with its own would open everything at that name). Without a valid token
+`/mcp` gives nothing, and repeated wrong ones from an address are refused (a good one never is; behind a tunnel or proxy,
+`ZOREL_TRUSTED_PROXIES` is what tells one visitor from another). TLS ends at Cloudflare, so it can read what the AI
+reads and writes.
+
 ## Backup and restore
 
 Everything is in the data folder. Stop the server and copy it whole:
@@ -320,6 +335,10 @@ settings and a copy of the database are set aside; the new version starts and mu
 one comes back as it was, by itself, and the installer shows what the new one said. The same happens at the next boot if
 the machine loses power halfway. Zorel is down for those seconds
 (up to three minutes when the new version hangs). It is not blue-green: two versions would write the same database.
+
+Settings you added yourself stay: the other lines of `/etc/zorel/zorel.env`, and in Docker the `ZOREL_*` variables you gave
+the container with `-e` (not other variables, mounts or ports). The values Zorel writes itself (the address,
+`ZOREL_LISTEN`, `ZOREL_TRUSTED_PROXIES`, `LANG` and the program's paths) are written again.
 
 The previous version stays aside until the next update (in Docker, its image too). To return to it later, run the
 command and choose **Go back to the previous version**: the database goes back to that moment too, and a copy of the

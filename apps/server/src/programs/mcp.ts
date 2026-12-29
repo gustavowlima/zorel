@@ -3,18 +3,20 @@
 // sees it, runs a command or answers an approval, and a write always names the version it read.
 import { Effect } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import type { ArtifactReaderShape, ArtifactWriterShape } from "../artifacts/service"
-import type { Repository } from "../db"
-import { agentTools } from "../live/agent-tools"
-import type { Rooms } from "../live/rooms"
+import { Peer } from "#server/access/access"
+import type { ArtifactReaderShape, ArtifactWriterShape } from "#server/artifacts/service"
+import type { Repository } from "#server/db"
+import { claimLimit } from "#server/devices/devices"
+import { agentTools } from "#server/live/agent-tools"
+import type { Rooms } from "#server/live/rooms"
 import { answerMcp, str, textResult, type ToolDef } from "#server/connectors/tools"
-import { ARTIFACT_TOOLS, artifacts } from "../turn-tools/artifacts"
-import { BOARD_TOOLS, boards, type RefsPort } from "../turn-tools/boards"
-import type { ToolResult, TurnToolCtx, TurnToolModule } from "../turn-tools/context"
-import { DOC_TOOLS, docs } from "../turn-tools/docs"
-import { SHEET_TOOLS, sheets } from "../turn-tools/sheets"
-import { TABLE_TOOLS, tables } from "../turn-tools/tables"
-import { answer, type ToolEffect, ToolRefusal } from "../turn-tools/tool-effects"
+import { ARTIFACT_TOOLS, artifacts } from "#server/turn-tools/artifacts"
+import { BOARD_TOOLS, boards, type RefsPort } from "#server/turn-tools/boards"
+import type { ToolResult, TurnToolCtx, TurnToolModule } from "#server/turn-tools/context"
+import { DOC_TOOLS, docs } from "#server/turn-tools/docs"
+import { SHEET_TOOLS, sheets } from "#server/turn-tools/sheets"
+import { TABLE_TOOLS, tables } from "#server/turn-tools/tables"
+import { answer, type ToolEffect, ToolRefusal } from "#server/turn-tools/tool-effects"
 import { FILE_TOOLS, FILES_PATH, makeFiles } from "./files"
 import { type ActiveProgram, programOf } from "./tokens"
 
@@ -74,11 +76,15 @@ export const programRoutes = (d: { readonly store: Repository; readonly reader: 
     return module.handle(ctx, name, args).pipe(Effect.ensuring(finishTurn(ctx.row.id)))
   }
 
+  const refusals = claimLimit(30) // a minute from one address: a good token is never counted
   const services = Effect.context<never>()
   const mcp = HttpRouter.add("POST", "/mcp", Effect.gen(function* () {
     const req = yield* HttpServerRequest.HttpServerRequest
     const program = yield* programOf(d.store, req.headers.authorization)
-    if (!program) return HttpServerResponse.jsonUnsafe({ error: "invalid_token" }, { status: 401 })
+    if (!program) {
+      if (!refusals((yield* Peer)(req))) return HttpServerResponse.jsonUnsafe({ error: "too_many" }, { status: 429 })
+      return HttpServerResponse.jsonUnsafe({ error: "invalid_token" }, { status: 401, headers: { "www-authenticate": "Bearer" } })
+    }
     const runPromise = Effect.runPromiseWith(yield* services) // the SDK waits for promises
     const session = {
       tools: program.row.write ? TOOLS : TOOLS.filter((t) => READS.has(t.name)),

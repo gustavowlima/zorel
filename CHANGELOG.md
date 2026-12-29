@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.15] - 2026-12-29
+
 ### Security
 
 - **On a team's server, only the owner exports or imports the whole workspace.** An admin could, and the file held everyone's
@@ -14,6 +16,10 @@ section is also the release's notes on GitHub.
   phone you no longer have, remove it in Settings.
 - **Removing an admin, or lowering their role, cancels the invitations still open,** so none of them can bring the person back.
 - **Codex asks before moving a file out of the project's folder.**
+
+### Added
+
+- **claude.ai can work with a private Zorel's artifacts:** `ZOREL_MCP_URL` gives Zorel's MCP server a public address of its own, where nothing else of the server answers. Integration shows that address, and wrong tokens are slowed down. With it set, the app and the API answer only at your public address, at allowed origins and on the machine itself, not by its IP or another name.
 
 ### Changed
 
@@ -37,6 +43,7 @@ section is also the release's notes on GitHub.
 - **A one-time routine whose chat was busy at its time runs a few minutes later.** Before, it turned off without running.
 - **A long command that says nothing (a build) is no longer cut after 10 minutes;** it now has an hour.
 - **Codex answers right after a Stop:** when Codex still spoke of the turn you stopped, your next message could end at once with "Codex interrupted the turn".
+- **Updating keeps the settings you added:** lines of your own in `zorel.env`, and in Docker the `ZOREL_*` variables you gave the container, stay.
 
 ## [0.8.14] - 2026-12-29
 
@@ -506,6 +513,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.15]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.15
 [0.8.14]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.14
 [0.8.13]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.13
 [0.8.12]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.12

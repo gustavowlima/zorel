@@ -134,6 +134,7 @@ export async function start() {
   }
   const port = mode?.port ?? Number(process.env.PORT ?? 4317)
   if (mode) process.env.ZOREL_ORIGIN = mode.publicUrl.origin // OAuth services send people back to the public URL
+  if (mode?.mcpUrl) process.env.ZOREL_MCP_ORIGIN = mode.mcpUrl.origin // what a program is told to call (programs/tokens.ts)
   process.env.ZOREL_ORIGIN ??= `http://127.0.0.1:${port}` // where OAuth services send the person back (oauth.ts)
   if (!mode) await Effect.runPromise(resetPending(dataDir))
   const dbPathNow = () => process.env.ZOREL_DB ?? dbPathIn(dataDir)

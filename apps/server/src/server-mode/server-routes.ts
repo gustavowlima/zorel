@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Actor, People, Peer } from "#server/access/access"
 import { hasOwner, personOf, roleOf, sessionCookie, teamName, type ZorelAuth } from "./auth"
-import type { ServerMode } from "./server-mode"
+import { answersAll, type ServerMode } from "./server-mode"
 import { teamRoutes } from "./team-routes"
 import { canonicalPath, capabilityOf, phoneCheck, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
 import { deviceKindOf, deviceRoutes, peerOf, requestSignatures, type ServerIdentity } from "#server/devices/devices"
@@ -27,8 +27,9 @@ export const openPath = (path: string) => {
   const p = path.toLowerCase()
   return (!p.startsWith("/api/") && p !== "/rpc") || p === "/api/server" || signedByDevice(p) || isReturnPath(p)
 }
-// A program's file goes to a one-use address (spec 064, programs/files.ts), sent by curl: no cookie, no Origin, no token.
-const byTicket = (path: string) => path.toLowerCase().startsWith("/mcp/files/")
+// What programs call (spec 064): /mcp, which asks for their token itself, and a file's one-use address, sent by curl with no
+// cookie, no Origin and no token.
+const forPrograms = (path: string) => path.toLowerCase() === "/mcp" || path.toLowerCase().startsWith("/mcp/files/")
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
 
@@ -88,10 +89,12 @@ export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity
         const req = yield* HttpServerRequest.HttpServerRequest
         const path = canonicalPath(req.url) // what the router will run: every check below is on this one path
         if (path === undefined) return deny(400, "bad_path")
+        // The public name of /mcp serves nothing else, whatever the tunnel in front lets through.
+        if (!forPrograms(path) && !answersAll(mode, req.headers.host)) return deny(404, "not_found")
         const unsafe = !SAFE.has(req.method)
         if (req.headers.origin && !allowed.has(req.headers.origin)) return deny(403, "wrong_origin")
         if (unsafe && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return deny(403, "cross_site")
-        if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path) && !byTicket(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
+        if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path) && !forPrograms(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
         if (openPath(path)) return yield* app.pipe(Effect.provideService(People, people), Effect.provideService(Peer, (r) => peerOf(mode, r))) // open routes limit by the real client address
         // A browser's cookie (spec 037; only with a web build) is ambient: the site it comes from must be this one, a change
         // carries the header only our page can set, and a socket says where it opens from (a browser always does).
