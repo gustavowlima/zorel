@@ -6,7 +6,7 @@ import { Effect } from "effect"
 import { listsChanged } from "#server/lib/changes"
 import { members } from "#server/memory/chat"
 import type { TurnRow } from "../db"
-import { accountOwner } from "../visibility"
+import { accountOwner } from "#server/access/visibility"
 import type { RuntimeCore } from "./core"
 import { quietly } from "./policy"
 

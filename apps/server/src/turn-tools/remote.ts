@@ -1,7 +1,7 @@
 // Another computer over SSH (spec 017): the Installer's only. Nothing runs without the person's OK on the exact
 // command; a host seen for the first time is trusted only after they compare its key. Never from outside text.
 import { Effect } from "effect"
-import { Actions } from "../audit"
+import { Actions } from "#server/access/audit"
 import * as Ssh from "#server/computer/ssh"
 import { REMOTE_KEY_TOOL, REMOTE_TOOLS } from "#server/computer/ssh"
 import { textResult } from "#server/connectors/tools"

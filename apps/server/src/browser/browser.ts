@@ -22,12 +22,12 @@ import type { Browser, BrowserContext, CDPSession, Dialog, Page } from "playwrig
 // names it in ZOREL_PLAYWRIGHT; in development it's the ordinary dependency.
 const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT || "playwright-core")
 import { DataDir } from "#server/storage/data-dir"
-import { Actor } from "#server/access"
+import { Actor } from "#server/access/access"
 import { runToEnd } from "#server/lib/command"
 import { scopedFork, scopedRun } from "#server/lib/scoped-run"
 import { openScheme } from "./browser-guard"
 import { egressProxy, type LocalPort } from "./egress-proxy"
-import { Actions, Audit } from "#server/audit"
+import { Actions, Audit } from "#server/access/audit"
 import { Store } from "#server/db"
 import { closeWhenEnded } from "#server/server-mode/live-sessions"
 import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "#server/secrets"

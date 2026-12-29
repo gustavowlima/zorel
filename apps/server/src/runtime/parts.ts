@@ -3,7 +3,7 @@
 // changed the same place, the agent that made the second one settles it in its copy.
 import type { AgentWorktree, Chat, FileChange, Project } from "@zorel/contracts"
 import { Effect, Semaphore } from "effect"
-import { Actions } from "../audit"
+import { Actions } from "#server/access/audit"
 import { MAX_CHAIN_TURNS } from "./chain-plan"
 import { listsChanged, tasksChanged } from "#server/lib/changes"
 import { members } from "#server/memory/chat"

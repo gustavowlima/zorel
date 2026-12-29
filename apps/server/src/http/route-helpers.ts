@@ -2,10 +2,10 @@
 import { isTeammate } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
-import { Actor } from "#server/access"
+import { Actor } from "#server/access/access"
 import { type Repository, Store } from "#server/db"
 import { crewOf } from "#server/agents/agent-teams"
-import { viewerScope } from "#server/visibility"
+import { viewerScope } from "#server/access/visibility"
 
 export const notFound = () => Effect.fail(new HttpApiError.NotFound())
 export const exists = <A>(e: Effect.Effect<A | undefined>) => Effect.map(e, (a) => a !== undefined)

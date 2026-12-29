@@ -9,7 +9,7 @@ import { reasonOf } from "./lib/command"
 import { registerSecret } from "./lib/observability"
 import { Context, Effect, Layer } from "effect"
 import { type Repository, Store } from "./db"
-import { LOCAL_ACTOR } from "./access"
+import { LOCAL_ACTOR } from "./access/access"
 import { MEETING_ACCOUNT_KEY } from "./meetings/account"
 
 const SERVICE = "dev.zorel.app"

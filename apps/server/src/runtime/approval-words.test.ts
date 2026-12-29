@@ -8,7 +8,7 @@ import { Effect } from "effect"
 import { actionOf, type ApprovalRequest, describe, PREVIEW_MAX, previewOf, wordsFor } from "./approval-words"
 import { DESKTOP_TOOL_NAMES } from "#server/computer/desktop-apps"
 import { registerSecret } from "#server/lib/observability"
-import { accessChange, REQUEST_ACCESS_TOOL } from "#server/permissions"
+import { accessChange, REQUEST_ACCESS_TOOL } from "#server/access/permissions"
 import { PREVIEW_TOOL } from "#server/workspace/preview"
 import { ASK_TOOL, ROUTINES_TOOL, TASK_TOOL } from "#server/agents/team"
 

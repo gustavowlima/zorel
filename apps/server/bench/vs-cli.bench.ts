@@ -10,7 +10,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { Accounts } from "../src/accounts/accounts"
-import { Audit } from "../src/audit"
+import { Audit } from "../src/access/audit"
 import { BrowserService } from "../src/browser/browser"
 import { DataDir } from "../src/storage/data-dir"
 import { Store } from "../src/db"

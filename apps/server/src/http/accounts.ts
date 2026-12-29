@@ -2,7 +2,7 @@ import { AccountLoginFailed, Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Accounts } from "#server/accounts/accounts"
-import { Actions, Audit } from "../audit"
+import { Actions, Audit } from "#server/access/audit"
 import { notFound } from "./route-helpers"
 import { found } from "./shared"
 

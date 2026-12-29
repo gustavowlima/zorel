@@ -1,6 +1,6 @@
 // zorel_routines: list freely; create or cancel only on the person's OK (an approval card with the routine).
 import { Effect } from "effect"
-import { Actor } from "../access"
+import { Actor } from "#server/access/access"
 import { createRoutineFor, nextRun } from "#server/routines/schedule"
 import { createReminder } from "#server/routines/reminders"
 import { personZone } from "#server/routines/time-profile"

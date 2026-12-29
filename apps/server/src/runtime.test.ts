@@ -1,7 +1,7 @@
 // Phase 1 criteria (ARCHITECTURE §13): resend doesn't duplicate, interrupt keeps the partial,
 // kill -9 mid-turn becomes `interrupted` with the partial text on the next boot.
 import { Database } from "bun:sqlite"
-import { Actor } from "./access"
+import { Actor } from "./access/access"
 import { expect, test } from "bun:test"
 import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
@@ -11,7 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { Accounts } from "./accounts/accounts"
-import { Audit } from "./audit"
+import { Audit } from "./access/audit"
 import { BrowserService } from "./browser/browser"
 import { Busy, consolidate, mapEarlierFacts, NotFound } from "./memory/chat"
 import { DataDir } from "./storage/data-dir"

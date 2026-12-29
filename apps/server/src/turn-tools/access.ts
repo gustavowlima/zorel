@@ -3,7 +3,7 @@
 import { Effect } from "effect"
 import { splitModel } from "../engines"
 import { canSandbox } from "../engines/claude-sdk"
-import { type AccessAsk, type AccessOutcome, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "../permissions"
+import { type AccessAsk, type AccessOutcome, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "#server/access/permissions"
 import { textResult } from "#server/connectors/tools"
 import { listsChanged } from "#server/lib/changes"
 import { watchConnect } from "./connect-watch"

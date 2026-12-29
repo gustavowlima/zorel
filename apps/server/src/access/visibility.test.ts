@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { LOCAL_ACTOR } from "./access"
-import { recall } from "./memory/chat"
-import { Store } from "./db"
+import { recall } from "#server/memory/chat"
+import { Store } from "#server/db"
 import { channelPolicy, decidable, ownedStore } from "./visibility"
 
 // Spec 030: what one person may do in a channel.

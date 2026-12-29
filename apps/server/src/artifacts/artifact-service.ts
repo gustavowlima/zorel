@@ -3,7 +3,7 @@
 import { FolderNotFound, FolderWidens } from "@zorel/contracts/artifact-folders"
 import { type AccessLevel, ArtifactAccessInvalid, type ArtifactMeta, ArtifactNotFound, type ArtifactShare, ArtifactSharingForbidden, ArtifactTooLarge, type ArtifactVersion, ArtifactViewOnly } from "@zorel/contracts/artifacts"
 import { Effect, Layer, Option, PubSub, Semaphore } from "effect"
-import { People } from "../access"
+import { People } from "#server/access/access"
 import { changes } from "#server/lib/changes"
 import { DataDir } from "#server/storage/data-dir"
 import { Store } from "../db"

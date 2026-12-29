@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Exit, Layer, PubSub, Scope } from "effect"
-import { People } from "../access"
+import { People } from "#server/access/access"
 import { changes } from "#server/lib/changes"
 import { Store } from "../db"
 import { buildArtifactService } from "./artifact-service"

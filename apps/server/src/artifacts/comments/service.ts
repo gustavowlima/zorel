@@ -10,7 +10,7 @@ import { Store } from "../../db"
 import { atLeast } from "../access"
 import { KIND_ADAPTERS } from "../kinds/index"
 import { rateLimiter } from "../rate-limit"
-import { People } from "../../access"
+import { People } from "#server/access/access"
 import { ArtifactReader, type Principal } from "../service"
 import type { CommentRow, ThreadRow } from "./repo"
 

@@ -10,7 +10,7 @@ import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import type { MessageKey } from "@zorel/i18n"
 import { Effect } from "effect"
 import type { NativeApproval } from "#server/engines/session"
-import type { AccessPhrase } from "#server/permissions"
+import type { AccessPhrase } from "#server/access/permissions"
 import { redact } from "#server/lib/observability"
 import type { ApprovalWords } from "#server/schema"
 

@@ -6,7 +6,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { canonicalPath } from "@zorel/contracts/capabilities"
-import { Actor, LOCAL_ACTOR } from "../access"
+import { Actor, LOCAL_ACTOR } from "#server/access/access"
 import { isReturnPath } from "#server/server-mode/server-routes"
 
 // The server is local and only its owner's UI may call it. Host must be local (blocks DNS rebinding) and an Origin,

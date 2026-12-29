@@ -1,7 +1,7 @@
 // What several repository sections share: the db handle and the helpers that read or write across tables.
 import { type Agent, type Chat, type Memory, PREVIEW_CHARS } from "@zorel/contracts"
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm"
-import { LOCAL_ACTOR } from "../access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Semaphore } from "effect"

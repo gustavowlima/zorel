@@ -14,7 +14,7 @@ import { Context, Data, Duration, Effect, Exit, Layer, Schedule, ScopedCache, St
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
 import { reasonOf } from "#server/lib/command"
 import { McpOAuth } from "./oauth"
-import { LOCAL_ACTOR } from "#server/access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { scopedRun } from "#server/lib/scoped-run"
 import { mcpEnv, Secrets, type SecretStore } from "#server/secrets"
 import { cutAt, firstOf } from "#server/lib/text"

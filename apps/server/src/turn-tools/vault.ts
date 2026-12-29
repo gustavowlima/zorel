@@ -2,11 +2,11 @@
 // No password ever passes through here as text for the model: only an item's id, name, site and username.
 import { Effect, Result } from "effect"
 import { loginOrigin } from "@zorel/contracts"
-import { Actions } from "../audit"
+import { Actions } from "#server/access/audit"
 import { actionNames, fillLogin } from "#server/browser/browser-tools"
 import { BrowserError } from "#server/browser/browser"
 import { mask } from "#server/lib/observability"
-import { RISKY } from "../permissions"
+import { RISKY } from "#server/access/permissions"
 import type { VaultRow } from "../repo/vault"
 import { guarded, resultText, str, textResult } from "#server/connectors/tools"
 import { openItem, usableItems, type VaultAsk, vaultClosed } from "#server/vault/vault"

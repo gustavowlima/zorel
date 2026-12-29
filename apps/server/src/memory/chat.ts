@@ -11,8 +11,8 @@ import {
 import { hasCredential, redact } from "#server/lib/observability"
 import { boardText } from "#server/runtime/tasks"
 import { normalize, Store, type Repository } from "#server/db"
-import { LOCAL_ACTOR } from "#server/access"
-import { ownedStore } from "#server/visibility"
+import { LOCAL_ACTOR } from "#server/access/access"
+import { ownedStore } from "#server/access/visibility"
 import { nearest, vectorsReady } from "./vectors"
 import { DataDir } from "#server/storage/data-dir"
 

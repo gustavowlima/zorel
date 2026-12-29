@@ -1,7 +1,7 @@
 import { Agenda } from "#server/agenda/agenda"
 import { GOOGLE_CALLBACK, GoogleCalendar } from "#server/agenda/google"
 import { finishSignIn, startedBy } from "#server/connectors/oauth"
-import { LOCAL_ACTOR, People } from "../access"
+import { LOCAL_ACTOR, People } from "#server/access/access"
 import { MAX_ATTACHMENT_BYTES } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
 import { Effect, FileSystem, Layer, Schema } from "effect"

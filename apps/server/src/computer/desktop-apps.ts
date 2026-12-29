@@ -9,7 +9,7 @@ import { Effect } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { normalize } from "#server/db"
 import type { Cli, Envelope } from "./desktop"
-import { RISKY } from "#server/permissions"
+import { RISKY } from "#server/access/permissions"
 import { textResult, type ToolDef } from "#server/connectors/tools"
 
 const MAX_LINES = 160

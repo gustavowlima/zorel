@@ -1,6 +1,6 @@
 import type { Memory } from "@zorel/contracts"
 import { and, asc, desc, eq, gt, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm"
-import { LOCAL_ACTOR } from "../access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { join } from "node:path"
 import { Effect } from "effect"
 import type { EntityType, Mapped } from "#server/memory/context"

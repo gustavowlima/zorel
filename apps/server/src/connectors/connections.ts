@@ -6,7 +6,7 @@
 import { AdminsOnly, type McpServer } from "@zorel/contracts"
 import { Context, Effect, Layer } from "effect"
 import { HttpApiError } from "effect/http-api"
-import { Actor } from "#server/access"
+import { Actor } from "#server/access/access"
 import { Store } from "#server/db"
 import { forgetConnector, mcpEnvName, oauthKey, Secrets } from "#server/secrets"
 

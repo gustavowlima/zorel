@@ -30,7 +30,7 @@ import type { Secrets } from "#server/secrets"
 import { sayToPaired } from "#server/telegram/telegram"
 import { activeOn, briefFrom, profileOf } from "./time-profile"
 import { resultText, Tools } from "#server/connectors/tools"
-import { accountOwner } from "#server/visibility"
+import { accountOwner } from "#server/access/visibility"
 
 const TICK = "30 seconds"
 const QUEUE_MAX = 20 // outside events waiting per routine; past it, refused

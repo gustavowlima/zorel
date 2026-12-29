@@ -2,7 +2,7 @@
 import { Effect } from "effect"
 import { type Agent, isTeammate } from "@zorel/contracts"
 import type { AgentOverride, ProposalOf } from "@zorel/contracts/events"
-import { Actions, changed } from "../audit"
+import { Actions, changed } from "#server/access/audit"
 import { answerSetting } from "#server/runtime/chat-model"
 import { handleOf } from "#server/memory/context"
 import { cardText, TOO_LARGE } from "../engines/policy"

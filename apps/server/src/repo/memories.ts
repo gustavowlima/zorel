@@ -1,6 +1,6 @@
 import type { Attachment, Memory } from "@zorel/contracts"
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
-import { LOCAL_ACTOR } from "../access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { Effect } from "effect"
 import { agents, attachments, memories } from "../schema"
 import { now, toMemory, seenBy, heard, type AttachmentRow } from "./shared"

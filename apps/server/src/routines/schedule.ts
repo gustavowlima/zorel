@@ -1,6 +1,6 @@
 // Routine helpers with no runtime: cron times, webhook tokens, a run's message, and creating a routine with its
 // chat (shared by the HTTP API and the agents' zorel_routines tool).
-import { Actor } from "#server/access"
+import { Actor } from "#server/access/access"
 import { Cron } from "croner"
 import { Effect } from "effect"
 import type { Agent, RoutineDelivery, RoutineRunIn, RoutineTell, RoutineWatch } from "@zorel/contracts"

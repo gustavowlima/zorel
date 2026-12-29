@@ -18,7 +18,7 @@ import { replaceInstall } from "./relay-devices"
 import { Store } from "#server/db"
 import { ENDED, LiveSessions } from "#server/server-mode/live-sessions"
 import { Runtime } from "#server/runtime"
-import { decidable } from "#server/visibility"
+import { decidable } from "#server/access/visibility"
 import type { ServerMode } from "#server/server-mode/server-mode"
 
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
