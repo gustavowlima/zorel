@@ -15,7 +15,7 @@ import { subtree } from "#server/workspace/procs"
 import type { WaitRow } from "../repo/waits"
 import { Ring, shellCommand } from "#server/workspace/terminals"
 import { cutAt } from "../text"
-import { injectionWarning } from "../tools"
+import { injectionWarning } from "#server/connectors/tools"
 import type { RuntimeCore } from "./core"
 import { quietly } from "./policy"
 

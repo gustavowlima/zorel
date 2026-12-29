@@ -8,7 +8,7 @@ import { BrowserError } from "#server/browser/browser"
 import { mask } from "../observability"
 import { RISKY } from "../permissions"
 import type { VaultRow } from "../repo/vault"
-import { guarded, resultText, str, textResult } from "../tools"
+import { guarded, resultText, str, textResult } from "#server/connectors/tools"
 import { openItem, usableItems, type VaultAsk, vaultClosed } from "#server/vault/vault"
 import type { TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context"
 

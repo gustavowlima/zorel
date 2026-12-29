@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
 import { isTeams, mayManage, mayUse, reach, revokeOf } from "./connections"
-import { Store } from "./db"
-import { forgetConnector, hasOwnEnv, mcpEnv, mcpEnvName, oauthKey, Secrets } from "./secrets"
+import { Store } from "#server/db"
+import { forgetConnector, hasOwnEnv, mcpEnv, mcpEnvName, oauthKey, Secrets } from "#server/secrets"
 
 const server = (name: string, ownerId: string | null) => ({ projectId: null, name, command: "", args: [] as string[], url: `https://${name}.test/mcp`, envKeys: [] as string[], mode: "read" as const, auth: "none" as const, enabled: true, ownerId })
 

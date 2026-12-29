@@ -6,7 +6,7 @@ import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { makeAgenda, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda"
 import { plannedRuns } from "#server/routines/routine-runs"
-import { ConnectorFailed } from "#server/tools"
+import { ConnectorFailed } from "#server/connectors/tools"
 
 const server = (id: string, name: string): McpServer => ({ id, projectId: null, ownerId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
 const tool = (name: string, properties: Record<string, unknown> = {}) => ({ name, description: "", cls: "read" as const, inputSchema: { type: "object", properties } })

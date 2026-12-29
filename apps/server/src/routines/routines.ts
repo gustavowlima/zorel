@@ -28,7 +28,7 @@ import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, wat
 import type { Secrets } from "#server/secrets"
 import { sayToPaired } from "#server/telegram/telegram"
 import { activeOn, briefFrom, profileOf } from "./time-profile"
-import { resultText, Tools } from "#server/tools"
+import { resultText, Tools } from "#server/connectors/tools"
 import { accountOwner } from "#server/visibility"
 
 const TICK = "30 seconds"

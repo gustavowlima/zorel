@@ -10,7 +10,7 @@ import { cardText, decideCommand, TOO_LARGE } from "../engines/policy"
 import { WAITS } from "../runtime/waits"
 import { firstOf } from "../text"
 import { personZone } from "#server/routines/time-profile"
-import { compact, guarded, textResult } from "../tools"
+import { compact, guarded, textResult } from "#server/connectors/tools"
 import { DECLINED } from "./connectors"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

@@ -28,9 +28,9 @@ import { Pricing } from "#server/accounts/pricing"
 import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
 import { serverReady } from "#server/server-ready"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
-import { Connections } from "#server/connections"
+import { Connections } from "#server/connectors/connections"
 
 const PRICES = { anthropic: { "claude-sonnet-5-5": { cost: { input: 2, output: 10, cache_read: 0.1 }, family: "claude-sonnet", release_date: "2026-09-28" } } }
 const MODEL = "claude-cli/sonnet"

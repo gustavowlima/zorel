@@ -18,7 +18,7 @@ import { Engines } from "../src/engines"
 import { Pricing } from "../src/accounts/pricing"
 import { Runtime } from "../src/runtime"
 import { Secrets } from "../src/secrets"
-import { Tools } from "../src/tools"
+import { Tools } from "../src/connectors/tools"
 import { startVectors, vectorsReady } from "../src/vectors"
 import { Workspace } from "../src/workspace/workspace"
 

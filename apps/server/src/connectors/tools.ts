@@ -12,12 +12,12 @@ import { CallToolRequestSchema, CallToolResultSchema, ListToolsRequestSchema, ty
 import type { McpServer, ToolInfo } from "@zorel/contracts"
 import { Context, Data, Duration, Effect, Exit, Layer, Schedule, ScopedCache, Stream } from "effect"
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
-import { reasonOf } from "./command"
+import { reasonOf } from "#server/command"
 import { McpOAuth } from "./oauth"
-import { LOCAL_ACTOR } from "./access"
-import { scopedRun } from "./scoped-run"
-import { mcpEnv, Secrets, type SecretStore } from "./secrets"
-import { cutAt, firstOf } from "./text"
+import { LOCAL_ACTOR } from "#server/access"
+import { scopedRun } from "#server/scoped-run"
+import { mcpEnv, Secrets, type SecretStore } from "#server/secrets"
+import { cutAt, firstOf } from "#server/text"
 
 // A tool argument as text ("" for anything else). With max: trimmed and cut to that many characters; without, as sent
 // (typed text keeps its spaces).

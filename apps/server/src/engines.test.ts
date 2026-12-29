@@ -15,7 +15,7 @@ import { reachOf } from "./engines/fs-scope"
 import { routerModel } from "./runtime/router"
 import { ftsQuery } from "./db"
 import { Secrets } from "./secrets"
-import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, freeName, guarded, injectionWarning, needsApproval, readResult, resultText, textResult } from "./tools"
+import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, freeName, guarded, injectionWarning, needsApproval, readResult, resultText, textResult } from "./connectors/tools"
 
 const REACH = reachOf("/tmp/zorel-data", "c", undefined) // what every turn names (tests)
 const feed = (p: Parser, file: string) =>

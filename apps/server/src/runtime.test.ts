@@ -22,11 +22,11 @@ RETRY.baseMs = 0 // a retry waits no time in tests
 import { CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy"
 import { Secrets } from "./secrets"
 import { ASK_TOOL } from "./agents/team"
-import { Tools } from "./tools"
+import { Tools } from "./connectors/tools"
 import { Pricing } from "./accounts/pricing"
 import { WebPush } from "./devices/web-push"
 import { Workspace } from "./workspace/workspace"
-import { Connections } from "./connections"
+import { Connections } from "./connectors/connections"
 
 // Every chat needs an agent (spec 015): tests that don't care who answers get a plain one, on the chat's model.
 const plainAgent = (store: Repository) => store.createAgent({ name: "Tester", instructions: "", model: "x/y" })

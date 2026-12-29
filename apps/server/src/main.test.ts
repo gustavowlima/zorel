@@ -34,7 +34,7 @@ import { bwrapPath } from "./engines/bwrap"
 import { SANDBOX_EXEC } from "./engines/seatbelt"
 import { MEETING_ACCOUNT_KEY, MEETING_ACCOUNT_NEEDS_SIGN_IN } from "./meetings/account"
 import { mcpEnvName, oauthKey, Secrets, type SecretStore } from "./secrets"
-import { Tools } from "./tools"
+import { Tools } from "./connectors/tools"
 import { freePort } from "./workspace/preview"
 import { Pricing } from "./accounts/pricing"
 import { Workspace } from "./workspace/workspace"
@@ -43,7 +43,7 @@ import { serverReady } from "./server-ready"
 import { serverZone } from "./routines/routine-runs"
 import { personZone } from "./routines/time-profile"
 import { loginOrigin } from "@zorel/contracts"
-import { Connections } from "./connections"
+import { Connections } from "./connectors/connections"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")

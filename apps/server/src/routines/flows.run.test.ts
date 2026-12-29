@@ -19,7 +19,7 @@ import { resolveStep, runRoutine, tick, watches } from "./routines"
 import { Runtime, type RunStepApproval, type RuntimeService } from "#server/runtime"
 import { createRoutineFor, freshItems } from "./schedule"
 import { Secrets } from "#server/secrets"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 
 // ---------- fake connector ----------
 const calls: Array<{ name: string; args: unknown }> = []

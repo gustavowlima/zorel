@@ -2,7 +2,7 @@
 import { Effect } from "effect"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
 import { ASK_TOOL, PASS_TOOL, TASK_TOOL } from "#server/agents/team"
-import { textResult } from "../tools"
+import { textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const askCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, step, finish, keep }: TurnToolCtx, args: Record<string, unknown>) {

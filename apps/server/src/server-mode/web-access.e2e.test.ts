@@ -24,10 +24,10 @@ import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
 import { serverModeFrom } from "./server-mode"
 import { serverRoutes } from "./server-routes"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
 import { serverReady } from "#server/server-ready"
-import { Connections } from "#server/connections"
+import { Connections } from "#server/connectors/connections"
 
 setDefaultTimeout(60_000) // each sign-in is a real scrypt hash
 const free = () => {

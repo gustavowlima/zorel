@@ -7,7 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Actor } from "#server/access"
 import { gitClone } from "./clone"
-import { Connections, type ConnectionsService } from "#server/connections"
+import { Connections, type ConnectionsService } from "#server/connectors/connections"
 import { authorOf, makeGitHub, refusal, repositoriesOf, signedIn } from "./github"
 import { mcpEnvName, Secrets } from "#server/secrets"
 

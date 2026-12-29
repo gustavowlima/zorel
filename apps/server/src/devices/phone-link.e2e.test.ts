@@ -26,9 +26,9 @@ import { Phones } from "./relay-start"
 import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
 import { serverReady } from "#server/server-ready"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
-import { Connections } from "#server/connections"
+import { Connections } from "#server/connectors/connections"
 
 const port = await freePort()
 const phonePort = await freePort()

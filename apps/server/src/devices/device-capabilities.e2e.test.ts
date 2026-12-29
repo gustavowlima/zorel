@@ -28,10 +28,10 @@ import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
 import { serverModeFrom } from "#server/server-mode/server-mode"
 import { serverRoutes } from "#server/server-mode/server-routes"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
 import { serverReady } from "#server/server-ready"
-import { Connections } from "#server/connections"
+import { Connections } from "#server/connectors/connections"
 
 const port = await freePort() // the OS picks one: a fixed range can hold a stranger's listener, and the readiness poll would answer from it
 const base = `http://localhost:${port}`

@@ -7,7 +7,7 @@ import type { AccountRow, TurnRow } from "../db"
 import { commandOf } from "../engines/claude-sdk"
 import type { Approver, EngineSession } from "../engines/session"
 import { type EngineEvent, isImage, splitModel, transcript, type Turn as EngineTurn } from "../engines"
-import { type GatewayHandle, NO_TOOLS } from "../tools"
+import { type GatewayHandle, NO_TOOLS } from "#server/connectors/tools"
 import type { RuntimeBase } from "./core"
 import { MAX_SESSIONS, MEMORY_NOTE_MAX, parseSessionMaxContext, SESSION_IDLE_MS, SESSION_MAX_CONTEXT_KEY } from "./policy"
 

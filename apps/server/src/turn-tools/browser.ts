@@ -7,7 +7,7 @@ import { cardText, TOO_LARGE } from "../engines/policy"
 import { mask } from "../observability"
 import { browserRoute } from "../permissions"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
-import { compact, guarded, resultText, textResult } from "../tools"
+import { compact, guarded, resultText, textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const browserCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, askFirst, browserProfile, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) {

@@ -6,7 +6,7 @@ import { normalize } from "../db"
 import { asMemory, picked, readSkill } from "../file-skills"
 import { hasCredential } from "../observability"
 import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "#server/agents/team"
-import { str, textResult } from "../tools"
+import { str, textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const memoryCall = Effect.fnUntraced(function* ({ rt, chat, agent, mem }: TurnToolCtx, args: Record<string, unknown>) {

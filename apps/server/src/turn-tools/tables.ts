@@ -8,7 +8,7 @@ import { readTable, versionOf } from "@zorel/table-core/yjs"
 import { Effect, Option, type Scope, Schema } from "effect"
 import type * as Y from "yjs"
 import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index"
-import { str, textResult, type ToolDef } from "../tools"
+import { str, textResult, type ToolDef } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 

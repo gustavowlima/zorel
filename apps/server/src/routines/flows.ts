@@ -29,7 +29,7 @@ import { effectiveAccess } from "#server/agents/team"
 import { askOnTelegram } from "#server/telegram/telegram"
 import { Actor } from "#server/access"
 import { accountOwner } from "#server/visibility"
-import { type RemoteTool, resultText, Tools } from "#server/tools"
+import { type RemoteTool, resultText, Tools } from "#server/connectors/tools"
 
 const PREVIEW_MAX = 4000
 // ponytail: an object so tests can shorten the wait; 30 s in the app (spec 013 assumptions).

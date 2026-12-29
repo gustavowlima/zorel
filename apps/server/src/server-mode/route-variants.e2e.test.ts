@@ -24,11 +24,11 @@ import { Secrets } from "#server/secrets"
 import { serverModeFrom } from "./server-mode"
 import { serverRoutes } from "./server-routes"
 import { serverIdentity } from "#server/devices/devices"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
 import { Actor } from "#server/access"
 import { serverReady } from "#server/server-ready"
-import { Connections } from "#server/connections"
+import { Connections } from "#server/connectors/connections"
 
 const port = await freePort()
 const base = `http://localhost:${port}`

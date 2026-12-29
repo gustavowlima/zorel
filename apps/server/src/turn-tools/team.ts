@@ -7,7 +7,7 @@ import { answerSetting } from "#server/runtime/chat-model"
 import { handleOf } from "../context"
 import { cardText, TOO_LARGE } from "../engines/policy"
 import { createInputs, findAgent, listText, narrower, proposalText, readText, TEAM_TOOLS, updateInput, withOverride } from "#server/agents/team"
-import { textResult } from "../tools"
+import { textResult } from "#server/connectors/tools"
 import { listsChanged } from "../changes"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

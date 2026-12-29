@@ -6,9 +6,9 @@
 import { AdminsOnly, type McpServer } from "@zorel/contracts"
 import { Context, Effect, Layer } from "effect"
 import { HttpApiError } from "effect/http-api"
-import { Actor } from "./access"
-import { Store } from "./db"
-import { forgetConnector, mcpEnvName, oauthKey, Secrets } from "./secrets"
+import { Actor } from "#server/access"
+import { Store } from "#server/db"
+import { forgetConnector, mcpEnvName, oauthKey, Secrets } from "#server/secrets"
 
 type Who = { readonly id: string; readonly role: "owner" | "admin" | "member" }
 type Owned = Pick<McpServer, "ownerId">

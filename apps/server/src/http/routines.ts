@@ -16,7 +16,7 @@ import { deliveryConnectorsOk, flowOk, testToolStep, testTrigger } from "#server
 import { nextScheduled, plannedRuns, todayOf } from "#server/routines/routine-runs"
 import { briefFrom, noteActivity, noteZone, personZone, profileOf } from "#server/routines/time-profile"
 import { createRoutineFor, newToken, nextRun } from "#server/routines/schedule"
-import type { Tools } from "../tools"
+import type { Tools } from "#server/connectors/tools"
 import { notFound, seen, visibleRoutines } from "../route-helpers"
 import { Actor } from "../access"
 import type { RoutineRow } from "../db"

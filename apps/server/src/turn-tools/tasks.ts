@@ -7,7 +7,7 @@ import { members, projectFor } from "../chat"
 import { effectiveAccess, findAgent, MAX_TASK_DEPTH, narrower, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "#server/agents/team"
 import { MAX_OPEN_TASKS_KEY, parseMaxOpenTasks } from "../runtime/preferences"
 import { crewIds } from "../route-helpers"
-import { textResult } from "../tools"
+import { textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 // What a task's agent is told about the request around it (spec 055): the message that started this turn and the other

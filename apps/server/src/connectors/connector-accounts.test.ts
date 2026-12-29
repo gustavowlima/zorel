@@ -2,10 +2,10 @@
 import { afterAll, expect, test } from "bun:test"
 import { DEFAULT_PERMISSIONS } from "@zorel/contracts"
 import { Effect } from "effect"
-import { Store } from "./db"
-import { runWith, scripted, texts, until } from "./fixtures/scripted-team"
-import { Runtime } from "./runtime"
-import { oauthKey, Secrets } from "./secrets"
+import { Store } from "#server/db"
+import { runWith, scripted, texts, until } from "#server/fixtures/scripted-team"
+import { Runtime } from "#server/runtime"
+import { oauthKey, Secrets } from "#server/secrets"
 
 const calls: string[] = []
 // One account: an MCP server that notes who was called.

@@ -10,9 +10,9 @@ import { liveAgenda } from "./agenda-live"
 import { isObj, toItem, zone } from "./agenda-event"
 import { Store } from "#server/db"
 import { CalendarFailed, GoogleCalendar } from "./google"
-import { accountOf, isSignedIn } from "#server/oauth"
+import { accountOf, isSignedIn } from "#server/connectors/oauth"
 import { Secrets } from "#server/secrets"
-import { type Hub, type RemoteTool, Tools } from "#server/tools"
+import { type Hub, type RemoteTool, Tools } from "#server/connectors/tools"
 
 export type CalendarHub = Pick<Hub, "tools" | "call">
 

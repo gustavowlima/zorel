@@ -10,7 +10,7 @@ import type * as Y from "yjs"
 import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index" // before ./sheet.ts: the adapter table and its files import each other
 import { renderRange, tabsOutline } from "../artifacts/kinds/sheet"
 import { readWorkbook, versionOf } from "@zorel/sheet-core/yjs"
-import { str, textResult, type ToolDef } from "../tools"
+import { str, textResult, type ToolDef } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 import { endArtifactStep, markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 

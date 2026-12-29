@@ -20,10 +20,10 @@ import { freePort } from "#server/workspace/preview"
 import { Pricing } from "#server/accounts/pricing"
 import { Runtime } from "../runtime"
 import { Secrets } from "../secrets"
-import { Tools } from "../tools"
+import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
 import { serverReady } from "../server-ready"
-import { Connections } from "../connections"
+import { Connections } from "#server/connectors/connections"
 
 const port = await freePort()
 const base = `http://localhost:${port}`

@@ -5,7 +5,7 @@ import { projectFor } from "../chat"
 import { checkFolder, COMPUTER_TOOL_NAMES, WRITING_COMPUTER_TOOLS } from "#server/computer/computer"
 import { CHANGING_DESKTOP_TOOLS, DESKTOP_TOOL_NAMES } from "#server/computer/desktop-apps"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
-import { compact, guarded, resultText } from "../tools"
+import { compact, guarded, resultText } from "#server/connectors/tools"
 import { routeCall } from "./connectors"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
