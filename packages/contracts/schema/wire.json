@@ -14245,6 +14245,146 @@
       ],
       "additionalProperties": true
     },
+    "Program": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "write",
+        "expiresAt",
+        "createdAt",
+        "lastUsedAt"
+      ],
+      "additionalProperties": true
+    },
+    "ProgramsListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Program"
+      }
+    },
+    "MadeProgram": {
+      "type": "object",
+      "properties": {
+        "program": {
+          "$ref": "#/$defs/Program"
+        },
+        "token": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "program",
+        "token",
+        "url"
+      ],
+      "additionalProperties": true
+    },
+    "ProgramsCreateSuccess": {
+      "$ref": "#/$defs/MadeProgram"
+    },
+    "NewProgram": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "days": {
+          "anyOf": [
+            {
+              "type": "number",
+              "enum": [
+                90,
+                365
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "write",
+        "days"
+      ],
+      "additionalProperties": true
+    },
+    "ProgramsCreatePayload": {
+      "$ref": "#/$defs/NewProgram"
+    },
     "MeetingSpeechModel": {
       "type": "object",
       "properties": {
@@ -17690,6 +17830,40 @@
         },
         "update": {
           "$ref": "#/$defs/ServerUpdate"
+        },
+        "recording": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "titles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "count",
+            "titles"
+          ],
+          "additionalProperties": true
+        },
+        "waiting": {
+          "type": "boolean"
         }
       },
       "required": [
