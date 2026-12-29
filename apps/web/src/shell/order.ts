@@ -34,6 +34,13 @@ export type FaceState = "working" | "waiting" | "failed" | "idle"
 const FACE_STATES: Record<ChatStatus["state"], FaceState> = { running: "working", waiting: "waiting", failed: "failed", idle: "idle" }
 export const faceState = (status: ChatStatus | undefined): FaceState => (status ? FACE_STATES[status.state] : "idle")
 
+/** Who a channel's second line shows: the agents at work, the one waiting for you, or the teammates its agent waits for. */
+export function busyAgents(status: ChatStatus | undefined): string[] {
+  if (!status || status.state === "failed") return []
+  const ids = status.state === "idle" ? (status.waits ?? []).flatMap((w) => w.on) : status.state === "running" && status.agentIds?.length ? status.agentIds : [status.agentId]
+  return [...new Set(ids)].filter((id): id is string => !!id)
+}
+
 /** Whether two id lists hold the same ids. */
 export const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id))
 

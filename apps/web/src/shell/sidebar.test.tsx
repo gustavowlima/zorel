@@ -70,20 +70,52 @@ test("channels list whose turn it is first, with what it says and where it opens
   show()
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
   const titles = within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent)
-  expect(titles).toEqual(["Projects", "Atlas", "Channels", "Needs me", "New idea", "Old plan"])
-  expect(within(lists).getByText("Ana waits for your OK")).toBeTruthy()
+  expect(titles).toEqual(["Atlas", "Channels", "Needs me", "New idea", "Old plan"])
+  expect(within(lists).getByRole("treeitem", { name: /Needs me.*Ana waits for your OK/ })).toBeTruthy()
   fireEvent.click(within(lists).getByRole("treeitem", { name: /New idea/ }))
   expect(screen.getByTestId("where").textContent).toBe("/chat/new")
 })
 
-test("a project opens to its chats; the empty states say so", () => {
+test("a project is a section of its own that opens to its channels; an empty one says so", () => {
   show()
   fireEvent.click(screen.getByRole("treeitem", { name: /Atlas/ }))
   expect(screen.getByRole("treeitem", { name: /In project/ })).toBeTruthy()
   cleanup()
-  show(data({ chats: [], projects: [] }))
-  expect(screen.getByText("No projects")).toBeTruthy()
-  expect(screen.getByText("No channels yet")).toBeTruthy()
+  updatePrefs(() => ({ expandedProjects: ["p1"] }))
+  show(data({ chats: [] }))
+  expect(screen.getAllByText("No channels yet")).toHaveLength(2)
+})
+
+test("a folded project says how many of its channels wait for you; open, the channel says it", () => {
+  show(data({ statuses: new Map([["inp", status("inp", "waiting", { agentId: "a1" })]]) }))
+  const atlas = () => screen.getByRole("treeitem", { name: /Atlas/ })
+  expect(within(atlas()).getByLabelText("1 chat waits for you")).toBeTruthy()
+  fireEvent.click(atlas())
+  expect(within(atlas()).queryByLabelText("1 chat waits for you")).toBeNull()
+  expect(screen.getByRole("treeitem", { name: /In project/ }).dataset.emphasis).toBe("true")
+})
+
+test("a channel shows who works in it, or waits for you, under its name; a folded project shows the faces", () => {
+  const team = [agent("a1", "Ana"), agent("a2", "Rex")]
+  const busy = status("new", "running", { agentId: "a1", agentIds: ["a1", "a2"] })
+  show(data({ agents: team, statuses: new Map([["new", busy], ["asks", status("asks", "waiting", { agentId: "a2" })], ["inp", status("inp", "running", { agentId: "a2" })]]) }))
+  const row = (name: RegExp) => screen.getByRole("treeitem", { name })
+  expect(within(row(/New idea/)).getByText("2 working")).toBeTruthy()
+  expect(row(/New idea/).title).toContain("Ana and Rex are working")
+  expect(row(/New idea/).querySelectorAll(".zr-face-working")).toHaveLength(2)
+  expect(row(/Needs me/).querySelectorAll(".zr-face")).toHaveLength(1)
+  expect(row(/Needs me/).querySelector(".zr-face-working")).toBeNull()
+  expect(row(/Old plan/).querySelector(".zr-face")).toBeNull()
+  expect(within(row(/Atlas/)).getByRole("img", { name: "1 chat running" }).querySelectorAll(".zr-face")).toHaveLength(1)
+})
+
+test("a channel has a lock only where others are shared", () => {
+  const icon = (name: RegExp) => screen.getByRole("treeitem", { name }).querySelector("[data-icon]")?.getAttribute("data-icon")
+  show(data({ chats: [chat("a", "Mine", { visibility: "private" })] }))
+  expect(icon(/Mine/)).toBe("hash")
+  cleanup()
+  show(data({ chats: [chat("a", "Mine", { visibility: "private" }), chat("b", "Ours", { visibility: "shared" })] }))
+  expect([icon(/Mine/), icon(/Ours/)]).toEqual(["lock", "hash"])
 })
 
 test("the project of the open chat folds too, and stands for the chat while folded", () => {
@@ -120,7 +152,7 @@ test("does not offer Show more when the open chat already reveals every chat", (
 
 test("it says there is nothing only when the lists really came empty", () => {
   const none = { chats: [], projects: [], statuses: new Map() }
-  const empty = () => [screen.queryByText("No projects"), screen.queryByText("No channels yet")].filter(Boolean).length
+  const empty = () => screen.queryAllByText("No channels yet").length
   show(data({ ...none, loaded: false }))
   expect(empty()).toBe(0)
   expect(screen.queryByRole("alert")).toBeNull()
@@ -132,14 +164,14 @@ test("it says there is nothing only when the lists really came empty", () => {
   expect(reload).toHaveBeenCalledOnce()
   cleanup()
   show(data(none))
-  expect(empty()).toBe(2)
+  expect(empty()).toBe(1)
 })
 
 test("a closed section stays closed, and says how many chats wait for you", () => {
   updatePrefs(() => ({ collapsedSections: ["chats"] }))
   show()
   expect(screen.queryByText("Old plan")).toBeNull()
-  expect(screen.getByText("1 chat waits for you")).toBeTruthy()
+  expect(screen.getByLabelText("1 chat waits for you")).toBeTruthy()
 })
 
 test("folded, it is a rail: each place is named by its icon", () => {
@@ -172,9 +204,9 @@ test("Delete asks first; deleting the open chat goes home", async () => {
   expect(screen.getByTestId("where").textContent).toBe("/")
 })
 
-// jsdom has no layout, so this pins the class: faded out, the age or count is painted over the dots and took their clicks.
-test("a row's age and count never take the pointer from its actions", () => {
-  show(data({ chats: [chat("old", "Old plan", { lastAt: Date.now() - 7_200_000 })] }))
+// jsdom has no layout, so this pins the class: faded out, the count is painted over the dots and took their clicks.
+test("what a row says at rest never takes the pointer from its actions", () => {
+  show(data({ statuses: new Map([["old", status("old", "waiting")], ["inp", status("inp", "waiting")]]) }))
   for (const name of ["More actions for Old plan", "More actions for Atlas"]) {
     const rest = screen.getByRole("button", { name }).parentElement!.previousElementSibling!
     expect(rest.textContent).not.toBe("")
@@ -286,7 +318,7 @@ test("Customize sidebar chooses the places that stay, and a place's own menu hid
 test("a pinned channel comes first; a hidden one waits behind Show more unless it needs you", async () => {
   show()
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
-  const titles = () => within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent).slice(3)
+  const titles = () => within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent).slice(2)
   const choose = async (chat: string, action: string) => {
     fireEvent.click(screen.getByRole("button", { name: `More actions for ${chat}` }))
     fireEvent.click(await screen.findByRole("menuitem", { name: action }))
@@ -301,16 +333,20 @@ test("a pinned channel comes first; a hidden one waits behind Show more unless i
 test("projects past the fifth wait behind Show more too", () => {
   show(data({ projects: Array.from({ length: 7 }, (_, i) => project(`p${i}`, `Project ${i}`)), chats: [] }))
   expect(screen.queryByRole("treeitem", { name: /Project 6/ })).toBeNull()
-  fireEvent.click(within(screen.getByRole("tree", { name: "Projects and chats" })).getByRole("treeitem", { name: "Show 2 more" }))
+  fireEvent.click(within(screen.getByRole("tree", { name: "Projects and chats" })).getByRole("treeitem", { name: "Show 2 more projects" }))
   expect(screen.getByRole("treeitem", { name: /Project 6/ })).toBeTruthy()
 })
 
 test("New channel and New project open their dialogs", async () => {
   show()
-  fireEvent.click(screen.getByRole("button", { name: "New channel" }))
+  const add = async (what: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "New channel or project" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: what }))
+  }
+  await add("New channel")
   expect(await screen.findByRole("dialog", { name: "New channel" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  fireEvent.click(screen.getByRole("button", { name: "New project" }))
+  await add("New project")
   expect(await screen.findByRole("dialog", { name: "New project" })).toBeTruthy()
 })

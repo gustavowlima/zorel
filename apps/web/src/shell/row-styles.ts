@@ -17,13 +17,12 @@ const BASE = [
 const KINDS = {
   // Square in the folded rail.
   place: "group-data-[folded]/side:w-8 group-data-[folded]/side:justify-center group-data-[folded]/side:p-0",
-  project: "",
-  // Inside a project too: its face under the chevron, its name under the project's (one column of names, and room for them).
-  chat: "py-0.5",
+  // Quieter than the places; one with something new, or that waits for you, stands out.
+  chat: "py-0.5 font-normal text-fg-muted data-[emphasis]:font-semibold data-[emphasis]:text-fg",
   // The end of a list that has more: a row like the others, quieter.
   more: "text-fg-muted",
-  // A heading that folds: quiet, and no background of its own.
-  section: "text-small text-fg-muted hover:bg-transparent hover:text-fg-secondary"
+  // A heading that folds (a project, Channels): quiet, and no background of its own.
+  section: "text-small font-semibold text-fg-muted hover:bg-transparent"
 } as const
 
 export const rowStyles = ({ kind }: { kind: keyof typeof KINDS }) => cx(BASE, KINDS[kind])

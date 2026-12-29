@@ -1,8 +1,8 @@
 // The Zorel menu on a phone (as the phone app's menu page): a whole page, opened by the mark at the top right. The latest chats
 // come first, then the places, then settings. It takes the sidebar's place, which is for a pointer and a wide window.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, IconButton, Menu, cx } from "@zorel/ui"
-import { Bell, Chart, Close, FolderOpen, Gear, More, Pause, Play, Plus, Search, type ZIcon } from "@zorel/icons"
+import { AgentFace, Button, IconButton, Menu, cx } from "@zorel/ui"
+import { Bell, Chart, Close, CommentIcon, FolderOpen, Gear, More, Pause, Play, Plus, Search, type ZIcon } from "@zorel/icons"
 import { Fragment, type ReactNode, useState } from "react"
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components"
 import { useLocation, useNavigate } from "react-router"
@@ -13,10 +13,9 @@ import { chatOf, paths, PLACES, placeOf } from "./navigation"
 import { faceState, lifted, mergePlaces, ordered } from "./order"
 import { usePrefs } from "./prefs"
 import { DeleteChatDialog, RenameChatDialog } from "./shell-dialogs"
-import { ChatMark } from "./sidebar"
 import type { PauseState } from "./sidebar-foot"
 import { useShell } from "./store"
-import type { Chat } from "./types"
+import type { Agent, Chat, Statuses } from "./types"
 
 const m = defineMessages({
   en: { all: "See all", fewer: "Show less" },
@@ -26,6 +25,20 @@ const m = defineMessages({
 /** Chats shown before "See all". */
 const LATEST = 3
 const ROW = "flex min-h-13 w-full cursor-default items-center gap-4 border-0 bg-transparent px-5 py-1.5 text-left text-body text-fg outline-none [font-family:inherit] focus-visible:bg-hover"
+
+/** The face of the agent who worked last (the status's, else the lead): the chat's mark. */
+function ChatMark({ chat, statuses, agents, size = 20 }: { chat: Chat; statuses: Statuses; agents: readonly Agent[]; size?: number }) {
+  const status = statuses.get(chat.id)
+  const id = status?.agentId ?? chat.agentIds[0]
+  const index = agents.findIndex((a) => a.id === id)
+  const state = faceState(status)
+  return (
+    <span className="group/mark relative inline-flex min-w-5 flex-none items-center justify-center text-fg-muted" data-state={state}>
+      {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={size} working={state === "working"} /> : <CommentIcon size={16} aria-hidden />}
+      {state !== "idle" && <i className={cx("absolute -right-0.75 -bottom-0.75 size-2 rounded-full border-2 border-frame bg-accent", "group-data-[state=waiting]/mark:bg-warning group-data-[state=failed]/mark:bg-danger")} aria-hidden />}
+    </span>
+  )
+}
 
 function PlaceRow({ icon: Icon, label, here, count, onPress }: { icon: ZIcon; label: string; here?: boolean; count?: number; onPress: () => void }) {
   return (
