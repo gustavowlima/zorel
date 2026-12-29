@@ -6,7 +6,7 @@ import type * as Y from "yjs"
 import type { ConnectorDrop } from "./connector-drag"
 import { type Anchor, type Grab, grabOf, plusBoxOf } from "./connector-handles"
 import { defaultBox, duplicate, propsOn, editElements, type ElementProps, groupElements, newElement, PROP_KEYS, removeElements, setColor, setText, boxOf, ungroupElements, unlockAll } from "./edit-ops"
-import { frameTab, tabReach, onTab } from "./frame-tab"
+import { FRAME_TAB, frameTab, tabReach, onTab } from "./frame-tab"
 import { saveBlob, selectionSvg, svgToPng, writeClipboard } from "./export-image"
 import { fitSize, isImageFile, uploadImage } from "./images"
 import { linkOfRef, refOfLink, routeOfRef } from "../../shared/embed/ref-address"
@@ -127,10 +127,13 @@ export class BoardCore {
   protected screenBox(): Rect | null {
     const r = this.selection.size ? boxOf(this.shown, this.selection) : null
     const z = this.viewport.zoom
-    // A selected frame's title pill sits above its corner: the bar clears it, so a double click on the title is not caught by the bar.
-    const tab = Math.max(0, ...this.shown.elements.filter((e) => this.selection.has(e.id) && e.type === "frame" && e.text && e.y <= (r?.y ?? 0)).map((e) => tabReach(e, z) * z))
+    // A selected frame's title sits above its corner: the bar clears it, so a double click on the title is not caught by the bar.
+    const tab = Math.max(0, ...this.shown.elements.filter((e) => this.selection.has(e.id) && e.type === "frame" && e.text && e.y <= (r?.y ?? 0)).map((e) => tabReach(e, z, this.around()) * z))
     return r ? { x: r.x * z + this.viewport.panX, y: r.y * z + this.viewport.panY - tab, w: r.w * z, h: r.h * z + tab } : null
   }
+
+  /** What a frame's title looks at for its room (see `frameTab`). */
+  protected around() { return { index: this.index, shapes: this.shapesOf() } }
 
   protected editingBox(e: Editing): Editing {
     const el = this.shown.elements.find((x) => x.id === e.id)
@@ -138,8 +141,12 @@ export class BoardCore {
     const z = this.viewport.zoom
     // A connector\'s text is its label chip on the path: the field opens centred on it.
     if (el.type === "arrow") { const at = routeBoard(this.shown).routes.get(el.id)?.labelAt ?? { x: el.x, y: el.y }; return { ...e, box: { x: at.x * z + this.viewport.panX, y: at.y * z + this.viewport.panY - 10, w: 0, h: 20 } } }
-    // A frame\'s text is its title pill above the top-left corner (see `frameTab`), so the field opens there, not inside the frame.
-    if (el.type === "frame") { const { box } = frameTab(el, z); return { ...e, box: { x: box.x * z + this.viewport.panX, y: box.y * z + this.viewport.panY, w: 0, h: box.h * z } } }
+    // A frame\'s text is its title above the top-left corner (see `frameTab`), so the field opens there, not inside the frame. A title shrunk to fit is still typed at a readable size, sitting on the same bottom edge.
+    if (el.type === "frame") {
+      const { box } = frameTab(el, z, this.around())
+      const h = Math.max(box.h * z, FRAME_TAB.minHeight)
+      return { ...e, box: { x: box.x * z + this.viewport.panX, y: (box.y + box.h) * z + this.viewport.panY - h, w: 0, h } }
+    }
     return { ...e, box: { x: el.x * z + this.viewport.panX, y: el.y * z + this.viewport.panY, w: el.w * z, h: el.h * z } }
   }
 
@@ -211,9 +218,9 @@ export class BoardCore {
     const type = TOOLS[this.tool].makes
     return type && this.canEdit && !this.editing ? this.styled(newElement(type, defaultBox(type, p), this.newId())) : null
   }
-  /** The frame whose title pill (drawn above its top-left corner) is under `p`. */
+  /** The frame whose title (drawn above its top-left corner) is under `p`. */
   tabAt(p: Point): string | null {
-    return this.board.elements.find((el) => el.type === "frame" && el.text && onTab(el, this.viewport.zoom, p))?.id ?? null
+    return this.board.elements.find((el) => el.type === "frame" && el.text && onTab(el, this.viewport.zoom, p, this.around()))?.id ?? null
   }
   /** Outlines the frame whose title is hovered (overlay only). */
   setHoverFrame(id: string | null): void { if (id !== this.hoverFrame) { this.hoverFrame = id; this.overlay() } }

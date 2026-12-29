@@ -85,7 +85,7 @@ const acquireBrowser = Effect.gen(function* () {
   const proxy = yield* egressProxy()
   const start = launch(proxy)
   const ready = start.pipe(Effect.catch((error) => error instanceof ChromiumMissing
-    ? installChromium.pipe(Effect.provide(BunServices.layer), Effect.andThen(start))
+    ? installChromium().pipe(Effect.provide(BunServices.layer), Effect.andThen(start))
     : Effect.fail(error)))
   return yield* Effect.acquireRelease(ready.pipe(
     Semaphore.withPermit(browserSetup),

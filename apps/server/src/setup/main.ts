@@ -237,6 +237,8 @@ const systemNeeds = Effect.gen(function* () {
   if (!deps.ok) yield* Effect.sync(() => log.warn(t("setup.browserDeps", { reason: last(deps.out) })))
   const box = yield* machine.sandboxDeps
   if (!box.ok) yield* Effect.sync(() => log.warn(t("setup.sandboxDeps", { reason: last(box.out) })))
+  const meet = yield* machine.meetingDeps
+  if (!meet.ok) yield* Effect.sync(() => log.warn(t("setup.meetingDeps", { reason: last(meet.out) })))
 })
 
 /** A newer version in its place; the one in use comes back when the new one doesn't start. */

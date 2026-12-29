@@ -1,7 +1,7 @@
 // The rows of every menu as data, whatever opens it (a button's `Menu`, the pointer's `ContextMenu`): items, dividers and
 // headings. One rule and one icon table, so the same action looks the same and sits in the same place in all of them.
 import {
-  Archive, Branch, Close, CommentIcon, Copy, Diff, Download, ExternalLink, FolderOpen, HistoryIcon, Info, Key, Link, Mention, Paperclip, Pencil, Person, Pin, PinOff, Play,
+  Archive, Branch, Close, CommentIcon, Copy, Diff, Download, ExternalLink, Eye, EyeOff, FolderOpen, HistoryIcon, Info, Key, Link, Mention, Paperclip, Pencil, Person, Pin, PinOff, Play,
   Plug, Plus, PullRequest, Puzzle, Refresh, TerminalWindow, Trash, Unlink, type ZIcon
 } from "@zorel/icons"
 
@@ -13,7 +13,7 @@ const ICONS: Readonly<Record<string, ZIcon>> = {
   open: ExternalLink, app: ExternalLink, overview: FolderOpen, reveal: FolderOpen, changes: Diff, chat: CommentIcon, history: HistoryIcon, last: Info,
   new: Plus, add: Plus, edit: Pencil, rename: Pencil, duplicate: Copy, copy: Copy, rel: Copy, link: Link, hook: Link, export: Download, archive: Archive,
   run: Play, test: Play, reconnect: Refresh, disconnect: Unlink, connect: Plug, terminal: TerminalWindow, pr: PullRequest, join: Branch,
-  agent: Person, role: Key, attach: Paperclip, call: Mention, skill: Puzzle, pin: Pin, unpin: PinOff, close: Close,
+  agent: Person, role: Key, attach: Paperclip, call: Mention, skill: Puzzle, pin: Pin, unpin: PinOff, hide: EyeOff, unhide: Eye, close: Close,
   delete: Trash, remove: Trash, forget: Trash, discard: Trash
 }
 export const actionIcon = (id: string): ZIcon | undefined => ICONS[id]

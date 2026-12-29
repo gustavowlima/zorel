@@ -9,7 +9,8 @@ import { clock, weekdayShort } from "./format"
 import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, minutesOf, weekdayOfDay, type Day } from "./time"
 import type { AgendaItem } from "./types"
-import { cx } from "@zorel/ui"
+import { cx, Popover } from "@zorel/ui"
+import { Button as AriaButton } from "react-aria-components"
 import { SlotGhost } from "../slot-ghost"
 import "../motion.css"
 
@@ -21,6 +22,8 @@ const ROUTINE_PX = 22
 const MEETING_MIN_PX = 22
 /** A block with this much height says its time on a second line (and a taller one, where the call is). */
 const TWO_LINES_PX = 40
+/** A narrow block with this much height can give its title two lines above the time. */
+const WRAP_PX = 52
 /** Room above the top hour line for its label when the agenda opens. */
 const LABEL_ROOM = 12
 const DAY_PX = 24 * HOUR_PX
@@ -38,9 +41,15 @@ export const KIND: Record<AgendaItem["kind"], string> = {
   googleTask: "border-border-strong bg-hover text-fg"
 }
 const BLOCK = "absolute z-2 flex cursor-default flex-col gap-px overflow-hidden rounded-item border-0 px-2 py-0.75 text-left [font:inherit] transition-[filter] duration-(--dur-fast) hover:brightness-125 motion-reduce:transition-none"
+/** A block is opaque, so the hour lines don't cross its text: its kind's tint painted over the surface. */
+const FILL: Record<AgendaItem["kind"], string> = {
+  meeting: "bg-surface bg-[linear-gradient(var(--color-accent-soft),var(--color-accent-soft))]",
+  routine: "bg-surface bg-[linear-gradient(var(--color-bg-hover),var(--color-bg-hover))]",
+  googleTask: "bg-surface bg-[linear-gradient(var(--color-bg-hover),var(--color-bg-hover))]"
+}
 const SUB = "truncate text-label leading-3.5 tabular-nums opacity-80"
-/** How far each overlapping block steps right of the one under it (a calendar's cascade). */
-const CASCADE_PX = 14
+/** A block's place across the column: 4px from each edge, 2px between neighbours. */
+const across = ({ left, width }: { left: number; width: number }) => ({ left: `calc(4px + (100% - 6px) * ${left})`, width: `calc((100% - 6px) * ${width} - 2px)` })
 
 /** Where a time sits in a day column, kept inside the day for a block `blockPx` tall. */
 export const topOf = (minutes: number, blockPx: number): number => Math.min(Math.max((minutes / 60) * HOUR_PX, 0), DAY_PX - blockPx)
@@ -71,6 +80,50 @@ export function DatedItem({ item, onPick, onMenu }: { item: AgendaItem; onPick: 
     <button {...meetingItemEvents(item, onPick, onMenu)} type="button" className={cx("flex min-w-0 items-center gap-1 rounded-tag border px-1.5 py-0.5 text-left text-label hover:border-fg-muted", KIND[item.kind])} title={item.title}>
       <span className="truncate">{item.title}</span>
     </button>
+  )
+}
+
+/** An item with its start time: a day of the month, and the list behind "+N". */
+export function TimedItem({ item, onPick, onMenu }: { item: AgendaItem; onPick: (item: AgendaItem) => void; onMenu: OpenMeetingMenu }) {
+  return (
+    <button type="button" className={cx("block w-full cursor-default truncate rounded-tag border px-1.5 py-px text-left font-[inherit] text-small hover:border-fg-muted", KIND[item.kind])} {...meetingItemEvents(item, onPick, onMenu)} title={`${item.title}: ${clock(item.start)}`}>
+      {`${clock(item.start)} `}{item.title}
+    </button>
+  )
+}
+
+/** The narrow "+N" of a crowded week column: it lists the events it stands for. */
+function More({ items, style, onPick, onMenu }: { items: readonly AgendaItem[]; style: CSSProperties; onPick: (item: AgendaItem) => void; onMenu: OpenMeetingMenu }) {
+  const [open, setOpen] = useState(false)
+  const label = m("hiddenEvents", { count: items.length })
+  return (
+    <Popover
+      label={label}
+      placement="bottom start"
+      className="min-w-56"
+      isOpen={open}
+      onOpenChange={setOpen}
+      trigger={
+        <AriaButton className={cx(BLOCK, KIND.routine, FILL.routine, "items-center justify-center px-0 text-label font-semibold")} style={style} aria-label={label}>
+          +{items.length}
+        </AriaButton>
+      }
+    >
+      {items.map((item) => (
+        <TimedItem
+          key={item.id}
+          item={item}
+          onPick={(picked) => {
+            setOpen(false)
+            onPick(picked)
+          }}
+          onMenu={(picked, at) => {
+            setOpen(false)
+            onMenu(picked, at)
+          }}
+        />
+      ))}
+    </Popover>
   )
 }
 
@@ -150,6 +203,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
             {dayList.map((day, d) => (
               <DayColumn
                 key={day}
+                week={days > 1}
                 weekday={weekdayOfDay(day)}
                 dayStart={dayStart}
                 quiet={quiet}
@@ -169,6 +223,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
 }
 
 function DayColumn({
+  week,
   weekday,
   dayStart,
   quiet,
@@ -179,6 +234,8 @@ function DayColumn({
   onSlot,
   nowAt
 }: {
+  /** Several days share the grid, so a column is narrow. */
+  week: boolean
   weekday: number
   dayStart: number
   quiet: readonly [number, number] | null
@@ -192,7 +249,11 @@ function DayColumn({
   // The empty half hour under the pointer: a dashed placeholder with its time; pressing it starts a meeting there.
   const [ghost, setGhost] = useState<number | null>(null)
   const halfAt = (offsetY: number) => Math.min(47, Math.max(0, Math.floor((offsetY / HOUR_PX) * 2)))
-  const lanes = agenda.lanes(blocks.map(({ at }) => [at.minutes, at.minutes + at.span] as const))
+  const drawn = blocks.map(({ item, at }) => {
+    const height = item.kind === "meeting" ? Math.max((at.span / 60) * HOUR_PX - 2, MEETING_MIN_PX) : ROUTINE_PX
+    return { item, height, top: topOf(at.minutes, height) }
+  })
+  const { boxes, more } = agenda.sideBySide(drawn.map(({ top, height }) => [top, top + height] as const), week)
   const bands = quiet ? (quiet[0] < quiet[1] ? [[quiet[0], quiet[1]]] : [[quiet[0], 24 * 60], [0, quiet[1]]]).filter(([s, e]) => e! > s!) : []
   return (
     <div className="relative min-w-0 flex-1 border-l border-border" style={{ height: DAY_PX }}>
@@ -209,17 +270,19 @@ function DayColumn({
           <span>{clock30(ghost * 30)}</span>
         </SlotGhost>
       )}
-      {blocks.map(({ item, at }, i) => {
+      {drawn.map(({ item, height, top }, i) => {
+        const box = boxes[i]
+        if (!box) return null
         const meeting = item.kind === "meeting"
-        const height = meeting ? Math.max((at.span / 60) * HOUR_PX - 2, MEETING_MIN_PX) : ROUTINE_PX
+        const narrow = week && box.width < 1
         const times = `${clock(item.start)} – ${clock(item.end)}`
-        const lead = meeting && height < TWO_LINES_PX ? `${item.title} · ${clock(item.start)}` : item.title
+        const lead = meeting && height < TWO_LINES_PX && !narrow ? `${item.title} · ${clock(item.start)}` : item.title
         return (
           <button
             key={item.id}
             type="button"
-            className={cx(BLOCK, KIND[item.kind], !meeting && "justify-center", meeting && height >= TWO_LINES_PX && "pt-1.25")}
-            style={{ top: topOf(at.minutes, height), height, left: 4 + lanes[i]! * CASCADE_PX, right: 4 }}
+            className={cx(BLOCK, KIND[item.kind], FILL[item.kind], !meeting && "justify-center", meeting && height >= TWO_LINES_PX && "pt-1.25", narrow && "px-1")}
+            style={{ top, height, ...across(box) }}
             aria-label={`${item.title}: ${times}`}
             title={`${item.title}: ${times}`}
             data-testid={`agenda-block-${item.id}`}
@@ -227,13 +290,16 @@ function DayColumn({
           >
             <span className={cx("flex min-w-0 items-center gap-1.5 text-label leading-3.75 font-semibold whitespace-nowrap", !meeting && "font-medium")}>
               {!meeting && face(item)}
-              <span className="truncate">{lead}</span>
+              <span className={narrow && height >= WRAP_PX ? "line-clamp-2 whitespace-normal wrap-anywhere" : "truncate"}>{lead}</span>
             </span>
-            {meeting && height >= TWO_LINES_PX && <span className={SUB}>{times}</span>}
-            {meeting && height >= TWO_LINES_PX + 18 && item.link && <span className={SUB}>{agenda.linkName(item.link)}</span>}
+            {meeting && height >= TWO_LINES_PX && <span className={cx(SUB, narrow && "text-clip")}>{narrow ? clock(item.start) : times}</span>}
+            {meeting && !narrow && height >= TWO_LINES_PX + 18 && item.link && <span className={SUB}>{agenda.linkName(item.link)}</span>}
           </button>
         )
       })}
+      {more.map(({ top, bottom, hidden, ...box }) => (
+        <More key={drawn[hidden[0]!]!.item.id} items={hidden.map((i) => drawn[i]!.item)} style={{ top, height: bottom - top, ...across(box) }} onPick={onPick} onMenu={onMenu} />
+      ))}
       {nowAt !== null && <i className="pointer-events-none absolute inset-x-0 z-3 h-0.5 bg-danger before:absolute before:-top-0.75 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: topOf(nowAt, 38) - 1 }} aria-hidden />}
     </div>
   )

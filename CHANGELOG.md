@@ -9,14 +9,24 @@ section is also the release's notes on GitHub.
 ### Added
 
 - **Zorel has its own MCP server:** any AI that supports MCP (Claude Code, Codex, Cursor) works with your artifacts. Create a token in Settings › Integration (on a server) and it sends files to Zorel, lists, reads and edits documents, sheets and boards. Files arrive byte for byte: Markdown becomes a document, CSV and Excel a sheet with the original kept, HTML a page, and sending again makes a new version. Each token is read only or read and edit, and you revoke it at any time. It can't delete, share or run anything. A diagram copied to a board keeps its layout: board items take an exact place and size. The AI, like Zorel's own agents, can also look at the board as a picture and fix what is off.
+- **A sidebar with only what you use:** Memory and Artifacts now wait in More, which opens beside the sidebar. Customize sidebar, in there, chooses which places stay. Projects and channels show the first five, with the rest under Show more, and each can be pinned to the top or hidden. One that is open or waits for you always shows.
+- **An update waits for your call:** when a call is being recorded, Update says which one and offers to update once it ends and its notes are written. You can call the wait off.
+
+### Changed
+
+- **Ordering the sidebar is smooth:** the row follows the pointer, the others make room and an outline shows where it will land. Escape puts it back.
+- **A new version shows at the foot of the sidebar,** with its download and installation, not in a strip over the screen.
+- **Meetings at the same time sit side by side** in the agenda. When they don't all fit, the last column says how many more there are and opens them.
+- **A board is readable from afar:** zoomed out, lines, arrows and frame titles shrink with the drawing and no longer cover it.
 
 ### Fixed
 
 - **An agent no longer overwrites after a deletion it didn't see:** deleting something in a document, sheet or board now counts as a change, so an edit made from before it is refused and the agent reads again.
 - **A CSV opened as a sheet keeps its codes:** "007" and long numbers stay as written, and up to 20,000 rows come in (it was 2,000).
-
 - **Agents read a board whole:** long notes no longer lose their end without a word, arrows with a loose end show, and a big board starts with a map of its frames and how they are linked, to be read one by one.
 - **A document of several pages downloads as Markdown,** its pages one after the other. Before, the file had Zorel's own data inside.
+- **The Google sign-in of Zorel Notes sets itself up:** a server installed without Docker now gets Xvfb, xdotool and FFmpeg
+  from the installer and from each update. If one is still missing, the window says which and the command that installs it.
 
 ## [0.8.13] - 2026-12-29
 

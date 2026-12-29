@@ -40,7 +40,8 @@ const VIEW_KEY = "zorel.artifacts.view"
 // The kind each New row creates, for its icon colour (Upload is a plain file: neutral).
 const NEW_KIND: Readonly<Record<string, string>> = { "new:document": "document", "new:sheet": "sheet", "new:board": "board", "new:table": "table" }
 const NEW_TITLE: Readonly<Record<EditableKind, "newDoc" | "newSheet" | "newBoard" | "newTable">> = { document: "newDoc", sheet: "newSheet", board: "newBoard", table: "newTable" }
-const OWNER_LABEL: Readonly<Record<OwnerFilter, "ownerAll" | "ownerPeople" | "ownerAgents">> = { all: "ownerAll", people: "ownerPeople", agents: "ownerAgents" }
+const CREATE_LABEL = { document: "createDocument", sheet: "createSheet", board: "createBoard" } as const
+const OWNER_LABEL:Readonly<Record<OwnerFilter, "ownerAll" | "ownerPeople" | "ownerAgents">> = { all: "ownerAll", people: "ownerPeople", agents: "ownerAgents" }
 const SORT_LABEL: Readonly<Record<Sort, "sortUpdated" | "sortCreated" | "sortTitle" | "sortTitleDesc">> = { updated: "sortUpdated", created: "sortCreated", title: "sortTitle", titleDesc: "sortTitleDesc" }
 // The word of each type chip: a folder is "Pasta"; the artifact kinds are the shell's words.
 const CHIP_LABEL: Readonly<Record<Chip, () => string>> = {
@@ -293,14 +294,22 @@ export function ArtifactsHome() {
     if (shown.length === 0) {
       const searching = q.trim() !== "" || chip !== null || owner !== "all" || owned
       const [title, hint] = searching ? [m("noResults"), m("noResultsHint")] : trashed ? [m("emptyTrash"), m("emptyTrashHint")] : current ? [m("emptyFolder"), m("emptyFolderHint")] : [m("empty"), m("emptyHint")]
-      const first = !searching && !trashed && !current
+      // An empty library or folder offers every way to put something in it, next to the words that explain it.
+      const starters = !searching && !trashed && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {(["document", "sheet", "board"] as const).map((kind) => (
+            <Button key={kind} variant="secondary" size="sm" onPress={() => void create(kind)}>{m(CREATE_LABEL[kind])}</Button>
+          ))}
+          <Button variant="secondary" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button>
+        </div>
+      )
       return (
         <EmptyState
           scene="artifacts"
           className="my-auto"
           title={title}
           hint={hint}
-          action={searching ? <Button variant="secondary" size="sm" onPress={() => { setQ(""); setChip(null); setOwner("all"); setOwned(false) }}>{m("clearFilters")}</Button> : first && <Button variant="secondary" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button>}
+          action={searching ? <Button variant="secondary" size="sm" onPress={() => { setQ(""); setChip(null); setOwner("all"); setOwned(false) }}>{m("clearFilters")}</Button> : starters}
         />
       )
     }

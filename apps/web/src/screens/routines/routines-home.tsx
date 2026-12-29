@@ -13,6 +13,7 @@ import { DeleteDialog, PauseToast, useRoutineActions } from "./actions"
 import { useAround, type Routine } from "./data"
 import { RoutineSheet } from "./routine-sheet"
 import { RoutinePage } from "./parts"
+import { Starter } from "./starter"
 import { WeekView } from "./week-view"
 
 const VIEW = "zorel.routines.list"
@@ -48,7 +49,10 @@ export function RoutinesHome() {
           <AgendaList around={around} error={acts.error} acts={{ run: (id) => void acts.run(id), toggle: (id, on) => void acts.toggle(id, on), history: (id) => setSheet({ id }), askDelete: setDeleting }} />
         )
       ) : (
-        <WeekView around={around} error={acts.error} onSheet={(id, run) => setSheet({ id, run })} patch={(id, cron) => void engine.routines.update(id, { cron }).then(reload, (e: Error) => console.error("moving the schedule failed", e))} />
+        <>
+          {around.routines.length === 0 && <Starter />}
+          <WeekView around={around} error={acts.error} onSheet={(id, run) => setSheet({ id, run })} patch={(id, cron) => void engine.routines.update(id, { cron }).then(reload, (e: Error) => console.error("moving the schedule failed", e))} />
+        </>
       )}
       <RoutineSheet around={around} routineId={sheet?.id ?? null} runId={sheet?.run} error={acts.error} onClose={() => setSheet(null)} onRun={(id) => void acts.run(id)} onToggle={(id, on) => void acts.toggle(id, on)} />
       <DeleteDialog routine={deleting} onClose={() => setDeleting(null)} onDelete={(id) => void acts.remove(id)} />

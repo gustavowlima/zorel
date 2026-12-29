@@ -14,6 +14,7 @@ import { Table } from "./table"
 import { useModelCatalog, useStatuses } from "./data"
 import { NewAgentMenu } from "./new-agent-menu"
 import { isTeammate, matchesQuery, placesOf } from "./rules"
+import { Starters } from "./starters"
 import { TeamsSection } from "./teams-section"
 import { WhereMenu } from "./where-menu"
 import type { Agent } from "./types"
@@ -124,7 +125,11 @@ export function AgentsList() {
               </PageControls>
               {tab === "agents" && (
                 team.length === 0 ? (
-                  <div id="agents-empty"><EmptyState scene="agents" title={t("agents.empty")} hint={t("agents.emptyHint")} /></div>
+                  <>
+                    <div id="agents-empty"><EmptyState compact scene="agents" title={t("agents.empty")} hint={t("agents.emptyHint")} /></div>
+                    {/* First use only: someone who archived their agents already knows the way in. */}
+                    {archived.length === 0 && <Starters />}
+                  </>
                 ) : listed.length === 0 ? (
                   <Lead>{filter ? t(filter === "working" ? "agents.noWork" : "agents.noWaiting") : t("agents.noMatch")}</Lead>
                 ) : table(listed.map(row))

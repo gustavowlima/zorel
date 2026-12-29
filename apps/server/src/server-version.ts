@@ -4,7 +4,7 @@
 // wizard's command. ZOREL_VERSION is set when
 // a release is built (the bundle's compile, the image's ENV); a server run from the code has none, and no notice.
 import { ServerUpdate, type ServerVersion } from "@zorel/contracts"
-import { Duration, Effect, FileSystem, Option, Schema } from "effect"
+import { Duration, Effect, Fiber, FileSystem, Option, Schema } from "effect"
 import { join } from "node:path"
 import { versionOf } from "./cli/versions"
 import { REPO, REQUEST } from "./setup/plan"
@@ -56,4 +56,29 @@ export const askForUpdate = Effect.fn("server.askForUpdate")(function* (dataDir:
   if (!now || underWay(now)) return false
   yield* (yield* FileSystem.FileSystem).writeFileString(join(dataDir, REQUEST), "").pipe(Effect.orDie)
   return true
+})
+
+/**
+ * An update that waits while `busy` (calls being recorded, notes being written), then runs `ask`. Kept in memory: a
+ * restart meanwhile has cut those calls anyway, and nothing updates by surprise later.
+ */
+export const makeUpdateLater = Effect.fnUntraced(function* (busy: () => boolean, ask: Effect.Effect<unknown>) {
+  const scope = yield* Effect.scope
+  let waiting: Fiber.Fiber<unknown> | undefined
+  return {
+    waiting: () => waiting !== undefined,
+    start: Effect.gen(function* () {
+      if (waiting) return
+      waiting = yield* Effect.forkIn(Effect.gen(function* () {
+        while (busy()) yield* Effect.sleep("2 seconds")
+        waiting = undefined
+        yield* ask
+      }), scope)
+    }),
+    cancel: Effect.suspend(() => {
+      const fiber = waiting
+      waiting = undefined
+      return fiber ? Fiber.interrupt(fiber) : Effect.void
+    })
+  }
 })

@@ -57,6 +57,9 @@ export interface MessageBoxProps {
   /** Under the box (the chat's model and context). */
   tools?: ReactNode
   initialText?: string
+  initialFiles?: File[]
+  /** Every change of the text or of the files (Home keeps what wasn't sent). */
+  onDraftChange?: (draft: Draft) => void
   /** Every change of the text (the chat keeps it as a draft). */
   onTextChange?: (text: string) => void
   autoFocus?: boolean
@@ -103,9 +106,9 @@ function chipStyle(mark: MenuOption["mark"]): React.CSSProperties {
   return { background: `color-mix(in srgb, ${hue} 18%, var(--color-bg-raised))`, color: hue }
 }
 
-export function MessageBox({ placeholder, large = false, sources, more = [], menuRows, blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, initialText = "", onTextChange, autoFocus = false, ref }: MessageBoxProps) {
+export function MessageBox({ placeholder, large = false, sources, more = [], menuRows, blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
   const [text, setText] = useState(initialText)
-  const [files, setFiles] = useState<Pending[]>([])
+  const [files, setFiles] = useState<Pending[]>(() => (initialFiles ?? []).map((file) => ({ key: `f${++counter}`, file, url: preview(file) })))
   const [error, setError] = useState<string | null>(null)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [dropping, setDropping] = useState(false)
@@ -139,6 +142,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], men
   }, [autoFocus])
   useEffect(() => () => filesRef.current.forEach(release), [])
   useEffect(() => { onTextChange?.(text) }, [text])
+  useEffect(() => { onDraftChange?.({ text, files: files.map((p) => p.file) }) }, [text, files])
 
   const write = (next: string, cursor: number = next.length) => {
     cursorTo.current = cursor
@@ -147,7 +151,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], men
 
   const focus = () => area.current?.focus()
   const typed = text.trim()
-  const why = blocked?.(typed) ?? null
+  const why = files.length > MAX_FILES ? t("home.suggestions.fileLimit", { max: MAX_FILES }) : blocked?.(typed) ?? null
   const canSend = (typed !== "" || files.length > 0) && why === null
 
   /** Opens, narrows or closes the menu for what is under the cursor. */
@@ -188,7 +192,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], men
   }
 
   const attach = (incoming: File[]) => {
-    if (incoming.length === 0) return
+    if (incoming.length === 0 || filesRef.current.length >= MAX_FILES) return
     const { accepted, tooBig } = admit(filesRef.current.map((p) => ({ name: p.file.name, size: p.file.size })), incoming.map((f) => ({ name: f.name, size: f.size })))
     if (tooBig !== undefined) setError(t("composer.tooBig", { name: tooBig }))
     setFiles((held) => [...held, ...accepted.map((i): Pending => ({ key: `f${++counter}`, file: incoming[i]!, url: preview(incoming[i]!) }))].slice(0, MAX_FILES))
@@ -227,6 +231,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], men
       focus()
     },
     restore: (draft, reason) => {
+      files.forEach(release)
       setFiles(draft.files.map((file) => ({ key: `f${++counter}`, file, url: preview(file) })))
       write(draft.text)
       setError(reason)

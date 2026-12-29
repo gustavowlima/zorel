@@ -8,8 +8,8 @@ const account = (over: Record<string, unknown> = {}) => ({ id: "acc-claude", lab
 const model = { id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscription", available: true, hint: "" }
 const made = (over: Record<string, unknown> = {}) => ({ id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, color: "coral", ...over })
 
-const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createAgent: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { onboarding: api, settings: { signIn: api.signIn }, agents: { list: async () => [] }, changes: () => () => {} } }))
+const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createAgent: vi.fn(), team: vi.fn() }))
+vi.mock("../../engine", () => ({ engine: { onboarding: api, panels: { team: api.team }, settings: { signIn: api.signIn }, agents: { list: async () => [] }, changes: () => () => {} } }))
 
 import { platform } from "../../platform"
 const Where = () => <p data-testid="where">{useLocation().pathname}{useLocation().search}</p>
@@ -40,6 +40,32 @@ beforeEach(() => {
   api.models.mockResolvedValue([model])
   api.cli.mockResolvedValue([])
   api.createAgent.mockResolvedValue(made())
+  api.team.mockResolvedValue(undefined)
+})
+
+const team = (id: string, name: string) => ({ me: { id, role: "member" }, members: [{ userId: id, name }] })
+const nameField = () => screen.getByLabelText("Your name") as HTMLInputElement
+
+test("an invited account finds its name suggested, and can change it", async () => {
+  api.team.mockResolvedValue(team("u1", "Bia Souza"))
+  await start()
+  await waitFor(() => expect(nameField().value).toBe("Bia Souza"))
+  answer(nameField(), "Bia")
+  enter()
+  await waitFor(() => expect(localStorage.getItem("zorel.personName.u1")).toBe("Bia"))
+  expect(localStorage.getItem("zorel.personName")).toBeNull()
+})
+
+test("the saved name of an account wins, and another account never sees it", async () => {
+  localStorage.setItem("zorel.personName", "Ana")
+  localStorage.setItem("zorel.personName.u1", "Bia")
+  api.team.mockResolvedValue(team("u1", "Bia Souza"))
+  await start()
+  await waitFor(() => expect(nameField().value).toBe("Bia"))
+  cleanup()
+  api.team.mockResolvedValue(team("u2", "Caio"))
+  await start()
+  await waitFor(() => expect(nameField().value).toBe("Caio"))
 })
 afterEach(() => {
   cleanup()
@@ -108,7 +134,7 @@ test("Skip makes no agent, keeps the name typed so far and leaves the flag that 
   answer(screen.getByLabelText("Your name"), "Ana")
   fireEvent.click(screen.getByRole("button", { name: "Skip" }))
   expect(api.createAgent).not.toHaveBeenCalled()
-  expect(localStorage.getItem("zorel.personName")).toBe("Ana")
+  await waitFor(() => expect(localStorage.getItem("zorel.personName")).toBe("Ana"))
   expect(localStorage.getItem("zorel.firstRunDone")).toBe("1")
   expect(screen.getByTestId("where").textContent).toBe("/")
 })

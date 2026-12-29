@@ -1,5 +1,6 @@
 // Helpers for tests of the shell and the screens that read it: a ShellData with sensible empties.
 import type { ReactNode } from "react"
+import { reviewItems } from "./rules"
 import { MemoryRouter } from "react-router"
 import { ShellContext, type ShellData } from "./store"
 import type { Agent, Approval, Chat, ChatStatus, Project, Task, Team } from "./types"
@@ -20,6 +21,7 @@ export const task = (id: string, over: Record<string, unknown> = {}) =>
 
 export function shellData(over: Partial<ShellData> = {}): ShellData {
   const needsYou = over.needsYou ?? []
+  const reviews = over.reviews ?? reviewItems(needsYou, [], over.tasks ?? [])
   return {
     loaded: true,
     chats: [],
@@ -31,7 +33,9 @@ export function shellData(over: Partial<ShellData> = {}): ShellData {
     approvals: needsYou,
     needsYou,
     tasks: [],
-    pending: needsYou.length,
+    reviews,
+    reviewsLoading: false,
+    pending: reviews.length,
     reload: () => {},
     reloadChats: () => {},
     reloadProjects: () => {},

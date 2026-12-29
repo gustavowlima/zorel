@@ -53,15 +53,10 @@ export function applyPreview(preview: Preview | undefined, group: string, ids: r
   return rest
 }
 
-/**
- * Whether hovering `target` should move the dragged row: only once the pointer is past the target's middle in the
- * direction of travel. Without this the rows swap back and forth while the pointer rests on a middle that is sliding.
- */
-export function crosses(order: readonly string[], dragged: string, target: string, after: boolean): boolean {
-  const d = order.indexOf(dragged)
-  const t = order.indexOf(target)
-  if (d < 0 || t < 0) return true
-  return t > d ? after : !after
+/** Which gap between the blocks the pointer is at: 0 before the first, `blocks.length` after the last. */
+export const dropAt = (blocks: ReadonlyArray<{ top: number; bottom: number }>, y: number): number => {
+  const at = blocks.findIndex((b) => y < (b.top + b.bottom) / 2)
+  return at < 0 ? blocks.length : at
 }
 
 /** The id one step up or down from `id` in `order`, as the preview that puts it there (Alt+arrow); undefined at an end. */
@@ -80,6 +75,19 @@ export function mergePlaces(saved: readonly string[], defaults: readonly string[
     ids.splice(before === undefined ? 0 : before + 1, 0, id)
   })
   return ids
+}
+
+/**
+ * What a group lists: the rows pinned, in the order they were, then up to `limit` of the rest. The others wait behind "Show
+ * more", with the ones hidden by hand last. `must`: a row that shows whatever happens (it is open, or waits for you).
+ */
+export function listed(ids: readonly string[], { pinned, hidden, limit, must }: { pinned: readonly string[]; hidden: readonly string[]; limit: number; must: (id: string) => boolean }) {
+  const top = pinned.filter((id) => ids.includes(id))
+  const rest = ids.filter((id) => !top.includes(id) && !hidden.includes(id))
+  const first = rest.filter((id, i) => i < limit || must(id))
+  const tucked = ids.filter((id) => !top.includes(id) && hidden.includes(id))
+  const kept = tucked.filter(must)
+  return { pinned: top, rest: [...first, ...kept], more: [...rest.filter((id) => !first.includes(id)), ...tucked.filter((id) => !kept.includes(id))] }
 }
 
 /** Adds `key` to the set, or removes it when it was there. */

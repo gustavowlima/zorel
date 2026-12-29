@@ -4,13 +4,14 @@
 // the hero (the total and the days as lines), by agent, subscriptions, by model beside by project, the most expensive
 // replies. Subscriptions show the API equivalent, not a charge.
 import { t } from "@zorel/i18n"
-import { Button, Card, EmptyState, Page, Segmented, Select, Skeleton, cx } from "@zorel/ui"
+import { Button, Card, Page, Segmented, Select, Skeleton, cx } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
 import { AccountSheet } from "./account-sheet"
+import { UsageEmpty } from "./empty"
 import { loadUsage, rangeLabel, useNarrow } from "./load"
 import { Hero } from "./hero"
 import { agentOf, type Lookup, type Metric, type TopTurn } from "./model"
@@ -102,7 +103,7 @@ export default function Usage() {
       <>
         {turns === 0 ? (
           <>
-            <Card className="zr-usage-empty"><EmptyState scene="usage" title={t("usage.empty")} /></Card>
+            <UsageEmpty rows={data.rows} range={range} now={now} agentId={agentId} connected={data.connected} onAllAgents={() => setAgentId(null)} onRange={setRange} onConnect={() => manage()} onStart={() => navigate("/")} />
             {subscriptions}
           </>
         ) : (

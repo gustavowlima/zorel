@@ -1,10 +1,9 @@
 // Text inside elements: wrapping, shrink-to-fit, alignment, size tokens and bold. Wrapped lines and fitted sizes are cached
 // per (font, box, text) because measuring is the slow part of drawing text; both keys carry weight and size.
 import { type BoardElement, FONT_STACKS, fixedPx, fixedPxOf, resolveStyle, shapeKindOf, SHAPES, WEIGHT_CSS } from "@zorel/board-core"
-import { type Ctx, type Env, rounded } from "./draw-base"
+import { type Ctx, type Env, readable } from "./draw-base"
 import { m } from "./messages"
 import type { Palette } from "./palette"
-import { DETAIL_ZOOM } from "./viewport"
 
 /** Text per element type: the size an `auto` text starts at (and shrinks from until it fits), the padding and whether it hangs from the top of the box. */
 interface TextSpec { max: number; min: number; pad: number; top: boolean }
@@ -38,6 +37,8 @@ export const textInkOf = (el: Styled, p: Pick<Palette, "stroke">, auto: string):
   return c === "auto" ? auto : p.stroke(c)
 }
 
+/** Entries a layout cache holds before it starts over: more than the texts of a 5k board, or every frame would measure again. */
+export const CACHE_MAX = 20_000
 const wrapCache = new Map<string, string[]>()
 const wrap = (ctx: Ctx, text: string, width: number, font: string): string[] => {
   const key = `${font}|${Math.round(width)}|${text}`
@@ -52,7 +53,7 @@ const wrap = (ctx: Ctx, text: string, width: number, font: string): string[] => 
     }
     lines.push(line)
   }
-  if (wrapCache.size > 4000) wrapCache.clear()
+  if (wrapCache.size > CACHE_MAX) wrapCache.clear()
   wrapCache.set(key, lines)
   return lines
 }
@@ -71,8 +72,27 @@ const fitText = (ctx: Ctx, text: string, w: number, h: number, sizes: { max: num
     out = { px, lines: wrap(ctx, text, w, font) }
     if (out.lines.length * px * LINE <= h) break
   }
-  if (fitCache.size > 4000) fitCache.clear()
+  if (fitCache.size > CACHE_MAX) fitCache.clear()
   fitCache.set(key, out)
+  return out
+}
+
+/** A character's average width as a share of the font size: close enough for text too small to read, with no measuring. */
+export const ADVANCE = 0.5
+export const TEXT_LINE_ALPHA = 0.5
+/** A thin line where a line of text `chars` long would be (its middle at `y`), never wider than `max`. */
+export const textLine = (ctx: Ctx, align: CanvasTextAlign, x: number, y: number, chars: number, px: number, max = Infinity): void => {
+  const w = Math.min(max, chars * px * ADVANCE)
+  ctx.fillRect(align === "left" ? x : align === "right" ? x - w : x - w / 2, y - px * 0.15, w, px * 0.3)
+}
+/** The length of each line a text would wrap to with `per` characters to a line. */
+const lineLengths = (text: string, per: number): number[] => {
+  const out: number[] = []
+  const max = Math.max(1, Math.floor(per))
+  for (const para of text.split("\n")) {
+    let n = para.length
+    do { out.push(Math.min(n, max)); n -= max } while (n > 0)
+  }
   return out
 }
 
@@ -93,7 +113,7 @@ const HINT_ALPHA = 0.45
 
 /** A note's author, small at the bottom-left in the note's ink at reduced opacity; trimmed with an ellipsis to the note's width. */
 export const drawAuthor = (e: Env, el: BoardElement, ink: string): void => {
-  if (el.type !== "note" || !el.author || e.zoom < DETAIL_ZOOM) return
+  if (el.type !== "note" || !el.author || !readable(e, AUTHOR_PX)) return
   const { ctx, p } = e
   const pad = TEXT_SPEC.note.pad
   let name = el.author
@@ -115,7 +135,7 @@ export const drawText = (e: Env, el: BoardElement, ink: string, box = textBox(el
   const spec = TEXT_SPEC[el.type]
   if (!el.text) {
     // An empty note hints where the text goes (not part of the content: the exports skip it).
-    if (el.type !== "note" || e.zoom < DETAIL_ZOOM) return
+    if (el.type !== "note" || !readable(e, fontPxOf(el))) return
     ctx.font = `${WEIGHT_CSS[st.weight]} ${fontPxOf(el)}px ${familyOf(el, p)}`
     ctx.globalAlpha = HINT_ALPHA
     ctx.fillStyle = textInkOf(el, p, ink)
@@ -127,19 +147,23 @@ export const drawText = (e: Env, el: BoardElement, ink: string, box = textBox(el
   }
   const cx = box.x + box.w / 2
   const x = st.textAlign === "left" ? box.x : st.textAlign === "right" ? box.x + box.w : cx
-  if (e.zoom < DETAIL_ZOOM) {
-    // Level of detail: a rounded bar where the text would be.
+  const free = el.type === "text"
+  const fixed = fixedPx(st)
+  if (!readable(e, fixed ?? spec.max)) {
+    // Level of detail: a line per wrapped line, shaped like the paragraph.
+    let px = fixed ?? spec.max
+    let lines = lineLengths(el.text, box.w / (px * ADVANCE))
+    while (fixed === null && !free && px > spec.min && lines.length * px * LINE > box.h) lines = lineLengths(el.text, box.w / (--px * ADVANCE))
+    const step = px * LINE
+    if (!free) lines.length = Math.min(lines.length, Math.max(1, Math.floor((box.h + step * 0.4) / step)))
+    const top = spec.top ? box.y : box.y + box.h / 2 - (lines.length * step) / 2
     ctx.fillStyle = textInkOf(el, p, ink)
-    ctx.globalAlpha = 0.3
-    const bar = Math.min(box.w, el.text.length * 8)
-    rounded(ctx, st.textAlign === "left" ? x : st.textAlign === "right" ? x - bar : cx - bar / 2, box.y + (spec.top ? 0 : box.h / 2 - 4), bar, 8, 4)
-    ctx.fill()
+    ctx.globalAlpha = TEXT_LINE_ALPHA
+    for (const [i, chars] of lines.entries()) textLine(ctx, st.textAlign, x, top + i * step + step / 2, chars, px, box.w)
     ctx.globalAlpha = 1
     return
   }
-  const free = el.type === "text"
   const weight = WEIGHT_CSS[st.weight]
-  const fixed = fixedPx(st)
   const family = familyOf(el, p)
   const sizes = fixed === null ? spec : { max: fixed, min: fixed }
   const fit = fitText(ctx, el.text, box.w, free ? Infinity : box.h, sizes, weight, family)

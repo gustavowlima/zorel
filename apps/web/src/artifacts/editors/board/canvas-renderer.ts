@@ -95,7 +95,7 @@ export class CanvasRenderer implements Renderer {
         const v = this.viewport
         const area = visibleRect(v, this.size.w, this.size.h)
         const ids = this.index.query({ x: area.x - MARGIN, y: area.y - MARGIN, w: area.w + MARGIN * 2, h: area.h + MARGIN * 2 })
-        const { drawn, routes } = drawScene(ctx, this.board, ids, v, this.size, this.dpr, p, this.images, this.router, this.embeds)
+        const { drawn, routes } = drawScene(ctx, this.board, ids, v, this.size, this.dpr, p, this.images, this.router, this.embeds, this.index)
         this.routes = routes
         this.last = { lastDrawMs: performance.now() - t0, drawn, total: this.board.elements.length }
         // A harness (the browser benchmark) installs this array to collect every scene frame's CPU time; nothing keeps it otherwise.

@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
-import { MemoryRouter, useLocation } from "react-router"
+import { MemoryRouter, useLocation, useNavigate } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
-  workspaces: { today: vi.fn(), routines: vi.fn(), activity: vi.fn(), createChat: vi.fn(), setChatAgents: vi.fn(), markRunsRead: vi.fn() },
+  workspaces: { chats: vi.fn(), today: vi.fn(), routines: vi.fn(), activity: vi.fn(), createChat: vi.fn(), setChatAgents: vi.fn(), markRunsRead: vi.fn() },
   composer: { send: vi.fn(), models: vi.fn(), accounts: vi.fn() },
   chats: { memories: vi.fn() },
   artifacts: { list: vi.fn() },
@@ -15,12 +15,13 @@ vi.mock("../../engine", () => ({ engine }))
 const uploadFile = vi.hoisted(() => vi.fn())
 vi.mock("../chat/composer/upload", () => ({ uploadFile }))
 
-import { agent, approval, chat, project, shellData, status } from "../../shell/test-support"
+import { agent, approval, chat, project, shellData, status, task } from "../../shell/test-support"
 import { ShellContext, type ShellData } from "../../shell/store"
 import { clearResourceCache } from "../../state/resource"
 import { savePersonName } from "../onboarding/prefs"
 import Home from "./index"
 import { greetingAt } from "./messages"
+import { forgetAll } from "./memory"
 
 setLocale("en")
 afterEach(cleanup)
@@ -29,6 +30,7 @@ beforeEach(() => {
   clearResourceCache()
   for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts, engine.agenda]) for (const fn of Object.values(group)) fn.mockReset()
   uploadFile.mockReset()
+  forgetAll()
   engine.composer.models.mockResolvedValue([{ id: "anthropic/claude", provider: "anthropic", kind: "api", available: true, hint: "" }])
   engine.composer.accounts.mockResolvedValue([])
   engine.chats.memories.mockResolvedValue([])
@@ -37,6 +39,7 @@ beforeEach(() => {
   engine.workspaces.today.mockResolvedValue(quiet)
   engine.workspaces.routines.mockResolvedValue([])
   engine.workspaces.activity.mockResolvedValue(undefined)
+  engine.workspaces.chats.mockResolvedValue([chat("new", "New", { agentIds: ["a1"] })])
   engine.workspaces.createChat.mockResolvedValue({ id: "new" })
   engine.composer.send.mockResolvedValue({})
 })
@@ -55,8 +58,8 @@ const show = (data: Partial<ShellData> = {}, at = "/") =>
 test("with nothing going on, a suggestion fills the box with an idea", async () => {
   show({ agents: [], chats: [] })
   await screen.findByRole("region", { name: "Suggestions" })
-  fireEvent.click(screen.getByRole("button", { name: /^Summarize a document/ }))
-  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toContain("Summarize the attached document")
+  fireEvent.click(screen.getByRole("button", { name: "Summarize a document" }))
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Summarize the document in five points and highlight pending decisions.")
 })
 
 test("the person is told to be here, once", async () => {
@@ -131,6 +134,7 @@ test("a send that fails keeps the message, and the retry goes on in the same cha
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/new"))
   expect(engine.workspaces.createChat).toHaveBeenCalledTimes(1)
   expect(engine.composer.send).toHaveBeenCalledTimes(2)
+  expect(engine.composer.send.mock.calls[0]![0].clientId).toBe(engine.composer.send.mock.calls[1]![0].clientId)
 })
 
 test("with no agent the box says so before anything is sent, with the step that solves it", async () => {
@@ -145,7 +149,7 @@ test("what needs you and what works now are sections with their counts", async (
     needsYou: [approval("ap1", { summary: "Open the page" })],
     statuses: new Map([["old", status("old", "running", { agentId: "a1" })]])
   })
-  expect(await screen.findByRole("region", { name: "Pending" })).toBeTruthy()
+  expect(await screen.findByRole("region", { name: "Needs your review" })).toBeTruthy()
   expect(screen.getByText("Open the page")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull() // all of them are already here
   expect(screen.getByRole("region", { name: "Working now" })).toBeTruthy()
@@ -156,7 +160,7 @@ test("what needs you and what works now are sections with their counts", async (
 
 test("until the lists arrive the sections show loading, never all clear", () => {
   show({ loaded: false })
-  expect(screen.getByRole("region", { name: "Pending" }).querySelector("[aria-busy]")).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Needs your review" }).querySelector("[aria-busy]")).toBeTruthy()
   expect(screen.queryByText("Nothing pending")).toBeNull()
 })
 
@@ -211,12 +215,35 @@ test("a meeting soon offers its agenda as the first idea, filling the box", asyn
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Planning"))
 })
 
-test("suggestions follow what happened, not the general ideas; what waits is in its own section, and who answers isn't offered", async () => {
+test("contextual suggestions come first; what waits is in its own section, and who answers isn't offered", async () => {
   engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
   show({ needsYou: [approval("ap1", { summary: "Open the page" })] })
-  expect(await screen.findByRole("button", { name: /^Improve Q4 plan/ })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: /^Summarize a document/ })).toBeNull()
+  expect(await screen.findByRole("button", { name: "Improve Q4 plan" })).toBeTruthy()
+  const ideas = screen.getByRole("region", { name: "Suggestions" }).querySelectorAll("button")
+  expect(ideas).toHaveLength(1)
+  expect(ideas[0]?.textContent).toContain("Improve Q4 plan")
+  expect(screen.queryByRole("button", { name: "Summarize a document" })).toBeNull()
   expect(screen.queryByRole("button", { name: /^Review:|^Ask Ana/ })).toBeNull()
+})
+
+test("approvals and delivered work precede suggestions and a review opens the task only once", async () => {
+  show({
+    needsYou: [approval("question", { kind: "question", summary: "Which date?" })],
+    tasks: [task("ready", { title: "Check the budget", taskChatId: "budget" })],
+    chats: [chat("budget", "Budget chat")]
+  })
+  const review = await screen.findByRole("region", { name: "Needs your review" })
+  expect(review.compareDocumentPosition(screen.getByRole("region", { name: "Suggestions" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Which date.*Answer/ })).toBeTruthy()
+  expect(screen.queryByText("Budget chat")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: /Check the budget.*Review/ }))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/budget"))
+})
+
+test("a pending row opens that request, not just the inbox", async () => {
+  show({ needsYou: [approval("ap1", { summary: "Open the page" }), approval("ap2", { summary: "Run it" })] })
+  fireEvent.click(await screen.findByRole("button", { name: /^Run it/ }))
+  expect(screen.getByTestId("where").textContent).toBe("/inbox?approval=ap2")
 })
 
 test("nothing to go back to: the list isn't drawn", async () => {
@@ -235,4 +262,232 @@ test("the greeting follows the hour, and the line under it says who answers", ()
   savePersonName("")
   show()
   expect(screen.getByRole("heading", { name: "What are we working on?" })).toBeTruthy()
+})
+
+const projects = [{ ...project("p1", "Atlas"), agentIds: ["a1"] }, { ...project("p2", "Boreal"), agentIds: ["a1"] }]
+const Go = () => {
+  const navigate = useNavigate()
+  return <>{["p1", "p2"].map((id) => <button key={id} type="button" onClick={() => navigate(`/?project=${id}`)}>go {id}</button>)}</>
+}
+const showProjects = () =>
+  render(
+    <MemoryRouter initialEntries={["/?project=p1"]}>
+      <ShellContext.Provider value={shellData({ agents: [agent("a1", "Ana")], chats: [], projects })}>
+        <Home />
+        <Go />
+        <Where />
+      </ShellContext.Provider>
+    </MemoryRouter>
+  )
+const message = () => screen.getByLabelText("Message") as HTMLTextAreaElement
+const write = (value: string) => fireEvent.change(message(), { target: { value } })
+const attach = (name: string) => fireEvent.change(screen.getByTestId("composer-file-input"), { target: { files: [new File(["x"], name)] } })
+const goTo = (id: string) => fireEvent.click(screen.getByRole("button", { name: `go ${id}` }))
+
+test("each project keeps its own text and files across switches", () => {
+  showProjects()
+  write("for atlas")
+  attach("atlas.txt")
+  goTo("p2")
+  expect(message().value).toBe("")
+  expect(screen.queryByText("atlas.txt")).toBeNull()
+  write("for boreal")
+  attach("boreal.txt")
+  goTo("p1")
+  expect(message().value).toBe("for atlas")
+  expect(screen.getByText("atlas.txt")).toBeTruthy()
+  expect(screen.queryByText("boreal.txt")).toBeNull()
+  goTo("p2")
+  expect(message().value).toBe("for boreal")
+  expect(screen.getByText("boreal.txt")).toBeTruthy()
+  expect(screen.queryByText("atlas.txt")).toBeNull()
+})
+
+test("a send that fails after a switch goes back to its own project, with what was written there since", async () => {
+  let fail = (_: Error) => {}
+  engine.workspaces.createChat.mockResolvedValueOnce({ id: "atlas-chat" }).mockResolvedValue({ id: "boreal-chat" })
+  engine.composer.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+  showProjects()
+  write("first")
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(engine.composer.send).toHaveBeenCalledTimes(1))
+  write("second")
+  goTo("p2")
+  write("for boreal")
+  await act(async () => fail(new Error("x")))
+  expect(message().value).toBe("for boreal")
+  expect(screen.queryByRole("alert")).toBeNull()
+  goTo("p1")
+  expect(message().value).toBe("first\n\nsecond")
+  goTo("p2")
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/boreal-chat"))
+  expect(engine.composer.send).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "boreal-chat", text: "for boreal" }))
+})
+
+test.each([
+  ["en", "Describe what you need done", "Talk to the team, or call someone with @"],
+  ["pt-BR", "Descreva o que você precisa fazer", "Fale com o time, ou chame alguém com @"]
+] as const)("%s: the box speaks of a team only when there is an agent", (locale, none, team) => {
+  setLocale(locale)
+  try {
+    show({ agents: [], chats: [] })
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(none)
+    cleanup()
+    show()
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(team)
+  } finally {
+    setLocale("en")
+  }
+})
+
+test("Home left and opened again before the send fails: the box on screen gets it back, with what was written since", async () => {
+  let fail = (_: Error) => {}
+  engine.composer.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+  const first = show()
+  write("first")
+  attach("a.txt")
+  uploadFile.mockResolvedValue("att1")
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(engine.composer.send).toHaveBeenCalledTimes(1))
+  first.unmount()
+  show()
+  write("second")
+  attach("b.txt")
+  await act(async () => fail(new Error("x")))
+  expect(message().value).toBe("first\n\nsecond")
+  expect(screen.getByText("a.txt")).toBeTruthy()
+  expect(screen.getByText("b.txt")).toBeTruthy()
+  expect(screen.getByRole("alert").textContent).toBe("The message wasn't sent. It's back in the box.")
+  write("first\n\nsecond, edited")
+  cleanup()
+  show()
+  expect(message().value).toBe("first\n\nsecond, edited")
+  expect(screen.getByText("a.txt")).toBeTruthy()
+})
+
+const send = () => fireEvent.click(screen.getByRole("button", { name: "Send" }))
+const failOnce = async (data: Partial<ShellData> = {}) => {
+  engine.composer.send.mockRejectedValueOnce(new Error("x"))
+  const view = show(data)
+  write("hello")
+  send()
+  await screen.findByRole("alert")
+  view.unmount()
+}
+const sent = () => waitFor(() => expect(screen.getByTestId("where").textContent).toMatch(/^\/chat\//))
+
+test("a retry after Home is opened again goes on in the same chat, and success forgets it", async () => {
+  await failOnce()
+  const again = show()
+  send()
+  await sent()
+  expect(engine.workspaces.createChat).toHaveBeenCalledTimes(1)
+  expect(engine.composer.send).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "new", text: "hello" }))
+  again.unmount()
+  show()
+  write("another")
+  send()
+  await sent()
+  expect(engine.workspaces.createChat).toHaveBeenCalledTimes(2)
+})
+
+const pair = { agents: [agent("a1", "Ana"), agent("a2", "Bia")] }
+test.each([
+  ["recipients", pair, pair, "@Bia hello"],
+  ["model", {}, { agents: [{ ...agent("a1", "Ana"), model: "claude-cli/other" }] }, "hello"]
+])("a retry with other %s makes its own chat", async (_, before, after, text) => {
+  await failOnce(before)
+  show(after)
+  write(text)
+  send()
+  await sent()
+  expect(engine.workspaces.createChat).toHaveBeenCalledTimes(2)
+})
+
+test("a different message discards the old retry, even for the same model and agents", async () => {
+  await failOnce()
+  show()
+  write("unrelated")
+  send()
+  await sent()
+  expect(engine.workspaces.createChat).toHaveBeenCalledTimes(2)
+  expect(engine.composer.send.mock.calls[0]![0].clientId).not.toBe(engine.composer.send.mock.calls[1]![0].clientId)
+})
+
+test("a chat deleted on another device is not reused", async () => {
+  await failOnce()
+  engine.workspaces.chats.mockResolvedValue([])
+  engine.workspaces.createChat.mockResolvedValue({ id: "replacement" })
+  show()
+  send()
+  await sent()
+  expect(engine.composer.send).toHaveBeenLastCalledWith(expect.objectContaining({ chatId: "replacement" }))
+})
+
+test("retrying a failed send reuses the attachment and the client id", async () => {
+  engine.composer.send.mockRejectedValueOnce(new Error("lost reply"))
+  uploadFile.mockResolvedValue("uploaded")
+  show()
+  attach("brief.txt")
+  send()
+  await screen.findByRole("alert")
+  send()
+  await sent()
+  expect(uploadFile).toHaveBeenCalledTimes(1)
+  expect(engine.composer.send.mock.calls[1]![0]).toEqual(engine.composer.send.mock.calls[0]![0])
+})
+
+test("a failed request and later attachments stay visible until the user resolves the limit", async () => {
+  let fail = (_: Error) => {}
+  engine.composer.send.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+  uploadFile.mockResolvedValue("uploaded")
+  show()
+  for (let i = 0; i < 10; i++) attach(`${i}.txt`)
+  send()
+  await waitFor(() => expect(engine.composer.send).toHaveBeenCalledTimes(1))
+  attach("extra.txt")
+  await act(async () => fail(new Error("failed")))
+  expect(screen.getByText(/at most 10 attachments/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
+  attach("other.txt")
+  expect(screen.getByText("extra.txt")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Remove extra.txt" }))
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(false)
+})
+
+test("partial review failure keeps known checks and offers a retry", async () => {
+  const retryReviews = vi.fn()
+  const step = { routineId: "daily", runId: "run", stepId: "check", nodeId: "n", at: 1 }
+  show({ retryReviews, reviews: [{ kind: "check", key: "check-run-check", step, at: 1 }] })
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  expect(retryReviews).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole("region", { name: "Needs your review" }).querySelector("button")!)
+  expect(screen.getByTestId("where").textContent).toBe("/routines/daily/runs/run")
+})
+
+test("the sixth chat is still offered when the five newer ones await review", async () => {
+  const chats = Array.from({ length: 6 }, (_, i) => chat(`c${i}`, `Chat ${i}`, { lastAt: 6 - i }))
+  show({ chats, tasks: chats.slice(0, 5).map((c) => task(c.id, { chatId: c.id })) })
+  expect(await screen.findByRole("button", { name: /^Chat 5/ })).toBeTruthy()
+})
+
+test("a failed chat offers a direct way back rather than an unrelated prompt", async () => {
+  show({ statuses: new Map([["old", status("old", "failed")]]) })
+  fireEvent.click(await screen.findByRole("button", { name: "Resume the failed chat" }))
+  expect(screen.getByTestId("where").textContent).toBe("/chat/old")
+})
+
+test("an unavailable recipient blocks even a mention of another agent", () => {
+  show({}, "/?agent=gone")
+  write("@Ana hello")
+  expect(screen.getByText(/Your agent selection changed/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
+})
+
+test("an old project link cannot start a personal conversation", () => {
+  show({}, "/?project=gone")
+  write("project only")
+  expect(screen.getByText(/This project is unavailable/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
 })

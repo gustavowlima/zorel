@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { applyPreview, crosses, flip, lifted, mergePlaces, ordered, setMember, stepPreview } from "./order"
+import { applyPreview, dropAt, flip, lifted, listed, mergePlaces, ordered, setMember, stepPreview } from "./order"
 import { chat as makeChat, status as makeStatus } from "./test-support"
 import type { ChatStatus } from "./types"
 
@@ -31,12 +31,17 @@ test("a drag moves the row next to the target, only in its own group", () => {
   expect(applyPreview(preview, "other", ["a", "b", "c"])).toEqual(["a", "b", "c"])
 })
 
-test("a row moves only once the pointer passes the target's middle in the direction of travel", () => {
-  const order = ["a", "b", "c"]
-  expect(crosses(order, "a", "b", false)).toBe(false)
-  expect(crosses(order, "a", "b", true)).toBe(true)
-  expect(crosses(order, "c", "b", false)).toBe(true)
-  expect(crosses(order, "c", "b", true)).toBe(false)
+test("the gap under the pointer: past a row's middle is after it", () => {
+  const rows = [{ top: 0, bottom: 20 }, { top: 20, bottom: 40 }]
+  expect([-5, 9, 11, 29, 31, 99].map((y) => dropAt(rows, y))).toEqual([0, 0, 1, 1, 2, 2])
+})
+
+test("a group lists what is pinned, then the first few; hidden rows wait, unless one must show", () => {
+  const ids = ["a", "b", "c", "d", "e"]
+  const list = (over = {}) => listed(ids, { pinned: [], hidden: [], limit: 2, must: () => false, ...over })
+  expect(list()).toEqual({ pinned: [], rest: ["a", "b"], more: ["c", "d", "e"] })
+  expect(list({ pinned: ["e", "gone"], hidden: ["a"] })).toEqual({ pinned: ["e"], rest: ["b", "c"], more: ["d", "a"] })
+  expect(list({ hidden: ["a"], must: (id: string) => id === "a" || id === "e" })).toEqual({ pinned: [], rest: ["b", "c", "e", "a"], more: ["d"] })
 })
 
 test("Alt and an arrow steps a row past its neighbour, and stops at the ends", () => {

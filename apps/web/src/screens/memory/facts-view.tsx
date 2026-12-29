@@ -6,7 +6,7 @@
 import { t } from "@zorel/i18n"
 import { Button, Dialog, EmptyState, Menu, Page, Segmented } from "@zorel/ui"
 import { ChevronDown, Clock, Plus, Trash } from "@zorel/icons"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { VirtualRows } from "../../components/virtual-rows"
 import { PageControls } from "../../shell/top-bar"
 import { useFactActions } from "./actions"
@@ -108,7 +108,8 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
             onCancelEdit={() => setEditing(null)}
           />
         )}
-        {!onForgotten && !reviewing && <Teach key={teachScope(tab)} tab={tab} onTeach={actions.teach} />}
+        {/* The example is for the first use only: nothing kept yet, not a search or a failed read. */}
+        {!onForgotten && !reviewing && <Teach key={teachScope(tab)} tab={tab} onTeach={actions.teach} firstUse={facts.length === 0 && query.trim() === "" && !failed} />}
       </div>
 
       {failed && (
@@ -307,9 +308,10 @@ function ReviewCard(props: {
 }
 
 // Teach: one line with a + before it; its button turns primary once there is something to teach. Enter teaches.
-function Teach({ tab, onTeach }: { tab: string; onTeach: (scope: string, text: string) => Promise<string | null> }) {
+function Teach({ tab, onTeach, firstUse }: { tab: string; onTeach: (scope: string, text: string) => Promise<string | null>; firstUse: boolean }) {
   const { owners } = useMemoryData()
   const [text, setText] = useState("")
+  const input = useRef<HTMLInputElement>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const ready = text.trim() !== ""
   const submit = async () => {
@@ -328,11 +330,25 @@ function Teach({ tab, onTeach }: { tab: string; onTeach: (scope: string, text: s
         }}
       >
         <Plus size={16} aria-hidden />
-        <input className="mem-teach-input" maxLength={TEACH_MAX} aria-label={t("memory.teachLabel")} placeholder={teachHint(tab, owners)} value={text} onChange={(event) => setText(event.target.value)} />
+        <input ref={input} className="mem-teach-input" maxLength={TEACH_MAX} aria-label={t("memory.teachLabel")} placeholder={teachHint(tab, owners)} value={text} onChange={(event) => setText(event.target.value)} />
         <Button type="submit" size="sm" variant={ready ? "primary" : "secondary"} isDisabled={!ready}>
           {t("memory.teachAction")}
         </Button>
       </form>
+      <div className="mem-meta">{m("savedTo", { owner: ownerName(teachScope(tab), owners) })}</div>
+      {/* Only fills the field, and only an empty one: saving is still the person's Teach. */}
+      {firstUse && text === "" && (
+        <Button
+          variant="link"
+          size="sm"
+          onPress={() => {
+            setText(m("example"))
+            input.current?.focus()
+          }}
+        >
+          {m("useExample", { example: m("example") })}
+        </Button>
+      )}
       {refused && (
         <div className="mem-note" role="alert">
           {refused}

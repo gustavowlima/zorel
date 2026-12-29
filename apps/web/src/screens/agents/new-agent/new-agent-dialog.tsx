@@ -19,6 +19,7 @@ import { Body, Foot, MODAL, Panel } from "./parts"
 import { AgentForm, PlaceField, type Connector } from "./agent-form"
 import { Browse } from "./browse"
 import { applyOne, blankFields, canCreate, changedKeys, connectorOf, connectorsFor, createPayload, emptySources, fieldsOfDraft, fieldsOfTemplate, lockedOf, mergeDraft, type FieldKey, type Fields, type Sources, type TemplateView } from "./rules"
+import type { AgentRequest } from "./request"
 import { useDraft } from "./use-draft"
 import "./new-agent.css"
 
@@ -44,7 +45,7 @@ const HEAD = {
   scratch: { title: "newAgent.scratch.title", hint: "newAgent.scratch.hint" }
 } as const
 
-export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place | null; onClose: () => void; /** False while the modal plays its exit; the host unmounts nothing until then. */ isOpen?: boolean }) {
+export function NewAgentDialog({ place, onClose, isOpen = true, request: task }: { place: Place | null; onClose: () => void; /** False while the modal plays its exit; the host unmounts nothing until then. */ isOpen?: boolean; /** The task written before opening: drafted from, and returned to once the agents exist. */ request?: AgentRequest }) {
   const navigate = useNavigate()
   const models = useResource(() => engine.agents.models())
   const servers = useResource(() => engine.agents.connectors())
@@ -54,7 +55,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
 
   const { agents } = useShell()
   const [items, setItems] = useState<Candidate[]>([])
-  const [goal, setGoal] = useState("")
+  const [goal, setGoal] = useState(task?.text ?? "")
   const goalRef = useRef<HTMLTextAreaElement>(null)
   const [teamName, setTeamName] = useState<string | null>(null)
   const serial = useRef(0)
@@ -75,7 +76,12 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
     if (!goal.trim() || !fallbackModel || suggest.phase === "drafting") return
     suggest.run({ request: goal.trim(), model: fallbackModel, projectId: place?.kind === "project" ? place.id : null, locked: undefined })
   }
-  const [step, setStep] = useState<Step>({ kind: "browse" })
+  const [step, setStep] = useState<Step>({ kind: task?.start ?? (task?.text ? "ai" : "browse") })
+  // A reply that arrives after the modal closed is dropped.
+  useEffect(() => {
+    if (!isOpen) suggest.stop()
+  }, [isOpen])
+  const modelName = models.state.kind === "ready" ? (models.state.data.find((m) => m.id === fallbackModel)?.name || fallbackModel) : ""
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<TemplateCategory | "all">("all")
   const [form, setForm] = useState<{ fields: Fields; sources: Sources }>({ fields: blankFields(""), sources: emptySources() })
@@ -206,7 +212,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
     const selected = rows.filter((row) => row.selected)
     if (creating || !selected.length) return
     if (selected.every((row) => row.createdId) && (teamName === null || selected.length < 2)) {
-      navigate("/agents")
+      if (task) task.onDone(selected.map((row) => row.createdId!))
+      else navigate("/agents")
       return
     }
     const asTeam = batch && teamName !== null && selected.length > 1
@@ -243,7 +250,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
         setCreating(false)
         return
       }
-      navigate(asTeam ? "/agents?tab=teams" : created.length === 1 ? `/agents/${created[0]!.createdId}` : "/agents")
+      if (task) task.onDone(created.map((row) => row.createdId!))
+      else navigate(asTeam ? "/agents?tab=teams" : created.length === 1 ? `/agents/${created[0]!.createdId}` : "/agents")
     } catch (e) {
       setError(active && batch ? t("newAgent.flow.retry", { name: active.fields.name }) : refusal(e, t(active ? "newAgent.error.create" : "teams.saveFailed")))
       setCreating(false)
@@ -318,6 +326,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                     onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate() } }} />
                 </label>
                 <p className="m-0 text-small text-fg-muted">{t("newAgent.flow.guidance")}</p>
+                {fallbackModel && <p className="m-0 text-small text-fg-muted">{t("newAgent.flow.model", { model: modelName })}</p>}
+                {task?.hasFiles && <p className="m-0 text-small text-fg-muted">{t("newAgent.flow.files")}</p>}
                 {!goal.trim() && (
                   <div className="grid grid-cols-2 gap-3 max-[540px]:grid-cols-1">
                     {(["solo", "team"] as const).map((kind) => {
@@ -339,10 +349,11 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
             <Foot>
               <Button onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
               <Foot.Spacer />
+              {suggest.phase === "error" && <Button variant="secondary" onPress={() => openScratch(goal.trim())}>{t("newAgent.scratch.title")}</Button>}
               {noModel ? <Button onPress={() => navigate("/settings/providers")}>{t("builder.openProviders")}</Button>
                 : models.state.kind === "failed" ? <Button onPress={models.reload}>{t("common.retry")}</Button>
                 : suggest.phase === "drafting" ? <Button onPress={suggest.stop}>{t("newAgent.stop")}</Button>
-                : <Button variant="primary" isDisabled={!goal.trim() || !fallbackModel} onPress={generate}>{t("newAgent.flow.generate")}</Button>}
+                : <Button variant="primary" isDisabled={!goal.trim() || !fallbackModel} onPress={generate}>{suggest.phase === "error" ? t("common.retry") : t("newAgent.flow.generate")}</Button>}
             </Foot>
           </>
         ) : step.kind === "list" ? (

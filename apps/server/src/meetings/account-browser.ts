@@ -8,6 +8,7 @@ import { closeWhenEnded } from "../live-sessions"
 import { Secrets } from "../secrets"
 import { isMeetingSignInOrigin, replaceMeetingSession, signedInMeetingCookies } from "./account"
 import { openNativeMeetingSignIn, SIGN_IN_FPS } from "./account-chrome"
+import { installCommand, missingPrograms } from "./sign-in-programs"
 import { checkSavedGoogleAccount, openMeetingSignIn } from "./meet"
 
 const signInKey = /^(?:(?:Shift\+)?(?:Enter|Tab|Escape|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right)|Space)|(?:Control|Meta)\+A)$/
@@ -64,7 +65,11 @@ export const MeetingAccountBrowser = HttpRouter.add("GET", "/api/settings/meetin
   const { write } = yield* socket.writer
   const reader = yield* socket.reader
   const send = (message: object) => Effect.ignore(write(JSON.stringify(message)))
-  const report = (reason: string) => send({ t: "meeting_account_error", reason })
+  const report = (reason: string) => {
+    // Looked for at each try, so one installed meanwhile is found without a restart.
+    const missing = reason === "desktop_unavailable" ? missingPrograms() : []
+    return send({ t: "meeting_account_error", reason, ...(missing.length && { missing: missing.join(", "), command: installCommand(missing)?.join(" ") }) })
+  }
   const setup = Effect.gen(function* () {
     const browser = process.platform === "linux"
       ? yield* Effect.result(openNativeMeetingSignIn())

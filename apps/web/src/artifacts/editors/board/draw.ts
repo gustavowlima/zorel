@@ -3,11 +3,11 @@
 // no state beyond the caches in those files. Works on any 2D context, so the frame cost can be measured with a recording one.
 import { type Anchor, type PathHandle, pathHandles } from "./connector-handles"
 import { drawGuides } from "./draw-guides"
-import { type Board, type BoardElement, boundsOf, byId, center, resolveStyle, shapeKindOf, SHAPES, STROKE_WIDTH, union } from "@zorel/board-core"
+import { type Board, type BoardElement, boundsOf, byId, center, resolveStyle, shapeKindOf, SHAPES, type SpatialIndex, STROKE_WIDTH, union } from "@zorel/board-core"
 import type { Overlay } from "./renderer"
 import type { ImageSource } from "./images"
 import type { Palette } from "./palette"
-import { type Ctx, type Env, rounded } from "./draw-base"
+import { type Ctx, type Env, rounded, textPxFor } from "./draw-base"
 import { drawArrow, labelBox, pathOf } from "./draw-connector"
 import { drawEmbed } from "./draw-embed"
 import type { EmbedSource } from "./embed-source"
@@ -57,7 +57,7 @@ const dots = (ctx: Ctx, v: Viewport, size: { w: number; h: number }, p: Palette)
 export interface SceneStats { drawn: number; routes: BoardRoutes }
 
 /** Draws the elements `ids` (already culled, in z order) under the viewport. The caller sized the canvas; `dpr` is its pixel ratio; `router` keeps routes between frames. */
-export const drawScene = (ctx: Ctx, board: Board, ids: readonly string[], v: Viewport, size: { w: number; h: number }, dpr: number, p: Palette, images?: ImageSource, router: Router = shared, embeds?: EmbedSource): SceneStats => {
+export const drawScene = (ctx: Ctx, board: Board, ids: readonly string[], v: Viewport, size: { w: number; h: number }, dpr: number, p: Palette, images?: ImageSource, router: Router = shared, embeds?: EmbedSource, index?: SpatialIndex): SceneStats => {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = p.bg
   ctx.fillRect(0, 0, size.w * dpr, size.h * dpr)
@@ -66,7 +66,7 @@ export const drawScene = (ctx: Ctx, board: Board, ids: readonly string[], v: Vie
   const shapes = byId(board)
   const visible = ids.flatMap((id) => { const el = shapes.get(id); return el ? [el] : [] })
   const routes = router.route(visible.filter((el) => el.type === "arrow"), shapes)
-  const env: Env = { ctx, p, zoom: v.zoom, dpr, shapes, routes, ...(images ? { images } : {}), ...(embeds ? { embeds } : {}) }
+  const env: Env = { ctx, p, zoom: v.zoom, textPx: textPxFor(visible.length), dpr, shapes, routes, ...(images ? { images } : {}), ...(embeds ? { embeds } : {}), ...(index ? { index } : {}) }
   for (const el of visible) DRAWERS[el.type](env, el)
   return { drawn: visible.length, routes }
 }
@@ -157,7 +157,7 @@ export const drawOverlay = (ctx: Ctx, board: Board, o: Overlay, v: Viewport, siz
     if (!el) continue
     ctx.globalAlpha = GHOST_ALPHA
     const all = new Map([...shapes, [el.id, el]])
-    DRAWERS[el.type]({ ctx, p, zoom: v.zoom, dpr, shapes: all, routes: router.one(el, all) }, el)
+    DRAWERS[el.type]({ ctx, p, zoom: v.zoom, textPx: textPxFor(1), dpr, shapes: all, routes: router.one(el, all) }, el)
     ctx.globalAlpha = 1
   }
   if (o.guides) drawGuides(ctx, o.guides, v, p)

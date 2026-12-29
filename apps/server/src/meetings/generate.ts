@@ -16,6 +16,9 @@ const failed = new Set<string>()
 
 export const notesStatus = (id: string) => (generating.has(id) ? ("generating" as const) : failed.has(id) ? ("failed" as const) : undefined)
 
+/** Whether any meeting's notes are being written. */
+export const writingNotes = () => generating.size > 0
+
 // One run per meeting at a time: false when one is already going.
 export const beginNotes = (id: string) => {
   if (generating.has(id)) return false

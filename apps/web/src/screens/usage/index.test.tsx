@@ -96,8 +96,36 @@ test("a top reply opens its chat", async () => {
 test("no replies in the range says so and still lists the subscription", async () => {
   usage.days.mockResolvedValue([])
   await page()
-  await screen.findByText("No replies in this range yet")
+  await screen.findByText("No replies yet")
+  expect(screen.getByRole("button", { name: "Start a task" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Work" })).toBeTruthy()
+})
+
+test("an empty month with replies in the last 30 days offers that range", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 2, 12) })
+  usage.days.mockResolvedValue([{ ...row("ana", "work"), day: dayOf(Date.UTC(2026, 4, 20, 12)) }])
+  await page()
+  await screen.findByText("There are replies outside this period.")
+  fireEvent.click(screen.getByRole("button", { name: "Show last 30 days" }))
+  await screen.findByRole("button", { name: "Ana" })
+  vi.useRealTimers()
+})
+
+test("with no AI connected and nothing on record, the way out is to connect one", async () => {
+  usage.days.mockResolvedValue([])
+  usage.accounts.mockResolvedValue([])
+  await page()
+  await screen.findByText("No AI is connected")
+  fireEvent.click(screen.getByRole("button", { name: "Connect an AI" }))
+  expect(screen.getByTestId("where").textContent).toBe("/settings/providers")
+})
+
+test("a connection list that fails claims nothing about the connection", async () => {
+  usage.days.mockResolvedValue([])
+  usage.accounts.mockRejectedValue(new Error("down"))
+  await page()
+  await screen.findByText("No replies yet")
+  expect(screen.queryByText("No AI is connected")).toBeNull()
 })
 
 test("a days list that fails shows the failure with Try again", async () => {

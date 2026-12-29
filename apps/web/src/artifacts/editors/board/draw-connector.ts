@@ -1,12 +1,12 @@
 // Connectors: the routed path (straight, elbow with rounded corners, curved), heads from the shared geometry table (merged
 // heads draw once, decided by the router), line weight / colour / dash, and the pill label on the path.
 import { type BoardElement, fixedPxOf, HEAD_SIZE, headShape, type PathCmd, resolveStyle, type RouteResult, routePath, STROKE_WIDTH } from "@zorel/board-core"
-import { type Ctx, type Env, rounded, SHADOW_ZOOM, setDash, stroke } from "./draw-base"
-import { familyOf, textInkOf, weightFor } from "./draw-text"
+import { type Ctx, type Env, readable, rounded, SHADOW_ZOOM, setDash, stroke } from "./draw-base"
+import { ADVANCE, CACHE_MAX, familyOf, TEXT_LINE_ALPHA, textInkOf, textLine, weightFor } from "./draw-text"
 import { trace } from "./path-cache"
-import { DETAIL_ZOOM } from "./viewport"
 
-const MIN_HEAD_PX = 8
+/** A head is as big as its token; only far out is it held at this many screen pixels, small beside the boxes it joins. */
+const MIN_HEAD_PX = 2.5
 const CHIP = { h: 22, r: 11, font: 12, pad: 8 }
 
 // `routePath` allocates; a route object is stable while the connector does not move (the route cache), so its path is kept with it.
@@ -17,7 +17,18 @@ export const pathOf = (r: RouteResult): PathCmd[] => {
   return hit
 }
 
-const chipWidth = (ctx: Ctx, text: string): number => ctx.measureText(text).width + CHIP.pad * 2
+// Label widths by font and text: measuring is slow, and labels stay real text far out.
+const widths = new Map<string, number>()
+const chipWidth = (ctx: Ctx, text: string): number => {
+  const key = `${ctx.font}|${text}`
+  let w = widths.get(key)
+  if (w === undefined) {
+    if (widths.size > CACHE_MAX) widths.clear()
+    w = ctx.measureText(text).width
+    widths.set(key, w)
+  }
+  return w + CHIP.pad * 2
+}
 
 /** Sets the label font and returns the label's box (centred on `at`). */
 export const labelBox = (ctx: Ctx, p: Env["p"], el: BoardElement, at: { x: number; y: number }) => {
@@ -46,6 +57,21 @@ const label = (e: Env, el: BoardElement, at: { x: number; y: number }): void => 
   ctx.fillText(el.text, at.x, at.y + 0.5)
 }
 
+/** The label too small to read: a patch over the line and a thin line for the words, with no measuring. */
+const farLabel = (e: Env, el: BoardElement, at: { x: number; y: number }): void => {
+  const { ctx, p } = e
+  const px = fixedPxOf(el) ?? CHIP.font
+  if (resolveStyle(el).fill !== "none") {
+    const w = el.text.length * px * ADVANCE + CHIP.pad
+    ctx.fillStyle = p.surface
+    ctx.fillRect(at.x - w / 2, at.y - px / 2, w, px)
+  }
+  ctx.fillStyle = textInkOf(el, p, p.text)
+  ctx.globalAlpha = TEXT_LINE_ALPHA
+  textLine(ctx, "center", at.x, at.y, el.text.length, px)
+  ctx.globalAlpha = 1
+}
+
 export const drawArrow = (e: Env, el: BoardElement): void => {
   const r = e.routes.routes.get(el.id)
   if (!r) return
@@ -58,7 +84,7 @@ export const drawArrow = (e: Env, el: BoardElement): void => {
   ctx.lineCap = "round"; ctx.lineJoin = "round"
   setDash(ctx, st.strokeStyle, w, e.zoom)
   // A labelled connector is cut around its text (the line never runs through it).
-  const showLabel = !!el.text && e.zoom >= DETAIL_ZOOM
+  const showLabel = !!el.text && readable(e, fixedPxOf(el) ?? CHIP.font)
   ctx.save()
   if (showLabel) {
     const b = labelBox(ctx, p, el, r.labelAt), big = 1e7
@@ -81,4 +107,5 @@ export const drawArrow = (e: Env, el: BoardElement): void => {
     ctx.stroke()
   }
   if (showLabel) label(e, el, r.labelAt)
+  else if (el.text) farLabel(e, el, r.labelAt)
 }

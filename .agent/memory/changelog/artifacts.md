@@ -103,3 +103,4 @@
 2026-12-29 | zorel_board_look: the board, a frame or a part as a PNG (toSvg `view`, resvg-wasm + Inter inside the binary, 1568 px) | owner: the AI should see it too; the outline doesn't show overlaps or crossing arrows. The board's images are drawn from their thumbnails, checked as whoever looks (WebP to PNG with Bun.Image: resvg reads no WebP); an SVG image has none and stays a grey box
 2026-12-29 | docVersion counts what was deleted (documents, sheets and boards) | deleting left the version as it was, so a write made from before the deletion was let through
 2026-12-29 | board tools: keys and links in one add (500 a batch), hand-drawn corners, loose arrow ends, layers, pill corner, json read, light picture | report of an AI that copied a big whiteboard
+2026-12-29 | board zoomed out: strokes, heads and frame titles scale with the drawing; text as thin lines only under 2.5px | owner: unreadable from afar, pills covered the frames

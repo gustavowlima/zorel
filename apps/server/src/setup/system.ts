@@ -11,6 +11,7 @@ import { unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { versionOf } from "../cli/versions"
 import { runToEnd } from "../command"
+import { installCommand, missingPrograms } from "../meetings/sign-in-programs"
 import {
   type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CLI, cliFile, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HELPER, HOME, HOME_VOLUME, IMAGE,
   type Installed, languageOf, type Method, OPT, PORT, PROFILE, REPO, REQUEST, sandboxProbe, tailscaleUrl, UNIT, unitFile, UPDATE_PATH, UPDATE_UNIT, updatePathFile, UPDATES, updateUnitFile, VOLUME
@@ -199,6 +200,14 @@ const makeMachine = Effect.gen(function* () {
   const sandboxDeps = Effect.suspend(() => {
     const manager = ["apt-get", "dnf", "zypper"].find((m) => Bun.which(m))
     return manager ? run([manager, "install", "-y", "bubblewrap", "socat"]) : Effect.succeed({ ok: false, out: "bubblewrap, socat" })
+  })
+
+  /** What the Meet sign-in needs (sign-in-programs.ts), apart from the sandbox: one missing package doesn't hold the other. */
+  const meetingDeps = Effect.suspend(() => {
+    const missing = missingPrograms()
+    if (!missing.length) return Effect.succeed({ ok: true, out: "" })
+    const install = installCommand(missing)
+    return install ? run(install) : Effect.succeed({ ok: false, out: missing.join(", ") })
   })
 
   /** `pair` and `signin` run as zorel and read the settings; only root changes them. */
@@ -448,7 +457,7 @@ const makeMachine = Effect.gen(function* () {
   })
 
   return {
-    backup: BACKUP, run, must, hasDocker, installDocker, installed, saveInstall, fetchProgram, placeProgram, ensureUser, browserDeps, sandboxDeps, ownEnv, startDirect,
+    backup: BACKUP, run, must, hasDocker, installDocker, installed, saveInstall, fetchProgram, placeProgram, ensureUser, browserDeps, sandboxDeps, meetingDeps, ownEnv, startDirect,
     dropContainer, pullImage, runContainer, trySandbox, setupTailscale, setupAccess, waitUp, lastLogs, uninstall,
     alone, enableUpdates, tell, told, askUpdate, takeRequest, latestRelease, fetchBundle, dropBundle, pullExact
   } as const

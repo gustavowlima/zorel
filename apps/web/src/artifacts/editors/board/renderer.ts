@@ -22,7 +22,7 @@ export interface Overlay {
   /** "+" connect buttons are drawn around this box (a single selected shape, or the hovered one). */
   plus?: Rect | null
   marquee: Rect | null
-  /** A frame whose title pill is hovered: its border is outlined softly. */
+  /** A frame whose title is hovered: its border is outlined softly. */
   hoverFrame?: string | null
   /**
    * Placement preview: the element a click would insert with the active creation tool, centred on the pointer at the tool's default

@@ -3,7 +3,7 @@
 import { addressIn } from "@zorel/client"
 import { phraseParams, t } from "@zorel/i18n"
 import { agentName } from "./labels"
-import type { Agent, Approval, Task } from "./types"
+import type { Agent, Approval, Task, UncertainStep } from "./types"
 
 // ---------- palette (home/palette.rs) ----------
 
@@ -103,8 +103,19 @@ export const capitalized = (text: string) => (text ? text[0]!.toUpperCase() + te
 export const isYours = (task: Task) => task.closed === null && task.outcome === "done"
 /** The chat where a task's work is: its own, else the one it came from. */
 export const workChat = (task: Task) => task.taskChatId ?? task.chatId
-/** What waits on the person: open approvals and questions, plus the tasks in Your turn. */
-export const waitingOnYou = (needs: number, tasks: readonly Task[]) => needs + tasks.filter(isYours).length
+/** What waits on the person: approvals, questions, uncertain steps and delivered tasks. */
+export type ReviewItem =
+  | { kind: "card"; key: string; approval: Approval; at: number }
+  | { kind: "check"; key: string; step: UncertainStep; at: number }
+  | { kind: "yours"; key: string; task: Task; at: number }
+
+export function reviewItems(approvals: readonly Approval[], checks: readonly UncertainStep[], tasks: readonly Task[]): ReviewItem[] {
+  return [
+    ...approvals.map((approval): ReviewItem => ({ kind: "card", key: approval.id, approval, at: approval.createdAt })),
+    ...checks.map((step): ReviewItem => ({ kind: "check", key: `check-${step.runId}-${step.stepId}`, step, at: step.at })),
+    ...tasks.filter(isYours).map((task): ReviewItem => ({ kind: "yours", key: `yours-${task.id}`, task, at: task.updatedAt }))
+  ].sort((a, b) => Number(a.kind === "yours") - Number(b.kind === "yours") || b.at - a.at)
+}
 
 // ---------- Home's feed (home/feed.rs) ----------
 

@@ -17,6 +17,8 @@ export interface Around {
   /** Minutes after midnight the person's day usually starts. */
   dayStart: number
   quiet: { from: number; to: number } | null
+  /** The zone schedules are read in. */
+  timeZone?: string
 }
 
 const minutes = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
@@ -37,6 +39,7 @@ export function useAround(): { state: Resource<Around>; reload: () => void } {
       servers: [...servers],
       waiting: new Set(waiting),
       dayStart: time.dayStartMinutes,
+      timeZone: time.timeZone,
       quiet: time.quietHours ? { from: minutes(time.quietHours.from), to: minutes(time.quietHours.to) } : null
     }
   }, ["routines", "agents"], "routines.overview")

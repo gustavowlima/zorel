@@ -1,13 +1,13 @@
 // The month view: the calendar's weeks from Monday with each day's items, as many as fit and "+n". A day's number opens
 // that day.
-import { clock, weekdayAbbr } from "./format"
+import { weekdayAbbr } from "./format"
 import { weeks } from "./calendar"
 import { m } from "./messages"
 import { dayOf, parseDay, type Day } from "./time"
 import type { AgendaItem } from "./types"
 import { cx } from "@zorel/ui"
-import { meetingItemEvents, type OpenMeetingMenu } from "./meeting-actions"
-import { CARD, DatedItem, KIND, TODAY } from "./grid"
+import type { OpenMeetingMenu } from "./meeting-actions"
+import { CARD, DatedItem, TimedItem, TODAY } from "./grid"
 
 /** A day of the month: a column of its items, split from the one before by a hairline. */
 const CELL = "flex min-w-0 flex-col gap-1 border-l border-border p-1.5 first:border-l-0"
@@ -62,11 +62,7 @@ export function MonthGrid({ month, today, items, onPick, onMenu, onDay }: MonthP
                 <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
                   {number}
                 </button>
-                {list.slice(0, CELL_ITEMS).map((item) => item.dateRange ? <DatedItem key={item.id} item={item} onPick={onPick} onMenu={onMenu} /> : (
-                  <button key={item.id} type="button" className={cx("block w-full cursor-default truncate rounded-tag border px-1.5 py-px text-left font-[inherit] text-small hover:border-fg-muted", KIND[item.kind])} {...meetingItemEvents(item, onPick, onMenu)} title={`${item.title}: ${clock(item.start)}`}>
-                    {`${clock(item.start)} `}{item.title}
-                  </button>
-                ))}
+                {list.slice(0, CELL_ITEMS).map((item) => item.dateRange ? <DatedItem key={item.id} item={item} onPick={onPick} onMenu={onMenu} /> : <TimedItem key={item.id} item={item} onPick={onPick} onMenu={onMenu} />)}
                 {list.length > CELL_ITEMS && (
                   <button type="button" className="cursor-default self-start border-0 bg-transparent px-1 font-[inherit] text-small text-fg-muted" onClick={() => onDay(day)}>
                     {m("more", { count: list.length - CELL_ITEMS })}

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 const engine = vi.hoisted(() => ({
   chats: { isAdminsOnly: () => false },
   changes: () => () => {},
-  approvals: { closedTasks: vi.fn(), expired: vi.fn(), diary: vi.fn(), uncertainSteps: vi.fn(), decide: vi.fn(), closeTask: vi.fn() },
+  approvals: { closedTasks: vi.fn(), expired: vi.fn(), diary: vi.fn(), decide: vi.fn(), closeTask: vi.fn() },
   workspaces: { routines: vi.fn() }
 }))
 vi.mock("../../engine", () => ({ engine }))
@@ -20,7 +20,6 @@ beforeEach(() => {
   engine.approvals.closedTasks.mockResolvedValue([])
   engine.approvals.expired.mockResolvedValue([])
   engine.approvals.diary.mockResolvedValue([])
-  engine.approvals.uncertainSteps.mockResolvedValue([])
   engine.approvals.decide.mockResolvedValue(undefined)
   engine.workspaces.routines.mockResolvedValue([])
 })
@@ -103,4 +102,44 @@ test("500 history rows and 500 waiting cards mount only the ones in view", async
   expect(cards.length).toBeLessThan(60)
   expect(container.querySelector('[data-key="w0"]')).toBeTruthy()
   expect(screen.queryByText("Ask 499")).toBeNull()
+})
+
+const asked = [approval("old", { createdAt: 1, summary: "Older" }), approval("new", { createdAt: 2, summary: "Newer" })]
+
+test("?approval focuses and marks that request, which carries the solid Approve", async () => {
+  render(<Shell data={{ ...base, needsYou: asked }} at="/inbox?approval=old"><Inbox /></Shell>)
+  const card = await screen.findByRole("region", { name: "Older" })
+  await waitFor(() => expect(document.activeElement).toBe(card))
+  expect(screen.getAllByRole("button", { name: "Approve" }).map((b) => b.getAttribute("data-variant") === "primary")).toEqual([false, true])
+  expect(screen.queryByText(/already decided or expired/)).toBeNull()
+})
+
+test("?approval of a request already resolved says so, and the others stay", async () => {
+  render(<Shell data={{ ...base, needsYou: asked }} at="/inbox?approval=nope"><Inbox /></Shell>)
+  const note = await screen.findByText(/already decided or expired/)
+  await waitFor(() => expect(document.activeElement).toBe(note.closest("[role=status]")))
+  expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(2)
+})
+
+test("until the lists arrive, a request asked for is not called resolved", () => {
+  render(<Shell data={{ ...base, loaded: false }} at="/inbox?approval=nope"><Inbox /></Shell>)
+  expect(screen.queryByText(/already decided or expired/)).toBeNull()
+})
+
+test("in a long list the request asked for is brought into view and focused", async () => {
+  fakeViewport()
+  Element.prototype.scrollBy = () => {}
+  Element.prototype.scrollTo = () => {}
+  const needsYou = Array.from({ length: 500 }, (_, i) => approval(`w${i}`, { createdAt: 1000 - i, summary: `Ask ${i}` }))
+  render(<Shell data={{ ...base, needsYou }} at="/inbox?approval=w300"><Inbox /></Shell>)
+  const card = await screen.findByRole("region", { name: "Ask 300" })
+  await waitFor(() => expect(document.activeElement).toBe(card))
+})
+
+test("an incomplete review list offers a retry instead of an all-clear", () => {
+  const retryReviews = vi.fn()
+  render(<Shell data={{ ...base, retryReviews }}><Inbox /></Shell>)
+  expect(screen.queryByText("Nothing pending")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  expect(retryReviews).toHaveBeenCalledOnce()
 })

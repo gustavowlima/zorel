@@ -12,7 +12,10 @@ export const m = defineMessages({
     linkUrl: "Link address",
     taskDone: "Done",
     toolbar: "Format the page",
-    receiptLabel: "Last change"
+    receiptLabel: "Last change",
+    example: "I prefer reports in Portuguese",
+    useExample: "Use example: “{example}”",
+    savedTo: "Saved to: {owner}. Nothing is kept until you confirm."
   },
   "pt-BR": {
     failed: "Não foi possível. Tente de novo.",
@@ -24,6 +27,9 @@ export const m = defineMessages({
     linkUrl: "Endereço do link",
     taskDone: "Feito",
     toolbar: "Formatar a página",
-    receiptLabel: "Última alteração"
+    receiptLabel: "Última alteração",
+    example: "Prefiro relatórios em português",
+    useExample: "Usar exemplo: “{example}”",
+    savedTo: "Será guardado em: {owner}. Nada é guardado sem você confirmar."
   }
 })
