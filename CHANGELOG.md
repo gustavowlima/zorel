@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Changed
+
+- **Zorel in a phone's browser feels like an app:** large titles, the whole navigation in one menu opened by the Zorel mark, screens that slide in and back, menus that rise from the bottom and close with a drag, larger text and quieter lists.
+
 ## [0.8.12] - 2026-12-29
 
 ### Added

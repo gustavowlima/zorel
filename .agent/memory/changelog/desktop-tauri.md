@@ -13,3 +13,4 @@
 2026-12-26 | the desktop app updates itself: background download, Restart now, latest.json signed in CI | owner request; before, a new version was the curl command again
 2026-12-29 | a wait for a time on screen: the line with a clock and Cancel, "Waits until" on a request's card and in Tasks, nothing over the message box | spec 063 step 3, web side
 2026-12-29 | phone browser: the message box's mirror is 16px as its field, Enter breaks the line on touch, Send keeps the keyboard, the page comes back when dragged | owner's iPhone photo: text off the buttons' line, caret away from the letters
+2026-12-29 | the web app on a phone follows the phone app: menu page in place of the drawer, two-line top bar, bottom sheets, sliding screens, flat lists | owner: "deve parecer um app nativo", approved from a mock

@@ -14,8 +14,7 @@ export function useMedia(query: string) {
   return matches
 }
 
-/** The same line as the `phone:` styles. */
-export const usePhone = () => useMedia("(max-width: 760px)")
+export { usePhone } from "@zorel/ui"
 
 /** iOS lays its keyboard over the page: the app takes the height that is left, so the message box stays in sight. */
 export function useKeyboardRoom(phone: boolean) {

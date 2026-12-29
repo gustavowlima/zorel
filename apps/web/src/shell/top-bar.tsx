@@ -38,7 +38,7 @@ export function PageControls({ children }: { children: ReactNode }) {
 
 /** The bar's row: the content of the frame's top bar, and of the panel bar beside the Artefatos list (same look, same heights). */
 export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-y-2 phone:py-2 phone:after:order-4 phone:after:basis-full phone:after:content-['']", className)} />
+  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-x-1.5 phone:gap-y-2 phone:py-2 phone:after:order-4 phone:after:basis-full phone:after:content-['']", className)} />
 }
 
 // With little room, a strip of tabs gives way (it scrolls sideways): the title and the buttons keep their size.
@@ -49,7 +49,7 @@ const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[999
 const PHONE_LINES = [
   "phone:contents phone:*:order-5 phone:[&>.contents>*]:order-6 phone:[&>.zr-icon-button]:order-2 phone:[&>[data-variant=primary]]:order-3",
   "phone:[&>[data-variant=primary]:has(>svg)]:size-10 phone:[&>[data-variant=primary]:has(>svg)]:rounded-full phone:[&>[data-variant=primary]:has(>svg)]:bg-control phone:[&>[data-variant=primary]:has(>svg)]:p-0 phone:[&>[data-variant=primary]:has(>svg)]:text-[0px] phone:[&>[data-variant=primary]:has(>svg)]:text-fg phone:[&>[data-variant=primary]>svg]:size-5",
-  "phone:[&_:has(>.zr-tab-list)]:flex-1 phone:[&_.zr-tab-list]:bg-transparent phone:[&_.zr-tab-list]:p-0 phone:[&_.zr-tab-list]:inset-ring-0 phone:[&_.zr-tab_.zr-sel]:rounded-full"
+  "phone:[&_:has(>.zr-tab-list)]:flex-1 phone:has-[>.contents_.zr-tab-list]:[&>:has(>.zr-tab-list)]:basis-full phone:[&_.zr-tab-list]:bg-transparent phone:[&_.zr-tab-list]:p-0 phone:[&_.zr-tab-list]:inset-ring-0 phone:[&_.zr-tab_.zr-sel]:rounded-full"
 ].join(" ")
 
 /** The actions, pushed to the end of the row. */
