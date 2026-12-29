@@ -12,7 +12,8 @@ const setOffer = (next: InstallOffer | undefined) => {
 }
 
 const media = (query: string) => typeof matchMedia === "function" && matchMedia(query).matches
-const touchScreen = () => media("(pointer: coarse)")
+/** A finger, not a pointer: the keyboard on the screen has no Shift+Enter. */
+export const touchScreen = () => media("(pointer: coarse)")
 /** Open from its icon, in a window of its own. */
 export const isInstalled = () => media("(display-mode: standalone)") || (navigator as { standalone?: boolean }).standalone === true
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) // an iPad says it is a Mac

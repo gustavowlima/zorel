@@ -26,6 +26,24 @@ test("Enter sends the trimmed text and clears the box; Shift+Enter does not send
   expect(box().value).toBe("")
 })
 
+test("on a touch screen Enter breaks the line, and a tap on Send sends without taking the field's focus", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }))
+  try {
+    const sent = vi.fn()
+    render(<MessageBox placeholder="Message" onSubmit={sent} />)
+    type("hello")
+    expect(key("Enter")).toBe(true) // left to the field
+    expect(sent).not.toHaveBeenCalled()
+    const send = screen.getByRole("button", { name: "Send" })
+    expect(fireEvent.mouseDown(send)).toBe(false)
+    expect(fireEvent.mouseDown(box())).toBe(true)
+    fireEvent.click(send)
+    expect(sent).toHaveBeenCalledWith({ text: "hello", files: [] })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test("an empty box sends nothing and Send is off", () => {
   const sent = vi.fn()
   render(<MessageBox placeholder="Message" onSubmit={sent} />)

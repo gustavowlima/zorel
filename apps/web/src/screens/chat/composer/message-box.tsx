@@ -1,5 +1,5 @@
 // The message box (GPUI `screens/composer.rs`; prototype Inicio/Chat): a raised card with the text (Enter sends, Shift+Enter
-// breaks the line, grows to 8 lines), files to attach (+, up to 10, 20 MB each), the send button, and under the box
+// breaks the line, on a touch screen Enter does, grows to 8 lines), files to attach (+, up to 10, 20 MB each), the send button, and under the box
 // a tools slot. It only collects: whoever owns it decides what sending means (create the chat, send, or queue) through
 // `onSubmit`, and can hand the text back when sending failed (`restore`).
 // Two symbols open a list: @ names an agent, a team or a project's file; a / at a line's start runs a command. The + menu
@@ -9,6 +9,7 @@ import { t } from "@zorel/i18n"
 import { AgentFace, FloatingPanel, IconButton, Menu, MenuList, MenuRow, Spinner, hueColor, cx } from "@zorel/ui"
 import { ArrowUp, FileIcon, Diff, Layers, Collapse, Plus, Rectangle, Pencil, TerminalWindow, People, Close, Bolt } from "@zorel/icons"
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from "react"
+import { touchScreen } from "../../../platform/web-app"
 import { useShortcut } from "../../../shell/shortcuts"
 import { MAX_FILES, admit, handleSpans, isPicture, rank, sigilOf, triggerAt, type Icon, type MenuOption, type Trigger } from "./rules"
 
@@ -67,7 +68,8 @@ function MarkView({ mark }: { mark: MenuOption["mark"] }) {
   return <Glyph size={16} aria-hidden />
 }
 
-/** The text field and its mirror share one grid cell and the same metrics, so the chips drawn behind the text line up with it. */
+/** The text field and its mirror share one grid cell and the same metrics, so the chips drawn behind the text line up with it.
+    A touch screen's fields are 16px (styles.css): the mirror too, or the caret leaves the letters. */
 const BOX_LAYER = "col-start-1 row-start-1 m-0 min-w-0 border-0 p-0 [font:inherit] leading-[inherit] tracking-[inherit] [overflow-wrap:anywhere] whitespace-pre-wrap"
 const FILE_CHIP = "flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-control pr-1 pl-2.5 text-small text-fg-secondary"
 const PICTURE = "relative size-14 overflow-hidden rounded-item border border-border bg-control"
@@ -239,7 +241,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       }
     }
     if (event.key === "Escape") onEscape?.()
-    if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing && !touchScreen()) {
       event.preventDefault()
       submit()
     }
@@ -332,6 +334,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
           showDrop && "border-accent-line bg-accent-faint"
         )}
         data-testid="composer-box"
+        onMouseDownCapture={(event) => event.target !== area.current && touchScreen() && event.preventDefault()} // Send keeps the keyboard open
         onDragEnter={(event) => hasFiles(event) && setDropping(true)}
         onDragOver={(event) => hasFiles(event) && event.preventDefault()}
         onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
@@ -355,7 +358,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         )}
         <div className="flex items-end gap-1.5">
         <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} className="flex-none" />} items={entries} onAction={onMore} />
-        <div className={cx("grid min-w-0 flex-1 px-1 py-1", large ? "text-lead leading-lead" : "text-body leading-body")}>
+        <div className={cx("grid min-w-0 flex-1 px-1 py-[calc((var(--control-h-sm)-1lh)/2)] touch:text-[16px]", large ? "text-lead leading-lead" : "text-body leading-body")}>
           <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}

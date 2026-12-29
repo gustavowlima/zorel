@@ -15,3 +15,4 @@ section is also the release's notes on GitHub.
 ### Fixed
 
 - **On the phone, a task with a command left running no longer reads as Queued:** in Tasks it sits under Waiting and says what it waits for. One whose reply failed reads as Blocked, as on the computer.
+- **Writing in a phone's browser:** the cursor stays beside the letters and the text is level with the buttons; Enter breaks the line, and Send keeps the keyboard open. The page no longer slides with the keyboard open, nor zooms on a double tap.
