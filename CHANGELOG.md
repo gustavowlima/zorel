@@ -6,8 +6,22 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Security
+
+- **On a team's server, only the owner exports or imports the whole workspace.** An admin could, and the file held everyone's
+  open sign-ins and private chats. The file no longer carries any sign-in.
+- **A paired phone can't get around the computer's own limits** with an address written in an unusual way. If you paired a
+  phone you no longer have, remove it in Settings.
+- **Removing an admin, or lowering their role, cancels the invitations still open,** so none of them can bring the person back.
+- **Codex asks before moving a file out of the project's folder.**
+
 ### Fixed
 
+- **Freeing up space keeps what your routines produced:** their steps' outputs were taken for files of deleted chats.
+- **A routine no longer hangs** when its reply is cancelled while it waits in the queue.
+- **A routine that watches a connector handles every message,** also when more arrive at once than it can queue.
+- **A one-time routine whose chat was busy at its time runs a few minutes later.** Before, it turned off without running.
+- **A long command that says nothing (a build) is no longer cut after 10 minutes;** it now has an hour.
 - **Codex answers right after a Stop:** when Codex still spoke of the turn you stopped, your next message could end at once with "Codex interrupted the turn".
 
 ## [0.8.14] - 2026-12-29
