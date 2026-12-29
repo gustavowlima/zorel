@@ -15,7 +15,7 @@ import { QuoteText } from "../rows/quote-card"
 import { ModelPicker, type ModelChoice } from "../model-picker"
 import { modelName, type EffortLevel } from "../model-picker/rules"
 import { useComposerExtras } from "./extras"
-import { readDraft, readQueue, writeDraft, writeQueue, type QueuedDraft } from "./drafts"
+import { heldFiles, holdDraft, onRecover, readDraft, readQueue, recover, writeQueue, type QueuedDraft } from "./drafts"
 import { MessageBox, type Draft, type MessageBoxHandle } from "./message-box"
 import { m } from "./messages"
 import { QueueTray } from "./queue-tray"
@@ -126,14 +126,16 @@ function ChatComposer(props: ComposerProps) {
   const models = useResource(() => engine.composer.models())
 
   /** A written message back in the box: the quote it carried goes over the text again. */
-  const unquoted = (draft: Draft): Draft => {
+  const unquoted = (draft: Draft, keep = false): Draft => {
     const { quote, text } = readQuote(draft.text)
-    setAnswering(quote ?? null)
+    if (quote || !keep) setAnswering(quote ?? null)
     return { ...draft, text }
   }
   const setDraft = (draft: Draft) => box.current?.setDraft(unquoted(draft))
   const restore = (draft: Draft, why: string) => box.current?.restore(unquoted(draft), why)
   const reply = (to: Answering) => (setAnswering(to), box.current?.focus())
+  // A failed send comes back with what was written since: a reply picked for that stays.
+  useEffect(() => onRecover(chat.id, (draft, why) => box.current?.restore(unquoted(draft, true), why)), [])
   useImperativeHandle(props.ref, () => ({ focus: () => box.current?.focus(), append: (x) => box.current?.append(x), setDraft, restore, reply }), [])
 
   const save = (next: QueuedDraft[]) => {
@@ -205,7 +207,7 @@ function ChatComposer(props: ComposerProps) {
 
   const deliver = async (draft: Draft) => {
     const failed = await send(draft)
-    if (failed) restore(draft, failed)
+    if (failed) recover(chat.id, draft, failed)
   }
 
   const submit = (written: Draft) => {
@@ -376,7 +378,8 @@ function ChatComposer(props: ComposerProps) {
           </div>
         )}
         initialText={readDraft(chat.id)}
-        onTextChange={(text) => writeDraft(chat.id, text)}
+        initialFiles={heldFiles(chat.id)}
+        onDraftChange={(draft) => holdDraft(chat.id, draft)}
         autoFocus
         bar={bar}
         menuRows={phone ? menuRows : undefined}

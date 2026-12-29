@@ -172,3 +172,22 @@ test("nothing leaves before the chat's state arrives: a reply may still be runni
   rerender(<Composer {...props({ ready: true })} />)
   await waitFor(() => expect(engineMock.composer.send).toHaveBeenCalledWith(expect.objectContaining({ text: "waiting" })))
 })
+
+test("a send that fails after leaving the chat comes back to it, ahead of what was written since, files too", async () => {
+  let refuse = (_: Error) => {}
+  engineMock.composer.send.mockImplementationOnce(() => new Promise((_, no) => (refuse = no)))
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const { rerender } = render(<Composer {...props({ chat: { ...chat, id: "c3" } })} />)
+  fireEvent.change(screen.getByTestId("composer-file-input"), { target: { files: [new File(["x"], "a.txt")] } })
+  type("first")
+  enter()
+  await waitFor(() => expect(engineMock.composer.send).toHaveBeenCalled())
+  type("second")
+  rerender(<Composer {...props({ chat: { ...chat, id: "c4" } })} />)
+  await act(async () => refuse(new Error("boom")))
+  expect(box().value).toBe("")
+  rerender(<Composer {...props({ chat: { ...chat, id: "c3" } })} />)
+  expect(box().value).toBe("first\n\nsecond")
+  expect(screen.getByText("a.txt")).toBeTruthy()
+  expect(screen.getByRole("alert").textContent).toContain("wasn't sent")
+})
