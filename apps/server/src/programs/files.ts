@@ -5,18 +5,18 @@
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
 import { kindOfFile } from "@zorel/contracts/content-kind"
 import { Effect } from "effect"
-import { docExcerpt, sheetExcerpt } from "../artifacts/excerpt"
-import { docVersion } from "../artifacts/kinds/board"
-import { snapshotBytes } from "../artifacts/kinds/sheet"
-import { artifactKindOf } from "../artifacts/lazy-index"
-import type { ArtifactReaderShape, ArtifactWriterShape, Opened } from "../artifacts/service"
-import { asWorkbook, sheetTitle } from "../artifacts/sheet-routes"
+import { docExcerpt, sheetExcerpt } from "#server/artifacts/excerpt"
+import { docVersion } from "#server/artifacts/kinds/board"
+import { snapshotBytes } from "#server/artifacts/kinds/sheet"
+import { artifactKindOf } from "#server/artifacts/lazy-index"
+import type { ArtifactReaderShape, ArtifactWriterShape, Opened } from "#server/artifacts/service"
+import { asWorkbook, sheetTitle } from "#server/artifacts/sheet-routes"
 import { SheetError } from "@zorel/sheet-core"
-import type { Repository } from "../db"
-import type { Rooms } from "../live/rooms"
+import type { Repository } from "#server/db"
+import type { Rooms } from "#server/live/rooms"
 import { str, type ToolDef } from "#server/connectors/tools"
-import { ToolRefusal } from "../turn-tools/tool-effects"
-import { type ActiveProgram, programById, publicOrigin, randomToken, sha256 } from "./tokens"
+import { ToolRefusal } from "#server/turn-tools/tool-effects"
+import { type ActiveProgram, programById, programOrigin, publicOrigin, randomToken, sha256 } from "./tokens"
 
 const MB = 1024 * 1024
 export const MAX_FILE = 50 * MB
@@ -92,7 +92,7 @@ export const makeFiles = (d: { readonly store: Repository; readonly reader: Arti
     for (const [key, t] of tickets) if (t.until <= now) tickets.delete(key)
     const token = randomToken()
     tickets.set(sha256(token), { program, until: now + TICKET_MS, use })
-    return `${publicOrigin()}${FILES_PATH}${token}`
+    return `${programOrigin()}${FILES_PATH}${token}`
   }
   /** The ticket, spent, and the program that asked for it, which must still be good. */
   const take = <K extends "send" | "get">(token: string, kind: K) =>

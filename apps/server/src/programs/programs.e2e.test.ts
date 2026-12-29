@@ -17,15 +17,15 @@ import { makeAuth, migrateAuth, type ZorelAuth } from "#server/server-mode/auth"
 import { BrowserService } from "#server/browser/browser"
 import { DataDir, DbPath } from "#server/storage/data-dir"
 import { Connections } from "#server/connectors/connections"
-import { Store } from "../db"
+import { Store } from "#server/db"
 import { serverIdentity } from "#server/devices/devices"
-import { Engines } from "../engines"
-import { AppLive } from "../main"
+import { Engines } from "#server/engines"
+import { AppLive } from "#server/main"
 import { issueCode } from "#server/devices/pairing"
 import { freePort } from "#server/workspace/preview"
 import { Pricing } from "#server/accounts/pricing"
-import { Runtime } from "../runtime"
-import { Secrets } from "../secrets"
+import { Runtime } from "#server/runtime"
+import { Secrets } from "#server/secrets"
 import { serverModeFrom } from "#server/server-mode/server-mode"
 import { serverReady } from "#server/fixtures/server-ready"
 import { serverRoutes } from "#server/server-mode/server-routes"
@@ -34,7 +34,7 @@ import { Workspace } from "#server/workspace/workspace"
 
 const port = await freePort()
 const base = `http://localhost:${port}`
-const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}` })!
+const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}`, ZOREL_MCP_URL: "https://mcp.example.com/mcp" })!
 const dir = mkdtempSync(join(tmpdir(), "zorel-programs-"))
 const dbPath = join(dir, "zorel.db")
 const originBefore = process.env.ZOREL_ORIGIN
@@ -118,6 +118,8 @@ test("a token shows once, opens /mcp and nothing else, and only its person lists
   expect((await post("/mcp", {}, ana)).status).toBe(401)
   expect((await post("/mcp", {}, { authorization: "Bearer zorel_mcp_x" })).status).toBe(401)
   expect((await fetch(`${base}/mcp`)).status).toBe(405)
+  const none = await post("/mcp", {})
+  expect([none.status, none.headers.get("www-authenticate")]).toEqual([401, "Bearer"])
 
   const revoke = (who: Record<string, string>) => fetch(`${base}/api/programs/${made.program.id}`, { method: "DELETE", headers: who })
   expect(await list(bia)).toEqual([])
@@ -276,4 +278,33 @@ test("a program sees what its person sees, and nothing deletes, shares or runs",
   const names = (await mine.client.listTools()).tools.map((t) => t.name)
   expect(names.filter((n) => /share|trash|bash|approve|shell|browser|vault/.test(n))).toEqual([])
   expect((await mine.call("zorel_artifact_share", { artifact: page.artifact })).error).toBe(true)
+})
+
+test("the public name of /mcp serves /mcp and its files, and nothing else of the server", async () => {
+  const at = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), host: "MCP.example.com" } })
+  const { token } = await make(ana)
+  const listed = await at("/mcp", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) })
+  expect([listed.status, (await listed.text()).includes("zorel_file_send")]).toEqual([200, true])
+  expect((await at("/mcp/files/none")).status).toBe(400)
+  // Any other spelling of that name, or a name the server was never given, is no way around; nor is a header naming one it was.
+  for (const host of ["mcp.example.com.", "mcp.example.com.:443", "stranger.example.com"]) expect([host, (await fetch(`${base}/api/server`, { headers: { host, "x-forwarded-host": new URL(base).host } })).status]).toEqual([host, 404])
+  for (const path of ["/", "/api/server", "/api/artifacts", "/api/devices/claim", "/api/hooks/x", "/api/public/x", "/rpc", "/mcp/../api/server", "/mcp/files", "/mcpx"]) expect([path, (await at(path, { headers: ana })).status]).toEqual([path, 404])
+
+  process.env.ZOREL_MCP_ORIGIN = "https://mcp.example.com"
+  try {
+    const made = await make(ana)
+    expect(made.url).toBe("https://mcp.example.com/mcp")
+    const { call } = await connect(made.token)
+    expect((await call("zorel_file_send", { name: "x.md" })).text).toContain('"https://mcp.example.com/mcp/files/')
+  } finally {
+    delete process.env.ZOREL_MCP_ORIGIN
+  }
+})
+
+test("guessing tokens from one address is slowed down, and a good token still gets in", async () => {
+  const guess = () => post("/mcp", {}, { authorization: `Bearer zorel_mcp_${"x".repeat(43)}` })
+  const statuses = new Set<number>()
+  for (let i = 0; i < 35; i++) statuses.add((await guess()).status)
+  expect([...statuses]).toEqual([401, 429])
+  expect((await (await connect((await make(ana)).token)).client.listTools()).tools.length).toBeGreaterThan(15)
 })
