@@ -25,6 +25,13 @@ const open = async (env?: string, over?: Over) => {
   if (typeof s === "string") throw new Error(s)
   return s
 }
+// A turn left running, once Codex is at work on it (a fixed wait was too short on a busy machine).
+const working = async (s: EngineSession, prompt: string) => {
+  const at = Promise.withResolvers<void>()
+  const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt }).pipe(Stream.tap(() => Effect.sync(at.resolve)))))
+  await at.promise
+  return fiber
+}
 const turn = (s: EngineSession, prompt: string) => Effect.runPromise(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt }))) as Promise<EngineEvent[]>
 
 test("codex: one process, text across messages, usage and completion per turn", async () => {
@@ -53,8 +60,7 @@ test("codex: without a Zorel login the turn fails fast with the login hint", asy
 
 test("codex: interrupting asks Codex to stop and the session stays usable; a dead process fails the turn", async () => {
   const s = await open()
-  const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "hang" })))
-  await Bun.sleep(300)
+  const fiber = await working(s, "hang")
   await Effect.runPromise(Fiber.interrupt(fiber))
   expect((await turn(s, "later"))[0]).toEqual({ type: "text", delta: "echo 2" })
   const died = await turn(s, "die")
@@ -77,8 +83,7 @@ test("codex: effort goes with the turn (max = xhigh); steering joins the running
   const e = await Effect.runPromise(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "hi", effort: "max" })))
   expect(e[0]).toEqual({ type: "text", delta: "echo 1 (xhigh)" })
   expect(await Effect.runPromise(s.steer!("nothing to fix"))).toBe(false) // no turn running
-  const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "hang" })))
-  await Bun.sleep(300)
+  const fiber = await working(s, "hang")
   expect(await Effect.runPromise(s.steer!("use the src folder"))).toBe(true)
   const events = await Effect.runPromise(Fiber.join(fiber))
   expect(events.map((x) => (x.type === "text" ? x.delta : x.type))).toEqual(["partial", "\n\ncorrected: use the src folder", "done"])
@@ -123,8 +128,7 @@ test("codex: a burst longer than any buffer arrives whole, even to a slow reader
 
 test("codex: what is still told of a stopped turn doesn't end the next one", async () => {
   const s = await open()
-  const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "straggle" })))
-  await Bun.sleep(500)
+  const fiber = await working(s, "straggle")
   await Effect.runPromise(Fiber.interrupt(fiber))
   expect((await turn(s, "next"))[0]).toEqual({ type: "text", delta: "echo 2" })
   await Effect.runPromise(s.close)
@@ -145,8 +149,7 @@ test("codex: Stop with a command waiting for the person; closing ends the proces
 
 test("codex: a turn that ignores Stop is ended with its process, so nothing goes on unseen", async () => {
   const s = await open()
-  const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "deaf" })))
-  await Bun.sleep(500)
+  const fiber = await working(s, "deaf")
   await Effect.runPromise(Fiber.interrupt(fiber))
   expect(s.alive()).toBe(false) // the next turn opens a new one
   expect(await gone(s.pid!()!)).toBe(true)

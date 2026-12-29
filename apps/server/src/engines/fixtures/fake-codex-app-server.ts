@@ -4,6 +4,7 @@
 // Each turn echoes the effort it got, so tests can check it arrived. Prompt "run:<command>": asks Zorel to approve the
 // command and answers with the decision.
 const out = (m: object) => process.stdout.write(`${JSON.stringify(m)}\n`)
+const partial = (turnId: string) => out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId, itemId: "i1", delta: "partial" } }) // it is at work
 let turn = 0
 let deaf = false
 const asked = new Map<string, string>() // approval request id → the turn waiting on it
@@ -24,7 +25,10 @@ for await (const line of console) {
     out({ id: m.id, result: { turn: { id, status: "inProgress" } } })
     if (straggler) out({ method: "turn/completed", params: { threadId: "th-1", turn: { id: straggler, status: "interrupted", error: null } } })
     straggler = text.includes("straggle") ? id : undefined
-    if (straggler) continue
+    if (straggler) {
+      partial(id)
+      continue
+    }
     if (text.includes("die")) process.exit(3)
     if (text.startsWith("run:")) {
       asked.set(`rq-${turn}`, id)
@@ -42,9 +46,8 @@ for await (const line of console) {
       continue
     }
     deaf = text.includes("deaf")
-    if (deaf) continue
-    if (text.includes("hang")) {
-      out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: "partial" } })
+    if (deaf || text.includes("hang")) {
+      partial(id)
       continue
     }
     out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: `echo ${turn}${m.params.effort ? ` (${m.params.effort})` : ""}` } })
