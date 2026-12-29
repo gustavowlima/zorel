@@ -6,9 +6,9 @@ import { TeamRename } from "@zorel/contracts/routes"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { auditRaw, normalizeEmail, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth"
-import { pathId } from "./http/path-id"
+import { pathId } from "#server/http/path-id"
 import { ENDED, LiveSessions } from "./live-sessions"
-import { codeHash, issueCode, pairingOffer } from "./pairing"
+import { codeHash, issueCode, pairingOffer } from "#server/devices/pairing"
 
 const decodeRename = Schema.decodeUnknownOption(TeamRename)
 

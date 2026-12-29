@@ -10,9 +10,9 @@ import { SERVER_KEY, requestSignatures, serverIdentity } from "./devices"
 import { type BridgeKeys, connectRelay, createBridge } from "./relay-bridge"
 import { pairingOffer } from "./pairing"
 import { claimPhone, deviceKeys, listPhones, phoneCode, revokePhone } from "./relay-devices"
-import { Store } from "./db"
-import { scopedFork } from "./scoped-run"
-import { fileVault } from "./secrets"
+import { Store } from "#server/db"
+import { scopedFork } from "#server/scoped-run"
+import { fileVault } from "#server/secrets"
 
 const MAX_BODY = 24 * 1024 * 1024 // a request (an attachment is up to 20 MB, plus the seal)
 const MAX_MESSAGE = 8 * 1024 * 1024 // a socket message

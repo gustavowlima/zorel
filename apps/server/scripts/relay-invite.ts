@@ -5,9 +5,9 @@
 import { Database } from "bun:sqlite"
 import { Effect } from "effect"
 import { join } from "node:path"
-import { SERVER_KEY, serverIdentity } from "../src/devices"
-import { RELAY_URL } from "../src/relay-address"
-import { phoneCode } from "../src/relay-devices"
+import { SERVER_KEY, serverIdentity } from "../src/devices/devices"
+import { RELAY_URL } from "../src/devices/relay-address"
+import { phoneCode } from "../src/devices/relay-devices"
 import { fileVault } from "../src/secrets"
 
 if (!RELAY_URL) throw new Error("apps/server/src/relay-address.ts has no relay address: set it for this development build first")

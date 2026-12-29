@@ -12,13 +12,13 @@ import { ByteSize, Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, startSession, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth"
 import { MAX_PASSWORD, passwordProblem, throttle } from "./passwords"
-import { claimLimit, peerOf, type ServerIdentity } from "./devices"
+import { claimLimit, peerOf, type ServerIdentity } from "#server/devices/devices"
 import { ENDED, type LiveSessions } from "./live-sessions"
-import { clip, codeFailure, issueCode, pairingOffer, peekCode, useCode } from "./pairing"
+import { clip, codeFailure, issueCode, pairingOffer, peekCode, useCode } from "#server/devices/pairing"
 import type { ServerMode } from "./server-mode"
 import { PROFILE_PHOTO_MAX_BYTES, type WebProfile } from "@zorel/contracts/routes"
 import { profilePhoto, profileUsage } from "./web-profile"
-import { pushKey, subscriptionOf } from "./web-push"
+import { pushKey, subscriptionOf } from "#server/devices/web-push"
 
 export const CSRF_HEADER = "x-zorel-csrf" // the page sets it on every call that changes something; a form on another site can't
 

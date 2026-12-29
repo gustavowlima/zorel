@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { addPerson, auditRaw, emailTaken, hasOwner, type ZorelAuth } from "../auth"
+import { addPerson, auditRaw, emailTaken, hasOwner, type ZorelAuth } from "#server/server-mode/auth"
 
 /** The CLI has its own connection. Hold the write lock until the account and its membership are committed. */
 export const createFirstOwner = Effect.fn("setup.createFirstOwner")(function* (

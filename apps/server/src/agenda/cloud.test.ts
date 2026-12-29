@@ -7,7 +7,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { CloudFailed, makeCloudBroker } from "./cloud"
 import { googleClient, makeGoogleCalendar } from "./google"
 import { googleKey, Secrets, type SecretStore } from "#server/secrets"
-import { serverIdentity } from "#server/devices"
+import { serverIdentity } from "#server/devices/devices"
 
 const ENV = { ZOREL_ORIGIN: "http://127.0.0.1:5000" }
 const secretsOf = () => Effect.runSync(Effect.provide(Effect.gen(function* () { return yield* Secrets }), Secrets.memory()))

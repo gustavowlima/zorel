@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { p256 } from "@noble/curves/nist.js"
 import { readdirSync, readFileSync } from "node:fs"
-import { LOCAL_ACTOR } from "./access"
+import { LOCAL_ACTOR } from "#server/access"
 import { issueCode } from "./pairing"
 import { claimPhone, deviceKeys, listPhones, phoneCode, pointOf, revokePhone } from "./relay-devices"
 
 // The real schema: every migration, in order, into a fresh database.
 function memoryDb() {
   const db = new Database(":memory:")
-  const dir = new URL("../drizzle/", import.meta.url)
+  const dir = new URL("../../drizzle/", import.meta.url)
   for (const folder of readdirSync(dir).sort()) db.exec(readFileSync(new URL(`${folder}/migration.sql`, dir), "utf8"))
   return db
 }

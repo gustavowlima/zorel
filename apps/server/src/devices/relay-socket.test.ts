@@ -3,8 +3,8 @@ import { p256 } from "@noble/curves/nist.js"
 import { SocketKind, decodeSocket, encodeSocket } from "@zorel/contracts/relay-http"
 import { startClaim, startHandshake } from "@zorel/contracts/seal"
 import { Effect } from "effect"
-import { startRelay } from "../../relay/src/test-relay"
-import { held } from "./held"
+import { startRelay } from "../../../relay/src/test-relay"
+import { held } from "#server/held"
 import { type BridgeKeys, connectRelay, createBridge, withoutControl } from "./relay-bridge"
 
 const enc = new TextEncoder()

@@ -3,7 +3,7 @@
 import { Effect, Queue, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { personOf } from "../artifacts/person"
-import { closeWhenEnded } from "../live-sessions"
+import { closeWhenEnded } from "#server/server-mode/live-sessions"
 import type { Rooms } from "./rooms"
 import { Socket } from "effect/socket"
 

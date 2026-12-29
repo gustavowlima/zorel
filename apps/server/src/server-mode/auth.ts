@@ -8,7 +8,7 @@ import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
 import { bearer, organization } from "better-auth/plugins"
 import { Effect } from "effect"
-import { reasonOf } from "./command"
+import { reasonOf } from "#server/command"
 import { MAX_PASSWORD, MIN_PASSWORD } from "./passwords"
 import type { ServerMode } from "./server-mode"
 

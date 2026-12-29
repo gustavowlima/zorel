@@ -6,8 +6,8 @@
 import { ServerUpdate, type ServerVersion } from "@zorel/contracts"
 import { Duration, Effect, Fiber, FileSystem, Option, Schema } from "effect"
 import { join } from "node:path"
-import { versionOf } from "./cli/versions"
-import { REPO, REQUEST } from "./setup/plan"
+import { versionOf } from "#server/cli/versions"
+import { REPO, REQUEST } from "#server/setup/plan"
 
 const NONE: ServerVersion = { current: null, latest: null, behind: false }
 

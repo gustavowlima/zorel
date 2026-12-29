@@ -7,7 +7,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { canonicalPath } from "@zorel/contracts/capabilities"
 import { Actor, LOCAL_ACTOR } from "../access"
-import { isReturnPath } from "../server-routes"
+import { isReturnPath } from "#server/server-mode/server-routes"
 
 // The server is local and only its owner's UI may call it. Host must be local (blocks DNS rebinding) and an Origin,
 // when sent, must be this very origin (blocks CSRF from other sites and other localhost ports). Past that, every

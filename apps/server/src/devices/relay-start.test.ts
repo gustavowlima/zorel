@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { held } from "./held"
+import { held } from "#server/held"
 import { claimPhone, revokePhone } from "./relay-devices"
 import { startPhoneLink } from "./relay-start"
 
@@ -19,7 +19,7 @@ function dataFolder() {
   const dir = mkdtempSync(join(tmpdir(), "zorel-phone-"))
   const dbPath = join(dir, "zorel.db")
   const db = new Database(dbPath)
-  const migrations = new URL("../drizzle/", import.meta.url)
+  const migrations = new URL("../../drizzle/", import.meta.url)
   for (const folder of readdirSync(migrations).sort()) db.exec(readFileSync(new URL(`${folder}/migration.sql`, migrations), "utf8"))
   db.close()
   return { dir, dbPath }
