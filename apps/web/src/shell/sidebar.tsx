@@ -25,6 +25,7 @@ import { useShell } from "./store"
 import type { Agent, Chat, Project, Statuses } from "./types"
 import { type TreeItem, useNavTree } from "./use-nav-tree"
 import { useReorder } from "./use-reorder"
+import { forgetChat } from "../screens/home/memory"
 
 // A row's controls; their corner is concentric with the row's.
 const ROW_TOOL = "flex-none rounded-inset text-fg-muted"
@@ -405,7 +406,7 @@ export function Sidebar({ onPalette, onFold, folded: foldedProp, pause }: { onPa
       />
 
       {dialog?.kind === "rename" && <RenameChatDialog chatId={dialog.chat.id} title={dialog.chat.title} onClose={closeDialog} onDone={closeDialog} />}
-      {dialog?.kind === "deleteChat" && <DeleteChatDialog chatId={dialog.chat.id} onClose={closeDialog} onDelete={() => goHomeAfterDelete(openChat === dialog.chat.id)} />}
+      {dialog?.kind === "deleteChat" && <DeleteChatDialog chatId={dialog.chat.id} onClose={closeDialog} onDelete={() => { forgetChat(dialog.chat.id); goHomeAfterDelete(openChat === dialog.chat.id) }} />}
       {dialog?.kind === "deleteProject" && (
         <DeleteProjectDialog
           project={dialog.project}

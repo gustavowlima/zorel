@@ -1,6 +1,6 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestText, runBroke, searchesMessages, unreadDot, waitingOnYou } from "./rules"
+import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestText, runBroke, searchesMessages, unreadDot, reviewItems } from "./rules"
 import { agent as makeAgent, approval as makeApproval, task as makeTask } from "./test-support"
 
 setLocale("en")
@@ -51,7 +51,9 @@ test("one count: approvals and the tasks in Your turn", () => {
   const task = (outcome: string | null, closed: string | null = null) => makeTask("t", { outcome, closed })
   expect(isYours(task("done"))).toBe(true)
   expect(isYours(task("done", "done"))).toBe(false)
-  expect(waitingOnYou(2, [task("done"), task(null), task("blocked")])).toBe(3)
+  const step = { routineId: "r", runId: "run", stepId: "s", nodeId: "a", at: 2 }
+  const items = reviewItems([approval({ createdAt: 1 })], [step], [task("done"), task(null), task("blocked")])
+  expect(items.map((item) => item.kind)).toEqual(["check", "card", "yours"])
 })
 
 test("the palette ignores case and spaces, and searches messages from two characters", () => {

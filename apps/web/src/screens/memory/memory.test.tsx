@@ -98,6 +98,17 @@ describe("facts", () => {
     expect(other.textContent).toContain(`Prefers macOS${t("knowledge.diffBefore")}: Uses Linux`)
   })
 
+  test("the first use offers an editable example that is kept only once confirmed", async () => {
+    open()
+    fireEvent.click(await screen.findByRole("button", { name: /I prefer reports in Portuguese/ }))
+    const field = screen.getByLabelText(t("memory.teachLabel")) as HTMLInputElement
+    expect(field.value).toBe("I prefer reports in Portuguese")
+    expect(document.activeElement).toBe(field)
+    expect(engine.memory.teach).not.toHaveBeenCalled()
+    fireEvent.submit(field.closest("form")!)
+    await waitFor(() => expect(engine.memory.teach).toHaveBeenCalledWith("user", "I prefer reports in Portuguese"))
+  })
+
   test("the tabs and the owner filter list the right facts", async () => {
     engine.memory.list.mockResolvedValue([
       fact("you", "user", "manual", "active"),

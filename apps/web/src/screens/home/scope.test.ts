@@ -25,3 +25,11 @@ test("a message names who joins, and nobody with no agent at all", () => {
   expect(nobody({ ...lists, agents: [], chats: [] }, null, null, "hello")).toBe(true)
   expect(nobody(lists, null, null, "hello")).toBe(false)
 })
+
+test("explicit recipients retain their order and never fall back to another agent", () => {
+  expect(joining(lists, null, "b,a", "hi").members).toEqual(["b", "a"])
+  for (const chosen of ["gone", "a,gone", "b,b"]) {
+    expect(nobody(lists, null, chosen, "@atlas hi")).toBe(true)
+  }
+  expect(nobody(lists, "p", "a", "hi")).toBe(true)
+})

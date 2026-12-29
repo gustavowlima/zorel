@@ -88,10 +88,10 @@ html:not(.anim) .app-wrap::before, html:not(.anim) .app-wrap::after { animation:
 .orbit span:nth-of-type(3) { bottom: 13%; left: 36%; }
 .band .head { margin: 0; text-align: left; }
 .band .eyebrow { margin-bottom: 1rem; }
-#workspace, #questions { display: grid; grid-template-columns: 40% 1fr; gap: 5%; }
+#questions { display: grid; grid-template-columns: 40% 1fr; gap: 5%; }
 .band .qa { margin: 0; max-width: none; }
 @media (max-width: 50rem) {
-  .crew, #workspace, #questions { display: block; }
+  .crew, #questions { display: block; }
   .crew .head { padding-right: 0; }
   h1 { font-size: clamp(2.5rem, 13vw, 5rem); }
   h1 { display: flex; flex-direction: column; align-items: center; gap: .04em; margin-top: 1rem; }
@@ -279,6 +279,67 @@ symbol polygon { fill: oklch(from currentColor calc(l * .42) calc(c * .5) h); st
 .tool { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: var(--space-sm) var(--space-2xs); border-radius: 12px; background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-rim); color: var(--color-ink-2); font-size: var(--text-xs); white-space: nowrap; transition: color 300ms var(--ease-out), box-shadow 300ms var(--ease-out); }
 .tool img { width: 29px; height: 29px; background: white; padding: 4px; border-radius: 7px; }
 .tool:hover { color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-rim-strong); }
+
+/* ---------- Lisbon project preview: three moments of one job ---------- */
+.trip { margin-top: clamp(2rem, 4vw, 3rem); border: 1px solid var(--color-rim-strong); border-radius: var(--radius-lg); background: var(--color-stage); overflow: hidden; }
+.trip-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2xs) var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rim); }
+.trip-bar b { font-weight: 600; }
+.flag { font: 500 var(--text-2xs)/1.5 var(--font-outlier); text-transform: uppercase; letter-spacing: .06em; padding: 3px 10px; border-radius: var(--radius-pill); color: var(--color-wait); background: var(--color-wait-bg); }
+.trip-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--color-rim); }
+.trip-tabs button { min-height: 52px; padding: var(--space-2xs); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-ink-2); font: 500 var(--text-md)/1.3 var(--font-body); cursor: pointer; }
+.trip-tabs button:hover { color: var(--color-ink); background: var(--color-sheen); }
+.trip-tabs button[aria-selected=true] { color: var(--color-ink); border-bottom-color: var(--color-accent-text); background: var(--color-accent-soft); }
+.trip-tabs button:focus-visible { outline-offset: -3px; }
+.trip-panel { padding: clamp(var(--space-sm), 3vw, var(--space-lg)); min-width: 0; }
+.trip-panel h3 { font-size: var(--text-xl); letter-spacing: -.025em; margin-bottom: var(--space-sm); }
+.trip-panel p { color: var(--color-ink-2); max-width: 62ch; }
+.js .trip-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
+.js .trip-panel { grid-area: 1 / 1; } /* all three share one cell, so the height holds between moments */
+.js .trip-panel:not(.on) { visibility: hidden; }
+html:not(.js) .trip-panel + .trip-panel { border-top: 1px solid var(--color-rim); }
+.trip-panel .quote { padding: var(--space-sm) var(--space-md); border-radius: 18px; background: var(--color-raised); color: var(--color-ink); max-width: 40rem; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); margin: var(--space-sm) 0; }
+.facts div, .owners li, .over { padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-md); background: var(--color-row); box-shadow: inset 0 0 0 1px var(--color-rim); min-width: 0; }
+.facts dt, .owners span { display: block; font-size: var(--text-xs); color: var(--color-ink-2); }
+.facts dd { font-weight: 500; }
+.owners { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); }
+.owners li { display: flex; align-items: center; gap: var(--space-xs); }
+.owners .av { width: 32px; height: 32px; }
+.over { max-width: 40rem; margin-block: var(--space-sm); box-shadow: inset 0 0 0 1px var(--color-wait); }
+.over .st { margin: 0 0 var(--space-2xs); display: inline-block; }
+.over h4 { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.choice { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin-block: var(--space-sm); }
+.choice .btn { white-space: normal; text-align: center; }
+.choice .btn[aria-pressed=true] { background: var(--color-accent-btn); color: var(--color-on-accent); box-shadow: none; }
+.choice .btn[aria-pressed=true]::before { content: "✓" / ""; }
+.sheet { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-sm); }
+.sheet caption { text-align: left; color: var(--color-ink-2); margin-bottom: var(--space-2xs); }
+.sheet :is(th, td) { padding: 10px 8px; border-bottom: 1px solid var(--color-rim-strong); vertical-align: top; }
+.sheet thead th { color: var(--color-ink-2); font-weight: 500; }
+.sheet tbody th { font-weight: 600; }
+.sheet code { font-size: var(--text-xs); color: var(--color-ink-2); overflow-wrap: anywhere; }
+.sheet .fit { color: var(--color-add); }
+.sheet .high { color: var(--color-wait); }
+.sheet-note { margin-top: var(--space-xs); font-size: var(--text-sm); }
+.sheet tr[hidden], .choice[hidden], .trip-tabs[hidden] { display: none; }
+.more { list-style: none; margin: var(--space-lg) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-lg); }
+.more li { padding-block: var(--space-xs); border-top: 1px solid var(--color-rim); font-size: var(--text-sm); color: var(--color-ink-2); }
+.more b { display: block; color: var(--color-ink); font-weight: 500; }
+@media (max-width: 52rem) {
+  .facts, .owners { grid-template-columns: minmax(0, 1fr); }
+  .more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 40rem) {
+  .more { grid-template-columns: minmax(0, 1fr); }
+  .trip-tabs button { font-size: var(--text-sm); }
+  /* the sheet becomes one block per hotel, each value labelled */
+  .sheet, .sheet :is(caption, tbody, tr, th, td) { display: block; }
+  .sheet thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sheet tr { padding-block: var(--space-xs); border-bottom: 1px solid var(--color-rim-strong); }
+  .sheet :is(th, td) { border: 0; padding: 2px 0; }
+  .sheet td::before { content: attr(data-label) ": "; color: var(--color-ink-2); }
+  .sheet tr[hidden] { display: none; }
+}
 
 /* ---------- questions ---------- */
 .qa { margin: var(--space-xl) auto 0; max-width: 46rem; border-top: 1px solid var(--color-rim); }
@@ -777,18 +838,69 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
   </section>
 
   <section class="band wrap" id="workspace" aria-labelledby="workspace-title">
-    <div class="head"><p class="eyebrow">04 / Workspace</p><h2 id="workspace-title">Beyond the chat.</h2></div>
-    <div class="qa">
-      <details open><summary>Projects and shared knowledge</summary><p>Give each project a folder, a brief and its own agents. Search knowledge pages, pin decisions to future conversations or restore an earlier version.</p></details>
-      <details><summary>Documents, sheets, boards and tables</summary><p>Edit artifacts together, leave comments and mention teammates. Share a link or preview PDFs, images, diagrams and HTML alongside your work.</p></details>
-      <details><summary>Tasks and Google Calendar</summary><p>Track tasks on a board and connect Google Calendar to see upcoming meetings in your agenda.</p></details>
-      <details><summary>Scheduled routines and flows</summary><p>Schedule an agent to run a recurring job or build a multi-step flow. Open the run history to inspect inputs and results step by step.</p></details>
-      <details><summary>Skills, connectors and tools</summary><p>Equip agents with reusable skills. Connect local or remote MCP servers across your workspace or just one project. Choose read-only access or allow writes with or without approval.</p></details>
-      <details><summary>Terminals, processes and previews</summary><p>Run project scripts, open a local server in the built-in browser and check CPU and memory usage across active processes.</p></details>
-      <details><summary>Accounts, limits and costs</summary><p>Use multiple accounts, track subscription limits and compare tokens, estimated spend and time across agents, projects and models.</p></details>
-      <details><summary>Mobile and team access</summary><p>Pair your phone to follow chats, review approvals and check tasks away from your desk. Host a Zorel server for browser access and shared team workspaces.</p></details>
-      <details><summary>Backups and portability</summary><p>Export your workspace and attachments to move to another machine. Credentials stay out of the archive. Export agent configurations separately to reuse them in another project.</p></details>
+    <div class="head"><p class="eyebrow">04 / Workspace</p><h2 id="workspace-title">One trip, from request to sheet.</h2><p>Follow a sample project: what you ask, what you decide and what you get back.</p></div>
+    <div class="trip">
+      <div class="trip-bar"><b>Lisbon trip</b><span class="flag">Example · fictional data</span></div>
+      <div class="trip-tabs" role="tablist" aria-label="Moments of the Lisbon project" hidden>
+        <button type="button" role="tab" id="tab-request" aria-controls="trip-request" aria-selected="true">1. Request</button>
+        <button type="button" role="tab" id="tab-decision" aria-controls="trip-decision" aria-selected="false" tabindex="-1">2. Decision</button>
+        <button type="button" role="tab" id="tab-delivery" aria-controls="trip-delivery" aria-selected="false" tabindex="-1">3. Delivery</button>
+      </div>
+      <div class="trip-panels">
+        <div class="trip-panel on" id="trip-request">
+          <h3>You ask once</h3>
+          <p class="quote">Compare three hotels in Lisbon for two people, May 10 to 13, up to €600 in total. Organize the options in a spreadsheet.</p>
+          <dl class="facts">
+            <div><dt>Dates</dt><dd>May 10–13 · 3 nights</dd></div>
+            <div><dt>Guests</dt><dd>2 people · 1 room</dd></div>
+            <div><dt>Budget</dt><dd>€600 for the whole stay</dd></div>
+          </dl>
+          <ul class="owners" aria-label="Who does what">
+            <li><svg class="av l" aria-hidden="true"><use href="#Alice40"/></svg><div><b>Alice</b><span>Coordinates the request</span></div></li>
+            <li><svg class="av c" aria-hidden="true"><use href="#Caio40"/></svg><div><b>Caio</b><span>Checks hotel pages</span></div></li>
+            <li><svg class="av t" aria-hidden="true"><use href="#Clara40"/></svg><div><b>Clara</b><span>Builds the spreadsheet</span></div></li>
+          </ul>
+        </div>
+        <div class="trip-panel" id="trip-decision">
+          <h3>One option is over budget</h3>
+          <p>Caio found three rooms. Two fit within €600. Review the third before you use the sheet.</p>
+          <div class="over">
+            <span class="st wait">€84 over budget</span>
+            <h4>Tejo Riverside · €684 for 3 nights</h4>
+            <p>€228 a night for a river view, breakfast included. Source: <code>tejo-riverside.example/book</code> (fictional).</p>
+          </div>
+          <div class="choice" role="group" aria-label="What to do with Tejo Riverside" hidden>
+            <button type="button" class="btn sm dark" data-keep="true" aria-pressed="true">Keep it, marked as over</button>
+            <button type="button" class="btn sm dark" data-keep="false" aria-pressed="false">Leave it out</button>
+          </div>
+          <p role="status" id="choice-status">Tejo Riverside stays in the sheet for comparison, marked as over budget.</p>
+        </div>
+        <div class="trip-panel" id="trip-delivery">
+          <h3>A sheet you can compare</h3>
+          <table class="sheet" role="table">
+            <caption>Lisbon · May 10–13 · 2 people · totals for the stay</caption>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Hotel</th><th scope="col" role="columnheader">Per night</th><th scope="col" role="columnheader">3 nights</th><th scope="col" role="columnheader">Against €600</th><th scope="col" role="columnheader">Source (fictional)</th></tr></thead>
+            <tbody role="rowgroup">
+              <tr role="row"><th scope="row" role="rowheader">Casa Azul</th><td role="cell" data-label="Per night">€95</td><td role="cell" data-label="3 nights">€285</td><td role="cell" data-label="Against €600" class="fit">€315 under</td><td role="cell" data-label="Source (fictional)"><code>casa-azul.example/rates</code></td></tr>
+              <tr role="row"><th scope="row" role="rowheader">Jardim Alfama</th><td role="cell" data-label="Per night">€174</td><td role="cell" data-label="3 nights">€522</td><td role="cell" data-label="Against €600" class="fit">€78 under</td><td role="cell" data-label="Source (fictional)"><code>jardim-alfama.example/rooms</code></td></tr>
+              <tr role="row" id="over-row"><th scope="row" role="rowheader">Tejo Riverside</th><td role="cell" data-label="Per night">€228</td><td role="cell" data-label="3 nights">€684</td><td role="cell" data-label="Against €600" class="high">€84 over</td><td role="cell" data-label="Source (fictional)"><code>tejo-riverside.example/book</code></td></tr>
+            </tbody>
+          </table>
+          <p class="sheet-note">Sample prices with taxes included. Nothing has been booked.</p>
+        </div>
+      </div>
     </div>
+    <ul class="more" aria-label="More in the workspace">
+      <li><b>Projects and knowledge</b>A folder, brief and agents per project. Search pages, pin decisions and restore earlier versions.</li>
+      <li><b>Shared artifacts</b>Documents, sheets, boards and tables with comments, mentions, links and previews of PDFs, images, diagrams and HTML.</li>
+      <li><b>Tasks and calendar</b>A task board, plus upcoming meetings from Google Calendar.</li>
+      <li><b>Routines and flows</b>Recurring jobs and multi-step flows, with inputs and results in the run history.</li>
+      <li><b>Skills and connectors</b>Reusable skills and local or remote MCP servers, per workspace or project: read-only, or writes with or without approval.</li>
+      <li><b>Terminals and previews</b>Run project scripts, preview a local server and check CPU and memory across processes.</li>
+      <li><b>Accounts and costs</b>Several accounts, subscription limits, and tokens, estimated spend and time by agent, project and model.</li>
+      <li><b>Mobile and teams</b>Follow and approve from a paired phone, or host a server for browser access and shared workspaces.</li>
+      <li><b>Backups</b>Export your workspace and attachments, without credentials. Export agent setups to reuse in another project.</li>
+    </ul>
   </section>
 
   <section class="band wrap" id="questions" aria-labelledby="q-title">
@@ -1033,6 +1145,45 @@ if (window.gsap && window.ScrollTrigger) {
   reduced.onchange = () => setMotion(!reduced.matches)
   setMotion(!reduced.matches)
 }
+// Lisbon preview: the reader picks the moment (click, arrows, Home, End). No autoplay.
+const trip = document.querySelector(".trip")
+const tabs = [...trip.querySelectorAll('[role="tab"]')]
+const panels = tabs.map(tab => document.getElementById(tab.getAttribute("aria-controls")))
+function showMoment(index) {
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("aria-selected", String(i === index))
+    tab.tabIndex = i === index ? 0 : -1
+    panels[i].classList.toggle("on", i === index)
+  })
+}
+tabs.forEach((tab, i) => {
+  panels[i].setAttribute("role", "tabpanel")
+  panels[i].setAttribute("aria-labelledby", tab.id)
+  panels[i].tabIndex = 0
+  tab.onclick = () => showMoment(i)
+  tab.onkeydown = e => {
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const index = (next + tabs.length) % tabs.length
+    showMoment(index)
+    tabs[index].focus()
+  }
+})
+document.documentElement.classList.add("js")
+trip.querySelector(".trip-tabs").hidden = false
+const choice = trip.querySelector(".choice")
+const options = choice.querySelectorAll("button")
+choice.hidden = false
+for (const option of options) option.onclick = () => {
+  const keep = option.dataset.keep === "true"
+  for (const other of options) other.setAttribute("aria-pressed", String(other === option))
+  document.querySelector("#over-row").hidden = !keep
+  document.querySelector("#choice-status").textContent = keep
+    ? "Tejo Riverside stays in the sheet for comparison, marked as over budget."
+    : "Tejo Riverside was left out. The sheet now lists the two hotels within budget."
+}
+
 // The cards' light follows the pointer.
 document.querySelectorAll(".card").forEach((card) => card.addEventListener("pointermove", (e) => {
   const r = card.getBoundingClientRect()

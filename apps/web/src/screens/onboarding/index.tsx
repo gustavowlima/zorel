@@ -13,11 +13,12 @@ import { Progress } from "./chrome"
 import { HelloStep } from "./hello-step"
 import { MeetStep, type Overrides } from "./meet-step"
 import { m } from "./messages"
-import { personName, saveFirstRunDone, savePersonName } from "./prefs"
+import { saveFirstRunDone } from "./prefs"
 import { DEFAULT_TRUST, ENGINES, FALLBACK_MODEL, GENERAL, STEPS, builderModel, canAdvance, engineState, freeName, hasAnyAi, nextStep, prevStep, templateFor, type Engine, type Step } from "./rules"
 import { ScanStep } from "./scan-step"
 import { Stage, type Light } from "./stage"
 import { useAis } from "./use-ais"
+import { useProfile } from "./use-profile"
 import "./onboarding.css"
 
 /** How long a question takes to leave before the next one comes in (zr-onb-leave in onboarding.css). */
@@ -28,7 +29,7 @@ export default function Onboarding() {
   const [step, setStep] = useState<Step>("hello")
   const [target, setTarget] = useState<Step>("hello")
   const [dir, setDir] = useState(1)
-  const [name, setName] = useState(personName)
+  const { name, setName, save: saveName } = useProfile()
   const [wish, setWish] = useState("")
   const [set, setSet] = useState<Overrides>({ name: "", hue: null, trust: DEFAULT_TRUST })
   const [error, setError] = useState<string | null>(null)
@@ -101,14 +102,14 @@ export default function Onboarding() {
 
   const advance = () => {
     if (busy || !allowed || target !== step) return
-    if (step === "hello") savePersonName(person)
+    if (step === "hello") saveName()
     const next = nextStep(step)
     if (next) go(next)
     else void finish()
   }
   /** No agent is made, and the first run is not shown again. A name typed so far is kept. */
   const skip = () => {
-    if (person !== "") savePersonName(person)
+    saveName()
     saveFirstRunDone()
     navigate("/")
   }

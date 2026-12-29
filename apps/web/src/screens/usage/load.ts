@@ -18,6 +18,8 @@ export interface UsageData {
   agents: Agent[]
   models: ModelInfo[]
   projects: Project[]
+  /** Whether an AI can answer now (a signed-in account, a key or a local model). null: a list failed, so it isn't known. */
+  connected: boolean | null
 }
 
 /** A list the page can do without: a failure is logged and the list reads as empty (the days are what the page is for). */
@@ -27,18 +29,27 @@ const optional = <T,>(name: string, load: Promise<readonly T[]>): Promise<readon
     return []
   })
 
+/** Like `optional`, but a failure stays apart from an empty list. */
+const known = <T,>(name: string, load: Promise<readonly T[]>): Promise<readonly T[] | null> =>
+  load.catch((error: unknown) => {
+    console.error(`usage: ${name}`, error)
+    return null
+  })
+
 export async function loadUsage(range: Range): Promise<UsageData> {
   const since = startOf(range, Date.now())
   const [rows, top, history, accounts, agents, models, projects] = await Promise.all([
     engine.usage.days(),
     optional("top", engine.usage.top(since)),
     optional("history", engine.usage.history()),
-    optional("accounts", engine.usage.accounts()),
+    known("accounts", engine.usage.accounts()),
     optional("agents", engine.usage.agents()),
-    optional("models", engine.usage.models()),
+    known("models", engine.usage.models()),
     optional("projects", engine.usage.projects())
   ])
-  return { rows: [...rows], top: [...top], history: [...history], accounts: [...accounts], agents: [...agents], models: [...models], projects: [...projects] }
+  // Any signed-in account (at its limit too, of any provider) or any model that can answer (a key, a local one).
+  const connected = accounts && models ? accounts.some((a) => a.loggedIn) || models.some((m) => m.available) : null
+  return { rows: [...rows], top: [...top], history: [...history], accounts: [...(accounts ?? [])], agents: [...agents], models: [...(models ?? [])], projects: [...projects], connected }
 }
 
 /** Whether the page's own column is narrower than NARROW_W (unmeasured, as in a test, it reads as wide). */

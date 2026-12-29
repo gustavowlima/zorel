@@ -220,9 +220,12 @@ test("a full page shows Show older, which asks for the next page before the olde
   const page = Array.from({ length: 200 }, (_, i) => art(String(i), { updatedAt: NOW - i }))
   e.list.mockResolvedValueOnce(page).mockResolvedValueOnce([art("old", { updatedAt: NOW - 500 })])
   show()
-  fireEvent.click(await screen.findByRole("button", { name: "Show older" }))
+  // Avoid computing accessible names for every action on 200 cards in jsdom.
+  const older = (await screen.findByText("Show older")).closest("button")
+  expect(older).toBeTruthy()
+  fireEvent.click(older!)
   await waitFor(() => expect(e.list).toHaveBeenLastCalledWith(expect.objectContaining({ before: NOW - 199, limit: 200 })))
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Show older" })).toBeNull())
+  await waitFor(() => expect(screen.queryByText("Show older")).toBeNull())
 }, 20_000) // 200 cards, each with a drawn paper: slow in jsdom under a parallel run
 
 test("dropping a file on the screen uploads it", async () => {
@@ -413,6 +416,7 @@ test("an empty library keeps the header and offers Upload inside the empty state
   expect(screen.getByRole("button", { name: /Filter/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: /^New/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Upload a file" })).toBeTruthy()
+  for (const name of ["Create document", "Create spreadsheet", "Create board"]) expect(screen.getByRole("button", { name })).toBeTruthy()
 })
 
 test("active filters show as chips only while one is on, and each x clears just its own", async () => {

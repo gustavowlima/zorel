@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const e = vi.hoisted(() => ({ share: vi.fn(), setShare: vi.fn(), linksEnabled: vi.fn(), links: vi.fn(), versions: vi.fn() }))
 vi.mock("../../engine", () => ({
-  engine: { changes: () => () => {}, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
+  engine: { folders: { list: async () => [] }, changes: () => () => {}, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
 }))
 vi.mock("../../platform", () => ({ platform: { call: async () => new ArrayBuffer(0) } }))
 

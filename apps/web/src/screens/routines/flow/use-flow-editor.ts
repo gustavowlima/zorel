@@ -35,11 +35,13 @@ interface EditorOpts {
   /** A new routine: from an agent's page, or an empty slot on the week (weekday as cron counts it, minutes after midnight). */
   agent?: string
   slot?: { day: number; minutes: number }
+  /** A suggested routine: its name and what the agent step asks. A kept draft wins over it. */
+  starter?: { name: string; prompt: string }
   routines: readonly Routine[]
   agents: readonly Agent[]
 }
 
-export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }: EditorOpts) {
+export function useFlowEditor({ id, agent: fixedAgent, slot, starter, routines, agents }: EditorOpts) {
   const isNew = id === undefined
   const [kept, setKept] = useState(keep.load)
   const [graph, setGraph] = useState<Graph | null>(null)
@@ -84,13 +86,14 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
     let live = true
     setGraph(null); setSaved(null); setFailure(null); setLoadFailed(null); setTests({}); setAdding(null); setOpen(null); setRestored(false)
     if (id === undefined) {
-      const k = slot ? undefined : kept.new[""]
+      const k = slot && !starter ? undefined : kept.new[""]
       const keptOk = k && (!fixedAgent || k.agentId === fixedAgent) ? k : undefined
       const triggerConfig = slot ? { on: "schedule", cron: weeklyCron([slot.day], Math.floor(slot.minutes / 60), slot.minutes % 60) } : { on: "manual" }
-      const start = first(triggerConfig)
+      const blank = first(triggerConfig)
+      const start = starter ? withConfig(blank, "agent1", (c) => { c.prompt = starter.prompt }) : blank
       const firstAgent = agents.find((a) => a.archivedAt === null && !a.builtin)?.id ?? ""
       setAgent(fixedAgent ?? (keptOk && agents.some((a) => a.id === keptOk.agentId && a.archivedAt === null) ? keptOk.agentId : firstAgent))
-      setName(keptOk?.name ?? "")
+      setName(keptOk?.name ?? starter?.name ?? "")
       setInitial(start)
       setGraph(keptOk ? keptOk.steps : start)
       setDelivery(keptOk ? keptOk.delivery : freshDelivery())

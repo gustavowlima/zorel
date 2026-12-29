@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 
-vi.mock("../../engine", () => ({ engine: { changes: () => () => {}, artifacts: { get: vi.fn(async () => ({ id: "doc1", title: "Plano" })), rename: vi.fn() } } }))
+vi.mock("../../engine", () => ({ engine: { folders: { list: async () => [] }, changes: () => () => {}, artifacts: { get: vi.fn(async () => ({ id: "doc1", title: "Plano" })), rename: vi.fn() } } }))
 import { ArtifactTitle } from "./artifact-title"
 
 afterEach(cleanup)

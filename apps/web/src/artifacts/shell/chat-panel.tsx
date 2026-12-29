@@ -3,7 +3,7 @@
 // card of what the agent's latest run changed with "Desfazer tudo".
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
 import { Button, EmptyState, IconButton, Menu, SidePanel } from "@zorel/ui"
-import { ChevronDown, CommentIcon, Plus, Close } from "@zorel/icons"
+import { ChevronDown, CommentIcon, Plus, Close, Undo } from "@zorel/icons"
 import { useMemo, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
@@ -35,13 +35,25 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
   // What each message carries: the selection, or the artifact as a whole when nothing is selected.
   const context = useMemo<SelectionContext>(() => selection ?? { artifactId: artifact.id, kind: artifact.kind, version: artifact.currentVersion, label: artifact.title.slice(0, 200) }, [selection, artifact])
 
-  // The artifact's own chats first (last used first), then the artifact's origin, then the most recent others.
+  // The chat the artifact came from, only while the person can read it (it is in their list).
+  const origin = chats.find((c) => c.id === artifact.chatId)
+  const away = !!origin && (drafting || chatId !== origin.id)
+
+  // The origin under its own heading; then the artifact's other chats (last used first), then the most recent others.
   const items = useMemo(() => {
     const rank = new Map(used.map((u, i) => [u.chatId, i]))
-    const mine = chats.filter((c) => rank.has(c.id) || c.id === artifact.chatId).sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99))
-    const others = chats.filter((c) => !mine.includes(c)).slice(0, MORE)
-    return [{ id: NEW, label: m("newChat"), icon: Plus }, ...[...mine, ...others].map((c) => ({ id: c.id, label: chatTitle(c), icon: CommentIcon, checked: !drafting && c.id === chatId }))]
-  }, [chats, used, artifact.chatId, chatId, drafting])
+    const rest = chats.filter((c) => c.id !== origin?.id)
+    const mine = rest.filter((c) => rank.has(c.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+    const others = rest.filter((c) => !rank.has(c.id)).slice(0, MORE)
+    const row = (c: (typeof chats)[number]) => ({ id: c.id, label: chatTitle(c), icon: CommentIcon, checked: !drafting && c.id === chatId })
+    const following = [...mine, ...others].map(row)
+    return [
+      { id: NEW, label: m("newChat"), icon: Plus },
+      ...(origin ? [{ type: "section" as const, label: m("origin") }, row(origin)] : []),
+      ...(origin && following.length ? [{ type: "section" as const, label: m("otherChats") }] : []),
+      ...following
+    ]
+  }, [chats, used, origin, chatId, drafting])
   const current = chats.find((c) => c.id === chatId)
 
   const chips = (
@@ -67,7 +79,10 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
           items={items}
           onAction={(id) => (id === NEW ? setDrafting(true) : choose(id))}
         />
-        <IconButton icon={Close} label={m("close")} onPress={close} />
+        <span className="flex flex-none items-center gap-1">
+          {away && <IconButton icon={Undo} label={m("backToOrigin")} onPress={() => choose(origin.id)} />}
+          <IconButton icon={Close} label={m("close")} onPress={close} />
+        </span>
       </header>
       {versions.kind === "ready" && <ChangeCard artifact={artifact} versions={versions.data} />}
       <div className="flex min-h-0 flex-1 flex-col [&>.chat-screen]:min-h-0 [&>.chat-screen]:flex-1">

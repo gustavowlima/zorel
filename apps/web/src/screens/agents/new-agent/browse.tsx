@@ -5,7 +5,8 @@ import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES, type TemplateCategory } from "@zo
 import { t, type MessageKey } from "@zorel/i18n"
 import { Button, EmptyState, HUES, IconButton, SearchField, Segmented, Select } from "@zorel/ui"
 import { Download } from "@zorel/icons"
-import { type KeyboardEvent, useMemo, useRef, useState } from "react"
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
+import { useSearchParams } from "react-router"
 import { CATALOG } from "../../settings/sections-b/rules/connectors"
 import { Body, Group } from "./parts"
 import { groupsOf, type TemplateView } from "./rules"
@@ -30,6 +31,9 @@ export function templateViews(): TemplateView[] {
   }))
 }
 
+/** `?template=<id>`: the template picked outside the modal, so it opens already configured. */
+export const TEMPLATE_PARAM = "template"
+
 /** The arrow keys' step through the cards, in order. */
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 
@@ -43,6 +47,19 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
   onImport: () => void
 }) {
   const views = useMemo(templateViews, [])
+  // Used once: the parameter goes away, so "Back" lands on the catalog.
+  const [params, setParams] = useSearchParams()
+  const asked = params.get(TEMPLATE_PARAM)
+  const used = useRef(false)
+  useEffect(() => {
+    if (asked === null || used.current) return
+    used.current = true
+    const next = new URLSearchParams(params)
+    next.delete(TEMPLATE_PARAM)
+    setParams(next, { replace: true })
+    const view = views.find((v) => v.tpl.id === asked)
+    if (view) onTemplate(view)
+  }, [asked])
   const groups = groupsOf(views, TEMPLATE_CATEGORIES, category, query)
   const count = groups.reduce((n, g) => n + g.items.length, 0)
   const [active, setActive] = useState(0)

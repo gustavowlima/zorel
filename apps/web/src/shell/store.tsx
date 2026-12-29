@@ -6,7 +6,7 @@ import { engine } from "../engine"
 import { platform } from "../platform"
 import { setBadge } from "../platform/web-app"
 import { useResource } from "../state/resource"
-import { waitingOnYou } from "./rules"
+import { reviewItems, type ReviewItem } from "./rules"
 import type { Agent, Approval, Chat, ChatStatus, ModelInfo, Project, Statuses, Task, Team } from "./types"
 
 export interface ShellData {
@@ -24,7 +24,9 @@ export interface ShellData {
   approvals: readonly Approval[]
   needsYou: readonly Approval[]
   tasks: readonly Task[]
-  /** What waits on the person: the one count (open approvals and tasks in Your turn). */
+  reviews: readonly ReviewItem[]
+  reviewsLoading: boolean
+  retryReviews?: (() => void) | undefined
   pending: number
   /** Reads those lists again (Try again, after `failed`). */
   reload: () => void
@@ -44,6 +46,8 @@ const EMPTY: ShellData = {
   approvals: [],
   needsYou: [],
   tasks: [],
+  reviews: [],
+  reviewsLoading: true,
   pending: 0,
   reload: () => {},
   reloadChats: () => {},
@@ -63,12 +67,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const teams = useResource(() => engine.workspaces.teams(), ["teams"])
   const tasks = useResource(() => engine.approvals.openTasks(), ["tasks"])
   const models = useResource(() => engine.workspaces.models())
+  const checks = useResource(() => engine.approvals.uncertainSteps(), ["routines"])
   const approvals = useResource(() => engine.approvals.open())
   const [statuses, setStatuses] = useState<Statuses>(new Map())
 
   // Approvals come and go with statuses: a burst of statuses costs one read.
   const reloadApprovals = useRef(approvals.reload)
-  reloadApprovals.current = approvals.reload
+  reloadApprovals.current = () => { approvals.reload(); checks.reload() }
   const reloadChats = useRef(chats.reload)
   reloadChats.current = chats.reload
   const known = useRef(new Set<string>())
@@ -100,6 +105,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     // Every approval waits on the person, an agent's proposal of a new agent too (spec 042).
     const visible = approvalList
     const taskList = ready(tasks.state, [])
+    const reviews = reviewItems(visible, ready(checks.state, []), taskList)
+    const failedReviews = [tasks, checks, approvals].filter((r) => r.state.kind === "failed")
     const failure = [chats, projects, agents, approvals].map((r) => r.state).find((s) => s.kind === "failed")
     return {
       failed: failure?.kind === "failed" ? failure.message : undefined,
@@ -113,7 +120,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       approvals: approvalList,
       needsYou: visible,
       tasks: taskList,
-      pending: waitingOnYou(visible.length, taskList),
+      reviews,
+      reviewsLoading: [tasks, checks, approvals].some((r) => r.state.kind === "loading"),
+      retryReviews: failedReviews.length ? () => failedReviews.forEach((r) => { r.reload() }) : undefined,
+      pending: reviews.length,
       reload: () => {
         for (const list of [chats, projects, agents, approvals]) list.reload()
       },
@@ -121,7 +131,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       reloadProjects: projects.reload,
       reloadApprovals: approvals.reload
     }
-  }, [chats, projects, agents, teams, tasks, models, approvals, statuses])
+  }, [chats, projects, agents, teams, tasks, models, approvals, checks, statuses])
 
   useEffect(() => {
     if (platform.kind === "web" && value.loaded) setBadge(value.pending)

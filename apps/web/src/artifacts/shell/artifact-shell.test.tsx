@@ -6,7 +6,7 @@ import { sameShare, shareError, withRow } from "./share-draft"
 
 const e = vi.hoisted(() => ({ get: vi.fn(), versions: vi.fn(), share: vi.fn(), linksEnabled: vi.fn(), links: vi.fn(), restoreVersion: vi.fn(), rename: vi.fn(), nameVersion: vi.fn(), copyVersion: vi.fn(), revokeLink: vi.fn(), createLink: vi.fn() }))
 vi.mock("../../engine", () => ({
-  engine: { changes: () => () => {}, threadChanges: () => () => {}, comments: { list: async () => [], setOrphaned: async () => ({}) }, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
+  engine: { folders: { list: async () => [] }, changes: () => () => {}, threadChanges: () => () => {}, comments: { list: async () => [], setOrphaned: async () => ({}) }, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
 }))
 vi.mock("../../platform", () => ({ platform: { call: async () => new ArrayBuffer(0) } }))
 

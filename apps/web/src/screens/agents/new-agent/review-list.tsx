@@ -54,7 +54,7 @@ export function ReviewList({ items, busy, place, project, teamName, onTeamName, 
                 <h3 className="m-0 text-body font-semibold">{name}{fields.title && <span className="font-normal text-fg-secondary"> · {fields.title}</span>}</h3>
                 <p className="m-0 line-clamp-3 text-body-sm text-fg-secondary">{fields.description || item.reason || fields.instructions}</p>
                 <span className="text-small text-fg-muted">
-                  {[t(`access.${fields.access}`), ...tools, place && item.addToPlace && place].filter(Boolean).join(" · ")}
+                  {[fields.model, t(`access.${fields.access}`), ...tools, place && item.addToPlace && place].filter(Boolean).join(" · ")}
                 </span>
                 {!!grants.length && <span className="text-small text-fg-muted">{t("newAgent.flow.grantHint")} {grants.map(([id, level]) => `${connectorNames[id] ?? id}: ${t(`agent.perm.level.${level}`)}`).join(" · ")}</span>}
               </div>

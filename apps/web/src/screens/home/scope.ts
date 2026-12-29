@@ -24,23 +24,25 @@ export function crewOf(lists: Lists, projectId: string | null): Agent[] {
     .flatMap((id) => lists.agents.filter((a) => a.id === id))
 }
 
-/** The one agent that answers when there is no crew: the one picked, else the agent used last. */
-export function singleOf(lists: Lists, projectId: string | null, chosen: string | null): Agent | undefined {
-  const can = callable(lists.agents, placeOf(lists, projectId))
-  const picked = can.find((a) => a.id === chosen)
-  if (picked) return picked
-  const id = defaultAnswer(projectId, lists.chats, can.map((a) => a.id))
-  return lists.agents.find((a) => a.id === id)
-}
-
 export function membersOf(lists: Lists, projectId: string | null, chosen: string | null): Agent[] {
+  if (chosen !== null) {
+    const ids = chosen.split(",")
+    if (ids.length > CHAT_MEMBERS_MAX || new Set(ids).size !== ids.length) return []
+    const available = callable(lists.agents, placeOf(lists, projectId))
+    const selected = ids.flatMap((id) => available.find((a) => a.id === id) ?? [])
+    return selected.length === ids.length ? selected : []
+  }
   const crew = crewOf(lists, projectId)
-  return crew.length > 0 ? crew : [singleOf(lists, projectId, chosen)].filter((a): a is Agent => a !== undefined)
+  if (crew.length > 0) return crew
+  const available = callable(lists.agents, placeOf(lists, projectId))
+  const id = defaultAnswer(projectId, lists.chats, available.map((a) => a.id))
+  return available.filter((a) => a.id === id)
 }
 
 /** Who is in the chat a message starts: the scope's members, then whoever the message names (up to what a chat holds). */
 export function joining(lists: Lists, projectId: string | null, chosen: string | null, text: string): { members: string[]; named: string[] } {
   const members = membersOf(lists, projectId, chosen).map((a) => a.id)
+  if (chosen !== null && members.length === 0) return { members, named: [] }
   const teams = lists.teams.filter((t) => t.projectId === null || t.projectId === projectId)
   const named = toJoin(text, members, callable(lists.agents, placeOf(lists, projectId)), teams).slice(0, Math.max(0, CHAT_MEMBERS_MAX - members.length))
   return { members, named }

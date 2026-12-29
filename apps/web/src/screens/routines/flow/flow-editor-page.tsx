@@ -73,8 +73,10 @@ export function FlowEditorPage() {
   const around = state.kind === "ready" ? state.data : undefined
   const day = query.get("day")
   const minutes = query.get("minutes")
+  const starter = !id && query.get("starter") === "monday"
   const ed = useFlowEditor({
     id,
+    starter: starter ? { name: t("routines.starterTitle"), prompt: t("routines.starterPrompt") } : undefined,
     agent: query.get("agent") ?? undefined,
     slot: day !== null && minutes !== null ? { day: Number(day), minutes: Number(minutes) } : undefined,
     routines: around?.routines ?? [],
@@ -134,6 +136,7 @@ export function FlowEditorPage() {
           {ed.failure.conflict && <Button variant="secondary" size="sm" onPress={ed.reload}>{t("flows.reload")}</Button>}
         </div>
       )}
+      {starter && !ed.restored && around && <div className={NOTICE} role="note">{t("routines.starterConfirm", { zone: around.timeZone ?? "?" })}</div>}
       <div className="min-h-0 flex-1 overflow-auto">
         {flowView ? <CanvasView ed={ed} g={g} /> : (
           <Page className="gap-4">
