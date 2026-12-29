@@ -17,13 +17,17 @@ test("the live state follows the priority order", () => {
 })
 
 test("a task whose agent left a command running waits for it, unless something says more", () => {
-  const running = [{ chatId: "tc1", why: "Test suite" }] as never
+  const running = [{ chatId: "tc1", why: "Test suite", until: null }] as never
   expect(stateOf(task(), [], none, running)).toBe("waiting")
   expect(stateOf(task({ outcome: "partial" }), [], at([status({ state: "idle" })]), running)).toBe("waiting")
   expect(stateOf(task(), [], at([status()]), running)).toBe("working")
   expect(stateOf(task(), [ask("tc1")], none, running)).toBe("needs")
   expect(stateOf(task({ taskChatId: null, chatId: "tc1" }), [], none, running), "a planned task has nothing running").toBe("queued")
   expect([inSentence("Test suite"), inSentence("CI checks"), inSentence("E2E")]).toEqual(["test suite", "CI checks", "E2E"])
+})
+
+test("a task whose agent waits for a time is waiting too", () => {
+  expect(stateOf(task(), [], none, [{ chatId: "tc1", why: "Look again", until: 900 }] as never)).toBe("waiting")
 })
 
 test("an approval of another agent in the chat does not ask on this task's behalf", () => {
