@@ -17,7 +17,7 @@ const folder = (...files: string[]) => {
   return dir
 }
 const run = <A>(work: Effect.Effect<A, never, BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, BunServices.layer))
-const nobody = { chatAccessAll: () => Effect.succeed([]), projects: () => Effect.succeed([]) }
+const nobody = { chatAccessAll: () => Effect.succeed([]), projects: () => Effect.succeed([]), routines: () => Effect.succeed([]) }
 
 test("orphans: a conversation no list shows keeps its files; a deleted one's go, and are counted", async () => {
   const dir = folder("attachments/gone/a", "runs/gone/b", "runs/_ask/c", "workspaces/p0.git/HEAD", "workspaces/note.txt")
@@ -26,7 +26,9 @@ test("orphans: a conversation no list shows keeps its files; a deleted one's go,
       const store = yield* Store
       const hidden = yield* store.createChat({ projectId: null, agentIds: [], model: "ollama/x", hidden: true })
       const project = yield* store.createProject({ name: "P", brief: "", path: null })
-      const kept = [join(dir, "attachments", hidden.id), join(dir, "workspaces", `${project.id}.git`)]
+      const agent = yield* store.createAgent({ name: "A", instructions: "", model: "ollama/x" })
+      const routine = yield* store.createRoutine({ agentId: agent.id, chatId: hidden.id, name: "R", prompt: "", cron: null, token: null, nextRunAt: null, watch: null })
+      const kept = [join(dir, "attachments", hidden.id), join(dir, "workspaces", `${project.id}.git`), join(dir, "runs", routine.id)] // its steps' outputs
       for (const k of kept) mkdirSync(k, { recursive: true })
       const report = yield* measure(dir, { projects: [], chats: [], messages: new Map() }, store)
       expect(report.cleanup).toEqual([{ id: "backups", bytes: 0 }, { id: "orphans", bytes: 15 }])
