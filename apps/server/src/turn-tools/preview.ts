@@ -1,8 +1,8 @@
 // zorel_preview (preview.ts): the project's dev server on a free port, in a shell of the chat, its page in the chat's
 // browser. It runs outside the agent's sandbox: startsAlone says when it needs no approval; else the person approves the exact command.
 import { Effect } from "effect"
-import { PREVIEW_TOOL, previewUrl, startsAlone } from "../preview"
-import { textResult } from "../tools"
+import { PREVIEW_TOOL, previewUrl, startsAlone } from "#server/workspace/preview"
+import { textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const previewCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, perms, browserProfile, step, finish, onWrite }: TurnToolCtx, args: Record<string, unknown>) {

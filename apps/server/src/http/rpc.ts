@@ -1,14 +1,14 @@
 import { ApprovalNotFound, ChatNotFound, ZorelRpc } from "@zorel/contracts/events"
-import { changes } from "../changes"
+import { changes } from "#server/lib/changes"
 import { Effect, Layer, Stream } from "effect"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Store } from "../db"
-import { decidable } from "../visibility"
-import { Actor } from "../access"
+import { decidable } from "#server/access/visibility"
+import { Actor } from "#server/access/access"
 import { Runtime } from "../runtime"
-import { notices } from "../routines"
-import { noteActivity, noteZone } from "../time-profile"
-import { seen } from "../route-helpers"
+import { notices } from "#server/routines/routines"
+import { noteActivity, noteZone } from "#server/routines/time-profile"
+import { seen } from "./route-helpers"
 
 export const EXPIRED_SHOWN_MS = 24 * 60 * 60 * 1000 // an unanswered card stays in the Pendências this long, marked expired
 

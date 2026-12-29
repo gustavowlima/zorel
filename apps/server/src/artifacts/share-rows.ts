@@ -2,7 +2,7 @@
 // something to anyone else: it only matters where that agent already reaches it (access.ts, levels.ts).
 import { ArtifactAccessInvalid, type ArtifactShare } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
-import { People } from "../access"
+import { People } from "#server/access/access"
 import type { Deps } from "./deps"
 
 export const validShareRows = (d: Deps, share: ArtifactShare) =>

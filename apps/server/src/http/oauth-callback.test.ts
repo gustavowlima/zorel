@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { HttpRouter } from "effect/http"
-import { People } from "../access"
-import { GOOGLE_CALLBACK } from "../google"
+import { People } from "#server/access/access"
+import { GOOGLE_CALLBACK } from "#server/agenda/google"
 import { callbackPage } from "./routes"
 
 test("the callback describes the connection in Portuguese and waits for confirmation", async () => {

@@ -3,9 +3,9 @@ import { Effect } from "effect"
 import { type HttpApi, type HttpApiEndpoint, HttpApiError, type HttpApiGroup } from "effect/http-api"
 import type { Repository } from "../db"
 import type { RuntimeService } from "../runtime"
-import { notFound } from "../route-helpers"
-import type { Terminals } from "../terminals"
-import { chatFolder } from "../workspace"
+import { notFound } from "./route-helpers"
+import type { Terminals } from "#server/workspace/terminals"
+import { chatFolder } from "#server/workspace/workspace"
 
 export const badRequest = () => Effect.fail(new HttpApiError.BadRequest())
 

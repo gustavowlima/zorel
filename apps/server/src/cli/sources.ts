@@ -9,8 +9,8 @@
 import { Effect, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import { existsSync } from "node:fs"
-import { InstallFailed } from "../desktop"
-import { type DownloadFailed, fetchJson, fetchText, type Hash } from "../download"
+import { InstallFailed } from "#server/computer/desktop"
+import { type DownloadFailed, fetchJson, fetchText, type Hash } from "#server/lib/download"
 import { DIRS, exe } from "./path"
 
 export type CliId = "claude" | "codex" | "antigravity" | "opencode"

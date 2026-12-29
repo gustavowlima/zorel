@@ -1,7 +1,7 @@
 // Phase 1 criteria (ARCHITECTURE §13): resend doesn't duplicate, interrupt keeps the partial,
 // kill -9 mid-turn becomes `interrupted` with the partial text on the next boot.
 import { Database } from "bun:sqlite"
-import { Actor } from "./access"
+import { Actor } from "./access/access"
 import { expect, test } from "bun:test"
 import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
@@ -10,10 +10,11 @@ import { TestClock } from "effect/testing"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
-import { Accounts } from "./accounts"
-import { Audit } from "./audit"
-import { BrowserService } from "./browser"
-import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat"
+import { Accounts } from "./accounts/accounts"
+import { Audit } from "./access/audit"
+import { BrowserService } from "./browser/browser"
+import { Busy, consolidate, mapEarlierFacts, NotFound } from "./memory/chat"
+import { DataDir } from "./storage/data-dir"
 import { type Repository, Store } from "./db"
 import { Engines, type EngineEvent } from "./engines"
 import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime"
@@ -21,12 +22,12 @@ import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDe
 RETRY.baseMs = 0 // a retry waits no time in tests
 import { CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy"
 import { Secrets } from "./secrets"
-import { ASK_TOOL } from "./team"
-import { Tools } from "./tools"
-import { Pricing } from "./pricing"
-import { WebPush } from "./web-push"
-import { Workspace } from "./workspace"
-import { Connections } from "./connections"
+import { ASK_TOOL } from "./agents/team"
+import { Tools } from "./connectors/tools"
+import { Pricing } from "./accounts/pricing"
+import { WebPush } from "./devices/web-push"
+import { Workspace } from "./workspace/workspace"
+import { Connections } from "./connectors/connections"
 
 // Every chat needs an agent (spec 015): tests that don't care who answers get a plain one, on the chat's model.
 const plainAgent = (store: Repository) => store.createAgent({ name: "Tester", instructions: "", model: "x/y" })

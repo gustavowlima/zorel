@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
-import { People } from "../access"
+import { People } from "#server/access/access"
 import { Store } from "../db"
 import { ARTIFACTS_S3_KEY } from "../secrets"
 import { buildArtifactService } from "./artifact-service"

@@ -3,10 +3,11 @@ import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, approvals, chats, messages, steps, tasks, turns } from "../schema"
-import { redact } from "../observability"
-import { STEP_RESULT_CHARS } from "../runtime/policy"
+import { redact } from "#server/lib/observability"
 import { now, toStep, toApproval, type NewApproval } from "./shared"
 import type { Core } from "./core"
+
+export const STEP_RESULT_CHARS = 4000 // of each step's output kept with the reply (its review after the turn)
 
 export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
   // ---------- steps ----------

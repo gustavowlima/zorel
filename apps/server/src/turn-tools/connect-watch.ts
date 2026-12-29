@@ -1,7 +1,7 @@
 // Waits for a service the person is connecting in Settings, then queues the agent's next turn (turn-tools/access.ts).
 import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { Cause, Effect } from "effect"
-import { isSignedIn } from "../oauth"
+import { isSignedIn } from "#server/connectors/oauth"
 import type { TurnToolCtx } from "./context"
 
 const CONNECT_EVERY = 3_000

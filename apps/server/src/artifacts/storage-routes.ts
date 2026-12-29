@@ -3,7 +3,7 @@
 // an artifact they cannot see); answers never carry credentials or a stack trace.
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { Actor } from "../access"
+import { Actor } from "#server/access/access"
 import type { StorageShape } from "./storage"
 
 const S3Body = Schema.Struct({ endpoint: Schema.String, bucket: Schema.String, region: Schema.optional(Schema.String), accessKeyId: Schema.String, secretAccessKey: Schema.String })

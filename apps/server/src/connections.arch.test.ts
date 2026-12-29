@@ -21,9 +21,9 @@ const using = (pattern: RegExp) => files.filter(({ text }) => pattern.test(text)
 /** Files that may read every connector, whoever owns it, and why. */
 const UNSCOPED: Record<string, string> = {
   "repo/mcp.ts": "defines the unscoped lookups",
-  "connections.ts": "revoking a person's sign-ins on every connector when they leave",
+  "connectors/connections.ts": "revoking a person's sign-ins on every connector when they leave",
   "secrets.ts": "preloads every connector's secrets at boot, before any person asks",
-  "bundle.ts": "import dedupes by name across the whole team's connectors; export lists only the team's (ownerId null)",
+  "storage/bundle.ts": "import dedupes by name across the whole team's connectors; export lists only the team's (ownerId null)",
   "http/routes.ts": "an OAuth return finds the connector by its callback url; it signs in the person who started it, not the owner",
   "http/settings.ts": "the process list names each connector's process for an admin; a personal one shows as 'Personal connector'",
   "main.ts": "a person who leaves has their open connections to every connector closed, the team's included",
@@ -35,6 +35,6 @@ test("only the listed files read connectors without a person (unscopedMcpServer 
 })
 
 test("the connectors table is touched only by the repository and the schema", () => {
-  const importsTable = /import\s*(?:type\s*)?\{[^}]*\bmcpServers\b[^}]*\}\s*from\s*["'](?:\.\.?\/)+schema["']/
+  const importsTable = /import\s*(?:type\s*)?\{[^}]*\bmcpServers\b[^}]*\}\s*from\s*["'](?:(?:\.\.?\/)+|#server\/)schema["']/
   expect(using(importsTable).filter((file) => !file.startsWith("repo/") && file !== "schema.ts")).toEqual([])
 })

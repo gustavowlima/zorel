@@ -1,4 +1,4 @@
-// The phone's half of device pairing (spec 021 M1; the server's half is apps/server/src/devices.ts and pairing.ts).
+// The phone's half of device pairing (spec 021 M1; the server's half is apps/server/src/devices/devices.ts and pairing.ts).
 // A team server signs people in only with one-time codes (ca0fefc): the person types the server's address and a code
 // shown as XXXX-XXXX-XXXX. It is an invite (then their name goes with it: the claim makes the person), one an admin
 // made for a lost device, one `zorel-server pair` printed, or one another of their devices made. That last one also

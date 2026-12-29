@@ -3,7 +3,7 @@
 import type { AccessLevel } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
 import { Store } from "../db"
-import { viewerScope } from "../visibility"
+import { viewerScope } from "#server/access/visibility"
 import { type AccessRow, levelOf, maxLevel, type ShareEntry } from "./access"
 import { folderLevel } from "./folder-grants"
 import type { Deps } from "./deps"

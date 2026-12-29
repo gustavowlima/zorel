@@ -1,4 +1,4 @@
-// The one place a key's identity is checked (apps/server/src/devices.ts `serverIdentity` makes the key): a signature over a
+// The one place a key's identity is checked (apps/server/src/devices/devices.ts `serverIdentity` makes the key): a signature over a
 // text, ECDSA P-256 with SHA-256, from a public key (JWK). The id it gives is the key's fingerprint, SHA-256 of its public
 // key (SPKI) in base64url: the id the relay routes by and the id the pairing invite carries. The relay's sign-in (a nonce)
 // and the signed requests to /v1 (specs/051-zorel-cloud, section 2) both go through `identityOf`.

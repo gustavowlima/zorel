@@ -1,18 +1,18 @@
-import { Agenda } from "../agenda"
-import { GOOGLE_CALLBACK, GoogleCalendar } from "../google"
-import { finishSignIn, startedBy } from "../oauth"
-import { LOCAL_ACTOR, People } from "../access"
+import { Agenda } from "#server/agenda/agenda"
+import { GOOGLE_CALLBACK, GoogleCalendar } from "#server/agenda/google"
+import { finishSignIn, startedBy } from "#server/connectors/oauth"
+import { LOCAL_ACTOR, People } from "#server/access/access"
 import { MAX_ATTACHMENT_BYTES } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { join } from "node:path"
 import designTokens from "../../../../packages/ui/src/tokens.css" with { type: "text" }
-import { DataDir, DbPath } from "../chat"
+import { DataDir, DbPath } from "#server/storage/data-dir"
 import { Store } from "../db"
 import { Secrets } from "../secrets"
-import { Tools } from "../tools"
-import { cancelImport, exportWorkspace, MAX_IMPORT_BYTES, pendingImport, stageImport } from "../transfer"
+import { Tools } from "#server/connectors/tools"
+import { cancelImport, exportWorkspace, MAX_IMPORT_BYTES, pendingImport, stageImport } from "#server/storage/transfer"
 
 // Attachments (ARCHITECTURE §12): raw body upload, outside HttpApi like the RPC route. The file goes to
 // <dataDir>/attachments/<chat>/<id>; the name travels in x-file-name (URI-encoded).

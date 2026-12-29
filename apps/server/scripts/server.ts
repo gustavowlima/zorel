@@ -6,8 +6,8 @@
 // (apps/server/scripts/release-linux.ts); by default this machine's, under apps/server/dist.
 const out = process.env.ZOREL_BUILD_DIR ?? `${import.meta.dir}/../dist`
 const target = process.env.ZOREL_TARGET as Bun.Build.CompileTarget | undefined
-// Written into the binary when set: the release's version, for the admin's update notice (src/server-version.ts), and Zorel's
-// own Google client (src/google.ts), which only the desktop app's build sets, and the key a server's update must be signed
+// Written into the binary when set: the release's version, for the admin's update notice (src/server-mode/server-version.ts), and Zorel's
+// own Google client (src/agenda/google.ts), which only the desktop app's build sets, and the key a server's update must be signed
 // with (src/setup/auto.ts), which only the server bundle's sets.
 const BUILT_IN = ["ZOREL_VERSION", "ZOREL_UPDATE_PUBKEY", "ZOREL_GOOGLE_CLIENT_ID", "ZOREL_GOOGLE_CLIENT_SECRET"]
 const result = await Bun.build({

@@ -122,7 +122,7 @@ export class UndoConflict extends Schema.Error<UndoConflict>("zorel/UndoConflict
   { _tag: Schema.tag("UndoConflict"), files: Schema.Array(Schema.String) },
   { httpApiStatus: 409 }
 ) {}
-// Git in the chat's folder (apps/server/src/git.ts). files: the changed paths (porcelain), pr: the open pull
+// Git in the chat's folder (apps/server/src/git/git.ts). files: the changed paths (porcelain), pr: the open pull
 // request of the branch when the GitHub CLI finds one.
 export const GitStatus = Schema.Struct({
   repo: Schema.Boolean,

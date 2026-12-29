@@ -42,7 +42,7 @@ test("the agent gets what was said around each point, quoted, not only the summa
 })
 
 test("the agent's own instructions name real tools and send it to look for context first", async () => {
-  const { ZOREL } = await import("../team")
+  const { ZOREL } = await import("#server/agents/team")
   expect(ZOREL.instructions).toContain("zorel_search_memories")
   expect(ZOREL.instructions).not.toContain("zorel_memory")
   expect(ZOREL.instructions).toContain("Research first")

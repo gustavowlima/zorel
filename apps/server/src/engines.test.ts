@@ -6,16 +6,16 @@ import { join } from "node:path"
 process.env.ZOREL_API_ENGINE = "direct" // these tests drive the direct API engine against a mock server
 import { type Agent, DEFAULT_PERMISSIONS, type Memory, type Message, namedSkills, skillHandle } from "@zorel/contracts"
 import { Effect, Stream } from "effect"
-import { buildTurn, OUTSIDE_TEXT_RULE, PINNED_PAGES_CHARS, pinnedPagesText, UNTRUSTED_NOTICE, grounded, mappedOf, memoryNote, mentioned, namedPoints, parseConsolidation, pinned, readPage, reviewed, sectionOf, similar, spread, withinBudget } from "./context"
+import { buildTurn, OUTSIDE_TEXT_RULE, PINNED_PAGES_CHARS, pinnedPagesText, UNTRUSTED_NOTICE, grounded, mappedOf, memoryNote, mentioned, namedPoints, parseConsolidation, pinned, readPage, reviewed, sectionOf, similar, spread, withinBudget } from "./memory/context"
 import { ANTIGRAVITY_SETTINGS, antigravityDir, imagesNotShown, parseAntigravityModels, parseAntigravityUsage, cheapModel, claudeArgs, claudeParser, classifyMessage, codexArgs, codexParser, commandStep, Engines, engineLabel, sessionless, splitModel, transcript, type EngineEvent, type Parser, type Turn, type TurnFile, type TurnMessage } from "./engines"
 import { codexFailure, codexStep, windowsOf } from "./engines/codex"
-import { hasCredential, redact } from "./observability"
-import { stretchOf } from "./chat"
+import { hasCredential, redact } from "./lib/observability"
+import { stretchOf } from "./memory/chat"
 import { reachOf } from "./engines/fs-scope"
-import { routerModel } from "./router"
+import { routerModel } from "./runtime/router"
 import { ftsQuery } from "./db"
 import { Secrets } from "./secrets"
-import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, freeName, guarded, injectionWarning, needsApproval, readResult, resultText, textResult } from "./tools"
+import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, freeName, guarded, injectionWarning, needsApproval, readResult, resultText, textResult } from "./connectors/tools"
 
 const REACH = reachOf("/tmp/zorel-data", "c", undefined) // what every turn names (tests)
 const feed = (p: Parser, file: string) =>

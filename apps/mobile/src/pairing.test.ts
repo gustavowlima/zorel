@@ -1,4 +1,4 @@
-// The phone's pairing against the server's real front door (apps/server/src/server-routes.ts, devices.ts) on a
+// The phone's pairing against the server's real front door (apps/server/src/server-mode/server-routes.ts, devices.ts) on a
 // temporary database: codes made by the server's own pairing.ts, every request through the same guard a phone meets
 // (no cookie, no Origin). A change on either side that breaks the phone fails here, not on someone's phone.
 import { afterAll, beforeAll, expect, test } from "bun:test"
@@ -9,13 +9,13 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
 import { Base64Url } from "effect/encoding"
 import { HttpRouter } from "effect/http"
-import { makeAuth, migrateAuth, type ZorelAuth } from "../../server/src/auth"
+import { makeAuth, migrateAuth, type ZorelAuth } from "../../server/src/server-mode/auth"
 import { type Repository, Store } from "../../server/src/db"
-import { serverIdentity } from "../../server/src/devices"
-import { codeKey as serverCodeKey, issueCode } from "../../server/src/pairing"
+import { serverIdentity } from "../../server/src/devices/devices"
+import { codeKey as serverCodeKey, issueCode } from "../../server/src/devices/pairing"
 import { Runtime } from "../../server/src/runtime"
-import { serverModeFrom } from "../../server/src/server-mode"
-import { serverRoutes } from "../../server/src/server-routes"
+import { serverModeFrom } from "../../server/src/server-mode/server-mode"
+import { serverRoutes } from "../../server/src/server-mode/server-routes"
 import { readDevices } from "./devices"
 import { needsSignature, signedHeaders } from "./signing"
 import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing"

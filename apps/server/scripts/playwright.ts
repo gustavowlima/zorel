@@ -1,5 +1,5 @@
 // Copies playwright-core next to the compiled server (dist/playwright-core). The server doesn't carry it inside
-// its binary: the package reads its own files through __dirname at run time (see apps/server/src/browser.ts).
+// its binary: the package reads its own files through __dirname at run time (see apps/server/src/browser/browser.ts).
 // The source is a link into Bun's store on every system, so it is resolved and copied as real files.
 import { cpSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"

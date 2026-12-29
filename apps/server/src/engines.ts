@@ -25,9 +25,9 @@ import type { Approver } from "#server/engines/session"
 import type { EngineSession } from "#server/engines/session"
 import { CliFailed, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, prepared } from "#server/engines/session"
 import { Secrets, type SecretStore } from "./secrets"
-import { resultText, type Session, type ToolDef } from "./tools"
+import { resultText, type Session, type ToolDef } from "./connectors/tools"
 import { which } from "./cli/index"
-import { exitNumber, lastWords, lines, runToEnd, whyNotRun } from "./command"
+import { exitNumber, lastWords, lines, runToEnd, whyNotRun } from "./lib/command"
 
 export interface TurnFile {
   readonly name: string

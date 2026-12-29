@@ -1,8 +1,8 @@
 import { MeetingNotesRevisionFailed, MEETING_NOTES_MAX, meetingNotesModel, type MeetingNotesRevision, type Segment } from "@zorel/contracts"
 import { Effect } from "effect"
-import { firstJson } from "../agent-draft"
+import { firstJson } from "#server/agents/agent-draft"
 import { linkReferences } from "./extract"
-import { askIsolated } from "../chat"
+import { askIsolated } from "#server/memory/chat"
 import { classifyMessage, PROVIDERS, splitModel } from "../engines"
 
 const TRANSCRIPT_CONTEXT = 24_000

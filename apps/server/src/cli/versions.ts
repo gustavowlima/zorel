@@ -7,7 +7,7 @@
 import { type Duration, Effect } from "effect"
 import { ChildProcess } from "effect/process"
 import { dirname } from "node:path"
-import { runToEnd } from "../command"
+import { runToEnd } from "#server/lib/command"
 import { cliDirs, which } from "./path"
 import { type CliId, planFor, SOURCES } from "./sources"
 
