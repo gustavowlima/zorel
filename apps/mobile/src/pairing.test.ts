@@ -1,4 +1,4 @@
-// The phone's pairing against the server's real front door (apps/server/src/server-routes.ts, devices.ts) on a
+// The phone's pairing against the server's real front door (apps/server/src/server-mode/server-routes.ts, devices.ts) on a
 // temporary database: codes made by the server's own pairing.ts, every request through the same guard a phone meets
 // (no cookie, no Origin). A change on either side that breaks the phone fails here, not on someone's phone.
 import { afterAll, beforeAll, expect, test } from "bun:test"
