@@ -5,11 +5,11 @@ import { Effect, Layer } from "effect"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Actor } from "./access"
+import { Actor } from "#server/access"
 import { gitClone } from "./clone"
-import { Connections, type ConnectionsService } from "./connections"
+import { Connections, type ConnectionsService } from "#server/connections"
 import { authorOf, makeGitHub, refusal, repositoriesOf, signedIn } from "./github"
-import { mcpEnvName, Secrets } from "./secrets"
+import { mcpEnvName, Secrets } from "#server/secrets"
 
 const server = process.env.ZOREL_SERVER
 afterEach(() => {

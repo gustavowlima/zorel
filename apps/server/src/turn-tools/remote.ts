@@ -2,8 +2,8 @@
 // command; a host seen for the first time is trusted only after they compare its key. Never from outside text.
 import { Effect } from "effect"
 import { Actions } from "../audit"
-import * as Ssh from "../ssh"
-import { REMOTE_KEY_TOOL, REMOTE_TOOLS } from "../ssh"
+import * as Ssh from "#server/computer/ssh"
+import { REMOTE_KEY_TOOL, REMOTE_TOOLS } from "#server/computer/ssh"
 import { textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

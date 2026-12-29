@@ -7,11 +7,11 @@ import { BunServices } from "@effect/platform-bun"
 import { type FileDiff, GitFailed, type GitStatus } from "@zorel/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { rmdirSync } from "node:fs"
-import { which } from "./cli/index"
-import type { Ran } from "./command"
-import { readText } from "./fs-ops"
+import { which } from "#server/cli/index"
+import type { Ran } from "#server/command"
+import { readText } from "#server/fs-ops"
 import { ghRepo, isNetworkUrl, makeGitRun } from "./git-run"
-import { firstOf } from "./text"
+import { firstOf } from "#server/text"
 
 const MAX_DIFF = 40_000 // diff text handed to the model for a draft, and shown of one file
 const MAX_NEW_FILES = 200 // new files read for the panel's diff

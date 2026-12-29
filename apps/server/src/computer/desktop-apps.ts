@@ -7,10 +7,10 @@ import type { DesktopApp } from "@zorel/contracts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { Effect } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { normalize } from "./db"
+import { normalize } from "#server/db"
 import type { Cli, Envelope } from "./desktop"
-import { RISKY } from "./permissions"
-import { textResult, type ToolDef } from "./tools"
+import { RISKY } from "#server/permissions"
+import { textResult, type ToolDef } from "#server/tools"
 
 const MAX_LINES = 160
 

@@ -2,8 +2,8 @@
 // apps given to it (spec 008).
 import { Effect } from "effect"
 import { projectFor } from "../chat"
-import { checkFolder, COMPUTER_TOOL_NAMES, WRITING_COMPUTER_TOOLS } from "../computer"
-import { CHANGING_DESKTOP_TOOLS, DESKTOP_TOOL_NAMES } from "../desktop-apps"
+import { checkFolder, COMPUTER_TOOL_NAMES, WRITING_COMPUTER_TOOLS } from "#server/computer/computer"
+import { CHANGING_DESKTOP_TOOLS, DESKTOP_TOOL_NAMES } from "#server/computer/desktop-apps"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
 import { compact, guarded, resultText } from "../tools"
 import { routeCall } from "./connectors"
