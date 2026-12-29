@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { agenda, statusOf, type RoutineLike } from "./agenda"
-import { DAY_MS, todayAt } from "./dates"
+import { DAY_MS, todayAt } from "../agenda/time"
 
 const routine = (id: string, enabled: boolean, next: number | null, token: boolean): RoutineLike & { name: string } => ({
   id, name: id, enabled, onDayStart: false, nextRunAt: next, dayRanOn: null, watch: null, token: token ? "t" : null

@@ -6,6 +6,7 @@
 // the `zorel-server pair` command loads it without the server.
 import type { Database } from "bun:sqlite"
 import { createHash, randomBytes } from "node:crypto"
+import { codeKey } from "@zorel/contracts/invite"
 import type { Role } from "#server/server-mode/auth"
 
 export const CODE_MS = 10 * 60 * 1000
@@ -16,15 +17,6 @@ export function newCode(): string {
   const bytes = randomBytes(12)
   const chars = [...bytes].map((b) => ALPHABET[b & 31]).join("")
   return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`
-}
-
-/** What a typed code is compared as: case, spaces and dashes don't matter; i/l read as 1, o as 0. */
-export function codeKey(typed: string): string {
-  return typed
-    .toUpperCase()
-    .replace(/[IL]/g, "1")
-    .replace(/O/g, "0")
-    .replace(/[^0-9A-Z]/g, "")
 }
 
 export const codeHash = (typed: string) => createHash("sha256").update(codeKey(typed)).digest("base64url")

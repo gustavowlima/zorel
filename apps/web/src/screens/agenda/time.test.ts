@@ -62,9 +62,12 @@ describe("the week and the day start", () => {
     expect(iso(startOfDay("2018-11-03", SP))).toBe("2018-11-03T03:00:00Z")
   })
 
-  test("today at a time is the day's midnight plus the minutes", () => {
+  test("today at a time is that time on the clock", () => {
     const now = earliestIn(civil(2026, 11, 12, 15, 0), "UTC")!
     expect(iso(todayAt(now, 9 * 60, "UTC"))).toBe("2026-11-12T09:00:00Z")
+    const changed = Date.UTC(2026, 2, 29, 15) // Lisbon's clocks went forward at 01:00 that day
+    expect(iso(todayAt(changed, 9 * 60, LISBON)), "09:00, not 10:00").toBe("2026-03-29T08:00:00Z")
+    expect(iso(todayAt(changed, 90, LISBON)), "01:30 is skipped").toBe("2026-03-29T01:30:00Z")
     expect(iso(atMinutes("2026-11-12", 9 * 60 + 30, "UTC"))).toBe("2026-11-12T09:30:00Z")
     expect(atMinutes("2026-03-29", 90, LISBON), "01:30 is skipped").toBeNull()
   })

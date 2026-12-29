@@ -3,7 +3,7 @@
 // one step that waits for you), the end stays quiet; the steps between take the chart series.
 import { t } from "@zorel/i18n"
 import { Stop, Filter, CommentIcon, ShieldCheck, Split, Wrench, Bolt, type ZIcon } from "@zorel/icons"
-import { weekdayAbbr } from "../dates"
+import { weekdayAbbr } from "../../agenda/format"
 import { tk } from "../i18n"
 import type { Kind, Node } from "./model"
 import { text } from "./model"

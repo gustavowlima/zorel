@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { blockPosition, blocksOf, dropTarget, dropTargetAt } from "./week-view"
-import { DAY_MS } from "./dates"
+import { DAY_MS } from "../agenda/time"
 import type { Routine, Week } from "./data"
 
 describe("week view rules", () => {

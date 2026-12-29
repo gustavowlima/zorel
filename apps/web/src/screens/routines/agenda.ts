@@ -1,6 +1,6 @@
 // The routines as an agenda (apps/desktop routines/mod.rs): timed ones by day (soonest first), then what runs when
 // something happens, what runs only on demand, and what is off.
-import { DAY_MS, dayKey, todayAt } from "./dates"
+import { DAY_MS, dayOf, todayAt } from "../agenda/time"
 
 export interface RoutineLike {
   id: string
@@ -27,7 +27,7 @@ function nextAt(r: RoutineLike, now: number, dayStart: number): number | null {
   if (!r.enabled) return null
   if (!r.onDayStart) return r.nextRunAt
   const today = todayAt(now, dayStart)
-  const ranToday = r.dayRanOn === dayKey(now)
+  const ranToday = r.dayRanOn === dayOf(now)
   return ranToday || today < now ? today + DAY_MS : today
 }
 
@@ -46,7 +46,7 @@ export function agenda<R extends RoutineLike>(routines: readonly R[], now: numbe
   const out: Array<{ group: Group; slots: Array<Slot<R>> }> = []
   for (const { routine, at } of timed) {
     const last = out.at(-1)
-    if (last?.group.kind === "day" && dayKey(last.group.at) === dayKey(at)) last.slots.push({ routine, at })
+    if (last?.group.kind === "day" && dayOf(last.group.at) === dayOf(at)) last.slots.push({ routine, at })
     else out.push({ group: { kind: "day", at }, slots: [{ routine, at }] })
   }
   const untimed = routines.filter((r) => nextAt(r, now, dayStart) === null)

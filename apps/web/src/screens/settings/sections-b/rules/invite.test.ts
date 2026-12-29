@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { claimTarget, hostOf, mayPair, pairingCode, parseInvite, serverFrom, serverOrigin, verdictLine } from "./invite"
+import { claimTarget, hostOf, mayPair, parseInvite, serverFrom, serverOrigin, verdictLine } from "./invite"
 
 const FP = "R4ELcVLBUcuyZhe0axjRdImTY2qWzdEQoD7tf1EtSvY"
 
@@ -44,13 +44,6 @@ test("http is only for this machine", () => {
   expect(parseInvite(link("http://127.0.0.1:4317"))).toBeDefined()
   expect(parseInvite(link("http://[::1]:4317"))).toBeDefined()
   expect(parseInvite(link("http://192.168.0.2:4317"))).toBeUndefined()
-})
-
-test("a code reads as the server compares it", () => {
-  expect(pairingCode("abcd-efgh-jkmn")).toBe("ABCD-EFGH-JKMN")
-  expect(pairingCode("o1il oooo 2345")).toBe("0111-0000-2345")
-  expect(pairingCode("ABCD-EFGH-JKM")).toBeUndefined()
-  expect(pairingCode("ABCD-EFGH-JKMNP")).toBeUndefined()
 })
 
 test("an address without a scheme is https", () => {

@@ -135,9 +135,9 @@ export function atMinutes(day: Day, minutes: number, zone = systemZone()): numbe
   return earliestIn({ year, month, day: d, hour: Math.floor(minutes / 60), minute: minutes % 60 }, zone)
 }
 
-/** Today's local midnight plus `minutes` (when the person's day starts), in ms. */
+/** Today at `minutes` on the clock (when the person's day starts), in ms; a time the clock skips moves on by the gap. */
 export const todayAt = (now: number, minutes: number, zone = systemZone()): number =>
-  startOfDay(dayOf(now, zone), zone) + minutes * MINUTE_MS
+  atMinutes(dayOf(now, zone), minutes, zone) ?? startOfDay(dayOf(now, zone), zone) + minutes * MINUTE_MS
 
 /** Monday 00:00 (local) of the week `offset` weeks from the one `now` is in. */
 export function weekStart(now: number, offset: number, zone = systemZone()): number {

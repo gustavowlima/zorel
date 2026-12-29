@@ -55,6 +55,8 @@ export { commentError } from "./api/comments"
 export { COALESCE_MS, createCommentStore, RETRY_MS, type CommentApi, type CommentFilter, type CommentSnapshot, type CommentStore, type PushThreads } from "./comment-store"
 export { Anchor, Author, COMMENT_ERRORS, MAX_BODY, MAX_QUOTE, MAX_THREADS, type Comment, type CommentError, type InboxEntry, type MentionRef, type Thread, type ThreadStatus } from "@zorel/contracts/comments"
 export { kindOfFile, type ContentKind } from "@zorel/contracts/content-kind"
+/** An invite link, read the way the phone reads it. */
+export { type Invite, parseInvite } from "@zorel/contracts/invite"
 export { STEP_CUT } from "@zorel/contracts/steps"
 /** What a message's text and steps carry that is drawn as more than text (the phone reads the same). */
 export { artifactsOf, browserUse, type Copy, excerpt, isFrom, proposalOf, type Quote, readQuote, type Report, report, shownCopies, taskLinkOf, withQuote } from "@zorel/contracts/chat-text"
