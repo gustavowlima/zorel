@@ -35,8 +35,8 @@ export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("ml-auto flex items-center gap-2 whitespace-nowrap phone:ml-0 phone:max-w-full phone:grow phone:overflow-x-auto phone:[scrollbar-width:none] phone:[&::-webkit-scrollbar]:hidden", TABS_GIVE_WAY, MAIN_STAYS, className)} />
 }
 
-/** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
-export function TopBar({ title, crumbs, back, children }: { title: string; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
+/** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). `sub`: a muted line under the title, on a phone only (who is in a chat). */
+export function TopBar({ title, sub, crumbs, back, children }: { title: string; sub?: string | undefined; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
   const slot = useContext(TopBarSlot)
   const controls = useContext(PageControlsSlot)
   // -top-px, here, in the crumbs and on the sidebar's name: letters sit 1px low in their line, and these share a row with icons.
@@ -44,7 +44,12 @@ export function TopBar({ title, crumbs, back, children }: { title: string; crumb
     <TopBarRow>
       {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
       {back && <span className={cx("-ml-1.75 inline-flex flex-none", crumbs !== undefined && "phone:hidden")}><BackButton label={back.label} onPress={back.onPress} /></span>}
-      {crumbs ?? <h1 className="relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg phone:flex-[999_1_6rem] phone:text-lead phone:leading-10">{title}</h1>}
+      {crumbs ?? (
+        <div className="min-w-0 phone:flex-[999_1_6rem]">
+          <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg phone:text-lead", !sub && "phone:leading-10")}>{title}</h1>
+          {sub && <p className="m-0 hidden truncate text-small leading-small text-fg-muted phone:block">{sub}</p>}
+        </div>
+      )}
       <TopBarEnd>
         {controls && <div ref={controls.setSlot} className="contents" />}
         {children}
