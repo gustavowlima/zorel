@@ -314,7 +314,7 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/settings/meetings/account-browser", "/api/settings/meetings/openrouter-models", "/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
+const ADMIN_READ = ["/api/settings/meetings/account-browser", "/api/settings/meetings/openrouter-models", "/api/audit", "/api/keys", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
 const ADMIN_WRITE = ["/api/settings/meetings", "/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/desktop", "/api/cli/", "/api/version/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
 export const under = (path: string, prefixes: ReadonlyArray<string>) => {
   const lower = path.toLowerCase()
@@ -323,12 +323,15 @@ export const under = (path: string, prefixes: ReadonlyArray<string>) => {
 // Connectors are not here: a member may add and manage their own, so the handlers decide per connector (connections.ts):
 // the team's connectors are an admin's to change (`AdminsOnly`), a person's own are theirs alone.
 // A chat's preview types a command into a shell of the server, as its terminals do: the same people.
+// The whole database, everyone's private chats included: the server owner's alone, to take or to replace.
+const OWNER_ONLY = ["/api/workspace/export", "/api/workspace/import"]
 const PREVIEW = /^\/api\/chats\/[^/]+\/preview$/i
-export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | undefined {
+export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | "owners_only" | undefined {
   const write = !SAFE_METHODS.has(method)
-  const admins = write ? under(path, ADMIN_WRITE) || PREVIEW.test(path) : under(path, ADMIN_READ)
+  const admins = under(path, OWNER_ONLY) || (write ? under(path, ADMIN_WRITE) || PREVIEW.test(path) : under(path, ADMIN_READ))
   if (!admins) return undefined
-  return p.role === "member" ? "admins_only" : undefined
+  if (p.role === "member") return "admins_only"
+  return p.role !== "owner" && under(path, OWNER_ONLY) ? "owners_only" : undefined
 }
 
 // The phone reads artifacts and never changes them (spec 044, W11): every write under these prefixes (trash, restore,

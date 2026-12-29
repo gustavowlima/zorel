@@ -65,6 +65,10 @@ export function teamRoutes<R = never>(a: ZorelAuth, onRemoved: (userId: string) 
     })
   )
 
+  // Someone who could invite no longer can: a code they kept would let them back in. Codes don't say who made them, so
+  // every one still open goes.
+  const dropInvitations = (was: Role) => void (was !== "member" && a.db.query("DELETE FROM pairing_codes WHERE role IS NOT NULL AND used = 0").run())
+
   // An invite: a code, shown once, that makes a new person with this role on the device that claims it.
   const Invite = HttpRouter.add("POST", "/api/team/invitations", (req) =>
     Effect.gen(function* () {
@@ -120,6 +124,7 @@ export function teamRoutes<R = never>(a: ZorelAuth, onRemoved: (userId: string) 
       if ((role === "owner" || current === "owner") && me.role !== "owner") return reply({ error: "owners_only" }, 403)
       if (current === "owner" && role !== "owner" && owners(a) <= 1) return reply({ error: "last_owner" }, 409) // always one owner
       a.db.query("UPDATE auth_members SET role = ? WHERE userId = ?").run(role, userId)
+      if (role !== current && role !== "owner") dropInvitations(current)
       live.end({ personId: userId }, ENDED.changed) // their sockets reconnect with the new role
       log(me, "team.role_changed", { type: "person", id: userId, name: `${current} → ${role}` })
       return reply({ ok: true })
@@ -138,6 +143,7 @@ export function teamRoutes<R = never>(a: ZorelAuth, onRemoved: (userId: string) 
         if (current === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
         if (current === "owner" && owners(a) <= 1) return reply({ error: "last_owner" }, 409)
         a.db.query("DELETE FROM auth_members WHERE userId = ?").run(userId)
+        dropInvitations(current)
         a.db.query("DELETE FROM auth_sessions WHERE userId = ?").run(userId)
         live.end({ personId: userId }, ENDED.removed) // and the sockets those sessions opened close now
 

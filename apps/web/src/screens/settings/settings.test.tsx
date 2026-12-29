@@ -246,6 +246,15 @@ test("storage cleans only after asking, and hides empty cleanup options", async 
   await waitFor(() => expect(screen.queryByText("Free up space")).toBeNull())
 })
 
+test("moving the workspace isn't offered to someone the server refuses it to", async () => {
+  settings.storage.mockResolvedValue(report)
+  settings.importState.mockRejectedValue(new Error("owners_only"))
+  render(<MemoryRouter><Storage /></MemoryRouter>)
+  expect(await screen.findByText("Big chat")).toBeTruthy()
+  expect(screen.queryByText("Data transfer")).toBeNull()
+  expect(screen.queryByRole("button", { name: /export/i })).toBeNull()
+})
+
 test("a pending import can be cancelled", async () => {
   settings.storage.mockResolvedValue(report)
   settings.importState.mockResolvedValue({ pending: true, projects: 2, chats: 5 })

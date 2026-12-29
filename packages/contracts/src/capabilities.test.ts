@@ -113,6 +113,9 @@ test("canonicalPath refuses what it can't read the same way", () => {
 test("lists match any case and the terminals are admins'", () => {
   expect(adminCheck("GET", "/API/Workspace/Export", { role: "member" })).toBe("admins_only")
   expect(adminCheck("GET", "/api/terminals", { role: "member" })).toBe("admins_only")
+  // The whole database: the owner's alone, to take or to replace (an admin doesn't read others' private chats).
+  for (const [method, path] of [["GET", "/API/Workspace/Export"], ["GET", "/api/workspace/import"], ["POST", "/api/workspace/import"], ["DELETE", "/api/workspace/import"]] as const)
+    expect([method, path, ...["member", "admin", "owner"].map((role) => adminCheck(method, path, { role }))]).toEqual([method, path, "admins_only", "owners_only", undefined])
   expect(adminCheck("GET", "/api/terminals", { role: "admin" })).toBeUndefined()
   expect(adminCheck("POST", "/API/Chats/c1/Preview", { role: "member" })).toBe("admins_only") // it runs a command
   expect(adminCheck("POST", "/api/chats/c1/preview", { role: "owner" })).toBeUndefined()
