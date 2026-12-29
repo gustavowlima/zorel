@@ -13,7 +13,7 @@ import type { RuntimeCore } from "./core"
 import { ACTION_CHANGED, actionHash } from "./action-hash"
 import { type Decision, ev, QUESTION_LABEL } from "./policy"
 import { effectiveAccess } from "../team"
-import { PREVIEW_TOOL } from "../preview"
+import { PREVIEW_TOOL } from "#server/workspace/preview"
 import type { RunStepApproval } from "./types"
 
 // How long a card in a task may wait before the agent that handed the task out goes on without it (spec 058). Mutable so

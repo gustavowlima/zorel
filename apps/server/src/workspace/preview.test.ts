@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { freePort, outputTail, previewFolder, previewKey, previewLine, previewUrl, startsAlone, waitForPort } from "./preview"
 import { Procs } from "./procs"
-import { makePreviews } from "./runtime/previews"
+import { makePreviews } from "#server/runtime/previews"
 
 const scripts = [
   { name: "dev", command: "vite" },

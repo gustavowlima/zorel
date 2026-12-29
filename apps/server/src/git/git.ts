@@ -9,7 +9,7 @@ import { Context, Effect, FileSystem, Layer } from "effect"
 import { rmdirSync } from "node:fs"
 import { which } from "#server/cli/index"
 import type { Ran } from "#server/command"
-import { readText } from "#server/fs-ops"
+import { readText } from "#server/workspace/fs-ops"
 import { ghRepo, isNetworkUrl, makeGitRun } from "./git-run"
 import { firstOf } from "#server/text"
 

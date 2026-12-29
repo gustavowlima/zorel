@@ -18,14 +18,14 @@ import { Connections } from "#server/connections"
 import { Store } from "#server/db"
 import { Engines } from "#server/engines"
 import { AppLive, SESSION } from "#server/main"
-import { freePort } from "#server/preview"
+import { freePort } from "#server/workspace/preview"
 import { Pricing } from "#server/accounts/pricing"
 import { applyPendingReset, sweepReset } from "./reset"
 import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
 import { serverReady } from "#server/server-ready"
 import { Tools } from "#server/tools"
-import { Workspace } from "#server/workspace"
+import { Workspace } from "#server/workspace/workspace"
 
 const dir = mkdtempSync(join(tmpdir(), "zorel-reset-e2e-"))
 const port = await freePort()

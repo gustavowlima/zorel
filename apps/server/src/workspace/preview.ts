@@ -7,7 +7,7 @@ import type { Access } from "@zorel/contracts"
 import { Effect, Schedule } from "effect"
 import { existsSync, statSync } from "node:fs"
 import { relative, resolve, sep } from "node:path"
-import { decideCommand } from "./engines/policy"
+import { decideCommand } from "#server/engines/policy"
 import { Procs, subtree } from "./procs"
 
 export const PREVIEW_TOOL = {

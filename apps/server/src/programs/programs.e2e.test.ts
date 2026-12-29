@@ -22,7 +22,7 @@ import { serverIdentity } from "#server/devices/devices"
 import { Engines } from "../engines"
 import { AppLive } from "../main"
 import { issueCode } from "#server/devices/pairing"
-import { freePort } from "../preview"
+import { freePort } from "#server/workspace/preview"
 import { Pricing } from "#server/accounts/pricing"
 import { Runtime } from "../runtime"
 import { Secrets } from "../secrets"
@@ -30,7 +30,7 @@ import { serverModeFrom } from "#server/server-mode/server-mode"
 import { serverReady } from "../server-ready"
 import { serverRoutes } from "#server/server-mode/server-routes"
 import { Tools } from "../tools"
-import { Workspace } from "../workspace"
+import { Workspace } from "#server/workspace/workspace"
 
 const port = await freePort()
 const base = `http://localhost:${port}`

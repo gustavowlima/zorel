@@ -20,7 +20,7 @@ import { Runtime } from "../src/runtime"
 import { Secrets } from "../src/secrets"
 import { Tools } from "../src/tools"
 import { startVectors, vectorsReady } from "../src/vectors"
-import { Workspace } from "../src/workspace"
+import { Workspace } from "../src/workspace/workspace"
 
 const MODEL = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "sonnet"
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1]!.split(",") : ["installed", "bare", "zorel"]

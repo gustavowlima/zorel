@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Layer } from "effect"
-import { held } from "./held"
+import { held } from "#server/held"
 import { parseLsof, Procs } from "./procs"
 import { parseFrame, Ring, runLine, scriptsOf, serversUnder, shellCommand, Terminals } from "./terminals"
 

@@ -5,7 +5,7 @@ import { type ContentKind, kindOfFile } from "@zorel/contracts/content-kind"
 import { Effect } from "effect"
 import { basename } from "node:path"
 import { LOCAL_ACTOR } from "../access"
-import { rawPath } from "../fs-ops"
+import { rawPath } from "#server/workspace/fs-ops"
 import { type Deps, MAX_ARTIFACT_BYTES } from "./deps"
 import type { ArtifactRow } from "./repo"
 

@@ -18,13 +18,13 @@ import { Connections } from "./connections"
 import { Store } from "./db"
 import { Engines } from "./engines"
 import { AppLive, SESSION } from "./main"
-import { freePort } from "./preview"
+import { freePort } from "./workspace/preview"
 import { Pricing } from "./accounts/pricing"
 import { Runtime } from "./runtime"
 import { Secrets } from "./secrets"
 import { serverReady } from "./server-ready"
 import { Tools } from "./tools"
-import { Workspace } from "./workspace"
+import { Workspace } from "./workspace/workspace"
 
 const port = await freePort()
 const base = `http://localhost:${port}`

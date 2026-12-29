@@ -2,10 +2,10 @@
 import { Effect } from "effect"
 import type { Chat } from "@zorel/contracts"
 import { projectFor } from "../chat"
-import { freePort, outputTail, portsOf, previewFolder, previewKey, previewLine, waitForPort } from "../preview"
-import { Procs } from "../procs"
+import { freePort, outputTail, portsOf, previewFolder, previewKey, previewLine, waitForPort } from "#server/workspace/preview"
+import { Procs } from "#server/workspace/procs"
 import { sharedRun } from "../scoped-run"
-import { managerOf, scriptsOf } from "../terminals"
+import { managerOf, scriptsOf } from "#server/workspace/terminals"
 import type { RuntimeBase } from "./core"
 
 export const makePreviews = Effect.fnUntraced(function* ({ store, workspace, procs, terminals, browsers }: Pick<RuntimeBase, "store" | "workspace" | "procs" | "terminals" | "browsers">) {

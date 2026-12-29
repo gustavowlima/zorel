@@ -25,7 +25,7 @@ import { Secrets } from "#server/secrets"
 import { serverModeFrom } from "./server-mode"
 import { serverRoutes } from "./server-routes"
 import { Tools } from "#server/tools"
-import { Workspace } from "#server/workspace"
+import { Workspace } from "#server/workspace/workspace"
 import { serverReady } from "#server/server-ready"
 import { Connections } from "#server/connections"
 

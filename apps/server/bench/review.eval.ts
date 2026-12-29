@@ -18,7 +18,7 @@ import { Pricing } from "../src/accounts/pricing"
 import { Runtime } from "../src/runtime"
 import { Secrets } from "../src/secrets"
 import { Tools } from "../src/tools"
-import { Workspace } from "../src/workspace"
+import { Workspace } from "../src/workspace/workspace"
 
 type Expect = "approved" | "changes_requested"
 type Case = { readonly name: string; readonly expect: Expect; readonly code: string; readonly note?: string }

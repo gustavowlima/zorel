@@ -1,7 +1,7 @@
 // zorel_preview (preview.ts): the project's dev server on a free port, in a shell of the chat, its page in the chat's
 // browser. It runs outside the agent's sandbox: startsAlone says when it needs no approval; else the person approves the exact command.
 import { Effect } from "effect"
-import { PREVIEW_TOOL, previewUrl, startsAlone } from "../preview"
+import { PREVIEW_TOOL, previewUrl, startsAlone } from "#server/workspace/preview"
 import { textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

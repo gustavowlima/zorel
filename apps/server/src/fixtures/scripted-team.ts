@@ -13,7 +13,7 @@ import { Pricing } from "#server/accounts/pricing"
 import { Runtime } from "../runtime"
 import { Secrets } from "../secrets"
 import { Tools } from "../tools"
-import { Workspace } from "../workspace"
+import { Workspace } from "#server/workspace/workspace"
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<string>
 export type Turn = { readonly last: string; readonly system: string; readonly cwd: string; readonly call: Call }

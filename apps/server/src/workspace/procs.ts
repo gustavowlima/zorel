@@ -9,8 +9,8 @@ import { BunServices } from "@effect/platform-bun"
 import { Context, Duration, Effect, Layer, Queue, RcRef, Semaphore, Stream } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { readdirSync, readFileSync } from "node:fs"
-import { runToEnd } from "./command"
-import { staysRunning } from "./scoped-run"
+import { runToEnd } from "#server/command"
+import { staysRunning } from "#server/scoped-run"
 
 export interface Proc {
   readonly pid: number

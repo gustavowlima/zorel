@@ -14,13 +14,13 @@ import { TerminalFrame, type TerminalMessage } from "@zorel/contracts/terminal"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Socket } from "effect/socket"
-import { closeWhenEnded } from "./server-mode/live-sessions"
-import { Store } from "./db"
-import { scopedRun } from "./scoped-run"
+import { closeWhenEnded } from "#server/server-mode/live-sessions"
+import { Store } from "#server/db"
+import { scopedRun } from "#server/scoped-run"
 import { Workspace } from "./workspace"
-import { projectFor } from "./chat"
+import { projectFor } from "#server/chat"
 import { type Proc, Procs, subtree } from "./procs"
-import { which } from "./cli/index"
+import { which } from "#server/cli/index"
 
 const MAX_TERMINALS = 12 // live shells at once, across chats
 const SCROLLBACK = 256 * 1024 // output kept for a reattach

@@ -25,7 +25,7 @@ import { ASK_TOOL } from "./team"
 import { Tools } from "./tools"
 import { Pricing } from "./accounts/pricing"
 import { WebPush } from "./devices/web-push"
-import { Workspace } from "./workspace"
+import { Workspace } from "./workspace/workspace"
 import { Connections } from "./connections"
 
 // Every chat needs an agent (spec 015): tests that don't care who answers get a plain one, on the chat's model.

@@ -9,7 +9,7 @@ import { actionOf, type ApprovalRequest, describe, PREVIEW_MAX, previewOf, words
 import { DESKTOP_TOOL_NAMES } from "./computer/desktop-apps"
 import { registerSecret } from "./observability"
 import { accessChange, REQUEST_ACCESS_TOOL } from "./permissions"
-import { PREVIEW_TOOL } from "./preview"
+import { PREVIEW_TOOL } from "./workspace/preview"
 import { ASK_TOOL, ROUTINES_TOOL, TASK_TOOL } from "./team"
 
 // What an agent might write to make its request look harmless.

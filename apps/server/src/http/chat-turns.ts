@@ -7,7 +7,7 @@ import { Store } from "../db"
 import { Actions, Audit } from "../audit"
 import { Runtime } from "../runtime"
 import { notFound } from "../route-helpers"
-import { Workspace } from "../workspace"
+import { Workspace } from "#server/workspace/workspace"
 import { chatHandlers } from "./shared"
 
 // A chat's turns: their diff, trace and undo, and rewinding the conversation to a message.

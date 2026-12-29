@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Fiber } from "effect"
-import { held } from "./held"
+import { held } from "#server/held"
 import { keptOpen, Procs, parseCpuTime, parseNetstat, parseProcStat, parsePs, parseSs, parseWin, subtree } from "./procs"
 
 test("cpu time from ps: minutes, hours and days", () => {

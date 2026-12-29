@@ -6,7 +6,7 @@ import {
 } from "@zorel/sheet-core"
 import type ExcelJS from "exceljs"
 import * as XLSX from "xlsx"
-import { checkZip } from "../sheet-read"
+import { checkZip } from "#server/workspace/sheet-read"
 
 // ---- out -------------------------------------------------------------------------------------------------------------
 
