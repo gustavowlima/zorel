@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Context, Effect, Exit, Layer, PubSub, Scope } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, PubSub, Scope } from "effect"
 import { People } from "#server/access/access"
 import { changes } from "#server/lib/changes"
 import { Store } from "../db"
@@ -214,4 +214,15 @@ test("a written version tells every client which artifact changed and its versio
   const event = [...seen].find((c) => c.list !== "threads" && c.id === a.id)
   expect(event).toEqual({ list: "artifacts", id: a.id, version: 1 })
   expect(JSON.stringify(event)).not.toContain("secret")
+})
+
+test("a slow upload does not hold other saves, and interrupting it leaves no row", async () => {
+  const other = await make(ana)
+  const stalled = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(bytes("half a file")) }) // never closed
+  const upload = Effect.runFork(world.writer.upload(ana, { name: "big.bin", contentType: "application/octet-stream", body: stalled }).pipe(Effect.provideService(People, everyone)))
+  await Bun.sleep(50) // the upload is streaming
+  const saved = await run(world.writer.writeVersion(ana, other.id, { bytes: bytes("x"), contentType: "text/markdown", author: { type: "person", id: "ana" } }).pipe(Effect.timeout("2 seconds")))
+  expect(saved.n).toBe(1)
+  await Effect.runPromise(Fiber.interrupt(upload))
+  expect((await run(world.reader.list(ana, { q: "big.bin" }))).length).toBe(0)
 })
