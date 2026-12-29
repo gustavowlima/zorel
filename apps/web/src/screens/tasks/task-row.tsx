@@ -6,6 +6,7 @@ import { Check } from "@zorel/icons"
 import type { ComponentProps, ReactNode } from "react"
 import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
+import { usePhone } from "../../shell/phone-nav"
 import { ROW_RULE } from "../row-list"
 import { m } from "./messages"
 import { inSentence, waitOf, workChat, type TaskState } from "./rules"
@@ -60,6 +61,9 @@ export function meta(task: Task, state: TaskState, crew: Crew, now = Date.now())
   return [agentName(crew.agents, task.agentId), where(task, crew), proven(task), detail(task, state, crew, now)].filter(Boolean).join(" · ")
 }
 
+/** The same on a phone, where a line is short: who does it, then what its state says, else where it is from. */
+const shortMeta = (task: Task, state: TaskState, crew: Crew): string => `${agentName(crew.agents, task.agentId)} · ${detail(task, state, crew) ?? task.chatTitle}`
+
 /** The colour a state is drawn in (its dot, its name, a board column's head): colour is never the only sign, the name travels with it. */
 export const STATE_TONE: Record<TaskState, string> = {
   needs: "text-warning",
@@ -95,10 +99,10 @@ export function Count({ className, ...props }: ComponentProps<"span">) {
 export function Group({ state, title, count, note, children }: { state?: TaskState; title: string; count: number; note?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
-      <header className="flex items-center gap-2 px-1">
-        {state && <span className={cx("inline-flex", STATE_TONE[state])}><StateDot state={state} /></span>}
-        <h2 className="m-0 flex-none text-small font-semibold text-fg-secondary">{title}</h2>
-        <Count>{count}</Count>
+      <header className="flex items-center gap-2 px-1 phone:px-0">
+        {state && <span className={cx("inline-flex phone:hidden", STATE_TONE[state])}><StateDot state={state} /></span>}
+        <h2 className="m-0 flex-none text-small font-semibold text-fg-secondary phone:font-normal phone:text-fg-muted">{title}</h2>
+        <Count className="phone:hidden">{count}</Count>
         {note && <span className="truncate text-label font-medium text-fg-dim">· {note}</span>}
       </header>
       {children}
@@ -107,10 +111,10 @@ export function Group({ state, title, count, note, children }: { state?: TaskSta
 }
 
 /** A row of the card: one row element with the hairline, the part that opens it (`Main`), its actions. */
-export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 phone:flex-wrap phone:gap-y-0 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none", ROW_RULE)
+export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 phone:flex-wrap phone:gap-y-0 phone:pr-0 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none", ROW_RULE)
 
 /** The click target of a row: the face (or mark) and the text. */
-export const ROW_MAIN = "flex min-w-0 flex-1 phone:basis-52 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 text-left text-inherit [font:inherit]"
+export const ROW_MAIN = "flex min-w-0 flex-1 phone:basis-52 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 phone:pl-0 text-left text-inherit [font:inherit]"
 
 export function RowText({ title, meta }: { title: string; meta: string }) {
   return (
@@ -137,12 +141,13 @@ interface RowProps extends TaskMenuProps {
 /** A task's row: a click opens the task beside the list. Actions sit before the state's mark. */
 export function TaskRow({ task, state, crew, openId, onSee, onOpen, onStart, onDone, onMenu, onAction }: RowProps) {
   const chat = workChat(task)
+  const phone = usePhone()
   const menu = (x: number, y: number) => onMenu(task, state, { x, y })
   return (
     <li className={ROW} data-testid={`task-row-${task.id}`} onContextMenu={menuAnywhere(menu)}>
       <button className={ROW_MAIN} aria-current={openId === task.id || undefined} {...itemEvents(() => onSee(task), menu)}>
         <Face agents={crew.agents} id={task.agentId} />
-        <RowText title={task.title} meta={meta(task, state, crew)} />
+        <RowText title={task.title} meta={phone ? shortMeta(task, state, crew) : meta(task, state, crew)} />
       </button>
       <span className="flex flex-none items-center gap-1.5 phone:my-1.5 phone:ml-auto">
         {state === "needs" && (
@@ -168,7 +173,7 @@ export function TaskRow({ task, state, crew, openId, onSee, onOpen, onStart, onD
           </Button>
         )}
         <StateMark state={state} />
-        <TaskMore task={task} state={state} onAction={onAction} />
+        {!phone && <TaskMore task={task} state={state} onAction={onAction} />}
       </span>
     </li>
   )

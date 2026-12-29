@@ -3,7 +3,7 @@
 // expand takes it to the route. The data is `useArtifacts`.
 import { locale, t } from "@zorel/i18n"
 import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, Segmented, SidePanel, Banner, IconButton } from "@zorel/ui"
-import { Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } from "@zorel/icons"
+import { Filter, Grid2x2, List, Lock, More, Plus, Share, SortAsc, Trash } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { ArtifactShell } from "../../artifacts/shell/artifact-shell"
@@ -18,6 +18,7 @@ import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { read, write } from "../../platform/local-store"
 import { Crumbs } from "../../shell/crumbs"
+import { usePhone } from "../../shell/phone-nav"
 import { useScreenSearch } from "../../shell/screen-search"
 import { ACTIVE_TOOL, TopBar } from "../../shell/top-bar"
 import type { ArtifactFolder, ArtifactMeta, EditableKind, MenuEntry } from "@zorel/client"
@@ -141,6 +142,28 @@ export function ArtifactsHome() {
   const showMenu = (next: OpenMenu) => setMenu(next)
   const filterLabel = (id: FilterId) => ({ q: () => `“${q.trim()}”`, chip: () => (chip ? CHIP_LABEL[chip]() : ""), owner: () => m(OWNER_LABEL[owner]), owned: () => m("ownedTables") })[id]()
   const clearFilter = (id: FilterId) => ({ q: () => setQ(""), chip: () => setChip(null), owner: () => setOwner("all"), owned: () => setOwned(false) })[id]()
+  // The list's tools: buttons of their own on a wide bar, one menu on a phone.
+  const phone = usePhone()
+  const filtering = chip !== null || owner !== "all" || owned
+  const sorts = SORTS.map((id) => ({ id: `sort:${id}`, label: m(SORT_LABEL[id]), checked: sort === id }))
+  const filters = [
+    { id: "type:all", label: m("all"), checked: chip === null },
+    ...CHIPS.map((each) => ({ id: `type:${each}`, label: CHIP_LABEL[each](), checked: chip === each })),
+    { type: "separator" as const },
+    ...OWNERS.map((id) => ({ id: `owner:${id}`, label: m(OWNER_LABEL[id]), checked: owner === id })),
+    { type: "separator" as const },
+    { id: "owned", label: m("ownedTables"), checked: owned }
+  ]
+  const views = [{ id: "view:grid", label: m("viewGrid"), checked: mode === "grid" }, { id: "view:list", label: m("viewList"), checked: mode === "list" }]
+  const pick = (id: string) => {
+    const [what, value = ""] = id.split(":")
+    if (what === "sort") setSort(value as Sort)
+    else if (what === "type") setChip(value === "all" ? null : (value as Chip))
+    else if (what === "owner") setOwner(value as OwnerFilter)
+    else if (what === "owned") setOwned(!owned)
+    else if (what === "trash") setTrashed(!trashed)
+    else { setMode(value as ViewMode); write(VIEW_KEY, value) }
+  }
   // Folders list with the artifacts: the current place's children while browsing; a search, a filter or the Folder chip spans every
   // folder (by name); the trash and the document-tables filter have none.
   const needle = q.trim().toLocaleLowerCase()
@@ -157,33 +180,37 @@ export function ArtifactsHome() {
     <>
       <TopBar title={t("nav.artifacts")} {...(current && { back: { label: t("mobile.chat.back", { place: path?.at(-2)?.name ?? t("nav.artifacts") }), onPress: () => openFolder(current.parentId) } })} crumbs={path && <Crumbs>{crumbsOf(path)}</Crumbs>}>
         {search.button}
-        <Menu
-          trigger={<IconButton className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
-          items={SORTS.map((id) => ({ id, label: m(SORT_LABEL[id]), checked: sort === id }))}
-          lead="check"
-          onAction={(id) => setSort(id as Sort)}
-        />
-        <Menu
-          trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={chip !== null || owner !== "all" || owned || undefined} />}
-          items={[
-            { id: "type:all", label: m("all"), checked: chip === null },
-            ...CHIPS.map((each) => ({ id: `type:${each}`, label: CHIP_LABEL[each](), checked: chip === each })),
-            { type: "separator" },
-            ...OWNERS.map((id) => ({ id: `owner:${id}`, label: m(OWNER_LABEL[id]), checked: owner === id })),
-            { type: "separator" },
-            { id: "owned", label: m("ownedTables"), checked: owned }
-          ]}
-          lead="check"
-          onAction={(id) => (id === "owned" ? setOwned(!owned) : id.startsWith("type:") ? setChip(id === "type:all" ? null : (id.slice("type:".length) as Chip)) : setOwner(id.slice("owner:".length) as OwnerFilter))}
-        />
-        <Segmented
-          label={m("view")}
-          value={mode}
-          onChange={(id) => { setMode(id as ViewMode); write(VIEW_KEY, id) }}
-          iconOnly
-          options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
-        />
-        <IconButton className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
+        {phone ? (
+          <Menu
+            trigger={<IconButton className={ACTIVE_TOOL} icon={More} label={t("nav.moreFor", { name: t("nav.artifacts") })} data-active={filtering || trashed || undefined} />}
+            items={[{ type: "section", label: m("sort") }, ...sorts, { type: "section", label: m("filters") }, ...filters, { type: "section", label: m("view") }, ...views, { type: "separator" }, { id: "trash", label: m("trash"), checked: trashed }]}
+            lead="check"
+            onAction={pick}
+          />
+        ) : (
+          <>
+            <Menu
+              trigger={<IconButton className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
+              items={sorts}
+              lead="check"
+              onAction={pick}
+            />
+            <Menu
+              trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={filtering || undefined} />}
+              items={filters}
+              lead="check"
+              onAction={pick}
+            />
+            <Segmented
+              label={m("view")}
+              value={mode}
+              onChange={(id) => pick(`view:${id}`)}
+              iconOnly
+              options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
+            />
+            <IconButton className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => pick("trash")} />
+          </>
+        )}
         {current?.canManage && <IconButton icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
         <Menu trigger={<Button variant="primary"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
       </TopBar>

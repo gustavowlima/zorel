@@ -44,7 +44,7 @@ export default function Memory() {
       <TopBar title={t("memory.title")} {...(phone && inPage && { back: { label: t("pages.pages"), onPress: () => navigate("/memory/pages") } })}>
         {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
-        <Segmented role="tabs"
+        <Segmented role="tabs" className="phone:w-[calc(100vw-2*var(--page-pad))]"
           label={t("memory.view")}
           options={VIEWS.map((view) => ({ id: view.id, label: t(view.label) }))}
           value={current}

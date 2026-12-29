@@ -1,6 +1,6 @@
 // The sidebar's dialogs: rename a chat, add a project (GPUI chat_actions.rs and sidebar_actions.rs).
 import { t } from "@zorel/i18n"
-import { Button, Collapse, cx, Dialog, Field, IconButton, Note, Skeleton } from "@zorel/ui"
+import { Button, Collapse, ConfirmDialog, cx, Dialog, Field, IconButton, Note, Skeleton } from "@zorel/ui"
 import { ArrowUp, ChevronRight, FolderOpen, House } from "@zorel/icons"
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
@@ -34,6 +34,44 @@ export function RenameChatDialog({ chatId, title, onClose, onDone }: { chatId: s
         </div>
       </DialogForm>
     </Dialog>
+  )
+}
+
+/** Asks, then deletes a chat; `onDelete` runs with the answer (the screen leaves a chat that is open). */
+export function DeleteChatDialog({ chatId, onClose, onDelete }: { chatId: string; onClose: () => void; onDelete: () => void }) {
+  return (
+    <ConfirmDialog
+      title={t("chat.deleteTitle")}
+      body={t("chat.deleteBody")}
+      action={t("common.delete")}
+      cancel={t("common.cancel")}
+      isOpen
+      onCancel={onClose}
+      onConfirm={() => {
+        onClose()
+        onDelete()
+        engine.workspaces.removeChat(chatId).catch((e: unknown) => console.warn("the chat was not deleted", e))
+      }}
+    />
+  )
+}
+
+/** The same for a project; its chats go with it. */
+export function DeleteProjectDialog({ project, onClose, onDelete }: { project: { id: string; name: string }; onClose: () => void; onDelete: () => void }) {
+  return (
+    <ConfirmDialog
+      title={t("project.deleteTitle", { name: project.name })}
+      body={t("project.deleteBody")}
+      action={t("project.deleteAction")}
+      cancel={t("common.cancel")}
+      isOpen
+      onCancel={onClose}
+      onConfirm={() => {
+        onClose()
+        onDelete()
+        engine.workspaces.removeProject(project.id).catch((e: unknown) => console.warn("the project was not deleted", e))
+      }}
+    />
   )
 }
 

@@ -25,7 +25,14 @@
   :root { --control-h-xs: 32px; --control-h-sm: 40px; --control-h: 44px; --control-h-lg: 48px; --nav-h: 44px; --menu-row-h: 44px; }
   input, select, textarea, [contenteditable="true"]:not(.cm-content) { font-size: 16px !important; }
 }
-@media (max-width: 760px) { :root { --page-pad: 16px; --dialog-pad-x: 16px; } }
+/* A phone reads as its own apps do: a step larger than at a desk. */
+@media (max-width: 760px) {
+  :root {
+    --page-pad: 16px; --dialog-pad-x: 16px; --topbar-h: 56px;
+    --text-label: 13px; --text-small: 14px; --text-small-sm: 14px; --text-body: 16px; --text-body-sm: 16px; --text-body-xs: 14px; --text-lead: 17px; --text-title: 20px;
+    --leading-small: 20px; --leading-body: 23px; --leading-lead: 24px;
+  }
+}
 
 html, body, #root { height: 100%; margin: 0; }
 #root { height: var(--app-h, 100%); } /* --app-h: what the phone's keyboard leaves (shell/phone-nav.tsx) */

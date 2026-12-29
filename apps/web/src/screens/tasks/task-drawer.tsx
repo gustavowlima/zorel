@@ -4,6 +4,7 @@ import { t } from "@zorel/i18n"
 import { Check } from "@zorel/icons"
 import { Button, Drawer, Spinner, cx } from "@zorel/ui"
 import { lazy, Suspense, useState, type ReactNode } from "react"
+import { usePhone } from "../../shell/phone-nav"
 import { time } from "../agenda/format"
 import "../chat/chat.css"
 import { m } from "./messages"
@@ -70,7 +71,8 @@ export function TaskDrawer({ task, state, crew, subs = [], result, mark, onActio
   const doing = state === "working" || (state === "waiting" && !mark) ? detail(task, state, crew) : null
   const names = [...new Set([task.agentId, ...subs.map((x) => x.agentId)])].map((id) => agentName(crew.agents, id)).join(", ")
   // The menu's entries, what moves the task first; Delete stays in the menu.
-  const entries = taskEntries(task, state).flatMap((entry) => (entry.type === "item" && entry.id !== "delete" ? [entry] : []))
+  const phone = usePhone() // its row there has no menu: Delete is here
+  const entries = taskEntries(task, state).flatMap((entry) => (entry.type === "item" && (phone || entry.id !== "delete") ? [entry] : []))
   const actions = [...entries.filter((entry) => entry.id !== "chat"), ...entries.filter((entry) => entry.id === "chat")]
   if (wait && task.taskChatId) {
     return <Suspense fallback={null}><WaitDrawer chatId={task.taskChatId} id={wait} agents={crew.agents} onBack={() => setWait(undefined)} onClose={onClose} className={PLACE} /></Suspense>

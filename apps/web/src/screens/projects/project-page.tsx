@@ -4,13 +4,16 @@
 // removing one leaves it on the Agents screen), and building one for it. Tools: the connectors only this project's chats get.
 // On a team server, Overview also has who belongs and whether the agents' browser sign-ins are shared.
 import { t } from "@zorel/i18n"
-import { Button, Page, Segmented, Skeleton } from "@zorel/ui"
+import { Button, IconButton, Menu, Page, Segmented, Skeleton } from "@zorel/ui"
+import { More, Plus } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { m } from "./messages"
 import { Failed, Muted } from "./parts"
 import { lifted } from "../../shell/order"
 import { Crumbs } from "../../shell/crumbs"
+import { usePhone } from "../../shell/phone-nav"
+import { DeleteProjectDialog } from "../../shell/shell-dialogs"
 import { TopBar } from "../../shell/top-bar"
 import { AgentsTab } from "./agents-tab"
 import { Overview } from "./overview"
@@ -28,6 +31,8 @@ export function ProjectPage() {
   const statuses = useChatStatuses()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>("overview")
+  const [deleting, setDeleting] = useState(false)
+  const phone = usePhone()
   // Another project is the same page with its own tab.
   useEffect(() => { setTab("overview") }, [projectId])
 
@@ -67,8 +72,11 @@ export function ProjectPage() {
           onChange={(id) => setTab(id as Tab)}
           options={[{ id: "overview", label: t("project.overview") }, { id: "agents", label: t("project.agents") }, { id: "tools", label: t("project.tools") }, { id: "memory", label: m("memoryTab") }]}
         />
-        <Button variant="primary" onPress={() => navigate(`/?project=${encodeURIComponent(project.id)}`)}>{t("nav.newChat")}</Button>
+        <Button variant="primary" onPress={() => navigate(`/?project=${encodeURIComponent(project.id)}`)}><Plus size={16} aria-hidden />{t("nav.newChat")}</Button>
+        {/* On a wider window this is in the sidebar's menu of the project. */}
+        {phone && <Menu trigger={<IconButton icon={More} label={t("nav.moreFor", { name: project.name })} />} items={[{ id: "delete", label: t("project.deleteAction"), danger: true }]} onAction={() => setDeleting(true)} />}
       </TopBar>
+      {deleting && <DeleteProjectDialog project={project} onClose={() => setDeleting(false)} onDelete={() => navigate("/projects")} />}
       <header className="flex items-center gap-2">
         <h1 className={TITLE}>{project.name}</h1>
         {waiting > 0 && <span className="inline-flex items-center gap-1.5 text-small text-fg-muted before:size-2 before:rounded-full before:bg-accent before:content-['']" role="status">{m("needsDot", { count: waiting })}</span>}
