@@ -12,6 +12,7 @@ import { composerApi } from "./api/composer"
 import { onboardingApi } from "./api/onboarding"
 import { panelsApi } from "./api/panels"
 import { settingsBApi } from "./api/settings-b"
+import { programsApi } from "./api/programs"
 import { vaultApi } from "./api/vault"
 import { memoryApi } from "./api/memory"
 import { artifactFoldersApi } from "./api/artifact-folders"
@@ -28,7 +29,7 @@ import { workspacesApi } from "./api/workspaces"
 export type * from "./types"
 export { agentDraftFailure } from "./api/agents"
 export { meetingNotesRevisionFailure } from "./api/meetings"
-export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, MEETING_TITLE_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type MeetingItem, type MeetingPending, type MeetingSpeechModelId, type Segment, type VaultBlock } from "@zorel/contracts"
+export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, MEETING_TITLE_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type MeetingItem, type MeetingPending, type MeetingSpeechModelId, type MadeProgram, type Program, type Segment, type VaultBlock } from "@zorel/contracts"
 export { PROFILE_PHOTO_SIZE, type WebProfile } from "@zorel/contracts/routes"
 export type { ListChanged, ThreadsChanged }
 /** The tool name of a question the agent asks the person: screens compare a step's tool with it (they never import the contracts). */
@@ -90,6 +91,7 @@ export function createEngine(transport: Transport) {
     settingsB: settingsBApi(client),
     /** Spec 048: the saved logins agents may sign in with. */
     vault: vaultApi(client),
+    programs: programsApi(client),
     onboarding: onboardingApi(client),
     artifacts: artifactsApi(client),
     /** Spec 044 folders of the Artefatos screen. */

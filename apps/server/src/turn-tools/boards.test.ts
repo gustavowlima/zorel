@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { STYLE_ENUMS } from "@zorel/board-core"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { boardAdapter, readBoard } from "../artifacts/kinds/board"
+import { boardAdapter, readBoard, writeBoard } from "../artifacts/kinds/board"
 import { BOARD_TOOLS, boardCall } from "./boards"
 import type { ToolPorts, TurnToolCtx } from "./context"
 import { answer as said, ToolRefusal } from "./tool-effects"
@@ -30,7 +30,7 @@ const wire = (write = true) =>
 
 describe("board tools", () => {
   test("every tool has a schema and the writing ones have a builder", () => {
-    expect(BOARD_TOOLS.map((t) => t.name)).toEqual(["zorel_board_read", "zorel_board_add", "zorel_board_update", "zorel_board_connect", "zorel_board_embed", "zorel_board_arrange", "zorel_board_group", "zorel_board_delete"])
+    expect(BOARD_TOOLS.map((t) => t.name)).toEqual(["zorel_board_read", "zorel_board_look", "zorel_board_add", "zorel_board_update", "zorel_board_connect", "zorel_board_embed", "zorel_board_arrange", "zorel_board_group", "zorel_board_delete"])
   })
   test("without access the tools say so", async () => expect((await text("zorel_board_read", { board: "b" })).error).toBe(true))
 
@@ -103,11 +103,82 @@ describe("board tools", () => {
     expect((await text("zorel_board_update", { board: "b", items: [{ id: "t1", font: "comic" }] })).text).toContain("sans|serif|mono|hand")
     expect((await text("zorel_board_update", { board: "b", items: [{ id: "t1", fontPx: 3 }] })).error).toBe(true)
   })
+  test("a layout given in x, y, w, h comes back the same when read with positions", async () => {
+    const d = fresh()
+    expect((await text("zorel_board_add", { board: "b", items: [{ type: "frame", text: "C1", x: 0, y: 0, w: 5400, h: 2600 }, { type: "shape", shape: "diamond", text: "Tem estoque?", x: 900, y: 400, w: 260, h: 160 }] })).error).toBe(false)
+    expect((await text("zorel_board_update", { board: "b", items: [{ id: "s1", x: 1200, y: 420, h: 180 }] })).error).toBe(false)
+    expect(els(d)[1]).toMatchObject({ x: 1200, y: 420, w: 260, h: 180, frameId: els(d)[0]!.id })
+    const seen = (await text("zorel_board_read", { board: "b", positions: true })).text
+    expect(seen).toContain('[f1 @0,0 5400x2600 "C1" 1 items]')
+    expect(seen).toContain("@1200,420 260x180")
+    expect((await text("zorel_board_read", { board: "b" })).text).not.toContain("@")
+  })
+  test("look answers with a picture: the whole board, one frame closer, or a part", async () => {
+    fresh()
+    await text("zorel_board_add", { board: "b", items: [{ type: "frame", text: "C1", x: 0, y: 0, w: 5400, h: 1200 }, { type: "frame", text: "Perto", x: 0, y: 1400, w: 600, h: 400 }, { type: "shape", text: "Olá", x: 100, y: 1500 }] })
+    const see = async (args: Record<string, unknown>) => {
+      const r = await Effect.runPromise(said(boardCall(ctx, "zorel_board_look", { board: "b", ...args })))
+      const image = r.content[1] as { mimeType: string; data: string } | undefined
+      const png = Buffer.from(image?.data ?? "", "base64")
+      return { words: (r.content[0] as { text: string }).text, error: !!r.isError, type: image?.mimeType, size: png.length > 24 ? [png.readUInt32BE(16), png.readUInt32BE(20)] : [] }
+    }
+    const all = await see({})
+    expect(all).toMatchObject({ error: false, type: "image/png" })
+    expect(Math.max(...all.size)).toBe(1568)
+    expect(all.words).toContain("texts are small here")
+    const near = await see({ frame: "f2" })
+    expect(near.words).toStartWith("Frame f2")
+    expect(near.words).not.toContain("small")
+    expect((await see({ x: 50, y: 1450, w: 300, h: 300 })).size).toEqual([1568, 1568])
+    expect((await see({ frame: "f9" })).error).toBe(true)
+    expect((await see({ x: 1 })).error).toBe(true)
+  })
+  test("look draws the board's images as whoever looks may see them; one with no thumbnail stays a grey box", async () => {
+    const d = fresh()
+    const el = { type: "image" as const, y: 0, w: 200, h: 200, rotation: 0, frameId: null, style: { color: "default" }, text: "foto.png" }
+    writeBoard(d, readBoard(d), { ...readBoard(d), elements: [{ ...el, id: "i1", x: 0, artifactId: "seen" }, { ...el, id: "i2", x: 300, artifactId: "hidden" }] }, "person:p")
+    // A 1x1 red PNG, as the WebP the thumbnails are.
+    const red = await new Bun.Image(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64")).webp().bytes()
+    const asked: string[] = []
+    const seeing = { ...wired.current.boards!, thumb: (_c: unknown, id: string) => Effect.sync(() => (asked.push(id), id === "seen" ? red : undefined)) }
+    const shot = async (boards: NonNullable<ToolPorts["boards"]>) => {
+      wired.current = { boards }
+      const r = await Effect.runPromise(said(boardCall(ctx, "zorel_board_look", { board: "b", x: 0, y: 0, w: 200, h: 200 })))
+      return (r.content[1] as { data: string }).data
+    }
+    const without = await shot(wired.current.boards!)
+    expect(await shot(seeing)).not.toBe(without)
+    expect(asked).toEqual(["seen"]) // only what is in the part asked for
+    expect(await shot({ ...seeing, thumb: () => Effect.succeed(undefined) })).toBe(without)
+    expect(await shot({ ...seeing, thumb: () => Effect.succeed(new Uint8Array([1, 2, 3])) })).toBe(without) // unreadable
+  })
+  test("one call draws items and arrows by the caller's names; json gives it all back whole; order and light", async () => {
+    const d = fresh()
+    const made = await text("zorel_board_add", { board: "b", items: [{ key: "inicio", type: "shape", text: 'Diz "oi"', corner: "pill", x: 0, y: 0 }, { key: "fim", type: "note", text: "Fim", x: 400, y: 0 }], links: [{ from: "inicio", to: "fim", toSide: "left" }, { from: { x: 0, y: 300 }, to: { x: 90, y: 300 } }] })
+    expect(made.text).toContain("added inicio = s1, fim = n1, a1, a2")
+    const all = (await text("zorel_board_read", { board: "b", format: "json" })).text.split("\n")
+    expect(JSON.parse(all[0]!)).toMatchObject({ alias: "s1", frame: null, x: 0, y: 0, w: 160, h: 100, style: { corner: "pill" }, text: 'Diz "oi"' })
+    expect(JSON.parse(all[2]!)).toMatchObject({ alias: "a1", from: { element: "s1", side: "auto" }, to: { element: "n1", side: "left" } })
+    expect(JSON.parse(all[3]!)).toMatchObject({ from: { x: 0, y: 300 } })
+    expect(all[4]).toBe("4 elements in all")
+    expect((await text("zorel_board_read", { board: "b" })).text).toContain('"Diz \\"oi\\""')
+    expect((await text("zorel_board_update", { board: "b", items: [{ id: "s1", order: "front" }] })).error).toBe(false)
+    expect(els(d).at(-1)).toMatchObject({ text: 'Diz "oi"' })
+    const shot = async (theme?: string) => ((await Effect.runPromise(said(boardCall(ctx, "zorel_board_look", { board: "b", ...(theme && { theme }) })))).content[1] as { data: string }).data
+    expect(await shot("light")).not.toBe(await shot())
+  })
+  test("a write that names a version from before a deletion is refused", async () => {
+    fresh()
+    await text("zorel_board_add", { board: "b", items: [{ type: "note", text: "um" }, { type: "note", text: "dois" }] })
+    const version = Number(/version (\d+)/.exec((await text("zorel_board_read", { board: "b" })).text)![1])
+    expect((await text("zorel_board_delete", { board: "b", version, ids: ["n1"] })).error).toBe(false)
+    expect((await text("zorel_board_update", { board: "b", version, items: [{ id: "n1", text: "errado" }] })).text).toContain("The board changed since you read it")
+  })
   test("add takes shape, colours (palette or custom), stroke, fill, corner, font, align, bold, size", async () => {
     const d = fresh()
-    const r = await text("zorel_board_add", { board: "b", items: [{ type: "shape", text: "Start", shape: "hexagon", color: "#1A2B3C", strokeStyle: "dashed", strokeWidth: "bold", fill: "subtle", corner: "sharp", fontSize: "l", align: "left", bold: true, w: 5000, h: 10 }] })
+    const r = await text("zorel_board_add", { board: "b", items: [{ type: "shape", text: "Start", shape: "hexagon", color: "#1A2B3C", strokeStyle: "dashed", strokeWidth: "bold", fill: "subtle", corner: "sharp", fontSize: "l", align: "left", bold: true, w: 5000, h: 5 }] })
     expect(r.error).toBe(false)
-    expect(els(d)[0]).toMatchObject({ shape: "hexagon", w: 2000, h: 24, style: { color: "#1a2b3c", strokeStyle: "dashed", strokeWidth: "bold", fill: "subtle", corner: "sharp", fontSize: "l", textAlign: "left", weight: "bold" } })
+    expect(els(d)[0]).toMatchObject({ shape: "hexagon", w: 5000, h: 8, style: { color: "#1a2b3c", strokeStyle: "dashed", strokeWidth: "bold", fill: "subtle", corner: "sharp", fontSize: "l", textAlign: "left", weight: "bold" } })
     expect((await text("zorel_board_add", { board: "b", items: [{ type: "note", text: "wide", noteSize: "wide" }] })).error).toBe(false)
     expect(els(d)[1]).toMatchObject({ noteSize: "wide", w: 240 })
   })

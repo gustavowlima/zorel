@@ -275,6 +275,13 @@ server's address in a browser only says to use the app.
   github.com only; an agent's shell never gets it, so a `git push` or `git pull` an agent runs itself still needs a login
   of the server's own (`gh auth login` as the user Zorel runs as).
 
+## Zorel's MCP server
+
+Any AI that speaks MCP over HTTP (Claude Code, Codex, Cursor) can work with your artifacts. Settings › Integration makes a token
+for it; the computer it runs on has to reach `ZOREL_PUBLIC_URL` (with Tailscale, be on the
+tailnet). The address is `ZOREL_PUBLIC_URL/mcp`, with the token in `Authorization: Bearer …`. Files go to one-use addresses under
+`/mcp/files/`: a reverse proxy in front must let a request of up to 50 MB through.
+
 ## Backup and restore
 
 Everything is in the data folder. Stop the server and copy it whole:
@@ -332,7 +339,7 @@ docker rm -f zorel   # the data stays in the zorel-data and zorel-home volumes
 
 O bot pode ser iniciado na Agenda com um link `https://meet.google.com/abc-defg-hij`. Um administrador ativa o bot em **Ajustes → Reuniões**. A preferência fica salva no servidor. **Verificar navegador** testa Chrome, Edge ou Chromium com sandbox. Se faltar um navegador compatível, o Zorel baixa o Chromium. No Linux, as bibliotecas do navegador e o suporte ao sandbox dependem da distribuição.
 
-No Linux, **Autenticar Zorel Notes** abre Chrome ou Chromium com interface gráfica em uma tela virtual privada. A imagem aparece no modal da Agenda, onde o proprietário digita o login e conclui o segundo fator. Instalações Linux fora do contêiner precisam de `Xvfb`, `xdotool`, `ffmpeg` e Chrome ou Chromium completo com sandbox. A imagem Docker inclui essas dependências. O perfil é temporário e o Zorel guarda a sessão no cofre após **Salvar sessão**. A transmissão usa captura contínua pelo FFmpeg e o WebSocket autenticado do Zorel.
+No Linux, **Autenticar Zorel Notes** abre Chrome ou Chromium com interface gráfica em uma tela virtual privada. A imagem aparece no modal da Agenda, onde o proprietário digita o login e conclui o segundo fator. A imagem Docker inclui `Xvfb`, `xdotool` e `ffmpeg`; fora do contêiner, o instalador e cada atualização instalam os que faltarem. Sem Chrome nem Chromium na máquina, o Zorel baixa um Chromium na primeira vez. No Ubuntu 23.10 ou mais novo, o AppArmor impede esse Chromium de abrir com isolamento: instale o Google Chrome. O perfil é temporário e o Zorel guarda a sessão no cofre após **Salvar sessão**. A transmissão usa captura contínua pelo FFmpeg e o WebSocket autenticado do Zorel.
 
 A primeira chamada prepara o Parakeet TDT 0.6B v3 (NVIDIA, quantizado pelo projeto sherpa-onnx, CC BY 4.0). O servidor verifica os SHA-256 dos arquivos baixados e reutiliza a cópia no diretório de dados. O pacote do servidor inclui o módulo nativo de voz.
 

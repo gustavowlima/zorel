@@ -71,7 +71,8 @@ export const importedWorkbook = (preview: SheetPreview): Workbook =>
 /** The same as the Yjs update of a new sheet. */
 export const importedSheet = (preview: SheetPreview): Uint8Array => updateOf(importedWorkbook(preview))
 
-const numeric = (text: string) => (text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text)
+// Only what reads back the same is a number: "007", "+55" and a 20-digit id stay text.
+const numeric = (text: string) => (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(text.trim()) && text.replace(/\D/g, "").length <= 15 ? Number(text) : text)
 
 const cell = (wb: Workbook, engine: Engine, tab: Tab, r: number, c: number, formulas: boolean): string => {
   const [rowId, colId] = [tab.rows[r]!, tab.cols[c]!]

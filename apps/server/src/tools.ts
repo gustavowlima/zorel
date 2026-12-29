@@ -280,6 +280,7 @@ export interface ToolDef {
   readonly name: string // name exposed to the model: <server>__<tool>
   readonly description: string
   readonly inputSchema: Record<string, unknown>
+  readonly annotations?: { readonly readOnlyHint: boolean; readonly destructiveHint: boolean; readonly openWorldHint: boolean }
 }
 
 export interface Session {
@@ -297,7 +298,7 @@ export interface GatewayHandle {
 export const NO_TOOLS: Session = { tools: [], call: (name) => Promise.resolve(textResult(`Tool not allowed: ${name}`, true)) }
 
 // One request. Stateless: one MCP server per request, bound to this session's tools.
-const answerMcp = Effect.fnUntraced(function* (session: Session, req: Request) {
+export const answerMcp = Effect.fnUntraced(function* (session: Session, req: Request) {
   const server = new Server({ name: "zorel", version: "0.1.0" }, { capabilities: { tools: {} } })
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: session.tools.map((t) => ({ ...t, inputSchema: { type: "object" as const, ...t.inputSchema } })) }))
   server.setRequestHandler(CallToolRequestSchema, (r) =>

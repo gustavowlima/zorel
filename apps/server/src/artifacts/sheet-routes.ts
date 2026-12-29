@@ -11,9 +11,9 @@ import { readSheet } from "../sheet-read"
 import { sheetExcerpt } from "./excerpt"
 import { importedWorkbook, previewOfSnapshot, snapshotBytes } from "./kinds/sheet"
 import type { GoogleCalendar } from "../google"
-import { exportCsv, exportXlsx, importXlsx } from "./sheet-files"
+import { exportCsv, exportXlsx, importXlsx, TOO_BIG } from "./sheet-files"
 import { readWorkbook } from "@zorel/sheet-core/yjs"
-import type { Workbook } from "@zorel/sheet-core"
+import { LIMITS, SheetError, type Workbook } from "@zorel/sheet-core"
 import { personOf } from "./person"
 import type { ArtifactReaderShape, ArtifactWriterShape, Principal } from "./service"
 
@@ -29,8 +29,13 @@ const sheetKind = (name: string, contentType: string) => {
 type SheetFileKind = NonNullable<ReturnType<typeof sheetKind>>
 /** For the viewers: the rows as text, capped. */
 const asRows = (bytes: Uint8Array, kind: SheetFileKind): SheetPreview => readSheet(bytes, kind)
-/** For a new live sheet: an xlsx with its formulas and number formats. */
-const asWorkbook = (bytes: Uint8Array, kind: SheetFileKind): Workbook => (kind === "csv" ? importedWorkbook(readSheet(bytes, kind)) : importXlsx(bytes))
+/** For a new live sheet: an xlsx with its formulas and number formats. Cut at the sheet's limits, or refused past them (`whole`). */
+export const asWorkbook = (bytes: Uint8Array, kind: SheetFileKind, whole = false): Workbook => {
+  if (kind !== "csv") return importXlsx(bytes, whole)
+  const rows = readSheet(bytes, kind, LIMITS)
+  if (whole && rows.tabs.some((t) => t.truncatedRows || t.truncatedCols)) throw new SheetError(TOO_BIG)
+  return importedWorkbook(rows)
+}
 
 /** Reads artifact `id` (current version, or `v`) with `file` (a saved sheet of ours with `saved`): undefined = not found, "unsupported" = not a sheet, "unreadable". */
 const readAs = <A>(reader: ArtifactReaderShape, who: Principal, id: string, v: number | undefined, file: (bytes: Uint8Array, kind: SheetFileKind) => A, saved: (rows: SheetPreview) => A) =>
@@ -53,7 +58,7 @@ const readAs = <A>(reader: ArtifactReaderShape, who: Principal, id: string, v: n
     Effect.orElseSucceed(() => "unreadable" as const)
   )
 
-const title = (name: string) => name.replace(/\.[^./\\]+$/, "").trim() || "Sheet"
+export const sheetTitle = (name: string) => name.replace(/\.[^./\\]+$/, "").trim() || "Sheet"
 
 export const artifactSheetRead = (reader: ArtifactReaderShape) =>
   HttpRouter.add(
@@ -84,7 +89,7 @@ export const artifactAsSheet = (reader: ArtifactReaderShape, writer: ArtifactWri
       if (got === "unreadable") return HttpServerResponse.empty({ status: 422 })
       const source: ArtifactMeta = yield* reader.get(who, id)
       const made = yield* Effect.gen(function* () {
-        const meta = yield* writer.create(who, { kind: "sheet", title: title(got.name), ...(source.chatId && { chatId: source.chatId }), ...(source.projectId && { projectId: source.projectId }) })
+        const meta = yield* writer.create(who, { kind: "sheet", title: sheetTitle(got.name), ...(source.chatId && { chatId: source.chatId }), ...(source.projectId && { projectId: source.projectId }) })
         const bytes = snapshotBytes(got.sheet)
         yield* writer.writeVersion(who, meta.id, { bytes, contentType: "application/json", author: { type: "person", id: who.id }, excerpt: sheetExcerpt({ bytes, contentType: "application/json" }) })
         yield* rooms.restore(who, meta.id, bytes) // the live state starts from the file, not from an empty sheet

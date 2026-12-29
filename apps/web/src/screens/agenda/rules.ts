@@ -52,23 +52,46 @@ export function place(item: { start: number; end: number }, from: number, days: 
   return { day, minutes, span }
 }
 
+/** Where a block sits across its day column, as fractions of the column's width. */
+interface Across {
+  left: number
+  width: number
+}
+
 /**
- * Blocks that overlap cascade, like a calendar: each takes the first lane free among the earlier ones it overlaps.
- * `spans`: [start, end] of each block in the same unit; the answer is each block's lane, in the same order.
+ * Blocks that overlap sit side by side: each cluster that overlaps (transitively) splits the column into equal parts and a
+ * block takes the first one free. `spans`: [top, bottom] of each block as drawn, so the minimum heights count too.
+ * `fold`: a cluster of four or more columns keeps two and puts the rest (`hidden`, their indexes) behind a narrow "+N".
+ * `boxes` follows the order of `spans`; null marks a hidden one.
  */
-export function lanes(spans: readonly (readonly [number, number])[]): number[] {
-  const order = spans.map((_, i) => i).sort((a, b) => spans[a]![0] - spans[b]![0])
-  const out: number[] = spans.map(() => 0)
-  order.forEach((i, k) => {
-    const busy = order
-      .slice(0, k)
-      .filter((j) => spans[j]![1] > spans[i]![0])
-      .map((j) => out[j]!)
-    let lane = 0
-    while (busy.includes(lane)) lane++
-    out[i] = lane
-  })
-  return out
+export function sideBySide(spans: readonly (readonly [number, number])[], fold: boolean) {
+  const order = spans.map((_, i) => i).sort((a, b) => spans[a]![0] - spans[b]![0] || spans[b]![1] - spans[a]![1])
+  const boxes: (Across | null)[] = spans.map(() => null)
+  const more: (Across & { top: number; bottom: number; hidden: number[] })[] = []
+  let cluster: { i: number; column: number }[] = []
+  let ends: number[] = [] // each column's bottom
+  const close = () => {
+    const folded = fold && ends.length >= 4
+    // Folded: two blocks of 2/5 and the "+N" in the last 1/5.
+    const width = folded ? 0.4 : 1 / ends.length
+    for (const { i, column } of cluster) if (!folded || column < 2) boxes[i] = { left: column * width, width }
+    if (folded) {
+      const hidden = cluster.filter((c) => c.column >= 2).map((c) => c.i)
+      more.push({ left: 0.8, width: 0.2, top: Math.min(...hidden.map((i) => spans[i]![0])), bottom: Math.max(...hidden.map((i) => spans[i]![1])), hidden })
+    }
+    cluster = []
+    ends = []
+  }
+  for (const i of order) {
+    const [top, bottom] = spans[i]!
+    if (ends.every((end) => end <= top)) close()
+    const free = ends.findIndex((end) => end <= top)
+    const column = free < 0 ? ends.length : free
+    ends[column] = bottom
+    cluster.push({ i, column })
+  }
+  close()
+  return { boxes, more }
 }
 
 /** The meetings among the items, earliest first. */

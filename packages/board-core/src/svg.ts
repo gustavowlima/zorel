@@ -1,13 +1,13 @@
 // The preview of a board as SVG (spec 7.3): built over the same tables as the canvas (SHAPES paths, route + roundedPath, head
 // geometry, stroke/font tokens), so preview and export cannot drift. Deterministic: no randomness, rounded numbers, no markers.
-import { CORNER_RADIUS, WEIGHT_CSS, FONT_STACKS, fixedPxOf, resolveStyle, shapeKindOf, STROKE_WIDTH } from "./defaults"
-import { boundsOf, byId, union } from "./geometry"
+import { CORNER_RADIUS, WEIGHT_CSS, FONT_STACKS, fixedPxOf, radiusOf, resolveStyle, shapeKindOf, STROKE_WIDTH } from "./defaults"
+import { boundsOf, byId, overlaps, union } from "./geometry"
 import { HEAD_SIZE, headShape } from "./heads"
 import { routeBoard } from "./merge"
 import { parseColor, swatchOf, type Swatch } from "./palette"
 import { pathToSvg, SHAPES } from "./shapes"
 import { routePath } from "./route"
-import type { Board, BoardElement } from "./types"
+import type { Board, BoardElement, Rect } from "./types"
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 const n = (v: number): string => String(Math.round(v * 100) / 100 + 0)
@@ -83,7 +83,7 @@ const label = (e: BoardElement, box: { x: number; y: number; w: number; h: numbe
 const shapeSvg = (e: BoardElement): string => {
   const st = resolveStyle(e)
   const kind = shapeKindOf(e) ?? "rect"
-  const r = st.corner === "sharp" ? 0 : CORNER_RADIUS[e.type]
+  const r = radiusOf(e)
   const d = pathToSvg(SHAPES[kind].path(e.w, e.h, r), e.x, e.y)
   const inset = SHAPES[kind].inset
   const box = { x: e.x + e.w * inset.l, y: e.y + e.h * inset.t, w: e.w * (1 - inset.l - inset.r), h: e.h * (1 - inset.t - inset.b) }
@@ -129,10 +129,10 @@ const embedSvg = (e: BoardElement): string => {
     `<text x="${n(e.x + 12)}" y="${n(e.y + 26)}" font-size="14" font-weight="500" font-family="sans-serif" fill="${T.ink}">${esc(title)}</text>`
 }
 
-type Draw = (e: BoardElement, routes: ReturnType<typeof routeBoard>) => string
+type Draw = (e: BoardElement, routes: ReturnType<typeof routeBoard>, images?: ReadonlyMap<string, string>) => string
 const DRAW: Record<BoardElement["type"], Draw> = {
   note: (e) => {
-    const r = resolveStyle(e).corner === "sharp" ? 0 : CORNER_RADIUS.note
+    const r = radiusOf(e)
     return `<path d="${pathToSvg(SHAPES.rect.path(e.w, e.h, r), e.x, e.y)}"${fillAttr(e, fillColor(e))}${stroke(e, outlineColor(e))}/>` + label(e, e, sw(e.style.color).ink, true) + authorLine(e)
   },
   text: (e) => label(e, e, lineColor(e), true),
@@ -140,7 +140,7 @@ const DRAW: Record<BoardElement["type"], Draw> = {
   ellipse: shapeSvg,
   diamond: shapeSvg,
   frame: (e) => {
-    const r = resolveStyle(e).corner === "sharp" ? 0 : CORNER_RADIUS.frame
+    const r = radiusOf(e)
     const d = pathToSvg(SHAPES.rect.path(e.w, e.h, r), e.x, e.y)
     const tint = T.lineText.has(e.style.color) ? T.ink : fillColor(e)
     const fill = resolveStyle(e).fill === "none" ? ` fill="none"` : ` fill="${tint}" fill-opacity="${resolveStyle(e).fill === "solid" ? 1 : 0.08}"`
@@ -153,10 +153,17 @@ const DRAW: Record<BoardElement["type"], Draw> = {
     const hl = st.fill === "subtle"
     return `<polyline points="${pts}" fill="none" stroke="${lineColor(e)}" stroke-width="${n(STROKE_WIDTH.freehand[st.strokeWidth] * (hl ? 3 : 1))}"${hl ? ` stroke-opacity="0.35"` : ""} stroke-linecap="round" stroke-linejoin="round"/>`
   },
-  image: (e) => `<rect x="${n(e.x)}" y="${n(e.y)}" width="${n(e.w)}" height="${n(e.h)}" fill="${sw("gray").fill}" stroke="${T.ink}"/>` + label(e, e, T.ink),
+  image: (e, _routes, images) => {
+    const href = e.artifactId && images?.get(e.artifactId)
+    if (href) return `<image x="${n(e.x)}" y="${n(e.y)}" width="${n(e.w)}" height="${n(e.h)}" preserveAspectRatio="none" href="${esc(href)}"/>`
+    return `<rect x="${n(e.x)}" y="${n(e.y)}" width="${n(e.w)}" height="${n(e.h)}" fill="${sw("gray").fill}" stroke="${T.ink}"/>` + label(e, e, T.ink)
+  },
   embed: (e) => embedSvg(e),
   arrow: arrowSvg
 }
+
+/** What an element draws outside its box: a frame's title, an arrow's head and label. */
+const EDGE = 200
 
 export interface SvgOptions {
   /** The canvas as the editor draws it (dark), for a card; the default is the white page of an export. */
@@ -165,6 +172,10 @@ export interface SvgOptions {
   min?: { w: number; h: number }
   /** The picture's width over its height (a card's paper): the view box grows on the short side, the content stays centred and whole. */
   aspect?: number
+  /** Only this part of the board, in board coordinates (`min` and `aspect` don't apply). */
+  view?: Rect
+  /** The pictures of image elements, by artifact id, as data: addresses; one that is missing stays a grey box. */
+  images?: ReadonlyMap<string, string>
 }
 
 /** The preview of a board as SVG, deterministic. Same function on the server and the client. */
@@ -176,18 +187,20 @@ export const toSvg = (board: Board, padding = 32, opts: SvgOptions = {}): string
     const boxes = board.elements.flatMap((e) => { const b = boundsOf(e, shapes); return b ? [b] : [] })
     const box = union(boxes) ?? { x: 0, y: 0, w: 0, h: 0 }
     let x = box.x - padding, y = box.y - padding, w = box.w + 2 * padding, h = box.h + 2 * padding
-    if (opts.min) {
+    if (opts.view) ({ x, y, w, h } = opts.view)
+    else if (opts.min) {
       const W = Math.max(w, opts.min.w), H = Math.max(h, opts.min.h)
       x -= (W - w) / 2; y -= (H - h) / 2; w = W; h = H
     }
-    if (opts.aspect) {
+    if (opts.aspect && !opts.view) {
       const W = Math.max(w, h * opts.aspect), H = W / opts.aspect
       x -= (W - w) / 2; y -= (H - h) / 2; w = W; h = H
     }
+    const seen = (e: BoardElement): boolean => { const b = opts.view && boundsOf(e, shapes); return !b || overlaps({ x: b.x - EDGE, y: b.y - EDGE, w: b.w + 2 * EDGE, h: b.h + 2 * EDGE }, { x, y, w, h }) }
     const bg = board.background === "default" && T.canvas ? T.canvas : sw(board.background).fill
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(h)}" width="${n(w)}" height="${n(h)}">` +
       `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${bg}"/>` +
-      board.elements.map((e) => DRAW[e.type](e, routes)).join("") + `</svg>`
+      board.elements.filter((e) => seen(e)).map((e) => DRAW[e.type](e, routes, opts.images)).join("") + `</svg>`
   } finally {
     T = LIGHT
   }

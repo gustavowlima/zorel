@@ -130,13 +130,13 @@ type State = Awaited<ReturnType<BrowserContext["storageState"]>>
 export const seal = (key: Buffer, state: State) => sealText(key, JSON.stringify(state))
 export const unseal = (key: Buffer, bytes: Buffer): State => JSON.parse(unsealText(key, bytes)) as State
 
-// Playwright's headless Chromium into PLAYWRIGHT_BROWSERS_PATH, with its own installer. A compiled server runs it as
+// Playwright's Chromium (headless, or the whole one the Meet sign-in shows) into PLAYWRIGHT_BROWSERS_PATH, with its own installer. A compiled server runs it as
 // Bun itself (BUN_BE_BUN), so this works in the desktop app without a separate Bun.
-export const installChromium = Effect.gen(function* () {
+export const installChromium = (which: "chromium-headless-shell" | "chromium" = "chromium-headless-shell") => Effect.gen(function* () {
   const pkg = require.resolve(join(process.env.ZOREL_PLAYWRIGHT || "playwright-core", "package.json"))
   yield* Effect.logInfo("browser: neither Chrome nor Edge found, downloading Chromium (once)")
   const { code, err } = yield* runToEnd(
-    ChildProcess.make(process.execPath, [join(dirname(pkg), "cli.js"), "install", "chromium-headless-shell"], { stdin: "ignore", env: { BUN_BE_BUN: "1" }, extendEnv: true })
+    ChildProcess.make(process.execPath, [join(dirname(pkg), "cli.js"), "install", which], { stdin: "ignore", env: { BUN_BE_BUN: "1" }, extendEnv: true })
   ).pipe(Effect.timeout("10 minutes"))
   if (code !== 0) return yield* new BrowserError({ message: err.trim().split("\n")[0]! })
 }).pipe(Effect.mapError((e) => new BrowserError({ message: `Couldn't download a browser: ${e.message}` })))
@@ -148,7 +148,7 @@ const launch = (proxy?: string) => {
     use(() => playwright().chromium.launch({ headless: true, timeout: START_MS, ...(channel && { channel }), ...(proxy && { proxy: { server: proxy }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }) }))
   const first = Effect.firstSuccessOf(CHANNELS.map(start))
   return Effect.catch(first, () =>
-    Effect.andThen(installChromium, Effect.mapError(first, (e) => new BrowserError({ message: `No browser to run: install Google Chrome. (${e.message})` })))
+    Effect.andThen(installChromium(), Effect.mapError(first, (e) => new BrowserError({ message: `No browser to run: install Google Chrome. (${e.message})` })))
   )
 }
 

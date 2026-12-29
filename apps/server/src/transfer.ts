@@ -108,6 +108,8 @@ const adopt = (db: Database, cameFrom: string, dataDir: string) => {
     // may be someone else's.
     db.run("UPDATE routines SET enabled = 0, next_run_at = NULL")
     db.run("UPDATE mcp_servers SET enabled = 0")
+    // A token made for the other Zorel opens nothing here (spec 064); an older export has no such table.
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'programs'").get()) db.run("DELETE FROM programs")
     db.run("UPDATE agents SET access = 'ask' WHERE access = 'full'")
   })()
 }

@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto"
+import { existsSync } from "node:fs"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { BunServices } from "@effect/platform-bun"
 import { Effect, Schedule } from "effect"
 import type { PanelFrame } from "@zorel/contracts/browser"
-import { VIEWPORT } from "../browser"
+import { VIEWPORT, installChromium } from "../browser"
 import { egressProxy } from "../egress-proxy"
 import { signedInMeetingCookies } from "./account"
 
@@ -47,6 +49,8 @@ export const openNativeMeetingSignIn = () => Effect.gen(function* () {
 
   const { chromium } = require(process.env.ZOREL_PLAYWRIGHT || "playwright-core") as typeof import("playwright-core")
   const chrome = Bun.which("google-chrome") ?? Bun.which("chromium") ?? chromium.executablePath()
+  // The agents' browser is a headless one: this needs a whole Chromium, downloaded once.
+  if (!existsSync(chrome)) yield* installChromium("chromium").pipe(Effect.provide(BunServices.layer), Effect.mapError(() => "browser_unavailable" as const))
   const directory = yield* Effect.acquireRelease(attempt(() => mkdtemp(join(tmpdir(), "zorel-meet-login-"))),
     (path) => Effect.ignore(attempt(() => rm(path, { recursive: true, force: true }))))
   const auth = join(directory, "Xauthority")

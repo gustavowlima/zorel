@@ -2,23 +2,26 @@ import type { BoardOp } from "@zorel/contracts/board"
 import { type AliasMap, aliasesOf, assignAlias } from "./aliases"
 import { type Command, diffBoards } from "./commands"
 import { ALIGN_LAYOUTS, alignTargets } from "./align"
-import { ARROW_DEFAULTS, FONT_PX_MAX, FONT_PX_MIN, NEW_ARROW, NEW_COLOR, NEW_STYLE, NOTE_SIZES, SHAPE_OF_TYPE } from "./defaults"
+import { ARROW_DEFAULTS, FONT_PX, FONT_PX_MAX, FONT_PX_MIN, NEW_ARROW, NEW_COLOR, NEW_STYLE, NOTE_SIZES, SHAPE_OF_TYPE } from "./defaults"
 import { type EnumField, type EnumValue, type NoteSize, type ShapeKind, isEnum, listOf } from "./enums"
-import { SIZES } from "./geometry"
+import { center, SIZES } from "./geometry"
 import { isLocked } from "./lock"
 import { readRef } from "./ref"
 import { arrange } from "./layout"
 import { canonicalColor, COLORS } from "./palette"
 import { place, type Where } from "./placement"
 import { applyStyle, type StylePatch, unsupportedBy } from "./style"
-import type { Board, BoardElement, ElementStyle } from "./types"
+import type { ArrowEnd, Board, BoardElement, ElementStyle, Rect } from "./types"
 
-export const MAX_BATCH = 100
+export const MAX_BATCH = 500
 
 export interface OpError { index: number; code: "batch_too_large" | "unknown_alias" | "bad_target" | "unknown_color" | "bad_op"; message: string }
 export type OpsResult =
-  | { ok: true; board: Board; command: Command; created: Array<{ alias: string; id: string }> }
+  | { ok: true; board: Board; command: Command; created: Created[]; /** What goes to the front or the back, in order: the stack is the document's, not the scene's. */ stack: Stacked[] }
   | { ok: false; error: OpError }
+
+export interface Created { alias: string; id: string; key?: string }
+export interface Stacked { id: string; where: "front" | "back" }
 
 class Fail extends Error {
   constructor(readonly code: OpError["code"], message: string) { super(message) }
@@ -30,7 +33,9 @@ const ADD_TYPE = { note: "note", text: "text", shape: "rect", frame: "frame" } a
 class Draft {
   els: BoardElement[]
   readonly aliases: AliasMap
-  readonly created: Array<{ alias: string; id: string }> = []
+  readonly created: Created[] = []
+  readonly stack: Stacked[] = []
+  private readonly keys = new Map<string, string>() // the caller's names for what this batch adds
   constructor(readonly base: Board, readonly newId: () => string) {
     this.els = [...base.elements]
     this.aliases = aliasesOf(base)
@@ -38,14 +43,17 @@ class Draft {
   get board(): Board { return { ...this.base, elements: this.els } }
   find(id: string): BoardElement | undefined { return this.els.find((e) => e.id === id) }
   ref(alias: string): BoardElement {
-    const el = this.find(this.aliases.toId.get(alias) ?? "")
+    const el = this.find(this.keys.get(alias) ?? this.aliases.toId.get(alias) ?? "")
     if (!el) throw new Fail("unknown_alias", `no element ${alias}`)
     return el
   }
   put(el: BoardElement): void { this.els = this.els.map((e) => (e.id === el.id ? el : e)) }
-  add(el: BoardElement): void {
+  add(el: BoardElement, key?: string): void {
+    if (key !== undefined && /^[a-z]\d+$/.test(key)) throw new Fail("bad_op", `key ${key} looks like an alias; use another name`)
+    if (key !== undefined && this.keys.has(key)) throw new Fail("bad_op", `key ${key} is used twice`)
     this.els = [...this.els, el]
-    this.created.push({ alias: assignAlias(this.aliases, el), id: el.id })
+    if (key !== undefined) this.keys.set(key, el.id)
+    this.created.push({ alias: assignAlias(this.aliases, el), id: el.id, ...(key !== undefined ? { key } : {}) })
   }
   remove(ids: ReadonlySet<string>): void {
     this.els = this.els
@@ -126,10 +134,60 @@ const editable = (d: Draft, alias: string): BoardElement => {
   return el
 }
 
-const clampSize = (v: number): number => Math.max(24, Math.min(2000, v))
+export const MIN_SIZE = 8
+export const MAX_SIZE = 20_000
+const MAX_AT = 1_000_000
+const clampSize = (v: number): number => Math.max(MIN_SIZE, Math.min(MAX_SIZE, v))
+
+/** The place an op names in board coordinates; undefined when it names none. */
+const spotOf = (op: { x?: number; y?: number }): { x: number; y: number } | undefined => {
+  if (op.x === undefined && op.y === undefined) return undefined
+  if (op.x === undefined || op.y === undefined) throw new Fail("bad_op", "x and y come together")
+  if (Math.max(Math.abs(op.x), Math.abs(op.y)) > MAX_AT) throw new Fail("bad_op", `x and y go from -${MAX_AT} to ${MAX_AT}`)
+  return { x: op.x, y: op.y }
+}
+/** The smallest frame under the middle of `r`: what an element put at an exact place belongs to. */
+const frameUnder = (d: Draft, r: Rect): string | null => {
+  const c = center(r)
+  const under = d.els.filter((f) => f.type === "frame" && c.x >= f.x && c.x <= f.x + f.w && c.y >= f.y && c.y <= f.y + f.h)
+  return under.sort((a, b) => a.w * a.h - b.w * b.h)[0]?.id ?? null
+}
 const shapeArg = (type: string, v: string): { type: BoardElement["type"]; shape?: ShapeKind } => {
   const kind = enumArg("shape", "shape", v)
   return kind === "rect" ? { type: "rect" } : { type: type as BoardElement["type"], shape: kind }
+}
+
+/** The size a loose text needs, estimated from its letters (the screen measures, a server can't): one line up to 640 wide, or wrapped to `w`. */
+const textSize = (op: { text: string; w?: number; fontPx?: number; fontSize?: string; weight?: string; bold?: boolean }): { w: number; h: number } => {
+  const px = op.fontPx ?? FONT_PX[op.fontSize as keyof typeof FONT_PX] ?? FONT_PX.m
+  const char = px * (op.bold || op.weight === "bold" ? 0.6 : 0.55), pad = 16
+  const lines = op.text.split("\n").map((l) => l.length * char)
+  const w = op.w ?? Math.min(640, Math.ceil(Math.max(...lines)) + pad)
+  const rows = lines.reduce((n, l) => n + Math.max(1, Math.ceil(l / Math.max(1, w - pad))), 0)
+  return { w: clampSize(w), h: clampSize(Math.ceil(rows * (px + 4)) + pad) }
+}
+
+type LineOp = { route?: string; via?: ReadonlyArray<{ x: number; y: number }>; labelAt?: number; fromSide?: string; toSide?: string }
+/** The parts of an arrow's line an op names: its corners, where its label sits and the side each end leaves from. */
+const withLine = (el: BoardElement, op: LineOp): BoardElement => {
+  let next = { ...el }
+  if (op.route !== undefined && op.route !== "elbow") delete next.via
+  if (op.via) {
+    delete next.via
+    if (op.via.length && next.route !== "elbow") throw new Fail("bad_op", "via needs route elbow")
+    if (op.via.length) next.via = op.via.flatMap((p) => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100])
+  }
+  if (op.labelAt !== undefined) {
+    if (!(op.labelAt >= 0 && op.labelAt <= 1)) throw new Fail("bad_op", `labelAt must be a number from 0 to 1 (got ${op.labelAt})`)
+    next.labelAt = op.labelAt
+  }
+  for (const [arg, key] of [["fromSide", "from"], ["toSide", "to"]] as const) {
+    if (op[arg] === undefined) continue
+    const end = next[key]
+    if (!end || !("shape" in end)) throw new Fail("bad_op", `${arg} needs an end tied to an element`)
+    next = { ...next, [key]: { ...end, side: enumArg("side", arg, op[arg]) } }
+  }
+  return next
 }
 
 const LAYOUT_NAMES = ["grid", "tree", "flow", "columns", ...ALIGN_LAYOUTS]
@@ -151,8 +209,11 @@ const HANDLERS: { [K in BoardOp["op"]]: Handler<K> } = {
     const noteSize: NoteSize | undefined = op.noteSize === undefined ? undefined : enumArg("noteSize", "noteSize", op.noteSize)
     const preset = noteSize && NOTE_SIZES[noteSize]
     const base = preset ?? SIZES[type]!
-    const size = { w: op.w === undefined ? base.w : clampSize(op.w), h: op.h === undefined ? base.h : clampSize(op.h) }
-    const p = place(d.board, size, op.at && d.where(op.at))
+    const fit = type === "text" ? textSize(op) : base
+    const size = { w: op.w === undefined ? fit.w : clampSize(op.w), h: op.h === undefined ? fit.h : clampSize(op.h) }
+    const spot = spotOf(op)
+    if (spot && op.at) throw new Fail("bad_op", "use x and y, or place and target, not both")
+    const p = spot ? { ...spot, frameId: type === "frame" ? null : frameUnder(d, { ...spot, ...size }), growFrame: undefined } : place(d.board, size, op.at && d.where(op.at))
     d.grow(p.growFrame)
     const shaped = op.shape === undefined ? { type } : shapeArg(type, op.shape)
     const el: BoardElement = {
@@ -165,7 +226,7 @@ const HANDLERS: { [K in BoardOp["op"]]: Handler<K> } = {
       if (op.type !== "note") throw new Fail("bad_op", "author only applies to type note")
       el.author = op.author
     }
-    d.add(restyle(d, applyStyle(el, NEW_STYLE[type] ?? {}), styleOf(op)))
+    d.add(restyle(d, applyStyle(el, NEW_STYLE[type] ?? {}), styleOf(op)), op.key)
   },
   embed(d, op) {
     const size = { w: op.w === undefined ? SIZES.embed!.w : clampSize(op.w), h: op.h === undefined ? SIZES.embed!.h : clampSize(op.h) }
@@ -187,8 +248,9 @@ const HANDLERS: { [K in BoardOp["op"]]: Handler<K> } = {
         el = v === ARROW_DEFAULTS[f] ? rest : { ...rest, [f]: v }
       }
       if (op.bend !== undefined) el = withBend(el, op.bend)
+      el = withLine(el, op)
       if (op.label !== undefined) el = { ...el, text: op.label }
-    } else if (op.route !== undefined || op.startHead !== undefined || op.endHead !== undefined || op.bend !== undefined || op.label !== undefined) throw new Fail("bad_op", `${op.id} is not a connector`)
+    } else if (op.route !== undefined || op.startHead !== undefined || op.endHead !== undefined || op.bend !== undefined || op.label !== undefined || op.via || op.labelAt !== undefined || op.fromSide !== undefined || op.toSide !== undefined) throw new Fail("bad_op", `${op.id} is not a connector`)
     if (op.shape !== undefined) {
       if (!(el.type in SHAPE_OF_TYPE)) throw new Fail("bad_op", `${op.id} (${el.type}) is not a shape`)
       const { shape, ...rest } = el
@@ -208,21 +270,40 @@ const HANDLERS: { [K in BoardOp["op"]]: Handler<K> } = {
       void old
       el = op.author ? { ...rest, author: op.author } : rest // "" removes the author line
     }
+    if (op.order !== undefined) {
+      if (op.order !== "front" && op.order !== "back") throw new Fail("bad_op", `order must be front or back, got ${op.order}`)
+      d.stack.push({ id: el.id, where: op.order })
+    }
     if (op.locked !== undefined) el = { ...el, locked: enumArg("locked", "locked", op.locked) }
     if (op.group !== undefined) {
       const gid = op.group === "new" ? d.newId() : d.ref(op.group).groupId
       if (!gid) throw new Fail("bad_target", `${op.group} is not in a group`)
       el = { ...el, groupId: gid }
     }
+    const spot = spotOf(op)
+    if (spot || op.w !== undefined || op.h !== undefined) {
+      if (el.type === "arrow") throw new Fail("bad_target", "an arrow follows its shapes")
+      if (el.type === "freehand" && (op.w !== undefined || op.h !== undefined)) throw new Fail("bad_op", `${op.id} is a drawing: it moves, but keeps its size`)
+      el = { ...el, w: op.w === undefined ? el.w : clampSize(op.w), h: op.h === undefined ? el.h : clampSize(op.h) }
+    }
     d.put(restyle(d, { ...el, text: op.text ?? el.text }, patch))
+    if (!spot) return
+    d.shift(d.find(el.id)!, spot.x, spot.y) // a frame takes what is in it along
+    const moved = d.find(el.id)!
+    if (moved.type !== "frame") d.put({ ...moved, frameId: frameUnder(d, moved) })
   },
   connect(d, op) {
-    const a = d.ref(op.from), b = d.ref(op.to)
-    if (a.id === b.id || a.type === "arrow" || b.type === "arrow") throw new Fail("bad_target", "an arrow joins two different shapes")
-    const side = (v: string | undefined) => (v === undefined ? "auto" : (enumArg("side", "side", v)))
+    const end = (at: string | { x: number; y: number }): ArrowEnd => {
+      if (typeof at !== "string") return { x: at.x, y: at.y }
+      const el = d.ref(at)
+      if (el.type === "arrow") throw new Fail("bad_target", "an arrow joins elements or points, not another arrow")
+      return { shape: el.id, side: "auto" }
+    }
+    const [from, to] = [end(op.from), end(op.to)]
+    if (JSON.stringify(from) === JSON.stringify(to)) throw new Fail("bad_target", "an arrow needs two different ends")
     const arrow: BoardElement = {
       id: d.newId(), type: "arrow", x: 0, y: 0, w: 0, h: 0, rotation: 0, frameId: null, style: { color: "default" },
-      text: op.label ?? "", from: { shape: a.id, side: side(op.fromSide) }, to: { shape: b.id, side: side(op.toSide) }
+      text: op.label ?? "", from, to
     }
     const route = enumArg("route", "route", op.route ?? NEW_ARROW.route)
     const endHead = enumArg("endHead", "endHead", op.endHead ?? NEW_ARROW.endHead)
@@ -231,7 +312,7 @@ const HANDLERS: { [K in BoardOp["op"]]: Handler<K> } = {
     // Defaults are not stored: the same fields an arrow has by absence are dropped here so the board stays canonical.
     const { route: r0, startHead: s0, endHead: e0, ...clean } = withHeads
     const kept: BoardElement = { ...clean, ...(r0 !== "straight" ? { route: r0 } : {}), ...(s0 !== "none" ? { startHead: s0 } : {}), ...(e0 !== "open" ? { endHead: e0 } : {}) }
-    d.add(restyle(d, op.bend === undefined ? kept : withBend(kept, op.bend), styleOf(op)))
+    d.add(restyle(d, withLine(op.bend === undefined ? kept : withBend(kept, op.bend), op), styleOf(op)))
   },
   move(d, op) {
     const el = editable(d, op.id)
@@ -287,5 +368,5 @@ export const applyOps = (board: Board, ops: ReadonlyArray<BoardOp>, newId: () =>
       throw e
     }
   }
-  return { ok: true, board: d.board, command: diffBoards("agent batch", board, d.board), created: d.created }
+  return { ok: true, board: d.board, command: diffBoards("agent batch", board, d.board), created: d.created, stack: d.stack }
 }

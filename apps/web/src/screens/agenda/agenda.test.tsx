@@ -137,6 +137,30 @@ test("the week shows a meeting as a block and the next meeting in the strip with
   expect(screen.getByText("Google Calendar")).toBeTruthy()
 })
 
+test("overlapping meetings sit side by side, narrow ones saying only when they start", async () => {
+  e.list.mockResolvedValue({ account, items: [meeting(), meeting({ id: "m2", title: "Review" })] })
+  show()
+  const first = await screen.findByTestId("agenda-block-m1")
+  const second = screen.getByTestId("agenda-block-m2")
+  expect(first.style.left).not.toBe(second.style.left)
+  expect(first.style.width).toBe(second.style.width)
+  expect(within(first).getByText("12:00 PM")).toBeTruthy()
+  expect(first.getAttribute("aria-label")).toBe("Daily: 12:00 PM – 01:00 PM")
+})
+
+test("a crowded week column keeps two meetings and lists the others behind +N", async () => {
+  e.list.mockResolvedValue({ account, items: [1, 2, 3, 4].map((n) => meeting({ id: `m${n}`, title: `Talk ${n}` })) })
+  show()
+  await screen.findByTestId("agenda-block-m2")
+  expect(screen.queryByTestId("agenda-block-m3")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "2 more events" }))
+  const list = within(await screen.findByRole("dialog", { name: "2 more events" }))
+  expect(list.getByRole("button", { name: /Talk 3/ })).toBeTruthy()
+  fireEvent.click(list.getByRole("button", { name: /Talk 4/ }))
+  expect(await screen.findByRole("dialog", { name: /Talk 4/ })).toBeTruthy()
+  expect(screen.queryByRole("dialog", { name: "2 more events" })).toBeNull()
+})
+
 test("an Agenda change reloads the period that is already open", async () => {
   show()
   expect(await screen.findByTestId("agenda-block-m1")).toBeTruthy()

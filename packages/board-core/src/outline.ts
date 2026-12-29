@@ -19,11 +19,13 @@ export interface OutlineQuery {
   limit?: number
   /** Characters of each text shown (default 400); a longer one ends in "… +120 chars" and is read whole by its alias. */
   textMax?: number
+  /** Each element's exact place and size, `@x,y wxh`, in place of the rough words. */
+  positions?: boolean
 }
 
 const TEXT_MAX = 400
 const quote = (s: string, max = TEXT_MAX): string => {
-  const text = s.replace(/\s+/g, " ").trim().replace(/"/g, "'")
+  const text = s.replace(/\s+/g, " ").trim().replace(/"/g, '\\"')
   return text.length > max ? `"${text.slice(0, max)}…" +${text.length - max} chars` : `"${text}"`
 }
 const rounded = (n: number): number => Math.round(n / 10) * 10
@@ -57,23 +59,26 @@ const styleWords = (el: BoardElement): { paren: string[]; brace: string[] } => {
   return { paren, brace }
 }
 
+const boxOf = (el: BoardElement, q: OutlineQuery): string => (q.positions ? ` @${Math.round(el.x)},${Math.round(el.y)} ${Math.round(el.w)}x${Math.round(el.h)}` : "")
+
 const line = (el: BoardElement, map: AliasMap, q: OutlineQuery): string => {
   const a = map.toAlias.get(el.id)!
   const { paren, brace } = styleWords(el)
   const group = el.groupId ? ` group ${map.groups.get(el.groupId)}` : ""
-  if (el.type === "embed") return `${a} embed -> ${q.embeds?.get(el.id) ?? "(not resolved)"}${el.locked ? " locked" : ""}${group}`
+  if (el.type === "embed") return `${a} embed${boxOf(el, q)} -> ${q.embeds?.get(el.id) ?? "(not resolved)"}${el.locked ? " locked" : ""}${group}`
   const kind = el.shape && el.shape !== "rect" ? `shape:${el.shape}` : el.type
-  return `${a} ${kind}${paren.length ? `(${paren.join(",")})` : ""}${brace.length ? `{${brace.join(",")}}` : ""}${el.locked ? " locked" : ""}${group}${el.text ? ` ${quote(el.text, q.textMax)}` : ""}${el.author ? ` by ${quote(el.author)}` : ""}`
+  return `${a} ${kind}${boxOf(el, q)}${paren.length ? `(${paren.join(",")})` : ""}${brace.length ? `{${brace.join(",")}}` : ""}${el.locked ? " locked" : ""}${group}${el.text ? ` ${quote(el.text, q.textMax)}` : ""}${el.author ? ` by ${quote(el.author)}` : ""}`
 }
 
 /** An arrow's end: the alias it is tied to, else the point where it stops. */
 const endOf = (end: BoardElement["from"], alias: Map<string, string>): string =>
-  end && "shape" in end ? (alias.get(end.shape) ?? "nothing") : end ? `(${rounded(end.x)},${rounded(end.y)})` : "nothing"
+  end && "shape" in end ? `${alias.get(end.shape) ?? "nothing"}${end.side === "auto" ? "" : `.${end.side}`}` : end ? `(${rounded(end.x)},${rounded(end.y)})` : "nothing"
 
 const arrowLine = (el: BoardElement, map: AliasMap, q: OutlineQuery): string => {
   const x = extrasOut(el)
   const { paren } = styleWords(el)
-  const extra = [...(x.startHead ? [`start:${x.startHead}`] : []), ...(x.endHead && x.endHead !== NEW_ARROW.endHead ? [`end:${x.endHead}`] : []), ...paren]
+  const corners = x.via as number[] | undefined
+  const extra = [...(corners ? [q.positions ? `via ${corners.map((v, i) => (i % 2 ? `${v}` : `${i ? " " : ""}${v},`)).join("")}` : `${corners.length / 2} corners`] : []), ...(x.bend !== undefined ? [`bend:${x.bend}`] : []), ...(x.startHead ? [`start:${x.startHead}`] : []), ...(x.endHead && x.endHead !== NEW_ARROW.endHead ? [`end:${x.endHead}`] : []), ...paren]
   return `${map.toAlias.get(el.id)}: ${endOf(el.from, map.toAlias)} -> ${endOf(el.to, map.toAlias)}${x.route ? ` ${x.route}` : ""}${el.text ? ` ${quote(el.text, q.textMax)}` : ""}${extra.length ? ` (${extra.join(", ")})` : ""}`
 }
 
@@ -104,11 +109,12 @@ export const outline = (board: Board, q: OutlineQuery = {}): string => {
     if (frameOnly && f.id !== frameOnly) continue
     const kids = items.filter((e) => e.frameId === f.id && shown.has(e.id))
     const total = items.filter((e) => e.frameId === f.id).length
-    out.push(`[${alias.get(f.id)} ${quote(f.text)} ${total} items]  ${kids.map((e) => line(e, map, q)).join("  ")}`.trimEnd())
+    if (!total && !frameOnly && (q.kind || q.text)) continue // nothing found in it
+    out.push(`[${alias.get(f.id)}${boxOf(f, q)} ${quote(f.text)} ${total} items]  ${kids.map((e) => line(e, map, q)).join("  ")}`.trimEnd())
   }
   const known = new Set(frames.map((f) => f.id))
   const free = items.filter((e) => (!e.frameId || !known.has(e.frameId)) && shown.has(e.id))
-  if (!frameOnly && free.length) out.push(`free: ${free.map((e) => `${line(e, map, q)} (${roughPlace(e, frames, alias)})`).join("  ")}`)
+  if (!frameOnly && free.length) out.push(`free: ${free.map((e) => q.positions ? line(e, map, q) : `${line(e, map, q)} (${roughPlace(e, frames, alias)})`).join("  ")}`)
 
   const filtered = !!(q.frame || q.text || q.region || q.kind)
   const touches = (e: BoardElement): boolean =>

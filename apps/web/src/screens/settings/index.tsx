@@ -2,7 +2,7 @@
 // a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Gear, Smartphone, Sun, People, Person, Package } from "@zorel/icons"
+import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Gear, Smartphone, Sun, People, Person, Package, Terminal } from "@zorel/icons"
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { cx } from "@zorel/ui"
@@ -40,7 +40,7 @@ interface SectionEntry {
 }
 
 const ICONS: Record<string, SectionEntry["Icon"]> = {
-  general: Gear, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, vault: Lock, suggestions: ListCheck,
+  general: Gear, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, mcp: Terminal, vault: Lock, suggestions: ListCheck,
   skills: Puzzle, processes: Gauge, storage: Package, audit: Shield, appearance: Sun
 }
 
@@ -62,7 +62,7 @@ export function sectionList(): SectionEntry[] {
   }
   const b: SectionEntry[] = sectionsB
     .filter((s) => !s.embedded && (!s.needs || platform.supports(s.needs)))
-    .map((s) => ({ id: s.id, name: t(s.labelKey), Icon: ICONS[s.id] ?? Brain, Component: s.Component, teamOnly: s.onlyOnTeamServer, hidden: !(SECTION_ORDER as readonly string[]).includes(s.id) }))
+    .map((s) => ({ id: s.id, name: typeof s.labelKey === "function" ? s.labelKey() : t(s.labelKey), Icon: ICONS[s.id] ?? Brain, Component: s.Component, teamOnly: s.onlyOnTeamServer, hidden: !(SECTION_ORDER as readonly string[]).includes(s.id) }))
   const all = [...a, ...b]
   const rank = (id: string) => ((SECTION_ORDER as readonly string[]).indexOf(id) + 1 || 99)
   return all.sort((x, y) => rank(x.id) - rank(y.id))

@@ -42,6 +42,7 @@
 @keyframes zr-spin { to { transform: rotate(360deg); } }
 @keyframes zr-appear { to { opacity: 1; } }
 @keyframes zr-sweep { to { transform: translateX(100%); } }
+@keyframes zr-travel { to { transform: translateX(200%); } }
 @keyframes zr-fade { from { opacity: 0; } }
 @keyframes zr-pop { from { opacity: 0; transform: scale(0.97); } }
 @keyframes zr-rise { from { opacity: 0; transform: scale(0.96); } }

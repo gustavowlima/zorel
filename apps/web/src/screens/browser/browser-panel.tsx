@@ -69,7 +69,7 @@ interface BrowserPanelProps {
     onExpand: () => void
     saveLabel: string
     savingLabel: string
-    errorText: (reason: string) => string
+    errorText: (reason: string, missing?: { programs: string; command?: string }) => string
     onSaved: (verified: boolean) => void
     onRejected: () => void
   }
@@ -131,7 +131,8 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         } else if (m.t === "meeting_account_error" && accountEvents.current) {
           setSavingAccount(false)
           if (m.reason === "sign_in_browser_rejected") accountEvents.current.onRejected()
-          else setError(accountEvents.current.errorText(String(m.reason)))
+          else setError(accountEvents.current.errorText(String(m.reason),
+            typeof m.missing === "string" ? { programs: m.missing, command: typeof m.command === "string" ? m.command : undefined } : undefined))
         } else if (m.t === "state") {
           const list = (m.tabs as Tab[]) ?? []
           setTabs(list)

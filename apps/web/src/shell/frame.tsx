@@ -73,8 +73,9 @@ export function Frame() {
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" />
           </div>
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2 phone:mx-3">{t("pause.banner")}</Banner>}
-          <AppUpdateBanner />
-          <ServerUpdateBanner />
+          {/* Elsewhere they are in the sidebar's foot. */}
+          {phone && <AppUpdateBanner />}
+          {phone && <ServerUpdateBanner />}
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />
           <main data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas phone:rounded-none phone:border-0 [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">

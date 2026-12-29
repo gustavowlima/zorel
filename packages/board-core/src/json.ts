@@ -1,3 +1,4 @@
+import { aliasesOf } from "./aliases"
 import { readRef, refOut } from "./ref"
 import { extrasOut, readExtras, readStyle, styleOut } from "./fields"
 import type { ArrowEnd, Board, BoardElement, ElementType } from "./types"
@@ -33,6 +34,17 @@ export const normalize = (e: BoardElement): Record<string, unknown> => {
 export const serialize = (board: Board): string =>
   `{"format":"${FORMAT}","version":${CURRENT_VERSION},"background":${JSON.stringify(board.background)},"elements":[\n` +
   board.elements.map((e) => `  ${JSON.stringify(normalize(e))}`).join(",\n") + `\n]}\n`
+
+/** A board's elements whole, one JSON line each, for a program that compares or copies: aliases in place of ids. */
+export const jsonLines = (board: Board, keep: (e: BoardElement) => boolean = () => true): string[] => {
+  const { toAlias } = aliasesOf(board)
+  const named = (e: ArrowEnd | undefined) => (e && "shape" in e ? { element: toAlias.get(e.shape) ?? null, side: e.side } : e)
+  return board.elements.filter(keep).map((e) => {
+    const { id, frameId, from, to, groupId, ...rest } = normalize(e)
+    void id; void from; void to; void groupId
+    return JSON.stringify({ alias: toAlias.get(e.id), frame: typeof frameId === "string" ? (toAlias.get(frameId) ?? null) : null, ...rest, ...(e.from ? { from: named(e.from) } : {}), ...(e.to ? { to: named(e.to) } : {}) })
+  })
+}
 
 const fail = (m: string): never => { throw new BoardFormatError(m) }
 

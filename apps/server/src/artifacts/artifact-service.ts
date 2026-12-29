@@ -209,8 +209,8 @@ export const buildArtifactService = (d: Deps) => {
       })
     )
 
-  /** The kinds that own artifacts: a document's inline tables, a board's pictures. */
-  const OWNERS: ReadonlySet<string> = new Set(["document", "board"])
+  /** The kinds that own artifacts: a document's inline tables, a board's pictures, the file a sheet came from (spec 064). */
+  const OWNERS: ReadonlySet<string> = new Set(["document", "board", "sheet"])
   // A document's inline tables follow it into the trash and back, and go when it is deleted for good.
   const patchChildren = (row: ArtifactRow, set: { trashedAt: number | null }) =>
     OWNERS.has(row.kind) ? Effect.flatMap(d.store.artifactChildren(row.id), (kids) => Effect.forEach(kids, (k) => d.store.patchArtifact(k.id, set), { discard: true })) : Effect.void

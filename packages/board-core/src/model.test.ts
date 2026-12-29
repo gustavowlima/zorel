@@ -178,7 +178,7 @@ describe("ops: style, shapes, connectors, group, lock, align", () => {
     const b = run(demo(), [{ op: "connect", from: "n2", to: "n3", route: "curved", endHead: "dot", color: "red", strokeWidth: "bold", toSide: "top" }])
     const a = b.elements.at(-1)!
     expect(a).toMatchObject({ route: "curved", endHead: "dot", style: { color: "red", strokeWidth: "bold" }, to: { side: "top" } })
-    expect(outline(b)).toContain("a2: n2 -> n3 curved (end:dot, red, bold)")
+    expect(outline(b)).toContain("a2: n2 -> n3.top curved (end:dot, red, bold)")
     const plain = run(demo(), [{ op: "connect", from: "n2", to: "n3", route: "straight", endHead: "open" }]).elements.at(-1)!
     expect(plain.route).toBeUndefined()
     expect(plain.endHead).toBeUndefined()

@@ -50,6 +50,7 @@ export interface TurnToolCtx {
   readonly row: TurnRow
   readonly agent: Agent | undefined
   readonly person: string // whose message started the turn (spec 014)
+  readonly role?: "owner" | "admin" | "member" // only a program the person connected (spec 064) sets it: it reaches what they do; a turn stays at a member's reach
   readonly connectors: ConnectorView // the accounts of whoever asked (spec 030)
   readonly mem: Repository // the memory tools hear and keep this person's facts
   readonly browserProfile: string

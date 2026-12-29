@@ -135,5 +135,9 @@ export const restack = (doc: Y.Doc, ids: readonly string[], where: StackMove, or
   }, origin)
 }
 
-/** A number that only grows with every change made to the doc: the "version" an agent names when it writes. */
-export const docVersion = (doc: Y.Doc): number => [...Y.decodeStateVector(Y.encodeStateVector(doc)).values()].reduce((a, b) => a + b, 0)
+/** A number that only grows with every change made to the doc: the "version" an agent names when it writes. What was deleted counts too: Yjs's clocks move only for what is written. */
+export const docVersion = (doc: Y.Doc): number => {
+  const written = [...Y.decodeStateVector(Y.encodeStateVector(doc)).values()].reduce((a, b) => a + b, 0)
+  const deleted = [...Y.createDeleteSetFromStructStore(doc.store).clients.values()].flat().reduce((n, range) => n + range.len, 0)
+  return written + deleted
+}

@@ -224,6 +224,6 @@ test("a picture uploaded for a board belongs to it: out of the library, follows 
   expect(await ids("?owned=1")).toContain(picture.id)
   expect((await api(`/api/artifacts/${board.id}/trash`, { method: "POST" })).status).toBe(200)
   expect(await ids("?owned=1&trashed=1")).toContain(picture.id)
-  const notBoard = (await (await api("/api/artifacts", json("POST", { kind: "sheet", title: "Planilha" }))).json()) as { id: string }
+  const notBoard = (await (await api("/api/artifacts", json("POST", { kind: "table", title: "Tabela" }))).json()) as { id: string }
   expect((await api(`/api/artifacts/upload?parent=${notBoard.id}`, { method: "POST", body: png, headers: { "x-file-name": "x.png", "content-type": "image/png" } })).status).toBe(404)
 })

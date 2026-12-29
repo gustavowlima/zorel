@@ -71,7 +71,7 @@ export const applyNew = Effect.fn("setup.applyNew")(function* (image: string, le
   const now: Installed = { ...was, ...(version && { version }), previous: { at: Date.now(), ...(was.version && { version: was.version }) } }
   yield* m.saveInstall(now)
   yield* m.tell({ state: "done", version, reason: null })
-  if (was.method === "direct") yield* Effect.andThen(m.browserDeps, m.sandboxDeps) // a new browser may need more
+  if (was.method === "direct") yield* Effect.all([m.browserDeps, m.sandboxDeps, m.meetingDeps]) // a new browser may need more
   yield* m.enableUpdates(now) // from here on, this version's program attends the next one
 })
 

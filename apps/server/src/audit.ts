@@ -45,6 +45,8 @@ export const Actions = {
   vaultUsed: action("vault.used", "login"), // an agent signed in with it
   vaultRefused: action("vault.refused", "login"),
   vaultSignedOut: action("vault.signed_out", "login"),
+  programCreated: action("program.created", "program"), // a token for a program outside Zorel (spec 064); never the token
+  programRevoked: action("program.revoked", "program"),
   meetingStarted: action("meeting.started", "meeting"), // the target is the meeting's id; never its link or what was said
   meetingLeft: action("meeting.left", "meeting"),
   meetingFailed: action("meeting.failed", "meeting"),
@@ -95,7 +97,7 @@ interface AuditFilter {
 const KIND_PREFIXES: Record<Exclude<AuditKind, "all">, ReadonlyArray<string>> = {
   providers: ["account", "api_key", "failover_terms"],
   projects: ["project", "agent", "chat", "git"],
-  tools: ["mcp_server", "vault"],
+  tools: ["mcp_server", "vault", "program"],
   approvals: ["approval", "turn", "review"]
 }
 

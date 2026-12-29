@@ -5,7 +5,7 @@ export interface Viewport { zoom: number; panX: number; panY: number }
 
 export const MIN_ZOOM = 0.05
 export const MAX_ZOOM = 8
-/** Below this zoom text becomes bars and strokes simplify (level of detail). */
+/** Below this zoom pencil strokes are thinned and embed cards show no content (level of detail). */
 export const DETAIL_ZOOM = 0.3
 
 export const identity = (): Viewport => ({ zoom: 1, panX: 0, panY: 0 })

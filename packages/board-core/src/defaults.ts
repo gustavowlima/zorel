@@ -90,5 +90,11 @@ export const NEW_COLOR: Readonly<Partial<Record<ElementType, string>>> = { note:
 export const SHAPE_OF_TYPE: Readonly<Partial<Record<ElementType, ShapeKind>>> = { rect: "rect", ellipse: "ellipse", diamond: "diamond" }
 export const shapeKindOf = (el: Pick<BoardElement, "type" | "shape">): ShapeKind | null => el.shape ?? SHAPE_OF_TYPE[el.type] ?? null
 
+/** The corner radius an element draws with; a pill's is half its short side. */
+export const radiusOf = (el: Pick<BoardElement, "type" | "style" | "w" | "h">): number => {
+  const corner = resolveStyle(el).corner
+  return corner === "sharp" ? 0 : corner === "pill" ? Math.min(el.w, el.h) / 2 : CORNER_RADIUS[el.type]
+}
+
 export const resolveStyle = (el: Pick<BoardElement, "type" | "style">): ResolvedStyle => ({ ...STYLE_DEFAULTS[el.type], ...el.style })
 export const strokeWidthOf = (el: Pick<BoardElement, "type" | "style">): number => STROKE_WIDTH[el.type][el.style.strokeWidth ?? "regular"]

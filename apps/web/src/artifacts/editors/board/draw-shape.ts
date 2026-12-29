@@ -1,10 +1,10 @@
 // Bodies: notes, shapes (the 12-kind table, fill / outline / dash / corner / text), frames, freehand and images. One
 // geometry (board-core `SHAPES`) for every shape kind; a drawer here only decides colours, weights and what is drawn on top.
-import { type BoardElement, CORNER_RADIUS, fixedPxOf, type PathCmd, resolveStyle, shapeKindOf } from "@zorel/board-core"
-import { FRAME_TAB, frameTab } from "./frame-tab"
+import { type BoardElement, fixedPxOf, type PathCmd, radiusOf as cornerOf, resolveStyle, shapeKindOf } from "@zorel/board-core"
+import { frameTab } from "./frame-tab"
 import { DETAIL_ZOOM } from "./viewport"
-import { type Env, HIGHLIGHT, rounded, stroke, strokeLine, SUBTLE, SHADOW_ZOOM, weightOf } from "./draw-base"
-import { drawAuthor, drawText, familyOf, textInkOf, weightFor } from "./draw-text"
+import { type Env, HIGHLIGHT, readable, rounded, stroke, strokeLine, SUBTLE, SHADOW_ZOOM, weightOf } from "./draw-base"
+import { drawAuthor, drawText, familyOf, TEXT_LINE_ALPHA, textInkOf, textLine, weightFor } from "./draw-text"
 import { shapePath, trace } from "./path-cache"
 
 const IMAGE_R = 10
@@ -13,8 +13,8 @@ const IMAGE_LOADING = "…"
 
 /** Types whose radius is fixed by the renderer, not by `corner` (a picture always rounds its corners). */
 const FIXED_RADIUS: Readonly<Partial<Record<BoardElement["type"], number>>> = { image: IMAGE_R }
-/** The corner radius of an element: its type's radius unless `corner` is `sharp`. */
-export const radiusOf = (el: Pick<BoardElement, "type" | "style">): number => FIXED_RADIUS[el.type] ?? (resolveStyle(el).corner === "sharp" ? 0 : CORNER_RADIUS[el.type])
+/** The corner radius of an element, as the SVG export draws it. */
+export const radiusOf = (el: Pick<BoardElement, "type" | "style" | "w" | "h">): number => FIXED_RADIUS[el.type] ?? cornerOf(el)
 
 /** The first closed subpath: the body of a shape whose table path adds an open detail line (the cylinder's front rim). A non-zero fill of the whole path would punch that rim's lens out of the body. */
 const bodyOf = (cmds: PathCmd[]): PathCmd[] => {
@@ -70,27 +70,34 @@ export const drawBody = (e: Env, el: BoardElement): void => {
   drawAuthor(e, el, ink)
 }
 
-/** Title tab of a frame: a pill above its top-left corner, kept readable when zoomed out and clipped to the frame's width. */
+/** Title of a frame, above its top-left corner and clipped to its width: a pill near 100%, the bare words zoomed out. */
 const drawFrameTab = (e: Env, el: BoardElement): void => {
   if (!el.text) return
-  const { ctx, p, zoom } = e
-  const { box, px, s } = frameTab(el, zoom)
+  const { ctx, p, zoom, index, shapes } = e
+  const { box, px, s, pill, pad } = frameTab(el, zoom, index && { index, shapes })
+  const [x, y, room, h] = [box.x, box.y, box.w, box.h]
+  if (!pill && !readable(e, px)) {
+    ctx.fillStyle = textInkOf(el, p, p.text)
+    ctx.globalAlpha = TEXT_LINE_ALPHA
+    textLine(ctx, "left", x, y + h / 2, el.text.length, px, room)
+    ctx.globalAlpha = 1
+    return
+  }
   ctx.font = `${weightFor(el)} ${px}px ${familyOf(el, p)}`
-  const room = box.w
   let label = el.text
   const measured = ctx.measureText(label).width
-  if (measured + 2 * FRAME_TAB.pad * s > room) label = `${label.slice(0, Math.max(1, Math.floor(label.length * (room - 2 * FRAME_TAB.pad * s) / measured) - 1))}…`
-  const w = Math.min(room, ctx.measureText(label).width + 2 * FRAME_TAB.pad * s), h = box.h
-  const [x, y] = [box.x, box.y]
-  rounded(ctx, x, y, w, h, h / 2)
-  ctx.fillStyle = p.surface
-  ctx.fill()
-  ctx.strokeStyle = p.line
-  ctx.lineWidth = 1 / zoom
-  ctx.stroke()
+  if (measured + 2 * pad > room) label = `${label.slice(0, Math.max(1, Math.floor(label.length * (room - 2 * pad) / measured) - 1))}…`
+  if (pill) {
+    rounded(ctx, x, y, Math.min(room, ctx.measureText(label).width + 2 * pad), h, h / 2)
+    ctx.fillStyle = p.surface
+    ctx.fill()
+    ctx.strokeStyle = p.line
+    ctx.lineWidth = 1 / zoom
+    ctx.stroke()
+  }
   ctx.fillStyle = textInkOf(el, p, p.text)
   ctx.textAlign = "left"; ctx.textBaseline = "middle"
-  ctx.fillText(label, x + FRAME_TAB.pad * s, y + h / 2 + 0.5 * s)
+  ctx.fillText(label, x + pad, y + h / 2 + 0.5 * s)
 }
 
 /** A frame: tinted by its colour (neutral by default), `fill` solid / subtle / none, outline from the stroke tokens. */

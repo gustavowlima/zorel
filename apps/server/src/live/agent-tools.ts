@@ -18,9 +18,9 @@ import type { TableHost } from "../turn-tools/tables"
 import { ToolRefusal } from "../turn-tools/tool-effects"
 import type { AgentSession, LiveDenied, LiveIo, Rooms } from "./rooms"
 
-/** Who acts: the agent working in this chat; a turn with no agent acts as the person who asked, at a member's reach. */
-export const principalOf = (ctx: Pick<TurnToolCtx, "agent" | "chat" | "person">): Principal =>
-  ctx.agent ? { type: "agent", id: ctx.agent.id, chatId: ctx.chat.id } : { type: "person", id: ctx.person, role: "member" }
+/** Who acts: the agent working in this chat; a turn with no agent acts as the person who asked, at a member's reach (a program they connected, at their own). */
+export const principalOf = (ctx: Pick<TurnToolCtx, "agent" | "chat" | "person" | "role">): Principal =>
+  ctx.agent ? { type: "agent", id: ctx.agent.id, chatId: ctx.chat.id } : { type: "person", id: ctx.person, role: ctx.role ?? "member" }
 
 const NOT_FOUND = "That artifact was not found, or you may not open it."
 const VIEW_ONLY = "That artifact is view-only for you: you cannot change it."
@@ -145,7 +145,8 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
         const { doc, session } = yield* open(ctx, id, write ? "write" : "read")
         yield* Effect.addFinalizer(() => Effect.sync(() => session?.clear())) // the agent is not "working" once the tool call is over
         return { doc, ...(session && { present: (target: string, action: string) => session.present(target, action) }) }
-      })
+      }),
+    ...(api && { thumb: (ctx, id, width) => api.reader.thumb(principalOf(ctx), id, width).pipe(Effect.catch(() => Effect.succeed(undefined))) })
   }
 
   // Comments: the agent comments as itself, through the service (it decides the level and the refusals).

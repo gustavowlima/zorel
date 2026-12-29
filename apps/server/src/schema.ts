@@ -5,7 +5,7 @@ import type { SelectionContext } from "@zorel/contracts/artifacts"
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import { sql } from "drizzle-orm"
 import type { TaskQuestion } from "./tasks"
-import { type AnySQLiteColumn, check, index, integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core"
+import { type AnySQLiteColumn, check, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 // Provider accounts (ARCHITECTURE §6.1). Subscription logins live in `home` (a CLI config folder);
 // Zorel never reads the token inside it. `identity` is what the CLI reports (e-mail, plan), for display.
@@ -781,6 +781,23 @@ export const vaultItems = sqliteTable(
     updatedAt: integer("updated_at").notNull()
   },
   (t) => [index("vault_by_owner").on(t.ownerId)]
+)
+
+// Spec 064: the programs outside Zorel (Claude Code, any MCP client) a person let reach their artifacts. Only the token's
+// hash is kept; revoking one deletes its row (the audit log keeps that it existed).
+export const programs = sqliteTable(
+  "programs",
+  {
+    id: text().primaryKey(),
+    personId: text("person_id").notNull(),
+    name: text().notNull(),
+    tokenHash: text("token_hash").notNull(),
+    write: integer({ mode: "boolean" }).notNull(),
+    expiresAt: integer("expires_at"), // null: until revoked
+    createdAt: integer("created_at").notNull(),
+    lastUsedAt: integer("last_used_at")
+  },
+  (t) => [uniqueIndex("programs_by_token").on(t.tokenHash), index("programs_by_person").on(t.personId)]
 )
 
 // Spec 044/045: the artifacts and live-editing tables live in ./schema/ and are part of the one schema.

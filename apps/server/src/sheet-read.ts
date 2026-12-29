@@ -37,23 +37,23 @@ export function checkZip(bytes: Uint8Array): void {
 
 const cut = <T>(items: ReadonlyArray<T>, max: number) => ({ items: items.slice(0, max), over: items.length > max })
 
-export function readSheet(bytes: Uint8Array, kind: "csv" | "sheet"): SheetPreview {
+export function readSheet(bytes: Uint8Array, kind: "csv" | "sheet", limits: { readonly rows: number; readonly cols: number; readonly tabs: number } = SHEET_LIMITS): SheetPreview {
   let book: XLSX.WorkBook
   if (kind === "csv") {
     // sheetRows stops the parser after the rows we show (+1 to know there were more); TextDecoder drops a BOM.
-    book = XLSX.read(new TextDecoder().decode(bytes), { type: "string", sheetRows: SHEET_LIMITS.rows + 1 })
+    book = XLSX.read(new TextDecoder().decode(bytes), { type: "string", sheetRows: limits.rows + 1 })
   } else {
     checkZip(bytes)
-    book = XLSX.read(bytes, { type: "array", sheetRows: SHEET_LIMITS.rows + 1, cellFormula: false, cellHTML: false })
+    book = XLSX.read(bytes, { type: "array", sheetRows: limits.rows + 1, cellFormula: false, cellHTML: false })
   }
-  const names = cut(book.SheetNames, SHEET_LIMITS.tabs)
+  const names = cut(book.SheetNames, limits.tabs)
   return {
     truncatedTabs: names.over,
     tabs: names.items.map((name) => {
       const grid = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name]!, { header: 1, raw: false, defval: "", blankrows: true })
-      const rows = cut(grid, SHEET_LIMITS.rows)
-      const wide = rows.items.some((r) => r.length > SHEET_LIMITS.cols)
-      return { name, rows: rows.items.map((r) => r.slice(0, SHEET_LIMITS.cols).map(String)), truncatedRows: rows.over, truncatedCols: wide }
+      const rows = cut(grid, limits.rows)
+      const wide = rows.items.some((r) => r.length > limits.cols)
+      return { name, rows: rows.items.map((r) => r.slice(0, limits.cols).map(String)), truncatedRows: rows.over, truncatedCols: wide }
     })
   }
 }
