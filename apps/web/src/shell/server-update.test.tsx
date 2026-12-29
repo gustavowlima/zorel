@@ -6,7 +6,7 @@ const engine = vi.hoisted(() => ({ settings: { serverVersion: vi.fn(), updateSer
 vi.mock("../engine", () => ({ engine }))
 
 import { resetPrefs } from "./prefs"
-import { page, ServerUpdateBanner, ServerVersionRow, UPDATE_COMMAND, useServerUpdate } from "./server-update"
+import { page, ServerUpdateBanner, ServerUpdateCard, ServerVersionRow, UPDATE_COMMAND, useServerUpdate } from "./server-update"
 
 function Row() {
   const server = useServerUpdate()
@@ -90,4 +90,42 @@ test("an update that was undone says so, shows why, and can be tried again", asy
   expect(await screen.findByText("no such table: chats")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   expect(await screen.findByText("Update to Zorel 0.9.0?")).toBeTruthy()
+})
+
+test("in the sidebar: what there is and its step, how it goes, and only an icon when folded", async () => {
+  engine.settings.serverVersion.mockResolvedValue(here("idle"))
+  const view = render(<ServerUpdateCard folded={false} />)
+  expect((await screen.findByRole("status")).textContent).toContain("Zorel 0.9.0New version")
+  expect(screen.getByRole("button", { name: "Update" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy()
+  view.unmount()
+
+  engine.settings.serverVersion.mockResolvedValue(here("downloading"))
+  const going = render(<ServerUpdateCard folded={false} />)
+  expect((await screen.findByRole("status")).textContent).toContain("Downloading 0.9.0")
+  expect(screen.queryByRole("button")).toBeNull()
+  going.unmount()
+
+  engine.settings.serverVersion.mockResolvedValue(here("idle"))
+  render(<ServerUpdateCard folded />)
+  expect(await screen.findByRole("button", { name: "Zorel 0.9.0. New version. Update" })).toBeTruthy()
+  expect(screen.queryByRole("status")).toBeNull()
+})
+
+test("while a call is recorded, Update offers to wait for it, and the wait can be called off", async () => {
+  engine.settings.serverVersion.mockResolvedValue(here("idle"))
+  render(<ServerUpdateCard folded={false} />)
+  const update = await screen.findByRole("button", { name: "Update" })
+  engine.settings.serverVersion.mockResolvedValue({ ...here("idle"), recording: { count: 1, titles: ["Weekly"] } }) // it started after the notice
+  fireEvent.click(update)
+  expect(await screen.findByText("A call is being recorded now: Weekly.")).toBeTruthy()
+  const waiting = { ...here("idle"), recording: { count: 1, titles: ["Weekly"] }, waiting: true }
+  engine.settings.updateServer.mockResolvedValue(waiting)
+  engine.settings.serverVersion.mockResolvedValue(waiting) // and it is read again from here on
+  expect(screen.getByRole("button", { name: "Update now" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Update when it ends" }))
+  expect(engine.settings.updateServer).toHaveBeenLastCalledWith("after_calls")
+  expect(await screen.findByText("After the call")).toBeTruthy()
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" })) // once the question is gone
+  expect(engine.settings.updateServer).toHaveBeenLastCalledWith("cancel")
 })

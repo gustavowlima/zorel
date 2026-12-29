@@ -6,6 +6,18 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **A sidebar with only what you use:** Memory and Artifacts now wait in More, which opens beside the sidebar. Customize sidebar, in there, chooses which places stay. Projects and channels show the first five, with the rest under Show more, and each can be pinned to the top or hidden. One that is open or waits for you always shows.
+- **An update waits for your call:** when a call is being recorded, Update says which one and offers to update once it ends and its notes are written. You can call the wait off.
+
+### Changed
+
+- **Ordering the sidebar is smooth:** the row follows the pointer, the others make room and an outline shows where it will land. Escape puts it back.
+- **A new version shows at the foot of the sidebar,** with its download and installation, not in a strip over the screen.
+- **Meetings at the same time sit side by side** in the agenda. When they don't all fit, the last column says how many more there are and opens them.
+- **A board is readable from afar:** zoomed out, lines, arrows and frame titles shrink with the drawing and no longer cover it.
+
 ### Fixed
 
 - **Agents read a board whole:** long notes no longer lose their end without a word, arrows with a loose end show, and a big board starts with a map of its frames and how they are linked, to be read one by one.

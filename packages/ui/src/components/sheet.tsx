@@ -96,6 +96,8 @@ export function Sheet({ className, children, isOpen, onOpenChange }: { className
 
 /** A trigger's popover; on a phone, a sheet. */
 export function PopoverOrSheet({ className, children, ...popover }: Omit<PopoverProps, "className" | "children"> & { className: string; children: ReactNode }) {
-  if (usePhone()) return <Sheet className={className}>{children}</Sheet>
+  // Without a trigger around it (`triggerRef`), it is the owner who opens and closes it.
+  const own = popover.triggerRef && { isOpen: !!popover.isOpen, ...(popover.onOpenChange && { onOpenChange: popover.onOpenChange }) }
+  if (usePhone()) return <Sheet className={className} {...own}>{children}</Sheet>
   return <Popover className={className} {...popover}>{children}</Popover>
 }

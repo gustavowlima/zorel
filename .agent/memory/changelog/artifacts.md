@@ -98,3 +98,4 @@
 2026-12-07 | sheet column filter rebuilt from kit menu parts (no FilterRow); embed picker rows lose the focus ring | owner: filter popover outside the UI kit standard
 2026-12-15 | timing assertions moved to *.perf.test.ts files in a separate on-demand lane (`bun run test:perf`); default bun/vitest lanes exclude them | wall-clock ceilings failed the full gates under load; default runs must be deterministic
 2026-12-29 | boards for agents: long texts marked and readable whole, loose arrows, a map for big boards; many-page documents download as Markdown | measured with sample boards: notes were cut at 80 chars unsaid, arrows fell off big boards
+2026-12-29 | board zoomed out: strokes, heads and frame titles scale with the drawing; text as thin lines only under 2.5px | owner: unreadable from afar, pills covered the frames

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { answerKey, DAY_MS, isOpenable, lanes, linkName, linkUrl, meetings, upcomingMeetings, MIN_SPAN, peopleOf, place, step, timeOptions, until, windowStart } from "./rules"
+import { answerKey, DAY_MS, isOpenable, linkName, linkUrl, meetings, upcomingMeetings, MIN_SPAN, peopleOf, place, sideBySide, step, timeOptions, until, windowStart } from "./rules"
 import { earliestIn, minutesOf, weekStart } from "./time"
 import type { AgendaItem } from "./types"
 
@@ -76,9 +76,23 @@ test("the strip opens on the next meeting and the arrows stay inside the list", 
   expect(step(0, 0, 1)).toBe(0)
 })
 
-test("overlapping blocks cascade and apart ones start over", () => {
-  // 09:00-10:00, 09:30-10:30, 09:45-10:00, 12:00-13:00 (minutes after midnight, given out of order).
-  expect(lanes([[570, 630], [540, 600], [12 * 60, 13 * 60], [585, 600]])).toEqual([1, 0, 0, 2])
+test("overlapping blocks split the width and apart ones keep it", () => {
+  // [top, bottom], given out of order: a chain of three, one touching its end, and one alone later.
+  const { boxes, more } = sideBySide([[30, 90], [0, 60], [60, 120], [120, 150], [300, 340]], true)
+  const half = (column: number) => ({ left: column / 2, width: 0.5 })
+  const full = { left: 0, width: 1 }
+  // The third takes the column the first left free.
+  expect(boxes).toEqual([half(1), half(0), half(0), full, full])
+  expect(more).toEqual([])
+})
+
+test("four columns fold into two and a +N in the week, not in a single day", () => {
+  const spans = [[0, 90], [0, 80], [10, 70], [20, 100]] as const
+  const week = sideBySide(spans, true)
+  expect(week.boxes).toEqual([{ left: 0, width: 0.4 }, { left: 0.4, width: 0.4 }, null, null])
+  expect(week.more).toEqual([{ left: 0.8, width: 0.2, top: 10, bottom: 100, hidden: [2, 3] }])
+  expect(sideBySide(spans, false).boxes.map((box) => box?.width)).toEqual([0.25, 0.25, 0.25, 0.25])
+  expect(sideBySide(spans.slice(0, 3), true).more).toEqual([])
 })
 
 test("until says now, soon or by day", () => {

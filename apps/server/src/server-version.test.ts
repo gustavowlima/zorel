@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
+import { TestClock } from "effect/testing"
 import { BunServices } from "@effect/platform-bun"
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { askForUpdate, compare, serverUpdate, serverVersion } from "./server-version"
+import { askForUpdate, compare, makeUpdateLater, serverUpdate, serverVersion } from "./server-version"
 
 test("behind only when a newer version is out; unknown is never behind", () => {
   expect(compare("0.7.4", "0.10.0").behind).toBe(true)
@@ -59,3 +60,25 @@ test("the update is asked for with an empty file, once, only where a service att
   tell("installing", 1)
   expect(await how()).toMatchObject({ state: "failed" })
 })
+
+test("an update asked for during a call waits for it to end, runs once, and can be called off", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    let busy = true
+    let asked = 0
+    const later = yield* makeUpdateLater(() => busy, Effect.sync(() => ++asked))
+    yield* later.start
+    yield* later.start // twice is once
+    yield* TestClock.adjust("1 minute")
+    expect([later.waiting(), asked]).toEqual([true, 0])
+    busy = false
+    yield* TestClock.adjust("2 seconds")
+    expect([later.waiting(), asked]).toEqual([false, 1])
+
+    busy = true
+    yield* later.start
+    yield* later.cancel
+    busy = false
+    yield* TestClock.adjust("1 minute")
+    expect([later.waiting(), asked]).toEqual([false, 1])
+  })).pipe(Effect.provide(TestClock.layer())))
+)

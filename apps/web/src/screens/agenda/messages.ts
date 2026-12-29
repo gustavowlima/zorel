@@ -83,6 +83,7 @@ export const m = defineMessages({
     secondaryFailed: "Some Google calendars couldn’t be loaded.",
     reconnect: "Reconnect Google",
     allDay: "All day",
+    hiddenEvents: "{count} more events",
     googleTask: "Google task",
     dayItems: "{day}: {count} items"
   },
@@ -167,6 +168,7 @@ export const m = defineMessages({
     secondaryFailed: "Não foi possível carregar todos os calendários do Google.",
     reconnect: "Reconectar Google",
     allDay: "Dia inteiro",
+    hiddenEvents: "Mais {count} eventos",
     googleTask: "Tarefa do Google",
     dayItems: "{day}: {count} itens"
   }

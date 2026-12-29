@@ -3,6 +3,7 @@
 import { type Board, SpatialIndex } from "@zorel/board-core"
 import { expect, test } from "vitest"
 import { drawOverlay, drawScene, GHOST_ALPHA } from "./draw"
+import { setDash, stroke, textPxFor } from "./draw-base"
 import { emptyOverlay } from "./renderer"
 import { createRouter } from "./routes"
 import { resolvePalette } from "./palette"
@@ -67,4 +68,41 @@ test.each(["placement", "ghost"] as const)("the %s preview is drawn by the real 
   expect(log).not.toContain("arc") // no handles, no "+" buttons
   expect(log.at(-1)).toBe("alpha:1")
   drawOverlay(rec, { background: "default", elements: [] }, emptyOverlay(), { zoom: 1, panX: 0, panY: 0 }, { w: 400, h: 300 }, 1, palette)
+})
+
+test("zoomed out, lines shrink with the board down to a hairline; at 100% and above they keep their minimum", () => {
+  expect(stroke(1, 1, 1.25)).toBe(1.25)
+  expect(stroke(3, 2, 1.25)).toBe(2)
+  expect(stroke(0.5, 1, 1.25) * 0.5).toBeCloseTo(0.625)
+  expect(stroke(0.07, 2.5, 1.5) * 0.07).toBeCloseTo(0.6)
+})
+
+test("dashes stay while their gap can be seen", () => {
+  let dash: number[] = []
+  const rec = { setLineDash: (d: number[]) => { dash = d } } as unknown as CanvasRenderingContext2D
+  setDash(rec, "dashed", stroke(0.07, 2, 1.25), 0.07)
+  expect(dash).toHaveLength(2)
+  setDash(rec, "dotted", stroke(0.07, 2, 1.25), 0.07)
+  expect(dash).toHaveLength(0)
+})
+
+test("text is real while its size on screen can be read, else one line per wrapped line; a big title stays text further out", () => {
+  const words: string[] = []
+  let bars = 0
+  const rec = new Proxy({ measureText: (t: string) => ({ width: t.length * 7 }), fillText: (t: string) => void words.push(t), fillRect: (_x: number, _y: number, w: number, h: number) => { if (w > h * 3 && h < 10) bars++ } } as Record<string, unknown>, {
+    get: (t, k: string) => (k in t ? t[k] : () => {})
+  }) as unknown as CanvasRenderingContext2D
+  const base = { rotation: 0, frameId: null, style: { color: "blue" } }
+  const board: Board = { background: "default", elements: [
+    { ...base, id: "r", type: "rect", x: 0, y: 0, w: 160, h: 110, text: "First line\nSecond line\nThird" },
+    { ...base, id: "t", type: "text", x: 0, y: 200, w: 900, h: 70, style: { color: "default", fontPx: 40 }, text: "Title" }
+  ] }
+  const draw = (zoom: number) => { words.length = 0; bars = 0; drawScene(rec, board, ["r", "t"], { zoom, panX: 0, panY: 0 }, { w: 400, h: 300 }, 1, palette) }
+  draw(0.1)
+  expect(words).toEqual(["Title"])
+  expect(bars).toBe(3) // the three lines of the box
+  draw(1)
+  expect(words.length).toBeGreaterThan(1)
+  expect(bars).toBe(0)
+  expect(textPxFor(5000)).toBeGreaterThan(textPxFor(100))
 })

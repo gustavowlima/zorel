@@ -5,10 +5,16 @@ import { useEffect, useState } from "react"
 import { platform } from "../platform"
 import { defineMessages } from "../state/messages"
 import { useShell } from "./store"
+import { UpdateCard } from "./update-card"
 
 const m = defineMessages({
   en: {
     ready: "Zorel {version} is ready.",
+    readyTitle: "Zorel {version}",
+    readyDetail: "Ready to use",
+    failedTitle: "Didn't install",
+    failedDetail: "Try again",
+    short: "Restart",
     failed: "Couldn't install Zorel {version}. Try again.",
     restart: "Restart now",
     installing: "Installing…",
@@ -19,6 +25,11 @@ const m = defineMessages({
   },
   "pt-BR": {
     ready: "O Zorel {version} está pronto.",
+    readyTitle: "Zorel {version}",
+    readyDetail: "Pronto para usar",
+    failedTitle: "Não instalou",
+    failedDetail: "Tente de novo",
+    short: "Reiniciar",
     failed: "Não deu para instalar o Zorel {version}. Tente de novo.",
     restart: "Reiniciar agora",
     installing: "Instalando…",
@@ -59,13 +70,34 @@ export function useAppUpdate() {
     version,
     text: version && m(state === "failed" ? "failed" : "ready", { version }),
     failed: state === "failed",
+    installing: state === "installing",
     action: m(state === "installing" ? "installing" : "restart"),
     restart: () => { if (state !== "installing") working ? setState("asking") : install() },
     dialog: <ConfirmDialog title={m("title")} body={m("stops")} action={m("restart")} cancel={m("cancel")} isOpen={state === "asking"} onCancel={() => setState("ready")} onConfirm={install} />
   }
 }
 
-/** Above every screen while a version waits; "Later" hides it until Zorel opens again, and Settings keeps it. */
+/** In the sidebar while a version waits; "Later" hides it until Zorel opens again, and Settings keeps it. */
+export function AppUpdateCard({ folded }: { folded: boolean }) {
+  const update = useAppUpdate()
+  const [later, setLater] = useState<string>()
+  if (!update.version || update.version === later) return null
+  return (
+    <>
+      <UpdateCard
+        folded={folded}
+        state={update.installing ? "busy" : update.failed ? "failed" : "ready"}
+        title={m(update.failed ? "failedTitle" : "readyTitle", { version: update.version })}
+        detail={update.installing ? m("installing") : m(update.failed ? "failedDetail" : "readyDetail")}
+        action={update.installing ? undefined : { label: m("short"), run: update.restart }}
+        dismiss={update.installing ? undefined : { label: m("later"), run: () => setLater(update.version) }}
+      />
+      {update.dialog}
+    </>
+  )
+}
+
+/** The same above the screen, where there is no sidebar (the phone's layout). */
 export function AppUpdateBanner() {
   const update = useAppUpdate()
   const [later, setLater] = useState<string>()

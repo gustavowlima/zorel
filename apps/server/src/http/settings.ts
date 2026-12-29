@@ -12,7 +12,9 @@ import { listModels } from "../engines"
 import { API_KEYS, Secrets } from "../secrets"
 import { cliName, makeClis } from "../cli/index"
 import { desktopCli, desktopStatus, installDesktop } from "../desktop"
-import { askForUpdate, serverUpdate, serverVersion } from "../server-version"
+import { MeetingBot } from "../meetings/bot"
+import { writingNotes } from "../meetings/generate"
+import { askForUpdate, makeUpdateLater, serverUpdate, serverVersion } from "../server-version"
 import { installedApps } from "../installed-apps"
 import { checkFolder, Computers } from "../computer"
 import { isZorel } from "../desktop-apps"
@@ -74,9 +76,14 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     const audit = yield* Audit
     const runtime = yield* Runtime
     const released = yield* serverVersion()
+    const bot = yield* MeetingBot
     const version = Effect.gen(function* () {
       const update = yield* onHere(serverUpdate(dataDir))
-      return { ...(yield* released), ...(update && { update }) }
+      if (!update) return yield* released
+      const me = (yield* Actor).id
+      const calls = bot.live()
+      const mine = yield* Effect.forEach(calls.filter((c) => c.personId === me), (c) => store.meeting(c.meetingId))
+      return { ...(yield* released), update, waiting: later.waiting(), recording: { count: calls.length, titles: mine.flatMap((m) => (m ? [m.title] : [])) } }
     })
     const computers = yield* Computers
     const telegramStatus = Effect.gen(function* () {
@@ -169,6 +176,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
     // Programs, files and downloads, for what runs on this computer.
     const platform = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | HttpClient.HttpClient>()
     const onHere = Effect.provide(platform)
+    const later = yield* makeUpdateLater(() => bot.live().length > 0 || writingNotes(), onHere(askForUpdate(dataDir)))
     const storageReport = Effect.gen(function* () {
       const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
       return yield* onHere(measure(dataDir, { projects, chats, messages }, store))
@@ -283,10 +291,14 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         )
       )
       .handle("serverVersion", () => version)
-      .handle("updateServer", () =>
+      .handle("updateServer", ({ query: { when = "now" } }) =>
         Effect.gen(function* () {
           const { current, latest } = yield* released
-          if (yield* onHere(askForUpdate(dataDir))) yield* audit.record(Actions.serverUpdateAsked, { target: { id: "server", name: `${current ?? "?"} → ${latest ?? "?"}` } })
+          if (when !== "after_calls") yield* later.cancel
+          if (when === "cancel") return yield* version
+          // Without the update service there is nothing to wait for either.
+          const asked = when === "now" ? yield* onHere(askForUpdate(dataDir)) : (yield* onHere(serverUpdate(dataDir))) ? yield* Effect.as(later.start, true) : false
+          if (asked) yield* audit.record(Actions.serverUpdateAsked, { target: { id: "server", name: `${current ?? "?"} → ${latest ?? "?"}` } })
           return yield* version
         })
       )

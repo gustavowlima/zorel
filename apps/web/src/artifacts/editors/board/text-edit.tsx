@@ -24,7 +24,7 @@ const KIND: Readonly<Record<string, string>> = {
   arrow: "overflow-visible rounded-tag border-0 bg-canvas px-1.5 py-0 text-center leading-5 whitespace-nowrap shadow-none"
 }
 
-// A frame's text is its title pill (see `frameTab` in draw-shape.ts): the field takes the pill's size, so only the title turns editable.
+// A frame's text is its title (see `frameTab` in frame-tab.ts): the field takes the pill's size, so only the title turns editable.
 const tabCh = (text: string): number => Math.max(text.length, 6) + 3
 const tabStyle = (text: string, zoom: number, font: string) => { const k = Math.max(zoom, 1); return { fontFamily: font, width: `${tabCh(text)}ch`, height: 24 * k, minHeight: 0, fontSize: 13 * k, fontWeight: 600, padding: `0 ${10 * k}px`, borderRadius: 12 * k } }
 

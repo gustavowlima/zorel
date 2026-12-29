@@ -6,10 +6,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
   workspaces: { renameChat: vi.fn(), removeChat: vi.fn(), removeProject: vi.fn(), reorderChats: vi.fn(), reorderProjects: vi.fn(), createChannel: vi.fn(), createProject: vi.fn(), repositories: vi.fn(async () => ({ git: "ready", repositories: [] })), folders: vi.fn(), paused: vi.fn(), setPaused: vi.fn() },
-  usage: { accounts: vi.fn(), readLimits: vi.fn() }
+  usage: { accounts: vi.fn(), readLimits: vi.fn() },
+  settings: { serverVersion: vi.fn(async () => ({ current: null, latest: null, behind: false })) }
 }))
 vi.mock("../engine", () => ({ engine }))
 
+import { type Platform, setPlatform } from "../platform"
 import { resetPrefs, updatePrefs } from "./prefs"
 import { Sidebar } from "./sidebar"
 import { ShortcutsProvider } from "./shortcuts"
@@ -17,8 +19,10 @@ import { agent, chat, project, Shell, status } from "./test-support"
 import type { ShellData } from "./store"
 
 setLocale("en")
-afterEach(() => {
+setPlatform({ kind: "web", call: vi.fn(), openChannel: vi.fn(), supports: () => false } as unknown as Platform)
+afterEach(async () => {
   cleanup()
+  await new Promise((done) => setTimeout(done)) // a drag swallows the click that ends it, for a moment
   localStorage.clear()
   resetPrefs()
 })
@@ -50,7 +54,7 @@ const show = (d: Partial<ShellData> = data(), folded = false, at = "/") =>
 test("the places open their screens, and Notifications is the bell in the foot", () => {
   show(data({ pending: 3 }))
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "Memory", "Artifacts"])
+  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "More"])
   fireEvent.click(screen.getByRole("button", { name: "Notifications, 3" }))
   expect(screen.getByTestId("where").textContent).toBe("/inbox")
 })
@@ -188,27 +192,117 @@ test("a project menu: overview, new chat in it, delete after asking", async () =
   await waitFor(() => expect(engine.workspaces.removeProject).toHaveBeenCalledWith("p1"))
 })
 
-test("dropping a chat on another saves the group's new order", async () => {
+// jsdom has no layout: each row of the list gets a place, 20px tall, in the order it is drawn.
+const layOut = () => {
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-reorder]")]
+  for (const [i, row] of rows.entries()) row.getBoundingClientRect = () => ({ top: i * 20, bottom: i * 20 + 20, left: 0, width: 100 }) as DOMRect
+  return (row: HTMLElement) => rows.indexOf(row) * 20 + 10
+}
+const drag = (row: HTMLElement, toY: number, from: number) => {
+  fireEvent.pointerDown(row, { button: 0, clientY: from })
+  fireEvent.pointerMove(window, { clientY: toY })
+}
+const slot = () => document.querySelector<HTMLElement>("[data-slot]")
+
+test("a dragged chat follows the pointer, an outline marks where it lands, and letting go saves the order", async () => {
   show()
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
   const row = (name: RegExp) => within(lists).getByRole("treeitem", { name })
-  const store: Record<string, string> = {}
-  const transfer = { effectAllowed: "", setData: (k: string, v: string) => (store[k] = v) }
-  fireEvent.dragStart(row(/Old plan/), { dataTransfer: transfer })
-  fireEvent.dragOver(row(/Needs me/), { dataTransfer: transfer, clientY: -10 })
-  fireEvent.drop(row(/Needs me/), { dataTransfer: transfer })
+  const middle = layOut()
+  const old = row(/Old plan/)
+  drag(old, middle(row(/Needs me/)) - 5, middle(old))
+  expect(old.dataset.lifted).toBe("true")
+  expect(old.style.transform).toMatch(/^translateY\(-/)
+  expect(slot()!.style.top).toBe(`${middle(row(/Needs me/)) - 10}px`)
+  expect(row(/Needs me/).style.transform).toBe("translateY(20px)") // it makes room
+  fireEvent.pointerUp(window)
+  expect(slot()).toBeNull()
+  expect(row(/Needs me/).style.transform).toBe("")
+  expect(old.style.transform).toBe("")
   await waitFor(() => expect(engine.workspaces.reorderChats).toHaveBeenCalledWith(null, ["old", "asks", "new"]))
+})
+
+test("a press that barely moves is a click; over its own place, or with Escape, nothing changes", () => {
+  show()
+  const nav = screen.getByRole("tree", { name: "Navigation" })
+  const tasks = within(nav).getByRole("treeitem", { name: "Tasks" })
+  const middle = layOut()
+  drag(tasks, middle(tasks) + 2, middle(tasks))
+  expect(tasks.dataset.lifted).toBeUndefined()
+  fireEvent.pointerUp(window)
+  drag(tasks, middle(tasks) + 8, middle(tasks))
+  expect(slot()!.style.top).toBe("20px")
+  fireEvent.pointerUp(window)
+  drag(tasks, 500, middle(tasks))
+  expect(slot()).toBeTruthy()
+  fireEvent.keyDown(window, { key: "Escape" })
+  expect(slot()).toBeNull()
+  fireEvent.pointerUp(window)
+  expect(JSON.parse(localStorage.getItem("zorel.prefs") ?? "{}").places ?? []).toEqual([])
 })
 
 test("a place dragged to a new spot is remembered on this computer", () => {
   show()
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  const transfer = { effectAllowed: "", setData: () => {} }
-  const item = (name: string) => within(nav).getByRole("treeitem", { name })
-  fireEvent.dragStart(item("Memory"), { dataTransfer: transfer })
-  fireEvent.dragOver(item("Home"), { dataTransfer: transfer, clientY: -10 })
-  fireEvent.drop(item("Home"), { dataTransfer: transfer })
-  expect(JSON.parse(localStorage.getItem("zorel.prefs")!).places[0]).toBe("nav-memory")
+  const agents = within(nav).getByRole("treeitem", { name: "Agents" })
+  const middle = layOut()
+  drag(agents, -10, middle(agents))
+  fireEvent.pointerUp(window)
+  expect(JSON.parse(localStorage.getItem("zorel.prefs")!).places[0]).toBe("nav-agents")
+})
+
+test("the last places wait in More, beside the sidebar; one opened from it stays in sight while it is open", async () => {
+  show()
+  const nav = screen.getByRole("tree", { name: "Navigation" })
+  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.querySelector("[data-part=title]")?.textContent)
+  fireEvent.click(within(nav).getByRole("treeitem", { name: "More" }))
+  const panel = await screen.findByRole("dialog", { name: "More" })
+  expect(within(panel).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Memory", "Artifacts", "Customize sidebar"])
+  expect(document.activeElement?.textContent).toBe("Memory")
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+  expect(document.activeElement?.textContent).toBe("Artifacts")
+  fireEvent.click(within(panel).getByRole("menuitem", { name: "Memory" }))
+  expect(screen.getByTestId("where").textContent).toBe("/memory")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(names()).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "Memory", "More"])
+})
+
+test("Customize sidebar chooses the places that stay, and a place's own menu hides it", async () => {
+  show()
+  const nav = screen.getByRole("tree", { name: "Navigation" })
+  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.querySelector("[data-part=title]")?.textContent)
+  fireEvent.click(screen.getByRole("button", { name: "More actions for Tasks" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Hide" }))
+  await waitFor(() => expect(names()).toEqual(["Home", "Agenda", "Agents", "Routines", "More"]))
+  fireEvent.click(within(nav).getByRole("treeitem", { name: "More", hidden: true }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Customize sidebar" }))
+  for (const name of ["Tasks", "Memory", "Artifacts"]) fireEvent.click(screen.getByRole("checkbox", { name, checked: false }))
+  // Nothing is left out: More stays while its panel is open, and goes with it.
+  expect(names()).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "Memory", "Artifacts", "More"])
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+  await waitFor(() => expect(names()).not.toContain("More"))
+})
+
+test("a pinned channel comes first; a hidden one waits behind Show more unless it needs you", async () => {
+  show()
+  const lists = screen.getByRole("tree", { name: "Projects and chats" })
+  const titles = () => within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent).slice(3)
+  const choose = async (chat: string, action: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `More actions for ${chat}` }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: action }))
+  }
+  await choose("Old plan", "Pin")
+  expect(titles()).toEqual(["Old plan", "Needs me", "New idea"])
+  await choose("New idea", "Hide")
+  await choose("Needs me", "Hide") // it waits for an answer: it stays in sight
+  expect(titles()).toEqual(["Old plan", "Needs me", "Show 1 more"])
+})
+
+test("projects past the fifth wait behind Show more too", () => {
+  show(data({ projects: Array.from({ length: 7 }, (_, i) => project(`p${i}`, `Project ${i}`)), chats: [] }))
+  expect(screen.queryByRole("treeitem", { name: /Project 6/ })).toBeNull()
+  fireEvent.click(within(screen.getByRole("tree", { name: "Projects and chats" })).getByRole("treeitem", { name: "Show 2 more" }))
+  expect(screen.getByRole("treeitem", { name: /Project 6/ })).toBeTruthy()
 })
 
 test("New channel and New project open their dialogs", async () => {
