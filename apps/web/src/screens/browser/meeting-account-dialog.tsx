@@ -18,7 +18,9 @@ export const meetingAccountText = defineMessages({
     signInIncomplete: "Finish signing in to Google before saving.",
     signInClosed: "The login browser closed. Open it again to continue.",
     signInFailed: "Couldn’t open the login browser.",
-    desktopUnavailable: "The sign-in browser requires Xvfb, xdotool, and FFmpeg on the Zorel server.",
+    desktopUnavailable: "The login browser’s screen didn’t start on the Zorel server. Try again.",
+    programsMissing: "The Zorel server is missing {programs} to open the login browser.",
+    programsInstall: "The Zorel server is missing {programs} to open the login browser. Run this on it and open this window again: sudo {command}",
     sessionRejected: "Google did not accept the saved session in the meeting bot. Sign in again to retry.",
     sessionSavedUnverified: "Session saved. The bot will check access when joining the meeting.",
     sessionUnavailable: "Couldn’t save the Google session. Close this window and sign in again.",
@@ -38,7 +40,9 @@ export const meetingAccountText = defineMessages({
     signInIncomplete: "Conclua o login no Google antes de salvar.",
     signInClosed: "O navegador de login foi fechado. Abra novamente para continuar.",
     signInFailed: "Não foi possível abrir o navegador de login.",
-    desktopUnavailable: "O navegador de login precisa de Xvfb, xdotool e FFmpeg na máquina que executa o Zorel.",
+    desktopUnavailable: "A tela do navegador de login não iniciou no servidor do Zorel. Tente de novo.",
+    programsMissing: "Falta {programs} no servidor do Zorel para abrir o navegador de login.",
+    programsInstall: "Falta {programs} no servidor do Zorel para abrir o navegador de login. Rode nele e abra esta janela de novo: sudo {command}",
     sessionRejected: "O Google não aceitou a sessão no navegador do bot. Autentique novamente para tentar outra vez.",
     sessionSavedUnverified: "Sessão salva. O bot vai verificar o acesso ao entrar na reunião.",
     sessionUnavailable: "Não foi possível salvar a sessão do Google. Feche esta janela e autentique novamente.",
@@ -87,7 +91,9 @@ export function MeetingAccountDialog({ onClose, onSaved }: { onClose: () => void
         onExpand: () => setExpanded((current) => !current),
         saveLabel: meetingAccountText("saveAccount"),
         savingLabel: meetingAccountText("savingAccount"),
-        errorText: (reason) => meetingAccountText(signInErrors[reason] ?? "signInFailed"),
+        errorText: (reason, missing) => missing
+          ? meetingAccountText(missing.command ? "programsInstall" : "programsMissing", { programs: missing.programs, command: missing.command ?? "" })
+          : meetingAccountText(signInErrors[reason] ?? "signInFailed"),
         onSaved,
         onRejected: () => setRejected(true)
       }} />

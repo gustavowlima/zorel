@@ -10,6 +10,8 @@ section is also the release's notes on GitHub.
 
 - **Agents read a board whole:** long notes no longer lose their end without a word, arrows with a loose end show, and a big board starts with a map of its frames and how they are linked, to be read one by one.
 - **A document of several pages downloads as Markdown,** its pages one after the other. Before, the file had Zorel's own data inside.
+- **The Google sign-in of Zorel Notes sets itself up:** a server installed without Docker now gets Xvfb, xdotool and FFmpeg
+  from the installer and from each update. If one is still missing, the window says which and the command that installs it.
 
 ## [0.8.13] - 2026-12-29
 
