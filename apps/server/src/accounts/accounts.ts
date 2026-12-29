@@ -8,7 +8,7 @@ import { Cache, Context, Deferred, Effect, Exit, Layer, Result, Semaphore } from
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { type AccountRow, Store } from "#server/db"
 import { ANTIGRAVITY_FILE_LOGIN, antigravityDir, antigravityGeminiDir, antigravityLoginFile, type CliModel, parseAntigravityModels, readAntigravityLimits, readAntigravityModels, splitModel } from "#server/engines"
 import { readClaudeLimits, readClaudeModels } from "#server/engines/claude-sdk"

@@ -5,7 +5,7 @@ import { type AccessLevel, ArtifactAccessInvalid, type ArtifactMeta, ArtifactNot
 import { Effect, Layer, Option, PubSub, Semaphore } from "effect"
 import { People } from "../access"
 import { changes } from "../changes"
-import { DataDir } from "../chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Store } from "../db"
 import { chatFolder, Workspace } from "#server/workspace/workspace"
 import { atLeast, type ShareEntry } from "./access"

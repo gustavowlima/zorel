@@ -5,7 +5,7 @@
 import { Context, Effect, Layer } from "effect"
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { splitModel } from "#server/engines"
 
 const CATALOG_URL = "https://models.dev/api.json"

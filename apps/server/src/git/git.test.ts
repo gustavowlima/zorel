@@ -7,7 +7,7 @@ import { bwrapPath } from "#server/engines/bwrap"
 import { ghRepo, isNetworkUrl } from "./git-run"
 import { freePort } from "#server/workspace/preview"
 import { branchFor, Git, parsePorcelain, parsePrDraft } from "./git"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
 
 // The service as the server has it, its methods answering promises so a test reads as steps.

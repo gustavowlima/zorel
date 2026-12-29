@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Workspace } from "./workspace"
 
 const setup = () => {

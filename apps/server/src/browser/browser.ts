@@ -21,7 +21,7 @@ import type { Browser, BrowserContext, CDPSession, Dialog, Page } from "playwrig
 // installed app crashed on the first browser use. The desktop app ships the package next to the server and
 // names it in ZOREL_PLAYWRIGHT; in development it's the ordinary dependency.
 const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT || "playwright-core")
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Actor } from "#server/access"
 import { runToEnd } from "#server/command"
 import { scopedFork, scopedRun } from "#server/scoped-run"

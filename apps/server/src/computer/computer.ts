@@ -11,7 +11,7 @@ import { existsSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, join, sep } from "node:path"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { textResult, type ToolDef } from "#server/connectors/tools"
 
 export const IMAGE = "docker.io/library/node:22-bookworm" // the registry spelled out: Podman doesn't guess one

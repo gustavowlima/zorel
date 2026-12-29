@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect, Stream } from "effect"
-import { DataDir } from "../chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Engines, type EngineEvent } from "../engines"
 import { reviseMeetingNotes } from "./notes"
 

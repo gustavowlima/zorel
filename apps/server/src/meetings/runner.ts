@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { People } from "../access"
-import { DataDir } from "../chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Secrets } from "../secrets"
 import { agendaChanged } from "../changes"
 import { Engines } from "../engines"

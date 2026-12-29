@@ -8,7 +8,7 @@ import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { join } from "node:path"
 import designTokens from "../../../../packages/ui/src/tokens.css" with { type: "text" }
-import { DataDir, DbPath } from "../chat"
+import { DataDir, DbPath } from "#server/storage/data-dir"
 import { Store } from "../db"
 import { Secrets } from "../secrets"
 import { Tools } from "#server/connectors/tools"

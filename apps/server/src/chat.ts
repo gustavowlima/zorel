@@ -1,7 +1,7 @@
 // Turn context (layers) and consolidation (continuous learning). The turn itself runs in runtime.ts.
 import { asMemory, picked } from "./file-skills"
 import { type Agent, type Chat, type Memory, namedSkills, type Project } from "@zorel/contracts"
-import { Context, Data, Effect, Layer, Stream } from "effect"
+import { Data, Effect, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
@@ -14,6 +14,7 @@ import { normalize, Store, type Repository } from "./db"
 import { LOCAL_ACTOR } from "./access"
 import { ownedStore } from "./visibility"
 import { nearest, vectorsReady } from "./vectors"
+import { DataDir } from "./storage/data-dir"
 
 // How much of the memory rides along pinned: the full budget until the local model is ready (without it, paraphrased
 // questions only reach unpinned facts by the map and words), half once it is.
@@ -24,15 +25,6 @@ import { reachOf } from "./engines/fs-scope"
 
 export class NotFound extends Data.TaggedError("NotFound")<{}> {}
 export class Busy extends Data.TaggedError("Busy")<{}> {}
-
-// Where the CLIs run: empty directories per chat, inside the data folder.
-export class DataDir extends Context.Service<DataDir, string>()("DataDir") {
-  static layer = (dir: string) => Layer.succeed(DataDir, dir)
-}
-// The database file (exporting the workspace copies it).
-export class DbPath extends Context.Service<DbPath, string>()("DbPath") {
-  static layer = (path: string) => Layer.succeed(DbPath, path)
-}
 
 const MAX_AUTO = 20 // memories one consolidation keeps (a model gone wild doesn't flood them; past it, dropped and logged)
 const QUERY_MESSAGES = 3 // the person's latest messages that make the memory search (one alone is often "ok, do it")

@@ -5,7 +5,9 @@ import type { Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent, WorkStep } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "../chat"
+import { STEP_RESULT_CHARS } from "../repo/steps"
 
+export { STEP_RESULT_CHARS }
 export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_DEFAULT, MAX_AUTOMATIC_KEY, MAX_OPEN_TASKS_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, readLimits, SESSION_MAX_CONTEXT, SESSION_MAX_CONTEXT_KEY } from "./preferences"
 export { CONTINUE_PROMPT, CUT_MIDWAY, cutMidway, RESUME_MAX, RETRY, resumable, resumePrompt, retryDelayMs, seam, worthContinuing, worthRetrying } from "./recovery"
 
@@ -156,7 +158,6 @@ export const TEXT_BATCH = Duration.millis(100) // batched deltas
 
 // The event that says how a turn ended.
 export const TURN_END_EVENT = { completed: "turn-completed", failed: "turn-failed", interrupted: "interrupted" } as const
-export const STEP_RESULT_CHARS = 4000 // of each step's output kept with the reply (its review after the turn)
 /** The steps a cut turn had finished (its saved rows), as its reply keeps them. */
 export const keptSteps = (saved: ReadonlyArray<{ tool: string | null; kind: string; args: string; status: WorkStep["status"]; output: string; title: string; detail: string }>, at: number): Step[] =>
   saved.flatMap(({ status, ...s }) => (status === "running" || status === "waiting" ? [] : [{ tool: s.tool ?? s.kind, args: s.args, status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at }]))

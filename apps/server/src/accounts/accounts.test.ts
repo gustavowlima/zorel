@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "no
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { signInLink, Accounts, antigravityFileStatus } from "./accounts"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Store } from "#server/db"
 import { antigravityLoginFile } from "#server/engines"
 

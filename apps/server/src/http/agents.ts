@@ -1,7 +1,7 @@
 import { Api, LastAgent, TeamHandleTaken, TeamInvalid, isTeammate } from "@zorel/contracts"
 import { Effect, Semaphore } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { DataDir } from "../chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Store, type Repository } from "../db"
 import { checkFolder, Computers } from "#server/computer/computer"
 import { Actor, mayGiveFull } from "../access"

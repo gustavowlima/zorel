@@ -16,7 +16,7 @@ import { chmod, lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises
 import { dirname, join } from "node:path"
 import { Actor, LOCAL_ACTOR } from "#server/access"
 import { Accounts } from "#server/accounts/accounts"
-import { DataDir, DbPath } from "#server/chat"
+import { DataDir, DbPath } from "./data-dir"
 import { Computers } from "#server/computer/computer"
 import { dbPathIn, defaultDataDir } from "./db-location"
 import { Store } from "#server/db"
