@@ -11,3 +11,4 @@
 2026-12-15 | chat budget_limit text names the agent's period, or a period-free wording when the agent is unknown (ending takes the period, no default) | the default hid a wrong word
 2026-12-16 | `apps/site/install` (macOS arm64, Linux x64 .deb/AppImage) and `install.ps1` (Windows) install the app from the release; CI keeps each file under a fixed name with a .sha256 (Zorel-mac-arm64.dmg, Zorel-win-x64-Setup.exe, Zorel-linux-x64.deb/.AppImage) | `zorel.dev/install` was cited and did not exist: the old script went with the GPUI client. Windows script not run on Windows
 2026-12-26 | the desktop app updates itself: background download, Restart now, latest.json signed in CI | owner request; before, a new version was the curl command again
+2026-12-29 | a wait for a time on screen: the line with a clock and Cancel, "Waits until" on a request's card and in Tasks, nothing over the message box | spec 063 step 3, web side

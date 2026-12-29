@@ -29,6 +29,7 @@ vi.mock("../../engine", async () => {
 })
 
 import { ShellProvider } from "../../shell/store"
+import { clearResourceCache } from "../../state/resource"
 import { ChatScreen } from "./chat-screen"
 import { pastFolder } from "./rows/request-card"
 
@@ -545,7 +546,7 @@ test("while its card is out of sight a request is one line over the box, and its
 })
 
 // ---- a command an agent left running (spec 063) ----
-const left = (id: string, over: Record<string, unknown> = {}) => ({ id, chatId: "c1", agentId: "a1", command: `bun test ${id}`, why: `Suite ${id}`, state: "running", exitCode: null, startedAt: Date.now() - 6 * 60_000, endedAt: null, ...over })
+const left = (id: string, over: Record<string, unknown> = {}) => ({ id, chatId: "c1", agentId: "a1", command: `bun test ${id}`, why: `Suite ${id}`, state: "running", exitCode: null, until: null, startedAt: Date.now() - 6 * 60_000, endedAt: null, ...over })
 
 test("a command left running is one line under its reply, with the time so far and Stop; an ended one says how", async () => {
   ctl.answers["/api/chats/c1/waits"] = [left("w0", { startedAt: 1000, endedAt: 1000 + 12 * 60_000, state: "ended", exitCode: 1 }), left("w1")]
@@ -557,6 +558,29 @@ test("a command left running is one line under its reply, with the time so far a
   expect(screen.queryByRole("button", { name: "Stop: Suite w0" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Stop: Suite w1" }))
   await waitFor(() => expect(JSON.stringify(ctl.requests)).toContain("/api/chats/c1/waits/w1/stop"))
+})
+
+const later = (id: string, over: Record<string, unknown> = {}) => left(id, { command: "", why: `Look ${id}`, until: Date.now(), ...over })
+// Built from this computer's own calendar, so it reads the same in any zone, and is never today.
+const PAST = new Date(2020, 2, 4, 14, 30).getTime()
+
+test("a time waited for is a line with the hour and Cancel, and opens nothing; after, it says it went on or was cancelled", async () => {
+  ctl.answers["/api/chats/c1/waits"] = [
+    later("t1"), later("t2", { until: PAST }), later("t3", { state: "ended", endedAt: PAST }), later("t4", { state: "stopped", endedAt: PAST }), later("t5", { state: "ended", endedAt: Date.now() })
+  ]
+  clearResourceCache() // the lines of the test before are still cached
+  await open()
+  await push(snapshot([message("m1", { text: "I'll look later.", at: Date.now() })]))
+  const line = async (id: string) => (await screen.findByText(`Look ${id}`)).closest("[data-work]")!.textContent
+  expect(await line("t1")).toMatch(/^Look t1 at \d\d:\d\d\s[AP]MCancel$/)
+  expect(await line("t2")).toMatch(/^Look t2 on Mar 4 at 02:30\sPMCancel$/)
+  expect(await line("t3")).toMatch(/^Look t3 went on Mar 4 at 02:30\sPM$/)
+  expect(await line("t4")).toBe("Look t4 cancelled")
+  expect(await line("t5")).toMatch(/^Look t5 went on at \d\d:\d\d\s[AP]M$/)
+  expect(screen.queryByRole("button", { name: /^Look t/ })).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Stop: / })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel: Look t1" }))
+  await waitFor(() => expect(JSON.stringify(ctl.requests)).toContain("/api/chats/c1/waits/t1/stop"))
 })
 
 const printed = (text: string | null, over: Record<string, unknown> = {}) => ({ size: 9, text, cut: false, kept: true, ...over })
@@ -595,7 +619,7 @@ test("an ended command says so in words when its output is empty or no longer ke
 })
 
 test("out of sight, the last command left running is the line over the box, and the way to what it prints", async () => {
-  ctl.answers["/api/chats/c1/waits"] = [left("w1"), left("w2")]
+  ctl.answers["/api/chats/c1/waits"] = [left("w1"), left("w2"), later("t1")] // the time is neither shown nor counted
   await open()
   const measured = HTMLElement.prototype.getBoundingClientRect
   Element.prototype.getBoundingClientRect = function (this: Element) { return this.hasAttribute("data-work") ? ({ top: 900, bottom: 1000 } as DOMRect) : measured.call(this as HTMLElement) }
@@ -605,6 +629,13 @@ test("out of sight, the last command left running is the line over the box, and 
   expect(line.textContent).toBe("Suite w2· 6m · 1 more")
   fireEvent.click(line)
   expect(await screen.findByRole("complementary", { name: "Output: Suite w2" })).toBeTruthy()
+})
+
+test("a part whose agent waits for a time says until when, with no time counter", async () => {
+  ctl.answers["/api/waits"] = [later("t1", { chatId: "chat-A", agentId: "a2", until: PAST })]
+  const card = await openRequest([part("A"), part("B")])
+  await waitFor(() => expect(within(card).getAllByRole("listitem")[0]!.textContent).toMatch(/^Part ARexWaits until Mar 4 at 02:30\sPM$/))
+  expect(card.textContent).not.toContain("under way")
 })
 
 test("a part whose agent left a command running says what it waits for; in its drawer the output has a way back", async () => {

@@ -15,7 +15,7 @@ export const workChat = (task: Task): string => task.taskChatId ?? task.chatId
 /** Sua vez: the agent reported done and the person has not closed it yet. */
 export const isYours = (task: Task): boolean => task.closed === null && task.outcome === "done"
 
-/** The command its agent left running in the task's own chat (spec 063), of all those running. */
+/** What its agent waits for in the task's own chat (spec 063), a command or a time, of all those not over. */
 export const waitOf = (task: Task, running: readonly Wait[]): Wait | undefined => running.find((w) => w.chatId === task.taskChatId)
 
 /** "Test suite" goes on in a sentence as "test suite"; "CI" and "E2E" stay as they are. */
@@ -23,7 +23,7 @@ export const inSentence = (words: string) => (/^\p{Lu}\p{Ll}/u.test(words) ? wor
 
 /**
  * The task's live state, by priority: an open request of its agent in its chat, then the report, then what the chat is
- * doing. One whose agent ended its reply and left a command running waits for it: it isn't in line.
+ * doing. One whose agent ended its reply to wait for a command or a time is waiting: it isn't in line.
  */
 export function stateOf(task: Task, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>, running: readonly Wait[] = []): TaskState {
   if (task.closed !== null) return "done"
