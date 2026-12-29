@@ -1,7 +1,8 @@
 import { Check, type ZIcon } from "@zorel/icons"
 import { Fragment, type ReactNode } from "react"
 import { MenuLead } from "./menu-lead"
-import { Menu as AriaMenu, Header, MenuItem, MenuSection, MenuTrigger, Popover, Separator } from "react-aria-components"
+import { PopoverOrSheet } from "./sheet"
+import { Menu as AriaMenu, Header, MenuItem, MenuSection, MenuTrigger, Separator } from "react-aria-components"
 import { cx } from "../cx"
 import { menuItemStyles, menuSectionStyles, menuStyles, menuPopoverStyles } from "./looks"
 import { actionIcon, isRow, menuGroups, type MenuRule } from "./menu-entries"
@@ -51,7 +52,7 @@ export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProp
   return (
     <MenuTrigger>
       {trigger}
-      <Popover className={menuPopoverStyles} placement="bottom end" offset={4}>
+      <PopoverOrSheet className={menuPopoverStyles} placement="bottom end" offset={4}>
         <AriaMenu className={menuStyles} onAction={(key) => onAction(String(key))}>
           {menuGroups(items).map((group, i) => (
             <Fragment key={group.rows[0]!.id}>
@@ -65,7 +66,7 @@ export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProp
             </Fragment>
           ))}
         </AriaMenu>
-      </Popover>
+      </PopoverOrSheet>
     </MenuTrigger>
   )
 }

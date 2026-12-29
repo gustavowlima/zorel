@@ -4,7 +4,7 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx } from "@zorel/ui"
+import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx, usePhone } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Layers, Person, Sliders } from "@zorel/icons"
 import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
@@ -92,6 +92,7 @@ function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
 }
 
 export function ModelPickerView({ value, onChange, models, accounts, automatic = false, automaticHint, showEffort = true, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
+  const phone = usePhone() // no autofocus there: the keyboard would cover half the sheet
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -318,7 +319,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         onOpenChange={setOpenState}
         label={t("model.choose")}
         placement={above ? "top end" : "bottom end"}
-        className="flex w-110 max-w-[92vw] flex-col overflow-hidden [view-transition-name:model-picker] rounded-menu! p-0! [&_.zr-popover-body]:min-h-0 [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
+        className="flex w-110 max-w-[92vw] flex-col overflow-hidden [view-transition-name:model-picker] not-phone:rounded-menu! not-phone:p-0! [&_.zr-popover-body]:min-h-0 [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
         trigger={
           <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-1.5 rounded-control border border-transparent bg-transparent px-2 text-small text-fg-secondary transition-colors data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:border-border-focus" aria-label={`${t("model.choose")}: ${triggerText}`}>
             {!isAutomatic && <Mark provider={splitModel(value.model)[0]} size={16} />}
@@ -342,7 +343,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
                   label={t("model.search")}
                   value={query}
                   onChange={setQuery}
-                  autoFocus
+                  autoFocus={!phone}
                 />
               </div>
                 <div className="flex min-h-0 max-h-[460px] flex-1">
@@ -417,7 +418,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
                   label={t("model.search")}
                   value={query}
                   onChange={setQuery}
-                  autoFocus
+                  autoFocus={!phone}
                 />
               </div>
                 <div className="flex min-h-0 max-h-[460px] flex-1">
