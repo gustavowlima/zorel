@@ -317,3 +317,4 @@
 2026-12-27 | git and gh on a server sign in with the GitHub connector of the person who asks (github.ts): clone, push, PR; key in the command's environment, scoped to https://github.com | user request: private repositories; own computer unchanged, agents' shells never get the key
 2026-12-28 | `zorel_wait`: a long command is left with the runtime and its agent is called back once when it ends (table waits, turns.wait_id) | owner request (spec 063); an engine's own background commands die with its session
 2026-12-28 | `GET /api/chats/:id/waits/:wait/output` and `GET /api/waits` | spec 063 step 2: the output beside the chat and the request card say what a command is doing, at no token cost
+2026-12-29 | `zorel_wait` with `after`: an agent waits for a time ("look again in 30 minutes") and is called back then; a restart keeps it | spec 063 step 3: for what has no command that waits

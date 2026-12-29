@@ -81,13 +81,23 @@ test("a task in your turn offers Review and Mark as done, and the others nothing
 
 test("a task that waits, for a command its agent left running or for a teammate, is under Waiting and says for what", async () => {
   e.open.mockResolvedValue([task({ id: "t1", taskChatId: "tc1" }), task({ id: "t2", taskChatId: "tc2" }), task({ id: "t3", taskChatId: "tc3" })])
-  e.running.mockResolvedValue([{ id: "w1", chatId: "tc1", agentId: "a1", command: "bun test", why: "Test suite", state: "running", exitCode: null, startedAt: 1, endedAt: null }])
+  e.running.mockResolvedValue([{ id: "w1", chatId: "tc1", agentId: "a1", command: "bun test", why: "Test suite", state: "running", exitCode: null, until: null, startedAt: 1, endedAt: null }])
   show()
   const group = await screen.findByRole("region", { name: "Waiting" })
   expect(within(group).getByTestId("task-row-t1").textContent).toContain("waits for: test suite")
   act(() => e.push.current?.(status({ chatId: "tc3", state: "idle", waits: [{ agentId: "a1", on: ["a2"], taskChatId: null }] })))
   expect(within(group).getByTestId("task-row-t3").textContent).toContain("waits for: a2")
   expect(within(screen.getByRole("region", { name: "Queued" })).getByTestId("task-row-t2")).toBeTruthy()
+})
+
+test("a task that waits for a time says until when", async () => {
+  e.open.mockResolvedValue([task({ id: "t1", taskChatId: "tc1" })])
+  // Built from this computer's own calendar, so it reads the same in any zone, and is never today.
+  e.running.mockResolvedValue([{ id: "w1", chatId: "tc1", agentId: "a1", command: "", why: "Look again", state: "running", exitCode: null, until: new Date(2020, 2, 4, 14, 30).getTime(), startedAt: 1, endedAt: null }])
+  show()
+  const group = await screen.findByRole("region", { name: "Waiting" })
+  expect(within(group).getByTestId("task-row-t1").textContent).toMatch(/waits until Mar 4 at 02:30\sPM/)
+  expect(group.textContent).not.toContain("Look again")
 })
 
 test("the groups come in priority order and the closed ones only on All", async () => {

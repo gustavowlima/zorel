@@ -42,12 +42,17 @@ describe("the card of a request", () => {
   })
 
   it("a part whose agent left a command running waits for it, and isn't in line; one that asks or works says so first", () => {
-    const suite = (chatId: string) => ({ id: `w-${chatId}`, chatId, why: "Test suite", state: "running" }) as Wait
+    const suite = (chatId: string) => ({ id: `w-${chatId}`, chatId, why: "Test suite", until: null, state: "running" }) as Wait
     const [work] = works([task("a"), task("b"), task("c"), task("d", done)], {
       running: ["chat-a", "chat-b", "chat-c", "chat-d"].map(suite), approvals: [question("q", "chat-b")], statuses: { "chat-c": status("chat-c") }
     })
     expect(work!.parts.map((p) => [p.state, p.wait?.id])).toEqual([["waiting", "w-chat-a"], ["needs", undefined], ["working", undefined], ["ready", undefined]])
     expect(work!.ended).toBe(false)
+  })
+
+  it("a part whose agent waits for a time is waiting too, and carries the time", () => {
+    const later = { id: "w", chatId: "chat-a", why: "Look again", until: 900, state: "running" } as Wait
+    expect(works([task("a"), task("b")], { running: [later] })[0]!.parts.map((p) => [p.state, p.wait?.until])).toEqual([["waiting", 900], ["queued", undefined]])
   })
 
   it("measures what is proven: subtasks, else the items with a proof, and never 100 before the end", () => {

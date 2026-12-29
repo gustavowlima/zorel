@@ -56,15 +56,17 @@ export const MessagesQuery = {
   before: Schema.optionalKey(Schema.NumberFromString),
   limit: Schema.optionalKey(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 200 })))
 }
-// A command an agent left running (spec 063): it ended its reply and goes on when this ends. cut: Zorel closed under it.
+// What an agent waits for (spec 063): it ended its reply and goes on when this ends. A command it left running, or a time
+// (`until`; `command` is empty, "ended" is that the time came). cut: Zorel closed under a command.
 export const Wait = Schema.Struct({
   id: Id,
   chatId: Id,
   agentId: Schema.NullOr(Id),
   command: Schema.String,
   why: Schema.String, // the agent's few words
+  until: Schema.optionalKey(Schema.NullOr(Millis)), // the time it waits for; none: it waits for the command (servers before 0.8.12 never send it)
   state: Schema.Literals(["running", "ended", "stopped", "limit", "cut"]),
-  exitCode: Schema.NullOr(Schema.Number), // null with "ended": it could not run
+  exitCode: Schema.NullOr(Schema.Number), // null with "ended": a command that could not run, or a time
   startedAt: Millis,
   endedAt: Schema.NullOr(Millis)
 }).annotate({ identifier: "Wait" })

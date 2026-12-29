@@ -105,8 +105,8 @@ function TaskList() {
   const waitingSub = (x: Task) => {
     const on = awaited(x, statuses, tasks.running)
     if (!on) return sub(x)
-    const what = "why" in on ? on.why : on.mates.map((id) => agentName(agents, id)).join(", ")
-    const agent = `${agentName(agents, x.agentId)} · ${t("mobile.tasks.waitsFor", { what })}`
+    const waits = "until" in on ? t("mobile.tasks.waitsUntil", { time: formatTime(on.until) }) : t("mobile.tasks.waitsFor", { what: "why" in on ? on.why : on.mates.map((id) => agentName(agents, id)).join(", ") })
+    const agent = `${agentName(agents, x.agentId)} · ${waits}`
     return t("mobile.tasks.by", { agent, chat: x.chatTitle || t("mobile.recent.untitled") })
   }
   const open = (x: Task) => openChat(taskChat(x), "tasks")

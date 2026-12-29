@@ -13,8 +13,8 @@ import { WAITS } from "./runtime/waits"
 
 const CALLED = "[Zorel, automatic] The command you left running"
 const minuteMs = WAITS.minuteMs
-const { fileMax, shownMax } = WAITS
-afterEach(() => Object.assign(WAITS, { minuteMs, fileMax, shownMax }))
+const { fileMax, shownMax, sliceMs, now } = WAITS
+afterEach(() => Object.assign(WAITS, { minuteMs, fileMax, shownMax, sliceMs, now }))
 
 /** An agent that leaves `command` running when told "go", and answers its call back with what it was told. */
 const leaves = (command: string, more: Record<string, unknown> = {}, seen: string[] = []) =>
@@ -90,7 +90,7 @@ test("past its limit it is stopped, and its agent told; a fourth at once is refu
       const { store, chat, say, said } = yield* world()
       yield* say("go")
       yield* said("Running")
-      expect((yield* texts(store, chat.id))[1]!.split("|")[3]).toStartWith("refused: 3 commands are")
+      expect((yield* texts(store, chat.id))[1]!.split("|")[3]).toStartWith("refused: 3 waits (commands")
       yield* until(() => Effect.map(store.waitsOf(chat.id), (all) => all.length === 3 && all.every((w) => w.state === "limit" && w.called)), 1500)
       yield* said("Back: passed its limit")
     })
@@ -236,6 +236,179 @@ test("past what the file keeps, the screen still sees the last lines while it ru
     expect((yield* runtime.waitTail(id, said.size)).text).toBeNull()
     yield* runtime.stopWait(id)
   }))
+}, 30_000)
+
+// Step 3: a time. The clock is moved by hand, so none of these waits for real: only the waits' own, since the store's never
+// goes back and would stay ahead for every test after these.
+const CAME = "[Zorel, automatic] The time you asked for has come"
+const CANCELLED = "[Zorel, automatic] The user cancelled the time"
+const moveClock = () => {
+  WAITS.sliceMs = 20
+  let ahead = 0
+  WAITS.now = () => Date.now() + ahead
+  return { forward: (min: number) => Effect.sync(() => { ahead += min * 60_000 }) }
+}
+/** An agent that waits 30 minutes when told "go", and keeps what it is called back with and what it was told of its waits. */
+const looks = (seen: string[] = [], prompts: string[] = []) =>
+  scripted(async (t: Turn) => {
+    if (t.last.startsWith("[Zorel, automatic]")) {
+      seen.push(t.last)
+      return t.last.startsWith(CAME) ? "Looked again." : "Not looking."
+    }
+    prompts.push(JSON.stringify(t))
+    if (t.last !== "go") return `Heard: ${t.last}`
+    const said = await t.call("zorel_wait", { after: 30, why: "the deploy" })
+    return said.startsWith("Waiting") ? "I'll look later." : said
+  })
+
+test("a time: nothing runs or is asked, and the agent is called back once when it comes, told it was the time it asked for", () => {
+  const seen: string[] = []
+  const prompts: string[] = []
+  const clock = moveClock()
+  return runWith(looks(seen, prompts), Effect.gen(function* () {
+    const { store, chat, say, said, only } = yield* world("ask")
+    yield* say("go")
+    yield* said("I'll look later.")
+    const w = yield* only
+    expect(w).toMatchObject({ command: "", state: "running", why: "the deploy", called: false })
+    expect(w.until! - w.startedAt).toBeGreaterThan(29 * 60_000)
+    expect(yield* store.openApprovals(chat.id)).toHaveLength(0)
+    yield* say("still there?")
+    yield* said("Heard: still there?")
+    expect(prompts.at(-1)).toContain("a time (the deploy), 30 min left")
+    yield* clock.forward(29)
+    yield* Effect.sleep("100 millis")
+    expect(seen).toHaveLength(0)
+    yield* clock.forward(2) // as a computer that slept: what counts is the clock
+    yield* said("Looked again.")
+    yield* Effect.sleep("100 millis")
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatch(/you asked \d+ s ago/)
+    expect(seen[0]).toContain("Why you asked: the deploy")
+    expect(seen[0]).not.toContain("Command:")
+    expect(seen[0]).not.toContain("could not run")
+    expect(seen[0]).not.toContain("printed")
+    expect(yield* only).toMatchObject({ state: "ended", exitCode: null, called: true })
+  }))
+})
+
+test.each([["still ahead", 0], ["passed", 60]])("a restart with the time %s: not cut, the agent is called once when it comes", async (_, away) => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-wait-"))
+  const db = join(dir, "zorel.db")
+  const seen: string[] = []
+  const clock = moveClock()
+  const engine = looks(seen)
+  try {
+    let chatId = ""
+    await runWith(engine, Effect.gen(function* () {
+      const { chat, say, said } = yield* world()
+      chatId = chat.id
+      yield* say("go")
+      yield* said("I'll look later.")
+    }), db)
+    Effect.runSync(clock.forward(away)) // while Zorel is closed
+    expect(seen).toHaveLength(0)
+    let waited = away > 0
+    const again = Effect.gen(function* () {
+      const store = yield* Store
+      if (!waited) {
+        waited = true
+        yield* Effect.sleep("100 millis")
+        expect((yield* store.waitsOf(chatId)).map((w) => [w.state, w.called])).toEqual([["running", false]])
+        yield* clock.forward(31)
+      }
+      yield* until(() => Effect.map(texts(store, chatId), (all) => all.includes("Looked again.")), 1500)
+      yield* Effect.sleep("100 millis")
+      return (yield* store.waitsOf(chatId)).map((w) => [w.state, w.called])
+    })
+    expect(await runWith(engine, again, db)).toEqual([["ended", true]])
+    expect(await runWith(engine, again, db)).toEqual([["ended", true]]) // a second start calls nobody
+    expect(seen).toHaveLength(1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 30_000)
+
+test("a time the person cancels is told to the agent once; one the agent stops itself calls nobody", () => {
+  const seen: string[] = []
+  const read: string[] = []
+  const engine = scripted(async (t: Turn) => {
+    if (t.last.startsWith("[Zorel, automatic]")) {
+      seen.push(t.last)
+      return "Not looking."
+    }
+    const said = await t.call("zorel_wait", { after: 30, why: "the deploy" })
+    if (t.last === "go") return "I'll look later."
+    const id = /id ([\w-]+)/.exec(said)![1]!
+    read.push(await t.call("zorel_wait", { id }), await t.call("zorel_wait", { id, stop: true }))
+    return "Dropped it."
+  })
+  return runWith(engine, Effect.gen(function* () {
+    const { store, runtime, chat, say, said, only } = yield* world()
+    yield* say("go")
+    yield* said("I'll look later.")
+    yield* runtime.stopWait((yield* only).id)
+    yield* said("Not looking.")
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toStartWith(CANCELLED)
+    expect(seen[0]).toContain("Don't set it again by yourself")
+    yield* say("never mind")
+    yield* said("Dropped it.")
+    expect(read[0]).toStartWith("Waiting until ")
+    expect(read[1]).toContain("was cancelled")
+    yield* Effect.sleep("100 millis")
+    expect((yield* store.waitsOf(chat.id)).map((w) => [w.state, w.called])).toEqual([["stopped", true], ["stopped", true]])
+    expect(seen).toHaveLength(1)
+  }))
+}, 30_000)
+
+test("after with a command, a limit or the internet is refused, and so is a time out of range; times count in the 3 at once", () => {
+  const got: string[] = []
+  return runWith(
+    scripted(async (t) => {
+      for (const [n, args] of [{ after: 5, command: "sleep 1" }, { after: 5, minutes: 10 }, { after: 5, internet: true }, { after: 0 }, { after: 1441 }, { after: 2.5 }, { after: 1 }, { after: 1440 }, { after: 5 }, { after: 5 }].entries()) got.push(await t.call("zorel_wait", { why: `later ${n}`, ...args })) // words that differ: the same call three times ends a turn
+      return "Done."
+    }),
+    Effect.gen(function* () {
+      const { store, runtime, chat, say, said } = yield* world()
+      yield* say("go")
+      yield* said("Done.").pipe(Effect.catchDefect((e) => Effect.sync(() => { console.log(got); throw e })))
+      for (const no of got.slice(0, 3)) expect(no).toContain("leave out command, minutes and internet")
+      for (const no of got.slice(3, 6)) expect(no).toContain("1 to 1440")
+      for (const yes of got.slice(6, 9)) expect(yes).toStartWith("Waiting")
+      expect(got[9]).toContain("3 waits (commands or times)")
+      expect(yield* store.waitsOf(chat.id)).toHaveLength(3)
+      yield* runtime.dropWaits(chat.id)
+      expect((yield* store.waitsOf(chat.id)).map((w) => [w.state, w.called])).toEqual([["stopped", true], ["stopped", true], ["stopped", true]])
+    })
+  )
+}, 30_000)
+
+test("a task isn't handed in while its agent waits for a time", () => {
+  const clock = moveClock()
+  return runWith(
+    scripted(async (t) => {
+      if (t.last === "go") return (await t.call("zorel_start_task", { agent: "@tester", task: "Watch the deploy" })).slice(0, 4)
+      if (t.last.includes("Task from")) {
+        await t.call("zorel_wait", { after: 30, why: "the deploy" })
+        return "Looking later."
+      }
+      if (t.last.startsWith(CAME)) return "Status: done. Result: deployed"
+      return "Thanks."
+    }),
+    Effect.gen(function* () {
+      const { store, runtime, agent } = yield* world()
+      const tester = yield* store.createAgent({ name: "Tester", instructions: "", model: "x/y", access: "full" })
+      const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id, tester.id], model: "x/y" })
+      yield* runtime.send({ chatId: chat.id, clientId: "a", text: "go" })
+      yield* until(() => Effect.map(store.openWaits(), (all) => all.length === 1), 1500)
+      yield* Effect.sleep("200 millis")
+      expect((yield* texts(store, chat.id)).some((x) => x.includes("Result:") || x.includes("Looking later"))).toBe(false)
+      yield* clock.forward(31)
+      yield* until(() => Effect.map(texts(store, chat.id), (all) => all.some((x) => x.includes("Result: deployed"))), 1500)
+      expect((yield* texts(store, chat.id)).some((x) => x.includes("Looking later"))).toBe(false)
+    })
+  )
 }, 30_000)
 
 // The agent's own sandbox: what its shell can't reach, this can't either.

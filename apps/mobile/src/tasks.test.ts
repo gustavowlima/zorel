@@ -21,7 +21,7 @@ const task = (id: string, over: Partial<Task> = {}): Task => ({
 })
 const status = (chatId: string, state: ChatStatus["state"], over: Partial<ChatStatus> = {}): ChatStatus => ({ chatId, state, agentId: null, label: "", unread: false, updatedAt: 1, ...over })
 
-const wait = (chatId: string, why = "Test suite"): Wait => ({ id: "w1", chatId, agentId: "a1", command: "bun test", why, state: "running", exitCode: null, startedAt: 1, endedAt: null })
+const wait = (chatId: string, why = "Test suite"): Wait => ({ id: "w1", chatId, agentId: "a1", command: "bun test", why, until: null, state: "running", exitCode: null, startedAt: 1, endedAt: null })
 
 describe("tasks", () => {
   test("Sua vez is open with outcome done", () => {
@@ -45,6 +45,12 @@ describe("tasks", () => {
     expect(groupTasks([task("x"), task("q")], {}, none, running).map((g) => g.state)).toEqual(["waiting", "queued"])
     expect(awaited(task("x"), {}, running)).toEqual({ why: "test suite" })
     expect(awaited(task("x"), {}, [wait("t-x", "E2E")])).toEqual({ why: "E2E" })
+  })
+  test("a time is waited for as a command is, and says until when; an older server says nothing of times", () => {
+    expect(taskState(task("x"), {}, new Set(), [{ ...wait("t-x"), command: "", until: 5 }])).toBe("waiting")
+    expect(awaited(task("x"), {}, [{ ...wait("t-x"), command: "", until: 5 }])).toEqual({ until: 5 })
+    const { until: _, ...old } = wait("t-x")
+    expect(awaited(task("x"), {}, [old as Wait])).toEqual({ why: "test suite" })
   })
   test("needs you, blocked, your turn and working win over a wait", () => {
     const none = new Set<string>()

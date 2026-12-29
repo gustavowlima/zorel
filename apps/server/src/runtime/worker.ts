@@ -315,8 +315,8 @@ export const makeWorker = (rt: RuntimeCore) =>
       yield* rt.joinReady // before any turn starts: nobody edits yet
       yield* rt.dropLostQuestions(true)
       for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
+      yield* rt.recoverWaits // before any turn starts: one that goes on may leave a new command, which isn't one that was cut
       for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
-      yield* rt.recoverWaits
       // Learning no longer waits for review: proposals left from before are kept now. And what the person said that no
       // learning read before the app closed gets its quiet learning (the timers lived in memory).
       const adopted = yield* store.adoptPending()

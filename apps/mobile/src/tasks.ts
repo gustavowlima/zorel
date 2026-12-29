@@ -14,12 +14,13 @@ export const isYourTurn = (t: Pick<Task, "closed" | "outcome">) => t.closed === 
 // The chat whose status speaks for the task: its own hand-off chat, else the one it came from.
 export const taskChat = (t: Pick<Task, "taskChatId" | "chatId">) => t.taskChatId ?? t.chatId
 
-// What a task's agent waits for after ending its reply: teammates, else the command it left running in the task's own
-// chat (spec 063), by the agent's few words. Undefined: nothing.
-export function awaited(t: Task, statuses: Readonly<Record<string, ChatStatus>>, running: ReadonlyArray<Wait>): { readonly mates: ReadonlyArray<string> } | { readonly why: string } | undefined {
+// What a task's agent waits for after ending its reply: teammates, else in the task's own chat (spec 063) a time, or
+// the command it left running, by the agent's few words. Undefined: nothing.
+export function awaited(t: Task, statuses: Readonly<Record<string, ChatStatus>>, running: ReadonlyArray<Wait>): { readonly mates: ReadonlyArray<string> } | { readonly until: number } | { readonly why: string } | undefined {
   const mates = (statuses[taskChat(t)]?.waits ?? []).filter((w) => w.agentId === t.agentId).flatMap((w) => w.on)
   if (mates.length) return { mates }
   const left = running.find((w) => w.chatId === t.taskChatId)
+  if (left?.until != null) return { until: left.until }
   return left && { why: inSentence(left.why) }
 }
 
