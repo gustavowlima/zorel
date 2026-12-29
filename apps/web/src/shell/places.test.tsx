@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
 import { afterEach, expect, test, vi } from "vitest"
-import { itemsQuery, NewWorkspaceDialog, PlaceSwitcher, type Places } from "./places"
+import { NewWorkspaceDialog, PlaceSwitcher, type Places } from "./places"
 
 setLocale("en")
 afterEach(cleanup)
@@ -53,8 +53,4 @@ test("without a way to create one yet, it says so instead of pretending", async 
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Work" } })
   fireEvent.click(screen.getByRole("button", { name: "Create workspace" }))
   expect((await screen.findByRole("alert")).textContent).toContain("not available in this build yet")
-})
-
-test("the engine's items query lists the kinds ticked, in order", () => {
-  expect(itemsQuery(["settings", "agents"])).toBe("agents,settings")
 })

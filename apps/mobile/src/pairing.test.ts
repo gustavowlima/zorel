@@ -16,7 +16,6 @@ import { codeKey as serverCodeKey, issueCode } from "../../server/src/devices/pa
 import { Runtime } from "../../server/src/runtime"
 import { serverModeFrom } from "../../server/src/server-mode/server-mode"
 import { serverRoutes } from "../../server/src/server-mode/server-routes"
-import { readDevices } from "./devices"
 import { needsSignature, signedHeaders } from "./signing"
 import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing"
 
@@ -116,8 +115,8 @@ test("a device's signed session is a bearer the server accepts; removed on the s
   // A phone whose clock is ten minutes off signs a time the server won't take: said as the clock, not "refused".
   expect(await failure(openSession(device, http, nonce(), Date.now() - 10 * 60_000))).toBe("clock")
 
-  // The phone reads the team's devices as the contract says (devices.ts): this one among them, a phone, active.
-  const listed = await readDevices(http, URL_, session.token)
+  // The team's devices, read with that session: this one among them, a phone, active.
+  const { devices: listed } = (await (await http(`${URL_}/api/devices`, { headers: bearer })).json()) as { devices: Array<{ id: string }> }
   expect(listed.find((d) => d.id === device.deviceId)).toMatchObject({ kind: "phone", state: "active", name: "iPhone" })
 
   // The same device asks for a code for another device of the person: the answer's QR names this server's key.

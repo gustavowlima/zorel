@@ -15,7 +15,7 @@ import { getRandomBytes } from "expo-crypto"
 import * as DocumentPicker from "expo-document-picker"
 import * as ImagePicker from "expo-image-picker"
 import { router, useLocalSearchParams } from "expo-router"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native"
 import { ChannelOptionsButton } from "../../chat-menu"
 import { ChatBottom } from "../../chat-bottom"
@@ -27,6 +27,7 @@ import { MemoryCard } from "../../decide"
 import { ModelPicker } from "../../model-picker"
 import { type MoreAction, MoreSheet, SkillsSheet } from "../../more"
 import { KeptCard, NoteLineView } from "../../notes"
+import { deliver, outboxOf, setOutbox, watchOutbox } from "../../outbox"
 import { usePending, useWhoDecides } from "../../pending"
 import { useLink } from "../../link"
 import { BackTop, MarkButton } from "../../nav"
@@ -37,7 +38,7 @@ import { Empty, Notice, SkeletonRows } from "../../ui-feedback"
 import { styles as ui } from "../../ui-styles"
 import { Button } from "../../ui-buttons"
 import { T } from "../../ui-text"
-import { addressed, agentName, type Ask, asksOf, looseAsks, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, rounds, skillsFor, skillToken, type Stop, unechoed } from "../../view"
+import { addressed, agentName, type Ask, asksOf, failedFiles, looseAsks, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, rounds, skillsFor, skillToken, type Stop, unechoed } from "../../view"
 import { type ReplyActions, ReplyCtx } from "../../reply-parts"
 import { ContinueCard, PassLine } from "../../trace"
 import { WhoAnswers } from "../../who"
@@ -64,7 +65,8 @@ export default function Conversation() {
   const [history, setHistory] = useState<ReadonlyArray<Message>>([])
   const [fold, setFold] = useState<ChatState>(emptyChat)
   const [gone, setGone] = useState(false)
-  const [outbox, setOutbox] = useState<ReadonlyArray<Outgoing>>([])
+  const box = `${device?.deviceId} ${id}`
+  const outbox = useSyncExternalStore(watchOutbox, () => outboxOf(box))
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<Agent | undefined>(undefined)
   const [files, setFiles] = useState<ReadonlyArray<Attaching & { id?: string }>>([])
@@ -118,28 +120,20 @@ export default function Conversation() {
   const newest = fold.lives[fold.lives.length - 1]
   const busyName = agentName(agents, newest?.agentId ?? chosen?.id)
 
+  // What the chat echoed leaves the outbox: once that message is out of the loaded history, its bubble mustn't return.
+  useEffect(() => {
+    if (unechoed(outbox, messages).length < outbox.length) setOutbox(box, (all) => unechoed(all, messages))
+  }, [box, outbox, messages])
+
   const send = useCallback(
-    (out: Outgoing) => {
-      setOutbox((all) => [...all.filter((o) => o.clientId !== out.clientId), { ...out, state: "sending" }])
-      const mark = (state: Outgoing["state"]) => setOutbox((all) => all.map((o) => (o.clientId === out.clientId ? { ...o, state } : o)))
-      if (!live || !id) {
-        mark("failed")
-        return Promise.resolve(false)
-      }
-      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS))
-      const payload = out.attachmentIds?.length ? { chatId: id, clientId: out.clientId, text: out.text, attachmentIds: out.attachmentIds } : { chatId: id, clientId: out.clientId, text: out.text }
-      return Promise.race([live.send(payload), timeout]).then(
-        () => {
-          mark("sent")
-          return true
-        },
-        () => {
-          mark("failed")
-          return false
-        }
-      )
-    },
-    [live, id]
+    (out: Outgoing) =>
+      deliver(box, out, () => {
+        if (!live || !id) return Promise.reject(new Error("offline"))
+        const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS))
+        const payload = out.attachmentIds?.length ? { chatId: id, clientId: out.clientId, text: out.text, attachmentIds: out.attachmentIds } : { chatId: id, clientId: out.clientId, text: out.text }
+        return Promise.race([live.send(payload), timeout])
+      }),
+    [box, live, id]
   )
   const compose = useCallback(
     (text: string) => {
@@ -156,7 +150,7 @@ export default function Conversation() {
         attachmentIds: ready.map((f) => f.id),
         files: ready.map((f) => ({ name: f.name, mime: f.mime, uri: f.uri }))
       })
-      setFiles([])
+      setFiles(failedFiles)
       setQuote(undefined)
     },
     [send, chosen, lead, messages, files, quote]

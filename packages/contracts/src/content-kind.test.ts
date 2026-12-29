@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type ContentKind, KIND_CAPS, kindOfFence, kindOfFile } from "./content-kind"
+import { type ContentKind, KIND_CAPS, kindOfFile } from "./content-kind"
 
 describe("kindOfFile", () => {
   const table: Array<[string, string | undefined, ContentKind]> = [
@@ -33,9 +33,4 @@ describe("kindOfFile", () => {
     expect(kindOfFile("a.png", undefined, KIND_CAPS.image + 1).tooLarge).toBe(true)
     expect(kindOfFile("a.bin", undefined, 10 ** 12).tooLarge).toBe(false) // unsupported has no cap to exceed
   })
-})
-
-describe("kindOfFence", () => {
-  const table: Array<[string | undefined, ContentKind]> = [["mermaid", "mermaid"], ["Math", "math"], ["latex", "math"], ["csv", "csv"], ["html", "html"], ["ts", "code"], ["", "code"], [undefined, "code"]]
-  for (const [lang, kind] of table) test(`${lang ?? "none"} is ${kind}`, () => expect(kindOfFence(lang)).toBe(kind))
 })

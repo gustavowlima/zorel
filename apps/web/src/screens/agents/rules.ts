@@ -119,13 +119,6 @@ export function toggleMember(ids: readonly string[], id: string, on: boolean): s
   return out
 }
 
-/** A member moved one place up or down (undefined when it can't move that way). */
-export function moveMember(ids: readonly string[], index: number, up: boolean): string[] | undefined {
-  const to = up ? index - 1 : index + 1
-  if (index < 0 || index >= ids.length || to < 0 || to >= ids.length) return undefined
-  return moveItem(ids, index, to)
-}
-
 /** A team's agents, in its order, that are in reach (the members a team keeps when saved). */
 export const teamMembers = (team: Pick<AgentTeam, "agentIds">, reach: readonly Agent[]): string[] => team.agentIds.filter((id) => reach.some((a) => a.id === id))
 

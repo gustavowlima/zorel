@@ -435,6 +435,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                     teams={data.teams}
                     skills={data.memories}
                     busy={busy}
+                    ready={chat.ready || failure !== undefined} // a failed stream must not hold the person's own messages
                     waitsOnCard={waitsOnCard(chat)}
                     repliesAhead={Math.max(chat.pending, chat.lives.length)}
                     runningModel={chat.lives[0]?.model}

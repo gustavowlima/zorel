@@ -282,19 +282,8 @@ export const pointAt = (pts: ReadonlyArray<Point>, t: number): Point => {
   return pts[0]!
 }
 
-/** `bend` (clamped to BEND_RANGE) that puts an elbow's middle segment through `to`, measured between the two stubs along the first segment's axis; null when the ends have no such axis. */
+/** How far a connector's `bend` goes. */
 export const BEND_RANGE = { min: 0.1, max: 0.9 } as const
-export const elbowBend = (arrow: BoardElement, shapes: ReadonlyMap<string, BoardElement>, to: Point): number | null => {
-  const ends = resolveEnds(arrow, shapes)
-  if (!ends) return null
-  const [p, q] = ends
-  const [Lp, Lq] = stubsOf(p, q, {})
-  const ax: Axis = p.n.x !== 0 ? "x" : "y"
-  const [a, b] = [p.pt[ax] + p.n[ax] * Lp, q.pt[ax] + q.n[ax] * Lq]
-  if (Math.abs(b - a) < EPS) return null
-  return Math.min(BEND_RANGE.max, Math.max(BEND_RANGE.min, (to[ax] - a) / (b - a)))
-}
-
 /** `bend` (clamped to BEND_RANGE) that puts a curved connector's midpoint on `to`; null when its ends coincide. */
 export const curveBend = (arrow: BoardElement, shapes: ReadonlyMap<string, BoardElement>, to: Point): number | null => {
   const ends = resolveEnds(arrow, shapes)

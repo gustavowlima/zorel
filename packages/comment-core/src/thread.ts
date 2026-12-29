@@ -11,13 +11,6 @@ const NEXT: Readonly<Record<ThreadEvent, Readonly<Record<ThreadStatus, ThreadSta
 }
 export const nextStatus = (status: ThreadStatus, event: ThreadEvent): ThreadStatus => NEXT[event][status]
 
-/** Anchors that no longer point at anything: `exists` answers per thread (undefined = cannot tell, so the thread keeps its state). */
-export const markOrphans = <T extends Pick<Thread, "anchor" | "orphaned">>(threads: ReadonlyArray<T>, exists: (anchor: T["anchor"]) => boolean | undefined): T[] =>
-  threads.map((t) => {
-    const found = exists(t.anchor)
-    return found === undefined || found === !t.orphaned ? t : { ...t, orphaned: !found }
-  })
-
 /** The text and the position to draw order by: the document's own order is the caller's (a range has none without the live document). */
 export const byTime = (a: Pick<Thread, "lastAt" | "id">, b: Pick<Thread, "lastAt" | "id">) => b.lastAt - a.lastAt || (a.id < b.id ? -1 : 1)
 export const byCreated = (a: Pick<Thread, "createdAt" | "id">, b: Pick<Thread, "createdAt" | "id">) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)

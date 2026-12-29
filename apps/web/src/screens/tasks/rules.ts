@@ -101,9 +101,6 @@ export function defaultAgent(channel: Chat | null, chats: readonly Chat[], calla
   return channel?.agentIds.find((id) => callableIds.includes(id)) ?? lastUsed(chats, callableIds)
 }
 
-/** The count on Notificações: what waits on the person (open approvals and questions, plus the tasks in Sua vez). */
-export const waitingOnYou = (needsYou: number, tasks: readonly Task[]): number => needsYou + tasks.filter(isYours).length
-
 // ---- the board's drop rules ------------------------------------------------------------------------------------
 
 /** How many days back Todas and the board's Done column reach. */

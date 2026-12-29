@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { byId, type BoardElement, type Point, type Rect, type Side } from "./index"
-import { createRouteCache, curveBend, curveMid, elbowBend, facing, polylineOf, roundedPath, routeArrow, ROUTE } from "./route"
+import { createRouteCache, curveBend, curveMid, facing, polylineOf, roundedPath, routeArrow, ROUTE } from "./route"
 
 const box = (id: string, r: Rect): BoardElement => ({ id, type: "rect", ...r, rotation: 0, frameId: null, style: { color: "default" }, text: "" })
 const arrow = (from: NonNullable<BoardElement["from"]>, to: NonNullable<BoardElement["to"]>, extra: Partial<BoardElement> = {}): BoardElement =>
@@ -190,20 +190,8 @@ describe("cache", () => {
   })
 })
 
-describe("elbowBend (the path handle)", () => {
-  const shapes = byId({ background: "default", elements: [box("s", A), box("t", { x: 300, y: 200, w: 100, h: 60 })] })
-  const arr = arrow({ shape: "s", side: "right" }, { shape: "t", side: "left" })
-  test("inverts the bend of a Z: dragging the middle segment to x gives the bend that routes through x", () => {
-    const b = elbowBend(arr, shapes, { x: 160, y: 0 })!
-    expect(routeArrow({ ...arr, bend: b }, shapes)!.points[1]!.x).toBeCloseTo(160, 6)
-  })
-  test("is clamped to 0.1..0.9 and null when the stubs coincide", () => {
-    expect(elbowBend(arr, shapes, { x: -500, y: 0 })).toBe(0.1)
-    expect(elbowBend(arr, shapes, { x: 9000, y: 0 })).toBe(0.9)
-    const flat = byId({ background: "default", elements: [box("s", A), box("t", { x: 140, y: 0, w: 100, h: 60 })] })
-    expect(elbowBend(arrow({ shape: "s", side: "right" }, { shape: "t", side: "left" }), flat, { x: 120, y: 0 })).toBeNull()
-  })
-  test("facing: the side whose normal points at the target", () => {
+describe("facing", () => {
+  test("the side whose normal points at the target", () => {
     expect(facing(A, { x: 500, y: 30 })).toBe("right")
     expect(facing(A, { x: 50, y: -90 })).toBe("top")
   })

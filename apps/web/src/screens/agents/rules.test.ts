@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import {
   blankDraft, builderModel, changedFields, directChat, draftChanged, draftPayload, exportAgentFile, fileSlug, freshTarget, gone, placesOf, toggled,
-  handleOf, importAgentFile, moveItem, moveMember, notLearning, parseLimit, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
+  handleOf, importAgentFile, moveItem, notLearning, parseLimit, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
 } from "./rules"
 import { chat as makeChat } from "../../shell/test-support"
 import type { Agent, AgentTeam, Chat, ModelInfo, ProviderAccount, Project } from "./types"
@@ -51,9 +51,6 @@ test("members move and toggle without losing the order", () => {
   const ids = ["a", "b", "c"]
   expect(toggleMember(ids, "d", true)).toEqual(["a", "b", "c", "d"])
   expect(toggleMember(ids, "b", false)).toEqual(["a", "c"])
-  expect(moveMember(ids, 2, true)).toEqual(["a", "c", "b"])
-  expect(moveMember(ids, 0, true)).toBeUndefined()
-  expect(moveMember(ids, 2, false)).toBeUndefined()
   expect(moveItem(ids, 0, 2)).toEqual(["b", "c", "a"])
   expect(moveItem(ids, 1, 1)).toEqual(ids)
 })

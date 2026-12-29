@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { agent, ask, chat, status, suggestion, task } from "./fixtures"
-import { callable, columnTakes, defaultAgent, dropOn, inSentence, keeps, lastUsed, minutesLeft, newTask, OPEN, recentlyClosed, stateOf, suggestionExpired, waitingOnYou, workChat } from "./rules"
+import { callable, columnTakes, defaultAgent, dropOn, inSentence, keeps, lastUsed, minutesLeft, newTask, OPEN, isYours, recentlyClosed, stateOf, suggestionExpired, workChat } from "./rules"
 
 const none = {}
 const at = (statuses: ReturnType<typeof status>[]) => Object.fromEntries(statuses.map((s) => [s.chatId, s]))
@@ -77,8 +77,8 @@ test("only teammates of the place can take a task", () => {
   expect(callable(agents, null).map((a) => a.id)).toEqual(["a1", "p1only", "p2only"])
 })
 
-test("the count adds the tasks in your turn", () => {
-  expect(waitingOnYou(2, [task({ outcome: "done" }), task(), task({ outcome: "blocked" })])).toBe(3)
+test("your turn is the open task that is done", () => {
+  expect([task({ outcome: "done" }), task(), task({ outcome: "blocked" })].filter(isYours)).toHaveLength(1)
 })
 
 test("the filters narrow by channel and agent", () => {

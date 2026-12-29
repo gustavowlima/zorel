@@ -30,8 +30,6 @@ export const ArtifactRef = Schema.Struct({
 }).annotate({ identifier: "ArtifactRef" })
 export type ArtifactRef = typeof ArtifactRef.Type
 
-export const isEditableKind = (kind: string): kind is EditableKind => (EDITABLE_KINDS as readonly string[]).includes(kind)
-
 /** The ops an agent sends, per editable kind (a lookup, never a chain on the kind). */
 export const KIND_OPS = { document: DocOp, sheet: SheetOp, board: BoardOp, table: TableOp } as const
 export type KindOp<K extends EditableKind> = (typeof KIND_OPS)[K]["Type"]
