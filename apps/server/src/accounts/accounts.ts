@@ -8,14 +8,14 @@ import { Cache, Context, Deferred, Effect, Exit, Layer, Result, Semaphore } from
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
-import { DataDir } from "./chat"
-import { type AccountRow, Store } from "./db"
-import { ANTIGRAVITY_FILE_LOGIN, antigravityDir, antigravityGeminiDir, antigravityLoginFile, type CliModel, parseAntigravityModels, readAntigravityLimits, readAntigravityModels, splitModel } from "./engines"
-import { readClaudeLimits, readClaudeModels } from "./engines/claude-sdk"
-import { readCodexLimits, readCodexModels } from "./engines/codex"
-import { which } from "./cli/index"
-import { runToEnd } from "./command"
-import { scopedFork, sharedRun } from "./scoped-run"
+import { DataDir } from "#server/chat"
+import { type AccountRow, Store } from "#server/db"
+import { ANTIGRAVITY_FILE_LOGIN, antigravityDir, antigravityGeminiDir, antigravityLoginFile, type CliModel, parseAntigravityModels, readAntigravityLimits, readAntigravityModels, splitModel } from "#server/engines"
+import { readClaudeLimits, readClaudeModels } from "#server/engines/claude-sdk"
+import { readCodexLimits, readCodexModels } from "#server/engines/codex"
+import { which } from "#server/cli/index"
+import { runToEnd } from "#server/command"
+import { scopedFork, sharedRun } from "#server/scoped-run"
 
 // Limit readings (ARCHITECTURE §10.2): cached 4 min; a failure waits 5, 10, 20, 40 min, then 1 h.
 const LIMITS_TTL_MS = 4 * 60_000

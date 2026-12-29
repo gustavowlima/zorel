@@ -12,7 +12,7 @@ import { DataDir, DbPath } from "../chat"
 import { Store } from "../db"
 import { Secrets } from "../secrets"
 import { Tools } from "../tools"
-import { cancelImport, exportWorkspace, MAX_IMPORT_BYTES, pendingImport, stageImport } from "../transfer"
+import { cancelImport, exportWorkspace, MAX_IMPORT_BYTES, pendingImport, stageImport } from "#server/storage/transfer"
 
 // Attachments (ARCHITECTURE §12): raw body upload, outside HttpApi like the RPC route. The file goes to
 // <dataDir>/attachments/<chat>/<id>; the name travels in x-file-name (URI-encoded).

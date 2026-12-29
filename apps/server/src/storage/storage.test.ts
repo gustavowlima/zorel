@@ -5,7 +5,7 @@ import { Effect, FileSystem, PlatformError } from "effect"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Store } from "./db"
+import { Store } from "#server/db"
 import { clean, measure } from "./storage"
 
 const folder = (...files: string[]) => {

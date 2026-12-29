@@ -4,9 +4,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "no
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { signInLink, Accounts, antigravityFileStatus } from "./accounts"
-import { DataDir } from "./chat"
-import { Store } from "./db"
-import { antigravityLoginFile } from "./engines"
+import { DataDir } from "#server/chat"
+import { Store } from "#server/db"
+import { antigravityLoginFile } from "#server/engines"
 
 test("An extra Antigravity account is signed in when its folder holds agy's login file, named by its e-mail", () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-agy-account-"))

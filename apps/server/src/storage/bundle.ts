@@ -5,10 +5,10 @@
 // accounts this engine doesn't have dropped. Names that are taken get " (2)", " (3)"…
 import { type Agent, type AgentPermissions, BUNDLE_ITEMS, type BundleItem, type BundleRoutine, type BundleSkip, type FailoverTarget, type FlowGraph, isTeammate, LIMIT_NAMES, LIMITS, type LimitName, type McpServer, type RoutineWatch, type WorkspaceBundle, type WorkspaceBundleSummary, validateFlow } from "@zorel/contracts"
 import { Effect } from "effect"
-import { handleFromName, type Repository } from "./db"
-import { FAILOVER_KEY, parseFailover, readLimits } from "./runtime"
-import { createRoutineFor } from "./routines/schedule"
-import { personZone, profileOf, saveProfile } from "./routines/time-profile"
+import { handleFromName, type Repository } from "#server/db"
+import { FAILOVER_KEY, parseFailover, readLimits } from "#server/runtime"
+import { createRoutineFor } from "#server/routines/schedule"
+import { personZone, profileOf, saveProfile } from "#server/routines/time-profile"
 
 const MEMORY_MODEL = "memoryModel" // the Preferences key (main.ts, chat.ts)
 

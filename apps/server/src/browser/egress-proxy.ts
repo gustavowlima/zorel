@@ -6,7 +6,7 @@
 import type { Socket } from "bun"
 import { Effect } from "effect"
 import { publicAddresses, Refused, type Resolve } from "./browser-guard"
-import { scopedFork } from "./scoped-run"
+import { scopedFork } from "#server/scoped-run"
 
 const DIAL_MS = 10_000
 const HEAD_MAX = 1024 // a greeting and a request are far smaller

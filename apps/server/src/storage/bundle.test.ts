@@ -7,8 +7,8 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { exportBundle, importBundle, parseItems } from "./bundle"
-import { type Repository, Store } from "./db"
-import { createRoutineFor } from "./routines/schedule"
+import { type Repository, Store } from "#server/db"
+import { createRoutineFor } from "#server/routines/schedule"
 
 process.env.ZOREL_HOME = mkdtempSync(join(tmpdir(), "zorel-bundle-home-")) // never the real ~/.zorel
 const SECRET = "planted-secret-7f3a9c" // gitleaks:allow (fake)

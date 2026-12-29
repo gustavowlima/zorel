@@ -5,7 +5,7 @@ import { Store } from "../db"
 import { Actor } from "../access"
 import { Actions, Audit } from "../audit"
 import { Runtime } from "../runtime"
-import { exportBundle, importBundle, parseItems } from "../bundle"
+import { exportBundle, importBundle, parseItems } from "#server/storage/bundle"
 import { badRequest } from "./shared"
 
 // Routines (phase 7): CRUD, run now, and the local webhook. Creating one opens its chat with its agent.

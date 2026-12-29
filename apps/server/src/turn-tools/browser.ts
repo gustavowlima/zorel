@@ -2,7 +2,7 @@
 // tool that writes.
 import { Effect } from "effect"
 import { projectFor } from "../chat"
-import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "../browser-tools"
+import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "#server/browser/browser-tools"
 import { cardText, TOO_LARGE } from "../engines/policy"
 import { mask } from "../observability"
 import { browserRoute } from "../permissions"
