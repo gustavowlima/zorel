@@ -94,6 +94,9 @@ export type OutgoingFile = { readonly name: string; readonly mime?: string | und
 export const unechoed = (outbox: ReadonlyArray<Outgoing>, messages: ReadonlyArray<Message>) =>
   outbox.filter((o) => o.state !== "sent" || !messages.some((m) => m.role === "user" && m.text === o.text && !o.seen.includes(m.id)))
 
+// After a send, the files that never uploaded stay over the box with their error: they didn't go.
+export const failedFiles = <F extends { readonly state: string }>(files: ReadonlyArray<F>) => files.filter((f) => f.state === "failed")
+
 // The history the page loaded and the live snapshot (since the summary), each message once, oldest first.
 export function mergeMessages(history: ReadonlyArray<Message>, live: ReadonlyArray<Message>): Message[] {
   const byId = new Map<string, Message>()

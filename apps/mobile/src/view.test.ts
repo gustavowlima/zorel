@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, isPassReply, type Message, type Project, type Task } from "@zorel/contracts"
 import { ASK_TOOL_NAME, type Approval, type ChatStatus, type WorkStep } from "@zorel/contracts/events"
 import { capabilityOf, SIGNED_CAPABILITIES } from "@zorel/contracts/capabilities"
-import { mayCreate, modelPatch, overrideOf, powersOf, asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view"
+import { mayCreate, modelPatch, overrideOf, powersOf, asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, failedFiles, waitingCount, workingNow } from "./view"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -428,4 +428,8 @@ test("Create sends only what the person changed on a proposed agent", () => {
   expect(overrideOf(draft, { ...draft, permissions: { ...draft.permissions, browser: true } })).toEqual({ permissions: { ...draft.permissions, browser: true } })
   expect(powersOf(draft.permissions)).toBe(2)
   expect([mayCreate(draft), mayCreate({ ...draft, name: " " }), mayCreate({ ...draft, description: "", instructions: " " })]).toEqual([true, false, false])
+})
+
+test("a send keeps the files whose upload failed, and only those", () => {
+  expect(failedFiles([{ key: "a", state: "ready" }, { key: "b", state: "failed" }])).toEqual([{ key: "b", state: "failed" }])
 })

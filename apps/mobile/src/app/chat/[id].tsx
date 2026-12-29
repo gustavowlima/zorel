@@ -38,7 +38,7 @@ import { Empty, Notice, SkeletonRows } from "../../ui-feedback"
 import { styles as ui } from "../../ui-styles"
 import { Button } from "../../ui-buttons"
 import { T } from "../../ui-text"
-import { addressed, agentName, type Ask, asksOf, looseAsks, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, rounds, skillsFor, skillToken, type Stop, unechoed } from "../../view"
+import { addressed, agentName, type Ask, asksOf, failedFiles, looseAsks, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, rounds, skillsFor, skillToken, type Stop, unechoed } from "../../view"
 import { type ReplyActions, ReplyCtx } from "../../reply-parts"
 import { ContinueCard, PassLine } from "../../trace"
 import { WhoAnswers } from "../../who"
@@ -150,7 +150,7 @@ export default function Conversation() {
         attachmentIds: ready.map((f) => f.id),
         files: ready.map((f) => ({ name: f.name, mime: f.mime, uri: f.uri }))
       })
-      setFiles([])
+      setFiles(failedFiles)
       setQuote(undefined)
     },
     [send, chosen, lead, messages, files, quote]
