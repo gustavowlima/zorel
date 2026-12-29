@@ -101,8 +101,10 @@ export function parseCsv(text: string): CellValue[][] {
   return rows
 }
 
+const PLAIN_NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i
 const quote = (v: CellValue) => {
-  const s = v === null ? "" : String(v)
+  // Excel runs a text cell that starts like this as a formula; the leading ' makes it text.
+  const s = v === null ? "" : typeof v === "string" && /^[=+\-@\t\r]/.test(v) && !PLAIN_NUMBER.test(v) ? `'${v}` : String(v)
   return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
 }
 /** Rows -> CSV text with `,` and CRLF. */
