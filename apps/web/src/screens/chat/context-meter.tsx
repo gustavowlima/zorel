@@ -48,6 +48,12 @@ export function percentOf(usage: ContextUsage): number | undefined {
   return Math.min(usage.windowTokens !== null && usage.usedTokens >= usage.windowTokens ? 100 : 99, Math.max(1, whole))
 }
 
+/** The same in words for a menu row; tokens when the model's window is unknown. */
+export function usedOf(usage: ContextUsage): string {
+  const percent = percentOf(usage)
+  return percent === undefined ? formatCompact(usage.usedTokens) : formatPercent(percent / 100)
+}
+
 function Ring({ ratio, percent, warn }: { ratio: number; percent: number | undefined; warn: boolean }) {
   const r = 11
   const c = 2 * Math.PI * r
@@ -63,8 +69,13 @@ function Ring({ ratio, percent, warn }: { ratio: number; percent: number | undef
   )
 }
 
-export function ContextMeter({ usage, reload, onCompact, onNewChat }: { usage: ContextUsage | undefined; reload: () => void; onCompact: () => void; onNewChat: () => void }) {
-  const [open, setOpen] = useState(false)
+export function ContextMeter({ usage, reload, onCompact, onNewChat, isOpen, onOpenChange }: { usage: ContextUsage | undefined; reload: () => void; onCompact: () => void; onNewChat: () => void; isOpen?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [own, setOwn] = useState(false)
+  const open = isOpen ?? own
+  const setOpen = (next: boolean) => (setOwn(next), onOpenChange?.(next))
+  useEffect(() => {
+    if (isOpen) reload()
+  }, [isOpen])
   const ratio = usage ? ratioOf(usage) : undefined
   const label = !usage ? t("context.title") : ratio !== undefined ? t("context.used", { percent: formatPercent(ratio) }) : t("context.tokensOnly", { tokens: formatCompact(usage.usedTokens) })
   const name = label === t("context.title") ? label : `${t("context.title")} · ${label}`

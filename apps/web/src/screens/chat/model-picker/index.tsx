@@ -50,6 +50,9 @@ interface ModelPickerViewProps {
   onSetUp?: (provider: string) => void
   /** Called when the float opens (and on Try again): the owner reads models and accounts again. */
   onOpen?: () => void
+  /** Controlled by an owner that opens it from somewhere else (the phone's + menu). */
+  isOpen?: boolean
+  onOpenChange?: (open: boolean) => void
   /** The engine did not answer the models or the accounts: the float says so, with Try again. */
   failed?: boolean
 }
@@ -91,8 +94,9 @@ function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
   return <LogoTile kind="providers" name={providerLabel(provider)} ids={[provider]} className="inline-flex flex-none items-center justify-center rounded-full bg-bg-control-hover text-label font-semibold text-fg" style={{ width: size, height: size }} />
 }
 
-export function ModelPickerView({ value, onChange, models, accounts, automatic = false, automaticHint, showEffort = true, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
-  const [open, setOpen] = useState(false)
+export function ModelPickerView({ value, onChange, models, accounts, automatic = false, automaticHint, showEffort = true, above = true, onSetUp, onOpen, failed = false, isOpen, onOpenChange }: ModelPickerViewProps) {
+  const [own, setOwn] = useState(false)
+  const open = isOpen ?? own
   const [tab, setTab] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState("")
@@ -115,7 +119,8 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
 
   // The popover restores focus to the trigger; a closed picker starts clean next time.
   const setOpenState = (next: boolean) => {
-    setOpen(next)
+    setOwn(next)
+    onOpenChange?.(next)
     if (next) {
       setDraftEffort(value.effort)
       onOpen?.()
@@ -128,6 +133,9 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
     }
   }
   const close = () => setOpenState(false)
+  useEffect(() => {
+    if (isOpen) setOpenState(true) // opened from outside: the same start as a press
+  }, [isOpen])
 
   // Going to a screen is a view transition: the state change runs inside it, so the push is the browser's, driven by Motion.
   const go = (custom: boolean) => {

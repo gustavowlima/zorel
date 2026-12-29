@@ -6,10 +6,11 @@
 // holds the rest: attach files (Ctrl/⌘U), call someone, use a skill (its list, searched as you type) and what the screen
 // adds. ↑/↓ move, Enter or Tab pick, Esc closes. Files come by the + menu, Ctrl/⌘U, a drop, or a paste of files or an image.
 import { t } from "@zorel/i18n"
-import { AgentFace, FloatingPanel, IconButton, Menu, MenuList, MenuRow, Spinner, hueColor, cx } from "@zorel/ui"
+import { AgentFace, FloatingPanel, IconButton, Menu, MenuList, MenuRow, Spinner, hueColor, cx, type MenuEntry } from "@zorel/ui"
 import { ArrowUp, FileIcon, Diff, Layers, Collapse, Plus, Rectangle, Pencil, TerminalWindow, People, Close, Bolt } from "@zorel/icons"
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import { touchScreen } from "../../../platform/web-app"
+import { usePhone } from "../../../shell/phone-nav"
 import { useShortcut } from "../../../shell/shortcuts"
 import { MAX_FILES, admit, handleSpans, isPicture, rank, sigilOf, triggerAt, type Icon, type MenuOption, type Trigger } from "./rules"
 
@@ -38,6 +39,8 @@ export interface MessageBoxProps {
   sources?: (trigger: Trigger) => MenuOption[]
   /** What the + menu adds (summarize, a new chat, what changed…). */
   more?: MenuOption[]
+  /** Rows at the + menu's end, after a separator (a phone's model and context). */
+  menuRows?: (MenuEntry & { run: () => void })[] | undefined
   /** Why the box cannot send what is typed (nobody is in the chat yet), or null. Send and Enter wait for it to clear. */
   blocked?: (text: string) => string | null
   /** A reply runs: the send button says the message joins the queue. */
@@ -72,6 +75,8 @@ function MarkView({ mark }: { mark: MenuOption["mark"] }) {
     A touch screen's fields are 16px (styles.css): the mirror too, or the caret leaves the letters. */
 const BOX_LAYER = "col-start-1 row-start-1 m-0 min-w-0 border-0 p-0 [font:inherit] leading-[inherit] tracking-[inherit] [overflow-wrap:anywhere] whitespace-pre-wrap"
 const FILE_CHIP = "flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-control pr-1 pl-2.5 text-small text-fg-secondary"
+/** On a phone, + and Send stand outside the field, round. */
+const ROUND = "flex-none phone:size-10 phone:rounded-full"
 const PICTURE = "relative size-14 overflow-hidden rounded-item border border-border bg-control"
 
 interface Pending {
@@ -98,12 +103,13 @@ function chipStyle(mark: MenuOption["mark"]): React.CSSProperties {
   return { background: `color-mix(in srgb, ${hue} 18%, var(--color-bg-raised))`, color: hue }
 }
 
-export function MessageBox({ placeholder, large = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, initialText = "", onTextChange, autoFocus = false, ref }: MessageBoxProps) {
+export function MessageBox({ placeholder, large = false, sources, more = [], menuRows, blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, initialText = "", onTextChange, autoFocus = false, ref }: MessageBoxProps) {
   const [text, setText] = useState(initialText)
   const [files, setFiles] = useState<Pending[]>([])
   const [error, setError] = useState<string | null>(null)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [dropping, setDropping] = useState(false)
+  const phone = usePhone()
   const area = useRef<HTMLTextAreaElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -269,7 +275,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     { id: "attach", label: t("composer.more.attach") },
     { id: "call", label: t("composer.more.call") },
     ...(hasSkills ? [{ id: "skill", label: t("composer.more.skill") }] : []),
-    ...extra.map((o) => ({ id: `more:${o.id}`, label: o.label }))
+    ...extra.map((o) => ({ id: `more:${o.id}`, label: o.label })),
+    ...(menuRows ? [{ type: "separator" as const }, ...menuRows.map(({ run: _run, ...row }) => row)] : [])
   ]
   const onMore = (id: string) => {
     if (id === "attach") return picker.current?.click()
@@ -288,6 +295,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       follow(text, cursor, null)
       return focus()
     }
+    const row = menuRows?.find((o) => o.id === id)
+    if (row) return void setTimeout(row.run) // after the menu has closed and given focus back
     extra.find((o) => `more:${o.id}` === id)?.run?.()
   }
 
@@ -330,7 +339,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
-          "relative flex flex-col rounded-block border border-border-strong bg-surface p-2 transition-colors focus-within:border-border-field-focus",
+          "relative flex flex-col rounded-block border border-border-strong bg-surface p-2 transition-colors focus-within:border-border-field-focus phone:border-0 phone:bg-transparent phone:p-0",
           showDrop && "border-accent-line bg-accent-faint"
         )}
         data-testid="composer-box"
@@ -356,9 +365,11 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             ))}
           </ul>
         )}
-        <div className="flex items-end gap-1.5">
-        <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} className="flex-none" />} items={entries} onAction={onMore} />
-        <div className={cx("grid min-w-0 flex-1 px-1 py-[calc((var(--control-h-sm)-1lh)/2)] touch:text-[16px]", large ? "text-lead leading-lead" : "text-body leading-body")}>
+        <div className="flex items-end gap-1.5 phone:gap-2">
+        <Menu trigger={<IconButton icon={Plus} iconSize={phone ? 20 : 16} label={t("composer.more.label")} className={cx(ROUND, "phone:bg-control")} />} items={entries} onAction={onMore} />
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a tap on the pill's padding goes to its field, which the keyboard reaches itself. */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
+        <div onClick={focus} className={cx("grid min-w-0 flex-1 px-1 py-[calc((var(--control-h-sm)-1lh)/2)] touch:text-[16px] phone:rounded-[22px] phone:border phone:border-solid phone:border-border-field phone:bg-surface phone:px-4 phone:py-[calc((var(--spacing)*10-1lh)/2-1px)]", large ? "text-lead leading-lead" : "text-body leading-body")}>
           <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}
@@ -385,8 +396,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             }}
           />
         </div>
-        {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className="flex-none" onPress={onStop} />}
-        <IconButton icon={ArrowUp} label={queueing ? t("composer.queue") : t("composer.send")} className="flex-none" variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
+        {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className={cx(ROUND, "phone:bg-control")} onPress={onStop} />}
+        <IconButton icon={ArrowUp} iconSize={phone ? 20 : 16} label={queueing ? t("composer.queue") : t("composer.send")} className={cx(ROUND, !canSend && "phone:bg-control")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
         </div>
         <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => {
           attach([...(event.target.files ?? [])])
