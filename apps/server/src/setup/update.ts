@@ -68,7 +68,7 @@ const makeWays = Effect.gen(function* () {
       else yield* must(["docker", "rename", OLD_CONTAINER, CONTAINER])
     }),
     setAside: Effect.andThen(must(STOP.docker), must(["docker", "rename", CONTAINER, OLD_CONTAINER])),
-    start: (i: Installed) => runContainer(i.url, i.image, i.language),
+    start: (i: Installed) => runContainer(i.url, i.image, i.language, OLD_CONTAINER),
     putBack: Effect.gen(function* () {
       if (!(yield* isContainer(OLD_CONTAINER))) return
       yield* dropContainer(CONTAINER)

@@ -80,7 +80,8 @@ function isSetup(pid: number): boolean {
   }
 }
 
-const makeMachine = Effect.gen(function* () {
+/** Exported for its test, over a pretend file system and processes. */
+export const makeMachine = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
@@ -216,7 +217,8 @@ const makeMachine = Effect.gen(function* () {
   /** The env file, the unit, and the service on. */
   const startDirect = Effect.fnUntraced(function* (url: string, language: Installed["language"]) {
     yield* fs.mkdir(ETC)
-    yield* fs.write(ENV, envFile(url, "direct", language))
+    const old = (yield* fs.exists(ENV)) ? yield* step(files.readFileString(ENV)) : ""
+    yield* fs.write(ENV, envFile(url, "direct", language, old))
     yield* ownEnv
     yield* fs.write(UNIT, unitFile())
     yield* must(["systemctl", "daemon-reload"])
@@ -240,10 +242,24 @@ const makeMachine = Effect.gen(function* () {
     if (image === IMAGE || !(yield* run(["docker", "image", "inspect", image])).ok) yield* must(["docker", "pull", image])
   })
 
-  const runContainer = Effect.fnUntraced(function* (url: string, image: string = IMAGE, language: Installed["language"]) {
+  /** The ZOREL_* settings a person gave this container: not the ones its image brings. */
+  const addedSettings = Effect.fnUntraced(function* (name: string) {
+    const envOfIt = (...args: string[]) => Effect.map(must(["docker", ...args]), (out) => (JSON.parse(out) ?? []) as string[])
+    const image = yield* must(["docker", "inspect", "-f", "{{.Image}}", name])
+    const own = new Set(yield* envOfIt("image", "inspect", "-f", "{{json .Config.Env}}", image))
+    const all = yield* envOfIt("inspect", "-f", "{{json .Config.Env}}", name)
+    return all.filter((e) => e.startsWith("ZOREL_") && !own.has(e)).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)] as const)
+  })
+
+  /** `old`: the container this one replaces, whose added settings it keeps. */
+  const runContainer = Effect.fnUntraced(function* (url: string, image: string = IMAGE, language: Installed["language"], old?: string) {
     const profile = (yield* loadProfile("docker")) ? PROFILE : undefined // before the container: it starts inside it
+    const args = dockerRunArgs(url, image, language, profile)
+    const added = (old ? yield* addedSettings(old) : []).filter(([k]) => !args.some((a) => a.startsWith(`${k}=`)))
+    args.splice(-1, 0, ...added.flatMap(([k]) => ["-e", k]))
     yield* run(["docker", "rm", "-f", CONTAINER])
-    yield* must(["docker", ...dockerRunArgs(url, image, language, profile)])
+    // By name only, the values in docker's environment: a command that fails is told whole, and they may be secrets.
+    yield* must(["docker", ...args], { env: Object.fromEntries(added) })
   })
 
   // ---------- the agents' sandbox ----------

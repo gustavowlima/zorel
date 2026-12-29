@@ -332,6 +332,10 @@ one comes back as it was, by itself, and the installer shows what the new one sa
 the machine loses power halfway. Zorel is down for those seconds
 (up to three minutes when the new version hangs). It is not blue-green: two versions would write the same database.
 
+Settings you added yourself stay: the other lines of `/etc/zorel/zorel.env`, and in Docker the `ZOREL_*` variables you gave
+the container with `-e` (not other variables, mounts or ports). The values Zorel writes itself (the address,
+`ZOREL_LISTEN`, `ZOREL_TRUSTED_PROXIES`, `LANG` and the program's paths) are written again.
+
 The previous version stays aside until the next update (in Docker, its image too). To return to it later, run the
 command and choose **Go back to the previous version**: the database goes back to that moment too, and a copy of the
 current one is kept in `/var/backups/zorel/before-going-back`.

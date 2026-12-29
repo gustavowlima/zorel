@@ -41,6 +41,7 @@ test("an update that answers leaves the old version aside, to go back to once, w
   const m = pretend()
   expect(await m.do(hasPrevious("docker"))).toBe(false)
   expect(await m.do(update(installed))).toEqual({ ok: true })
+  expect(m.replaced).toEqual(["zorel-old"]) // whose added settings the new one keeps
   expect(Object.fromEntries(m.on)).toEqual({ zorel: { image: "new", running: true }, "zorel-old": { image: "old", running: false } })
   expect(await m.do(hasPrevious("docker"))).toBe(true)
   writeFileSync(join(m.data, "zorel.db"), "today's data")

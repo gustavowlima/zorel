@@ -18,6 +18,7 @@ export function pretend(starts: { readonly up: boolean; readonly slow?: boolean 
   writeFileSync(join(data, "zorel.db"), "old data")
   const on = new Map<string, { image: string; running: boolean }>([["zorel", { image: "old", running: true }]])
   const started = Deferred.makeUnsafe<void>()
+  const replaced: Array<string | undefined> = [] // the container each new one takes its settings from
   const ok = (out = "") => ({ ok: true, out })
   const no = { ok: false, out: "no such container" }
   const docker: Record<string, (args: ReadonlyArray<string>) => { ok: boolean; out: string }> = {
@@ -42,8 +43,9 @@ export function pretend(starts: { readonly up: boolean; readonly slow?: boolean 
     run: exec,
     must: (cmd: ReadonlyArray<string>) => Effect.flatMap(exec(cmd), (r) => (r.ok ? Effect.succeed(r.out) : Effect.fail(new SetupFailed({ reason: cmd.join(" ") })))),
     dropContainer: (name: string) => Effect.sync(() => void on.delete(name)),
-    runContainer: (_url: string, image: string) =>
+    runContainer: (_url: string, image: string, _language: string, old?: string) =>
       Effect.sync(() => {
+        replaced.push(old)
         on.set("zorel", { image, running: true })
         writeFileSync(join(data, "zorel.db"), "ruined")
         Deferred.doneUnsafe(started, Effect.void as never)
@@ -68,5 +70,5 @@ export function pretend(starts: { readonly up: boolean; readonly slow?: boolean 
   }
   const layer: Layer.Layer<Machine | BunServices.BunServices> = Layer.provideMerge(Layer.succeed(Machine, machine as never), BunServices.layer)
   const db = () => readFileSync(join(data, "zorel.db"), "utf8")
-  return { root, on, started, db, data, update, journal: join(root, "backup", "swapping"), do: <A, E>(work: Effect.Effect<A, E, Machine | BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, layer)), layer }
+  return { root, on, started, replaced, db, data, update, journal: join(root, "backup", "swapping"), do: <A, E>(work: Effect.Effect<A, E, Machine | BunServices.BunServices>) => Effect.runPromise(Effect.provide(work, layer)), layer }
 }

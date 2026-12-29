@@ -150,8 +150,10 @@ export function pairCommand(method: Method): string {
   return method === "docker" ? `docker exec ${CONTAINER} bun apps/server/src/entry.ts pair` : `sudo -u zorel ${OPT}/zorel-server pair`
 }
 
-/** /etc/zorel/zorel.env for a direct install. */
-export function envFile(url: string, method: Method, language: Language): string {
+const ENV_HEADER = "# Written by Zorel's setup"
+
+/** /etc/zorel/zorel.env for a direct install. `old`: the file as it was; what a person added to it stays, as written. */
+export function envFile(url: string, method: Method, language: Language, old = ""): string {
   const lines: Record<string, string> = {
     ZOREL_SERVER: "1",
     ZOREL_PUBLIC_URL: url,
@@ -166,11 +168,8 @@ export function envFile(url: string, method: Method, language: Language): string
     LANG: language === "pt-BR" ? "pt_BR.UTF-8" : "en_US.UTF-8",
     NODE_ENV: "production"
   }
-  return `# Written by Zorel's setup (curl -fsSL https://zorel.dev/server | sh). Run it again to change this.\n${Object.entries(
-    lines
-  )
-    .map(([k, v]) => `${k}=${v}`)
-    .join("\n")}\n`
+  const added = (old ? old.replace(/\n$/, "").split("\n") : []).filter((l) => !l.startsWith(ENV_HEADER) && !Object.hasOwn(lines, l.split("=")[0]!.trim()))
+  return [`${ENV_HEADER} (curl -fsSL https://zorel.dev/server | sh). Run it again to change this.`, ...Object.entries(lines).map(([k, v]) => `${k}=${v}`), ...added, ""].join("\n")
 }
 
 /** The systemd unit of a direct install: the `zorel` user, its home the data folder, restarted when it stops. */
