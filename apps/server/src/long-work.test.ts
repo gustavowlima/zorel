@@ -1,5 +1,5 @@
 // Spec 063: an agent leaves a command running, ends its reply, and is called back once when it ends, whatever way it ends.
-import { afterEach, expect, spyOn, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -13,8 +13,8 @@ import { WAITS } from "./runtime/waits"
 
 const CALLED = "[Zorel, automatic] The command you left running"
 const minuteMs = WAITS.minuteMs
-const { fileMax, shownMax, sliceMs } = WAITS
-afterEach(() => Object.assign(WAITS, { minuteMs, fileMax, shownMax, sliceMs }))
+const { fileMax, shownMax, sliceMs, now } = WAITS
+afterEach(() => Object.assign(WAITS, { minuteMs, fileMax, shownMax, sliceMs, now }))
 
 /** An agent that leaves `command` running when told "go", and answers its call back with what it was told. */
 const leaves = (command: string, more: Record<string, unknown> = {}, seen: string[] = []) =>
@@ -238,15 +238,15 @@ test("past what the file keeps, the screen still sees the last lines while it ru
   }))
 }, 30_000)
 
-// Step 3: a time. The clock is moved by hand, so none of these waits for real.
+// Step 3: a time. The clock is moved by hand, so none of these waits for real: only the waits' own, since the store's never
+// goes back and would stay ahead for every test after these.
 const CAME = "[Zorel, automatic] The time you asked for has come"
 const CANCELLED = "[Zorel, automatic] The user cancelled the time"
 const moveClock = () => {
   WAITS.sliceMs = 20
-  const real = Date.now.bind(Date)
   let ahead = 0
-  const spy = spyOn(Date, "now").mockImplementation(() => real() + ahead)
-  return { forward: (min: number) => Effect.sync(() => { ahead += min * 60_000 }), restore: () => spy.mockRestore() }
+  WAITS.now = () => Date.now() + ahead
+  return { forward: (min: number) => Effect.sync(() => { ahead += min * 60_000 }) }
 }
 /** An agent that waits 30 minutes when told "go", and keeps what it is called back with and what it was told of its waits. */
 const looks = (seen: string[] = [], prompts: string[] = []) =>
@@ -283,13 +283,13 @@ test("a time: nothing runs or is asked, and the agent is called back once when i
     yield* said("Looked again.")
     yield* Effect.sleep("100 millis")
     expect(seen).toHaveLength(1)
-    expect(seen[0]).toContain("you asked 31 min ago")
+    expect(seen[0]).toMatch(/you asked \d+ s ago/)
     expect(seen[0]).toContain("Why you asked: the deploy")
     expect(seen[0]).not.toContain("Command:")
     expect(seen[0]).not.toContain("could not run")
     expect(seen[0]).not.toContain("printed")
     expect(yield* only).toMatchObject({ state: "ended", exitCode: null, called: true })
-  })).finally(clock.restore)
+  }))
 })
 
 test.each([["still ahead", 0], ["passed", 60]])("a restart with the time %s: not cut, the agent is called once when it comes", async (_, away) => {
@@ -325,7 +325,6 @@ test.each([["still ahead", 0], ["passed", 60]])("a restart with the time %s: not
     expect(await runWith(engine, again, db)).toEqual([["ended", true]]) // a second start calls nobody
     expect(seen).toHaveLength(1)
   } finally {
-    clock.restore()
     rmSync(dir, { recursive: true, force: true })
   }
 }, 30_000)
@@ -409,7 +408,7 @@ test("a task isn't handed in while its agent waits for a time", () => {
       yield* until(() => Effect.map(texts(store, chat.id), (all) => all.some((x) => x.includes("Result: deployed"))), 1500)
       expect((yield* texts(store, chat.id)).some((x) => x.includes("Looking later"))).toBe(false)
     })
-  ).finally(clock.restore)
+  )
 }, 30_000)
 
 // The agent's own sandbox: what its shell can't reach, this can't either.

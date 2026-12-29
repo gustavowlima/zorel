@@ -67,7 +67,7 @@ const timeCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, args: Record<str
   const s = yield* step(why, WAIT_TOOL.name)
   const kept = (status: "ok" | "error", result: string) => keep({ tool: WAIT_TOOL.name, args: `after ${after} min`, status, result, title: why, detail: "" })
   onWrite()
-  const until = Date.now() + after * WAITS.minuteMs
+  const until = WAITS.now() + after * WAITS.minuteMs
   const w = yield* rt.startWait(chat, row, agent, { command: "", cwd, why, limitMs: after * WAITS.minuteMs, box: [], until })
   if (typeof w === "string") {
     kept("error", w)

@@ -19,8 +19,8 @@ import { injectionWarning } from "../tools"
 import type { RuntimeCore } from "./core"
 import { quietly } from "./policy"
 
-/** Mutable so tests need not wait or write megabytes. */
-export const WAITS = { perChat: 3, minuteMs: 60_000, defaultMinutes: 60, maxMinutes: 360, maxAfter: 1440, sliceMs: 5_000, fileMax: 5 * 1024 * 1024, shownMax: 200 * 1024, keepMs: 7 * 24 * 60 * 60_000 }
+/** Mutable so tests need not wait or write megabytes. now: the clock a time is waited for by. */
+export const WAITS = { perChat: 3, minuteMs: 60_000, defaultMinutes: 60, maxMinutes: 360, maxAfter: 1440, sliceMs: 5_000, now: () => Date.now(), fileMax: 5 * 1024 * 1024, shownMax: 200 * 1024, keepMs: 7 * 24 * 60 * 60_000 }
 const TAIL_CHARS = 3_000
 const TAIL_BYTES = 64 * 1024
 
@@ -154,7 +154,7 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
   // In short sleeps, by the clock: one long sleep doesn't move while the computer is asleep.
   const come = (until: number) =>
     Effect.gen(function* () {
-      while (Date.now() < until) yield* Effect.sleep(Duration.millis(Math.min(WAITS.sliceMs, until - Date.now())))
+      while (WAITS.now() < until) yield* Effect.sleep(Duration.millis(Math.max(0, Math.min(WAITS.sliceMs, until - WAITS.now()))))
       return { state: "ended", exitCode: null } as End
     })
 
@@ -234,7 +234,7 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
     Effect.map(store.openWaits(chatId), (all) =>
       all
         .filter((w) => w.state === "running" && w.agentId === agentId)
-        .map((w) => (w.until === null ? `- ${w.id}: \`${lastOf(w.command, 300)}\` (${w.why}), running for ${minutes(Date.now() - w.startedAt)}` : `- ${w.id}: a time (${w.why}), ${minutes(w.until - Date.now())} left`))
+        .map((w) => (w.until === null ? `- ${w.id}: \`${lastOf(w.command, 300)}\` (${w.why}), running for ${minutes(Date.now() - w.startedAt)}` : `- ${w.id}: a time (${w.why}), ${minutes(w.until - WAITS.now())} left`))
         .join("\n")
     )
 
