@@ -35,6 +35,6 @@ test("only the listed files read connectors without a person (unscopedMcpServer 
 })
 
 test("the connectors table is touched only by the repository and the schema", () => {
-  const importsTable = /import\s*(?:type\s*)?\{[^}]*\bmcpServers\b[^}]*\}\s*from\s*["'](?:\.\.?\/)+schema["']/
+  const importsTable = /import\s*(?:type\s*)?\{[^}]*\bmcpServers\b[^}]*\}\s*from\s*["'](?:(?:\.\.?\/)+|#server\/)schema["']/
   expect(using(importsTable).filter((file) => !file.startsWith("repo/") && file !== "schema.ts")).toEqual([])
 })

@@ -378,6 +378,7 @@ updated: 2026-12-26
 - `db.ts` is 73 lines: `repository` spreads one factory per section from `repo/` (`core.ts` holds the shared helpers; sections never import each other or db.ts). Text helpers live in `text.ts`.
 - `main.ts` is boot only; each HTTP group is a layer in `http/<group>.ts` (`guard.ts` = session secret, local-only, change guard).
 - `runtime.ts` is the service wiring; the turn, queue, worker, chain, approvals, failover and sessions live in `runtime/` as `make*(rt)` factories typed through `Shared` in `runtime/core.ts`; the agent tools are one module per family in `turn-tools/`, dispatched by the `HANDLERS` table (`turn-tools/open.ts`) behind the `allows(name)` filter.
+- One folder per subject, tests beside the code (since 2026-12-29, being done in steps): `src/layout.arch.test.ts` holds the rule and the loose files still to move. Imports to another folder are `#server/<folder>/<file>`.
 - Avoid: new code in the closure files; a new tool goes in a family module, a new query in its section.
 
 ## turn retry (2026-12-03)
