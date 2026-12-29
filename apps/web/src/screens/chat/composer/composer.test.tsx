@@ -159,3 +159,16 @@ test("a queued message that fails parks the queue instead of resending, and Send
   const ids = (engineMock.composer.send.mock.calls as unknown as [{ clientId: string }][]).map(([sent]) => sent.clientId)
   expect(ids).toEqual([ids[0], ids[0], ids[0]])
 })
+
+test("nothing leaves before the chat's state arrives: a reply may still be running", async () => {
+  localStorage.setItem("zorel.queue.c1", JSON.stringify(["waiting"]))
+  const { rerender } = render(<Composer {...props({ ready: false })} />)
+  type("and this")
+  enter()
+  await act(async () => {})
+  expect(engineMock.composer.send).not.toHaveBeenCalled()
+  rerender(<Composer {...props({ ready: true, busy: true })} />)
+  expect(engineMock.composer.send).not.toHaveBeenCalled()
+  rerender(<Composer {...props({ ready: true })} />)
+  await waitFor(() => expect(engineMock.composer.send).toHaveBeenCalledWith(expect.objectContaining({ text: "waiting" })))
+})

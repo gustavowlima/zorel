@@ -65,6 +65,8 @@ export interface ComposerProps {
   files?: readonly string[]
   /** A reply runs: messages queue, Stop and Send now show. */
   busy: boolean
+  /** The chat's state has arrived: until then `busy` says nothing, so messages wait in the queue. */
+  ready?: boolean
   /** Every running reply waits on a card (approve, answer, connect): its own buttons decide, so no Stop beside Send. */
   waitsOnCard?: boolean
   /** How many replies run (the tray says "N replies ahead"). */
@@ -103,7 +105,7 @@ function whyFailed(error: unknown, file?: string): string {
 }
 
 function ChatComposer(props: ComposerProps) {
-  const { chat, agents, teams, busy, onChatChanged, onCommand } = props
+  const { chat, agents, teams, busy, ready = true, onChatChanged, onCommand } = props
   const { bar, artifact } = useComposerExtras()
   const noAi = useMissing() === "ai" // a chat with no agent has its own scene (needsAgent)
   const phone = usePhone()
@@ -213,14 +215,14 @@ function ChatComposer(props: ComposerProps) {
     setStuck(null) // writing again tries the parked queue, ahead of this one
     if (props.needsAgent) return restore(draft, t("chat.needsAgent"))
     // While the queue's head is on its way, this one waits too, so they reach the engine in order.
-    if (draining.current || busy || queueRef.current.length > 0) return save([...queueRef.current, draft])
+    if (draining.current || !ready || busy || queueRef.current.length > 0) return save([...queueRef.current, draft])
     void deliver(draft)
   }
 
   // The chat is free: the next queued message goes, one at a time. Failed, it stays at the queue's front, parked.
   useEffect(() => {
     if (busy) hold.current = false
-    if (busy || stuck || draining.current || hold.current || queue.length === 0) return
+    if (!ready || busy || stuck || draining.current || hold.current || queue.length === 0) return
     draining.current = true
     const [head, ...rest] = queue
     const item = { ...head!, clientId: head!.clientId ?? clientId() }
@@ -237,7 +239,7 @@ function ChatComposer(props: ComposerProps) {
         setQueue((q) => [...q]) // wake the effect if the chat never turned busy
       }, 2000)
     })
-  }, [busy, queue, stuck])
+  }, [ready, busy, queue, stuck])
 
   const sendNow = (n: number) => {
     const draft = queueRef.current[n]
