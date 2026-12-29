@@ -8,7 +8,7 @@ section is also the release's notes on GitHub.
 
 ### Added
 
-- **claude.ai can work with a private Zorel's artifacts:** `ZOREL_MCP_URL` gives Zorel's MCP server a public address of its own, where nothing else of the server answers. Integration shows that address, and wrong tokens are slowed down.
+- **claude.ai can work with a private Zorel's artifacts:** `ZOREL_MCP_URL` gives Zorel's MCP server a public address of its own, where nothing else of the server answers. Integration shows that address, and wrong tokens are slowed down. With it set, the app and the API answer only at your public address, at allowed origins and on the machine itself, not by its IP or another name.
 
 ### Fixed
 

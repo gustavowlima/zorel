@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Actor, People, Peer } from "#server/access/access"
 import { hasOwner, personOf, roleOf, sessionCookie, teamName, type ZorelAuth } from "./auth"
-import type { ServerMode } from "./server-mode"
+import { answersAll, type ServerMode } from "./server-mode"
 import { teamRoutes } from "./team-routes"
 import { canonicalPath, capabilityOf, phoneCheck, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
 import { deviceKindOf, deviceRoutes, peerOf, requestSignatures, type ServerIdentity } from "#server/devices/devices"
@@ -90,7 +90,7 @@ export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity
         const path = canonicalPath(req.url) // what the router will run: every check below is on this one path
         if (path === undefined) return deny(400, "bad_path")
         // The public name of /mcp serves nothing else, whatever the tunnel in front lets through.
-        if (mode.mcpUrl && req.headers.host?.toLowerCase() === mode.mcpUrl.host && !forPrograms(path)) return deny(404, "not_found")
+        if (!forPrograms(path) && !answersAll(mode, req.headers.host)) return deny(404, "not_found")
         const unsafe = !SAFE.has(req.method)
         if (req.headers.origin && !allowed.has(req.headers.origin)) return deny(403, "wrong_origin")
         if (unsafe && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return deny(403, "cross_site")

@@ -286,6 +286,8 @@ test("the public name of /mcp serves /mcp and its files, and nothing else of the
   const listed = await at("/mcp", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) })
   expect([listed.status, (await listed.text()).includes("zorel_file_send")]).toEqual([200, true])
   expect((await at("/mcp/files/none")).status).toBe(400)
+  // Any other spelling of that name, or a name the server was never given, is no way around; nor is a header naming one it was.
+  for (const host of ["mcp.example.com.", "mcp.example.com.:443", "stranger.example.com"]) expect([host, (await fetch(`${base}/api/server`, { headers: { host, "x-forwarded-host": new URL(base).host } })).status]).toEqual([host, 404])
   for (const path of ["/", "/api/server", "/api/artifacts", "/api/devices/claim", "/api/hooks/x", "/api/public/x", "/rpc", "/mcp/../api/server", "/mcp/files", "/mcpx"]) expect([path, (await at(path, { headers: ana })).status]).toEqual([path, 404])
 
   process.env.ZOREL_MCP_ORIGIN = "https://mcp.example.com"

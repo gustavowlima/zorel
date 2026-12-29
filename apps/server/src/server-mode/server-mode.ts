@@ -19,6 +19,20 @@ export interface ServerMode {
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
 
+// A Host header as a bare name: no port, lower case, without the trailing dot that still reaches the same place.
+const nameOf = (host: string) => URL.parse(`http://${host}`)?.hostname.replace(/\.$/, "") ?? ""
+
+/**
+ * With a public name for /mcp, the rest of the server answers only at the names people use: the public URL's, an allowed
+ * origin's and this machine's. Naming what is refused instead would let any other spelling of that name in.
+ */
+export function answersAll(mode: ServerMode, host: string | undefined): boolean {
+  if (!mode.mcpUrl) return true
+  const name = nameOf(host ?? "")
+  if (name === nameOf(mode.mcpUrl.host)) return false
+  return LOOPBACK.has(name) || [mode.publicUrl.origin, ...(mode.allowedOrigins ?? [])].some((o) => nameOf(new URL(o).host) === name)
+}
+
 // From the environment, or undefined when server mode is off. Throws a plain message when it's on but misconfigured
 // (the server then refuses to start rather than run open).
 export function serverModeFrom(env: Readonly<Record<string, string | undefined>>): ServerMode | undefined {
@@ -58,7 +72,7 @@ function mcpUrlFrom(value: string | undefined, publicUrl: URL): URL | undefined 
   const raw = value?.trim()
   if (!raw) return undefined
   const url = URL.canParse(raw) ? new URL(raw) : undefined
-  if (url?.protocol !== "https:" || url.host === publicUrl.host) throw new Error(`ZOREL_MCP_URL must be an https:// address with a name other than ZOREL_PUBLIC_URL's: ${raw}`)
+  if (url?.protocol !== "https:" || nameOf(url.host) === nameOf(publicUrl.host) || LOOPBACK.has(nameOf(url.host))) throw new Error(`ZOREL_MCP_URL must be an https:// address with a name other than ZOREL_PUBLIC_URL's: ${raw}`)
   return new URL(url.origin)
 }
 

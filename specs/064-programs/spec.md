@@ -35,7 +35,8 @@ worked on there. claude.ai has no export that covers everything, and a model cop
 
 - **A token, not OAuth, for now.** Claude Code and claude.ai both take a header. OAuth can come later beside it.
 - **A public name for `/mcp` alone** (`ZOREL_MCP_URL`, 2026-12-29). Zorel is reached over a private network, and claude.ai calls from
-  its own servers. At that name Zorel itself refuses everything but `/mcp` and its files, so a tunnel set up wrong exposes nothing.
+  its own servers. At that name Zorel itself refuses everything but `/mcp` and its files, so a tunnel set up wrong exposes nothing: the rest answers
+  only at the public URL's name, an allowed origin's and loopback, so no other spelling of the MCP name (a trailing dot) gets in.
 - **A token is not a session.** It is a row of `programs` (a hash, a person, a role read at each request), known only to `/mcp`.
 - **The person's own reach,** as in the app: the person set it up and drives the program.
 - An export carries no program: one made for another server would open this one.
