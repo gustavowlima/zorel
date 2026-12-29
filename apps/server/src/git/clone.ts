@@ -11,7 +11,7 @@ import { lookup } from "node:dns/promises"
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, isAbsolute, join, resolve, sep } from "node:path"
-import { runToEnd } from "#server/command"
+import { runToEnd } from "#server/lib/command"
 import { folderName } from "#server/computer/computer"
 import { which } from "#server/cli/index"
 

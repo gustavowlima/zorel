@@ -3,7 +3,7 @@
 // which the chat shows and can cancel); any other, or one that keeps coming back, waits for the person, who is told.
 import type { Chat } from "@zorel/contracts"
 import { Effect } from "effect"
-import { listsChanged } from "../changes"
+import { listsChanged } from "#server/lib/changes"
 import { members } from "#server/memory/chat"
 import type { TurnRow } from "../db"
 import { accountOwner } from "../visibility"

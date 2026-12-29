@@ -7,9 +7,9 @@ import { personZone } from "#server/routines/time-profile"
 import { localDate, localMinutes } from "#server/routines/routine-runs"
 import type { RoutineClock } from "#server/runtime/approval-words"
 import { effectiveAccess, findAgent, narrower, proposalText, ROUTINES_TOOL, visibleTo } from "#server/agents/team"
-import { crewIds } from "../route-helpers"
+import { crewIds } from "#server/http/route-helpers"
 import { textResult } from "#server/connectors/tools"
-import { listsChanged } from "../changes"
+import { listsChanged } from "#server/lib/changes"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 const DAILY = /^\d+ \d+ \* \* (\*|1-5)$/

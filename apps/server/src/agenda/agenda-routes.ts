@@ -9,9 +9,9 @@ import { Actor, LOCAL_ACTOR, People } from "#server/access"
 import { Agenda } from "./agenda"
 import { GoogleCalendar } from "./google"
 import { Store } from "#server/db"
-import { visibleRoutines } from "#server/route-helpers"
+import { visibleRoutines } from "#server/http/route-helpers"
 import { plannedRuns } from "#server/routines/routine-runs"
-import { staysRunning } from "#server/scoped-run"
+import { staysRunning } from "#server/lib/scoped-run"
 import { profileOf } from "#server/routines/time-profile"
 
 export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>

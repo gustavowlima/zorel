@@ -5,7 +5,7 @@
 import { type ArtifactFolder, FolderCycle, FolderDepthExceeded, FolderNameTaken, FolderNotFound, FolderWidens, MAX_FOLDER_DEPTH } from "@zorel/contracts/artifact-folders"
 import { type ArtifactAccessInvalid, type ArtifactShare, ArtifactSharingForbidden } from "@zorel/contracts/artifacts"
 import { Context, Effect, Layer, PubSub, Semaphore } from "effect"
-import { changes } from "../changes"
+import { changes } from "#server/lib/changes"
 import { artifactDeps } from "./artifact-service"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
 import type { Deps } from "./deps"

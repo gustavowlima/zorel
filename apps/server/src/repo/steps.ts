@@ -3,7 +3,7 @@ import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, approvals, chats, messages, steps, tasks, turns } from "../schema"
-import { redact } from "../observability"
+import { redact } from "#server/lib/observability"
 import { now, toStep, toApproval, type NewApproval } from "./shared"
 import type { Core } from "./core"
 

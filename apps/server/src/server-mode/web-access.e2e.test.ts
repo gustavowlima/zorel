@@ -26,7 +26,7 @@ import { serverModeFrom } from "./server-mode"
 import { serverRoutes } from "./server-routes"
 import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
-import { serverReady } from "#server/server-ready"
+import { serverReady } from "#server/fixtures/server-ready"
 import { Connections } from "#server/connectors/connections"
 
 setDefaultTimeout(60_000) // each sign-in is a real scrypt hash

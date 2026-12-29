@@ -27,7 +27,7 @@ import { CliFailed, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, prepared } from "#ser
 import { Secrets, type SecretStore } from "./secrets"
 import { resultText, type Session, type ToolDef } from "./connectors/tools"
 import { which } from "./cli/index"
-import { exitNumber, lastWords, lines, runToEnd, whyNotRun } from "./command"
+import { exitNumber, lastWords, lines, runToEnd, whyNotRun } from "./lib/command"
 
 export interface TurnFile {
   readonly name: string

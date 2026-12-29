@@ -1,12 +1,12 @@
 import { Api, type DiaryEntry, type Wait } from "@zorel/contracts"
-import { tasksChanged } from "../changes"
+import { tasksChanged } from "#server/lib/changes"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Store } from "../db"
 import { Actor } from "../access"
 import { Runtime } from "../runtime"
 import { DIARY_MS, DIARY_SOURCE } from "../runtime/watch"
-import { crewIds, notFound, projectOk, seen } from "../route-helpers"
+import { crewIds, notFound, projectOk, seen } from "./route-helpers"
 
 const shown = ({ id, chatId, agentId, command, why, until = null, state, exitCode, startedAt, endedAt }: Wait): Wait => ({ id, chatId, agentId, command, why, until, state, exitCode, startedAt, endedAt })
 

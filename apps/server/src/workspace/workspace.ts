@@ -13,7 +13,7 @@ import { homedir } from "node:os"
 import { isAbsolute, join, resolve, sep } from "node:path"
 import { projectFor } from "#server/memory/chat"
 import { DataDir } from "#server/storage/data-dir"
-import { runToEnd } from "#server/command"
+import { runToEnd } from "#server/lib/command"
 import { Store } from "#server/db"
 import { which } from "#server/cli/index"
 

@@ -1,7 +1,7 @@
 // Spec 059: a team whose agent failed with a goal open goes on by itself, or tells the person. The model is scripted.
 import { expect, test } from "bun:test"
 import { Effect, Layer, Stream } from "effect"
-import { changes } from "../changes"
+import { changes } from "#server/lib/changes"
 import { Store } from "../db"
 import { type EngineEvent, type EngineFailure, Engines } from "../engines"
 import { runWith, scripted, until } from "../fixtures/scripted-team"

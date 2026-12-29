@@ -27,7 +27,7 @@ import { serverRoutes } from "./server-routes"
 import { type ServerIdentity, serverIdentity, verifyDevice } from "#server/devices/devices"
 import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
-import { serverReady } from "#server/server-ready"
+import { serverReady } from "#server/fixtures/server-ready"
 import { newPairingCode } from "#server/telegram/telegram"
 import { Connections } from "#server/connectors/connections"
 

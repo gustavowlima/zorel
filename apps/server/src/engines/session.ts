@@ -3,7 +3,7 @@
 // seen yet (watermark), and closes it when the stable context, the provider or the account changes.
 import { Data, Effect, type Stream } from "effect"
 import type { Effort } from "@zorel/contracts"
-import { reasonOf } from "#server/command"
+import { reasonOf } from "#server/lib/command"
 import type { ProposalOf } from "@zorel/contracts/events"
 import type { EngineEvent, TurnFile, TurnTools } from "#server/engines"
 import type { ApprovalAbout } from "#server/runtime/approval-words"

@@ -23,8 +23,8 @@ import type { Browser, BrowserContext, CDPSession, Dialog, Page } from "playwrig
 const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT || "playwright-core")
 import { DataDir } from "#server/storage/data-dir"
 import { Actor } from "#server/access"
-import { runToEnd } from "#server/command"
-import { scopedFork, scopedRun } from "#server/scoped-run"
+import { runToEnd } from "#server/lib/command"
+import { scopedFork, scopedRun } from "#server/lib/scoped-run"
 import { openScheme } from "./browser-guard"
 import { egressProxy, type LocalPort } from "./egress-proxy"
 import { Actions, Audit } from "#server/audit"

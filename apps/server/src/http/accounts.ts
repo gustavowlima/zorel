@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Accounts } from "#server/accounts/accounts"
 import { Actions, Audit } from "../audit"
-import { notFound } from "../route-helpers"
+import { notFound } from "./route-helpers"
 import { found } from "./shared"
 
 export const AccountsGroup = HttpApiBuilder.group(Api, "accounts", (h) =>

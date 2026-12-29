@@ -10,7 +10,7 @@ import { Option, Schema } from "effect"
 import { handleFromName, normalize, STOPWORDS } from "#server/db"
 import type { Turn, TurnMessage, TurnTools } from "#server/engines"
 import type { Reach } from "#server/engines/fs-scope"
-import { firstOf } from "#server/text"
+import { firstOf } from "#server/lib/text"
 
 export const WINDOW = 30 // messages kept verbatim after a consolidation
 export const MAX_AFTER = 50 // more than this since the summary triggers a consolidation

@@ -2,7 +2,7 @@ import { Api } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Store } from "../db"
-import { notFound, scopeOk, seen } from "../route-helpers"
+import { notFound, scopeOk, seen } from "./route-helpers"
 import { badRequest } from "./shared"
 
 // Knowledge pages (phase 3b): CRUD, pin, versions and restore. Every edit is a version.

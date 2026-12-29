@@ -21,7 +21,7 @@ import { Runtime } from "../runtime"
 import { Secrets } from "../secrets"
 import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
-import { serverReady } from "../server-ready"
+import { serverReady } from "#server/fixtures/server-ready"
 import { Connections } from "#server/connectors/connections"
 
 const port = await freePort()

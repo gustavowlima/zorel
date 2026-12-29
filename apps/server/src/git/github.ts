@@ -5,7 +5,7 @@
 import { GitFailed, type GitHubRepositories } from "@zorel/contracts"
 import { Clock, Effect } from "effect"
 import { Actor } from "#server/access"
-import { reasonOf } from "#server/command"
+import { reasonOf } from "#server/lib/command"
 import { Connections } from "#server/connectors/connections"
 import { ghRepo } from "./git-run"
 import { hasOwnEnv, mcpEnv, Secrets } from "#server/secrets"

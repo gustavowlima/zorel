@@ -8,7 +8,7 @@ import { type FindResult, MAX_FIND_FILES, MAX_FIND_MATCHES } from "@zorel/contra
 import { Effect, FileSystem } from "effect"
 import { lstatSync } from "node:fs"
 import { inside } from "./fs-ops"
-import { cutAt } from "#server/text"
+import { cutAt } from "#server/lib/text"
 
 const MAX_FILE_BYTES = 1024 * 1024
 const PREVIEW_CHARS = 200 // the line shown, at most

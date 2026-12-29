@@ -5,7 +5,7 @@
 import type { Agent, Message } from "@zorel/contracts"
 import { handleOf } from "#server/memory/context"
 import { cheapModel } from "#server/engines"
-import { firstOf } from "#server/text"
+import { firstOf } from "#server/lib/text"
 
 export const ROUTER_MESSAGES = 10
 

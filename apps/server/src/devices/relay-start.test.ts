@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { held } from "#server/held"
+import { held } from "#server/fixtures/held"
 import { claimPhone, revokePhone } from "./relay-devices"
 import { startPhoneLink } from "./relay-start"
 

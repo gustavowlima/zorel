@@ -17,8 +17,8 @@ import { confinement, ensureReach, type Reach, within } from "#server/engines/fs
 import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy"
 import { type Approver, asked, CliFailed, type EngineSession, EVENT_BUFFER, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, prepared, withoutAppEnv } from "#server/engines/session"
 import { which } from "../cli/index"
-import { reasonOf } from "../command"
-import { scopedFork, staysRunning } from "../scoped-run"
+import { reasonOf } from "#server/lib/command"
+import { scopedFork, staysRunning } from "#server/lib/scoped-run"
 
 const GATEWAY = "zorel"
 // Claude Code's own tools Zorel turns on: files and shell, plus web search and fetch when the agent may use the web.

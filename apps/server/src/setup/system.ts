@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readlinkSync } from "node:fs"
 import { unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { versionOf } from "../cli/versions"
-import { runToEnd } from "../command"
+import { runToEnd } from "#server/lib/command"
 import { installCommand, missingPrograms } from "../meetings/sign-in-programs"
 import {
   type Access, APPARMOR, apparmorProfile, BACKUP, CADDY_UNIT, caddyUnitFile, checksumFor, CLI, cliFile, CONTAINER, DATA, dockerRunArgs, envFile, envOf, ETC, HELPER, HOME, HOME_VOLUME, IMAGE,

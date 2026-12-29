@@ -4,7 +4,7 @@ import type { Agenda as AgendaData, AgendaItem, McpServer, MeetingPatch, NewMeet
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { Cache, Context, Data, Effect, Layer, Result } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { agendaChanged } from "#server/changes"
+import { agendaChanged } from "#server/lib/changes"
 import { CloudBroker } from "./cloud"
 import { liveAgenda } from "./agenda-live"
 import { isObj, toItem, zone } from "./agenda-event"

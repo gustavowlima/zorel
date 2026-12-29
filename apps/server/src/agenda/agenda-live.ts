@@ -3,7 +3,7 @@ import type { CloudBroker } from "./cloud"
 import type { ServerIdentity } from "#server/devices/devices"
 import type { GoogleCalendar } from "./google"
 import { RELAY_URL } from "#server/devices/relay-address"
-import { scopedFork } from "#server/scoped-run"
+import { scopedFork } from "#server/lib/scoped-run"
 
 type Google = Pick<typeof GoogleCalendar.Service, "status" | "watch" | "stopWatch">
 type Channel = Omit<Effect.Success<ReturnType<Google["watch"]>>, "stop">

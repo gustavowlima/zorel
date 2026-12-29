@@ -10,8 +10,7 @@ const STAY = ["db", "engines", "entry", "main", "migrate", "runtime", "schema", 
 
 /** Loose files, with their tests, that still wait for their folder. This list only gets shorter. */
 const TO_MOVE = `
-  access audit changes command download held observability permissions route-helpers route-recorder scoped-run
-  server-ready text visibility
+  access audit permissions visibility
 `
   .split(/\s+/)
   .filter(Boolean)

@@ -23,7 +23,7 @@ import { Pricing } from "#server/accounts/pricing"
 import { applyPendingReset, sweepReset } from "./reset"
 import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
-import { serverReady } from "#server/server-ready"
+import { serverReady } from "#server/fixtures/server-ready"
 import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
 

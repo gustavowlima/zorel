@@ -4,7 +4,7 @@ import { decodeResponse, encodeRequest } from "@zorel/contracts/relay-http"
 import { fingerprintOfPoint, startClaim, startHandshake } from "@zorel/contracts/seal"
 import { Effect, Scope } from "effect"
 import { startRelay } from "../../../relay/src/test-relay"
-import { held } from "#server/held"
+import { held } from "#server/fixtures/held"
 import { type Bridge, type BridgeKeys, connectRelay, createBridge, type PairingClaim } from "./relay-bridge"
 
 const enc = new TextEncoder()

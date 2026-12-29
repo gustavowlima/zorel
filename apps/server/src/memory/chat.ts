@@ -8,7 +8,7 @@ import { join } from "node:path"
 import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
 } from "./context"
-import { hasCredential, redact } from "#server/observability"
+import { hasCredential, redact } from "#server/lib/observability"
 import { boardText } from "#server/runtime/tasks"
 import { normalize, Store, type Repository } from "#server/db"
 import { LOCAL_ACTOR } from "#server/access"

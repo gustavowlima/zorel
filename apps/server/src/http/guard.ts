@@ -1,5 +1,5 @@
 import type { ListChanged } from "@zorel/contracts/events"
-import { changes } from "../changes"
+import { changes } from "#server/lib/changes"
 import { SESSION_BYTES, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
 import { Effect, PubSub } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"

@@ -6,7 +6,7 @@ import { projectFor } from "#server/memory/chat"
 import { Store } from "../db"
 import { Actions, Audit } from "../audit"
 import { Runtime } from "../runtime"
-import { notFound } from "../route-helpers"
+import { notFound } from "./route-helpers"
 import { Workspace } from "#server/workspace/workspace"
 import { chatHandlers } from "./shared"
 

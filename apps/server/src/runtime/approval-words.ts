@@ -11,7 +11,7 @@ import type { MessageKey } from "@zorel/i18n"
 import { Effect } from "effect"
 import type { NativeApproval } from "#server/engines/session"
 import type { AccessPhrase } from "#server/permissions"
-import { redact } from "#server/observability"
+import { redact } from "#server/lib/observability"
 import type { ApprovalWords } from "#server/schema"
 
 // What the call site knows beyond the tool's name (the runtime fills it; the agent and the engines never do).

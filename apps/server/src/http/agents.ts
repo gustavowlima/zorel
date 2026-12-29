@@ -10,7 +10,7 @@ import { Runtime } from "../runtime"
 import { effectiveAccess, INSTALLER } from "#server/agents/team"
 import { draftAgents, improveInstructions } from "#server/agents/agent-draft"
 import { handleClash, invalidMembers, teamHandle } from "#server/agents/agent-teams"
-import { notFound, projectOk, seen, visibleChats } from "../route-helpers"
+import { notFound, projectOk, seen, visibleChats } from "./route-helpers"
 import { found } from "./shared"
 
 // The person's last agent can't go (archived or deleted): every chat needs one to answer. One check at a time, so two

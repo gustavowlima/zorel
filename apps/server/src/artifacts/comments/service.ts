@@ -5,7 +5,7 @@ import { type Anchor, type Author, type Comment, type CommentError, type InboxEn
 import type { ThreadsChanged } from "@zorel/contracts/events"
 import { anchorKey, checkBody, mentionsOf, nextStatus, plainBody, validateAnchor } from "@zorel/comment-core"
 import { Context, Data, Effect, Layer, PubSub } from "effect"
-import { changes } from "../../changes"
+import { changes } from "#server/lib/changes"
 import { Store } from "../../db"
 import { atLeast } from "../access"
 import { KIND_ADAPTERS } from "../kinds/index"

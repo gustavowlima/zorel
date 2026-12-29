@@ -11,7 +11,7 @@ import { type BridgeKeys, connectRelay, createBridge } from "./relay-bridge"
 import { pairingOffer } from "./pairing"
 import { claimPhone, deviceKeys, listPhones, phoneCode, revokePhone } from "./relay-devices"
 import { Store } from "#server/db"
-import { scopedFork } from "#server/scoped-run"
+import { scopedFork } from "#server/lib/scoped-run"
 import { fileVault } from "#server/secrets"
 
 const MAX_BODY = 24 * 1024 * 1024 // a request (an attachment is up to 20 MB, plus the seal)

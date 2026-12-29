@@ -15,7 +15,7 @@
 import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
 import { Effect, Layer, PubSub, Schedule, Stream } from "effect"
-import { listsChanged } from "#server/changes"
+import { listsChanged } from "#server/lib/changes"
 import { ask } from "#server/memory/chat"
 import { type DataDir } from "#server/storage/data-dir"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows"

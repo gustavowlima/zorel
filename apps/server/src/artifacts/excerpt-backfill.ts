@@ -5,7 +5,7 @@ import type { EditableKind } from "@zorel/contracts/artifacts"
 import { Effect, PubSub } from "effect"
 import * as Y from "yjs"
 import type { Repository } from "../db"
-import { changes } from "../changes"
+import { changes } from "#server/lib/changes"
 import { excerptOf } from "./excerpt"
 import { KIND_ADAPTERS } from "./kinds/index"
 

@@ -11,8 +11,8 @@ import { channelPolicy } from "../visibility"
 import { Actor } from "../access"
 import { Actions, Audit } from "../audit"
 import { Runtime } from "../runtime"
-import { notFound } from "../route-helpers"
-import { staysRunning } from "../scoped-run"
+import { notFound } from "./route-helpers"
+import { staysRunning } from "#server/lib/scoped-run"
 import { chatHandlers, chatRoot } from "./shared"
 
 // The chat's git: status, drafts, commits, branches, PRs and its worktrees (its own and its agents').

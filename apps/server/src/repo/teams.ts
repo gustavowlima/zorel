@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, agentTeamMembers, agentTeams, agentVersions, pages, routineRuns, routines, memories, messages, projects, steps, turns } from "../schema"
 import { now } from "./shared"
-import { handleFromName } from "../text"
+import { handleFromName } from "#server/lib/text"
 import type { Core } from "./core"
 
 export const teamsRepo = ({ db, first, pageLock, removePageFiles, setTeamMembers, agent, keep }: Core) => ({

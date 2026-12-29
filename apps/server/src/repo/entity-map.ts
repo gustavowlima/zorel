@@ -6,7 +6,7 @@ import { Effect } from "effect"
 import type { EntityType, Mapped } from "#server/memory/context"
 import { agents, entities, entityLinks, memoryEntities, memoryVersions, relations, chats, memories, messages } from "../schema"
 import { now, toMemory, seenBy, memoryRow, heard, defined, type Row } from "./shared"
-import { normalize, twins, ftsQuery } from "../text"
+import { normalize, twins, ftsQuery } from "#server/lib/text"
 import type { Core } from "./core"
 
 export const entityMapRepo = ({ db, first, findEntity, chat, memory, project, agent, addMemory, keep }: Core) => ({

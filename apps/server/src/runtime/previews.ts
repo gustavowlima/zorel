@@ -4,7 +4,7 @@ import type { Chat } from "@zorel/contracts"
 import { projectFor } from "#server/memory/chat"
 import { freePort, outputTail, portsOf, previewFolder, previewKey, previewLine, waitForPort } from "#server/workspace/preview"
 import { Procs } from "#server/workspace/procs"
-import { sharedRun } from "../scoped-run"
+import { sharedRun } from "#server/lib/scoped-run"
 import { managerOf, scriptsOf } from "#server/workspace/terminals"
 import type { RuntimeBase } from "./core"
 

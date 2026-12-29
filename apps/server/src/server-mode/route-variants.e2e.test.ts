@@ -1,7 +1,7 @@
 // Security audit 2026-12-07 (findings 1-2): the guard must decide on the path the router will run. Every route that is
 // registered (the typed API and the raw ones, read from the router itself) is asked again as its case, `//`, %-encoded,
 // trailing-slash and `;` variants, signed out, in server mode. Each must answer exactly as the canonical path does.
-import { settledRoutes } from "#server/route-recorder"
+import { settledRoutes } from "#server/fixtures/route-recorder"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -27,7 +27,7 @@ import { serverIdentity } from "#server/devices/devices"
 import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
 import { Actor } from "#server/access"
-import { serverReady } from "#server/server-ready"
+import { serverReady } from "#server/fixtures/server-ready"
 import { Connections } from "#server/connectors/connections"
 
 const port = await freePort()
