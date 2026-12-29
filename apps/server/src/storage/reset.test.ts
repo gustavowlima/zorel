@@ -156,10 +156,11 @@ test("a link in place of what was set aside goes as a link", async () => {
 test("every name the server gives something in the data folder is one the reset knows", async () => {
   const unknown: string[] = []
   let seen = 0
-  for (const path of new Bun.Glob("**/*.ts").scanSync(import.meta.dir)) {
-    if (path.includes(".test.") || path === "reset.ts") continue
+  const src = join(import.meta.dir, "..")
+  for (const path of new Bun.Glob("**/*.ts").scanSync(src)) {
+    if (path.includes(".test.") || path === "storage/reset.ts") continue
     seen++
-    const source = await Bun.file(join(import.meta.dir, path)).text()
+    const source = await Bun.file(join(src, path)).text()
     for (const [, name] of source.matchAll(/(?:join|resolve)\((?:\w+\.)?(?:dataDir|yield\* DataDir), "([^"]+)"/g)) if (!isOurs(name!)) unknown.push(`${path}: ${name}`)
   }
   expect(unknown).toEqual([])
