@@ -21,8 +21,8 @@ const KINDS = {
   chat: "py-0.5 font-normal text-fg-muted data-[emphasis]:font-semibold data-[emphasis]:text-fg",
   // The end of a list that has more: a row like the others, quieter.
   more: "text-fg-muted",
-  // A heading that folds (a project, Channels): quiet, and no background of its own.
-  section: "text-small font-semibold text-fg-muted hover:bg-transparent"
+  // A heading that folds (a project, Channels): quieter words, and the hover of every row, since it is pressed like them.
+  section: "text-small font-semibold text-fg-muted"
 } as const
 
 export const rowStyles = ({ kind }: { kind: keyof typeof KINDS }) => cx(BASE, KINDS[kind])

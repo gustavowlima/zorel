@@ -109,6 +109,18 @@ test("a channel shows who works in it, or waits for you, under its name; a folde
   expect(within(row(/Atlas/)).getByRole("img", { name: "1 chat running" }).querySelectorAll(".zr-face")).toHaveLength(1)
 })
 
+// jsdom has no hover, so this pins the classes: a project, Channels and a channel answer the pointer as a place does.
+test("every row has the same hover, and the open one its mark and a blue icon", () => {
+  show(data(), false, "/chat/old")
+  const row = (name: RegExp) => screen.getByRole("treeitem", { name })
+  for (const name of [/Agents/, /Atlas/, /Channels/, /New idea/]) {
+    expect(row(name).classList.contains("hover:bg-hover")).toBe(true)
+    expect(row(name).classList.contains("hover:bg-transparent")).toBe(false)
+  }
+  expect(row(/Old plan/).dataset.active).toBe("true")
+  expect(row(/Old plan/).querySelector(".text-accent-text [data-icon=hash]")).toBeTruthy()
+})
+
 test("a channel has a lock only where others are shared", () => {
   const icon = (name: RegExp) => screen.getByRole("treeitem", { name }).querySelector("[data-icon]")?.getAttribute("data-icon")
   show(data({ chats: [chat("a", "Mine", { visibility: "private" })] }))

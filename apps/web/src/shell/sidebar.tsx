@@ -233,18 +233,18 @@ export function Sidebar({ onPalette, onFold, folded: foldedProp, pause }: { onPa
         aria-level={2}
         aria-current={active ? "page" : undefined}
         title={[label, chatDetail(c, agents, models), formatAge(at)].filter(Boolean).join(" · ")}
-        className={rowStyles({ kind: "chat" })}
+        className={cx(rowStyles({ kind: "chat" }), busy.length > 0 && "py-1.5")}
         data-active={active || undefined}
         data-emphasis={state === "waiting" || s?.unread || undefined}
         onClick={() => goChat(c)}
         onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
       >
         {active && <ActiveMarker />}
-        <span className={cx(GLYPH, "text-fg-dim", busy.length > 0 && "self-start")}><Mark size={16} aria-hidden /></span>
+        <span className={cx(GLYPH, active ? "text-accent-text" : "text-fg-dim", busy.length > 0 && "self-start")}><Mark size={16} aria-hidden /></span>
         <RowText>
           <RowTitle className="flex-none">{chatTitle(c)}</RowTitle>
           {busy.length > 0 && (
-            <span className="flex min-w-0 items-center gap-1.5 pb-1">
+            <span className="flex min-w-0 items-center gap-1.5">
               <Faces ids={busy} agents={agents} working={state !== "waiting"} />
               <RowDetail tone={state} className="text-label leading-label font-normal">{state === "working" && busy.length > 1 ? m("working", { count: busy.length }) : label}</RowDetail>
             </span>
