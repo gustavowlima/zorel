@@ -37,8 +37,10 @@ export function useKeyboardRoom(phone: boolean) {
       window.scrollTo(0, 0)
     }
     view.addEventListener("resize", fit)
+    view.addEventListener("scroll", fit) // a drag with the keyboard open moves the whole page: it comes back
     return () => {
       view.removeEventListener("resize", fit)
+      view.removeEventListener("scroll", fit)
       root.style.removeProperty("--app-h")
       root.style.removeProperty("--safe-b")
     }

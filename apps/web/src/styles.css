@@ -29,7 +29,8 @@
 
 html, body, #root { height: 100%; margin: 0; }
 #root { height: var(--app-h, 100%); } /* --app-h: what the phone's keyboard leaves (shell/phone-nav.tsx) */
-html, body { overflow: hidden; } /* the app fills the window; only its panels scroll */
+html, body { overflow: hidden; overscroll-behavior: none; } /* the app fills the window; only its panels scroll */
+html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /* as an app: no zoom on a double tap, no grey flash on a tap */
 
 /* Scrollbars: the one rule for the app, ONE path per engine. The ::-webkit-scrollbar block draws the bar in Chromium and WebKit (the Tauri
    webview on macOS 12+); Chromium ignores it on any element that sets scrollbar-width or scrollbar-color, so those standard properties live
