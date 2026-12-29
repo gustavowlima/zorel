@@ -240,7 +240,7 @@ async function send(chatId: string, body: { text: string; model?: string; attach
       )
       yield* Deferred.await(ready)
       yield* c.send({ chatId, clientId: crypto.randomUUID(), ...body })
-      yield* Deferred.await(idle).pipe(Effect.timeout("5 seconds"))
+      yield* Deferred.await(idle).pipe(Effect.timeout("20 seconds")) // a first browser start on a cold machine takes more than 5
       yield* Fiber.interrupt(fiber)
       return { events, openWhileWaiting }
     })
@@ -1178,7 +1178,7 @@ const listening = (chatId: string, act: () => Promise<unknown>) =>
       )
       yield* Deferred.await(ready)
       yield* Effect.promise(act)
-      yield* Deferred.await(idle).pipe(Effect.timeout("5 seconds"))
+      yield* Deferred.await(idle).pipe(Effect.timeout("20 seconds")) // a first browser start on a cold machine takes more than 5
       yield* Fiber.interrupt(fiber)
       return events
     })
