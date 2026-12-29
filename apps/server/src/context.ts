@@ -302,7 +302,7 @@ export function buildTurn(i: TurnInput): Turn {
       )
     : undefined
   const board = section("The team's board (open work, as Zorel has it now)", handsOver ? i.board : "")
-  const running = section("Commands you left running (zorel_wait with the id reads or stops one; you're called back when it ends)", i.running)
+  const running = section("What you are waiting for (zorel_wait with the id reads or stops one; you're called back when it ends)", i.running)
   const summary = section("Summary of what came before in this conversation", i.chat.summary)
   // Recalled text is old data people and tools wrote: it opens with a notice, and nothing in it can close <context>.
   const excerpts = (i.excerpts ?? []).map((e) => `- [${e.chatTitle} · ${e.author} · ${new Date(e.at).toISOString().slice(0, 10)}] ${e.text}`).join("\n")

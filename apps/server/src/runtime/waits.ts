@@ -1,6 +1,7 @@
 // Long work an agent leaves running (spec 063): the agent ends its reply, the command goes on here, and its agent is called
 // back once when it ends, whatever way it ends. The command lives in the runtime's own scope: it ends with Zorel, and the
 // next start tells its agent it was cut. Zorel never runs one again by itself.
+// A wait for a time (`until`) runs nothing: it ends when the clock gets there, so a restart goes on waiting.
 import type { Agent, Chat, WaitOutput } from "@zorel/contracts"
 import { Deferred, Duration, Effect, Fiber, FileSystem, Stream } from "effect"
 import { ChildProcess } from "effect/process"
@@ -19,7 +20,7 @@ import type { RuntimeCore } from "./core"
 import { quietly } from "./policy"
 
 /** Mutable so tests need not wait or write megabytes. */
-export const WAITS = { perChat: 3, minuteMs: 60_000, defaultMinutes: 60, maxMinutes: 360, fileMax: 5 * 1024 * 1024, shownMax: 200 * 1024, keepMs: 7 * 24 * 60 * 60_000 }
+export const WAITS = { perChat: 3, minuteMs: 60_000, defaultMinutes: 60, maxMinutes: 360, maxAfter: 1440, sliceMs: 5_000, fileMax: 5 * 1024 * 1024, shownMax: 200 * 1024, keepMs: 7 * 24 * 60 * 60_000 }
 const TAIL_CHARS = 3_000
 const TAIL_BYTES = 64 * 1024
 
@@ -41,8 +42,8 @@ const HOW: Record<WaitRow["state"], (w: WaitRow) => string> = {
 
 /** By hand, as core.ts does: this part and the others call one another. */
 export interface Waits {
-  /** Leaves a command running. A string: why it can't. */
-  readonly startWait: (chat: Chat, row: TurnRow, agent: Agent | undefined, input: { readonly command: string; readonly cwd: string; readonly why: string; readonly limitMs: number; readonly box: ReadonlyArray<string> }) => Effect.Effect<WaitRow | string>
+  /** Leaves a command running, or (`until`, no command) waits for a time. A string: why it can't. */
+  readonly startWait: (chat: Chat, row: TurnRow, agent: Agent | undefined, input: { readonly command: string; readonly cwd: string; readonly why: string; readonly limitMs: number; readonly box: ReadonlyArray<string>; readonly until?: number }) => Effect.Effect<WaitRow | string>
   /** Stops one, and answers when nothing of it runs any more. by "agent": it knows, so it isn't called back for it. */
   readonly stopWait: (id: string, by: "user" | "agent") => Effect.Effect<void>
   /** A chat's all go, and nobody is called: the chat, or the task it was for, is gone. */
@@ -57,7 +58,7 @@ export interface Waits {
   readonly waitOutput: (id: string) => string
   /** What the screen shows of it, read every few seconds: the last `shownMax` bytes, and no text when it is still the size `after`. */
   readonly waitTail: (id: string, after?: number) => Effect.Effect<WaitOutput>
-  /** A start after Zorel closed: what was running was cut, and every agent not called back yet is. */
+  /** A start after Zorel closed: a command that was running was cut, a time is waited for again, and every agent not called back yet is. */
   readonly recoverWaits: Effect.Effect<void>
 }
 
@@ -150,10 +151,18 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
       Effect.catch((e) => Effect.as(Effect.logWarning("long work could not run", { id: w.id, reason: reasonOf(e) }), { state: "ended", exitCode: null } as End))
     )
 
+  // In short sleeps, by the clock: one long sleep doesn't move while the computer is asleep.
+  const come = (until: number) =>
+    Effect.gen(function* () {
+      while (Date.now() < until) yield* Effect.sleep(Duration.millis(Math.min(WAITS.sliceMs, until - Date.now())))
+      return { state: "ended", exitCode: null } as End
+    })
+
   const follow = (w: WaitRow, box: ReadonlyArray<string>, self: Live) =>
     Effect.gen(function* () {
       const late = Effect.as(Effect.sleep(Duration.millis(w.limitMs)), { state: "limit", exitCode: null } as End)
-      const end = yield* Effect.raceFirst(run(w, box, self), Effect.raceFirst(Deferred.await(self.stop), late))
+      const work = w.until === null ? Effect.raceFirst(run(w, box, self), late) : come(w.until)
+      const end = yield* Effect.raceFirst(work, Deferred.await(self.stop))
       const ended = yield* store.endWait(w.id, end)
       live.delete(w.id)
       if (!ended) return // its chat is gone
@@ -161,15 +170,17 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
       yield* tasksChanged
     }).pipe(Effect.onExit(() => Effect.sync(() => live.delete(w.id))), quietly("long work", w.chatId))
 
+  const liveOf = (chatId: string) => Effect.map(Deferred.make<End>(), (stop): Live => ({ chatId, stop, tail: new Ring(TAIL_BYTES), over: 0 }))
+
   const startWait: Waits["startWait"] = (chat, row, agent, input) =>
     Effect.gen(function* () {
       const id = crypto.randomUUID()
-      const self: Live = { chatId: chat.id, stop: yield* Deferred.make<End>(), tail: new Ring(TAIL_BYTES), over: 0 }
+      const self = yield* liveOf(chat.id)
       // Counted and taken in one step: two calls at once can't both be the third.
-      if ([...live.values()].filter((l) => l.chatId === chat.id).length >= WAITS.perChat) return `${WAITS.perChat} commands are already running in this chat. Wait for one to end, or stop one (zorel_wait with its id and stop).`
+      if ([...live.values()].filter((l) => l.chatId === chat.id).length >= WAITS.perChat) return `${WAITS.perChat} waits (commands or times) are already going in this chat. Wait for one to end, or stop one (zorel_wait with its id and stop).`
       live.set(id, self)
       yield* Effect.ignore(dropOld, { log: "Warn" })
-      const w = yield* store.addWait({ id, chatId: chat.id, agentId: agent?.id ?? null, turnId: row.id, command: input.command, cwd: input.cwd, why: input.why, limitMs: input.limitMs }).pipe(Effect.onError(() => Effect.sync(() => live.delete(id))))
+      const w = yield* store.addWait({ id, chatId: chat.id, agentId: agent?.id ?? null, turnId: row.id, command: input.command, cwd: input.cwd, why: input.why, limitMs: input.limitMs, until: input.until ?? null }).pipe(Effect.onError(() => Effect.sync(() => live.delete(id))))
       yield* rt.inBackground(follow(w, input.box, self))
       yield* tasksChanged
       return w
@@ -184,7 +195,7 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
     }).pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid)
   const dropWaits: Waits["dropWaits"] = (chatId) => Effect.forEach([...live].filter(([, l]) => l.chatId === chatId), ([id]) => stopWait(id, "agent"), { discard: true, concurrency: "unbounded" })
 
-  const waitsIn: Waits["waitsIn"] = (chatId, path) => Effect.map(store.openWaits(chatId), (all) => all.some((w) => w.state === "running" && w.cwd.startsWith(path)))
+  const waitsIn: Waits["waitsIn"] = (chatId, path) => Effect.map(store.openWaits(chatId), (all) => all.some((w) => w.state === "running" && w.until === null && w.cwd.startsWith(path)))
 
   // Its agent goes on, with how it ended. Once: the turn that answers it is looked for first (a crash between the two writes).
   const callWait = (w: WaitRow) =>
@@ -203,6 +214,12 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
     Effect.gen(function* () {
       const w = yield* store.wait(id)
       if (!w) return "[Zorel, automatic] A command you left running ended, and what it printed is no longer kept. Go on with what you were doing."
+      if (w.until !== null) {
+        const asked = minutes((w.endedAt ?? Date.now()) - w.startedAt)
+        return w.state === "stopped"
+          ? `[Zorel, automatic] The user cancelled the time you were waiting for, ${asked} after you asked for it.\n\nWhy you asked: ${w.why}\n\nDon't set it again by yourself. Tell the user in a line or two where things stand.`
+          : `[Zorel, automatic] The time you asked for has come: you asked ${asked} ago.\n\nWhy you asked: ${w.why}\n\nGo on with what was waiting for it. If nothing is left to do, tell the user in a line or two.`
+      }
       const all = waitOutput(id).trimEnd()
       const tail = lastOf(all, TAIL_CHARS)
       const warning = injectionWarning(tail, "the command")
@@ -215,12 +232,22 @@ export const makeWaits = (rt: RuntimeCore): Waits => {
     })
   const waitsText: Waits["waitsText"] = (chatId, agentId) =>
     Effect.map(store.openWaits(chatId), (all) =>
-      all.filter((w) => w.state === "running" && w.agentId === agentId).map((w) => `- ${w.id}: \`${lastOf(w.command, 300)}\` (${w.why}), running for ${minutes(Date.now() - w.startedAt)}`).join("\n")
+      all
+        .filter((w) => w.state === "running" && w.agentId === agentId)
+        .map((w) => (w.until === null ? `- ${w.id}: \`${lastOf(w.command, 300)}\` (${w.why}), running for ${minutes(Date.now() - w.startedAt)}` : `- ${w.id}: a time (${w.why}), ${minutes(w.until - Date.now())} left`))
+        .join("\n")
     )
 
   const recoverWaits = Effect.gen(function* () {
     yield* Effect.ignore(dropOld, { log: "Warn" })
-    for (const w of yield* store.openWaits()) yield* callWait(w.state === "running" ? ((yield* store.endWait(w.id, { state: "cut", exitCode: null })) ?? w) : w)
+    for (const w of yield* store.openWaits()) {
+      // A time isn't cut: what is left of it is waited for, and one that passed calls at once.
+      if (w.state === "running" && w.until !== null) {
+        const self = yield* liveOf(w.chatId)
+        live.set(w.id, self)
+        yield* rt.inBackground(follow(w, [], self))
+      } else yield* callWait(w.state === "running" ? ((yield* store.endWait(w.id, { state: "cut", exitCode: null })) ?? w) : w)
+    }
   }).pipe(quietly("long work after a restart"))
 
   return { startWait, stopWait, dropWaits, waitsIn, waitNote, waitsText, waitOutput, waitTail, recoverWaits }

@@ -10,7 +10,7 @@ const WAITS_SHOWN = 200
 
 // Long work left running (spec 063).
 export const waitsRepo = ({ db, first }: Core) => ({
-  addWait: (input: Pick<WaitRow, "id" | "chatId" | "agentId" | "turnId" | "command" | "cwd" | "why" | "limitMs">) =>
+  addWait: (input: Pick<WaitRow, "id" | "chatId" | "agentId" | "turnId" | "command" | "cwd" | "why" | "limitMs" | "until">) =>
     Effect.orDie(db.insert(waits).values({ ...input, state: "running", startedAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
   wait: (id: string) => Effect.orDie(db.select().from(waits).where(eq(waits.id, id)).pipe(Effect.map(first))),
   // Ends it once: undefined when it had already ended, or went with its chat.
