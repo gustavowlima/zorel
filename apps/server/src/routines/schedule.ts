@@ -98,7 +98,7 @@ export function watchItems(text: string): unknown[] {
 
 // An item's key: its id (id, number, key, uid, url) when it has one, else all of it, so an item whose other
 // fields change (a comment count, a timestamp) is still the one already seen.
-const keyOf = (item: unknown) => {
+export const keyOf = (item: unknown) => {
   const o = item && typeof item === "object" ? (item as Record<string, unknown>) : undefined
   const id = o && ["id", "number", "key", "uid", "url"].map((k) => o[k]).find((x) => typeof x === "string" || typeof x === "number")
   return String(Bun.hash(id !== undefined ? `id:${id}` : JSON.stringify(item)))

@@ -348,6 +348,14 @@ export const makeWorker = (rt: RuntimeCore) =>
         yield* rt.chain(row, undefined)
         if (!workers.has(row.chatId) && !(yield* store.queuedTurns(row.chatId)).length) yield* rt.reportTask(row.chatId, undefined)
       })
+    // Stop on a reply that never started: it leaves the queue, and whoever waits for its end (a routine's run) hears it.
+    const cancelQueued = (row: TurnRow) =>
+      Effect.gen(function* () {
+        const turn = yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null })
+        yield* rt.publish(row.chatId, ev("interrupted", { turn, message: null }))
+        yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId: row.chatId, clientId: row.clientId, state: "interrupted", messageId: null, error: ErrorCode.cancelled, cost: null, quiet: false })
+        yield* rt.answerQuestion(row.id, undefined)
+      })
     const held = (row: TurnRow) => row.state === "queued" && row.resumes > 0
 
     // Stop: one reply, or the chat's hand-offs and every reply at work.
@@ -360,8 +368,7 @@ export const makeWorker = (rt: RuntimeCore) =>
           const queued = (yield* store.queuedTurns(chatId)).find((t) => t.id === turnId)
           if (queued && held(queued)) return yield* stopHeld(queued)
           if (queued) {
-            yield* rt.publish(chatId, ev("interrupted", { turn: yield* store.finishTurn(queued.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null }), message: null }))
-            yield* rt.answerQuestion(queued.id, undefined)
+            yield* cancelQueued(queued)
             const waiting = workers.get(chatId)
             if (waiting) yield* wake(waiting) // it may have waited only for this one
           }
@@ -381,9 +388,7 @@ export const makeWorker = (rt: RuntimeCore) =>
             yield* stopHeld(t)
             continue
           }
-          const turn = yield* store.finishTurn(t.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null })
-          yield* rt.publish(chatId, ev("interrupted", { turn, message: null }))
-          yield* rt.answerQuestion(t.id, undefined)
+          yield* cancelQueued(t)
         }
         for (const run of [...(running.get(chatId)?.values() ?? [])]) yield* Fiber.interrupt(run.fiber)
         const idle = inLineForFolder ? workers.get(chatId) : undefined
