@@ -1,4 +1,4 @@
-// The web app's worker: it shows the notices the server sends while Zorel is closed (apps/server/src/web-push.ts), and a page
+// The web app's worker: it shows the notices the server sends while Zorel is closed (apps/server/src/devices/web-push.ts), and a page
 // of ours when the server can't be reached. It keeps no copy of the app: nothing here can be old.
 const pt = navigator.language.toLowerCase().startsWith("pt")
 const WORDS = pt

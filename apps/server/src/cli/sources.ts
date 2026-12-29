@@ -9,7 +9,7 @@
 import { Effect, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import { existsSync } from "node:fs"
-import { InstallFailed } from "../desktop"
+import { InstallFailed } from "#server/computer/desktop"
 import { type DownloadFailed, fetchJson, fetchText, type Hash } from "../download"
 import { DIRS, exe } from "./path"
 

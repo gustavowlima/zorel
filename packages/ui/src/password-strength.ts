@@ -1,4 +1,4 @@
-// How strong a NEW password looks, for guidance only: the server (apps/server/src/passwords.ts) decides what is accepted.
+// How strong a NEW password looks, for guidance only: the server (apps/server/src/server-mode/passwords.ts) decides what is accepted.
 // Pure and local: the password goes nowhere. Level 0 very weak, 1 weak, 2 good, 3 strong.
 
 export type StrengthLevel = 0 | 1 | 2 | 3

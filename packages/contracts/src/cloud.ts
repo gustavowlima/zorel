@@ -14,7 +14,7 @@ export const sha256Base64Url = async (text: string): Promise<string> => b64u(new
 /** The text a request signs: the version, the method and path, the body's hash, the time and a nonce. */
 export const signedText = (method: string, path: string, bodyHash: string, ts: string, nonce: string) => `${CLOUD_SIGNATURE_VERSION}\n${method.toUpperCase()}\n${path}\n${bodyHash}\n${ts}\n${nonce}`
 
-/** What the server's identity gives (apps/server/src/devices.ts `serverIdentity`): its public key and a signer. */
+/** What the server's identity gives (apps/server/src/devices/devices.ts `serverIdentity`): its public key and a signer. */
 export type CloudIdentity = { readonly publicJwk: { readonly kty?: string | undefined; readonly crv?: string | undefined; readonly x?: string | undefined; readonly y?: string | undefined }; readonly sign: (text: string) => Effect.Effect<string> }
 
 /** The headers of a signed request to /v1. */

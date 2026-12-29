@@ -1,5 +1,5 @@
-import { Agenda } from "../agenda"
-import { GOOGLE_CALLBACK, GoogleCalendar } from "../google"
+import { Agenda } from "#server/agenda/agenda"
+import { GOOGLE_CALLBACK, GoogleCalendar } from "#server/agenda/google"
 import { finishSignIn, startedBy } from "../oauth"
 import { LOCAL_ACTOR, People } from "../access"
 import { MAX_ATTACHMENT_BYTES } from "@zorel/contracts"

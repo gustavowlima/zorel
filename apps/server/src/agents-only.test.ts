@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { Store } from "./db"
 import { keepsAnAgent } from "./main"
 import { dropZorel } from "./http/agents"
-import { channelAgent } from "./telegram"
+import { channelAgent } from "./telegram/telegram"
 
 const run = <A, E>(e: Effect.Effect<A, E, Store>) => Effect.runPromise(e.pipe(Effect.provide(Store.layer(":memory:"))))
 

@@ -7,7 +7,7 @@ import { forgetConnector, forgetSignIns, mcpEnv, hasOwnEnv, mcpEnvName, mergeMcp
 import { Actor } from "../access"
 import { Actions, Audit, changed } from "../audit"
 import { Runtime } from "../runtime"
-import { optionsOf, toolState } from "../flows"
+import { optionsOf, toolState } from "#server/routines/flows"
 import { permissionsOf } from "../permissions"
 import { resultText, Tools } from "../tools"
 import { notFound, projectOk } from "../route-helpers"

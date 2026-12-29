@@ -1,6 +1,6 @@
 import type { MessageKey } from "@zorel/i18n"
 
-// What the sign-in screens ask for. The server decides (apps/server/src/passwords.ts); these only shape the form.
+// What the sign-in screens ask for. The server decides (apps/server/src/server-mode/passwords.ts); these only shape the form.
 export const MIN_PASSWORD = 12
 export const MAX_PASSWORD = 128
 

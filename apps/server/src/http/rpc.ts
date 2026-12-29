@@ -6,8 +6,8 @@ import { Store } from "../db"
 import { decidable } from "../visibility"
 import { Actor } from "../access"
 import { Runtime } from "../runtime"
-import { notices } from "../routines"
-import { noteActivity, noteZone } from "../time-profile"
+import { notices } from "#server/routines/routines"
+import { noteActivity, noteZone } from "#server/routines/time-profile"
 import { seen } from "../route-helpers"
 
 export const EXPIRED_SHOWN_MS = 24 * 60 * 60 * 1000 // an unanswered card stays in the Pendências this long, marked expired

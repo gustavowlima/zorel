@@ -29,7 +29,7 @@ import { openScheme } from "./browser-guard"
 import { egressProxy, type LocalPort } from "./egress-proxy"
 import { Actions, Audit } from "./audit"
 import { Store } from "./db"
-import { closeWhenEnded } from "./live-sessions"
+import { closeWhenEnded } from "./server-mode/live-sessions"
 import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./secrets"
 
 // Where to find a browser, in order: Google Chrome, Microsoft Edge (on every Windows), then Playwright's headless

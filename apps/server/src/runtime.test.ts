@@ -24,7 +24,7 @@ import { Secrets } from "./secrets"
 import { ASK_TOOL } from "./team"
 import { Tools } from "./tools"
 import { Pricing } from "./pricing"
-import { WebPush } from "./web-push"
+import { WebPush } from "./devices/web-push"
 import { Workspace } from "./workspace"
 import { Connections } from "./connections"
 
