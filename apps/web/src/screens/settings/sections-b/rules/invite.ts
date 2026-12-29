@@ -1,5 +1,5 @@
 // What a person pastes to connect to a team server: the invite link `zorel://pair?url=<origin>&code=<code>&fp=<fp>` or,
-// by hand, an address and a code. The link is read by @zorel/contracts/invite, as the phone reads it.
+// by hand, an address and a code. The link is read as the phone reads it (contracts invite.ts).
 // Pure: nothing is requested here; the shell claims the code and checks the key.
 import { type Invite, parseInvite as readInvite } from "@zorel/client"
 
