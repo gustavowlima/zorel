@@ -4,7 +4,7 @@
 // chat always shows. Folded (Mod+., or a narrow window) it is a rail of the places. Its folded state, open projects and
 // closed sections are remembered (prefs.ts). Keyboard: the places and the lists are two trees, each one Tab stop.
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, ConfirmDialog, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
 import { ChevronDown, More, CommentIcon, PanelLeft, Plus, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
@@ -19,7 +19,7 @@ import { getPrefs, updatePrefs, usePrefs } from "./prefs"
 import { ActiveMarker, RowDetail, RowEnd, RowText, RowTitle } from "./row-parts"
 import { GLYPH, rowStyles } from "./row-styles"
 import { type PauseState, PauseButton, SidebarFoot } from "./sidebar-foot"
-import { NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
+import { DeleteChatDialog, DeleteProjectDialog, NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
 import { useShortcutLabel } from "./shortcuts"
 import { useShell } from "./store"
 import type { Agent, Chat, Project, Statuses } from "./types"
@@ -59,14 +59,14 @@ function Chevron({ open }: { open: boolean }) {
 }
 
 /** The face of the agent who worked last (the status's, else the lead): the chat's mark. */
-function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; agents: readonly Agent[] }) {
+export function ChatMark({ chat, statuses, agents, size = 20 }: { chat: Chat; statuses: Statuses; agents: readonly Agent[]; size?: number }) {
   const status = statuses.get(chat.id)
   const id = status?.agentId ?? chat.agentIds[0]
   const index = agents.findIndex((a) => a.id === id)
   const state = faceState(status)
   return (
-    <span className="group/mark relative inline-flex size-5 flex-none items-center justify-center text-fg-muted" data-state={state}>
-      {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={20} working={state === "working"} /> : <CommentIcon size={16} aria-hidden />}
+    <span className="group/mark relative inline-flex min-w-5 flex-none items-center justify-center text-fg-muted" data-state={state}>
+      {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={size} working={state === "working"} /> : <CommentIcon size={16} aria-hidden />}
       {state !== "idle" && <i className={cx("absolute -right-0.75 -bottom-0.75 size-2 rounded-full border-2 border-frame bg-accent", "group-data-[state=waiting]/mark:bg-warning group-data-[state=failed]/mark:bg-danger")} aria-hidden />}
     </span>
   )
@@ -405,36 +405,15 @@ export function Sidebar({ onPalette, onFold, folded: foldedProp, pause }: { onPa
       />
 
       {dialog?.kind === "rename" && <RenameChatDialog chatId={dialog.chat.id} title={dialog.chat.title} onClose={closeDialog} onDone={closeDialog} />}
-      {dialog?.kind === "deleteChat" && (
-        <ConfirmDialog
-          title={t("chat.deleteTitle")}
-          body={t("chat.deleteBody")}
-          action={t("common.delete")}
-          cancel={t("common.cancel")}
-          isOpen
-          onCancel={closeDialog}
-          onConfirm={() => {
-            const id = dialog.chat.id
-            closeDialog()
-            goHomeAfterDelete(openChat === id)
-            engine.workspaces.removeChat(id).catch((e: unknown) => console.warn("the chat was not deleted", e))
-          }}
-        />
-      )}
+      {dialog?.kind === "deleteChat" && <DeleteChatDialog chatId={dialog.chat.id} onClose={closeDialog} onDelete={() => goHomeAfterDelete(openChat === dialog.chat.id)} />}
       {dialog?.kind === "deleteProject" && (
-        <ConfirmDialog
-          title={t("project.deleteTitle", { name: dialog.project.name })}
-          body={t("project.deleteBody")}
-          action={t("project.deleteAction")}
-          cancel={t("common.cancel")}
-          isOpen
-          onCancel={closeDialog}
-          onConfirm={() => {
+        <DeleteProjectDialog
+          project={dialog.project}
+          onClose={closeDialog}
+          onDelete={() => {
             const id = dialog.project.id
-            closeDialog()
             // Anywhere inside it (its home, its page, one of its chats): those go with it.
             goHomeAfterDelete(openProject === id || pathname === paths.project(id) || chats.some((c) => c.id === openChat && c.projectId === id))
-            engine.workspaces.removeProject(id).catch((e: unknown) => console.warn("the project was not deleted", e))
           }}
         />
       )}

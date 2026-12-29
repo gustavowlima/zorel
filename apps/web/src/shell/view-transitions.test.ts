@@ -21,3 +21,16 @@ test("no transition without the API, with animations off, or for back/forward", 
   await again.router.navigate("/b" as never)
   expect(again.navigate).toHaveBeenLastCalledWith("/b", undefined)
 })
+
+test("on a phone a new screen slides in, Back slides it away, and a change inside the screen stays still", async () => {
+  ;(document as { startViewTransition?: unknown }).startViewTransition = () => {}
+  const { router } = make()
+  const go = () => document.documentElement.dataset.go
+  window.location.hash = "#/tasks"
+  await router.navigate("/chat/1" as never)
+  expect(go()).toBe("push")
+  await router.navigate("/tasks?open=t1" as never)
+  expect(go()).toBe("still")
+  window.dispatchEvent(new PopStateEvent("popstate"))
+  expect(go()).toBe("back")
+})

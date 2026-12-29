@@ -11,8 +11,15 @@ const serviceOf = (name: string) => name.split(BETWEEN)[0]!
 // An agent writes "GitHub Work" or "github-work" for "GitHub · Work": only letters and digits count.
 const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || name.trim().toLowerCase()
 
-/** The connectors a name asks for: the one called that; else every account of the service it names. */
-export function connectorsNamed<S extends { readonly name: string }>(servers: ReadonlyArray<S>, asked: string): ReadonlyArray<S> {
+/** The address in what an agent asked for, when the person gave it an MCP server by its URL: such a connector has whatever name they choose. */
+export const addressIn = (asked: string): string | undefined => /https?:\/\/[^\s"'`<>(),]+/i.exec(asked)?.[0]
+const sameAddress = (a: string, b: string) => a.toLowerCase().replace(/\/+$/, "") === b.toLowerCase().replace(/\/+$/, "")
+
+/** The connectors a name asks for: the ones at that address; the one called that; else every account of the service it names. */
+export function connectorsNamed<S extends { readonly name: string; readonly url?: string }>(servers: ReadonlyArray<S>, asked: string): ReadonlyArray<S> {
+  const at = addressIn(asked)
+  const there = at ? servers.filter((s) => s.url && sameAddress(s.url, at)) : []
+  if (there.length > 0) return there
   const want = plain(asked)
   const exact = servers.filter((s) => s.name.toLowerCase() === asked.trim().toLowerCase())
   if (exact.length > 0) return exact

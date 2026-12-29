@@ -1,12 +1,13 @@
 // Waits for a service the person is connecting in Settings, then queues the agent's next turn (turn-tools/access.ts).
 import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { Cause, Effect } from "effect"
+import { isSignedIn } from "../oauth"
 import type { TurnToolCtx } from "./context"
 
 const CONNECT_EVERY = 3_000
 const CONNECT_FOR = 30 * 60_000
 
-/** Looks every few seconds, for up to half an hour, for the service among this chat's enabled connectors; when it is there, queues the agent's next turn.
+/** Looks every few seconds, for up to half an hour, for the service among this chat's enabled connectors; when it is there (and signed in to, if it takes a sign-in), queues the agent's next turn.
  * HACK: polling, in memory, because no change event exists for connectors (`ListChanged` has no such list), so a restart drops the wait.
  * Replace with an event when connector changes are published: add the list to `ListChanged` and subscribe to `changes` here. */
 export function watchConnect({ rt, chat, row, agent, person }: Pick<TurnToolCtx, "rt" | "chat" | "row" | "agent" | "person">, service: string): void {
@@ -15,7 +16,7 @@ export function watchConnect({ rt, chat, row, agent, person }: Pick<TurnToolCtx,
     for (;;) {
       yield* Effect.sleep(CONNECT_EVERY)
       const servers = yield* rt.store.mcpServersFor(chat.projectId, person)
-      if (connectorsNamed(servers.filter((x) => x.enabled), service).length > 0) {
+      if (connectorsNamed(servers.filter((x) => x.enabled && (x.auth !== "oauth" || isSignedIn(rt.secrets, x.id, person))), service).length > 0) {
         yield* rt.queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth })
         return
       }

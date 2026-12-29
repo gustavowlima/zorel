@@ -5,7 +5,7 @@
 // and put back when the chat opens again. A request that arrives is followed when you are at the tail; while the card of one is
 // out of sight, a button says who asks and goes to it.
 import { LegendList, type LegendListRef } from "@legendapp/list/react"
-import { AgentFace, Button, IconButton, ScrollRail, type ScrollRailItem } from "@zorel/ui"
+import { AgentFace, Button, IconButton, ScrollRail, cx, type ScrollRailItem } from "@zorel/ui"
 import { ArrowDown } from "@zorel/icons"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { toneOf } from "./chat-context"
@@ -217,8 +217,9 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
         onFirstVisibleItemChanged={({ index }) => setFirstVisible(index)}
         ListHeaderComponent={<Spacer height={TOP_PX} />}
         ListFooterComponent={<Spacer height={BOTTOM_PX} />}
+        // On a phone the space is above each row, so a waiting line sits right under its reply.
         renderItem={({ item }) => (
-          <div className="mx-auto w-full max-w-(--chat-w) px-6 py-2.5 phone:px-(--page-pad)">
+          <div className={cx("mx-auto w-full max-w-(--chat-w) px-6 py-2.5 phone:px-(--page-pad) phone:pb-0", item.kind === "wait" ? "phone:pt-1.5" : "phone:pt-4")}>
             <TimelineRow row={item} loaded={loaded} />
           </div>
         )}

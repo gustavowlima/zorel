@@ -163,8 +163,9 @@ export function TokenDialog({ entry, taken, onClose, onConnect }: { entry: Catal
 }
 
 /** "Add a custom connector": any MCP server, local (a command) or remote (a URL), its name, the environment it needs (secrets go to the system keychain). */
-export function CustomDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (c: NewConnector) => void }) {
-  const [form, setForm] = useState<NewConnector>({ kind: "local", name: "", target: "", env: "" })
+/** `initial`: what an agent asked to connect, to check before adding. */
+export function CustomDialog({ initial, onClose, onAdd }: { initial?: NewConnector | undefined; onClose: () => void; onAdd: (c: NewConnector) => void }) {
+  const [form, setForm] = useState<NewConnector>(initial ?? { kind: "local", name: "", target: "", env: "" })
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | undefined>()
   const kind = form.kind
   const set = (change: Partial<NewConnector>) => setForm((f) => ({ ...f, ...change }))

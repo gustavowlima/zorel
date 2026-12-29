@@ -1,11 +1,5 @@
-// The app on a phone (a window up to 760px): the sidebar is a drawer over the screen, opened from the top bar, and the app is as
-// tall as what the keyboard leaves.
-import { t } from "@zorel/i18n"
-import { PanelLeft } from "@zorel/icons"
-import { IconButton } from "@zorel/ui"
-import { type ReactNode, useEffect, useState } from "react"
-import { Dialog, Modal, ModalOverlay } from "react-aria-components"
-import { useShell } from "./store"
+// The app on a phone (a window up to 760px): when it is one, and as tall as what the keyboard leaves. Its navigation is phone-menu.tsx.
+import { useEffect, useState } from "react"
 
 export function useMedia(query: string) {
   const [matches, setMatches] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches)
@@ -20,8 +14,7 @@ export function useMedia(query: string) {
   return matches
 }
 
-/** The same line as the `phone:` styles. */
-export const usePhone = () => useMedia("(max-width: 760px)")
+export { usePhone } from "@zorel/ui"
 
 /** iOS lays its keyboard over the page: the app takes the height that is left, so the message box stays in sight. */
 export function useKeyboardRoom(phone: boolean) {
@@ -45,24 +38,4 @@ export function useKeyboardRoom(phone: boolean) {
       root.style.removeProperty("--safe-b")
     }
   }, [phone])
-}
-
-export function PhoneNavButton({ onPress }: { onPress: () => void }) {
-  const { pending } = useShell()
-  return (
-    <span className="absolute top-1.5 left-1.5 z-1 inline-flex">
-      <IconButton icon={PanelLeft} iconSize={20} label={pending > 0 ? `${t("nav.label")}, ${t("nav.waitingIn", { count: pending })}` : t("nav.label")} className="text-fg-secondary" onPress={onPress} />
-      {pending > 0 && <i className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-accent" aria-hidden />}
-    </span>
-  )
-}
-
-export function PhoneNav({ isOpen, onClose, children }: { isOpen: boolean; onClose: () => void; children: ReactNode }) {
-  return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="fixed inset-0 z-50 bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
-      <Modal className="h-full w-[min(20rem,86vw)] border-r border-border bg-frame pt-(--safe-t) pb-(--safe-b) pl-(--safe-l) data-[entering]:animate-nav-in data-[exiting]:animate-nav-out">
-        <Dialog aria-label={t("nav.label")} className="flex h-full outline-none">{children}</Dialog>
-      </Modal>
-    </ModalOverlay>
-  )
 }

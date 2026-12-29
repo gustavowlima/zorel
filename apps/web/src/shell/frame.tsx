@@ -12,7 +12,8 @@ import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
 import { AppUpdateBanner } from "./app-update"
 import { paths } from "./navigation"
 import { Palette, type Target } from "./palette"
-import { PhoneNav, PhoneNavButton, useKeyboardRoom, useMedia, usePhone } from "./phone-nav"
+import { PhoneMenu } from "./phone-menu"
+import { useKeyboardRoom, useMedia, usePhone } from "./phone-nav"
 import { updatePrefs, usePrefs } from "./prefs"
 import { QuitDialog } from "./quit-dialog"
 import { ServerUpdateBanner } from "./server-update"
@@ -20,9 +21,9 @@ import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
 import { usePaused } from "./sidebar-foot"
 import { ShellProvider } from "./store"
-import { PageControlsSlot, TopBarSlot } from "./top-bar"
+import { PageControlsSlot, PhoneMenuOpener, TopBarSlot } from "./top-bar"
 
-/** Below this window width the sidebar stays folded, whatever was chosen; on a phone (the `phone:` styles) it is a drawer. */
+/** Below this window width the sidebar stays folded, whatever was chosen; on a phone (the `phone:` styles) the Zorel menu takes its place (phone-menu.tsx). */
 const NARROW_QUERY = "(max-width: 900px)"
 
 export function Frame() {
@@ -41,7 +42,7 @@ export function Frame() {
   const pause = usePaused()
   const folded = !phone && (prefs.sidebarFolded || narrow)
   const toggleSidebar = () => (phone ? setNav((open) => !open) : updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded })))
-  // Going somewhere closes the phone's drawer, the page already open too (each visit is a new location).
+  // Going somewhere closes the phone's menu, the page already open too (each visit is a new location).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the visit is the trigger
   useEffect(() => setNav(false), [location])
 
@@ -60,26 +61,24 @@ export function Frame() {
     setNav(false)
     setPalette(true)
   }
-  const sidebar = <Sidebar folded={folded} pause={pause} onPalette={openPalette} onFold={toggleSidebar} />
 
   return (
     <ShellProvider>
-      <div className="flex h-full bg-frame pad-safe">
-        {phone ? <PhoneNav isOpen={nav} onClose={() => setNav(false)}>{sidebar}</PhoneNav> : sidebar}
-        <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3 phone:p-0">
+      <div className="flex h-full bg-frame pad-safe phone:bg-canvas">
+        {phone ? <PhoneMenu isOpen={nav} onClose={() => setNav(false)} onSearch={openPalette} pause={pause} /> : <Sidebar folded={folded} pause={pause} onPalette={openPalette} onFold={toggleSidebar} />}
+        <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3 phone:bg-canvas phone:p-0 phone:[view-transition-name:screen]">
           {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them.
               "deep": the screen's bar fills the strip, and its title and empty space move the window too (double-click: zoom); buttons and fields don't. */}
           <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-[calc(var(--page-pad)+1px)] phone:relative phone:isolate phone:h-auto phone:min-h-(--topbar-h) phone:px-3 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region="deep">
-            {phone && <PhoneNavButton onPress={toggleSidebar} />}
-            {/* On a phone the title leaves room for the drawer's button; the second line of the bar uses the whole width. */}
-            <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch phone:[&>*]:before:w-7 phone:[&>*]:before:content-['']" />
+            <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" />
           </div>
           {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2 phone:mx-3">{t("pause.banner")}</Banner>}
           <AppUpdateBanner />
           <ServerUpdateBanner />
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />
-          <main data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas phone:rounded-none phone:border-x-0 phone:border-b-0 [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
+          <main data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas phone:rounded-none phone:border-0 [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
+            <PhoneMenuOpener.Provider value={phone ? toggleSidebar : undefined}>
             <TopBarSlot.Provider value={slot}>
               <PageControlsSlot.Provider value={pageControls}>
                 <Suspense fallback={<Loading />}>
@@ -87,6 +86,7 @@ export function Frame() {
                 </Suspense>
               </PageControlsSlot.Provider>
             </TopBarSlot.Provider>
+            </PhoneMenuOpener.Provider>
           </main>
         </div>
         <NewAgentHost />

@@ -3,18 +3,19 @@
 // session. The state is the chat's event stream folded by the contract's reducer; the rows read it through one context.
 import { excerpt, proposalOf, shownCopies } from "@zorel/client"
 import type { SelectionContext } from "@zorel/client"
-import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Presence, SidePanel, cx } from "@zorel/ui"
-import { PanelRight, Search, Close } from "@zorel/icons"
+import { locale, t } from "@zorel/i18n"
+import { AgentFace, Button, IconButton, Menu, Presence, SidePanel, cx } from "@zorel/ui"
+import { PanelRight, Search, Close, More, People, Server } from "@zorel/icons"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import type { QuestionDraft } from "../inbox/approval-card"
+import { usePhone } from "../../shell/phone-nav"
 import { isQuestion } from "../../shell/rules"
 import { useShell } from "../../shell/store"
 import { ResumeNotice, Waits, WorkLine } from "./bottom"
 import { ChatProvider, toneOf, type ChatActions, type ChatCtxValue, type Outcome, type SendState } from "./chat-context"
-import { ContextMeter, useContextUsage } from "./context-meter"
+import { ContextMeter, usedOf, useContextUsage } from "./context-meter"
 import { Copies } from "./copies"
 import { CrewDrawer } from "./crew-drawer"
 import { RewindDialog, UndoDialog } from "./dialogs"
@@ -74,6 +75,10 @@ const OLDER_PAGE = 100
 
 export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, bar, artifact }: ChatScreenProps) {
   const navigate = useNavigate()
+  const phone = usePhone()
+  // On a phone the header's "…" opens what the faces and the processes button open on wider windows.
+  const [fromMore, setFromMore] = useState<"people" | "processes">()
+  const [processes, setProcesses] = useState(0)
   const [params] = useSearchParams()
   const data = useChatData()
   const { chat, failure, edit } = useChatLog(chatId)
@@ -354,6 +359,17 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
     else void (id === "start" ? engine.tasks.start(shown.id) : engine.tasks.close(shown.id, id === "done" ? "done" : null)).catch(report("task"))
   }
 
+  const sheet = (name: "people" | "processes") => (phone ? { isOpen: fromMore === name, onOpenChange: (next: boolean) => setFromMore(next ? name : undefined) } : {})
+  const processButton = panelData ? <ChatProcesses chatId={chatId} agentOf={(id) => toneOf(data.agents, id)} refreshKey={chat.status} onSeeAll={() => navigate("/settings/processes")} onCount={setProcesses} {...sheet("processes")} /> : null
+  const peopleButton = panelData ? <MemberPicker chatId={chatId} ctx={panelData} onSession={(id) => setCrew(crew === id ? undefined : id)} {...sheet("people")} /> : null
+  const memberNames = memberIds.flatMap((id) => data.agents.find((a) => a.id === id)?.name ?? [])
+  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/"))
+  const onMore = (id: string) => {
+    if (id === "find") return setFinding(true)
+    if (id === "panels") return setPanel((p) => ({ ...p, open: true }))
+    setTimeout(() => setFromMore(id as "people" | "processes")) // after the menu has closed and given focus back
+  }
+
   if (data.loaded && !record) return <p className={NOTE}>{m("chatMissing")}</p>
 
   return (
@@ -362,19 +378,37 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
         <div className="chat-screen relative flex h-full min-h-0" data-embedded={embedded}>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {embedded ? null : (
-              <TopBar title={record ? chatTitle(record) : t("chat.untitled")}>
-                <PinnedTabs
-                  chatId={chatId}
-                  edited={turns.length > 0}
-                  panelOpen={panel.open}
-                  onOpenTab={(tab) => setPanel({ open: true, request: { seq: ++seq.current, kind: "tab", tab } })}
-                  onShowShell={(session) => setPanel({ open: true, request: { seq: ++seq.current, kind: "shell", session } })}
-                  onClose={() => setPanel({ open: false, request: null })}
-                />
-                {panelData ? <ChatProcesses chatId={chatId} agentOf={(id) => toneOf(data.agents, id)} refreshKey={chat.status} onSeeAll={() => navigate("/settings/processes")} /> : null}
-                {panelData ? <MemberPicker chatId={chatId} ctx={panelData} onSession={(id) => setCrew(crew === id ? undefined : id)} /> : null}
-                <IconButton icon={Search} label={m("findLabel")} onPress={() => setFinding(true)} />
-                <IconButton icon={PanelRight} label={t("workspace.openPanel")} onPress={() => setPanel((p) => ({ ...p, open: !p.open }))} />
+              <TopBar title={record ? chatTitle(record) : t("chat.untitled")} {...(phone && { sub: memberNames.length ? new Intl.ListFormat(locale()).format(memberNames) : undefined, back: { label: t("nav.back"), onPress: goBack } })}>
+                {phone ? (
+                  <div className="relative ml-auto phone:order-2!">
+                    <div className="sr-only">{processButton}{peopleButton}</div>
+                    <Menu
+                      trigger={<IconButton icon={More} iconSize={20} label={t("mobile.chat.more")} />}
+                      items={[
+                        ...(peopleButton ? [{ id: "people", label: m("people"), icon: People }] : []),
+                        { id: "find", label: m("findLabel"), icon: Search },
+                        { id: "panels", label: m("panels"), icon: PanelRight },
+                        ...(processes > 0 ? [{ id: "processes", label: t("processes.title"), icon: Server, trailing: processes }] : [])
+                      ]}
+                      onAction={onMore}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <PinnedTabs
+                      chatId={chatId}
+                      edited={turns.length > 0}
+                      panelOpen={panel.open}
+                      onOpenTab={(tab) => setPanel({ open: true, request: { seq: ++seq.current, kind: "tab", tab } })}
+                      onShowShell={(session) => setPanel({ open: true, request: { seq: ++seq.current, kind: "shell", session } })}
+                      onClose={() => setPanel({ open: false, request: null })}
+                    />
+                    {processButton}
+                    {peopleButton}
+                    <IconButton icon={Search} label={m("findLabel")} onPress={() => setFinding(true)} />
+                    <IconButton icon={PanelRight} label={t("workspace.openPanel")} onPress={() => setPanel((p) => ({ ...p, open: !p.open }))} />
+                  </>
+                )}
               </TopBar>
             )}
             {finding ? <FindBar messages={chat.messages} onMatch={(i) => { const id = i === undefined ? undefined : chat.messages[i]?.id; if (id) mark(id) }} onClose={() => (setFinding(false), setMarked(undefined))} /> : null}
@@ -409,7 +443,8 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                     onCommand={command}
                     needsAgent={orphaned}
                     onChatChanged={() => void 0}
-                    context={<ContextMeter usage={usage.usage} reload={usage.reload} onCompact={compact} onNewChat={() => navigate("/")} />}
+                    context={(control) => <ContextMeter usage={usage.usage} reload={usage.reload} onCompact={compact} onNewChat={() => navigate("/")} {...control} />}
+                    contextUsed={usage.usage && usedOf(usage.usage)}
                   />
                 </ComposerExtrasProvider>
               ) : null}

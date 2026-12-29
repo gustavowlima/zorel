@@ -1,5 +1,6 @@
 // Pure rules the shell, Home and the inbox share (the GPUI zorel-model home/*): which approvals are questions, how a card
 // is worded, the palette's matching, what waits on the person.
+import { addressIn } from "@zorel/client"
 import { phraseParams, t } from "@zorel/i18n"
 import { agentName } from "./labels"
 import type { Agent, Approval, Task } from "./types"
@@ -27,6 +28,11 @@ export const isAskMe = (a: Approval) => a.kind === "question" && !!a.runStepId
 /** A service an agent needs that is not connected (the server's `zorel_connect` approval; summary: its name): a Connect card, not a yes or no. */
 export const CONNECT_TOOL = "zorel_connect"
 export const isConnect = (a: Approval) => a.tool === CONNECT_TOOL
+/** What to call it: an MCP server asked by its address is its host. */
+export const serviceName = (service: string): string => {
+  const at = addressIn(service)
+  return at && URL.canParse(at) ? new URL(at).hostname : service
+}
 /** A login an agent needs for a site (summary: the site): a card that saves it, not a yes or no. */
 export const isLoginRequest = (a: Approval) => a.tool === "zorel_vault_request"
 

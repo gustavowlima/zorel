@@ -5,6 +5,7 @@ import { readQuote } from "@zorel/client"
 import { formatTime, t } from "@zorel/i18n"
 import { Check, Copy, Pencil } from "@zorel/icons"
 import { cx } from "@zorel/ui"
+import { usePhone } from "../../../shell/phone-nav"
 import { useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { foreignAuthor, initials } from "../people"
@@ -20,9 +21,10 @@ function Avatar({ name }: { name: string }) {
 }
 
 function ForeignMessage({ message, name }: { message: Message; name: string }) {
+  const phone = usePhone()
   const { quote, text } = readQuote(message.text)
   return (
-    <div className="group/row flex flex-col gap-1.5">
+    <div className="group/row flex flex-col gap-1.5" tabIndex={phone ? -1 : undefined}>
       <div className="flex items-center gap-2">
         <Avatar name={name} />
         <strong className="font-medium">{name}</strong>
@@ -43,12 +45,13 @@ function ForeignMessage({ message, name }: { message: Message; name: string }) {
 
 export function UserMessage({ message }: { message: Message }) {
   const ctx = useChatCtx()
+  const phone = usePhone()
   const author = foreignAuthor(message, ctx.record, ctx.me, ctx.people)
   if (author !== undefined) return <ForeignMessage message={message} name={author} />
   const copied = ctx.copied === message.id
   const { quote, text } = readQuote(message.text)
   return (
-    <div className="group/row flex flex-col items-end gap-0.5">
+    <div className="group/row flex flex-col items-end gap-0.5" tabIndex={phone ? -1 : undefined}>
       <div className="max-w-[min(calc(var(--spacing)*170),80%)] rounded-bubble rounded-br-[4px] bg-accent px-3.5 py-2.5 text-body leading-body text-on-accent [&_a]:text-inherit [&_code]:text-inherit" data-bubble>
         {quote ? <QuoteCard quote={quote} messageId={message.id} className="bg-on-accent/12" /> : null}
         <Markdown text={text} />

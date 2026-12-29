@@ -1,10 +1,27 @@
 // The frame provides a slot for each screen's top bar. In standalone views it renders in place.
-import { BackButton, cx } from "@zorel/ui"
+import { t } from "@zorel/i18n"
+import { BackButton, Button, cx } from "@zorel/ui"
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { BrandMark } from "./brand-mark"
+import { useShell } from "./store"
 
 /** undefined: no frame around; null: the frame has not mounted its slot yet. */
 export const TopBarSlot = createContext<HTMLElement | null | undefined>(undefined)
+
+/** On a phone, opens the Zorel menu (the whole navigation); undefined on a wider window, where the sidebar is in sight. */
+export const PhoneMenuOpener = createContext<(() => void) | undefined>(undefined)
+
+/** The Zorel mark at a place's top right: opens the menu, with the count of what waits on the person. */
+function MarkButton({ onPress }: { onPress: () => void }) {
+  const { pending } = useShell()
+  return (
+    <Button variant="secondary" className="order-4 h-10 min-w-10 flex-none gap-1.5 rounded-full px-2.5" aria-label={pending > 0 ? `${t("nav.label")}, ${t("nav.waitingIn", { count: pending })}` : t("nav.label")} onPress={onPress}>
+      <BrandMark className="size-5" />
+      {pending > 0 && <span className="grid h-4.5 min-w-4.5 place-items-center rounded-full bg-warning px-1 text-label leading-none font-bold text-eye tabular-nums">{pending}</span>}
+    </Button>
+  )
+}
 
 /** A tool of the bar that is on (a filter in use, the trash open). */
 export const ACTIVE_TOOL = "data-[active]:bg-accent-soft data-[active]:text-accent"
@@ -21,34 +38,47 @@ export function PageControls({ children }: { children: ReactNode }) {
 
 /** The bar's row: the content of the frame's top bar, and of the panel bar beside the Artefatos list (same look, same heights). */
 export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-y-1 phone:py-1.5", className)} />
+  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-x-1.5 phone:gap-y-2 phone:py-2 phone:after:order-4 phone:after:basis-full phone:after:content-['']", className)} />
 }
 
 // With little room, a strip of tabs gives way (it scrolls sideways): the title and the buttons keep their size.
 const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[9999] [&_:has(>.zr-tab-list)]:min-w-30 [&_:has(>.zr-tab-list)]:overflow-x-auto [&_:has(>.zr-tab-list)]:rounded-control [&_:has(>.zr-tab-list)]:[scrollbar-width:none]"
 
-// The one solid action stays in sight while the rest of the line scrolls under it.
-const MAIN_STAYS = "phone:[&>[data-variant=primary]]:sticky phone:[&>[data-variant=primary]]:right-0 phone:[&>[data-variant=primary]]:z-1 phone:[&>[data-variant=primary]]:ml-auto phone:[&>[data-variant=primary]]:shadow-[-8px_0_0_var(--color-bg-frame)]"
+// On a phone the bar has two lines (TopBarRow's ::after breaks them, order 4). Beside the title: the icon buttons, the one solid
+// action as a round button (its words stay for a screen reader), the Zorel mark. Under it: the tabs without their tray, then the filters.
+const PHONE_LINES = [
+  "phone:contents phone:*:order-5 phone:[&>.contents>*]:order-6 phone:[&>.zr-icon-button]:order-2 phone:[&>[data-variant=primary]]:order-3",
+  "phone:[&>[data-variant=primary]:has(>svg)]:size-10 phone:[&>[data-variant=primary]:has(>svg)]:rounded-full phone:[&>[data-variant=primary]:has(>svg)]:bg-control phone:[&>[data-variant=primary]:has(>svg)]:p-0 phone:[&>[data-variant=primary]:has(>svg)]:text-[0px] phone:[&>[data-variant=primary]:has(>svg)]:text-fg phone:[&>[data-variant=primary]>svg]:size-5",
+  "phone:[&_:has(>.zr-tab-list)]:flex-1 phone:has-[>.contents_.zr-tab-list]:[&>:has(>.zr-tab-list)]:basis-full phone:[&_.zr-tab-list]:bg-transparent phone:[&_.zr-tab-list]:p-0 phone:[&_.zr-tab-list]:inset-ring-0 phone:[&_.zr-tab_.zr-sel]:rounded-full"
+].join(" ")
 
-/** The actions, pushed to the end of the row. On a phone, what doesn't fit beside the title takes the next line and scrolls sideways. */
+/** The actions, pushed to the end of the row. */
 export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("ml-auto flex items-center gap-2 whitespace-nowrap phone:ml-0 phone:max-w-full phone:grow phone:overflow-x-auto phone:[scrollbar-width:none] phone:[&::-webkit-scrollbar]:hidden", TABS_GIVE_WAY, MAIN_STAYS, className)} />
+  return <div {...props} className={cx("ml-auto flex items-center gap-2 whitespace-nowrap", TABS_GIVE_WAY, PHONE_LINES, className)} />
 }
 
-/** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
-export function TopBar({ title, crumbs, back, children }: { title: string; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
+/** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). `sub`: a muted line under the title, on a phone only (who is in a chat). */
+export function TopBar({ title, sub, crumbs, back, children }: { title: string; sub?: string | undefined; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
   const slot = useContext(TopBarSlot)
   const controls = useContext(PageControlsSlot)
+  const openMenu = useContext(PhoneMenuOpener)
+  const place = !back && crumbs === undefined // a place of its own, not a step inside one
   // -top-px, here, in the crumbs and on the sidebar's name: letters sit 1px low in their line, and these share a row with icons.
   const body = (
     <TopBarRow>
       {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
       {back && <span className={cx("-ml-1.75 inline-flex flex-none", crumbs !== undefined && "phone:hidden")}><BackButton label={back.label} onPress={back.onPress} /></span>}
-      {crumbs ?? <h1 className="relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg phone:flex-[999_1_6rem] phone:text-lead phone:leading-10">{title}</h1>}
+      {crumbs ?? (
+        <div className="min-w-0 phone:flex-[1_1_6rem]">
+          <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg", place ? "phone:pl-1 phone:text-headline phone:leading-10" : cx("phone:text-lead", !sub && "phone:leading-10"))}>{title}</h1>
+          {sub && <p className="m-0 hidden truncate text-small leading-small text-fg-muted phone:block">{sub}</p>}
+        </div>
+      )}
       <TopBarEnd>
         {controls && <div ref={controls.setSlot} className="contents" />}
         {children}
       </TopBarEnd>
+      {openMenu && place && <MarkButton onPress={openMenu} />}
     </TopBarRow>
   )
   if (slot === undefined) return body

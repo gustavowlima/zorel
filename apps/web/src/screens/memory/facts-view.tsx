@@ -242,7 +242,7 @@ function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memo
   return (
     <Menu
       trigger={
-        <Button variant="secondary" className="mem-owner-filter" aria-label={t("memory.owners")}>
+        <Button variant="secondary" className="mem-owner-filter phone:order-7!" aria-label={t("memory.owners")}>
           {filter ? ownerName(filter, owners) : t("memory.owners")}
           <ChevronDown size={16} aria-hidden />
         </Button>

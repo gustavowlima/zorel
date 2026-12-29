@@ -6,3 +6,5 @@
 @keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes chat-breathe { 50% { transform: scale(0.94); } }
 @keyframes chat-pulse { 50% { opacity: 0.35; transform: scale(0.8); } }
+/* A phone's chat has a plain ground (the dots are packages/ui/src/auth-theme.css). */
+@media (max-width: 760px) { .zr-screen-canvas[data-chat-canvas]:has(.chat-screen) { background-image: none; } }

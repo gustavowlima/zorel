@@ -1,6 +1,7 @@
 // A reply's frame (prototype): the head is the face, the name (500) and the time (muted) on one line, and the column sits
 // under it, inset by the face and its gap, with a thin line in the agent's colour down its length.
 import { AgentFace, cx } from "@zorel/ui"
+import { usePhone } from "../../../shell/phone-nav"
 import { AgentHover } from "./agent-card"
 import type { ReactNode } from "react"
 
@@ -19,18 +20,19 @@ export interface Who {
 }
 
 export function ReplyFrame({ who, time, state = "idle", column, tail }: { who: Who | undefined; time?: string | undefined; state?: FaceState; column: ReactNode; tail?: ReactNode }) {
+  const phone = usePhone()
   return (
-    <div className="flex max-w-205 flex-col gap-2" data-face={state}>
+    <div className="flex max-w-205 flex-col gap-2 phone:gap-1" data-face={state}>
       {who ? (
         <div className="flex items-center gap-2">
           <AgentHover agentId={who.agentId}>
             <span className="inline-flex rounded-full data-[state=working]:animate-[chat-breathe_2.4s_ease-in-out_infinite] motion-reduce:animate-none" data-state={state}>
-              <AgentFace name={who.name} color={who.color} position={who.position} size={36} working={state === "working"} />
+              <AgentFace name={who.name} color={who.color} position={who.position} size={phone ? 24 : 36} working={state === "working"} />
             </span>
             <span className="text-body leading-body font-medium">{who.name}</span>
           </AgentHover>
           {time ? <span className={cx(META, "text-fg-muted")}>{time}</span> : null}
-          {who.model ? <span className={cx(META, "text-fg-dim")}>{who.model}</span> : null}
+          {who.model ? <span className={cx(META, "text-fg-dim phone:hidden")}>{who.model}</span> : null}
         </div>
       ) : null}
       <div className="relative">

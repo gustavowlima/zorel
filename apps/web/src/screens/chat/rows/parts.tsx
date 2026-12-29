@@ -13,8 +13,9 @@ export const BARE = "cursor-default bg-transparent p-0 text-left [font-family:in
 export const LINK = cx(BARE, "self-start text-small text-accent-text hover:underline")
 export const MONO = "[font-family:var(--font-mono,ui-monospace,monospace)]"
 /** The copy and info actions of a row: hidden until the pointer or the keyboard is on it (`group/row` on the row).
- *  They sit in the row's own bottom padding (transcript.tsx, 10px), so unseen they don't open a gap between messages. */
-export const ROW_ACTIONS = "-mb-2.5 flex min-h-(--control-h-xs) items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 focus-within:opacity-100"
+ *  They sit in the row's own bottom padding (transcript.tsx, 10px), so unseen they don't open a gap between messages.
+ *  A phone reserves no room for them: a tap focuses the message and opens the line. */
+export const ROW_ACTIONS = "-mb-2.5 flex min-h-(--control-h-xs) items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 focus-within:opacity-100 phone:mb-0 phone:h-0 phone:min-h-0 phone:overflow-hidden phone:group-hover/row:h-auto phone:focus-within:h-auto phone:group-focus-within/row:h-auto phone:group-focus-within/row:opacity-100"
 
 /** The bordered rounded box cards under a reply share; `surface` fills it. */
 export function RowCard({ as: Tag = "div", surface = false, className, ...props }: { as?: "div" | "section"; surface?: boolean } & ComponentProps<"div">) {

@@ -11,6 +11,7 @@ import { Board as BoardIcon, Clock, Filter, List, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
+import { usePhone } from "../../shell/phone-nav"
 import { useShortcut } from "../../shell/shortcuts"
 import { ACTIVE_TOOL, PageControls, TopBar } from "../../shell/top-bar"
 import { time } from "../agenda/format"
@@ -40,7 +41,8 @@ export default function Tasks() {
   const { statuses, approvals, running } = useLive()
   const suggestions = useSuggestions()
   const [tab, setTab] = useState<Tab>("today")
-  const [view, setView] = usePref<(typeof VIEWS)[number]>("zorel.tasksView", VIEWS, "list")
+  const [chosenView, setView] = usePref<(typeof VIEWS)[number]>("zorel.tasksView", VIEWS, "list")
+  const view = usePhone() ? "list" : chosenView // a board needs its columns side by side
   const [filters, setFilters] = useState<Filters>({ channel: null, agent: null })
   const [dialog, setDialog] = useState<{ start: boolean } | null>(null)
   const [created, setCreated] = useState<{ task: Task; n: number } | null>(null)
@@ -301,6 +303,7 @@ function TasksBoard(p: BoardProps) {
         }}
       />
       <Segmented
+        className="phone:hidden"
         label={t("tasks.view.name")}
         iconOnly
         options={[
@@ -376,7 +379,7 @@ function TasksBoard(p: BoardProps) {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-6 pl-(--page-pad)">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-6 phone:pt-2 pl-(--page-pad)">
       {controls}
       {p.updateFailed && (
         <p className="m-0 text-small text-danger" role="alert">

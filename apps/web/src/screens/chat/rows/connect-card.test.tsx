@@ -20,3 +20,9 @@ test("a Connect card names the service and answers Connect or Not now", () => {
   expect(onConnect).toHaveBeenCalledOnce()
   expect(onDecline).toHaveBeenCalledOnce()
 })
+
+test("an MCP server asked by its address is called by its host", () => {
+  setLocale("en")
+  render(<ConnectCard approval={{ id: "a1", tool: "zorel_connect", summary: "https://demo.acme.com/mcp" } as Approval} onConnect={() => {}} onDecline={() => {}} />)
+  expect(screen.getByText("demo.acme.com")).toBeTruthy()
+})

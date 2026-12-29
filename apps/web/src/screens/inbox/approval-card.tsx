@@ -6,7 +6,8 @@ import { AgentFace, Button, Field, Collapse, cx } from "@zorel/ui"
 import { ChevronDown, ChevronUp } from "@zorel/icons"
 import { type ReactNode, useId, useState } from "react"
 import { agentName, chatTitle } from "../../shell/labels"
-import { actionOf, approvalTitle, capitalized, contextLine, isAskMe, isConnect, isLoginRequest, isQuestion, optionsOf, requestText } from "../../shell/rules"
+import { actionOf, approvalTitle, capitalized, contextLine, isAskMe, isConnect, isLoginRequest, isQuestion, optionsOf, requestText, serviceName } from "../../shell/rules"
+import { paths } from "../../shell/navigation"
 import { useShell } from "../../shell/store"
 import { useNavigate } from "react-router"
 import { ApCard } from "./approval-parts"
@@ -251,12 +252,12 @@ function NeedCard({ a, name, onOpenChat, list, children }: { a: Approval; name: 
   )
 }
 
-function ConnectActions({ size, onDecide }: { size: "xs" | "sm"; onDecide: (outcome: "approved" | "denied") => void }) {
+function ConnectActions({ service, size, onDecide }: { service: string; size: "xs" | "sm"; onDecide: (outcome: "approved" | "denied") => void }) {
   const navigate = useNavigate()
   return (
     <>
       <Button variant="secondary" size={size} onPress={() => onDecide("denied")}>{t("chat.connect.ignore")}</Button>
-      <Button variant="primary" size={size} onPress={() => (onDecide("approved"), navigate("/settings/connectors"))}>{t("chat.connect.connect")}</Button>
+      <Button variant="primary" size={size} onPress={() => (onDecide("approved"), navigate(paths.connect(service)))}>{t("chat.connect.connect")}</Button>
     </>
   )
 }
@@ -266,7 +267,7 @@ export function ApprovalCard({ approval: a, onDecide, onOpenChat, focus = true, 
   if (isAskMe(a)) return <AskCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} list={list} />
   if (isQuestion(a)) return <QuestionCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} draft={draft} {...(onDraft ? { onDraft } : {})} list={list} />
   const size = list ? "xs" : "sm"
-  if (isConnect(a)) return <NeedCard a={a} name={a.summary} onOpenChat={onOpenChat} list={list}><ConnectActions size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
+  if (isConnect(a)) return <NeedCard a={a} name={serviceName(a.summary)} onOpenChat={onOpenChat} list={list}><ConnectActions service={a.summary} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
   if (isLoginRequest(a)) return <NeedCard a={a} name={siteName(a)} onOpenChat={onOpenChat} list={list}><LoginRequestActions approval={a} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
   // With "Open the chat" the card says where it came from: the action first, who and where under it.
   const action = onOpenChat && !a.proposal && a.title ? capitalized(actionOf(a.title)) : undefined

@@ -654,3 +654,27 @@ test("a part whose agent left a command running says what it waits for; in its d
   fireEvent.click(within(panel).getByRole("button", { name: "Back to the task" }))
   expect(await screen.findByRole("complementary", { name: "Task: Part A" })).toBeTruthy()
 })
+
+test("on a phone the header's “…” reaches search, people and panels, and the + menu holds the model", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width: 760px"), addEventListener() {}, removeEventListener() {} }))
+  try {
+    await open()
+    expect(screen.getByText("Ana and Rex")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy()
+    const choose = async (menu: string, row: RegExp) => {
+      fireEvent.click(screen.getByRole("button", { name: menu }))
+      await act(async () => {
+        fireEvent.click(await screen.findByRole("menuitem", { name: row }))
+        await new Promise((r) => setTimeout(r, 20))
+      })
+    }
+    await choose("More for this conversation", /^Find in this chat/)
+    expect(screen.getByRole("searchbox")).toBeTruthy()
+    await choose("More for this conversation", /^Panels/)
+    expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeTruthy()
+    await choose("More options", /^Model/)
+    expect(await screen.findByRole("dialog", { name: "Choose model" })).toBeTruthy()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

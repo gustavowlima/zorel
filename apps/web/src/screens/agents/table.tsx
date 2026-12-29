@@ -14,16 +14,16 @@ const COLUMNS = {
 /** Which narrow step hides a cell: "m" from 1000px down, "s" from 720px down. */
 const HIDE = { m: "@max-[1000px]:hidden", s: "@max-[720px]:hidden" } as const
 
-const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border px-4 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover"
+const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border px-4 phone:px-0 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover"
 
 // biome-ignore-start lint/a11y/useSemanticElements: a CSS-grid table shared by every list (columns come from a custom property and cells hide at narrow widths); native table elements would not take that layout.
 // biome-ignore-start lint/a11y/useFocusableInteractive: rows and headers are static; the controls inside the cells are what take focus.
 export function Table({ columns, label, children }: { columns: keyof typeof COLUMNS; label: string; children: React.ReactNode }) {
-  return <div role="table" aria-label={label} className={cx("overflow-hidden rounded-card border border-border bg-surface", COLUMNS[columns])}>{children}</div>
+  return <div role="table" aria-label={label} className={cx("overflow-hidden rounded-card border border-border bg-surface phone:rounded-none phone:border-0 phone:bg-transparent", COLUMNS[columns])}>{children}</div>
 }
 
 function Head({ className, ...props }: ComponentProps<"div">) {
-  return <div role="row" {...props} className={cx(ROW, "min-h-10 text-small text-fg-muted hover:bg-transparent", className)} />
+  return <div role="row" {...props} className={cx(ROW, "min-h-10 text-small text-fg-muted hover:bg-transparent phone:sr-only", className)} />
 }
 
 function Row({ className, ...props }: ComponentProps<"div">) {

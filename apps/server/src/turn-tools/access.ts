@@ -59,7 +59,7 @@ const accessCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, 
 /** The person connects the service (in Settings) or says not now; either way this turn ends and they ask again once it's there. */
 const connectCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, step, finish }: TurnToolCtx, service: string, reason: string) {
   const s = yield* step(`Connect ${service}`, CONNECT_TOOL)
-  const outcome = yield* rt.askApproval(chat, row, agent, s, { kind: "tool", tool: CONNECT_TOOL, summary: service.slice(0, 100), args: reason.slice(0, 2000), cwd: null, params: { service, reason } })
+  const outcome = yield* rt.askApproval(chat, row, agent, s, { kind: "tool", tool: CONNECT_TOOL, summary: service.slice(0, 500), args: reason.slice(0, 2000), cwd: null, params: { service, reason } })
   if (outcome !== "approved") {
     yield* finish(s, "refused")
     return textResult(`The user isn't connecting ${service} now. Don't ask about it again: in one short line, say what you can do without it.`, true)
