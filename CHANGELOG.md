@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.13] - 2026-12-29
+
 ### Changed
 
 - **Zorel in a phone's browser feels like an app:** large titles, the whole navigation in one menu opened by the Zorel mark, screens that slide in and back, menus that rise from the bottom and close with a drag, larger text and quieter lists.
@@ -447,6 +449,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.13]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.13
 [0.8.12]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.12
 [0.8.11]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.11
 [0.8.10]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.10
