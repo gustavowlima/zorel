@@ -2277,6 +2277,21 @@ test("meetings: only a Meet link starts a call, its link never comes back, and i
   expect((await fetch(`${base}/api/meetings/nobody/retry`, { method: "POST" })).status).toBe(404)
 })
 
+test("a meeting is dated on its person's day, not the UTC one", async () => {
+  const meeting = await Effect.runPromise(db.addMeeting({ personId: "local", title: "Late call", urlSealed: "x", keyHash: "pk-day" }))
+  await Effect.runPromise(db.setMeetingState(meeting.id, "ended", { startedAt: Date.parse("2026-03-01T01:00:00Z") })) // 22:00 on 28/02 in São Paulo
+  await Effect.runPromise(db.setMeetingItems(meeting.id, [{ kind: "action", text: "Send the budget", owner: null, due: null, segments: [] }]))
+  const zone = await Effect.runPromise(db.preference("timeZone"))
+  await Effect.runPromise(db.setPreference("timeZone", "America/Sao_Paulo"))
+  try {
+    const ids = (await Effect.runPromise(db.meetingItemsOf(meeting.id))).map((i) => i.id)
+    const accepted = await api((c) => c.meetings.acceptItems({ params: { id: meeting.id }, payload: { ids } }))
+    expect((await Effect.runPromise(db.suggestionsOf("local"))).find((s) => s.id === accepted.suggestionId)?.detail).toContain("2026-02-28")
+  } finally {
+    await Effect.runPromise(db.setPreference("timeZone", zone ?? ""))
+  }
+})
+
 test("meeting points: accept offers one suggestion, dismiss and restore move the count in Notifications, and only an ended meeting of yours is deleted", async () => {
   const add = (personId: string, state: "ended" | "in_call", key: string) => Effect.runPromise(db.addMeeting({ personId, title: "Planning", urlSealed: "x", keyHash: key }).pipe(Effect.tap((m) => db.setMeetingState(m.id, state, {}))))
   const mine = await add("local", "ended", "pk1")
