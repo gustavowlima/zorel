@@ -12,7 +12,7 @@ import { deviceKindOf, deviceRoutes, peerOf, requestSignatures, type ServerIdent
 import { FolderRoots } from "./folders"
 import { CLOSE_GRACE_MS, LiveSessions, OpenSockets, SocketEnd } from "./live-sessions"
 import { mayReach } from "./visibility"
-import { GOOGLE_CALLBACK } from "./google"
+import { GOOGLE_CALLBACK } from "./agenda/google"
 import { CSRF_HEADER, webRoutes } from "./web"
 import { WebPush, webPush } from "./web-push"
 

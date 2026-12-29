@@ -18,7 +18,7 @@ import { askForUpdate, makeUpdateLater, serverUpdate, serverVersion } from "../s
 import { installedApps } from "../installed-apps"
 import { checkFolder, Computers } from "../computer"
 import { isZorel } from "../desktop-apps"
-import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "../telegram"
+import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "#server/telegram/telegram"
 import { Accounts } from "../accounts"
 import { Actor } from "../access"
 import { Actions, Audit } from "../audit"

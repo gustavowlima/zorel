@@ -11,7 +11,7 @@ import { Clock, Context, Data, Effect, Layer, Schema, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { dateOf, isObj, toItem, zone } from "./agenda-event"
 import { CloudBroker } from "./cloud"
-import { GOOGLE_CLIENT_KEY, googleKey, Secrets, type SecretStore } from "./secrets"
+import { GOOGLE_CLIENT_KEY, googleKey, Secrets, type SecretStore } from "#server/secrets"
 
 const OAUTH_SCOPE = `openid email ${GOOGLE_SCOPES.calendar}`
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"

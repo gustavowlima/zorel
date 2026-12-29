@@ -7,7 +7,7 @@ import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeAgenda } from "./agenda"
 import { googleClient, makeGoogleCalendar } from "./google"
-import { googleKey, Secrets, type SecretStore } from "./secrets"
+import { googleKey, Secrets, type SecretStore } from "#server/secrets"
 
 const secretsOf = () => Effect.runSync(Effect.provide(Effect.gen(function* () { return yield* Secrets }), Secrets.memory()))
 const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.y`

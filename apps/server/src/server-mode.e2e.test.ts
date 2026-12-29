@@ -28,7 +28,7 @@ import { type ServerIdentity, serverIdentity, verifyDevice } from "./devices"
 import { Tools } from "./tools"
 import { Workspace } from "./workspace"
 import { serverReady } from "./server-ready"
-import { newPairingCode } from "./telegram"
+import { newPairingCode } from "./telegram/telegram"
 import { Connections } from "./connections"
 
 const port = await freePort() // the OS picks one: a fixed range can hold a stranger's listener, and the readiness poll would answer from it

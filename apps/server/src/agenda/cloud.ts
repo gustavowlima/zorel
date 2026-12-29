@@ -5,11 +5,11 @@
 import { CALENDAR_CHANNEL, CalendarChannel, type GoogleBegin, GoogleBeginResult, type GoogleRefreshRequest, type GoogleTokenRequest, GoogleTokens, signCloudRequest } from "@zorel/contracts/cloud"
 import { Context, Data, Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { DataDir } from "./chat"
-import { Store } from "./db"
-import { SERVER_KEY, serverIdentity, type ServerIdentity } from "./devices"
-import { CLOUD_URL } from "./relay-address"
-import { fileVault } from "./secrets"
+import { DataDir } from "#server/chat"
+import { Store } from "#server/db"
+import { SERVER_KEY, serverIdentity, type ServerIdentity } from "#server/devices"
+import { CLOUD_URL } from "#server/relay-address"
+import { fileVault } from "#server/secrets"
 
 export const CLOUD_ENABLED = "cloud:enabled"
 
