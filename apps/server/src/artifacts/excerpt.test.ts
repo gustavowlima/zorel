@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
+import { emptyBoard } from "@zorel/board-core"
+import { writeBoard } from "@zorel/board-core/yjs"
 import { Effect } from "effect"
 import * as Y from "yjs"
 import { DOC_EXCERPT_CHARS, docExcerpt, excerptOf, sheetExcerpt, tableExcerpt } from "./excerpt"
@@ -47,4 +49,17 @@ describe("card excerpts", () => {
       if (kind === "board" && out) expect(out.startsWith("<svg")).toBe(true)
     }
   })
+})
+
+test("a board with too many elements to fit a card is not drawn at all", async () => {
+  const doc = fresh("board")
+  const note = (i: number) => ({ id: `n${i}`, type: "note" as const, x: i * 10, y: 0, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "default" as const }, text: "" })
+  writeBoard(doc, emptyBoard(), { ...emptyBoard(), elements: Array.from({ length: 151 }, (_, i) => note(i)) }, "test")
+  const draw = spyOn(KIND_ADAPTERS.board, "preview")
+  try {
+    expect(await Effect.runPromise(excerptOf("board", KIND_ADAPTERS.board.toSnapshot(doc), doc))).toBe("")
+    expect(draw).not.toHaveBeenCalled()
+  } finally {
+    draw.mockRestore()
+  }
 })

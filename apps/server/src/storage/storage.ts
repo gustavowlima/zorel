@@ -32,7 +32,7 @@ const sizeOf = (path: string): Effect.Effect<Size, never, FileSystem.FileSystem>
 const sum = (paths: ReadonlyArray<string>) => Effect.map(Effect.forEach(paths, sizeOf, { concurrency: 8 }), (all) => all.reduce((n, s) => n + s.bytes, 0))
 
 type Cleanup = "backups" | "orphans"
-type Ids = Pick<Repository, "chatAccessAll" | "projects">
+type Ids = Pick<Repository, "chatAccessAll" | "projects" | "routines">
 
 // What each cleanup may remove. The folders are listed before asking what is in use: a chat made meanwhile has no folder
 // in the list, so it can't be taken for a deleted one. Not `chats()`: that one leaves out the hidden conversations (the
@@ -48,9 +48,10 @@ const removable = (dataDir: string, id: Cleanup, store: Ids): Effect.Effect<Read
       )
     const chatDirs = (yield* Effect.forEach(["attachments", "runs"], list)).flat().filter((f) => !f.name.startsWith("_"))
     const snapshots = (yield* list("workspaces")).filter((f) => f.name.endsWith(".git"))
-    const chats = new Set((yield* store.chatAccessAll()).map((c) => c.id))
+    // A routine's folder in runs/ keeps its steps' outputs (flows.ts).
+    const inUse = new Set([...(yield* store.chatAccessAll()), ...(yield* store.routines())].map((x) => x.id))
     const projects = new Set((yield* store.projects()).map((p) => p.id))
-    return [...chatDirs.filter((f) => !chats.has(f.name)), ...snapshots.filter((f) => !projects.has(f.name.slice(0, -4)))].map((f) => join(dataDir, f.dir, f.name))
+    return [...chatDirs.filter((f) => !inUse.has(f.name)), ...snapshots.filter((f) => !projects.has(f.name.slice(0, -4)))].map((f) => join(dataDir, f.dir, f.name))
   })
 
 export const measure = Effect.fn("storage.measure")(function* (

@@ -81,6 +81,8 @@ export interface ArtifactWriterShape {
   create(who: Principal, input: NewOwnArtifact): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly | FolderNotFound>
   /** A new immutable version (object first, then the row); the one gate for writes is `writable` inside. */
   writeVersion(who: Principal, id: string, input: NewVersion): Effect.Effect<ArtifactVersion, ArtifactNotFound | ArtifactViewOnly | ArtifactTooLarge>
+  /** For the live rooms only, with no access check: drops a superseded version, unless something still points at it. */
+  dropVersion(id: string, n: number): Effect.Effect<void>
   setShare(who: Principal, id: string, share: ArtifactShare): Effect.Effect<ArtifactShare, ArtifactNotFound | ArtifactSharingForbidden | ArtifactAccessInvalid>
   trash(who: Principal, id: string): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>
   untrash(who: Principal, id: string): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>

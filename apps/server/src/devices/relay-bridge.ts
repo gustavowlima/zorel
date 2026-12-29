@@ -28,6 +28,7 @@ const REFUSED = new Uint8Array() // the answer to a refused request: nothing
 const HOP_BY_HOP = new Set(["host", "connection", "content-length", "origin"])
 const SIGNED_RPC = new Set(["decide"]) // the RPC call that decides for everyone: a phone's socket that isn't signed is closed on it
 const BROWSER = "/api/browser" // the browser socket: a phone drives it only from a socket it opened signed
+const APP = "http://zorel.local" // this server's own app, as the bridge names it
 const SOCKETS = new Set(["/rpc", BROWSER, "/api/terminals"]) // the only ones a phone opens
 
 export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone"; readonly model?: string | undefined; readonly os?: string | undefined; readonly installationId?: string | undefined }
@@ -109,11 +110,11 @@ export const createBridge = Effect.fnUntraced(function* (keys: BridgeKeys, now: 
   const sessions = new Map<string, Session>()
 
   // The request runs through the server's own app. A failure in it answers 500, sealed like any other answer.
-  const serveRequest = (r: RelayRequest): Effect.Effect<Uint8Array> => Effect.gen(function* () {
+  const serveRequest = (r: RelayRequest, url: URL): Effect.Effect<Uint8Array> => Effect.gen(function* () {
     const headers = Object.fromEntries(Object.entries(r.headers).filter(([name]) => !HOP_BY_HOP.has(name.toLowerCase())))
     const init: RequestInit = { method: r.method, headers }
     if (r.method !== "GET" && r.method !== "HEAD") init.body = new Uint8Array(r.body) // a copy with its own buffer, for fetch
-    const res = yield* keys.serve(new Request(new URL(r.path, "http://zorel.local"), init))
+    const res = yield* keys.serve(new Request(url, init))
     return encodeResponse({ status: res.status, headers: Object.fromEntries(res.headers), body: new Uint8Array(yield* Effect.tryPromise(() => res.arrayBuffer())) })
   }).pipe(Effect.catchCause((cause) => Effect.as(Effect.logWarning("phone link: the app didn't answer a phone's request", cause), encodeResponse({ status: 500, headers: {}, body: new Uint8Array() }))))
 
@@ -187,15 +188,17 @@ export const createBridge = Effect.fnUntraced(function* (keys: BridgeKeys, now: 
     if (request.method === "POST" && request.path === "/relay/push-token") return session.channel.seal(pushTokenRequest(request, session.deviceId))
     // A phone is a member of this computer, not its owner: the admin routes (the rule in server-routes.ts) refuse it,
     // whatever the method, the signature or the body.
-    const path = canonicalPath(request.path) // the one path the checks run on (capabilities.ts); a target that can't be read is refused
-    if (path === undefined) return session.channel.seal(json(400, { error: "bad_path" }))
+    // Read once, and what is checked is what runs: "//x/api/keys" names a host, and "\\" counts as "/" in a URL.
+    const url = URL.parse(request.path, APP)
+    const path = url?.origin === APP ? canonicalPath(url.pathname) : undefined // the one path the checks run on (capabilities.ts); a target that can't be read is refused
+    if (!url || path === undefined) return session.channel.seal(json(400, { error: "bad_path" }))
     const refused = adminCheck(request.method, path, { role: "member" })
     if (refused) return session.channel.seal(json(403, { error: refused }))
     const readOnly = phoneCheck(request.method, path)
     if (readOnly) return session.channel.seal(json(403, { error: readOnly }))
     const capability = capabilityOf(request.method, path, { body: bodyJson(request.body), deviceId: session.deviceId })
     if (SIGNED_CAPABILITIES.has(capability) && verdict !== "valid") return session.channel.seal(json(403, { error: "signature_required", capability }))
-    return session.channel.seal(yield* serveRequest(request))
+    return session.channel.seal(yield* serveRequest(request, url))
   })
 
   // Sockets: a relay channel per phone socket. Its first message is sealed under a session and names the path to open

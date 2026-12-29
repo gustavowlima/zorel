@@ -1,6 +1,7 @@
 // What a card shows of an artifact without opening it: a small text computed when a version is written (never at read time),
 // by kind, from the saved bytes (and the live document for a board). The web draws it: a document as its first lines, a sheet as
 // a mini grid, a board as its SVG. A lookup table by kind; a kind that cannot give one gives "" and the card keeps its icon.
+import { readBoard } from "@zorel/board-core/yjs"
 import type { EditableKind } from "@zorel/contracts/artifacts"
 import { decodeDoc, pageMarkdown } from "@zorel/doc-core"
 import { Effect } from "effect"
@@ -60,10 +61,15 @@ const EXCERPTS: { readonly [K in EditableKind]: Make } = {
   sheet: (snap) => Effect.sync(() => sheetExcerpt(snap)),
   table: (snap) => Effect.sync(() => tableExcerpt(snap)),
   board: (_snap, doc) =>
-    KIND_ADAPTERS.board.preview!(doc).pipe(
-      Effect.map(({ svg }) => (svg.length <= BOARD_EXCERPT_CHARS ? svg : "")),
-      Effect.orElseSucceed(() => "")
-    )
+    Effect.suspend(() => {
+      // Each drawn element (all but a bare text or arrow) takes more than 40 characters, so past this many nothing fits.
+      const drawn = readBoard(doc).elements.filter((e) => e.type !== "text" && e.type !== "arrow").length
+      if (drawn > BOARD_EXCERPT_CHARS / 40) return Effect.succeed("")
+      return KIND_ADAPTERS.board.preview!(doc).pipe(
+        Effect.map(({ svg }) => (svg.length <= BOARD_EXCERPT_CHARS ? svg : "")),
+        Effect.orElseSucceed(() => "")
+      )
+    })
 }
 
 /** The excerpt of a kind's version; a failure is "" (a card without a preview is not an error). */

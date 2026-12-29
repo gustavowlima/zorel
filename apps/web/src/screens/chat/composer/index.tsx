@@ -15,7 +15,7 @@ import { QuoteText } from "../rows/quote-card"
 import { ModelPicker, type ModelChoice } from "../model-picker"
 import { modelName, type EffortLevel } from "../model-picker/rules"
 import { useComposerExtras } from "./extras"
-import { readDraft, readQueue, writeDraft, writeQueue, type QueuedDraft } from "./drafts"
+import { heldFiles, holdDraft, onRecover, readDraft, readQueue, recover, writeQueue, type QueuedDraft } from "./drafts"
 import { MessageBox, type Draft, type MessageBoxHandle } from "./message-box"
 import { m } from "./messages"
 import { QueueTray } from "./queue-tray"
@@ -65,6 +65,8 @@ export interface ComposerProps {
   files?: readonly string[]
   /** A reply runs: messages queue, Stop and Send now show. */
   busy: boolean
+  /** The chat's state has arrived: until then `busy` says nothing, so messages wait in the queue. */
+  ready?: boolean
   /** Every running reply waits on a card (approve, answer, connect): its own buttons decide, so no Stop beside Send. */
   waitsOnCard?: boolean
   /** How many replies run (the tray says "N replies ahead"). */
@@ -93,6 +95,9 @@ export interface ComposerProps {
 
 const clientId = () => `web-${crypto.randomUUID()}`
 
+/** The composer on screen of each chat: a queued message that didn't go returns to it, even after a remount. */
+const onScreen = new Map<string, (item: QueuedDraft, why: string) => void>()
+
 /** The failed send in words: nobody to answer, the file that did not upload, or the message itself. */
 function whyFailed(error: unknown, file?: string): string {
   if (file) return t("composer.uploadFailed", { name: file })
@@ -100,7 +105,7 @@ function whyFailed(error: unknown, file?: string): string {
 }
 
 function ChatComposer(props: ComposerProps) {
-  const { chat, agents, teams, busy, onChatChanged, onCommand } = props
+  const { chat, agents, teams, busy, ready = true, onChatChanged, onCommand } = props
   const { bar, artifact } = useComposerExtras()
   const noAi = useMissing() === "ai" // a chat with no agent has its own scene (needsAgent)
   const phone = usePhone()
@@ -113,6 +118,7 @@ function ChatComposer(props: ComposerProps) {
   const [note, setNote] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [picked, setPicked] = useState<ModelChoice | null>(null)
+  const [stuck, setStuck] = useState<string | null>(null) // why a queued message didn't go: nothing drains until the person acts
   const draining = useRef(false)
   const hold = useRef(false) // the head just left: wait for the chat to turn busy before the next one goes
   const queueRef = useRef(queue)
@@ -120,20 +126,34 @@ function ChatComposer(props: ComposerProps) {
   const models = useResource(() => engine.composer.models())
 
   /** A written message back in the box: the quote it carried goes over the text again. */
-  const unquoted = (draft: Draft): Draft => {
+  const unquoted = (draft: Draft, keep = false): Draft => {
     const { quote, text } = readQuote(draft.text)
-    setAnswering(quote ?? null)
+    if (quote || !keep) setAnswering(quote ?? null)
     return { ...draft, text }
   }
   const setDraft = (draft: Draft) => box.current?.setDraft(unquoted(draft))
   const restore = (draft: Draft, why: string) => box.current?.restore(unquoted(draft), why)
   const reply = (to: Answering) => (setAnswering(to), box.current?.focus())
+  // A failed send comes back with what was written since: a reply picked for that stays.
+  useEffect(() => onRecover(chat.id, (draft, why) => box.current?.restore(unquoted(draft, true), why)), [])
   useImperativeHandle(props.ref, () => ({ focus: () => box.current?.focus(), append: (x) => box.current?.append(x), setDraft, restore, reply }), [])
 
   const save = (next: QueuedDraft[]) => {
     queueRef.current = next
     setQueue(next)
     writeQueue(chat.id, next)
+  }
+  useEffect(() => {
+    onScreen.set(chat.id, (item, why) => {
+      save([item, ...queueRef.current])
+      setStuck(why === t("chat.sendFailed") ? m("queueFailed") : why)
+    })
+    return () => void onScreen.delete(chat.id)
+  }, [])
+  const requeue = (item: QueuedDraft, why: string) => {
+    const receive = onScreen.get(chat.id)
+    if (receive) receive(item, why)
+    else writeQueue(chat.id, [item, ...readQueue(chat.id)])
   }
 
   // A model picked here shows at once; the chat's own values take over when they change.
@@ -154,7 +174,7 @@ function ChatComposer(props: ComposerProps) {
 
   /** Adds who the text names, uploads the files and sends. Resolves to why it failed, or null. */
   const send = useCallback(
-    async (draft: Draft): Promise<string | null> => {
+    async (draft: QueuedDraft): Promise<string | null> => {
       const members = joining(draft.text, chat.agentIds, chat.projectId, agents, teams)
       if (members) {
         try {
@@ -174,7 +194,7 @@ function ChatComposer(props: ComposerProps) {
         }
       }
       try {
-        await engine.composer.send({ chatId: chat.id, clientId: clientId(), text: draft.text, attachmentIds, ...(artifactRef.current ? { artifact: artifactRef.current } : {}) })
+        await engine.composer.send({ chatId: chat.id, clientId: draft.clientId ?? clientId(), text: draft.text, attachmentIds, ...(artifactRef.current ? { artifact: artifactRef.current } : {}) })
       } catch (error) {
         console.error("send:", error)
         return whyFailed(error)
@@ -187,32 +207,33 @@ function ChatComposer(props: ComposerProps) {
 
   const deliver = async (draft: Draft) => {
     const failed = await send(draft)
-    if (failed) restore(draft, failed)
+    if (failed) recover(chat.id, draft, failed)
   }
 
   const submit = (written: Draft) => {
     const called = answering?.call && mentions(written.text).length === 0 ? `@${answering.call} ` : ""
     const draft = answering ? { ...written, text: withQuote(answering, called + written.text) } : written
     setAnswering(null)
+    setStuck(null) // writing again tries the parked queue, ahead of this one
     if (props.needsAgent) return restore(draft, t("chat.needsAgent"))
     // While the queue's head is on its way, this one waits too, so they reach the engine in order.
-    if (draining.current || busy || queueRef.current.length > 0) return save([...queueRef.current, draft])
+    if (draining.current || !ready || busy || queueRef.current.length > 0) return save([...queueRef.current, draft])
     void deliver(draft)
   }
 
-  // The chat is free: the next queued message goes, one at a time. Failed, it stays at the queue's front.
+  // The chat is free: the next queued message goes, one at a time. Failed, it stays at the queue's front, parked.
   useEffect(() => {
     if (busy) hold.current = false
-    if (busy || draining.current || hold.current || queue.length === 0) return
+    if (!ready || busy || stuck || draining.current || hold.current || queue.length === 0) return
     draining.current = true
     const [head, ...rest] = queue
+    const item = { ...head!, clientId: head!.clientId ?? clientId() }
     save(rest)
-    void send(head!).then((failed) => {
+    void send(item).then((failed) => {
       draining.current = false
       if (failed) {
         console.error("queue:", failed)
-        save([head!, ...queueRef.current])
-        return setProblem(failed)
+        return requeue(item, failed)
       }
       hold.current = true
       setTimeout(() => {
@@ -220,12 +241,15 @@ function ChatComposer(props: ComposerProps) {
         setQueue((q) => [...q]) // wake the effect if the chat never turned busy
       }, 2000)
     })
-  }, [busy, queue])
+  }, [ready, busy, queue, stuck])
 
   const sendNow = (n: number) => {
     const draft = queueRef.current[n]
     if (!draft) return
-    save(queueRef.current.filter((_, i) => i !== n))
+    const others = queueRef.current.filter((_, i) => i !== n)
+    setStuck(null)
+    if (!busy) return save([draft, ...others]) // parked: it goes first, through the drain
+    save(others)
     void (async () => {
       try {
         const ids = await Promise.all(draft.files.map((f) => uploadFile(chat.id, f)))
@@ -234,9 +258,14 @@ function ChatComposer(props: ComposerProps) {
         setTimeout(() => setNote(null), 6000)
       } catch (error) {
         console.error("steer:", error)
-        save([draft, ...queueRef.current])
+        requeue(draft, whyFailed(error))
       }
     })()
+  }
+  /** Takes a message out of the queue. The head is the one that didn't go: without it the others may. */
+  const drop = (n: number) => {
+    if (n === 0) setStuck(null)
+    save(queueRef.current.filter((_, i) => i !== n))
   }
   const joins = (n: number) => joinsTurn(props.runningModel ?? chat.model, queue[n]?.files.length ?? 0)
 
@@ -316,16 +345,17 @@ function ChatComposer(props: ComposerProps) {
       <QueueTray
         texts={queue.map((d) => readQuote(d.text).text)}
         busy={busy}
+        parked={stuck !== null}
         repliesAhead={props.repliesAhead ?? 0}
         joins={joins}
         onSendNow={sendNow}
         onEdit={(n) => {
           const draft = queueRef.current[n]
           if (!draft) return
-          save(queueRef.current.filter((_, i) => i !== n))
+          drop(n)
           setDraft(draft)
         }}
-        onRemove={(n) => save(queueRef.current.filter((_, i) => i !== n))}
+        onRemove={drop}
       />
       {note && <p className="m-0 px-3 text-small text-fg-dim" role="status">{note}</p>}
       {noAi && <div className="mb-2"><SetupNotice missing="ai" /></div>}
@@ -348,7 +378,8 @@ function ChatComposer(props: ComposerProps) {
           </div>
         )}
         initialText={readDraft(chat.id)}
-        onTextChange={(text) => writeDraft(chat.id, text)}
+        initialFiles={heldFiles(chat.id)}
+        onDraftChange={(draft) => holdDraft(chat.id, draft)}
         autoFocus
         bar={bar}
         menuRows={phone ? menuRows : undefined}
@@ -362,7 +393,7 @@ function ChatComposer(props: ComposerProps) {
           )
         }
       />
-      {problem && <p className="m-0 px-1 text-danger" role="alert">{problem}</p>}
+      {(stuck ?? problem) && <p className="m-0 px-1 text-danger" role="alert">{stuck ?? problem}</p>}
     </div>
   )
 }

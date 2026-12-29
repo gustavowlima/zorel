@@ -71,6 +71,11 @@ export const exportWorkspace = Effect.fn("workspace.export")(function* (dbPath: 
   const dir = yield* workFolder(tmpdir())
   const copy = join(dir, "zorel.db")
   yield* withDatabase(dbPath, (db) => db.run(`VACUUM INTO '${copy.replaceAll("'", "''")}'`)) // writes nothing from a read-only connection
+  // Live sign-ins stay here: whoever holds the file must not be able to act as anyone. Overwritten, not only unlinked.
+  yield* withDatabase(copy, (db) => {
+    db.run("PRAGMA secure_delete = ON")
+    for (const table of ["auth_sessions", "auth_verifications"]) if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) db.run(`DELETE FROM ${table}`)
+  })
   const files: Record<string, Uint8Array | string> = {
     "manifest.json": JSON.stringify({ format: FORMAT, app: "zorel", exportedAt: Date.now(), dataDir } satisfies typeof Manifest.Type),
     "zorel.db": yield* fs.readFile(copy)

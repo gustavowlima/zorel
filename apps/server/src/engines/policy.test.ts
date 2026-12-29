@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { stalledAfter } from "#server/runtime/policy"
 import { approvalFor, cardText, decideCommand, decideEdit, decideRead, globRoot, MAX_CARD_TEXT } from "./policy"
 
 const cwd = "/work/proj"
@@ -67,4 +68,8 @@ test("reads and edits are judged by real path: a symlink out, `..`, a glob that 
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test("an engine that says nothing is given up on after 10 minutes; with a command at work (a long build), after an hour", () => {
+  expect([stalledAfter(0), stalledAfter(1)]).toEqual([10 * 60_000, 60 * 60_000])
 })

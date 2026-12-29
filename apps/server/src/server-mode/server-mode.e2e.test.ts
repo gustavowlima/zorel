@@ -455,8 +455,16 @@ test("a changed role or project closes the person's sockets with 4409, and they 
   expect(copy.status).toBe(200)
   const bundle = await copy.json()
   expect((await post("/api/workspace/bundle", bundle, bia)).status).toBe(403)
+  // The whole database holds everyone's private chats: the owner's alone.
+  const exported = (headers: Record<string, string>) => fetch(`${base}/api/workspace/export`, { headers }).then((r) => r.status)
+  expect([await exported(bia), await exported(owner)]).toEqual([403, 200])
+  // A code she kept doesn't outlive her role.
+  const open = async () => ((await (await fetch(`${base}/api/team`, { headers: owner })).json()) as { invitations: unknown[] }).invitations.length
+  expect((await post("/api/team/invitations", { role: "admin", email: "again@x.test" }, bia)).status).toBe(200)
+  expect(await open()).toBeGreaterThan(0)
   expect((await post("/api/workspace/bundle", bundle, owner)).status).toBe(200)
   expect((await post(`/api/team/members/${biaId}`, { role: "member" }, owner, "PATCH")).status).toBe(200) // as she was
+  expect(await open()).toBe(0)
 })
 
 test("a session past its hour closes its sockets with 4401; a new session opens them again", async () => {

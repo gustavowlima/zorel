@@ -288,6 +288,21 @@ test("a one-time routine runs once, then turns itself off", async () => {
   expect((await settled(r.id)).state).toBe("done")
 })
 
+test("a one-time routine whose moment found its chat busy tries again, and runs", async () => {
+  const r = await routineWith(chain(trigger(), { id: "fin", kind: "end", ...at, config: {} }))
+  const busy = await go(withStore((s) => s.addRun({ routineId: r.id, trigger: "now", state: "running" })))
+  await go(withStore((s) => s.updateRoutine(r.id, { schedule: { kind: "once", date: "2026-01-01", time: "09:00" }, nextRunAt: Date.now() - 1000 })))
+  await go(tick)
+  const waiting = (await go(withStore((s) => s.routine(r.id))))!
+  expect(waiting.enabled).toBe(true)
+  expect(waiting.nextRunAt!).toBeGreaterThan(Date.now())
+  await go(withStore((s) => s.updateRun(busy.id, { state: "done", endedAt: Date.now() })))
+  await go(withStore((s) => s.updateRoutine(r.id, { nextRunAt: Date.now() - 1000 })))
+  await go(tick)
+  expect((await go(withStore((s) => s.routine(r.id))))!.enabled).toBe(false)
+  expect(await go(withStore((s) => s.routineRunsOf(r.id)))).toHaveLength(2)
+})
+
 test("after a run, the next time is in the routine's own zone", async () => {
   const r = await routineWith(chain(trigger(), { id: "fin", kind: "end", ...at, config: {} }))
   await go(withStore((s) => s.updateRoutine(r.id, { cron: "0 7 * * *", timezone: "Asia/Tokyo", nextRunAt: Date.now() - 1000 })))
@@ -403,6 +418,23 @@ test("a watch reads every channel; a message trigger starts one run per new mess
   expect(runs).toHaveLength(1)
   const test = await go(testTrigger((await go(withStore((s) => s.routine(r.id))))!, { on: "message", serverId: server.id, tool: "list_items", args: { q: "a" }, more: [{ q: "b" }], filter: "deploy" }, "UTC"))
   expect(test.items.map((i) => i.verdict)).toEqual(["seen", "seen", "seen", "seen"])
+})
+
+test("more new messages than the queue has room for: those left out come with the next look", async () => {
+  const r = await routineWith(chain(trigger("webhook"), { id: "fin", kind: "end", ...at, config: {} }))
+  const running = await go(withStore((s) => s.addRun({ routineId: r.id, trigger: "now", state: "running" }))) // holds the queue
+  listText = JSON.stringify({ items: Array.from({ length: 23 }, (_, i) => ({ id: `q${i}`, text: "x" })) })
+  await go(withStore((s) => s.updateRoutine(r.id, { watch: { serverId: server.id, tool: "list_items", args: { q: "a" }, each: true }, watchSeen: [], watchAt: null })))
+  await go(watches)
+  expect(await go(withStore((s) => s.countQueued(r.id)))).toBe(20)
+  expect((await go(withStore((s) => s.routine(r.id))))!.watchSeen).toHaveLength(20)
+  await go(withStore((s) => s.updateRun(running.id, { state: "done", endedAt: Date.now() })))
+  await go(tick)
+  await waitFor(async () => (await go(withStore((s) => s.countQueued(r.id)))) === 0)
+  await go(withStore((s) => s.updateRoutine(r.id, { watchAt: null })))
+  await go(watches)
+  expect((await go(withStore((s) => s.routine(r.id))))!.watchSeen).toHaveLength(23)
+  await waitFor(async () => (await go(withStore((s) => s.routineRunsOf(r.id)))).filter((x) => x.trigger === "watch" && x.deliveryNote !== "refused" && x.state === "done").length === 23)
 })
 
 test("the first agent step gets the last run's report (what changed since then), as a spec 012 run does", async () => {

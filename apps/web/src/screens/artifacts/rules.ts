@@ -44,16 +44,6 @@ export const filterEntries = (items: readonly Entry[], { chip, owner, owned }: F
     return OWNER_TEST[owner](f) && (chip === null || f.chip === chip) && (!owned || f.owned)
   })
 
-/** Counts for the chips, over what the owner filter already lets through (the chip's own filter is not applied to it). */
-export const chipCounts = (items: readonly Entry[], owner: OwnerFilter): Record<Chip, number> => {
-  const counts = Object.fromEntries(CHIPS.map((chip) => [chip, 0])) as Record<Chip, number>
-  for (const e of items) {
-    const f = factsOf(e)
-    if (OWNER_TEST[owner](f)) counts[f.chip]++
-  }
-  return counts
-}
-
 /** How the list is ordered: by last change (grouped under date headings), by creation, or by name. */
 export const SORTS = ["updated", "created", "title", "titleDesc"] as const
 export type Sort = (typeof SORTS)[number]

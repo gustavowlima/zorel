@@ -60,6 +60,19 @@ test("a workspace moves to another data folder, keeping the one it replaces", as
   expect(readdirSync(join(to, "tmp"))).toEqual([])
 })
 
+test("the file carries no live sign-in: no row, and no trace of the token in the database's free pages", async () => {
+  const dir = folder("signed-in", ["alpha"])
+  const db = new Database(join(dir, "zorel.db"))
+  db.run("CREATE TABLE auth_sessions (id TEXT, token TEXT)")
+  db.run("INSERT INTO auth_sessions VALUES ('s1', 'token-of-the-owner')")
+  db.close()
+  const files = await new Bun.Archive(await exportWorkspace(join(dir, "zorel.db"), dir)).files()
+  const copy = await files.get("zorel.db")!.bytes()
+  expect(Buffer.from(copy).includes("token-of-the-owner")).toBe(false)
+  expect(Buffer.from(copy).includes("alpha")).toBe(true)
+  expect(readFileSync(join(dir, "zorel.db")).includes("token-of-the-owner")).toBe(true) // here, everyone stays signed in
+})
+
 test("a file that isn't a Zorel export is refused and nothing is pending", async () => {
   const to = folder("bad", [])
   await expect(stageImport(new Uint8Array([1, 2, 3]), to)).rejects.toThrow("not a Zorel export")

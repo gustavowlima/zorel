@@ -43,9 +43,6 @@ export function previewOf(c: Chat, agents: ReadonlyArray<Agent>): { by: string |
   return { by, text: c.preview }
 }
 
-// Chats waiting on the person: the dot on the menu button and its count.
-export const waitingCount = (statuses: Readonly<Record<string, ChatStatus>>) => Object.values(statuses).filter((s) => s.state === "waiting").length
-
 // ---------- who answers ----------
 
 // The chat's agents in its order (the first leads and answers when no one is named), teammates only.
@@ -93,6 +90,9 @@ export type OutgoingFile = { readonly name: string; readonly mime?: string | und
 
 export const unechoed = (outbox: ReadonlyArray<Outgoing>, messages: ReadonlyArray<Message>) =>
   outbox.filter((o) => o.state !== "sent" || !messages.some((m) => m.role === "user" && m.text === o.text && !o.seen.includes(m.id)))
+
+// After a send, the files that never uploaded stay over the box with their error: they didn't go.
+export const failedFiles = <F extends { readonly state: string }>(files: ReadonlyArray<F>) => files.filter((f) => f.state === "failed")
 
 // The history the page loaded and the live snapshot (since the summary), each message once, oldest first.
 export function mergeMessages(history: ReadonlyArray<Message>, live: ReadonlyArray<Message>): Message[] {
@@ -190,9 +190,6 @@ export function looseAsks(messages: ReadonlyArray<Message>, lives: ReadonlyArray
     ...approvals.filter((a) => !a.turnId || !live.has(a.turnId)).map((a) => ({ at: undefined, agentId: a.agentId, ask: open(a) }))
   ]
 }
-
-// Newest first, so the request that just came in is on top.
-export const byNewest = <T extends { createdAt: number }>(items: ReadonlyArray<T>): T[] => [...items].sort((a, b) => b.createdAt - a.createdAt)
 
 // ---------- Home ----------
 

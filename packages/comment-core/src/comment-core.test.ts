@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import * as Y from "yjs"
-import { ANCHORS, anchorKey, anchorLabel, checkBody, filterThreads, markOrphans, mentionsOf, nextStatus, orderThreads, plainBody, validateAnchor, type Anchor, type Thread } from "./index"
+import { ANCHORS, anchorKey, anchorLabel, checkBody, filterThreads, mentionsOf, nextStatus, orderThreads, plainBody, validateAnchor, type Anchor, type Thread } from "./index"
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
 const range = () => {
@@ -92,13 +92,4 @@ test("filter by status, by who took part, by place", () => {
   expect(filterThreads(all, { mine: { kind: "agent", id: "g1" } })).toHaveLength(2)
   expect(filterThreads(all, { mine: { kind: "person", id: "zz" } })).toHaveLength(0)
   expect(filterThreads(all, { anchorKey: "board/element:b" }, (x) => anchorKey(x.anchor)).map((x) => x.id)).toEqual(["b"])
-})
-
-test("orphans: marked when the target is gone, restored when it is back, kept when unknown", () => {
-  const a = t("a", "open", 1)
-  const gone = markOrphans([a], () => false)
-  expect(gone[0]!.orphaned).toBe(true)
-  expect(markOrphans(gone, () => true)[0]!.orphaned).toBe(false)
-  expect(markOrphans(gone, () => undefined)[0]).toBe(gone[0]!)
-  expect(markOrphans([a], () => true)[0]).toBe(a)
 })

@@ -1,12 +1,14 @@
 // Fake `codex app-server` for tests: answers the handshake and streams a scripted turn.
 // FAKE_CODEX=nologin: no account. Prompt "hang": waits for an interrupt or a steer. Prompt "die": exits.
-// "deaf": ignores the interrupt too. "flood": 3000 deltas.
+// "deaf": ignores the interrupt too. "straggle": hangs, and once stopped its end is told again when the next turn starts. "flood": 3000 deltas.
 // Each turn echoes the effort it got, so tests can check it arrived. Prompt "run:<command>": asks Zorel to approve the
 // command and answers with the decision.
 const out = (m: object) => process.stdout.write(`${JSON.stringify(m)}\n`)
+const partial = (turnId: string) => out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId, itemId: "i1", delta: "partial" } }) // it is at work
 let turn = 0
 let deaf = false
 const asked = new Map<string, string>() // approval request id → the turn waiting on it
+let straggler: string | undefined
 for await (const line of console) {
   const m = JSON.parse(line)
   if (asked.has(m.id) && m.result) {
@@ -21,6 +23,12 @@ for await (const line of console) {
     const id = `tu-${++turn}`
     const text: string = m.params.input[0].text
     out({ id: m.id, result: { turn: { id, status: "inProgress" } } })
+    if (straggler) out({ method: "turn/completed", params: { threadId: "th-1", turn: { id: straggler, status: "interrupted", error: null } } })
+    straggler = text.includes("straggle") ? id : undefined
+    if (straggler) {
+      partial(id)
+      continue
+    }
     if (text.includes("die")) process.exit(3)
     if (text.startsWith("run:")) {
       asked.set(`rq-${turn}`, id)
@@ -38,9 +46,8 @@ for await (const line of console) {
       continue
     }
     deaf = text.includes("deaf")
-    if (deaf) continue
-    if (text.includes("hang")) {
-      out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: "partial" } })
+    if (deaf || text.includes("hang")) {
+      partial(id)
       continue
     }
     out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: `echo ${turn}${m.params.effort ? ` (${m.params.effort})` : ""}` } })

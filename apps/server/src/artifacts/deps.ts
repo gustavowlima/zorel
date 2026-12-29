@@ -13,9 +13,12 @@ export interface Deps {
   readonly chatRoot: (chatId: string) => Effect.Effect<string | undefined>
 }
 
-/** One object store key per saved version: `<workspace>/<artifact>/v<n>`. Server-made, never from a client. */
+/**
+ * A new object store key for one saved version: `<workspace>/<artifact>/<uuid>`, not tied to the version number, so the
+ * bytes go in before the number is taken. A row keeps its key (older ones end in `v<n>`). Server-made, never from a client.
+ */
 // ponytail: one workspace per server today; the segment keeps the key shape of the spec for when there are several.
 export const WORKSPACE_KEY = "w"
-export const blobKey = (artifactId: string, n: number) => `${WORKSPACE_KEY}/${artifactId}/v${n}`
+export const blobKey = (artifactId: string) => `${WORKSPACE_KEY}/${artifactId}/${crypto.randomUUID()}`
 /** The cap of one uploaded object or saved version. */
 export const MAX_ARTIFACT_BYTES = 200 * 1024 * 1024

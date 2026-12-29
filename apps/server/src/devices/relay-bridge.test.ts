@@ -68,6 +68,19 @@ describe("the bridge's answers", () => {
     expect(JSON.parse(dec.decode(res!.body)).body).toBe("hello body")
   })
 
+  // The path was checked as text and run as a URL: "//x/api/keys" passed as "/x/api/keys" and ran as "/api/keys".
+  test("a path that reads one way and runs another reaches nothing", async () => {
+    const asked: string[] = []
+    const w = world({ signature: () => Effect.succeed("valid"), serve: (req) => Effect.promise(() => (asked.push(req.url), echoApp(req))) })
+    const channel = await open(w)
+    for (const path of ["//x/api/workspace/export", "/\\x/api/keys", "/\t/x/api/keys", "http://x/api/keys", "/x\\..\\api\\keys", "/x/../api/keys", "/api/keys"]) {
+      const answer = await w.bridge.answer(channel.seal(get(path)))
+      const status = answer.length ? decodeResponse(channel.open(answer)!)!.status : 400 // no answer: not even a request
+      expect([path, status === 400 || status === 403]).toEqual([path, true])
+    }
+    expect(asked).toEqual([])
+  })
+
   test("a device the server doesn't know is refused, and gets no session", async () => {
     const w = world()
     const hs = w.pair("stranger")

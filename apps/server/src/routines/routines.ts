@@ -25,7 +25,7 @@ import { dayStartDue, forRun, inQuiet, localDate, localMinutes, nextScheduled, o
 import { RoutineFibers } from "./routine-fibers"
 import { type FinishedTurn, Runtime } from "#server/runtime"
 import { AUTOMATIC_WINDOW_MS, MAX_AUTOMATIC_KEY, parseMaxAutomatic } from "#server/runtime/policy"
-import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule"
+import { filterItems, freshItems, keyOf, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule"
 import type { Secrets } from "#server/secrets"
 import { sayToPaired } from "#server/telegram/telegram"
 import { activeOn, briefFrom, profileOf } from "./time-profile"
@@ -33,6 +33,7 @@ import { resultText, Tools } from "#server/connectors/tools"
 import { accountOwner } from "#server/access/visibility"
 
 const TICK = "30 seconds"
+const ONCE_RETRY_MS = 5 * 60_000
 const QUEUE_MAX = 20 // outside events waiting per routine; past it, refused
 const TRIAGE_TIMEOUT = "20 seconds"
 const KEEP_DAYS = 90 // run history kept (the newest 50 of each routine stay whatever their age)
@@ -335,9 +336,14 @@ export const tick = Effect.gen(function* () {
   const fallback = (yield* profileOf(store)).zone
   for (const r of yield* store.dueRoutines(now)) {
     const zone = r.timezone ?? fallback
-    yield* runRoutine(r.id, String(r.nextRunAt)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run failed", { routineId: r.id, cause: String(c) })))
-    // A one-time schedule (spec 013) is done after its run: the routine turns off.
+    const ran = yield* runRoutine(r.id, String(r.nextRunAt)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run failed", { routineId: r.id, cause: String(c) })))
+    // A one-time schedule (spec 013) is done after its run: the routine turns off. Skipped (its chat was busy, its agent
+    // at the hourly limit), it hasn't run yet: it tries again shortly.
     if (r.schedule?.kind === "once") {
+      if (ran === "skipped") {
+        yield* store.updateRoutine(r.id, { nextRunAt: now + ONCE_RETRY_MS })
+        continue
+      }
       yield* store.updateRoutine(r.id, { nextRunAt: null, enabled: false })
       continue
     }
@@ -409,15 +415,17 @@ export const watches = Effect.gen(function* () {
     const { fresh, seen } = freshItems(r.watchSeen, polled.items)
     const wanted = filterItems(fresh, w.filter)
     const label = `New from ${server?.name ?? "the connector"} (${w.tool})`
-    // Seen once queued (the run row keeps them): a full queue leaves them unseen, for the next poll. A message trigger
+    // Seen once queued (the run row keeps them): those a full queue has no room for stay unseen, for the next poll. A message trigger
     // starts one run per message, one at a time (the queue).
     const batches = w.each ? wanted.map((item) => [item]) : wanted.length ? [wanted] : []
-    let took = !batches.length // nothing new (or all filtered out): what's there now is seen
+    let taken = 0
     for (const [i, batch] of batches.entries()) {
       const ran = yield* runRoutine(r.id, `watch-${now}-${i}`, batch, label)
-      if (ran === "queued" || ran === "started") took = true
+      if (ran !== "queued" && ran !== "started") break // no room for this one, nor for those after it
+      taken++
     }
-    if (took) yield* store.updateRoutine(r.id, { watchSeen: seen })
+    const left = new Set(batches.slice(taken).flat().map(keyOf))
+    yield* store.updateRoutine(r.id, { watchSeen: seen.filter((k) => !left.has(k)) })
   }
 })
 

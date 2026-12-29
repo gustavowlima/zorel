@@ -18,7 +18,7 @@ import { blobKey, type Deps, MAX_ARTIFACT_BYTES } from "./deps"
 import { artifactKindOf, indexAttachment, indexChatAttachments, indexChatFile } from "./lazy-index"
 import { levelFor, readsChat, worksIn } from "./levels"
 import { locate } from "./locate"
-import { holdsRefs, indexRefs } from "./refs/refs-index"
+import { holdsRefs, indexRefs, refsOf } from "./refs/refs-index"
 import type { ArtifactRow, ShareRowRecord, VersionRow } from "./repo"
 import { ArtifactReader, ArtifactWriter, type ArtifactReaderShape, type ArtifactWriterShape, type NewVersion, type Principal } from "./service"
 import { isThumbWidth, thumbnail } from "./thumbs"
@@ -155,25 +155,31 @@ export const buildArtifactService = (d: Deps) => {
     }
   }
 
-  // The new version of an artifact Zorel owns: number, object, row, in that order, one at a time.
+  // The new version of an artifact Zorel owns: object, then number and row. Only those two are one at a time: the bytes
+  // may be a slow upload, which must not hold every other save.
   const addVersion = (row: ArtifactRow, input: NewVersion & { readonly body?: ReadableStream<Uint8Array> | Uint8Array; readonly declaredSize?: number }) =>
-    versionLock.withPermits(1)(
-      Effect.gen(function* () {
-        const n = (yield* d.store.artifact(row.id))!.currentVersion + 1
-        const key = blobKey(row.id, n)
-        const storage = d.blobs.active()
+    Effect.suspend(() => {
+      const key = blobKey(row.id)
+      const storage = d.blobs.active()
+      let saved = false
+      return Effect.gen(function* () {
         const stored = yield* refuse(d.blobs.of(storage).put(key, input.body ?? input.bytes, { maxBytes: MAX_ARTIFACT_BYTES, ...(input.declaredSize !== undefined && { size: input.declaredSize }) }))
-        const at = Date.now()
-        const version: VersionRow = {
-          artifactId: row.id, n, name: input.name ?? null, storage, blobKey: key, contentType: input.contentType, size: stored.size, sha256: stored.sha256,
-          authorType: input.author.type, authorId: input.author.id, runId: input.author.runId ?? null, createdAt: at
-        }
-        const patch = { currentVersion: n, updatedAt: at, ...(input.excerpt !== undefined && { excerpt: input.excerpt }) }
-        // Not left here: a row already saved would be taken for a failure, and its object deleted.
-        yield* d.store.addArtifactVersion(version, patch).pipe(Effect.onError(() => Effect.ignore(d.blobs.of(storage).delete(key))), Effect.uninterruptible)
-        return version
-      })
-    )
+        return yield* versionLock.withPermits(1)(
+          Effect.gen(function* () {
+            const n = (yield* d.store.artifact(row.id))!.currentVersion + 1
+            const at = Date.now()
+            const version: VersionRow = {
+              artifactId: row.id, n, name: input.name ?? null, storage, blobKey: key, contentType: input.contentType, size: stored.size, sha256: stored.sha256,
+              authorType: input.author.type, authorId: input.author.id, runId: input.author.runId ?? null, createdAt: at
+            }
+            const patch = { currentVersion: n, updatedAt: at, ...(input.excerpt !== undefined && { excerpt: input.excerpt }) }
+            // Not left here: a row already saved would be taken for a failure, and its object deleted.
+            yield* d.store.addArtifactVersion(version, patch).pipe(Effect.tap(() => Effect.sync(() => { saved = true })), Effect.uninterruptible)
+            return version
+          })
+        )
+      }).pipe(Effect.onError(() => (saved ? Effect.void : Effect.ignore(d.blobs.of(storage).delete(key)))))
+    })
   const authorOf = (who: Principal): NewVersion["author"] => ({ type: who.type, id: who.id })
   const noBytes = new Uint8Array()
 
@@ -187,6 +193,18 @@ export const buildArtifactService = (d: Deps) => {
             : Effect.void
         )
       : Effect.void
+
+  // An embed may pin a version (`ref.v`), which only the embedder's saved bytes say. Unreadable counts as pinned.
+  const pinned = (id: string, n: number) =>
+    Effect.gen(function* () {
+      for (const from of new Set((yield* d.store.artifactRefsTo(id)).map((r) => r.fromArtifact))) {
+        const row = yield* d.store.artifact(from)
+        if (!row) continue
+        const bytes = yield* locate(d, row).pipe(Effect.flatMap((file) => file.body()), Effect.flatMap(bytesOf))
+        if (refsOf(row.kind, bytes).some((r) => r.artifact === id && r.v === n)) return true
+      }
+      return false
+    }).pipe(Effect.orElseSucceed(() => true))
 
   const validRows = (share: ArtifactShare) => validShareRows(d, share)
 
@@ -236,6 +254,14 @@ export const buildArtifactService = (d: Deps) => {
         yield* changed(row.id, v.n)
         return toVersion(v)
       }).pipe(Effect.catchTag("artifact.access_invalid", Effect.die)),
+    dropVersion: (id, n) =>
+      Effect.gen(function* () {
+        if (yield* pinned(id, n)) return
+        const dropped = yield* d.store.dropArtifactVersion(id, n)
+        if (!dropped) return
+        yield* Effect.ignore(d.blobs.of(dropped.storage).delete(dropped.blobKey)) // a leftover is the reconciler's
+        yield* changed(id, (yield* d.store.artifact(id))?.currentVersion) // a history read before this still lists it
+      }),
     setShare: (who, id, share) =>
       Effect.gen(function* () {
         const { row } = yield* view(who, id)

@@ -27,7 +27,10 @@ export const migrateVersions = (d: { readonly store: Repository; readonly blobs:
           yield* dest.put(v.blobKey, streamOf(body.body), { maxBytes: MAX_ARTIFACT_BYTES, size: v.size, sha256: v.sha256 })
         })
         const done = yield* Effect.result(copy)
-        if (done._tag === "Failure") return { moved, failed: { reason: reason(done.failure) } }
+        if (done._tag === "Failure") {
+          if (!(yield* d.store.artifactVersion(v.artifactId, v.n))) continue // dropped meanwhile: nothing left to move
+          return { moved, failed: { reason: reason(done.failure) } }
+        }
         yield* d.store.setVersionStorage(v.artifactId, v.n, target)
         yield* Effect.ignore(d.blobs.of(v.storage).delete(v.blobKey)) // a leftover is the reconciler's
         moved++

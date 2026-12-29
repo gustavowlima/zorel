@@ -147,11 +147,12 @@ export default function Storage() {
         </SettingsGroup>
       )}
       <ArtifactStorageSettings />
-      <SettingsGroup title={t("storage.move.title")}>
+      {/* The server answers only its owner here: for anyone else there is nothing to show. */}
+      {load.import && <SettingsGroup title={t("storage.move.title")}>
         <SettingRow title={t("storage.move.export")} hint={t("storage.move.exportHint")} control={<Button variant="secondary" size="sm" onPress={exportWorkspace}>{t("storage.move.exportAction")}</Button>} />
         <SettingRow title={t("storage.move.import")} hint={importHint}
           control={<>{pending && <Button size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
-      </SettingsGroup>
+      </SettingsGroup>}
       <ResetZorel />
       <ConfirmDialog isOpen={cleaning !== null} title={t("storage.confirmTitle", { name: cleaning ? t(`storage.cleanups.${cleaning}`).toLowerCase() : "" })}
         body={t("storage.confirmBody", { size: formatBytes(report.cleanup.find((c) => c.id === cleaning)?.bytes ?? 0) })} action={t("storage.clean")} cancel={t("common.cancel")}

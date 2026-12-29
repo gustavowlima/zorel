@@ -21,7 +21,7 @@ import { reviseMeetingNotes } from "./notes"
 import { DEFAULT_SPEECH_MODEL, isDownloading, isSpeechModel, type SpeechModelId, removeSpeechModel, speechModelStatus, startSpeechModelDownload } from "./model"
 import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
 import { MeetingRunner } from "./runner"
-import { beginNotes, notesStatus, writeNotes } from "./generate"
+import { beginNotes, meetingDay, notesStatus, writeNotes } from "./generate"
 import { triageSuggestion } from "./triage"
 
 export const MEETINGS_KEY = "meetings-key" // seals the links and keys the hash that finds a live call by its link
@@ -193,7 +193,7 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           const meeting = yield* mine(params.id)
           const items = (yield* store.meetingItemsOf(meeting.id)).filter((i) => payload.ids.includes(i.id))
           if (items.length === 0) return yield* new HttpApiError.BadRequest()
-          const date = new Date(meeting.startedAt ?? meeting.createdAt).toISOString().slice(0, 10)
+          const date = yield* meetingDay(store, meeting)
           const offer = triageSuggestion({ id: meeting.id, title: meeting.title }, items, date, true, new Map((yield* store.segmentsOf(meeting.id)).filter((l) => !l.gap && l.text.trim()).map((l) => [l.seq, l.text.trim()])))!
           const id = crypto.randomUUID()
           yield* store.addSuggestion({ id, ownerId: meeting.personId, connector: "Reuniões", ...offer })

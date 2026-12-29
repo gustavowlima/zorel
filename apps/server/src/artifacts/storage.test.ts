@@ -72,7 +72,9 @@ test("settings are checked, tested, and refused for activation until the test pa
 test("a migration failing midway leaves the unmoved versions on the old backend, readable; running it again finishes", async () => {
   const a = await run(svc.writer.create(ana, { kind: "document", title: "Plano" }))
   for (const t of ["um", "dois", "tres"]) await write(a.id, t)
-  fake.failPut = (key) => key.endsWith("/v2")
+  const keyOf = async (n: number) => (await run(store.artifactVersion(a.id, n)))!.blobKey
+  const [second, third] = [await keyOf(2), await keyOf(3)]
+  fake.failPut = (key) => key === second
   await run(storage.activate("s3"))
   const failed = await idle()
   expect(failed.state).toBe("failed")
@@ -82,7 +84,7 @@ test("a migration failing midway leaves the unmoved versions on the old backend,
   expect(await read(a.id, 1)).toBe("um")
   expect(await read(a.id, 2)).toBe("dois") // still served from disk
   expect(await read(a.id, 3)).toBe("tres")
-  expect([...(await Effect.runPromise(disk.list("w")))].sort()).toEqual([`w/${a.id}/v2`, `w/${a.id}/v3`])
+  expect([...(await Effect.runPromise(disk.list("w")))].sort()).toEqual([second, third].sort())
 
   fake.failPut = () => false
   await run(storage.activate("s3"))
@@ -92,7 +94,7 @@ test("a migration failing midway leaves the unmoved versions on the old backend,
   expect(await Effect.runPromise(disk.list("w"))).toEqual([])
   await write(a.id, "quatro") // new versions go to the active backend
   expect((await run(store.artifactVersion(a.id, 4)))?.storage).toBe("s3")
-  expect([...fake.objects.keys()].sort()).toEqual([1, 2, 3, 4].map((n) => `w/${a.id}/v${n}`))
+  expect([...fake.objects.keys()].sort()).toEqual((await Promise.all([1, 2, 3, 4].map(keyOf))).sort())
 })
 
 test("moving back to disk copies everything and keeps the hashes", async () => {
@@ -116,7 +118,7 @@ test("reconciler: an old object with no row goes, a young one stays, a row witho
   const old = new Date(Date.now() - 3 * 86_400_000)
   utimesSync(orphan, old, old)
   writeFileSync(join(root, "artifacts", "w", "ghost", "v2"), "young")
-  await Effect.runPromise(disk.delete(`w/${a.id}/v1`)) // the row now has no object
+  await Effect.runPromise(disk.delete((await run(store.artifactVersion(a.id, 1)))!.blobKey)) // the row now has no object
   const trashed = await run(svc.writer.create(ana, { kind: "document", title: "Lixo" }))
   await write(trashed.id, "bye")
   await run(svc.writer.trash(ana, trashed.id))

@@ -25,12 +25,8 @@ export const COLOR_IDS: readonly string[] = Object.keys(SWATCHES)
 /** Colour id -> fill hex (the SVG background and fills). */
 export const COLORS: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(SWATCHES).map(([k, v]) => [k, v.fill]))
 
-const CUSTOM = /^#[0-9a-f]{6}$/
 const SHORT = /^#[0-9a-fA-F]{3}$/
 const LONG = /^#[0-9a-fA-F]{6}$/
-
-/** True for the canonical stored custom colour: lowercase "#rrggbb". */
-export const isCustomColor = (v: unknown): v is string => typeof v === "string" && CUSTOM.test(v)
 
 /** "#rgb" / "#RRGGBB" -> "#rrggbb"; null for anything else (no alpha, no names, no missing "#"). */
 export const normalizeCustomColor = (v: unknown): string | null => {

@@ -5,7 +5,7 @@ import { Actor } from "./access/access"
 import { expect, test } from "bun:test"
 import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
-import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer, Logger, Option, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -147,6 +147,22 @@ test("interrupting keeps the partial text and emits interrupted", () =>
     const msgs = yield* store.messages(chat.id)
     expect(msgs.at(-1)).toMatchObject({ role: "assistant", text: "part" })
     expect(msgs.at(-1)!.error).toBeTruthy()
+  })))
+
+// A routine's run waits for its turn's end: cancelled before it started, the turn has to say so too.
+test("a reply cancelled while it waits in the queue tells whoever waits for its end", () =>
+  runWith(":memory:", Hanging, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const ended = yield* Effect.forkChild(runtime.finished.pipe(Stream.filter((t) => t.clientId === "waits"), Stream.runHead))
+    const c = yield* collect(chat.id, (e) => e._tag === "text")
+    yield* runtime.send({ chatId: chat.id, clientId: "works", text: "one" })
+    yield* c.done
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "waits", text: "two" })
+    yield* runtime.interrupt(chat.id, turnId)
+    expect(Option.getOrUndefined(yield* Fiber.join(ended).pipe(Effect.timeout("3 seconds")))).toMatchObject({ turnId, state: "interrupted", messageId: null })
+    yield* runtime.interrupt(chat.id)
   })))
 
 // The turn ends while its tool waits for the person: the tool stops there, and nothing of it is left open.

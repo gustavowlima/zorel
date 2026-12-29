@@ -38,11 +38,13 @@ export interface RoomsDeps {
   compact(artifactId: string, state: Uint8Array, upTo: number): Effect.Effect<void, LiveIo>
   /** Puts a saved version's bytes into the room's document (the kind adapter's `fromSnapshot`); fails when they are not readable. */
   fromSnapshot(kind: EditableKind, doc: Y.Doc, bytes: Uint8Array, by: Principal): Effect.Effect<void, LiveIo>
-  /** A saved version of the room's document; succeeds with its number. */
-  cut(artifactId: string, kind: EditableKind, doc: Y.Doc, by: Principal, runId?: string): Effect.Effect<number | undefined, LiveIo>
+  /** A saved version of the room's document; succeeds with its number. `keep`: it must not replace the one before it. */
+  cut(artifactId: string, kind: EditableKind, doc: Y.Doc, by: Principal, runId?: string, keep?: boolean): Effect.Effect<number | undefined, LiveIo>
   /** The name the server knows (an agent's); a person's is the one their client shows, capped, until a team directory exists. */
   identity(who: Principal): Effect.Effect<{ readonly name: string | undefined }, LiveIo>
   idleMs: number
+  /** The longest unsaved changes wait for a quiet spell before a version is cut anyway. */
+  maxDirtyMs: number
   /** Updates since the last compaction after which the rows are folded into one state. */
   compactEvery: number
 }
@@ -95,6 +97,8 @@ class Room {
   readonly members = new Set<Member>()
   readonly agents = new Set<AgentHold>()
   dirty = false
+  dirtySince: number | undefined // when the oldest unsaved change was made
+  readonly cutting = Semaphore.makeUnsafe(1) // one version at a time, so whoever waits for it sees it saved
   closing: Deferred.Deferred<void> | undefined
   lastWriter: Principal | undefined
   pending = 0 // rows since the last compaction
@@ -273,6 +277,7 @@ export class Rooms {
         yield* this.barrier(room) // the rows are written in order
         this.clearIdle(room)
         room.dirty = false
+        room.dirtySince = undefined
       }).pipe(
         Effect.ensuring(
           Effect.suspend(() => {
@@ -281,6 +286,21 @@ export class Rooms {
           })
         )
       )
+    })
+  }
+
+  /**
+   * Saves what an open room has not saved yet, for a caller about to replace its content: unlike the other cuts it
+   * fails when the version cannot be saved, and the caller must then leave the content alone.
+   */
+  save(artifactId: string): Effect.Effect<void, LiveIo> {
+    return Effect.gen({ self: this }, function* () {
+      const pending = this.rooms.get(artifactId)
+      if (!pending) return
+      const room = yield* Deferred.await(pending)
+      if (room.closing) yield* Deferred.await(room.closing)
+      this.clearIdle(room)
+      yield* room.cutting.withPermits(1)(Effect.suspend(() => (room.dirty ? this.commit(room, room.lastWriter, undefined, true) : Effect.succeed(undefined))))
     })
   }
 
@@ -354,9 +374,11 @@ export class Rooms {
     // The saved rows keep the order of the updates: one writer at a time per room.
     this.fork(room.lock.withPermits(1)(this.store(room, update)).pipe(Effect.catch((e) => this.warn(`live: could not save an update of ${room.id}`, e))))
     this.clearIdle(room)
-    // After a quiet spell the room cuts a version; a fiber of the scope, so closing it never leaves a timer behind.
+    // After a quiet spell the room cuts a version, and while the changes don't stop, every maxDirtyMs; a fiber of the
+    // scope, so closing it never leaves a timer behind.
+    room.dirtySince ??= Date.now()
     room.idle = this.fork(
-      Effect.sleep(this.deps.idleMs).pipe(
+      Effect.sleep(Math.max(0, Math.min(this.deps.idleMs, room.dirtySince + this.deps.maxDirtyMs - Date.now()))).pipe(
         Effect.andThen(
           Effect.suspend(() => {
             room.idle = undefined
@@ -406,12 +428,20 @@ export class Rooms {
   }
 
   private cut(room: Room, by: Principal | undefined, runId?: string): Effect.Effect<number | undefined> {
+    return room.cutting.withPermits(1)(this.commit(room, by, runId)).pipe(
+      Effect.catch((e) => Effect.as(this.warn(`live: could not save a version of ${room.id}`, e), undefined))
+    )
+  }
+
+  /** `cut` without the lock and with the failure left to the caller; the room stays unsaved when it fails. */
+  private commit(room: Room, by: Principal | undefined, runId?: string, keep?: boolean): Effect.Effect<number | undefined, LiveIo> {
     return Effect.suspend(() => {
       if (!by) return Effect.succeed(undefined)
       room.dirty = false
+      room.dirtySince = undefined
       return this.barrier(room).pipe(
-        Effect.andThen(this.deps.cut(room.id, room.kind, room.doc, by, runId)),
-        Effect.catch((e) => Effect.as(this.warn(`live: could not save a version of ${room.id}`, e), undefined))
+        Effect.andThen(this.deps.cut(room.id, room.kind, room.doc, by, runId, keep)),
+        Effect.tapError(() => Effect.sync(() => { room.dirty = true }))
       )
     })
   }
