@@ -380,7 +380,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
             {embedded ? null : (
               <TopBar title={record ? chatTitle(record) : t("chat.untitled")} {...(phone && { sub: memberNames.length ? new Intl.ListFormat(locale()).format(memberNames) : undefined, back: { label: t("nav.back"), onPress: goBack } })}>
                 {phone ? (
-                  <div className="relative ml-auto">
+                  <div className="relative ml-auto phone:order-2!">
                     <div className="sr-only">{processButton}{peopleButton}</div>
                     <Menu
                       trigger={<IconButton icon={More} iconSize={20} label={t("mobile.chat.more")} />}
