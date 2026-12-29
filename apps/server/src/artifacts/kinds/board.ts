@@ -1,6 +1,6 @@
 // The board kind (spec 044 Appendix A): the live state is a Yjs doc, the saved version is the `zorel-board` JSON, the
 // preview is an SVG. The semantic ops and the outline come from board-core; this file only maps the scene to Yjs.
-import { applyOps, type Board, type BoardElement, diffBoards, emptyBoard, outline, parseBoard, serialize, toSvg } from "@zorel/board-core"
+import { applyOps, type Board, type BoardElement, diffBoards, elementText, emptyBoard, outline, overview, parseBoard, serialize, toSvg } from "@zorel/board-core"
 import type { BoardOp } from "@zorel/contracts/board"
 import { Effect } from "effect"
 import { between, docVersion, elementsOf, metaOf, readBoard, writeBoard } from "@zorel/board-core/yjs"
@@ -26,15 +26,24 @@ const summary = (before: Board, after: Board, created: ReadonlyArray<{ alias: st
 }
 
 // kind "arrow" has no element rows: keep the header and the arrows line of the unfiltered outline.
-const outlineOf = (board: Board, q: OutlineQuery): string => {
-  const f = { ...(q.embeds ? { embeds: q.embeds } : {}), ...(q.section ? { frame: q.section } : {}), ...(q.text ? { text: q.text } : {}), ...(q.limit ? { limit: q.limit } : {}) }
+const outlineOf = (board: Board, q: OutlineQuery, textMax: number): string => {
+  const f = { textMax, ...(q.embeds ? { embeds: q.embeds } : {}), ...(q.section ? { frame: q.section } : {}), ...(q.text ? { text: q.text } : {}), ...(q.limit ? { limit: q.limit } : {}) }
   if (q.kind !== "arrow") return outline(board, { ...f, ...(q.kind ? { kind: q.kind as BoardElement["type"] } : {}) })
-  return outline(board, {}).split("\n").filter((l, i) => i === 0 || l.startsWith("arrows:")).join("\n")
+  return outline(board, { textMax }).split("\n").filter((l, i) => i === 0 || l.startsWith("arrows:")).join("\n")
 }
 
+const MAX_CHARS = 8000
+/** What fits: the texts as they are, else shortened, else (nothing asked for in particular) a map of the board. */
 const textOf = (board: Board, q: OutlineQuery): string => {
-  const text = outlineOf(board, q)
-  return q.maxChars && text.length > q.maxChars ? `${text.slice(0, q.maxChars)}… (cut: ask for one frame)` : text
+  const max = q.maxChars ?? MAX_CHARS
+  if (q.element) return (elementText(board, q.element, q.embeds ? { embeds: q.embeds } : {}) ?? `There is no ${q.element} on this board.`).slice(0, max)
+  let text = ""
+  for (const textMax of [400, 80]) {
+    text = outlineOf(board, q, textMax)
+    if (text.length <= max) return text
+  }
+  if (!q.section && !q.text && !q.kind) text = overview(board)
+  return text.length > max ? `${text.slice(0, max)}… (cut: ask for one frame, a text or a kind)` : text
 }
 
 export const boardAdapter: KindAdapter<"board"> = {

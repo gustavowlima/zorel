@@ -66,8 +66,8 @@ const CONNECTOR = {
 export const BOARD_TOOLS = [
   {
     name: "zorel_board_read",
-    description: "Read a board as a compact outline: frames with their items, short aliases (n note, f frame, s shape, a arrow, t text, e embed, g group), arrows as `a1: n1 -> n2 elbow \"label\"`, and its version. Styles show only when not default. Filter by frame, text or kind; a big board comes back capped.",
-    inputSchema: { properties: { board, frame: { type: "string" }, text: { type: "string" }, kind: { type: "string", enum: ["note", "text", "rect", "ellipse", "diamond", "frame", "freehand", "image", "embed", "arrow"] }, limit: { type: "number" } }, required: ["board"] },
+    description: "Read a board as a compact outline: frames with their items, short aliases (n note, f frame, s shape, a arrow, t text, e embed, g group), arrows as `a1: n1 -> n2 elbow \"label\"`, and its version. Styles show only when not default. Filter by frame, text or kind. A long text ends in \"+120 chars\": read it whole with element (its alias). A big board answers with a map of its frames: then read them one by one. Drawings and images are listed, not described.",
+    inputSchema: { properties: { board, element: word("One element by alias, with its whole text."), frame: { type: "string" }, text: { type: "string" }, kind: { type: "string", enum: ["note", "text", "rect", "ellipse", "diamond", "frame", "freehand", "image", "embed", "arrow"] }, limit: { type: "number" } }, required: ["board"] },
     writes: false
   },
   {
@@ -159,7 +159,7 @@ const embedsOf = (ctx: TurnToolCtx, doc: Y.Doc) =>
   })
 
 const read = (open: OpenBoard, a: Args, embeds?: ReadonlyMap<string, string>) => {
-  const q = { ...(embeds ? { embeds } : {}), ...(str(a.frame) ? { section: str(a.frame, 32) } : {}), ...(str(a.text) ? { text: str(a.text, 200) } : {}), ...(str(a.kind) ? { kind: str(a.kind, 16) } : {}), ...(typeof a.limit === "number" ? { limit: a.limit } : {}), maxChars: 8000 }
+  const q = { ...(embeds ? { embeds } : {}), ...(str(a.element) ? { element: str(a.element, 32) } : {}), ...(str(a.frame) ? { section: str(a.frame, 32) } : {}), ...(str(a.text) ? { text: str(a.text, 200) } : {}), ...(str(a.kind) ? { kind: str(a.kind, 16) } : {}), ...(typeof a.limit === "number" ? { limit: a.limit } : {}), maxChars: 8000 }
   return textResult(boardAdapter.outline(open.doc, q))
 }
 

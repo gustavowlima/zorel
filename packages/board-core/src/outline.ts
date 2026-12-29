@@ -17,9 +17,15 @@ export interface OutlineQuery {
   kind?: BoardElement["type"]
   /** Hard cap of listed elements (default 200). */
   limit?: number
+  /** Characters of each text shown (default 400); a longer one ends in "… +120 chars" and is read whole by its alias. */
+  textMax?: number
 }
 
-const quote = (s: string): string => `"${s.replace(/\s+/g, " ").trim().slice(0, 80).replace(/"/g, "'")}"`
+const TEXT_MAX = 400
+const quote = (s: string, max = TEXT_MAX): string => {
+  const text = s.replace(/\s+/g, " ").trim().replace(/"/g, "'")
+  return text.length > max ? `"${text.slice(0, max)}…" +${text.length - max} chars` : `"${text}"`
+}
 const rounded = (n: number): number => Math.round(n / 10) * 10
 
 /** Where a free element sits relative to the nearest frame, in words. */
@@ -51,20 +57,24 @@ const styleWords = (el: BoardElement): { paren: string[]; brace: string[] } => {
   return { paren, brace }
 }
 
-const line = (el: BoardElement, map: AliasMap, embeds?: ReadonlyMap<string, string>): string => {
+const line = (el: BoardElement, map: AliasMap, q: OutlineQuery): string => {
   const a = map.toAlias.get(el.id)!
   const { paren, brace } = styleWords(el)
   const group = el.groupId ? ` group ${map.groups.get(el.groupId)}` : ""
-  if (el.type === "embed") return `${a} embed -> ${embeds?.get(el.id) ?? "(not resolved)"}${el.locked ? " locked" : ""}${group}`
+  if (el.type === "embed") return `${a} embed -> ${q.embeds?.get(el.id) ?? "(not resolved)"}${el.locked ? " locked" : ""}${group}`
   const kind = el.shape && el.shape !== "rect" ? `shape:${el.shape}` : el.type
-  return `${a} ${kind}${paren.length ? `(${paren.join(",")})` : ""}${brace.length ? `{${brace.join(",")}}` : ""}${el.locked ? " locked" : ""}${group}${el.text ? ` ${quote(el.text)}` : ""}${el.author ? ` by ${quote(el.author)}` : ""}`
+  return `${a} ${kind}${paren.length ? `(${paren.join(",")})` : ""}${brace.length ? `{${brace.join(",")}}` : ""}${el.locked ? " locked" : ""}${group}${el.text ? ` ${quote(el.text, q.textMax)}` : ""}${el.author ? ` by ${quote(el.author)}` : ""}`
 }
 
-const arrowLine = (el: BoardElement, from: string, to: string, map: AliasMap): string => {
+/** An arrow's end: the alias it is tied to, else the point where it stops. */
+const endOf = (end: BoardElement["from"], alias: Map<string, string>): string =>
+  end && "shape" in end ? (alias.get(end.shape) ?? "nothing") : end ? `(${rounded(end.x)},${rounded(end.y)})` : "nothing"
+
+const arrowLine = (el: BoardElement, map: AliasMap, q: OutlineQuery): string => {
   const x = extrasOut(el)
   const { paren } = styleWords(el)
   const extra = [...(x.startHead ? [`start:${x.startHead}`] : []), ...(x.endHead && x.endHead !== NEW_ARROW.endHead ? [`end:${x.endHead}`] : []), ...paren]
-  return `${map.toAlias.get(el.id)}: ${from} -> ${to}${x.route ? ` ${x.route}` : ""}${el.text ? ` ${quote(el.text)}` : ""}${extra.length ? ` (${extra.join(", ")})` : ""}`
+  return `${map.toAlias.get(el.id)}: ${endOf(el.from, map.toAlias)} -> ${endOf(el.to, map.toAlias)}${x.route ? ` ${x.route}` : ""}${el.text ? ` ${quote(el.text, q.textMax)}` : ""}${extra.length ? ` (${extra.join(", ")})` : ""}`
 }
 
 /** The compact text an agent reads instead of the raw JSON: by frame, short aliases, arrows as `n1 -> n5 "label"`. */
@@ -94,21 +104,50 @@ export const outline = (board: Board, q: OutlineQuery = {}): string => {
     if (frameOnly && f.id !== frameOnly) continue
     const kids = items.filter((e) => e.frameId === f.id && shown.has(e.id))
     const total = items.filter((e) => e.frameId === f.id).length
-    out.push(`[${alias.get(f.id)} ${quote(f.text)} ${total} items]  ${kids.map((e) => line(e, map, q.embeds)).join("  ")}`.trimEnd())
+    out.push(`[${alias.get(f.id)} ${quote(f.text)} ${total} items]  ${kids.map((e) => line(e, map, q)).join("  ")}`.trimEnd())
   }
   const known = new Set(frames.map((f) => f.id))
   const free = items.filter((e) => (!e.frameId || !known.has(e.frameId)) && shown.has(e.id))
-  if (!frameOnly && free.length) out.push(`free: ${free.map((e) => `${line(e, map, q.embeds)} (${roughPlace(e, frames, alias)})`).join("  ")}`)
+  if (!frameOnly && free.length) out.push(`free: ${free.map((e) => `${line(e, map, q)} (${roughPlace(e, frames, alias)})`).join("  ")}`)
 
   const filtered = !!(q.frame || q.text || q.region || q.kind)
   const touches = (e: BoardElement): boolean =>
     !filtered || [e.from, e.to].some((end) => end && "shape" in end && shown.has(end.shape))
-  const arrows = board.elements.filter((e) => e.type === "arrow" && touches(e)).flatMap((e) => {
-    const f = e.from && "shape" in e.from ? alias.get(e.from.shape) : undefined
-    const t = e.to && "shape" in e.to ? alias.get(e.to.shape) : undefined
-    return f && t ? [arrowLine(e, f, t, map)] : []
-  })
+  const arrows = board.elements.filter((e) => e.type === "arrow" && touches(e)).map((e) => arrowLine(e, map, q))
   if (arrows.length) out.push(`arrows: ${arrows.join(", ")}`)
   if (items.length > shown.size) out.push(`${items.length - shown.size} more, ask for a frame, text, region or kind`)
   return out.join("\n")
+}
+
+/** One element by its alias, its text whole and with its line breaks. */
+export const elementText = (board: Board, alias: string, q: OutlineQuery = {}): string | undefined => {
+  const map = aliasesOf(board)
+  const el = board.elements.find((e) => e.id === map.toId.get(alias))
+  if (!el) return undefined
+  return `${el.type === "arrow" ? arrowLine({ ...el, text: "" }, map, q) : line({ ...el, text: "" }, map, q)}${el.text ? `\n${el.text}` : ""}`
+}
+
+/** A board too big to list whole: its frames with how many items each has, and how the frames are linked. */
+export const overview = (board: Board): string => {
+  const { toAlias: alias } = aliasesOf(board)
+  const shapes = byId(board)
+  const frames = board.elements.filter((e) => e.type === "frame")
+  const known = new Set(frames.map((f) => f.id))
+  const placeOf = (el: BoardElement | undefined): string => (el && known.has(el.id) ? alias.get(el.id)! : el?.frameId && known.has(el.frameId) ? alias.get(el.frameId)! : "free")
+  const count = new Map<string, number>()
+  const links = new Map<string, number>()
+  const add = (to: Map<string, number>, key: string) => to.set(key, (to.get(key) ?? 0) + 1)
+  for (const e of board.elements) {
+    if (e.type === "frame") continue
+    if (e.type !== "arrow") { add(count, placeOf(e)); continue }
+    const [from, to] = [e.from, e.to].map((end) => placeOf(end && "shape" in end ? shapes.get(end.shape) : undefined))
+    if (from !== to) add(links, `${from} -> ${to}`)
+  }
+  return [
+    `board map · ${board.elements.length} elements · too many to list at once`,
+    ...frames.map((f) => `[${alias.get(f.id)} ${quote(f.text, 80)} ${count.get(alias.get(f.id)!) ?? 0} items]`),
+    ...(count.has("free") ? [`free: ${count.get("free")} items outside frames`] : []),
+    ...(links.size ? [`arrows between frames: ${[...links].map(([way, n]) => `${way} (${n})`).join(", ")}`] : []),
+    "Read one part at a time: frame (f1), text or kind."
+  ].join("\n")
 }

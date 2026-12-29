@@ -6,7 +6,7 @@ import type { Effect } from "effect"
 import type * as Y from "yjs"
 
 export interface Author { readonly type: "person" | "agent"; readonly id: string; readonly runId?: string }
-export interface OutlineQuery { readonly page?: string; readonly section?: string; readonly range?: string; readonly maxChars?: number; readonly text?: string; readonly kind?: string; readonly limit?: number; /** Board embeds: element id -> `Title (kind) [state]`, resolved by the caller. */ readonly embeds?: ReadonlyMap<string, string> }
+export interface OutlineQuery { readonly page?: string; readonly section?: string; readonly range?: string; readonly maxChars?: number; readonly text?: string; readonly kind?: string; /** Boards: one element by its alias, read whole. */ readonly element?: string; readonly limit?: number; /** Board embeds: element id -> `Title (kind) [state]`, resolved by the caller. */ readonly embeds?: ReadonlyMap<string, string> }
 export interface Snapshot { readonly bytes: Uint8Array; readonly contentType: string }
 export interface Applied { readonly version: number; readonly summary: string }
 export class OpError { readonly _tag = "OpError"; constructor(readonly message: string, readonly outline?: string) {} }

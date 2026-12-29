@@ -30,3 +30,15 @@ export type DocOp = typeof DocOp.Type
 /** A saved version of a document: canonical Markdown (one unnamed page), or the pages as JSON (`zorel-doc`, see doc-core `encodeDoc`). */
 export const DocSnapshot = Schema.Struct({ markdown: Markdown }).annotate({ identifier: "DocSnapshot" })
 export type DocSnapshot = typeof DocSnapshot.Type
+
+/** A saved document as Markdown to read or keep outside Zorel: the pages one after the other, each under its title. A single unnamed page already is that. */
+export function docMarkdown(saved: string): string {
+  if (!saved.startsWith("{")) return saved
+  try {
+    const file = JSON.parse(saved) as { format?: unknown; pages?: ReadonlyArray<{ title: string; markdown: string }> }
+    if (file.format !== "zorel-doc" || !Array.isArray(file.pages)) return saved
+    return `${file.pages.map((page) => [page.title && `# ${page.title}`, page.markdown.trim()].filter(Boolean).join("\n\n")).join("\n\n")}\n`
+  } catch {
+    return saved // Markdown that happens to start with a brace
+  }
+}

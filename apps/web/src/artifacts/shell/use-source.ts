@@ -4,11 +4,7 @@ import { kindOfFile, type ArtifactMeta } from "@zorel/client"
 import { useMemo } from "react"
 import type { ViewerSource } from "../../components/viewers"
 import { engine } from "../../engine"
-import { artifactBytes } from "./bytes"
-
-const EXTENSION: Readonly<Record<string, string>> = { image: "png", pdf: "pdf", html: "html", document: "md", sheet: "csv", board: "json", table: "json" }
-
-export const viewerName = (a: Pick<ArtifactMeta, "title" | "kind">) => (kindOfFile(a.title).kind !== "unsupported" || !EXTENSION[a.kind] ? a.title : `${a.title}.${EXTENSION[a.kind]}`)
+import { artifactBytes, viewerName } from "./bytes"
 
 /** `fill`: rewrites a text version before it is shown (a document's live fields resolved against that version). */
 export function useSource(a: ArtifactMeta, version: number, fill?: (text: string) => string): ViewerSource {

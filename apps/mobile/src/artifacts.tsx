@@ -2,6 +2,7 @@
 // editing, sharing and trashing stay on the computer.
 import { boardTexts } from "@zorel/board-core/json"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
+import { docMarkdown } from "@zorel/contracts/doc"
 import { sheetPreview } from "@zorel/sheet-core/preview"
 import { drawingOf } from "@zorel/ui/drawing/svg"
 import { useLocalSearchParams } from "expo-router"
@@ -99,7 +100,7 @@ function ArtifactDetail() {
 type Shown = { meta: ArtifactMeta; content: string } // its text; a picture's data URI; a PDF's base64
 // One body per viewer (a lookup, never a chain on the kind). A page and a PDF fill the screen and scroll by themselves.
 const BODY: Record<Exclude<Viewer, "computer">, (props: Shown) => ReactNode> = {
-  markdown: ({ content }) => <Scroll><Markdown text={content} /></Scroll>,
+  markdown: ({ content }) => <Scroll><Markdown text={docMarkdown(content)} /></Scroll>,
   text: ({ content }) => <Scroll><T kind="small" selectable style={styles.mono}>{content}</T></Scroll>,
   sheet: ({ content }) => <Rows rows={sheetPreview(content)?.rows ?? []} />,
   table: ({ content }) => {
