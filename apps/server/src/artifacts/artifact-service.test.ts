@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Context, Effect, Exit, Layer, PubSub, Scope } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, PubSub, Scope } from "effect"
 import { People } from "#server/access/access"
 import { changes } from "#server/lib/changes"
 import { Store } from "../db"
@@ -214,4 +214,31 @@ test("a written version tells every client which artifact changed and its versio
   const event = [...seen].find((c) => c.list !== "threads" && c.id === a.id)
   expect(event).toEqual({ list: "artifacts", id: a.id, version: 1 })
   expect(JSON.stringify(event)).not.toContain("secret")
+})
+
+test("a slow upload does not hold other saves, and interrupting it leaves no row", async () => {
+  const other = await make(ana)
+  const stalled = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(bytes("half a file")) }) // never closed
+  const upload = Effect.runFork(world.writer.upload(ana, { name: "big.bin", contentType: "application/octet-stream", body: stalled }).pipe(Effect.provideService(People, everyone)))
+  await Bun.sleep(50) // the upload is streaming
+  const saved = await run(world.writer.writeVersion(ana, other.id, { bytes: bytes("x"), contentType: "text/markdown", author: { type: "person", id: "ana" } }).pipe(Effect.timeout("2 seconds")))
+  expect(saved.n).toBe(1)
+  await Effect.runPromise(Fiber.interrupt(upload))
+  expect((await run(world.reader.list(ana, { q: "big.bin" }))).length).toBe(0)
+})
+
+test("a superseded version is dropped with its object; a current, named, linked or pinned one stays", async () => {
+  const a = await make(ana)
+  const author = { type: "person", id: "ana" } as const
+  const w = (id: string, text: string, contentType = "text/markdown") => run(world.writer.writeVersion(ana, id, { bytes: bytes(text), contentType, author }))
+  for (const t of ["one", "two", "three", "four", "five"]) await w(a.id, t)
+  await run(world.writer.nameVersion(ana, a.id, 2, "Final"))
+  await Effect.runPromise(world.store.insertLink({ id: "l1", artifactId: a.id, tokenHash: "h-drop", version: 3, passwordHash: null, expiresAt: null, createdBy: "ana", createdAt: 1, revokedAt: null, uses: 0, lastUsedAt: null }))
+  const board = await run(world.writer.create(ana, { kind: "board", title: "Embeds" }))
+  await w(board.id, JSON.stringify({ format: "zorel-board", version: 1, elements: [{ id: "e", type: "embed", ref: { artifact: a.id, mode: "card", v: 4 } }] }), "application/json")
+  const key = (await Effect.runPromise(world.store.artifactVersion(a.id, 1)))!.blobKey
+  expect(existsSync(join(root, "artifacts", key))).toBe(true)
+  for (const n of [1, 2, 3, 4, 5]) await run(world.writer.dropVersion(a.id, n))
+  expect((await run(world.reader.versions(ana, a.id))).map((v) => v.n)).toEqual([5, 4, 3, 2])
+  expect(existsSync(join(root, "artifacts", key))).toBe(false)
 })

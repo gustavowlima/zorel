@@ -2,10 +2,12 @@
 // The state of a run lives in memory: a failed or interrupted run leaves the notes empty, and the screen offers "Gerar notas".
 import { meetingNotesDefaultModel, MeetingNotesRevisionFailed } from "@zorel/contracts"
 import { Effect } from "effect"
-import { Store } from "../db"
+import { type Repository, Store } from "../db"
 import { listModels } from "../engines"
 import { Secrets } from "../secrets"
 import { generateMeeting } from "./extract"
+import { localDate } from "#server/routines/routine-runs"
+import { personZone } from "#server/routines/time-profile"
 import { settingKey } from "#server/suggestions/suggestions"
 import { MEETING_SUMMARY_MODEL } from "./keys"
 import { triageSuggestion } from "./triage"
@@ -27,6 +29,10 @@ export const beginNotes = (id: string) => {
   return true
 }
 
+/** The day a meeting was on where its person is: in UTC an evening call west of Greenwich is already tomorrow. */
+export const meetingDay = (store: Repository, meeting: { personId: string; startedAt: number | null; createdAt: number }) =>
+  Effect.map(personZone(store, meeting.personId), (zone) => localDate(meeting.startedAt ?? meeting.createdAt, zone))
+
 // Call only after `beginNotes` answered true. `explicit`: the model the person picked for this run.
 // `itemsOnly`: the points are made again and the notes (and the suggestion) are left alone.
 export const writeNotes = (meetingId: string, explicit?: string, itemsOnly = false) =>
@@ -39,7 +45,7 @@ export const writeNotes = (meetingId: string, explicit?: string, itemsOnly = fal
     const model = chosen || meetingNotesDefaultModel(yield* listModels(secrets))
     if (!model || !isNotesModel(model)) return yield* new MeetingNotesRevisionFailed({ reason: "invalid_request", until: null })
     const segments = yield* store.segmentsOf(meetingId)
-    const date = new Date(row.startedAt ?? row.createdAt).toISOString().slice(0, 10)
+    const date = yield* meetingDay(store, row)
     const apps = (yield* store.mcpServersFor(null, row.personId)).map((s) => s.name)
     const result = yield* generateMeeting((prompt) => modelAnswer(model, prompt), segments, date, row.title, apps)
     yield* store.setMeetingItems(meetingId, result.items)

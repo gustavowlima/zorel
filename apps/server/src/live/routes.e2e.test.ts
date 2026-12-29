@@ -1,6 +1,6 @@
 // The live socket end to end through the real app (AppLive): two real sockets of the real client converge, an unknown
 // artifact is a 404 before any upgrade. Its own server and data folder.
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test"
 import { joinRoom, type LiveBridge } from "../../../../packages/client/src/live"
 import { emptyBoard } from "@zorel/board-core"
 import { elementsOf, readBoard, writeBoard } from "@zorel/board-core/yjs"
@@ -123,4 +123,52 @@ test("a copy opens with the content it was made from, and the first edit keeps i
   const again = open(copy.id) // the live state was stored once, not added twice
   await until(() => again.status() === "open" && elementsOf(again.doc).size === 1, "still one note")
   again.destroy()
+})
+
+test("restoring a version keeps what was typed since the last one in the history", async () => {
+  const made = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "board", title: "Restaurar" }) })
+  const { id } = (await made.json()) as { id: string }
+  const versions = async () => (await (await api(`/api/artifacts/${id}/versions`)).json()) as Array<{ n: number }>
+  const open = () => joinRoom(id, { open: (_p, e) => bridge.open(`/api/live/${id}`, e) })
+  const a = open()
+  const watcher = open()
+  await until(() => a.status() === "open" && a.writable() && watcher.status() === "open", "open and writable")
+  const note = { id: "n1", type: "note", x: 0, y: 0, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "default" }, text: "typed just before the restore" }
+  writeBoard(a.doc, emptyBoard(), { ...emptyBoard(), elements: [note as never] }, "test")
+  await until(() => elementsOf(watcher.doc).size === 1, "the server has it")
+  // Nothing is saved yet: the idle cut waits for a quiet spell. There is no version 1 either until the restore saves one.
+  expect(await versions()).toEqual([])
+  expect((await api(`/api/artifacts/${id}/versions/1/restore`, { method: "POST" })).status).toBe(200)
+  const texts = await Promise.all((await versions()).map(async (v) => (await api(`/api/artifacts/${id}/bytes?v=${v.n}`)).text()))
+  expect(texts.some((t) => t.includes("typed just before the restore"))).toBe(true)
+  a.destroy()
+  watcher.destroy()
+})
+
+test("live cuts by one person in the same 5 minutes keep only the newest; the next window starts a new one", async () => {
+  const made = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "board", title: "Pausas" }) })
+  const { id } = (await made.json()) as { id: string }
+  const versions = async () => ((await (await api(`/api/artifacts/${id}/versions`)).json()) as Array<{ n: number }>).map((v) => v.n)
+  // Each round writes and leaves: the last socket leaving cuts a version.
+  const edit = async (text: string, newest: number) => {
+    const a = joinRoom(id, { open: (_p, e) => bridge.open(`/api/live/${id}`, e) })
+    await until(() => a.status() === "open" && a.writable(), "open and writable")
+    const note = { id: text, type: "note", x: 0, y: 0, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "default" }, text }
+    writeBoard(a.doc, readBoard(a.doc), { ...readBoard(a.doc), elements: [note as never] }, "test")
+    await Bun.sleep(100)
+    a.destroy()
+    for (let i = 0; i < 200 && (await versions())[0] !== newest; i++) await Bun.sleep(20)
+    await Bun.sleep(100) // the drop comes after the new one is saved
+  }
+  try {
+    setSystemTime(new Date("2030-01-01T12:01:00Z"))
+    await edit("one", 2)
+    await edit("two", 3)
+    expect(await versions()).toEqual([3, 1])
+    setSystemTime(new Date("2030-01-01T12:06:00Z"))
+    await edit("three", 4)
+    expect(await versions()).toEqual([4, 3, 1])
+  } finally {
+    setSystemTime()
+  }
 })

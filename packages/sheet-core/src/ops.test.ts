@@ -158,3 +158,8 @@ test("parseInput: a leading apostrophe forces text", () => {
   expect(parseInput("'05", "pt-BR")).toEqual({ value: "05" })
   expect(parseInput("'=1+1", "en")).toEqual({ value: "=1+1" })
 })
+
+test("csv: a text cell that Excel would run as a formula gets a leading quote; numbers stay", () => {
+  expect(toCsv([["=1+1", "+55 11 99999", "-x", "@SUM(A1)", "\tx", "\rx"]])).toBe("'=1+1,'+55 11 99999,'-x,'@SUM(A1),'\tx,\"'\rx\"")
+  expect(toCsv([[-5, "-5", "+5", "-1.5e3", "a=b"]])).toBe("-5,-5,+5,-1.5e3,a=b")
+})

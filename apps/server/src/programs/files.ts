@@ -152,7 +152,7 @@ export const makeFiles = (d: { readonly store: Repository; readonly reader: Arti
         return sentOf(meta, version.n)
       }
       const made = yield* converted(use, bytes)
-      yield* d.rooms.flush // what someone typed a moment ago is a version of its own before this one
+      yield* said(d.rooms.save(meta.id)) // what someone typed a moment ago is a version of its own before this one
       yield* Effect.flatMap(liveVersion(who, meta.id), (now) => unchanged(now, onto.version))
       return sentOf(meta, yield* writeLive(who, meta.id, use, made, bytes))
     })
