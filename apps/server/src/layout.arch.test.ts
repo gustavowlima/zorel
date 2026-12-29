@@ -8,14 +8,7 @@ import { readdirSync } from "node:fs"
 
 const STAY = ["db", "engines", "entry", "main", "migrate", "runtime", "schema", "secrets"]
 
-/** Loose files, with their tests, that still wait for their folder. This list only gets shorter. */
-const TO_MOVE = `
-
-`
-  .split(/\s+/)
-  .filter(Boolean)
-
 test("a new file goes in the folder of its subject, not loose in src/", () => {
   const loose = readdirSync(import.meta.dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".arch.test.ts"))
-  expect([...new Set(loose.map((f) => f.split(".")[0]!))].sort()).toEqual([...STAY, ...TO_MOVE].sort())
+  expect([...new Set(loose.map((f) => f.split(".")[0]!))].sort()).toEqual(STAY)
 })
