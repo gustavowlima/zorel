@@ -240,7 +240,7 @@ async function send(chatId: string, body: { text: string; model?: string; attach
       )
       yield* Deferred.await(ready)
       yield* c.send({ chatId, clientId: crypto.randomUUID(), ...body })
-      yield* Deferred.await(idle).pipe(Effect.timeout("5 seconds"))
+      yield* Deferred.await(idle).pipe(Effect.timeout("20 seconds")) // a first browser start on a cold machine takes more than 5
       yield* Fiber.interrupt(fiber)
       return { events, openWhileWaiting }
     })
@@ -1178,7 +1178,7 @@ const listening = (chatId: string, act: () => Promise<unknown>) =>
       )
       yield* Deferred.await(ready)
       yield* Effect.promise(act)
-      yield* Deferred.await(idle).pipe(Effect.timeout("5 seconds"))
+      yield* Deferred.await(idle).pipe(Effect.timeout("20 seconds")) // a first browser start on a cold machine takes more than 5
       yield* Fiber.interrupt(fiber)
       return events
     })
@@ -2100,7 +2100,7 @@ test("vault: only the agents on the list, only while they are on it; the request
   for (const i of await api((c) => c.vault.list())) await api((c) => c.vault.remove({ params: { id: i.id } }))
 })
 
-const chromium = existsSync("/Applications/Google Chrome.app") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
+const chromium = existsSync("/Applications/Google Chrome.app") || !!Bun.which("google-chrome") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
 test.skipIf(!chromium)("vault: an agent signs in and the password is in no reply, event, step, card, history or audit entry, even when the site shows it", async () => {
   const got: string[] = []
   const shop = Bun.serve({
