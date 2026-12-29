@@ -22,7 +22,7 @@ function timeText(state: Wait["state"], until: number, endedAt: number | null): 
 
 /** How it stands, in words. */
 function waitText(wait: Pick<Wait, "state" | "exitCode" | "startedAt" | "endedAt" | "until">): string {
-  if (wait.until !== null) return timeText(wait.state, wait.until, wait.endedAt)
+  if (wait.until != null) return timeText(wait.state, wait.until, wait.endedAt)
   if (wait.state === "running") return m("waitRunning")
   if (wait.state !== "ended") return m(`wait_${wait.state}`)
   if (wait.exitCode === null) return m("waitNoRun")
@@ -30,14 +30,14 @@ function waitText(wait: Pick<Wait, "state" | "exitCode" | "startedAt" | "endedAt
 }
 
 /** The same, with the time so far while a command runs. */
-export const WaitState = ({ wait }: { wait: Wait }) => <>{waitText(wait)}{wait.state === "running" && wait.until === null ? <>{" "}<Elapsed since={wait.startedAt} /></> : null}</>
+export const WaitState = ({ wait }: { wait: Wait }) => <>{waitText(wait)}{wait.state === "running" && wait.until == null ? <>{" "}<Elapsed since={wait.startedAt} /></> : null}</>
 
 const WORDS = "flex min-h-(--control-h-xs) min-w-0 items-center gap-2 rounded-control px-1.5 text-fg-secondary"
 
 export function WaitRow({ wait }: { wait: Wait }) {
   const { waitOpen, stopping, actions } = useChatCtx()
   const running = wait.state === "running"
-  const timed = wait.until !== null
+  const timed = wait.until != null // an older server has no such field: a command
   const Icon = timed ? Clock : Terminal
   const words = (
     <>

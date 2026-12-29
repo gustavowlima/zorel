@@ -39,7 +39,7 @@ function stateText({ task, state, subs, isNew }: Part): string {
 /** The same, and what it waits for: a time, or a command with the time so far, whose name is cut before its time is. */
 export function PartState({ part }: { part: Part }) {
   if (!part.wait) return <span className="flex-none">{stateText(part)}</span>
-  if (part.wait.until !== null) return <span className="flex-none" title={part.wait.why}>{m("partWaitsUntil", { time: time(part.wait.until, Date.now()) })}</span>
+  if (part.wait.until != null) return <span className="flex-none" title={part.wait.why}>{m("partWaitsUntil", { time: time(part.wait.until, Date.now()) })}</span>
   return <span className="flex min-w-0" title={part.wait.why}><span className="truncate">{m("partWaitsFor", { what: inSentence(part.wait.why) })}</span><span className="flex-none">,&nbsp;<Elapsed since={part.wait.startedAt} /></span></span>
 }
 
@@ -85,7 +85,7 @@ export function WorkCard({ work }: { work: Work }) {
     )
   }
   const fresh = parts.filter((p) => p.isNew).length
-  const moving = parts.filter((p) => p.state === "working" || p.wait?.until === null).length
+  const moving = parts.filter((p) => p.state === "working" || (p.wait && p.wait.until == null)).length
   return (
     <RowCard as="section" aria-label={title} data-work={work.id} className="p-1">
       <div className="flex flex-col gap-2 px-3 pt-2.5 pb-3">

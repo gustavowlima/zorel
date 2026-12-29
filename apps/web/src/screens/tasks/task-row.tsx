@@ -31,7 +31,7 @@ export function Face({ agents, id, size = 28 }: { agents: readonly Agent[]; id: 
 export function detail(task: Task, state: TaskState, { agents, statuses, running }: Crew, now = Date.now()): string | null {
   const left = waitOf(task, running)
   const mates = (statuses[workChat(task)]?.waits ?? []).filter((w) => w.agentId === task.agentId).flatMap((w) => w.on)
-  const awaited = mates.length ? mates.map((id) => agentName(agents, id)).join(", ") : left?.until === null && inSentence(left.why)
+  const awaited = mates.length ? mates.map((id) => agentName(agents, id)).join(", ") : left && left.until == null && inSentence(left.why)
   const until = !mates.length && left?.until != null ? m("waitsUntil", { time: time(left.until, now) }) : null
   const details: Record<TaskState, string | null> = {
     yours: t("tasks.finished", { age: formatAge(task.updatedAt, now) }),

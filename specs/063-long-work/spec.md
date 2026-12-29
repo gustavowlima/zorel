@@ -1,6 +1,6 @@
 # 063 Long work that doesn't hold the agent
 
-Status: accepted (owner, 2026-12-28). Steps 1 and 2 built, step 3 not started. Builds on 062 (request card), 059 (watcher) and 011 (approvals). One new table.
+Status: accepted (owner, 2026-12-28). Built, all three steps. Builds on 062 (request card), 059 (watcher) and 011 (approvals). One new table.
 Tucano 0.9.2 (Apache-2.0) was read for comparison; no code copied.
 
 ## The problem
@@ -66,7 +66,7 @@ Output goes to a file in the data folder, 5 MB at most, removed after 7 days.
 
 1. **Built.** The command: tool, permission, sandbox, call back, restart. The line in the chat with Stop.
 2. **Built.** The output beside the chat, live; the request's card ("Waits for: test suite, 6 min") and the Tasks screen (under Waiting); the line over the message box, one at most: a request out of sight comes first, then the last command ("and 1 more").
-3. The time. See below.
+3. **Built.** The time. See below.
 
 Each step is useful alone and can be the last one.
 
@@ -88,7 +88,7 @@ Each step is useful alone and can be the last one.
 
 - Waiting for a page, a file or a webhook to change: routines already have triggers for that.
 - Keeping commands alive after Zorel closes. It needs a service of its own on three systems.
-- The phone's own look: it shows the agent's reply and gets the notice when it goes on, as today.
+- The phone's own look in the chat: it shows the agent's reply and gets the notice when it goes on, as today. Its Tasks list says what a task waits for.
 
 ## Decided
 

@@ -57,7 +57,7 @@ export function WorkLine({ hidden, onShow }: { hidden: ReadonlySet<string>; onSh
   const asked = askedIn(away)[0]
   const to = away.find((w) => w.parts.some((p) => p.approval && p.approval === asked?.approval)) ?? away.at(-1)
   if (!to) {
-    const running = waits.filter((w) => w.state === "running" && w.until === null && hidden.has(w.id)) // a time runs nothing
+    const running = waits.filter((w) => w.state === "running" && w.until == null && hidden.has(w.id)) // a time runs nothing
     const last = running.at(-1)
     return last ? (
       <div className={LINE}>
