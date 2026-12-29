@@ -293,7 +293,8 @@ At that name Zorel answers only `/mcp` and its file addresses; the app, the sign
 `ZOREL_MCP_URL` set, those answer only at the name of `ZOREL_PUBLIC_URL` or of an origin in `ZOREL_ALLOWED_ORIGINS`, and on the
 machine itself (`localhost`, `127.0.0.1`): a visit by the machine's IP or by another name gets 404. So a proxy in front must
 pass the `Host` header as it came (as above; one that replaces it with its own would open everything at that name). Without a valid token
-`/mcp` gives nothing, and repeated wrong ones from an address are refused. TLS ends at Cloudflare, so it can read what the AI
+`/mcp` gives nothing, and repeated wrong ones from an address are refused (a good one never is; behind a tunnel or proxy,
+`ZOREL_TRUSTED_PROXIES` is what tells one visitor from another). TLS ends at Cloudflare, so it can read what the AI
 reads and writes.
 
 ## Backup and restore
