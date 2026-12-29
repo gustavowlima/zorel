@@ -1,7 +1,7 @@
 // Knowledge pages: search/read in the chat's scopes; a write waits for the person's OK (the Save page card), then
 // lands as a version.
 import { Effect } from "effect"
-import { readPage, scopesOf, sectionOf, snippet } from "../context"
+import { readPage, scopesOf, sectionOf, snippet } from "#server/memory/context"
 import { normalize } from "../db"
 import { KNOWLEDGE_TOOLS, staleWrite } from "#server/agents/team"
 import { str, textResult } from "#server/connectors/tools"

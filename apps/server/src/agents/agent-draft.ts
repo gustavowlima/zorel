@@ -4,7 +4,7 @@
 // (`locked`) are given to the model as fixed and put back verbatim on the first agent, whatever it answered.
 import { type ImproveInstructionsInput, type DraftAgentInput, type DraftedAgent, DraftFailed } from "@zorel/contracts"
 import { Effect } from "effect"
-import { ask } from "#server/chat"
+import { ask } from "#server/memory/chat"
 import type { Repository } from "#server/db"
 import { classifyMessage, PROVIDERS, type EngineFailure } from "#server/engines"
 import { createInputs } from "./team"

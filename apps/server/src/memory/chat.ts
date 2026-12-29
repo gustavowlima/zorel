@@ -8,20 +8,20 @@ import { join } from "node:path"
 import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
 } from "./context"
-import { hasCredential, redact } from "./observability"
-import { boardText } from "./runtime/tasks"
-import { normalize, Store, type Repository } from "./db"
-import { LOCAL_ACTOR } from "./access"
-import { ownedStore } from "./visibility"
+import { hasCredential, redact } from "#server/observability"
+import { boardText } from "#server/runtime/tasks"
+import { normalize, Store, type Repository } from "#server/db"
+import { LOCAL_ACTOR } from "#server/access"
+import { ownedStore } from "#server/visibility"
 import { nearest, vectorsReady } from "./vectors"
-import { DataDir } from "./storage/data-dir"
+import { DataDir } from "#server/storage/data-dir"
 
 // How much of the memory rides along pinned: the full budget until the local model is ready (without it, paraphrased
 // questions only reach unpinned facts by the map and words), half once it is.
 export const pinBudget = () => (vectorsReady() ? LEAN_MEMORY_BUDGET : MEMORY_BUDGET)
-import { knowledgeOf, learningOf, memoryModeOf } from "./agents/team"
-import { cheapModel, Engines, type EngineEvent, type EngineFailure, type TurnTools } from "./engines"
-import { reachOf } from "./engines/fs-scope"
+import { knowledgeOf, learningOf, memoryModeOf } from "#server/agents/team"
+import { cheapModel, Engines, type EngineEvent, type EngineFailure, type TurnTools } from "#server/engines"
+import { reachOf } from "#server/engines/fs-scope"
 
 export class NotFound extends Data.TaggedError("NotFound")<{}> {}
 export class Busy extends Data.TaggedError("Busy")<{}> {}

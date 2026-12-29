@@ -3,7 +3,7 @@
 // It also waits for a time (`after`): nothing runs, so nothing is asked.
 import { Effect } from "effect"
 import { mkdirSync } from "node:fs"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { commandBox } from "../engines/command-box"
 import { ensureReach, reachOf } from "../engines/fs-scope"
 import { cardText, decideCommand, TOO_LARGE } from "../engines/policy"

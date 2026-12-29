@@ -6,7 +6,7 @@ import { Effect, Semaphore } from "effect"
 import { Actions } from "../audit"
 import { MAX_CHAIN_TURNS } from "./chain-plan"
 import { listsChanged, tasksChanged } from "../changes"
-import { members } from "../chat"
+import { members } from "#server/memory/chat"
 import type { PartJoined, RuntimeCore } from "./core"
 import { ev, quietly } from "./policy"
 

@@ -7,10 +7,10 @@
 import { join } from "node:path"
 import { type Agent, type Chat, isPassReply, MENTION_RE, type Memory, type Message, type Project } from "@zorel/contracts"
 import { Option, Schema } from "effect"
-import { handleFromName, normalize, STOPWORDS } from "./db"
-import type { Turn, TurnMessage, TurnTools } from "./engines"
-import type { Reach } from "./engines/fs-scope"
-import { firstOf } from "./text"
+import { handleFromName, normalize, STOPWORDS } from "#server/db"
+import type { Turn, TurnMessage, TurnTools } from "#server/engines"
+import type { Reach } from "#server/engines/fs-scope"
+import { firstOf } from "#server/text"
 
 export const WINDOW = 30 // messages kept verbatim after a consolidation
 export const MAX_AFTER = 50 // more than this since the summary triggers a consolidation

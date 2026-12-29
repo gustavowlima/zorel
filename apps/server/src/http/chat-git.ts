@@ -1,7 +1,7 @@
 import { GitFailed } from "@zorel/contracts"
 import { Effect } from "effect"
 import { join } from "node:path"
-import { ask, projectFor } from "../chat"
+import { ask, projectFor } from "#server/memory/chat"
 import { DataDir } from "#server/storage/data-dir"
 import { branchFor, cleanMessage, Git, parsePrDraft } from "#server/git/git"
 import { Store } from "../db"

@@ -19,7 +19,7 @@ import { Pricing } from "../src/accounts/pricing"
 import { Runtime } from "../src/runtime"
 import { Secrets } from "../src/secrets"
 import { Tools } from "../src/connectors/tools"
-import { startVectors, vectorsReady } from "../src/vectors"
+import { startVectors, vectorsReady } from "../src/memory/vectors"
 import { Workspace } from "../src/workspace/workspace"
 
 const MODEL = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "sonnet"

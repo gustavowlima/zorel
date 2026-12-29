@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { Store } from "./db"
+import { Store } from "#server/db"
 import { memoryScorecard, type ScorecardFact } from "./memory-scorecard"
 
 test("a fact carried and kept still counts as carried, with no friction", () => {

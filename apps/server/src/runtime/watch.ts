@@ -4,7 +4,7 @@
 import type { Chat } from "@zorel/contracts"
 import { Effect } from "effect"
 import { listsChanged } from "../changes"
-import { members } from "../chat"
+import { members } from "#server/memory/chat"
 import type { TurnRow } from "../db"
 import { accountOwner } from "../visibility"
 import type { RuntimeCore } from "./core"

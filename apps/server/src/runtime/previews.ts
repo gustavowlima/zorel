@@ -1,7 +1,7 @@
 // Previews: shared by zorel_preview (an agent) and the chat's Run (the person).
 import { Effect } from "effect"
 import type { Chat } from "@zorel/contracts"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { freePort, outputTail, portsOf, previewFolder, previewKey, previewLine, waitForPort } from "#server/workspace/preview"
 import { Procs } from "#server/workspace/procs"
 import { sharedRun } from "../scoped-run"

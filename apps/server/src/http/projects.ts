@@ -14,7 +14,7 @@ import { forgetConnector, Secrets } from "../secrets"
 import { Tools } from "#server/connectors/tools"
 import { notFound, seen } from "../route-helpers"
 import { Workspace } from "#server/workspace/workspace"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { found } from "./shared"
 
 export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>

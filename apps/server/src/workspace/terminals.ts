@@ -18,7 +18,7 @@ import { closeWhenEnded } from "#server/server-mode/live-sessions"
 import { Store } from "#server/db"
 import { scopedRun } from "#server/scoped-run"
 import { Workspace } from "./workspace"
-import { projectFor } from "#server/chat"
+import { projectFor } from "#server/memory/chat"
 import { type Proc, Procs, subtree } from "./procs"
 import { which } from "#server/cli/index"
 

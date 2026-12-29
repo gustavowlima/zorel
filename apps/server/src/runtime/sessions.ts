@@ -2,7 +2,7 @@
 // mid-reply, a native call's approval).
 import type { Access, Effort } from "@zorel/contracts"
 import { Effect, Stream } from "effect"
-import { memoryNote } from "../context"
+import { memoryNote } from "#server/memory/context"
 import type { AccountRow, TurnRow } from "../db"
 import { commandOf } from "../engines/claude-sdk"
 import type { Approver, EngineSession } from "../engines/session"

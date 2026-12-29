@@ -4,7 +4,7 @@
 // again (nothing is lost when the folder is new, moved or restored).
 import { mkdirSync, watch } from "node:fs"
 import { Effect, Layer } from "effect"
-import { Store } from "./db"
+import { Store } from "#server/db"
 
 const SETTLE_MS = 300 // changes this close together make one sync (an editor's save is several events)
 

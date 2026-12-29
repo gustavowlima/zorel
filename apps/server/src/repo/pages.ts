@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { hashOf, markdownFiles, parsePageText, readText, titleOfFile } from "../page-files"
+import { hashOf, markdownFiles, parsePageText, readText, titleOfFile } from "#server/memory/page-files"
 import { pages, pageVersions } from "../schema"
 import { now } from "./shared"
 import { ftsQuery } from "../text"

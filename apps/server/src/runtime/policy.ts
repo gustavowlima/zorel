@@ -4,7 +4,7 @@
 import type { Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent, WorkStep } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
-import { Busy, NotFound } from "../chat"
+import { Busy, NotFound } from "#server/memory/chat"
 import { STEP_RESULT_CHARS } from "../repo/steps"
 
 export { STEP_RESULT_CHARS }

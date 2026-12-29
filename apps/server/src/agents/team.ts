@@ -7,7 +7,7 @@
 import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
 import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
-import { handleOf } from "#server/context"
+import { handleOf } from "#server/memory/context"
 import { PROVIDERS } from "#server/engines"
 import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "#server/setup/plan"
 

@@ -1,7 +1,7 @@
 // The agent's own Linux computer (spec 009: tools that run there, never on this machine) and the person's computer
 // apps given to it (spec 008).
 import { Effect } from "effect"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { checkFolder, COMPUTER_TOOL_NAMES, WRITING_COMPUTER_TOOLS } from "#server/computer/computer"
 import { CHANGING_DESKTOP_TOOLS, DESKTOP_TOOL_NAMES } from "#server/computer/desktop-apps"
 import { STEP_RESULT_CHARS } from "../runtime/policy"

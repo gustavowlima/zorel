@@ -20,7 +20,7 @@ import { DataDir, DbPath } from "./data-dir"
 import { Computers } from "#server/computer/computer"
 import { dbPathIn, defaultDataDir } from "./db-location"
 import { Store } from "#server/db"
-import { PAGES_DIR } from "#server/page-files"
+import { PAGES_DIR } from "#server/memory/page-files"
 import { Runtime } from "#server/runtime"
 import { isShared, namesToForget, Secrets } from "#server/secrets"
 

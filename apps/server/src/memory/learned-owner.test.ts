@@ -6,9 +6,9 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { consolidate } from "./chat"
-import { DataDir } from "./storage/data-dir"
-import { Store } from "./db"
-import { Engines } from "./engines"
+import { DataDir } from "#server/storage/data-dir"
+import { Store } from "#server/db"
+import { Engines } from "#server/engines"
 
 const says = (memories: ReadonlyArray<{ scope: string; text: string; evidence: number[] }>) =>
   Layer.succeed(Engines, { run: () => Stream.make({ type: "text", delta: JSON.stringify({ summary: "S", memories }) }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } }) } as never)

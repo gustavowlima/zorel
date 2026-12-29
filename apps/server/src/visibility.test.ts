@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { LOCAL_ACTOR } from "./access"
-import { recall } from "./chat"
+import { recall } from "./memory/chat"
 import { Store } from "./db"
 import { channelPolicy, decidable, ownedStore } from "./visibility"
 

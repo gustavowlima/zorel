@@ -1,7 +1,7 @@
 // The chat's browser: Zorel's own tools. Reading never asks; acting asks when the agent's access is "ask", like any
 // tool that writes.
 import { Effect } from "effect"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "#server/browser/browser-tools"
 import { cardText, TOO_LARGE } from "../engines/policy"
 import { mask } from "../observability"
