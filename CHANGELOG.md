@@ -15,8 +15,17 @@ section is also the release's notes on GitHub.
 - **Removing an admin, or lowering their role, cancels the invitations still open,** so none of them can bring the person back.
 - **Codex asks before moving a file out of the project's folder.**
 
+### Changed
+
+- **An artifact's history keeps one version per person every five minutes of editing,** not one per pause. Versions you
+  named, restored, shared by a link or that came from an agent all stay.
+
 ### Fixed
 
+- **Restoring a version keeps what was typed just before it,** as a version of its own. Nonstop editing is now saved every minute.
+- **A slow upload no longer holds up everyone else's saves.**
+- **Meetings are dated in your time zone.** One at night could get the next day's date, and its due dates with it.
+- **A sheet downloaded as CSV can't run a formula hidden in a text cell** when it opens in Excel.
 - **Freeing up space keeps what your routines produced:** their steps' outputs were taken for files of deleted chats.
 - **A routine no longer hangs** when its reply is cancelled while it waits in the queue.
 - **A routine that watches a connector handles every message,** also when more arrive at once than it can queue.
