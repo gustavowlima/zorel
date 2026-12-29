@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { ArtifactFolder, ArtifactMeta } from "@zorel/client"
-import { type Entry, chipCounts, entriesOf, filterEntries, rowsOf, sortEntries } from "./rules"
+import { type Entry, entriesOf, filterEntries, rowsOf, sortEntries } from "./rules"
 import { agentAvatarMenu, headerMenu, listItemMenu, newMenu, trashItemMenu } from "../../artifacts/shell/menus"
 
 const NOW = new Date(2026, 11, 6, 15).getTime()
@@ -12,10 +12,8 @@ const fol = (id: string, over: Partial<ArtifactFolder> = {}): ArtifactFolder => 
 const ids = (es: readonly Entry[]) => es.map((e) => (e.type === "folder" ? e.folder.id : e.artifact.id))
 const E = (artifacts: ArtifactMeta[], folders: ArtifactFolder[] = []) => entriesOf(artifacts, folders)
 
-test("html and diagram count under the file chip, and the owner filter narrows the counts", () => {
+test("html and diagram go under the file chip, and the owner filter narrows the list", () => {
   const items = [art("a"), art("b", { kind: "html" }), art("c", { kind: "diagram", ownerType: "agent" }), art("d", { kind: "sheet", ownerType: "agent" })]
-  expect(chipCounts(E(items), "all")).toMatchObject({ document: 1, sheet: 1, file: 2, board: 0 })
-  expect(chipCounts(E(items), "agents")).toMatchObject({ document: 0, sheet: 1, file: 1 })
   expect(ids(filterEntries(E(items), { chip: "file", owner: "all" }))).toEqual(["b", "c"])
   expect(ids(filterEntries(E(items), { chip: null, owner: "people" }))).toEqual(["a", "b"])
 })
@@ -31,9 +29,8 @@ test("rows are a heading then its items, newest group first", () => {
   expect(rows.map((r) => (r.type === "heading" ? r.key : ids([r.entry])[0]))).toEqual(["today", "new", "older", "old"])
 })
 
-test("folders are a type: they count under their own chip, sort and group with the artifacts by the active order", () => {
+test("folders are a type: they filter under their own chip, sort and group with the artifacts by the active order", () => {
   const entries = E([art("a", { updatedAt: NOW - 1000 }), art("b", { updatedAt: NOW - 3000 })], [fol("f", { updatedAt: NOW - 2000 }), fol("g", { updatedAt: NOW - 9 * 86_400_000 })])
-  expect(chipCounts(entries, "all").folder).toBe(2)
   expect(ids(sortEntries(entries, "updated"))).toEqual(["a", "f", "b", "g"])
   expect(ids(sortEntries(entries, "title"))).toEqual(["a", "b", "f", "g"])
   expect(ids(filterEntries(entries, { chip: "folder", owner: "all" }))).toEqual(["f", "g"])

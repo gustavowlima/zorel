@@ -43,9 +43,6 @@ export function previewOf(c: Chat, agents: ReadonlyArray<Agent>): { by: string |
   return { by, text: c.preview }
 }
 
-// Chats waiting on the person: the dot on the menu button and its count.
-export const waitingCount = (statuses: Readonly<Record<string, ChatStatus>>) => Object.values(statuses).filter((s) => s.state === "waiting").length
-
 // ---------- who answers ----------
 
 // The chat's agents in its order (the first leads and answers when no one is named), teammates only.
@@ -193,9 +190,6 @@ export function looseAsks(messages: ReadonlyArray<Message>, lives: ReadonlyArray
     ...approvals.filter((a) => !a.turnId || !live.has(a.turnId)).map((a) => ({ at: undefined, agentId: a.agentId, ask: open(a) }))
   ]
 }
-
-// Newest first, so the request that just came in is on top.
-export const byNewest = <T extends { createdAt: number }>(items: ReadonlyArray<T>): T[] => [...items].sort((a, b) => b.createdAt - a.createdAt)
 
 // ---------- Home ----------
 

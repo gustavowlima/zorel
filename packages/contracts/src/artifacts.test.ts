@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
 import { Api } from "./api"
-import { ArtifactNotFound, ArtifactRef, ArtifactsGroup, ArtifactShare, isEditableKind, KIND_OPS, NewArtifact, SelectionContext } from "./artifacts"
+import { ArtifactNotFound, ArtifactRef, ArtifactsGroup, ArtifactShare, KIND_OPS, NewArtifact, SelectionContext } from "./artifacts"
 import { DocOp } from "./doc"
 import { TableOp } from "./table"
 import { Awareness } from "./live"
@@ -11,8 +11,7 @@ const ok = (schema: Schema.Top, value: unknown) => Schema.is(schema as Schema.Sc
 
 describe("artifacts contracts", () => {
   test("editable kinds are the ones with ops", () => {
-    for (const kind of ["document", "sheet", "board", "table"]) expect(isEditableKind(kind) && kind in KIND_OPS).toBe(true)
-    expect(isEditableKind("image")).toBe(false)
+    for (const kind of ["document", "sheet", "board", "table"]) expect(kind in KIND_OPS).toBe(true)
   })
   test("table ops validate", () => {
     expect(ok(TableOp, { op: "addRecord", cells: { Title: "x", Done: true } })).toBe(true)

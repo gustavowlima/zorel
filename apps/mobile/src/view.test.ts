@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, isPassReply, type Message, type Project, type Task } from "@zorel/contracts"
 import { ASK_TOOL_NAME, type Approval, type ChatStatus, type WorkStep } from "@zorel/contracts/events"
 import { capabilityOf, SIGNED_CAPABILITIES } from "@zorel/contracts/capabilities"
-import { mayCreate, modelPatch, overrideOf, powersOf, asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, failedFiles, waitingCount, workingNow } from "./view"
+import { mayCreate, modelPatch, overrideOf, powersOf, asksOf, looseAsks, barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, failedFiles, workingNow } from "./view"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -80,11 +80,10 @@ describe("Recentes", () => {
     const order = orderRecent(chats, { busy: status("busy", "running"), needs: status("needs", "waiting"), old: status("old", "idle") }).map((c) => c.id)
     expect(order).toEqual(["needs", "busy", "new", "old", "never"])
   })
-  test("the state line only when there is news; the menu counts who waits", () => {
+  test("the state line only when there is news", () => {
     expect(rowState(undefined)).toBeUndefined()
     expect(rowState(status("c", "idle"))).toBeUndefined()
     expect(rowState(status("c", "failed"))).toBe("failed")
-    expect(waitingCount({ a: status("a", "waiting"), b: status("b", "running"), c: status("c", "waiting") })).toBe(2)
   })
   test("the preview names the agent who wrote it; the person's words go plain", () => {
     expect(previewOf(chat("c", 1, { preview: "Pronto", previewAgentId: "a2" }), [ana, leo])).toEqual({ by: "Léo Lima", text: "Pronto" })
@@ -177,9 +176,6 @@ describe("Pendências", () => {
     expect(questionOptions(request("q", { kind: "question", args: JSON.stringify({ options: ["Sim", "", "Não", 3] }) }))).toEqual(["Sim", "Não"])
     expect(questionOptions(request("q", { args: "not json" }))).toEqual([])
     expect(questionOptions(request("q", { args: JSON.stringify({ options: "Sim" }) }))).toEqual([])
-  })
-  test("the newest request first", () => {
-    expect(byNewest([request("old", { createdAt: 1 }), request("new", { createdAt: 9 })]).map((a) => a.id)).toEqual(["new", "old"])
   })
 })
 

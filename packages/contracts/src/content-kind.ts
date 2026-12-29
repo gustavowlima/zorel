@@ -51,9 +51,6 @@ export const BY_MIME: Readonly<Record<string, ContentKind>> = {
   ...Object.fromEntries(Object.values(PICTURE_TYPES).map((mime) => [mime, "image" as const]))
 }
 
-/** The language word after a code fence's backticks. */
-export const BY_FENCE: Readonly<Record<string, ContentKind>> = { mermaid: "mermaid", math: "math", latex: "math", csv: "csv", html: "html", svg: "svg" }
-
 const UNSUPPORTED = rule("unsupported", "application/octet-stream", 0)
 const MIME_RULES: Readonly<Partial<Record<ContentKind, KindRule>>> = Object.fromEntries(Object.values(BY_EXTENSION).map((r) => [r.kind, r]))
 
@@ -72,6 +69,3 @@ export const kindOfFile = (name: string, mime?: string, size?: number): { kind: 
   const found = byName ?? (byMime ? MIME_RULES[byMime] : type.startsWith("text/") ? MIME_RULES.text : undefined) ?? UNSUPPORTED
   return { kind: found.kind, rule: found, tooLarge: size !== undefined && found.maxBytes > 0 && size > found.maxBytes }
 }
-
-/** A fence's language to the kind that previews it; anything else is code. */
-export const kindOfFence = (language: string | undefined): ContentKind => BY_FENCE[language?.trim().toLowerCase() ?? ""] ?? "code"

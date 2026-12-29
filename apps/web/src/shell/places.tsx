@@ -44,9 +44,6 @@ const ITEMS = ["agents", "skills", "connectors", "about", "settings", "routines"
 const ITEMS_DEFAULT_OFF = new Set(["routines"])
 const ITEM_KEYS = { agents: "agents", skills: "skills", connectors: "connectors", about: "about", settings: "settings", routines: "routines" } as const
 
-/** The engine's `items` query: the kinds ticked. */
-export const itemsQuery = (picked: readonly string[]) => ITEMS.filter((i) => picked.includes(i)).join(",")
-
 const nameOf = (w: WorkspaceItem) => w.name || t("workspaces.firstName")
 
 /** The note after a place's name in the switcher (at most one: the first that holds). */

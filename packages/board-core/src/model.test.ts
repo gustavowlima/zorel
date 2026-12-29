@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import * as Y from "yjs"
 import {
-  alignBoard, applyOps, applyStyle, type Board, type BoardElement, colorsUsed, emptyBoard, flattenPath, headShape, HEADS, inkFor, isCustomColor, luminance,
+  alignBoard, applyOps, applyStyle, type Board, type BoardElement, colorsUsed, emptyBoard, flattenPath, headShape, HEADS, inkFor, luminance,
   normalizeCustomColor, outline, parseBoard, parseColor, pathToSvg, restackOrder, routeBoard, serialize, SHAPES, SHAPE_KINDS, STYLE_ENUMS, swatchOf, toSvg
 } from "./index"
 import { readBoard, restack, writeBoard } from "./yjs"
@@ -107,8 +107,6 @@ describe("custom colours", () => {
     expect(normalizeCustomColor("#ABC")).toBe("#aabbcc")
     expect(normalizeCustomColor("#A1B2C3")).toBe("#a1b2c3")
     for (const bad of ["#ABCD", "#12345678", "abc", "red", "#gg0000", 5, null]) expect(normalizeCustomColor(bad)).toBeNull()
-    expect(isCustomColor("#aabbcc")).toBe(true)
-    expect(isCustomColor("#AABBCC")).toBe(false)
     expect(parseColor("blue")).toEqual({ kind: "id", id: "blue" })
     expect(parseColor("#F00")).toEqual({ kind: "custom", hex: "#ff0000" })
     expect(parseColor("#zz")).toBeNull()
