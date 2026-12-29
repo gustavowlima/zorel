@@ -121,6 +121,15 @@ test("codex: a burst longer than any buffer arrives whole, even to a slow reader
   await Effect.runPromise(s.close)
 }, 30_000)
 
+test("codex: what is still told of a stopped turn doesn't end the next one", async () => {
+  const s = await open()
+  const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "straggle" })))
+  await Bun.sleep(500)
+  await Effect.runPromise(Fiber.interrupt(fiber))
+  expect((await turn(s, "next"))[0]).toEqual({ type: "text", delta: "echo 2" })
+  await Effect.runPromise(s.close)
+}, 30_000)
+
 test("codex: Stop with a command waiting for the person; closing ends the process", async () => {
   const s = await open(undefined, { approve: () => Effect.never })
   const fiber = Effect.runFork(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "run:rm -rf x" })))

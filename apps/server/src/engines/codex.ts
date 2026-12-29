@@ -200,6 +200,7 @@ export const openCodexSession = Effect.fnUntraced(
     // Codex levels: "max" is its top one (xhigh); the others match.
     const effortOf = (e: SessionTurnInput["effort"]) => (e === "max" ? "xhigh" : (e ?? undefined))
     let active: { threadId: string; turnId: string } | undefined // the running turn, for steering
+    let stopped: string | undefined // the last turn that was stopped: Codex may still speak of it when the next one runs
 
     const turn = (input: SessionTurnInput): Stream.Stream<EngineEvent> =>
       Stream.callback<EngineEvent>(
@@ -261,6 +262,7 @@ export const openCodexSession = Effect.fnUntraced(
             threadId = opened.success
             listener = (method, p) => {
               if (method === "account/rateLimits/updated") return readLimits(p.rateLimits) // account-wide, no threadId
+              if (stopped && (p.turnId ?? p.turn?.id) === stopped) return Effect.void
               return (p.threadId === threadId ? ON[method]?.(p) : undefined) ?? Effect.void
             }
             // Current limits of the account, so a refused turn knows when it comes back (best effort).
@@ -295,6 +297,7 @@ export const openCodexSession = Effect.fnUntraced(
                 if (!starting) return
                 const started = yield* besides(Fiber.join(starting))
                 if (!started) return
+                stopped = started.turn?.id
                 yield* besides(rpc.request("turn/interrupt", { threadId, turnId: started.turn?.id }))
                 yield* Effect.raceFirst(Deferred.await(finished), rpc.ended)
               }).pipe(Effect.timeoutOrElse({ duration: INTERRUPT_GRACE_MS, orElse: () => Effect.andThen(Effect.logWarning("codex: a stopped turn went on; closing its session"), close) }))

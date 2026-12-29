@@ -323,3 +323,4 @@
 2026-12-29 | a direct install and each update install the Meet sign-in's programs that are missing (meetings/sign-in-programs.ts); the sign-in error names them and the command; no Chrome → a whole Chromium is downloaded | only Docker's image had them
 2026-12-29 | update can wait for calls being recorded (when=after_calls, cancel) and says which | an update in the middle of a call ended its recording
 2026-12-29 | apps/server/src: a folder per subject (188 loose files moved, 15 stay), layout.arch.test.ts keeps it; DataDir/DbPath in storage/data-dir.ts; STEP_RESULT_CHARS in repo/steps.ts; test limit by --timeout | owner: files scattered and loose; the import cycle through the database is gone; tests failed at 5 s because the preload reached one file only
+2026-12-29 | codex: notifications about the last stopped turn are ignored | a late turn/completed ended the next turn (seen as a flaky test)

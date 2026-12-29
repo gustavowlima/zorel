@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Codex answers right after a Stop:** when Codex still spoke of the turn you stopped, your next message could end at once with "Codex interrupted the turn".
+
 ## [0.8.14] - 2026-12-29
 
 ### Added
