@@ -22,6 +22,11 @@ section is also the release's notes on GitHub.
 
 ### Fixed
 
+- **A message that can't be sent is no longer lost.** It goes back to its chat with its files, even if you moved to another
+  chat or started writing something else. On the phone it stays in its chat, with Try again, until you close the app.
+- **A queued message that fails waits for you** instead of trying again without end, and trying again doesn't post it twice.
+- **Coming back to a chat no longer sends your queue** while a reply is still running.
+- **On the phone, a file that failed to upload stays** in the box when the rest of the message goes.
 - **Restoring a version keeps what was typed just before it,** as a version of its own. Nonstop editing is now saved every minute.
 - **A slow upload no longer holds up everyone else's saves.**
 - **Meetings are dated in your time zone.** One at night could get the next day's date, and its due dates with it.
