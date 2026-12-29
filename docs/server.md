@@ -17,6 +17,7 @@ password. The desktop and phone apps can connect a device with a one-time code. 
 |---|---|---|
 | `ZOREL_SERVER` | yes | `1` turns server mode on (the image sets it) |
 | `ZOREL_PUBLIC_URL` | yes | The address people type in the app, e.g. `https://zorel.example.com`. Origins and OAuth returns come from it |
+| `ZOREL_MCP_URL` | no | A public address for Zorel's MCP server alone, e.g. `https://mcp.example.com` (see [Zorel's MCP server](#zorels-mcp-server)) |
 | `ZOREL_LISTEN` | no | Where the server listens. Default `127.0.0.1:4317`; the image uses `0.0.0.0:4317` |
 | `ZOREL_TRUSTED_PROXIES` | no | Comma-separated addresses of your reverse proxies; only their `X-Forwarded-For` is believed |
 | `ZOREL_HOME` | no | The data folder (the image uses `/data`) |
@@ -281,6 +282,16 @@ Any AI that speaks MCP over HTTP (Claude Code, Codex, Cursor) can work with your
 for it; the computer it runs on has to reach `ZOREL_PUBLIC_URL` (with Tailscale, be on the
 tailnet). The address is `ZOREL_PUBLIC_URL/mcp`, with the token in `Authorization: Bearer …`. Files go to one-use addresses under
 `/mcp/files/`: a reverse proxy in front must let a request of up to 50 MB through.
+
+claude.ai and other AIs on the web call from their own servers, so they don't reach a Zorel on Tailscale. Give the MCP server a
+public name and keep the rest private:
+
+1. In Cloudflare, make a tunnel on this machine with the hostname `mcp.example.com`, pointing at `http://127.0.0.1:4317`.
+2. Set `ZOREL_MCP_URL=https://mcp.example.com` and restart Zorel. Integration then shows this address.
+
+At that name Zorel answers only `/mcp` and its file addresses; the app, the sign-in and the API answer 404. Without a valid token
+`/mcp` gives nothing, and repeated wrong ones from an address are refused. TLS ends at Cloudflare, so it can read what the AI
+reads and writes.
 
 ## Backup and restore
 

@@ -6,6 +6,10 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **claude.ai can work with a private Zorel's artifacts:** `ZOREL_MCP_URL` gives Zorel's MCP server a public address of its own, where nothing else of the server answers. Integration shows that address, and wrong tokens are slowed down.
+
 ## [0.8.14] - 2026-12-29
 
 ### Added

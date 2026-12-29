@@ -13,8 +13,9 @@ const DAY_MS = 86_400_000
 const SEEN_EVERY_MS = 60_000
 export const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex")
 export const randomToken = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")
-/** Where people and programs reach this server (main.ts sets it from the public URL). */
+/** Where people reach this server, and where programs do: the same, unless /mcp has a public name of its own (main.ts sets both). */
 export const publicOrigin = () => process.env.ZOREL_ORIGIN ?? ""
+export const programOrigin = () => process.env.ZOREL_MCP_ORIGIN ?? publicOrigin()
 
 const viewOf = ({ id, name, write, expiresAt, createdAt, lastUsedAt }: ProgramRow): Program => ({ id, name, write, expiresAt, createdAt, lastUsedAt })
 
@@ -53,7 +54,7 @@ export const ProgramsRoutes = HttpApiBuilder.group(Api, "programs", (h) =>
           const row: ProgramRow = { id: crypto.randomUUID(), personId: me.id, name, tokenHash: sha256(token), write, expiresAt: days === null ? null : at + days * DAY_MS, createdAt: at, lastUsedAt: null }
           yield* store.addProgram(row)
           yield* audit.record(Actions.programCreated, { target: row, actor: { type: "user", id: me.id }, after: { write, days } })
-          return { program: viewOf(row), token, url: `${publicOrigin()}/mcp` }
+          return { program: viewOf(row), token, url: `${programOrigin()}/mcp` }
         })
       )
       .handle("revoke", ({ params }) =>

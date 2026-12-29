@@ -9,6 +9,7 @@ export interface ServerMode {
   readonly host: string // where the server listens
   readonly port: number
   readonly publicUrl: URL // how people reach it
+  readonly mcpUrl?: URL // a public name for /mcp alone, when people reach Zorel over a private network; ZOREL_MCP_URL
   readonly trustedProxies: ReadonlyArray<string> // whose X-Forwarded-For is believed
   readonly folderRoots: ReadonlyArray<string> // where a project's folder is picked from (folders.ts); the home folder by default
   // Web access (spec 037). Both absent = no web app and no browser sign-in, as before.
@@ -36,6 +37,7 @@ export function serverModeFrom(env: Readonly<Record<string, string | undefined>>
   const [host, portText] = splitListen(env.ZOREL_LISTEN?.trim() || `127.0.0.1:${env.PORT ?? 4317}`)
   const port = Number(portText)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`ZOREL_LISTEN has no valid port: ${env.ZOREL_LISTEN}`)
+  const mcpUrl = mcpUrlFrom(env.ZOREL_MCP_URL, publicUrl)
   const trustedProxies = (env.ZOREL_TRUSTED_PROXIES ?? "").split(",").map((s) => s.trim()).filter(Boolean)
   const webDir = webDirFrom(env.ZOREL_WEB_DIR)
   const allowedOrigins = allowedOriginsFrom(env.ZOREL_ALLOWED_ORIGINS, publicUrl.origin)
@@ -43,11 +45,21 @@ export function serverModeFrom(env: Readonly<Record<string, string | undefined>>
     host,
     port,
     publicUrl: new URL(publicUrl.origin),
+    ...(mcpUrl && { mcpUrl }),
     trustedProxies,
     folderRoots: folderRootsFrom(env.ZOREL_FOLDER_ROOTS),
     ...(webDir && { webDir }),
     ...(allowedOrigins.length && { allowedOrigins })
   }
+}
+
+// ZOREL_MCP_URL: a name of its own, because everything else is refused there (server-routes.ts).
+function mcpUrlFrom(value: string | undefined, publicUrl: URL): URL | undefined {
+  const raw = value?.trim()
+  if (!raw) return undefined
+  const url = URL.canParse(raw) ? new URL(raw) : undefined
+  if (url?.protocol !== "https:" || url.host === publicUrl.host) throw new Error(`ZOREL_MCP_URL must be an https:// address with a name other than ZOREL_PUBLIC_URL's: ${raw}`)
+  return new URL(url.origin)
 }
 
 // ZOREL_WEB_DIR: a folder with the web build's index.html. Set but wrong, the server refuses to start (never half a UI).

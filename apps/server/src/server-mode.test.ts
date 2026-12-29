@@ -18,6 +18,12 @@ test("server mode: off unless asked; needs an https public URL (http only for th
   expect(() => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://a.ts.net", ZOREL_LISTEN: "0.0.0.0:99999" })).toThrow("no valid port")
 })
 
+test("server mode: a public name for /mcp alone is https and not the app's own", () => {
+  const at = (url: string) => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://a.ts.net", ZOREL_MCP_URL: url })!.mcpUrl?.href
+  expect([at(""), at("https://mcp.example.com/mcp")]).toEqual([undefined, "https://mcp.example.com/"])
+  for (const bad of ["http://mcp.example.com", "https://a.ts.net/mcp", "mcp.example.com"]) expect(() => at(bad)).toThrow("ZOREL_MCP_URL")
+})
+
 test("server mode: projects' folders are picked inside ZOREL_FOLDER_ROOTS, the home folder by default, never the whole disk", () => {
   const at = (roots: string) => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://a.ts.net", ZOREL_FOLDER_ROOTS: roots })!.folderRoots
   expect(at(["/srv/projetos", " /home/time/repos/ "].join(delimiter))).toEqual(["/srv/projetos", "/home/time/repos"])

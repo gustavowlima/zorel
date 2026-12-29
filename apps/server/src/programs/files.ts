@@ -16,7 +16,7 @@ import type { Repository } from "../db"
 import type { Rooms } from "../live/rooms"
 import { str, type ToolDef } from "../tools"
 import { ToolRefusal } from "../turn-tools/tool-effects"
-import { type ActiveProgram, programById, publicOrigin, randomToken, sha256 } from "./tokens"
+import { type ActiveProgram, programById, programOrigin, publicOrigin, randomToken, sha256 } from "./tokens"
 
 const MB = 1024 * 1024
 export const MAX_FILE = 50 * MB
@@ -92,7 +92,7 @@ export const makeFiles = (d: { readonly store: Repository; readonly reader: Arti
     for (const [key, t] of tickets) if (t.until <= now) tickets.delete(key)
     const token = randomToken()
     tickets.set(sha256(token), { program, until: now + TICKET_MS, use })
-    return `${publicOrigin()}${FILES_PATH}${token}`
+    return `${programOrigin()}${FILES_PATH}${token}`
   }
   /** The ticket, spent, and the program that asked for it, which must still be good. */
   const take = <K extends "send" | "get">(token: string, kind: K) =>

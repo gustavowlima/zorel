@@ -322,3 +322,4 @@
 2026-12-29 | Zorel's own MCP server: `POST /mcp` with a program's token (table programs), the agents' artifact tools as the person, files by one-use address | owner request (spec 064): bring what Claude makes into Zorel exactly, and edit it from Claude Code
 2026-12-29 | a direct install and each update install the Meet sign-in's programs that are missing (meetings/sign-in-programs.ts); the sign-in error names them and the command; no Chrome → a whole Chromium is downloaded | only Docker's image had them
 2026-12-29 | update can wait for calls being recorded (when=after_calls, cancel) and says which | an update in the middle of a call ended its recording
+2026-12-29 | ZOREL_MCP_URL: a public name that serves only /mcp and its files; refused tokens limited per address; 401 says Bearer | claude.ai calls from its own servers and Zorel stays on Tailscale; the guard refuses the rest itself, so a wrong tunnel exposes nothing

@@ -3,8 +3,10 @@
 // sees it, runs a command or answers an approval, and a write always names the version it read.
 import { Effect } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Peer } from "../access"
 import type { ArtifactReaderShape, ArtifactWriterShape } from "../artifacts/service"
 import type { Repository } from "../db"
+import { claimLimit } from "../devices"
 import { agentTools } from "../live/agent-tools"
 import type { Rooms } from "../live/rooms"
 import { answerMcp, str, textResult, type ToolDef } from "../tools"
@@ -74,11 +76,15 @@ export const programRoutes = (d: { readonly store: Repository; readonly reader: 
     return module.handle(ctx, name, args).pipe(Effect.ensuring(finishTurn(ctx.row.id)))
   }
 
+  const refusals = claimLimit(30) // a minute from one address: a good token is never counted
   const services = Effect.context<never>()
   const mcp = HttpRouter.add("POST", "/mcp", Effect.gen(function* () {
     const req = yield* HttpServerRequest.HttpServerRequest
     const program = yield* programOf(d.store, req.headers.authorization)
-    if (!program) return HttpServerResponse.jsonUnsafe({ error: "invalid_token" }, { status: 401 })
+    if (!program) {
+      if (!refusals((yield* Peer)(req))) return HttpServerResponse.jsonUnsafe({ error: "too_many" }, { status: 429 })
+      return HttpServerResponse.jsonUnsafe({ error: "invalid_token" }, { status: 401, headers: { "www-authenticate": "Bearer" } })
+    }
     const runPromise = Effect.runPromiseWith(yield* services) // the SDK waits for promises
     const session = {
       tools: program.row.write ? TOOLS : TOOLS.filter((t) => READS.has(t.name)),
