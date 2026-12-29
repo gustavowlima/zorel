@@ -275,6 +275,13 @@ server's address in a browser only says to use the app.
   github.com only; an agent's shell never gets it, so a `git push` or `git pull` an agent runs itself still needs a login
   of the server's own (`gh auth login` as the user Zorel runs as).
 
+## Zorel's MCP server
+
+Any AI that speaks MCP over HTTP (Claude Code, Codex, Cursor) can work with your artifacts. Settings › Integration makes a token
+for it; the computer it runs on has to reach `ZOREL_PUBLIC_URL` (with Tailscale, be on the
+tailnet). The address is `ZOREL_PUBLIC_URL/mcp`, with the token in `Authorization: Bearer …`. Files go to one-use addresses under
+`/mcp/files/`: a reverse proxy in front must let a request of up to 50 MB through.
+
 ## Backup and restore
 
 Everything is in the data folder. Stop the server and copy it whole:

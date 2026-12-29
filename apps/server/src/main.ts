@@ -51,6 +51,7 @@ import { Chats } from "./http/chats"
 import { Memories } from "./http/memories"
 import { ToolsGroup } from "./http/tools"
 import { VaultRoutes } from "./vault"
+import { ProgramsRoutes } from "./programs/tokens"
 import { AccountsGroup } from "./http/accounts"
 import { Settings } from "./http/settings"
 import { RpcRoute } from "./http/rpc"
@@ -75,7 +76,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes<Agenda | Meeting
     server ?? LocalOnly,
     Changes,
     // The scheduler provides RoutineFibers to the routines' routes (they run flows in the scheduler's scope).
-    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes, MeetingsRoutes])), RoutineScheduler),
+    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, ProgramsRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes, MeetingsRoutes])), RoutineScheduler),
     SuggestionRunner,
     TelegramChannel,
     RpcRoute,
@@ -200,6 +201,7 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
   const onRemoved = (personId: string) => Effect.gen(function* () {
     a.db.query("UPDATE routines SET enabled = 0 WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = ?)").run(personId)
     a.db.query("DELETE FROM project_members WHERE person_id = ?").run(personId)
+    a.db.query("DELETE FROM programs WHERE person_id = ?").run(personId)
     a.db.query("UPDATE devices SET state = 'revoked' WHERE person_id = ?").run(personId)
     const bot = yield* MeetingBot
     const agenda = yield* Agenda

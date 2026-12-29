@@ -188,10 +188,18 @@ function readable(f: string): Node | null {
 const DEFAULT_ROW = 28 // the grid's own row height: Excel's rows are lower, so only a taller one is kept
 const within = (px: number) => Math.round(Math.min(800, Math.max(32, px)))
 
-/** An xlsx as a workbook, cut at the sheet's limits. A formula the engine cannot run, or that gives an error it did not give in Excel, becomes its value. */
-export function importXlsx(bytes: Uint8Array): Workbook {
+export const TOO_BIG = `a sheet holds at most ${LIMITS.rows} rows, ${LIMITS.cols} columns and ${LIMITS.tabs} tabs`
+
+/** An xlsx as a workbook, cut at the sheet's limits, or refused past them (`whole`). A formula the engine cannot run, or that gives an error it did not give in Excel, becomes its value. */
+export function importXlsx(bytes: Uint8Array, whole = false): Workbook {
   checkZip(bytes)
   const book = XLSX.read(bytes, { type: "array", sheetRows: LIMITS.rows, cellFormula: true, cellNF: true, cellStyles: true, cellHTML: false, cellText: false })
+  const past = (sheet: XLSX.WorkSheet) => {
+    const ref = (sheet["!fullref"] as string | undefined) ?? sheet["!ref"]
+    const end = ref ? XLSX.utils.decode_range(ref).e : { r: 0, c: 0 }
+    return end.r >= LIMITS.rows || end.c >= LIMITS.cols
+  }
+  if (whole && (book.SheetNames.length > LIMITS.tabs || Object.values(book.Sheets).some(past))) throw new SheetError(TOO_BIG)
   const shift = book.Workbook?.WBProps?.date1904 ? 1462 : 0 // old Mac files count days from 1904
   const wb: Workbook = { tabOrder: [], tabs: {} }
 

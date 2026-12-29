@@ -6,7 +6,14 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- **Zorel has its own MCP server:** any AI that supports MCP (Claude Code, Codex, Cursor) works with your artifacts. Create a token in Settings › Integration (on a server) and it sends files to Zorel, lists, reads and edits documents, sheets and boards. Files arrive byte for byte: Markdown becomes a document, CSV and Excel a sheet with the original kept, HTML a page, and sending again makes a new version. Each token is read only or read and edit, and you revoke it at any time. It can't delete, share or run anything. A diagram copied to a board keeps its layout: board items take an exact place and size. The AI, like Zorel's own agents, can also look at the board as a picture and fix what is off.
+
 ### Fixed
+
+- **An agent no longer overwrites after a deletion it didn't see:** deleting something in a document, sheet or board now counts as a change, so an edit made from before it is refused and the agent reads again.
+- **A CSV opened as a sheet keeps its codes:** "007" and long numbers stay as written, and up to 20,000 rows come in (it was 2,000).
 
 - **Agents read a board whole:** long notes no longer lose their end without a word, arrows with a loose end show, and a big board starts with a map of its frames and how they are linked, to be read one by one.
 - **A document of several pages downloads as Markdown,** its pages one after the other. Before, the file had Zorel's own data inside.

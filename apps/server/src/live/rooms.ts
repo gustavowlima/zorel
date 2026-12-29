@@ -213,7 +213,9 @@ export class Rooms {
         const identity = yield* this.deps.identity(who)
         const base = { kind: "agent" as const, id: who.id, name: identity.name ?? who.id, hue: hueOf(who.id) }
         own.setLocalState(base)
-        const startVersion = yield* this.cut(room, who, runId)
+        // A person's program (spec 064) opens the room at each call: a version only when something is unsaved, never a copy of the last.
+        const cut = Effect.suspend(() => (who.type === "person" && !room.dirty ? Effect.succeed(undefined) : this.cut(room, who, runId)))
+        const startVersion = yield* cut
         let done = false
         const session: AgentSession = {
           doc: room.doc,
@@ -225,7 +227,7 @@ export class Rooms {
             done = true
             own.setLocalState(null)
             own.off("update", forward)
-            return this.cut(room, who, runId).pipe(
+            return cut.pipe(
               Effect.tap(() => Effect.sync(() => room.agents.delete(hold))),
               Effect.tap(() => this.maybeUnload(room))
             )

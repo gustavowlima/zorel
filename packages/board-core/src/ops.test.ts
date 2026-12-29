@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { BoardOp } from "@zorel/contracts/board"
-import { aliasesOf, applyOps, applyCommand, emptyBoard, invert, MAX_BATCH, overlaps } from "./index"
+import { aliasesOf, applyOps, applyCommand, emptyBoard, invert, MAX_BATCH, outline, overlaps } from "./index"
 import { demo, ids, run } from "./test-helpers"
 
 const rect = (e: { x: number; y: number; w: number; h: number }) => ({ x: e.x, y: e.y, w: e.w, h: e.h })
@@ -33,6 +33,72 @@ describe("add", () => {
   test("reports created aliases", () => {
     const r = applyOps(emptyBoard(), [{ op: "add", type: "note", text: "a" }, { op: "add", type: "shape", text: "b" }], ids())
     expect(r.ok && r.created).toEqual([{ alias: "n1", id: "id1" }, { alias: "s1", id: "id2" }])
+  })
+})
+
+describe("exact places", () => {
+  const drawn = () => run(emptyBoard(), [
+    { op: "add", type: "frame", text: "Big", x: 0, y: 0, w: 4000, h: 3000 },
+    { op: "add", type: "frame", text: "Small", x: 2000, y: 100, w: 600, h: 400 },
+    { op: "add", type: "shape", text: "in big", x: 100, y: 200, w: 200, h: 80 },
+    { op: "add", type: "shape", text: "in small", x: 2100, y: 200, w: 200, h: 80 },
+    { op: "add", type: "note", text: "over it", x: 150, y: 220 },
+    { op: "add", type: "text", text: "out", x: -500, y: -90.5 }
+  ])
+  test("x and y put an item right there, overlaps and all, in the smallest frame under it", () => {
+    const [big, small, a, b, note, out] = drawn().elements
+    expect(big).toMatchObject({ x: 0, y: 0, w: 4000, h: 3000, frameId: null })
+    expect(a).toMatchObject({ x: 100, y: 200, w: 200, h: 80, frameId: big!.id })
+    expect(b).toMatchObject({ x: 2100, y: 200, frameId: small!.id })
+    expect(note).toMatchObject({ x: 150, y: 220, frameId: big!.id })
+    expect(out).toMatchObject({ x: -500, y: -90.5, frameId: null })
+  })
+  test("update moves and resizes; a frame takes its items along and an item changes frame", () => {
+    const b = run(drawn(), [{ op: "update", id: "f2", x: 2500, y: 100 }, { op: "update", id: "s1", x: 2600, y: 300, w: 120 }])
+    expect(b.elements[1]).toMatchObject({ x: 2500, y: 100, w: 600 })
+    expect(b.elements[3]).toMatchObject({ x: 2600, y: 200 })
+    expect(b.elements[2]).toMatchObject({ x: 2600, y: 300, w: 120, h: 80, frameId: b.elements[1]!.id })
+  })
+  test("half a place, a place twice and an arrow's place are refused, and nothing changes", () => {
+    const linked = run(drawn(), [{ op: "connect", from: "s1", to: "s2" }])
+    for (const op of [
+      { op: "add", type: "note", text: "x", x: 10 },
+      { op: "add", type: "note", text: "x", x: 10, y: 10, at: { place: "near", target: "s1" } },
+      { op: "add", type: "note", text: "x", x: 1e9, y: 0 },
+      { op: "update", id: "a1", x: 1, y: 1 }
+    ] as BoardOp[]) expect(applyOps(linked, [op]).ok).toBe(false)
+  })
+})
+
+describe("arrows drawn by hand", () => {
+  const two = (): BoardOp[] => [{ op: "add", key: "ready", type: "shape", text: "a", x: 0, y: 0 }, { op: "add", key: "sent", type: "shape", text: "b", x: 600, y: 400 }]
+  test("a batch names its own items: the arrows find them and the answer says each alias", () => {
+    const r = applyOps(emptyBoard(), [...two(), { op: "connect", from: "ready", to: "sent", fromSide: "right", toSide: "top", via: [{ x: 300, y: 50 }, { x: 300, y: 200 }, { x: 680, y: 200 }], labelAt: 0.2, strokeStyle: "dashed" }], ids())
+    if (!r.ok) throw new Error(r.error.message)
+    expect(r.created).toEqual([{ alias: "s1", id: "id1", key: "ready" }, { alias: "s2", id: "id2", key: "sent" }, { alias: "a1", id: "id3" }])
+    const arrow = r.board.elements[2]!
+    expect(arrow).toMatchObject({ from: { shape: "id1", side: "right" }, to: { shape: "id2", side: "top" }, route: "elbow", via: [300, 50, 300, 200, 680, 200], labelAt: 0.2 })
+    expect(outline(r.board, { positions: true })).toContain("a1: s1.right -> s2.top elbow (via 300,50 300,200 680,200, dashed)")
+    const auto = run(r.board, [{ op: "update", id: "a1", via: [], toSide: "left" }]).elements[2]!
+    expect([auto.via, auto.to]).toEqual([undefined, { shape: "id2", side: "left" }])
+  })
+  test("a loose end stops at a point; names that clash or don't exist, and a corner on a straight line, are refused", () => {
+    const b = run(emptyBoard(), [...two(), { op: "connect", from: { x: 10, y: 500 }, to: { x: 90, y: 500 }, route: "straight" }])
+    expect(b.elements[2]).toMatchObject({ from: { x: 10, y: 500 }, to: { x: 90, y: 500 } })
+    for (const ops of [
+      [...two(), { op: "add", key: "sent", type: "note", text: "again" }],
+      [{ op: "add", key: "s1", type: "note", text: "an alias" }],
+      [...two(), { op: "connect", from: "ready", to: "gone" }],
+      [...two(), { op: "connect", from: "ready", to: "ready" }],
+      [...two(), { op: "connect", from: "ready", to: "sent", route: "straight", via: [{ x: 1, y: 1 }] }],
+      [...two(), { op: "connect", from: { x: 1, y: 1 }, to: "sent", fromSide: "left" }]
+    ] as BoardOp[][]) expect(applyOps(emptyBoard(), ops).ok).toBe(false)
+  })
+  test("a loose text gets the size of its words, unless one is given", () => {
+    const [short, long, given] = run(emptyBoard(), [{ op: "add", type: "text", text: "Oi" }, { op: "add", type: "text", text: "palavra ".repeat(40), fontPx: 20 }, { op: "add", type: "text", text: "Oi", w: 300, h: 90 }]).elements
+    expect(short!.w).toBeLessThan(60)
+    expect([long!.w, long!.h > 150]).toEqual([640, true])
+    expect(given).toMatchObject({ w: 300, h: 90 })
   })
 })
 

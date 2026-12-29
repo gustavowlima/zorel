@@ -9,7 +9,7 @@ export const STYLE_ENUMS = {
   strokeWidth: ["thin", "regular", "bold", "heavy"],
   strokeStyle: ["solid", "dashed", "dotted", "none"],
   fill: ["solid", "subtle", "none"],
-  corner: ["sharp", "rounded"],
+  corner: ["sharp", "rounded", "pill"],
   fontSize: ["auto", "s", "m", "l", "xl"],
   textAlign: ["left", "center", "right"],
   font: ["sans", "serif", "mono", "hand"],

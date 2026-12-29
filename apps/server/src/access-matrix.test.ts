@@ -24,6 +24,7 @@ const SHARED = [
   "POST /api/mcp", "PATCH /api/mcp/:id", "DELETE /api/mcp/:id", "POST /api/mcp/:id/sign-in", "PUT /api/mcp/:id/credentials",
   // Spec 030: a suggestion is checked against its owner in the handler (anyone else: not found).
   "GET /api/vault", "GET /api/vault/status", "POST /api/vault", "PATCH /api/vault/:id", "DELETE /api/vault/:id", "GET /api/vault/:id/uses", "POST /api/vault/:id/sign-out", // each checks its owner
+  "GET /api/programs", "POST /api/programs", "DELETE /api/programs/:id", // spec 064: one's own tokens; the handler looks only at the caller's
   "GET /api/suggestions", "POST /api/suggestions/:id/start", "POST /api/suggestions/:id/hide",
   "GET /api/suggestions/setting", "PUT /api/suggestions/setting",
   "GET /api/diary", // spec 059: only the caller's own lines, of chats they see

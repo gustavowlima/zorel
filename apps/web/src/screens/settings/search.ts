@@ -7,6 +7,7 @@ import { platform } from "../../platform"
 import type { Feature } from "../../platform/types"
 import { PROVIDER_IDS } from "./provider-data"
 import { m as reset } from "./reset-messages"
+import { m as programs } from "./sections-b/programs-messages"
 
 export interface Range {
   start: number
@@ -86,9 +87,9 @@ export function step(at: number | null, count: number, down: boolean): number | 
   return down ? (at + 1) % count : (at + last) % count
 }
 
-export type SectionId = "general" | "profile" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "vault" | "suggestions" | "skills" | "processes" | "storage" | "meetings" | "audit" | "appearance"
+export type SectionId = "general" | "profile" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "mcp" | "vault" | "suggestions" | "skills" | "processes" | "storage" | "meetings" | "audit" | "appearance"
 /** The prototype's order of the sections in the nav. */
-export const SECTION_ORDER: readonly SectionId[] = ["general", "profile", "notifications", "team", "devices", "phone", "providers", "connectors", "meetings", "vault", "suggestions", "skills", "processes", "storage", "audit"]
+export const SECTION_ORDER: readonly SectionId[] = ["general", "profile", "notifications", "team", "devices", "phone", "providers", "connectors", "mcp", "meetings", "vault", "suggestions", "skills", "processes", "storage", "audit"]
 
 /** A catalog key, or a screen's own text (its `messages.ts`), read when searching: the language may change. */
 type Words = MessageKey | (() => string)
@@ -139,6 +140,7 @@ const SPOTS: readonly Spot[] = [
   { section: "devices", title: "people.another", hint: "people.anotherHint", anchor: "people.devices" },
   { section: "phone", title: "phone.devices", hint: "phone.intro" },
   { section: "connectors", title: "settings.customConnectors" },
+  { section: "mcp", title: () => programs("add"), hint: () => programs("lede") },
   { section: "suggestions", title: "suggest.title" },
   { section: "suggestions", title: "suggest.settings.toggle", hint: "suggest.settings.toggleHint" },
   { section: "suggestions", title: "suggest.settings.privacy" },

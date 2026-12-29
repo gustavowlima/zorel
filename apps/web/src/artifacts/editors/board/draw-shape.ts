@@ -1,6 +1,6 @@
 // Bodies: notes, shapes (the 12-kind table, fill / outline / dash / corner / text), frames, freehand and images. One
 // geometry (board-core `SHAPES`) for every shape kind; a drawer here only decides colours, weights and what is drawn on top.
-import { type BoardElement, CORNER_RADIUS, fixedPxOf, type PathCmd, resolveStyle, shapeKindOf } from "@zorel/board-core"
+import { type BoardElement, fixedPxOf, type PathCmd, radiusOf as cornerOf, resolveStyle, shapeKindOf } from "@zorel/board-core"
 import { FRAME_TAB, frameTab } from "./frame-tab"
 import { DETAIL_ZOOM } from "./viewport"
 import { type Env, HIGHLIGHT, rounded, stroke, strokeLine, SUBTLE, SHADOW_ZOOM, weightOf } from "./draw-base"
@@ -13,8 +13,8 @@ const IMAGE_LOADING = "…"
 
 /** Types whose radius is fixed by the renderer, not by `corner` (a picture always rounds its corners). */
 const FIXED_RADIUS: Readonly<Partial<Record<BoardElement["type"], number>>> = { image: IMAGE_R }
-/** The corner radius of an element: its type's radius unless `corner` is `sharp`. */
-export const radiusOf = (el: Pick<BoardElement, "type" | "style">): number => FIXED_RADIUS[el.type] ?? (resolveStyle(el).corner === "sharp" ? 0 : CORNER_RADIUS[el.type])
+/** The corner radius of an element, as the SVG export draws it. */
+export const radiusOf = (el: Pick<BoardElement, "type" | "style" | "w" | "h">): number => FIXED_RADIUS[el.type] ?? cornerOf(el)
 
 /** The first closed subpath: the body of a shape whose table path adds an open detail line (the cylinder's front rim). A non-zero fill of the whole path would punch that rim's lens out of the body. */
 const bodyOf = (cmds: PathCmd[]): PathCmd[] => {

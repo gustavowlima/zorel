@@ -34,12 +34,24 @@ test("writing a change touches only what changed and new elements slot in by z",
   const v = docVersion(doc)
   writeBoard(doc, before, moved, "t")
   expect(readBoard(doc).elements.map((e) => e.text)).toEqual(["uno", "two"])
-  expect(docVersion(doc)).toBe(v + 1)
+  expect(docVersion(doc)).toBeGreaterThan(v)
   const extra = applyOps(moved, [{ op: "add", type: "note", text: "mid" }], ids("b"))
   if (!extra.ok) throw new Error("ops")
   const inMiddle: Board = { ...extra.board, elements: [moved.elements[0]!, extra.board.elements.at(-1)!, moved.elements[1]!] }
   writeBoard(doc, moved, inMiddle, "t")
   expect(readBoard(doc).elements.map((e) => e.text)).toEqual(["uno", "mid", "two"])
+})
+
+test("the version moves when something is deleted, and is the same after saving and loading", () => {
+  const doc = new Y.Doc()
+  const both = run(emptyBoard(), [{ op: "add", type: "note", text: "one" }, { op: "add", type: "note", text: "two" }], ids("a"))
+  writeBoard(doc, emptyBoard(), both, "t")
+  const v = docVersion(doc)
+  writeBoard(doc, both, { ...both, elements: both.elements.slice(1) }, "t")
+  expect(docVersion(doc)).toBeGreaterThan(v)
+  const loaded = new Y.Doc()
+  Y.applyUpdate(loaded, Y.encodeStateAsUpdate(doc))
+  expect(docVersion(loaded)).toBe(docVersion(doc))
 })
 
 test("restack moves to the front and the back; two peers merge to one order", () => {

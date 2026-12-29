@@ -219,7 +219,7 @@ export const VIEWS: Readonly<Record<ControlId, View>> = {
   lockMode: menu("lockMode"), fill: menu("fill"), line: menu("line"), weight: menu("weight"), arrange: menu("arrange"),
   color: ColorView, textColor: TextColorView, textSize: TextSizeView, swatches: SwatchesView, kinds: ({ host }) => <ShapePicker host={host} />,
   bold: ({ host }) => <Toggle label={m("barBold")} icon={Bold} pressed={host.get("weight") === "bold"} onPress={() => host.set({ weight: host.get("weight") === "bold" ? "regular" : "bold" })} />,
-  corner: ({ host }) => <Toggle label={m("barCorner")} icon={CornerRadius} pressed={host.get("corner") === "rounded"} onPress={() => host.set({ corner: host.get("corner") === "rounded" ? "sharp" : "rounded" })} />,
+  corner: ({ host }) => <Toggle label={m("barCorner")} icon={CornerRadius} pressed={host.get("corner") !== "sharp"} onPress={() => host.set({ corner: host.get("corner") === "sharp" ? "rounded" : "sharp" })} />,
   lock: ({ host }) => <Toggle label={m(host.get("locked") === "all" ? "unlock" : "lock")} icon={host.get("locked") === "all" ? Lock : Unlock} pressed={host.get("locked") === "all"} onPress={() => host.set({ locked: host.get("locked") === "all" ? undefined : "all" })} />,
   author: ({ host }) => <Toggle label={m("barAuthor")} icon={Person} pressed={host.get("author") === true} onPress={() => host.toggleAuthor?.()} />,
   comment: ({ host }) => (host.comment ? <ToolButton label={m("commentOn")} icon={CommentIcon} onPress={host.comment} /> : null),

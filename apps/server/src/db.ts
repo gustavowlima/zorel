@@ -25,6 +25,7 @@ import { turnsRepo } from "./repo/turns"
 import { visibilityRepo } from "./repo/visibility"
 import { stepsRepo } from "./repo/steps"
 import { auditRepo } from "./repo/audit"
+import { programsRepo } from "./repo/programs"
 import { vaultRepo } from "./repo/vault"
 import { waitsRepo } from "./repo/waits"
 import { artifactsRepo } from "./artifacts/repo"
@@ -61,6 +62,7 @@ export const repository = (db: Db, pagesDir?: string) => {
     ...stepsRepo(d),
     ...auditRepo(d),
     ...vaultRepo(d),
+    ...programsRepo(d),
     ...waitsRepo(d),
     ...artifactsRepo(d),
     ...foldersRepo(d),

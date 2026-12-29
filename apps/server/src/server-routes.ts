@@ -17,7 +17,7 @@ import { CSRF_HEADER, webRoutes } from "./web"
 import { WebPush, webPush } from "./web-push"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
-// signature), OAuth returns (state-bound), routine webhooks and public artifact links (token-bound) and whether this is a server.
+// signature), a program's /mcp (its own token, spec 064), OAuth returns (state-bound), routine webhooks and public artifact links (token-bound) and whether this is a server.
 // `path` is always the canonical one (capabilities.ts canonicalPath), compared in lower case as the router does.
 export const isReturnPath = (path: string) => {
   const p = path.toLowerCase()
@@ -27,6 +27,8 @@ export const openPath = (path: string) => {
   const p = path.toLowerCase()
   return (!p.startsWith("/api/") && p !== "/rpc") || p === "/api/server" || signedByDevice(p) || isReturnPath(p)
 }
+// A program's file goes to a one-use address (spec 064, programs/files.ts), sent by curl: no cookie, no Origin, no token.
+const byTicket = (path: string) => path.toLowerCase().startsWith("/mcp/files/")
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
 
@@ -89,7 +91,7 @@ export function serverRoutes<R = never>(mode: ServerMode, a: ZorelAuth, identity
         const unsafe = !SAFE.has(req.method)
         if (req.headers.origin && !allowed.has(req.headers.origin)) return deny(403, "wrong_origin")
         if (unsafe && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return deny(403, "cross_site")
-        if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
+        if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path) && !byTicket(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
         if (openPath(path)) return yield* app.pipe(Effect.provideService(People, people), Effect.provideService(Peer, (r) => peerOf(mode, r))) // open routes limit by the real client address
         // A browser's cookie (spec 037; only with a web build) is ambient: the site it comes from must be this one, a change
         // carries the header only our page can set, and a socket says where it opens from (a browser always does).

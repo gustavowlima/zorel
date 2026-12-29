@@ -52,6 +52,9 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PATCH", "/api/vault/:id", "decide"],
   ["DELETE", "/api/vault/:id", "decide"],
   ["POST", "/api/vault/:id/sign-out", "decide"],
+  // A token for a program outside Zorel (spec 064): who may read or change the person's artifacts is a decision.
+  ["POST", "/api/programs", "decide"],
+  ["DELETE", "/api/programs/:id", "decide"],
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
   ["POST", "/api/meetings", "decide"], // sends a bot into a call: other people are listened to and transcribed (spec 049)
   ["DELETE", "/api/meetings/:id", "work"], // leaving a call

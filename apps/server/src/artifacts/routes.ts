@@ -22,6 +22,8 @@ import { GoogleCalendar } from "../google"
 import { artifactAsSheet, artifactGoogleSheet, artifactSheetExport, artifactSheetRead } from "./sheet-routes"
 import { artifactBytes, artifactThumb, artifactUpload } from "./raw-routes"
 import { personOf } from "./person"
+import { programRoutes } from "../programs/mcp"
+import { principalOf } from "../live/agent-tools"
 import { commentRoutes } from "./comments/routes"
 import { CommentService, CommentServiceLive } from "./comments/service"
 import { refRoutes } from "./refs/routes"
@@ -112,7 +114,8 @@ const Raw = Layer.unwrap(
     const links = yield* ArtifactLinks
     const refs = yield* RefResolver
     const comments = yield* CommentService
-    return Layer.mergeAll(...storageRoutes(storage), ...linkRoutes(links), ...refRoutes(refs), ...commentRoutes(comments), artifactUpload(writer), artifactBytes(reader), artifactThumb(reader), artifactSheetRead(reader), artifactSheetExport(reader, rooms), artifactGoogleSheet(reader, rooms, yield* GoogleCalendar), artifactAsSheet(reader, writer, rooms), liveSocket(rooms))
+    const programs = programRoutes({ store: yield* Store, reader, writer, rooms, refs: { resolve: (ctx, list) => refs.resolve(principalOf(ctx), list) } })
+    return Layer.mergeAll(...programs, ...storageRoutes(storage), ...linkRoutes(links), ...refRoutes(refs), ...commentRoutes(comments), artifactUpload(writer), artifactBytes(reader), artifactThumb(reader), artifactSheetRead(reader), artifactSheetExport(reader, rooms), artifactGoogleSheet(reader, rooms, yield* GoogleCalendar), artifactAsSheet(reader, writer, rooms), liveSocket(rooms))
   })
 )
 

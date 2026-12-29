@@ -9,6 +9,8 @@ import Connectors from "./connectors"
 import Devices from "./devices"
 import Phone from "./phone"
 import Places from "./places"
+import Programs from "./programs"
+import { m as programs } from "./programs-messages"
 import Processes from "./processes"
 import Skills from "./skills"
 import Team from "./team"
@@ -16,7 +18,8 @@ import Vault from "./vault"
 
 interface SectionB {
   id: string
-  labelKey: MessageKey
+  /** A key of the shared catalog, or the section's own text. */
+  labelKey: MessageKey | (() => string)
   Component: ComponentType
   /** Shown only when this computer is signed in to a team server. */
   onlyOnTeamServer?: boolean
@@ -31,6 +34,7 @@ export const sectionsB: SectionB[] = [
   { id: "devices", labelKey: "settings.devices", Component: Devices, onlyOnTeamServer: true },
   { id: "phone", labelKey: "settings.phone.title", Component: Phone, needs: "phoneLink" },
   { id: "connectors", labelKey: "settings.mcp", Component: Connectors },
+  { id: "mcp", labelKey: () => programs("title"), Component: Programs, onlyOnTeamServer: true },
   { id: "vault", labelKey: "vault.title", Component: Vault },
   { id: "skills", labelKey: "settings.skills", Component: Skills },
   { id: "processes", labelKey: "settings.processes", Component: Processes },
