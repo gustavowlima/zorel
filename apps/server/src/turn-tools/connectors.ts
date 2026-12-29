@@ -2,13 +2,13 @@
 // many (zorel_find_tools / zorel_use_tool), and the rest of a shortened result (zorel_read_result).
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { Effect } from "effect"
-import { Actions } from "../audit"
-import { reach } from "../connections"
+import { Actions } from "#server/access/audit"
+import { reach } from "#server/connectors/connections"
 import { cardText, TOO_LARGE } from "../engines/policy"
-import { grantFor, permissionsOf } from "../permissions"
+import { grantFor, permissionsOf } from "#server/access/permissions"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
-import { describeFound, FIND_TOOLS_TOOL, findTools, missingRequired, nearNames, wrongTypes, READ_RESULT_TOOL, SCHEMA_CHARS, USE_TOOL_TOOL } from "../team"
-import { compact, guarded, readResult, resultText, textResult } from "../tools"
+import { describeFound, FIND_TOOLS_TOOL, findTools, missingRequired, nearNames, wrongTypes, READ_RESULT_TOOL, SCHEMA_CHARS, USE_TOOL_TOOL } from "#server/agents/team"
+import { compact, guarded, readResult, resultText, textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 /** What a decline says; the span of a call through `zorel_use_tool` tells it from other errors by this. */

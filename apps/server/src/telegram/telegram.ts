@@ -3,7 +3,7 @@
 // in Settings and sent to the bot as "/pair CODE" (10 minutes). Each Telegram chat is a Zorel chat; a message goes in
 // through the runtime like one typed in the app and the reply comes back. The token lives in the keychain.
 import type { Approval, ChatEvent } from "@zorel/contracts/events"
-import { Actor, LOCAL_ACTOR, NO_ACTOR } from "#server/access"
+import { Actor, LOCAL_ACTOR, NO_ACTOR } from "#server/access/access"
 import { Data, type Duration, Effect, Layer, Schedule, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { type Repository, Store } from "#server/db"

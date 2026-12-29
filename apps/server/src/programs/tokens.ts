@@ -3,8 +3,8 @@
 import { Api, type Program } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
-import { Actor, People } from "../access"
-import { Actions, Audit } from "../audit"
+import { Actor, People } from "#server/access/access"
+import { Actions, Audit } from "#server/access/audit"
 import { Store, type Repository } from "../db"
 import type { ProgramRow } from "../repo/programs"
 

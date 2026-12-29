@@ -5,7 +5,7 @@
 import { CALENDAR_CHANNEL, CalendarChannel, type GoogleBegin, GoogleBeginResult, type GoogleRefreshRequest, type GoogleTokenRequest, GoogleTokens, signCloudRequest } from "@zorel/contracts/cloud"
 import { Context, Data, Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { Store } from "#server/db"
 import { SERVER_KEY, serverIdentity, type ServerIdentity } from "#server/devices/devices"
 import { CLOUD_URL } from "#server/devices/relay-address"

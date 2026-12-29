@@ -4,9 +4,9 @@
 // shell. On a person's own computer nothing changes: their git and gh are already signed in.
 import { GitFailed, type GitHubRepositories } from "@zorel/contracts"
 import { Clock, Effect } from "effect"
-import { Actor } from "#server/access"
-import { reasonOf } from "#server/command"
-import { Connections } from "#server/connections"
+import { Actor } from "#server/access/access"
+import { reasonOf } from "#server/lib/command"
+import { Connections } from "#server/connectors/connections"
 import { ghRepo } from "./git-run"
 import { hasOwnEnv, mcpEnv, Secrets } from "#server/secrets"
 

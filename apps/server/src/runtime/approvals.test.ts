@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test"
 import { ApprovalNotFound, type ApprovalOutcome } from "@zorel/contracts/events"
 import { Effect, Exit, Fiber, Layer } from "effect"
-import { Audit } from "../audit"
+import { Audit } from "#server/access/audit"
 import { Store } from "../db"
 import { Secrets } from "../secrets"
 import { ACTION_CHANGED, actionHash } from "./action-hash"

@@ -11,7 +11,7 @@ import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/sea
 import { Effect } from "effect"
 import { clip } from "./pairing"
 import { isPushToken } from "./push"
-import { scopedFork } from "#server/scoped-run"
+import { scopedFork } from "#server/lib/scoped-run"
 
 const HELLO = 0x01
 const SEALED = 0x03

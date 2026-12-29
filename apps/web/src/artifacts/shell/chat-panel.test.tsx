@@ -37,7 +37,7 @@ test("the menu names the source conversation and one press returns to it", async
   const group = await screen.findByRole("group", { name: "Source conversation" })
   expect(group.textContent).toBe("Source conversationLisbon trip")
   expect(screen.getAllByRole("menuitem", { name: "Lisbon trip" })).toHaveLength(1)
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" }) // the focus may still be on its way into the menu
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
   fireEvent.click(back()!)
   await screen.findByText("open:c1")

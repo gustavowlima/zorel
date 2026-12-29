@@ -3,14 +3,14 @@
 // It also waits for a time (`after`): nothing runs, so nothing is asked.
 import { Effect } from "effect"
 import { mkdirSync } from "node:fs"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { commandBox } from "../engines/command-box"
 import { ensureReach, reachOf } from "../engines/fs-scope"
 import { cardText, decideCommand, TOO_LARGE } from "../engines/policy"
 import { WAITS } from "../runtime/waits"
-import { firstOf } from "../text"
+import { firstOf } from "#server/lib/text"
 import { personZone } from "#server/routines/time-profile"
-import { compact, guarded, textResult } from "../tools"
+import { compact, guarded, textResult } from "#server/connectors/tools"
 import { DECLINED } from "./connectors"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

@@ -1,14 +1,14 @@
 // What several repository sections share: the db handle and the helpers that read or write across tables.
 import { type Agent, type Chat, type Memory, PREVIEW_CHARS } from "@zorel/contracts"
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm"
-import { LOCAL_ACTOR } from "../access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Semaphore } from "effect"
-import { fileTitle, hashOf, pageText, removeFile, slugOf, writeAtomic } from "../page-files"
+import { fileTitle, hashOf, pageText, removeFile, slugOf, writeAtomic } from "#server/memory/page-files"
 import { agents, agentTeamMembers, agentVersions, entities, memoryVersions, pages, pageVersions, routines, approvals, attachments, chatMembers, chatPeople, chats, mcpServers, memories, messages, projects, turns, tasks } from "../schema"
 import { agentColumns, profileOf, now, toMessage, toMcpServer, toMemory, type Db, type PageRow, type RefKind, type Ref } from "./shared"
-import { normalize, canonical, sameName } from "../text"
+import { normalize, canonical, sameName } from "#server/lib/text"
 
 /** What a fact said again does: confirm the active one, refuse, bring a forgotten one back, or insert a new one. */
 type Learn = "confirm" | "refuse" | "restore" | "insert"

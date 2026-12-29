@@ -518,7 +518,7 @@ export const ContextUsage = Schema.Struct({
 export const EngineCommand = Schema.Struct({ name: Schema.String, description: Schema.String, argumentHint: Schema.NullOr(Schema.String) }).annotate({ identifier: "EngineCommand" })
 export type EngineCommand = typeof EngineCommand.Type
 
-// A shell of the chat's Terminal panel (it outlives the panel; see apps/server/src/terminals.ts). busy: something
+// A shell of the chat's Terminal panel (it outlives the panel; see apps/server/src/workspace/terminals.ts). busy: something
 // runs in it, so closing it asks first.
 export const TerminalSession = Schema.Struct({ id: Schema.String, n: Schema.Number, label: Schema.NullOr(Schema.String), ended: Schema.Boolean, busy: Schema.Boolean })
 // A script of the project's package.json; running it opens a Terminal tab (GET /api/terminals?run=name).

@@ -15,8 +15,9 @@
 import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
 import { Effect, Layer, PubSub, Schedule, Stream } from "effect"
-import { listsChanged } from "#server/changes"
-import { ask, type DataDir } from "#server/chat"
+import { listsChanged } from "#server/lib/changes"
+import { ask } from "#server/memory/chat"
+import { type DataDir } from "#server/storage/data-dir"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows"
 import { type RoutineRow, type RunRow, Store } from "#server/db"
 import { cheapModel, type Engines } from "#server/engines"
@@ -28,8 +29,8 @@ import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, wat
 import type { Secrets } from "#server/secrets"
 import { sayToPaired } from "#server/telegram/telegram"
 import { activeOn, briefFrom, profileOf } from "./time-profile"
-import { resultText, Tools } from "#server/tools"
-import { accountOwner } from "#server/visibility"
+import { resultText, Tools } from "#server/connectors/tools"
+import { accountOwner } from "#server/access/visibility"
 
 const TICK = "30 seconds"
 const QUEUE_MAX = 20 // outside events waiting per routine; past it, refused

@@ -7,7 +7,7 @@ import { ChildProcess } from "effect/process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { which } from "#server/cli/index"
-import { runToEnd } from "#server/command"
+import { runToEnd } from "#server/lib/command"
 
 export interface SshTarget {
   readonly user: string

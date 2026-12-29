@@ -1,7 +1,7 @@
 // The desktop's paired phones (specs/021-mobile-app/relay.md, owner decision 4): the devices table and the pairing codes
 // the server mode already uses, owned by the local person (LOCAL_ACTOR). A code works once, for 10 minutes (pairing.ts).
 import type { Database } from "bun:sqlite"
-import { LOCAL_ACTOR } from "#server/access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { issueCode, useCode } from "./pairing"
 import type { PairingClaim } from "./relay-bridge"
 

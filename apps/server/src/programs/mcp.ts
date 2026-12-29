@@ -7,7 +7,7 @@ import type { ArtifactReaderShape, ArtifactWriterShape } from "../artifacts/serv
 import type { Repository } from "../db"
 import { agentTools } from "../live/agent-tools"
 import type { Rooms } from "../live/rooms"
-import { answerMcp, str, textResult, type ToolDef } from "../tools"
+import { answerMcp, str, textResult, type ToolDef } from "#server/connectors/tools"
 import { ARTIFACT_TOOLS, artifacts } from "../turn-tools/artifacts"
 import { BOARD_TOOLS, boards, type RefsPort } from "../turn-tools/boards"
 import type { ToolResult, TurnToolCtx, TurnToolModule } from "../turn-tools/context"

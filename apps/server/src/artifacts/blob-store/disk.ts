@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, statSync } from "node:fs"
 import { open, rename, rm, unlink } from "node:fs/promises"
 import { dirname, join, resolve, sep } from "node:path"
 import { Effect, Exit, Layer, Stream } from "effect"
-import { DataDir } from "../../chat"
+import { DataDir } from "#server/storage/data-dir"
 import { BlobBadKey, BlobIo, BlobMismatch, BlobNotFound, BlobStore, type BlobStoreShape, BlobTooLarge, type BlobError, chunksOf, validKey } from "./blob-store"
 
 const TMP = ".tmp"

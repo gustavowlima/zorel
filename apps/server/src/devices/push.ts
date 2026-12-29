@@ -3,7 +3,7 @@
 import { Context, Effect } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { Repository } from "#server/db"
-import { accountOwner } from "#server/visibility"
+import { accountOwner } from "#server/access/visibility"
 import { type PushSubscription, WebPush } from "./web-push"
 
 export type PushReason = "needs-you" | "your-turn"

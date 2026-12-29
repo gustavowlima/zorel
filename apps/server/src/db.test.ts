@@ -6,9 +6,9 @@ import { join } from "node:path"
 import { Effect } from "effect"
 import { canonical, sameName, Store, twins } from "./db"
 import { backupsOf, LEGACY_MIGRATIONS } from "./migrate"
-import { recall } from "./chat"
-import { setEmbedder, settled } from "./vectors"
-import { mappedOf } from "./context"
+import { recall } from "./memory/chat"
+import { setEmbedder, settled } from "./memory/vectors"
+import { mappedOf } from "./memory/context"
 
 const run = <A>(path: string, f: (r: typeof Store.Service) => Effect.Effect<A>) =>
   Effect.runPromise(Effect.scoped(Effect.gen(function* () { return yield* f(yield* Store) }).pipe(Effect.provide(Store.layer(path)))))

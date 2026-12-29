@@ -4,7 +4,7 @@ import type { AccountUsage, AgentPermissions, AgentWorktree, FailoverTarget, Fil
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import { sql } from "drizzle-orm"
-import type { TaskQuestion } from "./tasks"
+import type { TaskQuestion } from "./runtime/tasks"
 import { type AnySQLiteColumn, check, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 // Provider accounts (ARCHITECTURE §6.1). Subscription logins live in `home` (a CLI config folder);

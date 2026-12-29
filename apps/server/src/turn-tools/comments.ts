@@ -11,7 +11,7 @@ import { readTable } from "@zorel/table-core/yjs"
 import { Effect, Option, Schema } from "effect"
 import { readBoard } from "../artifacts/kinds/board"
 import type { CommentRefused } from "../artifacts/comments/service"
-import { str, textResult, type ToolDef } from "../tools"
+import { str, textResult, type ToolDef } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 import { markWrite, type ToolEffect, ToolRefusal } from "./tool-effects"
 

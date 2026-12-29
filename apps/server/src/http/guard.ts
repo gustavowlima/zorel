@@ -1,12 +1,12 @@
 import type { ListChanged } from "@zorel/contracts/events"
-import { changes } from "../changes"
+import { changes } from "#server/lib/changes"
 import { SESSION_BYTES, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
 import { Effect, PubSub } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { canonicalPath } from "@zorel/contracts/capabilities"
-import { Actor, LOCAL_ACTOR } from "../access"
+import { Actor, LOCAL_ACTOR } from "#server/access/access"
 import { isReturnPath } from "#server/server-mode/server-routes"
 
 // The server is local and only its owner's UI may call it. Host must be local (blocks DNS rebinding) and an Origin,

@@ -1,13 +1,13 @@
-import { buildTrace } from "../trace"
+import { buildTrace } from "#server/runtime/trace"
 import { UndoConflict } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
-import { projectFor } from "../chat"
+import { projectFor } from "#server/memory/chat"
 import { Store } from "../db"
-import { Actions, Audit } from "../audit"
+import { Actions, Audit } from "#server/access/audit"
 import { Runtime } from "../runtime"
-import { notFound } from "../route-helpers"
-import { Workspace } from "../workspace"
+import { notFound } from "./route-helpers"
+import { Workspace } from "#server/workspace/workspace"
 import { chatHandlers } from "./shared"
 
 // A chat's turns: their diff, trace and undo, and rewinding the conversation to a message.

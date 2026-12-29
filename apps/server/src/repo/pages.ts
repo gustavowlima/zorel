@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { hashOf, markdownFiles, parsePageText, readText, titleOfFile } from "../page-files"
+import { hashOf, markdownFiles, parsePageText, readText, titleOfFile } from "#server/memory/page-files"
 import { pages, pageVersions } from "../schema"
 import { now } from "./shared"
-import { ftsQuery } from "../text"
+import { ftsQuery } from "#server/lib/text"
 import type { Core } from "./core"
 
 export const pagesRepo = ({ db, pagesDir, first, pageLock, pathOf, writePageFile, removePageFiles, addPageVersion, scopeOfFile }: Core) => ({

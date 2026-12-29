@@ -9,7 +9,7 @@ import { Effect, Layer, ManagedRuntime, Stream } from "effect"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { type Repository, type RoutineRow, Store } from "#server/db"
 import { Engines } from "#server/engines"
 import { flowTiming, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow, testTrigger } from "./flows"
@@ -19,7 +19,7 @@ import { resolveStep, runRoutine, tick, watches } from "./routines"
 import { Runtime, type RunStepApproval, type RuntimeService } from "#server/runtime"
 import { createRoutineFor, freshItems } from "./schedule"
 import { Secrets } from "#server/secrets"
-import { Tools } from "#server/tools"
+import { Tools } from "#server/connectors/tools"
 
 // ---------- fake connector ----------
 const calls: Array<{ name: string; args: unknown }> = []

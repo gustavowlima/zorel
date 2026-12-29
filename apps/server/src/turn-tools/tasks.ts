@@ -1,13 +1,13 @@
 // zorel_start_task (a teammate's own chat for a piece of work) and zorel_task (the plan of this chat, spec 027).
 import type { Agent, Task } from "@zorel/contracts"
 import { Effect } from "effect"
-import { tasksChanged } from "../changes"
-import { addChecks, boardText, doneWhen, MAX_REVIEW_ROUNDS, PROOF_MAX, REVIEW_SUBJECT_MAX, sameWork, subjectHash, taskContext, taskTitle, unproven } from "../tasks"
-import { members, projectFor } from "../chat"
-import { effectiveAccess, findAgent, MAX_TASK_DEPTH, narrower, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "../team"
+import { tasksChanged } from "#server/lib/changes"
+import { addChecks, boardText, doneWhen, MAX_REVIEW_ROUNDS, PROOF_MAX, REVIEW_SUBJECT_MAX, sameWork, subjectHash, taskContext, taskTitle, unproven } from "#server/runtime/tasks"
+import { members, projectFor } from "#server/memory/chat"
+import { effectiveAccess, findAgent, MAX_TASK_DEPTH, narrower, REVIEW_TOOL, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "#server/agents/team"
 import { MAX_OPEN_TASKS_KEY, parseMaxOpenTasks } from "../runtime/preferences"
-import { crewIds } from "../route-helpers"
-import { textResult } from "../tools"
+import { crewIds } from "#server/http/route-helpers"
+import { textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 
 // What a task's agent is told about the request around it (spec 055): the message that started this turn and the other

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { LOCAL_ACTOR } from "#server/access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { devicesAnswer, pairingAnswer, revokeAnswer } from "./phone-routes"
 import type { PhoneLink } from "./relay-start"
 

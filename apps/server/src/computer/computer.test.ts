@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Fiber, Layer } from "effect"
-import { DataDir } from "#server/chat"
+import { DataDir } from "#server/storage/data-dir"
 import { checkFolder, clipOutput, Computers, containerName, detectEngine, folderName, formatRun, makeComputers, makeRunner, mountOf, problemOf, type Runner, runArgs } from "./computer"
 
 const found = (...args: Parameters<typeof detectEngine>) => Effect.runPromise(detectEngine(...args))

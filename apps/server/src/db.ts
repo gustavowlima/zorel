@@ -33,7 +33,7 @@ import { foldersRepo } from "./artifacts/folders-repo"
 import { commentsRepo } from "./artifacts/comments/repo"
 import { liveRepo } from "./live/repo"
 
-export { canonical, ftsQuery, handleFromName, normalize, sameName, STOPWORDS, twins } from "./text"
+export { canonical, ftsQuery, handleFromName, normalize, sameName, STOPWORDS, twins } from "./lib/text"
 export { profileOf, type AccountRow, type NewApproval, type Ref, type RefKind, type RoutineRow, type RunRow, type StepRow, type TurnRow } from "./repo/shared"
 
 // One store, assembled from one module per section (repo/); each gets the db handle and the shared helpers.

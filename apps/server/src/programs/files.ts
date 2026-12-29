@@ -14,7 +14,7 @@ import { asWorkbook, sheetTitle } from "../artifacts/sheet-routes"
 import { SheetError } from "@zorel/sheet-core"
 import type { Repository } from "../db"
 import type { Rooms } from "../live/rooms"
-import { str, type ToolDef } from "../tools"
+import { str, type ToolDef } from "#server/connectors/tools"
 import { ToolRefusal } from "../turn-tools/tool-effects"
 import { type ActiveProgram, programById, publicOrigin, randomToken, sha256 } from "./tokens"
 

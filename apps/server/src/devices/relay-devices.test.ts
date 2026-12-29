@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { p256 } from "@noble/curves/nist.js"
 import { readdirSync, readFileSync } from "node:fs"
-import { LOCAL_ACTOR } from "#server/access"
+import { LOCAL_ACTOR } from "#server/access/access"
 import { issueCode } from "./pairing"
 import { claimPhone, deviceKeys, listPhones, phoneCode, pointOf, revokePhone } from "./relay-devices"
 

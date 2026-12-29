@@ -3,7 +3,7 @@
 // with no real transcript line behind it is dropped, so nothing unsupported reaches the notes.
 import { cleanName, MEETING_NOTES_MAX, MeetingNotesRevisionFailed, type MeetingItem, type Segment } from "@zorel/contracts"
 import { Effect } from "effect"
-import { firstJson } from "../agent-draft"
+import { firstJson } from "#server/agents/agent-draft"
 
 type Line = Pick<Segment, "seq" | "gap" | "speaker" | "text">
 export type ExtractedItem = Omit<MeetingItem, "id" | "meetingId" | "status" | "source">
