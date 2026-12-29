@@ -69,7 +69,7 @@ test("stepOf: browser_run steps to tools; anything else is refused", () => {
 })
 
 // A real Chrome, or the Chromium in PLAYWRIGHT_BROWSERS_PATH (skipped when the machine has none): read, type and click by ref, and the person's hold.
-const chrome = existsSync("/Applications/Google Chrome.app") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
+const chrome = existsSync("/Applications/Google Chrome.app") || !!Bun.which("google-chrome") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
 const site = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",

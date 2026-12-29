@@ -2100,7 +2100,7 @@ test("vault: only the agents on the list, only while they are on it; the request
   for (const i of await api((c) => c.vault.list())) await api((c) => c.vault.remove({ params: { id: i.id } }))
 })
 
-const chromium = existsSync("/Applications/Google Chrome.app") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
+const chromium = existsSync("/Applications/Google Chrome.app") || !!Bun.which("google-chrome") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
 test.skipIf(!chromium)("vault: an agent signs in and the password is in no reply, event, step, card, history or audit entry, even when the site shows it", async () => {
   const got: string[] = []
   const shop = Bun.serve({
