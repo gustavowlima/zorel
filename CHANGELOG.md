@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-29
+
 ### Added
 
 - **Agents can come back at a time you agree on:** ask one to look again in 30 minutes and it ends its reply, then goes on by itself when the time comes. The chat shows the time on one quiet line, with Cancel; a request's card and Tasks say until when it waits.
