@@ -6,6 +6,8 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+## [0.8.14] - 2026-12-29
+
 ### Added
 
 - **Zorel has its own MCP server:** any AI that supports MCP (Claude Code, Codex, Cursor) works with your artifacts. Create a token in Settings › Integration (on a server) and it sends files to Zorel, lists, reads and edits documents, sheets and boards. Files arrive byte for byte: Markdown becomes a document, CSV and Excel a sheet with the original kept, HTML a page, and sending again makes a new version. Each token is read only or read and edit, and you revoke it at any time. It can't delete, share or run anything. A diagram copied to a board keeps its layout: board items take an exact place and size. The AI, like Zorel's own agents, can also look at the board as a picture and fix what is off.
@@ -472,6 +474,7 @@ The first public version.
 - The local API requires a per-launch session secret; agents can't call it.
 - Imported workspaces arrive with routines and connectors off and full access capped.
 
+[0.8.14]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.14
 [0.8.13]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.13
 [0.8.12]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.12
 [0.8.11]: https://github.com/gustavowlima/zorel/releases/tag/v0.8.11
