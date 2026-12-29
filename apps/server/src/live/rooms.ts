@@ -38,8 +38,8 @@ export interface RoomsDeps {
   compact(artifactId: string, state: Uint8Array, upTo: number): Effect.Effect<void, LiveIo>
   /** Puts a saved version's bytes into the room's document (the kind adapter's `fromSnapshot`); fails when they are not readable. */
   fromSnapshot(kind: EditableKind, doc: Y.Doc, bytes: Uint8Array, by: Principal): Effect.Effect<void, LiveIo>
-  /** A saved version of the room's document; succeeds with its number. */
-  cut(artifactId: string, kind: EditableKind, doc: Y.Doc, by: Principal, runId?: string): Effect.Effect<number | undefined, LiveIo>
+  /** A saved version of the room's document; succeeds with its number. `keep`: it must not replace the one before it. */
+  cut(artifactId: string, kind: EditableKind, doc: Y.Doc, by: Principal, runId?: string, keep?: boolean): Effect.Effect<number | undefined, LiveIo>
   /** The name the server knows (an agent's); a person's is the one their client shows, capped, until a team directory exists. */
   identity(who: Principal): Effect.Effect<{ readonly name: string | undefined }, LiveIo>
   idleMs: number
@@ -300,7 +300,7 @@ export class Rooms {
       const room = yield* Deferred.await(pending)
       if (room.closing) yield* Deferred.await(room.closing)
       this.clearIdle(room)
-      yield* room.cutting.withPermits(1)(Effect.suspend(() => (room.dirty ? this.commit(room, room.lastWriter) : Effect.succeed(undefined))))
+      yield* room.cutting.withPermits(1)(Effect.suspend(() => (room.dirty ? this.commit(room, room.lastWriter, undefined, true) : Effect.succeed(undefined))))
     })
   }
 
@@ -434,13 +434,13 @@ export class Rooms {
   }
 
   /** `cut` without the lock and with the failure left to the caller; the room stays unsaved when it fails. */
-  private commit(room: Room, by: Principal | undefined, runId?: string): Effect.Effect<number | undefined, LiveIo> {
+  private commit(room: Room, by: Principal | undefined, runId?: string, keep?: boolean): Effect.Effect<number | undefined, LiveIo> {
     return Effect.suspend(() => {
       if (!by) return Effect.succeed(undefined)
       room.dirty = false
       room.dirtySince = undefined
       return this.barrier(room).pipe(
-        Effect.andThen(this.deps.cut(room.id, room.kind, room.doc, by, runId)),
+        Effect.andThen(this.deps.cut(room.id, room.kind, room.doc, by, runId, keep)),
         Effect.tapError(() => Effect.sync(() => { room.dirty = true }))
       )
     })

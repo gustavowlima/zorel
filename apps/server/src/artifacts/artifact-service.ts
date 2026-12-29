@@ -18,7 +18,7 @@ import { blobKey, type Deps, MAX_ARTIFACT_BYTES } from "./deps"
 import { artifactKindOf, indexAttachment, indexChatAttachments, indexChatFile } from "./lazy-index"
 import { levelFor, readsChat, worksIn } from "./levels"
 import { locate } from "./locate"
-import { holdsRefs, indexRefs } from "./refs/refs-index"
+import { holdsRefs, indexRefs, refsOf } from "./refs/refs-index"
 import type { ArtifactRow, ShareRowRecord, VersionRow } from "./repo"
 import { ArtifactReader, ArtifactWriter, type ArtifactReaderShape, type ArtifactWriterShape, type NewVersion, type Principal } from "./service"
 import { isThumbWidth, thumbnail } from "./thumbs"
@@ -194,6 +194,18 @@ export const buildArtifactService = (d: Deps) => {
         )
       : Effect.void
 
+  // An embed may pin a version (`ref.v`), which only the embedder's saved bytes say. Unreadable counts as pinned.
+  const pinned = (id: string, n: number) =>
+    Effect.gen(function* () {
+      for (const from of new Set((yield* d.store.artifactRefsTo(id)).map((r) => r.fromArtifact))) {
+        const row = yield* d.store.artifact(from)
+        if (!row) continue
+        const bytes = yield* locate(d, row).pipe(Effect.flatMap((file) => file.body()), Effect.flatMap(bytesOf))
+        if (refsOf(row.kind, bytes).some((r) => r.artifact === id && r.v === n)) return true
+      }
+      return false
+    }).pipe(Effect.orElseSucceed(() => true))
+
   const validRows = (share: ArtifactShare) => validShareRows(d, share)
 
   // A change of sharing is recorded with the ids and levels, never the title.
@@ -242,6 +254,14 @@ export const buildArtifactService = (d: Deps) => {
         yield* changed(row.id, v.n)
         return toVersion(v)
       }).pipe(Effect.catchTag("artifact.access_invalid", Effect.die)),
+    dropVersion: (id, n) =>
+      Effect.gen(function* () {
+        if (yield* pinned(id, n)) return
+        const dropped = yield* d.store.dropArtifactVersion(id, n)
+        if (!dropped) return
+        yield* Effect.ignore(d.blobs.of(dropped.storage).delete(dropped.blobKey)) // a leftover is the reconciler's
+        yield* changed(id, (yield* d.store.artifact(id))?.currentVersion) // a history read before this still lists it
+      }),
     setShare: (who, id, share) =>
       Effect.gen(function* () {
         const { row } = yield* view(who, id)

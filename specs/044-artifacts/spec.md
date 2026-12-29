@@ -72,7 +72,7 @@ BlobStore { put(key, stream, {size, sha256}) · get(key, range?) · head(key) ·
 
 - Message attachments use the same `BlobStore` (D4 decided: one switch, one migration for everything Zorel
   keeps). The chat-file trash stays on disk.
-- **Objects are immutable**: a new version is a new key (`<workspace>/<artifact>/v<n>`), never an overwrite, so nothing
+- **Objects are immutable**: a new version is a new key (`<workspace>/<artifact>/<uuid>`), never an overwrite, so nothing
   depends on the service's own versioning. Keys never carry a bare hash; `sha256` is kept in the database and checked
   after a write and on migration.
 - **Write order and cleanup**: object first, then the database row. A reconciler job removes objects with no row

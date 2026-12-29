@@ -26,6 +26,9 @@ export const IDLE_MS = 3_000
 /** Editing that never pauses still gets a version this often. */
 const MAX_DIRTY_MS = 60_000
 const COMPACT_EVERY = 200
+/** Live cuts by one author in the same clock window of this size keep only the newest. */
+const HISTORY_WINDOW_MS = 5 * 60_000
+const windowOf = (at: number) => Math.floor(at / HISTORY_WINDOW_MS)
 
 /** What the store, the writer or an adapter failed with becomes the room's one failure; the cause goes to the log only. */
 const io = <A, E>(work: Effect.Effect<A, E>) => Effect.mapError(work, (cause) => new LiveIo({ cause }))
@@ -36,6 +39,9 @@ export const LiveRoomsLive = Layer.effect(
     const store = yield* Store
     const reader = yield* ArtifactReader
     const writer = yield* ArtifactWriter
+    // The version each artifact's room cut last on its own (no agent run), the only kind a later cut may drop: a restore,
+    // an upload or an agent's save is never in here. Forgotten at a restart, which only keeps one version more.
+    const lastCut = new Map<string, number>()
     const deps: RoomsDeps = {
       kindOf: (id) =>
         store.artifact(id).pipe(
@@ -56,7 +62,7 @@ export const LiveRoomsLive = Layer.effect(
         ),
       append: (id, update) => store.liveAppend(id, update, Date.now()),
       compact: (id, state, upTo) => store.liveCompact(id, state, upTo, Date.now()),
-      cut: (id, kind, doc, by, runId) =>
+      cut: (id, kind, doc, by, runId, keep) =>
         Effect.gen(function* () {
           const snap = yield* io(Effect.try(() => KIND_ADAPTERS[kind].toSnapshot(doc)))
           // A new artifact has no version yet: version 1 is "Criado", the empty start, so the first edits are version 2.
@@ -74,7 +80,14 @@ export const LiveRoomsLive = Layer.effect(
           }
           const author = { type: by.type === "agent" ? ("agent" as const) : ("person" as const), id: by.id, ...(runId !== undefined && { runId }) }
           const excerpt = yield* excerptOf(kind, snap, doc)
+          const before = row && lastCut.get(id) === row.currentVersion ? yield* store.artifactVersion(id, row.currentVersion) : undefined
           const version = yield* io(writer.writeVersion(by, id, { bytes: snap.bytes, contentType: snap.contentType, author, excerpt }))
+          if (runId !== undefined) return version.n
+          lastCut.set(id, version.n)
+          // The next number only: a restore or an upload that landed in between keeps what was there before it.
+          if (!keep && before && before.n === version.n - 1 && before.authorType === author.type && before.authorId === author.id && windowOf(before.createdAt) === windowOf(version.createdAt)) {
+            yield* writer.dropVersion(id, before.n).pipe(Effect.catchCause((c) => Effect.logWarning(`live: could not drop version ${before.n} of ${id}`, c)))
+          }
           return version.n
         }),
       identity: (who) => (who.type === "agent" ? store.agent(who.id).pipe(Effect.map((a) => ({ name: a?.name }))) : Effect.succeed({ name: undefined })),

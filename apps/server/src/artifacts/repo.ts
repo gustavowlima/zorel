@@ -1,6 +1,6 @@
 // The artifacts section of the store (spec 044): rows of the index, its saved versions and its share rows. No access
 // decision is made here; ArtifactService does that. Merged into the repository by db.ts like every other section.
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, notExists, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import type { Core } from "../repo/core"
 import { attachments, artifactChats, artifactLinks, artifactRefs, artifacts, artifactShares, artifactVersions } from "../schema"
@@ -79,6 +79,23 @@ export const artifactsRepo = ({ db, first }: Core) => ({
           yield* tx.update(artifacts).set(patch).where(eq(artifacts.id, row.artifactId))
         })
       )
+    ),
+  // Deletes a version's row unless it is named, current or behind a public link, all in one statement; answers the row that went.
+  dropArtifactVersion: (id: string, n: number) =>
+    Effect.orDie(
+      db
+        .delete(artifactVersions)
+        .where(
+          and(
+            eq(artifactVersions.artifactId, id),
+            eq(artifactVersions.n, n),
+            isNull(artifactVersions.name),
+            notExists(db.select({ id: artifacts.id }).from(artifacts).where(and(eq(artifacts.id, id), eq(artifacts.currentVersion, n)))),
+            notExists(db.select({ id: artifactLinks.id }).from(artifactLinks).where(and(eq(artifactLinks.artifactId, id), eq(artifactLinks.version, n), isNull(artifactLinks.revokedAt))))
+          )
+        )
+        .returning()
+        .pipe(Effect.map(first))
     ),
   nameArtifactVersion: (id: string, n: number, name: string | null) =>
     Effect.orDie(db.update(artifactVersions).set({ name }).where(and(eq(artifactVersions.artifactId, id), eq(artifactVersions.n, n))).pipe(Effect.asVoid)),
