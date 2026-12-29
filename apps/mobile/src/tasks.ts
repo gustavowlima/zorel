@@ -1,12 +1,12 @@
 // Tasks on the phone (spec 027 live states, spec 030 FR-003): the live state is derived here from the task, its chat's
-// ChatStatus and the chats with an open approval, never stored. One state per task, by priority.
-import type { Agent, Chat, NewTask, Suggestion, Task } from "@zorel/contracts"
+// ChatStatus, the chats with an open approval and the commands left running, never stored. One state per task, by priority.
+import type { Agent, Chat, NewTask, Suggestion, Task, Wait } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { addDays, startOfDay } from "./agenda"
 
-export type TaskState = "needsYou" | "blocked" | "yourTurn" | "working" | "waitingAgent" | "queued"
+export type TaskState = "needsYou" | "blocked" | "yourTurn" | "working" | "waiting" | "queued"
 // The groups of the Tarefas list, in this order.
-export const TASK_ORDER: ReadonlyArray<TaskState> = ["yourTurn", "needsYou", "blocked", "working", "waitingAgent", "queued"]
+export const TASK_ORDER: ReadonlyArray<TaskState> = ["yourTurn", "needsYou", "blocked", "working", "waiting", "queued"]
 
 // Sua vez: open, and the agent reported done (the person reviews it and concludes).
 export const isYourTurn = (t: Pick<Task, "closed" | "outcome">) => t.closed === null && t.outcome === "done"
@@ -14,21 +14,34 @@ export const isYourTurn = (t: Pick<Task, "closed" | "outcome">) => t.closed === 
 // The chat whose status speaks for the task: its own hand-off chat, else the one it came from.
 export const taskChat = (t: Pick<Task, "taskChatId" | "chatId">) => t.taskChatId ?? t.chatId
 
-export function taskState(t: Task, statuses: Readonly<Record<string, ChatStatus>>, asking: ReadonlySet<string>): TaskState {
+// What a task's agent waits for after ending its reply: teammates, else the command it left running in the task's own
+// chat (spec 063), by the agent's few words. Undefined: nothing.
+export function awaited(t: Task, statuses: Readonly<Record<string, ChatStatus>>, running: ReadonlyArray<Wait>): { readonly mates: ReadonlyArray<string> } | { readonly why: string } | undefined {
+  const mates = (statuses[taskChat(t)]?.waits ?? []).filter((w) => w.agentId === t.agentId).flatMap((w) => w.on)
+  if (mates.length) return { mates }
+  const left = running.find((w) => w.chatId === t.taskChatId)
+  return left && { why: inSentence(left.why) }
+}
+
+// "Test suite" goes on in a sentence as "test suite"; "CI" and "E2E" stay as they are.
+const inSentence = (words: string) => (/^\p{Lu}\p{Ll}/u.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words)
+
+export function taskState(t: Task, statuses: Readonly<Record<string, ChatStatus>>, asking: ReadonlySet<string>, running: ReadonlyArray<Wait> = []): TaskState {
   const chat = taskChat(t)
   const s = statuses[chat]
   if (asking.has(chat) || s?.state === "waiting") return "needsYou"
   if (t.outcome === "blocked") return "blocked"
   if (isYourTurn(t)) return "yourTurn"
+  // Its last reply failed: nothing moves it but a person or whoever gave it.
+  if (s?.state === "failed" && (t.taskChatId !== null || s.agentId === t.agentId)) return "blocked"
   if (s?.state === "running") return "working"
-  if (s?.waits?.length) return "waitingAgent"
-  return "queued"
+  return awaited(t, statuses, running) ? "waiting" : "queued"
 }
 
-export function groupTasks(tasks: ReadonlyArray<Task>, statuses: Readonly<Record<string, ChatStatus>>, asking: ReadonlySet<string>) {
+export function groupTasks(tasks: ReadonlyArray<Task>, statuses: Readonly<Record<string, ChatStatus>>, asking: ReadonlySet<string>, running: ReadonlyArray<Wait> = []) {
   const by = new Map<TaskState, Task[]>()
   for (const t of [...tasks].sort((a, b) => b.updatedAt - a.updatedAt)) {
-    const s = taskState(t, statuses, asking)
+    const s = taskState(t, statuses, asking, running)
     by.set(s, [...(by.get(s) ?? []), t])
   }
   return TASK_ORDER.filter((s) => by.has(s)).map((s) => ({ state: s, tasks: by.get(s)! }))

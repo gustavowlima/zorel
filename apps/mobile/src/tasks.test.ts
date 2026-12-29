@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import type { Task } from "@zorel/contracts"
+import type { Task, Wait } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, suggestionExpiry, suggestionLive, TITLE_MAX, taskState } from "./tasks"
+import { awaited, closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, suggestionExpiry, suggestionLive, TITLE_MAX, taskState } from "./tasks"
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id,
@@ -21,6 +21,8 @@ const task = (id: string, over: Partial<Task> = {}): Task => ({
 })
 const status = (chatId: string, state: ChatStatus["state"], over: Partial<ChatStatus> = {}): ChatStatus => ({ chatId, state, agentId: null, label: "", unread: false, updatedAt: 1, ...over })
 
+const wait = (chatId: string, why = "Test suite"): Wait => ({ id: "w1", chatId, agentId: "a1", command: "bun test", why, state: "running", exitCode: null, startedAt: 1, endedAt: null })
+
 describe("tasks", () => {
   test("Sua vez is open with outcome done", () => {
     expect(isYourTurn(task("x", { outcome: "done" }))).toBe(true)
@@ -34,6 +36,41 @@ describe("tasks", () => {
     expect(taskState(task("x"), { "t-x": status("t-x", "running") }, none)).toBe("working")
     expect(taskState(task("x", { taskChatId: null }), { c1: status("c1", "waiting") }, none)).toBe("needsYou")
     expect(taskState(task("x", { outcome: "partial" }), {}, none)).toBe("queued")
+  })
+  test("a command left running in the task's own chat is waited for, not queued", () => {
+    const none = new Set<string>()
+    const running = [wait("t-x")]
+    expect(taskState(task("x"), {}, none, running)).toBe("waiting")
+    expect(taskState(task("x", { outcome: "partial" }), { "t-x": status("t-x", "idle") }, none, running)).toBe("waiting")
+    expect(groupTasks([task("x"), task("q")], {}, none, running).map((g) => g.state)).toEqual(["waiting", "queued"])
+    expect(awaited(task("x"), {}, running)).toEqual({ why: "test suite" })
+    expect(awaited(task("x"), {}, [wait("t-x", "E2E")])).toEqual({ why: "E2E" })
+  })
+  test("needs you, blocked, your turn and working win over a wait", () => {
+    const none = new Set<string>()
+    const running = [wait("t-x")]
+    expect(taskState(task("x"), {}, new Set(["t-x"]), running)).toBe("needsYou")
+    expect(taskState(task("x", { outcome: "blocked" }), {}, none, running)).toBe("blocked")
+    expect(taskState(task("x", { outcome: "done" }), {}, none, running)).toBe("yourTurn")
+    expect(taskState(task("x"), { "t-x": status("t-x", "running") }, none, running)).toBe("working")
+  })
+  test("one whose last reply failed is blocked, not in line; in a shared chat only by its own agent", () => {
+    const none = new Set<string>()
+    expect(taskState(task("x"), { "t-x": status("t-x", "failed") }, none)).toBe("blocked")
+    const shared = task("x", { taskChatId: null })
+    expect(taskState(shared, { c1: status("c1", "failed", { agentId: "a1" }) }, none)).toBe("blocked")
+    expect(taskState(shared, { c1: status("c1", "failed", { agentId: "a2" }) }, none)).toBe("queued")
+  })
+  test("a wait in another chat changes nothing", () => {
+    const none = new Set<string>()
+    expect(taskState(task("x"), {}, none, [wait("t-y"), wait("c1")])).toBe("queued")
+    expect(taskState(task("x", { taskChatId: null }), {}, none, [wait("c1")])).toBe("queued")
+  })
+  test("a teammate its agent waits for is named before a command", () => {
+    const statuses = { "t-x": status("t-x", "idle", { waits: [{ agentId: "a1", on: ["a2"], taskChatId: null }] }) }
+    expect(taskState(task("x"), statuses, new Set())).toBe("waiting")
+    expect(awaited(task("x"), statuses, [wait("t-x")])).toEqual({ mates: ["a2"] })
+    expect(taskState(task("x", { agentId: "a3" }), statuses, new Set())).toBe("queued")
   })
   test("groups follow the list's order", () => {
     const groups = groupTasks([task("q"), task("d", { outcome: "done" }), task("b", { outcome: "blocked" })], {}, new Set())

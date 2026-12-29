@@ -89,3 +89,6 @@ updated: 2026-12-27
 - Pure logic in view.ts (tested in view.test.ts): `isPass`, `roundOf`, `chipOf`/`liveChip`/`chipLabel`, `whyOf`, `traceGroups` (rows per turn on one axis, longest = slowest, running rows end at now), `barOf`, `stopOf`. Strings `mobile.trace.*` (stop reasons repeat/stall/budget reuse `chat.stop*`).
 - `liveLine`/`savedLine`/`savedTitle` in view.ts are no longer drawn (only their tests use them).
 - trace (spec 035 review, 2026-11-26): the phone words the server's trace (whyText, rowTitle, barOf in view.ts) — no row building on the phone. noteItem is the one dispatcher for session notes (limit stop → Continue card). rounds(messages) indexes rounds once in the items memo; Entry gets item.round. Step times via formatStepDuration from @zorel/i18n.
+
+## tasks waiting (spec 063, 2026-12-29)
+- Tasks: state `waiting` (was `waitingAgent`) covers a teammate (ChatStatus.waits of that agent) and a command left running in `taskChatId` (GET /api/waits, `useTasks().running`, re-read with the tasks). `awaited` in tasks.ts gives the row's words; same order as the web's rules.ts. A failed read of /api/waits (older server) means no waits, silently.
