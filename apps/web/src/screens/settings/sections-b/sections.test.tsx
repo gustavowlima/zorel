@@ -55,6 +55,7 @@ import Processes from "./processes"
 import Skills from "./skills"
 import Team from "./team"
 import { shell } from "./shell"
+import { paths } from "../../../shell/navigation"
 
 beforeAll(() => setLocale("en"))
 beforeEach(() => {
@@ -238,6 +239,26 @@ test("Connectors: an OAuth connector opens the provider's page and waits for the
   click(await screen.findByTestId("conn-explore"))
   click(await screen.findByTestId("conn-add-linear"))
   await waitFor(() => expect(shell.openUrl).toHaveBeenCalledWith("https://auth.test/x"))
+})
+
+test("Connectors: what an agent asked for opens ready: an address in the custom form, a service of the store on its page", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.addServer = { id: "s1" }
+  fake.answer.signInServer = { authorizeUrl: "https://auth.test/demo" }
+  const at = (service: string) => render(<MemoryRouter initialEntries={[paths.connect(service)]}><Connectors /></MemoryRouter>)
+  at("https://demo.acme.com/mcp")
+  expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("demo.acme.com")
+  click(screen.getByTestId("mcp-create"))
+  await waitFor(() => expect(shell.openUrl).toHaveBeenCalledWith("https://auth.test/demo"))
+  expect(called("addServer")[0]?.[0]).toMatchObject({ name: "demo.acme.com", url: "https://demo.acme.com/mcp", auth: "oauth" })
+  expect(called("signInServer")).toEqual([["s1"]])
+  expect(screen.queryByTestId("mcp-create")).toBeNull()
+  cleanup()
+  at("linear")
+  expect(await screen.findByText(t("connectors.about.linear"))).toBeTruthy()
+  expect(screen.queryByTestId("mcp-create")).toBeNull()
 })
 
 test("Connectors: a sign-in that fails to start says so", async () => {

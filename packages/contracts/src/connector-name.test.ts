@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { accountName, connectorsNamed, tellApart } from "./connector-name"
+import { accountName, addressIn, connectorsNamed, tellApart } from "./connector-name"
 
 test("a name asks for the connector called that, else for every account of the service", () => {
   const work = { name: accountName("GitHub", " Work ") }
@@ -16,6 +16,14 @@ test("a name asks for the connector called that, else for every account of the s
   expect(connectorsNamed([work, typed], "github work")).toEqual([typed])
   expect(connectorsNamed([main, { name: "GitHub" }], "GitHub")).toHaveLength(2) // two of one name: neither is picked
   expect(connectorsNamed([{ name: "★" }, { name: "☂" }], "☂")).toEqual([{ name: "☂" }])
+})
+
+test("an address asks for the connector at it, whatever its name", () => {
+  const demo = { name: "Demo", url: "https://demo.acme.com/mcp" }
+  const servers = [{ name: "GitHub", url: "https://api.github.com/mcp/" }, demo, { name: "Local", url: "" }]
+  for (const asked of ["https://demo.acme.com/mcp", "HTTPS://demo.acme.com/mcp/", "the MCP at (https://demo.acme.com/mcp)"]) expect(connectorsNamed(servers, asked)).toEqual([demo])
+  expect(connectorsNamed(servers, "https://demo.acme.com/other")).toEqual([])
+  expect(addressIn("Notion")).toBeUndefined()
 })
 
 test("connectors that share a name say whose each is; the others keep theirs", () => {

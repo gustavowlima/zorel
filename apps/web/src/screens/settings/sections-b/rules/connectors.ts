@@ -1,6 +1,7 @@
 // Settings › Connectors and custom servers: the catalog, how a server is created and read back, and what a row says.
 // Ported from apps/desktop/src/screens/settings/{connectors,servers}.rs.
 import { accountName } from "@zorel/client"
+import { addressIn, connectorsNamed } from "@zorel/contracts/connector-name"
 import type { McpServer, NewMcpServer, SignedIn, ToolInfo } from "../types"
 import { isAdmin } from "./team"
 
@@ -118,6 +119,15 @@ export interface NewConnector {
   target: string
   /** NAME=value lines: the environment (local) or the headers (a remote with a key). */
   env: string
+}
+
+/** The entry of the store an agent's request names, by its name or address. */
+export const entryAsked = (entries: readonly CatalogEntry[], asked: string): CatalogEntry | undefined => connectorsNamed(entries, asked)[0]
+
+/** The custom connector form for what an agent asked for: an address comes with its host as the name and a sign-in, the usual way in; anything else is the name alone. */
+export function askedForm(asked: string): NewConnector {
+  const at = addressIn(asked)
+  return at && URL.canParse(at) ? { kind: "oauth", name: new URL(at).hostname, target: at, env: "" } : { kind: "open", name: asked, target: "", env: "" }
 }
 
 /** NAME=value lines as a record (a line with no "=" or an empty name is dropped). */

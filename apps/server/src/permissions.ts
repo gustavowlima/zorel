@@ -76,7 +76,7 @@ export function browserRoute(p: AgentPermissions, args: Record<string, unknown>,
 export const REQUEST_ACCESS_TOOL = {
   name: "zorel_request_access",
   description:
-    "Ask the user for access you don't have. what = 'web' (search and read pages); 'browser' (your own browser); a connector's or service's name (Notion, Gmail, GitHub…) with level 'read' or 'write': when it isn't connected yet the user gets a Connect card, so call this instead of only explaining; 'hosts' with hosts: [...] (sites your shell commands may reach through the sandbox: a domain such as api.example.com, a wildcard such as *.example.com, or an IPv4 address, each with an optional :port); or 'full' (the whole computer, without the sandbox). Say why in reason. The user approves or declines on a card; when granted, Zorel starts your next turn by itself with the access in place.",
+    "Ask the user for access you don't have. what = 'web' (search and read pages); 'browser' (your own browser); a connector's or service's name (Notion, Gmail, GitHub…), or the address of an MCP server the user gave you (https://…/mcp, the address alone), with level 'read' or 'write': when it isn't connected yet the user gets a Connect card, so call this instead of only explaining; 'hosts' with hosts: [...] (sites your shell commands may reach through the sandbox: a domain such as api.example.com, a wildcard such as *.example.com, or an IPv4 address, each with an optional :port); or 'full' (the whole computer, without the sandbox). Say why in reason. The user approves or declines on a card; when granted, Zorel starts your next turn by itself with the access in place.",
   inputSchema: {
     properties: {
       what: { type: "string" },

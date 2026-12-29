@@ -11,6 +11,8 @@ export const paths = {
   inbox: "/inbox",
   agents: "/agents",
   settings: "/settings",
+  /** The connectors page, ready to connect what an agent asked for: a service's name or an MCP server's address. */
+  connect: (service: string) => `/settings/connectors?connect=${encodeURIComponent(service)}`,
   usage: "/usage"
 } as const
 

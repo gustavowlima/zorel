@@ -15,7 +15,7 @@ import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { PageControls } from "../../../shell/top-bar"
 import { accountName } from "@zorel/client"
-import { accountBody, accountLabel, accountsOf, accountTaken, CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, connectorBody, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
+import { accountBody, accountLabel, accountsOf, accountTaken, CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, askedForm, connectorBody, entryAsked, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
 import { ConnectedService, RenameDialog } from "./connector-accounts"
 import { about, Marketplace } from "./connector-marketplace"
 import { m } from "./connector-messages"
@@ -42,12 +42,21 @@ export default function Connectors() {
   const [renaming, setRenaming] = useState<{ c: CatalogEntry; s: McpServer } | undefined>()
   const [keysFor, setKeysFor] = useState<McpServer | undefined>()
   const [adding, setAdding] = useState(false)
-  // A shared link (?app=context7) opens the store on that connector's page.
+  // A shared link (?app=context7) opens the store on that connector's page; what an agent asked for (?connect=) opens there
+  // too, or, when the store has no such thing, the custom connector's form with its address filled in.
   const [params, setParams] = useSearchParams()
-  const [browsing, setBrowsing] = useState(() => params.has("app"))
+  const asked = params.get("connect")
+  const askedApp = params.get("app") ?? (asked ? entryAsked([googleEntry(t("agenda.google")), ...CATALOG], asked)?.id : undefined)
+  const askedCustom = asked !== null && !askedApp ? askedForm(asked) : undefined
+  const [browsing, setBrowsing] = useState(false)
+  const answered = () => (params.has("app") || params.has("connect")) && setParams({}, { replace: true })
   const closeStore = () => {
     setBrowsing(false)
-    if (params.has("app")) setParams({}, { replace: true })
+    answered()
+  }
+  const closeCustom = () => {
+    setAdding(false)
+    answered()
   }
   const [ask, confirm] = useConfirm()
   const reloadAll = useCallback(() => {
@@ -207,7 +216,7 @@ export default function Connectors() {
                   <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
                 </Actions>
               )} />}
-              {browsing && <Marketplace available={available} connected={taken} {...(params.get("app") ? { openId: params.get("app")! } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
+              {(browsing || askedApp) && <Marketplace key={askedApp} available={available} connected={taken} {...(askedApp ? { openId: askedApp } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
             </>
           )
         }}
@@ -252,12 +261,18 @@ export default function Connectors() {
           onSave={(account) => (setRenaming(undefined), patch(renaming.s, { name: accountName(renaming.c.name, account) }))}
         />
       )}
-      {adding && (
+      {(adding || askedCustom) && (
         <CustomDialog
-          onClose={() => setAdding(false)}
+          key={asked}
+          initial={askedCustom}
+          onClose={closeCustom}
           onAdd={(form) => {
-            setAdding(false)
-            engine.settingsB.addServer(withScope(connectorBody(form, null), scope.personal)).then(() => (setError(undefined), reloadAll()), fail("mcp.addFailed"))
+            closeCustom()
+            engine.settingsB.addServer(withScope(connectorBody(form, null), scope.personal)).then(({ id }) => {
+              setError(undefined)
+              if (form.kind === "oauth") signIn(id).catch(fail("connectors.failed")).finally(reloadAll)
+              else reloadAll()
+            }, fail("mcp.addFailed"))
           }}
         />
       )}
