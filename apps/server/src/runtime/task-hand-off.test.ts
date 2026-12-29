@@ -5,9 +5,9 @@ import { Effect } from "effect"
 import { rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Repository, Store } from "./db"
-import { runWith, scripted, texts, type Turn, until } from "./fixtures/scripted-team"
-import { Runtime } from "./runtime"
+import { type Repository, Store } from "#server/db"
+import { runWith, scripted, texts, type Turn, until } from "#server/fixtures/scripted-team"
+import { Runtime } from "#server/runtime"
 import { asksAsker, CONTEXT_ASK_MAX, CONTEXT_TASKS_MAX, MAX_TASK_QUESTIONS, taskContext } from "./tasks"
 
 const world = (over: { helper?: { access?: "ask" } } = {}) =>

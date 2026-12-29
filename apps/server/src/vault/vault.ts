@@ -14,7 +14,7 @@ import { registerSecret } from "#server/observability"
 import type { VaultRow } from "#server/repo/vault"
 import { notFound } from "#server/route-helpers"
 import { type SecretStore, Secrets, vaultKey } from "#server/secrets"
-import { effectiveAccess } from "#server/team"
+import { effectiveAccess } from "#server/agents/team"
 
 export const viewOf = (secrets: SecretStore, { ownerId: _, ...row }: VaultRow): VaultItem => ({ ...row, hasPassword: !!secrets.get(vaultKey(row.id)) })
 

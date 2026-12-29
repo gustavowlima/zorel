@@ -1,6 +1,6 @@
 import { Api, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineRunIn, type RoutineSchedule, synthesizeFlow, RoutineInvalid, RoutineQueueFull } from "@zorel/contracts"
 import { Effect } from "effect"
-import { crewOf } from "../agent-teams"
+import { crewOf } from "#server/agents/agent-teams"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { join } from "node:path"
 import { DataDir } from "../chat"

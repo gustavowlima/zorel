@@ -2,7 +2,7 @@ import type { Access, AgentWorktree, Effort, TaskCheck } from "@zorel/contracts"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { chats, devices, messages, suggestions, tasks, turns } from "../schema"
-import type { TaskQuestion } from "../tasks"
+import type { TaskQuestion } from "#server/runtime/tasks"
 import { now, defined } from "./shared"
 import type { Core } from "./core"
 

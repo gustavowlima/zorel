@@ -1,4 +1,4 @@
-import { buildTrace } from "../trace"
+import { buildTrace } from "#server/runtime/trace"
 import { UndoConflict } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"

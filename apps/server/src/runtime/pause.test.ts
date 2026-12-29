@@ -5,11 +5,11 @@ import { Effect, Layer, Stream } from "effect"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Store } from "./db"
-import { type EngineEvent, Engines } from "./engines"
-import { runWith, scripted, texts, until } from "./fixtures/scripted-team"
-import { Runtime } from "./runtime"
-import { seam } from "./runtime/recovery"
+import { Store } from "#server/db"
+import { type EngineEvent, Engines } from "#server/engines"
+import { runWith, scripted, texts, until } from "#server/fixtures/scripted-team"
+import { Runtime } from "#server/runtime"
+import { seam } from "./recovery"
 
 const setup = (names: ReadonlyArray<string>) =>
   Effect.gen(function* () {

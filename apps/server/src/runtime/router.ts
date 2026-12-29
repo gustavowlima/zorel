@@ -3,9 +3,9 @@
 // agent: a specialist when the message is in one teammate's remit, the lead when it is coordination, unclear or
 // spans several areas (the lead then splits it and wraps up). Any failure falls back to the lead.
 import type { Agent, Message } from "@zorel/contracts"
-import { handleOf } from "./context"
-import { cheapModel } from "./engines"
-import { firstOf } from "./text"
+import { handleOf } from "#server/context"
+import { cheapModel } from "#server/engines"
+import { firstOf } from "#server/text"
 
 export const ROUTER_MESSAGES = 10
 

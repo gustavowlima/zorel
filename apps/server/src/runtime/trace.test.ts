@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { WorkStep } from "@zorel/contracts"
-import type { TurnRow } from "./db"
+import type { TurnRow } from "#server/db"
 import { buildTrace } from "./trace"
 
 const turn = (id: string, over: Partial<TurnRow> = {}): TurnRow =>

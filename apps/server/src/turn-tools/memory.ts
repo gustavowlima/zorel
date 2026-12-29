@@ -5,7 +5,7 @@ import { grounded, mappedOf, scopesOf, similar } from "../context"
 import { normalize } from "../db"
 import { asMemory, picked, readSkill } from "../file-skills"
 import { hasCredential } from "../observability"
-import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "../team"
+import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "#server/agents/team"
 import { str, textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

@@ -2,7 +2,7 @@
 // quoted data, cut to a size, and only for the person whose message started the turn.
 import { Effect } from "effect"
 import { normalize } from "../db"
-import { MEETINGS_TOOL, OPEN_WORK_TOOL } from "../team"
+import { MEETINGS_TOOL, OPEN_WORK_TOOL } from "#server/agents/team"
 import { str, textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

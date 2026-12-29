@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { Actor } from "./access"
 import { type Repository, Store } from "./db"
-import { crewOf } from "./agent-teams"
+import { crewOf } from "./agents/agent-teams"
 import { viewerScope } from "./visibility"
 
 export const notFound = () => Effect.fail(new HttpApiError.NotFound())

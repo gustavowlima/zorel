@@ -2,7 +2,7 @@
 import type { Access, Agent, FileChange, Step, Switch } from "@zorel/contracts"
 import { ErrorCode, type WorkStep } from "@zorel/contracts/events"
 import { Deferred, Effect, PubSub, Schedule, Stream } from "effect"
-import { answerSetting } from "../chat-model"
+import { answerSetting } from "./chat-model"
 import { members, prepare, projectFor } from "../chat"
 import type { AccountRow, TurnRow } from "../db"
 import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "../engines"

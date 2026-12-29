@@ -9,10 +9,10 @@
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import type { MessageKey } from "@zorel/i18n"
 import { Effect } from "effect"
-import type { NativeApproval } from "./engines/session"
-import type { AccessPhrase } from "./permissions"
-import { redact } from "./observability"
-import type { ApprovalWords } from "./schema"
+import type { NativeApproval } from "#server/engines/session"
+import type { AccessPhrase } from "#server/permissions"
+import { redact } from "#server/observability"
+import type { ApprovalWords } from "#server/schema"
 
 // What the call site knows beyond the tool's name (the runtime fills it; the agent and the engines never do).
 export type ApprovalAbout =

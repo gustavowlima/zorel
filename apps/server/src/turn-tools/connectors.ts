@@ -7,7 +7,7 @@ import { reach } from "../connections"
 import { cardText, TOO_LARGE } from "../engines/policy"
 import { grantFor, permissionsOf } from "../permissions"
 import { STEP_RESULT_CHARS } from "../runtime/policy"
-import { describeFound, FIND_TOOLS_TOOL, findTools, missingRequired, nearNames, wrongTypes, READ_RESULT_TOOL, SCHEMA_CHARS, USE_TOOL_TOOL } from "../team"
+import { describeFound, FIND_TOOLS_TOOL, findTools, missingRequired, nearNames, wrongTypes, READ_RESULT_TOOL, SCHEMA_CHARS, USE_TOOL_TOOL } from "#server/agents/team"
 import { compact, guarded, readResult, resultText, textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

@@ -6,7 +6,7 @@ import type { Effort } from "@zorel/contracts"
 import { reasonOf } from "#server/command"
 import type { ProposalOf } from "@zorel/contracts/events"
 import type { EngineEvent, TurnFile, TurnTools } from "#server/engines"
-import type { ApprovalAbout } from "#server/approval-words"
+import type { ApprovalAbout } from "#server/runtime/approval-words"
 
 export interface SessionTurnInput {
   readonly model: string // may differ from the open model: the session switches live

@@ -21,7 +21,7 @@ import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDe
 RETRY.baseMs = 0 // a retry waits no time in tests
 import { CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy"
 import { Secrets } from "./secrets"
-import { ASK_TOOL } from "./team"
+import { ASK_TOOL } from "./agents/team"
 import { Tools } from "./tools"
 import { Pricing } from "./accounts/pricing"
 import { WebPush } from "./devices/web-push"

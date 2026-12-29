@@ -9,7 +9,7 @@ import {
   buildTurn, CONSOLIDATION_SYSTEM, LEAN_MEMORY_BUDGET, MEMORY_BUDGET, consolidationPrompt, type Mapped, mappedOf, namedPoints, spread, HISTORY_CHARS, KEEP_CHARS, MAX_AFTER, parseConsolidation, pinned, reviewed, scopesOf, similar, WINDOW, withinBudget
 } from "./context"
 import { hasCredential, redact } from "./observability"
-import { boardText } from "./tasks"
+import { boardText } from "./runtime/tasks"
 import { normalize, Store, type Repository } from "./db"
 import { LOCAL_ACTOR } from "./access"
 import { ownedStore } from "./visibility"
@@ -18,7 +18,7 @@ import { nearest, vectorsReady } from "./vectors"
 // How much of the memory rides along pinned: the full budget until the local model is ready (without it, paraphrased
 // questions only reach unpinned facts by the map and words), half once it is.
 export const pinBudget = () => (vectorsReady() ? LEAN_MEMORY_BUDGET : MEMORY_BUDGET)
-import { knowledgeOf, learningOf, memoryModeOf } from "./team"
+import { knowledgeOf, learningOf, memoryModeOf } from "./agents/team"
 import { cheapModel, Engines, type EngineEvent, type EngineFailure, type TurnTools } from "./engines"
 import { reachOf } from "./engines/fs-scope"
 

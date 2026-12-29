@@ -7,9 +7,9 @@
 import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
 import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
-import { handleOf } from "./context"
-import { PROVIDERS } from "./engines"
-import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "./setup/plan"
+import { handleOf } from "#server/context"
+import { PROVIDERS } from "#server/engines"
+import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "#server/setup/plan"
 
 // What a proposed agent may reach: the least the work needs. connectors: MCP servers here by name,
 // each read or write (any not listed: no access); reason: why this agent, in a sentence. The person reviews and can change all of it before it is created.

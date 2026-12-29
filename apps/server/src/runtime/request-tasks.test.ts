@@ -2,9 +2,9 @@
 import { expect, test } from "bun:test"
 import { CONTINUE_PREFIX } from "@zorel/contracts"
 import { Effect } from "effect"
-import { Store } from "./db"
-import { runWith, scripted, until } from "./fixtures/scripted-team"
-import { Runtime } from "./runtime"
+import { Store } from "#server/db"
+import { runWith, scripted, until } from "#server/fixtures/scripted-team"
+import { Runtime } from "#server/runtime"
 
 const world = Effect.gen(function* () {
   const store = yield* Store

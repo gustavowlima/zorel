@@ -3,7 +3,7 @@
 import { Effect } from "effect"
 import { readPage, scopesOf, sectionOf, snippet } from "../context"
 import { normalize } from "../db"
-import { KNOWLEDGE_TOOLS, staleWrite } from "../team"
+import { KNOWLEDGE_TOOLS, staleWrite } from "#server/agents/team"
 import { str, textResult } from "../tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
 

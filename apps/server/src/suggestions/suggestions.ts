@@ -15,7 +15,7 @@ import { type Detector, HOUR, type Meeting } from "./detectors/types"
 import { GoogleCalendar } from "#server/agenda/google"
 import { notFound, projectOk, validAgents } from "#server/route-helpers"
 import { Runtime } from "#server/runtime"
-import { ZOREL } from "#server/team"
+import { ZOREL } from "#server/agents/team"
 import { profileOf } from "#server/routines/time-profile"
 
 // The person's choice (onboarding, Ajustes › Sugestões; absent until they answer). On: the runner looks for them.
