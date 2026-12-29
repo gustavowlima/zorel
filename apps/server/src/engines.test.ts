@@ -303,6 +303,9 @@ test("codexStep: a command is \"Run <program>\" with the command as the detail; 
   expect(run).toMatchObject({ kind: "run", title: "Run git", detail: "/bin/zsh -lc 'git diff'", status: "ok", output: "ok" })
   const edit = codexStep({ type: "fileChange", id: "2", status: "inProgress", changes: [{ path: "/w/src/a.ts" }, { path: "/w/b.ts" }] }, "/w")
   expect(edit).toMatchObject({ kind: "edit", title: "Edit a.ts, b.ts", detail: "src/a.ts, b.ts", files: ["src/a.ts", "b.ts"], status: "running" })
+  // A move names both ends: the approval looks at every file here, and where it goes may be outside the folder.
+  const moved = codexStep({ type: "fileChange", id: "3", status: "inProgress", changes: [{ path: "/w/a.ts", kind: { type: "update", move_path: "/etc/a.ts" } }] }, "/w")
+  expect(moved!.files).toEqual(["a.ts", "../etc/a.ts"])
 })
 
 test("thinking: Claude's thinking blocks and Codex's reasoning items are signs of reasoning, with no content", async () => {

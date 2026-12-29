@@ -17,7 +17,9 @@ export const MAX_SESSIONS = 8 // live engine processes; the least recently used 
 export const SKIP_MS = 10 * 60_000 // §6.1: a route that failed (not a limit) is skipped this long
 // An engine that sends nothing for this long, with no approval waiting, is treated as dead (its process may
 // have died without the SDK noticing): the turn fails as "unavailable", so failover can take over.
-export const STALL_MS = 10 * 60_000
+const STALL_MS = 10 * 60_000
+const COMMAND_STALL_MS = 60 * 60_000 // a command at work may say nothing for long (a build); one that never ends still ends the turn
+export const stalledAfter = (commandsAtWork: number) => (commandsAtWork > 0 ? COMMAND_STALL_MS : STALL_MS)
 export const QUIET_AFTER = Duration.minutes(10) // a chat this long without a turn learns from its latest messages
 export const SESSION_IDLE_MS = 55 * 60_000 // the provider's prompt cache lasts an hour: past it, going on costs what starting over does
 export const AUTOMATIC_WINDOW_MS = 60 * 60_000

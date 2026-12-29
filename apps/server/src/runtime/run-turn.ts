@@ -11,7 +11,7 @@ import { personZone } from "#server/routines/time-profile"
 import { accountOwner, ownedStore } from "#server/access/visibility"
 import type { AgentBudget } from "./budget"
 import type { RuntimeCore } from "./core"
-import { CONTINUE_PROMPT, ev, FAILOVER_KEY, keptSteps, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, seam, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
+import { CONTINUE_PROMPT, ev, FAILOVER_KEY, keptSteps, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, seam, SKIP_MS, stalledAfter, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
 
 // shortcut: under this long the person is taken to be still looking at the chat; use the app's own presence when it says so.
 const LONG_ANSWER_MS = 20_000
@@ -150,6 +150,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               }, 10)
             })
           let approvalsWaiting = 0
+          const commands = new Set<string>() // the engine's own commands still running
           const stalled = yield* Deferred.make<void>()
           const runaway = yield* Deferred.make<string>()
           const guard = runawayGuard()
@@ -160,7 +161,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           yield* Effect.forkScoped(
             Effect.repeat(
               // A card of this turn still open (a native approval, or a Zorel tool's question/approval) is not a stall.
-              Effect.suspend(() => (approvalsWaiting === 0 && Date.now() - lastActivity > STALL_MS
+              Effect.suspend(() => (approvalsWaiting === 0 && Date.now() - lastActivity > stalledAfter(commands.size)
                 ? Effect.flatMap(store.openApprovals(chatId), (open) => (open.some((a) => a.turnId === row.id) ? Effect.sync(() => {
                 lastActivity = Date.now()
               }) : Deferred.succeed(stalled, undefined)))
@@ -191,6 +192,8 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           const startedAt = new Map<string, number>() // where the reply's text stood when each began
           const onStep = (n: NativeStep) =>
             Effect.gen(function* () {
+              if (n.kind === "run" && n.status === "running") commands.add(n.id)
+              else commands.delete(n.id)
               const started = stepsById.get(n.id)
               if (!started) {
                 startedAt.set(n.id, acc.text.length)

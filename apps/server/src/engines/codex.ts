@@ -36,7 +36,9 @@ export function codexStep(item: Json, cwd: string): NativeStep | undefined {
   if (item?.type === "commandExecution")
     return { id: String(item.id), kind: "run", ...commandStep(String(item.command ?? "")), files: [], status: done(item.status), output: String(item.aggregatedOutput ?? "").slice(0, 4000) }
   if (item?.type === "fileChange") {
-    const files = (item.changes ?? []).map((c: Json) => relative(cwd, String(c.path)) || String(c.path))
+    // A move names where it goes too: the approval below checks both ends.
+    const paths = (item.changes ?? []).flatMap((c: Json) => (c.kind?.move_path ? [c.path, c.kind.move_path] : [c.path]))
+    const files = paths.map((p: Json) => relative(cwd, String(p)) || String(p))
     return { id: String(item.id), kind: "edit", title: `Edit ${files.map((f: string) => basename(f)).join(", ")}`.slice(0, STEP_TITLE_MAX), detail: files.join(", ").slice(0, STEP_DETAIL_MAX), files, status: done(item.status), output: "" }
   }
   return undefined
