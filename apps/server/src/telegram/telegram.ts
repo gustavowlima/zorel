@@ -10,7 +10,7 @@ import { type Repository, Store } from "#server/db"
 import { isTeammate } from "@zorel/contracts"
 import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
-import { json, noteActivity } from "#server/time-profile"
+import { json, noteActivity } from "#server/routines/time-profile"
 
 export const TELEGRAM_KEY = "TELEGRAM_BOT_TOKEN"
 const USERS = "telegramUsers" // JSON: paired Telegram user ids

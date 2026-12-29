@@ -7,8 +7,8 @@ import { type Agent, type AgentPermissions, BUNDLE_ITEMS, type BundleItem, type 
 import { Effect } from "effect"
 import { handleFromName, type Repository } from "./db"
 import { FAILOVER_KEY, parseFailover, readLimits } from "./runtime"
-import { createRoutineFor } from "./schedule"
-import { personZone, profileOf, saveProfile } from "./time-profile"
+import { createRoutineFor } from "./routines/schedule"
+import { personZone, profileOf, saveProfile } from "./routines/time-profile"
 
 const MEMORY_MODEL = "memoryModel" // the Preferences key (main.ts, chat.ts)
 

@@ -10,9 +10,9 @@ import { Agenda } from "./agenda"
 import { GoogleCalendar } from "./google"
 import { Store } from "#server/db"
 import { visibleRoutines } from "#server/route-helpers"
-import { plannedRuns } from "#server/routine-runs"
+import { plannedRuns } from "#server/routines/routine-runs"
 import { staysRunning } from "#server/scoped-run"
-import { profileOf } from "#server/time-profile"
+import { profileOf } from "#server/routines/time-profile"
 
 export const AgendaGroup = HttpApiBuilder.group(Api, "agenda", (h) =>
   Effect.gen(function* () {

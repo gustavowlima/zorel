@@ -13,13 +13,13 @@ const TO_MOVE = `
   access access-matrix accounts agent-draft agent-teams agents-only approval-words audit auth browser
   browser-guard browser-tools bundle chain changes chat chat-model chat-recovery-events command connections
   connector-accounts context db-location device-capabilities devices download egress-proxy file-routes
-  file-skills find flows folders fs-ops gateway held hub learned-owner live-sessions long-work memory-scorecard
-  oauth observability page-files page-sync pairing passwords pause permissions phone-link phone-routes preview
-  pricing procs push range relay-address relay-bridge relay-devices relay-socket relay-start reminders
-  request-tasks reset route-helpers route-recorder route-variants router routine-fibers routine-runs routines
-  routines-limits schedule scoped-run server-mode server-ready server-routes server-version sheet-read storage
-  task-hand-off tasks teach team team-lead team-routes terminals text time-profile tool-roundtrips tool-search
-  tools trace transfer vault vectors visibility web web-access web-profile web-push workspace
+  file-skills find folders fs-ops gateway held hub learned-owner live-sessions long-work memory-scorecard oauth
+  observability page-files page-sync pairing passwords pause permissions phone-link phone-routes preview pricing
+  procs push range relay-address relay-bridge relay-devices relay-socket relay-start request-tasks reset
+  route-helpers route-recorder route-variants router scoped-run server-mode server-ready server-routes
+  server-version sheet-read storage task-hand-off tasks teach team team-lead team-routes terminals text
+  tool-roundtrips tool-search tools trace transfer vault vectors visibility web web-access web-profile web-push
+  workspace
 `
   .split(/\s+/)
   .filter(Boolean)

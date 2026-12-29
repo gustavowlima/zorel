@@ -2,7 +2,7 @@
 // "Ask me" step, so the card appears in the app (and on Telegram when paired) and they answer yes when it is done.
 import type { Agent, FlowGraph } from "@zorel/contracts"
 import { Effect } from "effect"
-import type { Repository } from "./db"
+import type { Repository } from "#server/db"
 import { nextScheduled } from "./routine-runs"
 import { createRoutineFor } from "./schedule"
 
