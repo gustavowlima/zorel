@@ -33,11 +33,17 @@ interface ChatProcessesProps {
   /** Changes when the chat's status does: the list is read again. */
   refreshKey?: unknown
   onSeeAll: () => void
+  /** Controlled by the phone header's "…" menu, which lists it only when `onCount` says there are some. */
+  isOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  onCount?: (count: number) => void
 }
 
-export function ChatProcesses({ chatId, agentOf, refreshKey, onSeeAll }: ChatProcessesProps) {
+export function ChatProcesses({ chatId, agentOf, refreshKey, onSeeAll, isOpen, onOpenChange, onCount }: ChatProcessesProps) {
   const [list, setList] = useState<ProcessList | undefined>()
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const open = isOpen ?? own
+  const setOpen = (next: boolean) => (setOwn(next), onOpenChange?.(next))
   const read = useCallback(() => {
     engine.panels.processes().then(setList, (error: unknown) => console.warn("/api/processes", error)) // kept when a later read fails
   }, [])
@@ -48,6 +54,8 @@ export function ChatProcesses({ chatId, agentOf, refreshKey, onSeeAll }: ChatPro
     const timer = setInterval(read, EVERY_MS)
     return () => clearInterval(timer)
   }, [open, read])
+  const count = list ? ofChat(list, chatId).rows.length : 0
+  useEffect(() => onCount?.(count), [count])
 
   if (!list) return null
   const mine = ofChat(list, chatId)

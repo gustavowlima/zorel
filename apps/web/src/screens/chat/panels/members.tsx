@@ -45,14 +45,19 @@ interface MemberPickerProps {
   onSession: (agentId: string) => void
   /** Called after the chat's agents changed (the chat list is read again). */
   onChanged?: () => void
+  /** Controlled by the phone header's "…" menu. */
+  isOpen?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPickerProps) {
+export function MemberPicker({ chatId, ctx, onSession, onChanged, isOpen, onOpenChange }: MemberPickerProps) {
   const chat = ctx.chat
   const action = useAction()
   const openNewAgent = useOpenNewAgent()
   const [overflow, setOverflow] = useState(0)
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const open = isOpen ?? own
+  const setOpen = (next: boolean) => (setOwn(next), onOpenChange?.(next))
   const [inviting, setInviting] = useState(false)
   const [checking, setChecking] = useState(false)
   const check = useLeadCheck(chatId)

@@ -6,6 +6,7 @@ import { Button, Menu } from "@zorel/ui"
 import { chatIconButton } from "../ui"
 import { Check, ChevronDown, ErrorIcon, Copy, Refresh } from "@zorel/icons"
 import { engine } from "../../../engine"
+import { usePhone } from "../../../shell/phone-nav"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
@@ -92,6 +93,7 @@ function detailsOf(message: Message, ctx: ReturnType<typeof useChatCtx>): string
 
 export function ReplyRow({ index }: { index: number }) {
   const ctx = useChatCtx()
+  const phone = usePhone()
   const { messages } = ctx.chat
   const message = messages[index]
   if (!message) return null
@@ -162,7 +164,7 @@ export function ReplyRow({ index }: { index: number }) {
     </>
   )
   return (
-    <div className="group/row flex flex-col gap-4">
+    <div className="group/row flex flex-col gap-4" tabIndex={phone ? -1 : undefined}>
       {message.switches.map((sw, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: switches are an append-only list with no id.
         <Separator key={n} text={switchText(sw, ctx.accounts, ctx.models)} />
