@@ -25,7 +25,6 @@ import { ShareDialog } from "./share-dialog"
 import { ShellHeader } from "./shell-header"
 import { useGoogleSheets } from "./use-google-sheets"
 import { useWho } from "./use-who"
-import { viewerName } from "./use-source"
 import { VersionDrawer } from "./version-drawer"
 import "./artifact-shell.css"
 
@@ -103,7 +102,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
     else if (id === "copy") run(openCopy(artifact.currentVersion))
     else if (id === "as-sheet") run(engine.artifacts.openAsSheet(artifact.id).then((made) => navigate(`${ARTIFACTS}/${made.id}`)))
     else if (id === "download" && artifact.kind === "board") setExporting(true)
-    else if (id === "download") run(downloadArtifact(artifact.id, viewerName(artifact)))
+    else if (id === "download") run(downloadArtifact(artifact))
     else if (id === "google-sheets") sheets.send()
     else if (id === "download-xlsx") run(downloadSheet(artifact, "xlsx"))
     else if (id === "download-csv") run(downloadSheet(artifact, "csv", openTab.current))

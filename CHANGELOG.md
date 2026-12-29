@@ -6,6 +6,11 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Agents read a board whole:** long notes no longer lose their end without a word, arrows with a loose end show, and a big board starts with a map of its frames and how they are linked, to be read one by one.
+- **A document of several pages downloads as Markdown,** its pages one after the other. Before, the file had Zorel's own data inside.
+
 ## [0.8.13] - 2026-12-29
 
 ### Changed

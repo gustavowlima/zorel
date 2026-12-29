@@ -47,6 +47,24 @@ describe("board tools", () => {
     expect(presented[0]).toBe("adding board")
   })
 
+  test("a board too big to list answers with its map, and a frame or one element is read whole", async () => {
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, boardAdapter.empty())
+    wired.current = { boards: { open: () => Effect.succeed({ doc }) } }
+    const rule = "the discount ends at 200 per person. ".repeat(20).trim()
+    for (const f of [1, 2, 3, 4]) {
+      await text("zorel_board_add", { board: "b", items: [{ type: "frame", text: `Big ${f}` }] })
+      const alias = readBoard(doc).elements.filter((e) => e.type === "frame").length
+      await text("zorel_board_add", { board: "b", items: Array.from({ length: 30 }, () => ({ type: "note", text: rule, place: "inside", target: `f${alias}` })) })
+    }
+    const all = (await text("zorel_board_read", { board: "b" })).text
+    expect(all).toContain('"Big 4" 30 items]')
+    expect(all).toContain("Read one part at a time")
+    const one = (await text("zorel_board_read", { board: "b", element: "n40" })).text
+    expect(one).toContain(rule)
+    expect((await text("zorel_board_read", { board: "b", element: "n999" })).text).toContain("There is no n999")
+  })
+
   test("a bad alias gives the error and the current outline, and changes nothing", async () => {
     wire()
     const before = JSON.stringify(readBoard(doc))

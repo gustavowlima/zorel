@@ -39,6 +39,8 @@ export { AGENT_TEMPLATES, TEMPLATE_CATEGORIES } from "@zorel/contracts"
 export { loginOrigin } from "@zorel/contracts"
 /** How the accounts of one connected service are named, and which connector a name or an address asks for, the way the server reads them. */
 export { accountName, addressIn, connectorsNamed } from "@zorel/contracts/connector-name"
+/** A saved document of many pages as one Markdown text (a download). */
+export { docMarkdown } from "@zorel/contracts/doc"
 /** The token budget's periods and the start of each (the engine's reservations and Usage's pace read the same calendar). */
 export { BUDGET_PERIODS, type BudgetPeriod, periodStart } from "@zorel/contracts/budget"
 
