@@ -22,7 +22,7 @@ const PART_COLOR: Record<string, string> = {
 
 const PART_ROW = "flex items-center gap-2.5"
 const DOT = "size-2 rounded-full bg-control"
-const ACTION = "flex h-(--nav-h) cursor-default items-center gap-2 rounded-row bg-transparent px-2 text-left text-fg [font:inherit] hover:bg-control"
+const ACTION = "flex h-(--nav-h) cursor-default phone:h-12 phone:text-body items-center gap-2 rounded-row bg-transparent px-2 text-left text-fg [font:inherit] hover:bg-control"
 
 const ratioOf = (usage: ContextUsage): number | undefined => (usage.windowTokens && usage.windowTokens > 0 ? Math.min(1, usage.usedTokens / usage.windowTokens) : undefined)
 

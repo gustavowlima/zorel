@@ -11,6 +11,8 @@
   --animate-pop-in: zr-rise var(--dur-spring) var(--ease-spring) both;
   --animate-pop-out: zr-pop var(--dur-fast) ease-in reverse;
   --animate-modal-out: zr-pop var(--dur) ease-in reverse;
+  --animate-sheet-in: zr-sheet-in var(--dur) var(--ease-out);
+  --animate-sheet-out: zr-sheet-out var(--dur) var(--ease-out) forwards;
   --animate-spin-ring: zr-spin 0.8s linear infinite;
   --animate-appear: zr-appear 1ms linear 150ms forwards;
   --animate-sweep: zr-sweep 1.5s ease-in-out infinite;
@@ -44,6 +46,8 @@
 @keyframes zr-pop { from { opacity: 0; transform: scale(0.97); } }
 @keyframes zr-rise { from { opacity: 0; transform: scale(0.96); } }
 @keyframes zr-float-in { from { translate: 0 6px; } }
+@keyframes zr-sheet-in { from { translate: 0 100%; } }
+@keyframes zr-sheet-out { to { translate: 0 100%; } } /* no `from`: a dragged sheet leaves from where it is */
 @keyframes zr-drawer-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-nav-in { from { transform: translateX(100%); } }
 @keyframes zr-nav-under { to { transform: translateX(-24%); opacity: 0.6; } }

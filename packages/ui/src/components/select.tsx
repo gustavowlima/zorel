@@ -2,10 +2,11 @@ import { Check, ChevronDown, type ZIcon } from "@zorel/icons"
 import { buttonStyles } from "./button"
 import { cx } from "../cx"
 import { MenuLead } from "./menu-lead"
+import { PopoverOrSheet } from "./sheet"
 import { menuItemStyles, menuSectionStyles, menuStyles, menuPopoverStyles, selectChevronStyles, selectTriggerStyles } from "./looks"
-import type { CSSProperties, ReactNode } from "react"
+import { useContext, type CSSProperties, type ReactNode } from "react"
 import type { ControlSize } from "./control-size"
-import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
+import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Select as AriaSelect, SelectStateContext, SelectValue } from "react-aria-components"
 
 export interface SelectOption {
   id: string
@@ -41,6 +42,13 @@ export interface SelectProps {
   className?: string
 }
 
+/** React Aria reads the options from a hidden first pass, outside the Select's state: a `Popover` renders them there, a `Modal`
+ *  would render nothing and leave the phone's Select empty. */
+function SelectOverlay({ className, children }: { className: string; children: ReactNode }) {
+  if (!useContext(SelectStateContext)) return children
+  return <PopoverOrSheet className={className} offset={4}>{children}</PopoverOrSheet>
+}
+
 export function Select({ label, options, value, onChange, placeholder, size = "md", variant = "field", minWidth, display, prefix, lead = "check", className }: SelectProps) {
   const marked = options.some((o) => o.mark)
   const row = (option: SelectOption) => (
@@ -65,7 +73,7 @@ export function Select({ label, options, value, onChange, placeholder, size = "m
         {display !== undefined ? <span className="zr-select-display mr-auto">{display}</span> : <SelectValue className="zr-select-value mr-auto inline-flex min-w-0 items-center gap-2" />}
         <ChevronDown size={16} aria-hidden className={selectChevronStyles} />
       </Button>
-      <Popover className={cx(menuPopoverStyles, "zr-select-pop min-w-(--trigger-width)")} offset={4}>
+      <SelectOverlay className={cx(menuPopoverStyles, "zr-select-pop min-w-(--trigger-width)")}>
         <ListBox className={menuStyles}>
           {groups.map((group) => {
             const items = options.filter((o) => o.group === group).map(row)
@@ -79,7 +87,7 @@ export function Select({ label, options, value, onChange, placeholder, size = "m
             )
           })}
         </ListBox>
-      </Popover>
+      </SelectOverlay>
     </AriaSelect>
   )
 }
