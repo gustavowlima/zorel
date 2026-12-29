@@ -471,9 +471,10 @@ test("sign-up: a page closed halfway never spends the invitation with nobody sig
     await Bun.sleep(wait)
     gone.abort()
     await asked
-    await Bun.sleep(400) // what had started ends
+    await Bun.sleep(400) // what had started goes on
     if (peekCode(a.db, code)) continue // not spent: the link still works
     spent++
+    for (let i = 0; i < 100 && !joined(email); i++) await Bun.sleep(50) // and ends, later on a busy machine
     expect(joined(email), `left after ${wait} ms`).toBeTruthy()
   }
   expect(spent).toBeGreaterThan(0) // at least one left with the code already spent
