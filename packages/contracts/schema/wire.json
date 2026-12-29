@@ -6936,7 +6936,6 @@
         "agentId",
         "command",
         "why",
-        "until",
         "state",
         "exitCode",
         "startedAt",

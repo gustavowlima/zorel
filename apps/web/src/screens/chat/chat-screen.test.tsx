@@ -549,7 +549,8 @@ test("while its card is out of sight a request is one line over the box, and its
 const left = (id: string, over: Record<string, unknown> = {}) => ({ id, chatId: "c1", agentId: "a1", command: `bun test ${id}`, why: `Suite ${id}`, state: "running", exitCode: null, until: null, startedAt: Date.now() - 6 * 60_000, endedAt: null, ...over })
 
 test("a command left running is one line under its reply, with the time so far and Stop; an ended one says how", async () => {
-  ctl.answers["/api/chats/c1/waits"] = [left("w0", { startedAt: 1000, endedAt: 1000 + 12 * 60_000, state: "ended", exitCode: 1 }), left("w1", { until: undefined })] // w1: from a server before times
+  const { until: _, ...older } = left("w1") // from a server before times
+  ctl.answers["/api/chats/c1/waits"] = [left("w0", { startedAt: 1000, endedAt: 1000 + 12 * 60_000, state: "ended", exitCode: 1 }), older]
   await open()
   await push(snapshot([message("m1", { role: "user", text: "Run them", agentId: null }), message("m2", { text: "They are running.", at: Date.now() })]))
   const line = await screen.findByRole("button", { name: /^Suite w1/ })

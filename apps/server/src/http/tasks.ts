@@ -8,7 +8,7 @@ import { Runtime } from "../runtime"
 import { DIARY_MS, DIARY_SOURCE } from "../runtime/watch"
 import { crewIds, notFound, projectOk, seen } from "../route-helpers"
 
-const shown = ({ id, chatId, agentId, command, why, until, state, exitCode, startedAt, endedAt }: Wait): Wait => ({ id, chatId, agentId, command, why, until, state, exitCode, startedAt, endedAt })
+const shown = ({ id, chatId, agentId, command, why, until = null, state, exitCode, startedAt, endedAt }: Wait): Wait => ({ id, chatId, agentId, command, why, until, state, exitCode, startedAt, endedAt })
 
 // Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
 // Deleting one stops its work: nothing would show it any more.

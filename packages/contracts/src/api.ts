@@ -64,7 +64,7 @@ export const Wait = Schema.Struct({
   agentId: Schema.NullOr(Id),
   command: Schema.String,
   why: Schema.String, // the agent's few words
-  until: Schema.NullOr(Millis), // the time it waits for; null: it waits for the command
+  until: Schema.optionalKey(Schema.NullOr(Millis)), // the time it waits for; none: it waits for the command (servers before 0.8.12 never send it)
   state: Schema.Literals(["running", "ended", "stopped", "limit", "cut"]),
   exitCode: Schema.NullOr(Schema.Number), // null with "ended": a command that could not run, or a time
   startedAt: Millis,
