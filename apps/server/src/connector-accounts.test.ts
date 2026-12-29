@@ -5,6 +5,7 @@ import { Effect } from "effect"
 import { Store } from "./db"
 import { runWith, scripted, texts, until } from "./fixtures/scripted-team"
 import { Runtime } from "./runtime"
+import { oauthKey, Secrets } from "./secrets"
 
 const calls: string[] = []
 // One account: an MCP server that notes who was called.
@@ -79,3 +80,27 @@ test("a turn waiting for a service goes on when any account of it is connected",
     })
   )
 }, 15_000)
+
+test("a turn waiting for an MCP server given by its address goes on once the person signed in, whatever they called it", () => {
+  let turns = 0
+  return runWith(
+    scripted(async (t) => (++turns === 1 ? await t.call("zorel_request_access", { what: `http://127.0.0.1:${mine.port}/mcp`, level: "read", reason: "you asked" }) : "going on")),
+    Effect.gen(function* () {
+      const store = yield* Store
+      const runtime = yield* Runtime
+      const secrets = yield* Secrets
+      const agent = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y", access: "workspace" })
+      const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "x/y" })
+      yield* runtime.send({ chatId: chat.id, clientId: "a", text: "go" })
+      yield* until(() => Effect.map(store.openApprovals(), (a) => a.length > 0))
+      const card = (yield* store.openApprovals())[0]!
+      expect(card.summary).toBe(`http://127.0.0.1:${mine.port}/mcp`)
+      yield* runtime.decide(card.id, "approved")
+      const added = yield* store.createMcpServer({ ...connector(mine, "Demo", "local"), auth: "oauth" })
+      yield* Effect.sleep(4_000) // longer than one look: added but not signed in to isn't there yet
+      expect(turns).toBe(1)
+      yield* secrets.set(oauthKey(added.id, "local"), JSON.stringify({ tokens: { access_token: "x", token_type: "Bearer" } }))
+      yield* until(() => Effect.map(texts(store, chat.id), (m) => m.includes("going on")), 800)
+    })
+  )
+}, 20_000)

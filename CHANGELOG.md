@@ -10,6 +10,11 @@ section is also the release's notes on GitHub.
 
 - **Zorel in a phone's browser feels like an app:** large titles, the whole navigation in one menu opened by the Zorel mark, screens that slide in and back, menus that rise from the bottom and close with a drag, larger text and quieter lists.
 
+### Fixed
+
+- **Connecting an MCP server an agent asked for by its address:** Connect opens the custom connector's form with the address and a name filled in, and adding it goes straight to the sign-in. Before, it only opened the connectors page. A service from the store opens on its own page.
+- **The agent goes on by itself once that server is connected,** whatever you called it, and only after you sign in.
+
 ## [0.8.12] - 2026-12-29
 
 ### Added

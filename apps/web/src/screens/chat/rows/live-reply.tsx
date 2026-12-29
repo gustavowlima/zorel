@@ -6,6 +6,7 @@ import { LoginRequestCard } from "../../../components/vault/login-request"
 import { AskedCard } from "./asked-card"
 import { PageCard, isPage } from "./page-card"
 import { ProposalRow } from "./proposal-row"
+import { paths } from "../../../shell/navigation"
 import { isConnect, isLoginRequest, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
 import { IconButton } from "@zorel/ui"
@@ -115,7 +116,7 @@ export function LiveReply({ turnId }: { turnId: string }) {
       {text.trim() === "" && (connect ?? login)?.args.trim() ? <Markdown text={(connect ?? login)!.args} bubble /> : null}
       {requests.map((a) => <RequestCard key={a.id} approval={a} />)}
       {proposalOut ? <ProposalRow /> : null}
-      {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate("/settings/connectors"))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
+      {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate(paths.connect(connect.summary)))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
       {login ? <LoginRequestCard approval={login} onDecide={(outcome) => ctx.actions.decide(login.id, outcome)} /> : null}
       {page ? <PageCard approval={page} onSave={() => ctx.actions.decide(page.id, "approved")} onIgnore={() => ctx.actions.decide(page.id, "denied")} /> : null}
       {!onCard ? (

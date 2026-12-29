@@ -37,7 +37,7 @@ const layer = (dbPath: string, engines: Layer.Layer<Engines>) => {
   const base = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(engines, Tools.layer), Layer.provideMerge(Secrets.memory(), Store.layer(dbPath))), DataDir.layer(join(tmpdir(), "zorel-rt")))
   return Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, Connections.layer, BrowserService.layer), base))
 }
-export const runWith = <A, E>(engines: Layer.Layer<Engines>, f: Effect.Effect<A, E, Runtime | Store | Scope.Scope>, dbPath = ":memory:") =>
+export const runWith = <A, E>(engines: Layer.Layer<Engines>, f: Effect.Effect<A, E, Runtime | Store | Secrets | Scope.Scope>, dbPath = ":memory:") =>
   Effect.runPromise(Effect.scoped(f).pipe(Effect.provide(layer(dbPath, engines))) as Effect.Effect<A>)
 
 /** `tries`: 10 ms apart; more for what starts a real process. */
