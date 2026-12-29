@@ -1,7 +1,6 @@
 // Settings › Connectors and custom servers: the catalog, how a server is created and read back, and what a row says.
 // Ported from apps/desktop/src/screens/settings/{connectors,servers}.rs.
-import { accountName } from "@zorel/client"
-import { addressIn, connectorsNamed } from "@zorel/contracts/connector-name"
+import { accountName, addressIn, connectorsNamed } from "@zorel/client"
 import type { McpServer, NewMcpServer, SignedIn, ToolInfo } from "../types"
 import { isAdmin } from "./team"
 

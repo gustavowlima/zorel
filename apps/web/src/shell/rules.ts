@@ -1,6 +1,6 @@
 // Pure rules the shell, Home and the inbox share (the GPUI zorel-model home/*): which approvals are questions, how a card
 // is worded, the palette's matching, what waits on the person.
-import { addressIn } from "@zorel/contracts/connector-name"
+import { addressIn } from "@zorel/client"
 import { phraseParams, t } from "@zorel/i18n"
 import { agentName } from "./labels"
 import type { Agent, Approval, Task } from "./types"
