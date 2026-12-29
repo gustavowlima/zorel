@@ -1,6 +1,9 @@
 // What a person pastes to connect to a team server: the invite link `zorel://pair?url=<origin>&code=<code>&fp=<fp>` or,
-// by hand, an address and a code. Ported from crates/zorel-wire/src/invite.rs (the phone's rules: apps/mobile/src/pairing.ts),
-// so a link one client accepts the others do. Pure: nothing is requested here; the shell claims the code and checks the key.
+// by hand, an address and a code. The link is read as the phone reads it (contracts invite.ts).
+// Pure: nothing is requested here; the shell claims the code and checks the key.
+import { type Invite, parseInvite as readInvite } from "@zorel/client"
+
+export type { Invite }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
 
@@ -22,61 +25,8 @@ export function serverOrigin(text: string): string | undefined {
   return serverFrom(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(typed) ? typed : `https://${typed}`)
 }
 
-/** A code as the server compares it: case, spaces and dashes don't matter, i/l read as 1, o as 0. */
-const codeKey = (typed: string): string =>
-  typed
-    .toUpperCase()
-    .replace(/[IL]/g, "1")
-    .replace(/O/g, "0")
-    .replace(/[^0-9A-Z]/g, "")
-
-/** Twelve characters of Crockford base32 (no I, L, O or U), shown as XXXX-XXXX-XXXX; anything else is a typo. */
-export function pairingCode(typed: string): string | undefined {
-  const key = codeKey(typed)
-  return /^[0-9A-HJKMNP-TV-Z]{12}$/.test(key) ? `${key.slice(0, 4)}-${key.slice(4, 8)}-${key.slice(8)}` : undefined
-}
-
-export interface Invite {
-  url: string
-  code: string
-  /** The fingerprint of the server's identity key (43 base64url characters) the claim's answer must be signed with. */
-  fp: string | undefined
-}
-
-const isFingerprint = (fp: string) => /^[A-Za-z0-9_-]{43}$/.test(fp)
-
-// decodeURIComponent: a broken %-escape or bytes that aren't UTF-8 are undefined.
-const decode = (text: string): string | undefined => {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return undefined
-  }
-}
-
-/** `zorel://pair?url=…&code=…[&fp=…]` (or `zorel://pair/?…`), checked as the phone checks it. Undefined for anything else. */
-export function parseInvite(link: string): Invite | undefined {
-  const text = link.trim()
-  if (text.slice(0, 12).toLowerCase() !== "zorel://pair") return undefined
-  const rest = text.slice(12)
-  const query = rest.startsWith("/?") ? rest.slice(2) : rest.startsWith("?") ? rest.slice(1) : undefined
-  if (query === undefined) return undefined
-  const params = new Map<string, string>()
-  for (const part of query.split("&")) {
-    // As the phone splits it: the key, and the value up to the next '='.
-    const [rawKey = "", rawValue = ""] = part.split("=")
-    const key = decode(rawKey)
-    const value = decode(rawValue.replace(/\+/g, " "))
-    if (key === undefined || value === undefined) return undefined
-    if (key !== "") params.set(key, value)
-  }
-  const url = serverOrigin(params.get("url") ?? "")
-  const code = pairingCode(params.get("code") ?? "")
-  const fp = params.get("fp")
-  if (url === undefined || code === undefined) return undefined
-  if (fp !== undefined && !isFingerprint(fp)) return undefined
-  return { url, code, fp }
-}
+/** `zorel://pair?url=…&code=…[&fp=…]` with an address this app may connect to. Undefined for anything else. */
+export const parseInvite = (link: string): Invite | undefined => readInvite(link, serverOrigin)
 
 /** "team.example.com" from "https://team.example.com". */
 export const hostOf = (origin: string): string => origin.split("://")[1] ?? origin

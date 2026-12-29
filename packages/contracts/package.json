@@ -9,6 +9,7 @@
     "./share": "./src/share.ts",
     "./artifact-storage": "./src/artifact-storage.ts",
     "./board": "./src/board.ts",
+    "./invite": "./src/invite.ts",
     "./hex-color": "./src/hex-color.ts",
     "./refs": "./src/refs.ts",
     "./comments": "./src/comments.ts",

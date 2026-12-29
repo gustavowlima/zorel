@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { pairingCodeKey, SECURITY_WORDS, SECURITY_WORDS_COUNT, securityWords, securityWordsText } from "./security-words"
+import { SECURITY_WORDS, SECURITY_WORDS_COUNT, securityWords, securityWordsText } from "./security-words"
 
 // A fingerprint as devices.ts makes it: base64url SHA-256 of the server's public key.
 const fingerprintOf = (seed: string) => createHash("sha256").update(seed).digest("base64url")
@@ -27,7 +27,6 @@ describe("security words", () => {
 
   test("the code as typed on the phone gives the computer's words: case, spaces, dashes and i/l/o don't matter", () => {
     for (const typed of [" k7q4 m2xb 9trd ", "K7Q4M2XB9TRD", "k7q4-m2xb-9trd"]) expect(securityWords(FP, typed)).toEqual(securityWords(FP, CODE))
-    expect(pairingCodeKey("oi1l-0000-1111")).toBe("0111-0000-1111".replaceAll("-", ""))
   })
 
   test("another code or another server gives other words: they can't be matched before the code is seen (QA D3)", () => {

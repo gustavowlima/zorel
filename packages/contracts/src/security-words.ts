@@ -8,6 +8,7 @@
 // The same list position on every device, each in its own language (pt-BR words have no diacritics, so nothing reads
 // differently on another keyboard or font). One byte of the digest picks each word: 256 words per list.
 import { sha256 } from "@noble/hashes/sha2.js"
+import { codeKey, isFingerprint } from "./invite"
 
 export const SECURITY_WORDS = {
   "pt-BR": [
@@ -62,23 +63,14 @@ export const SECURITY_WORDS = {
 export type SecurityWordsLanguage = keyof typeof SECURITY_WORDS
 export const SECURITY_WORDS_COUNT = 6
 
-// A code as the server compares it (apps/server pairing.ts codeKey): case, spaces and dashes don't matter; i/l read as
-// 1, o as 0. So "k7q4 m2xb 9trd" typed on the phone gives the words the computer shows for "K7Q4-M2XB-9TRD".
-export const pairingCodeKey = (typed: string) =>
-  typed
-    .toUpperCase()
-    .replace(/[IL]/g, "1")
-    .replace(/O/g, "0")
-    .replace(/[^0-9A-Z]/g, "")
-
 // The text hashed for the words: a label, the fingerprint (base64url SHA-256 of the server key, 43 characters) and the
 // code's key, one per line.
-export const securityWordsText = (fingerprint: string, code: string) => ["zorel-words", fingerprint, pairingCodeKey(code)].join("\n")
+export const securityWordsText = (fingerprint: string, code: string) => ["zorel-words", fingerprint, codeKey(code)].join("\n")
 
 // The words for a server fingerprint and a pairing code: the first `count` bytes of the digest, one word each.
 export function securityWords(fingerprint: string, code: string, language: SecurityWordsLanguage = "en", count = SECURITY_WORDS_COUNT): ReadonlyArray<string> {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(fingerprint)) throw new Error("not a fingerprint")
-  if (pairingCodeKey(code).length === 0) throw new Error("no code")
+  if (!isFingerprint(fingerprint)) throw new Error("not a fingerprint")
+  if (codeKey(code).length === 0) throw new Error("no code")
   if (count < 1 || count > 32) throw new Error("count out of range")
   const digest = sha256(new TextEncoder().encode(securityWordsText(fingerprint, code)))
   const list: ReadonlyArray<string> = SECURITY_WORDS[language]

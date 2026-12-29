@@ -12,12 +12,12 @@ import { HttpRouter } from "effect/http"
 import { makeAuth, migrateAuth, type ZorelAuth } from "../../server/src/server-mode/auth"
 import { type Repository, Store } from "../../server/src/db"
 import { serverIdentity } from "../../server/src/devices/devices"
-import { codeKey as serverCodeKey, issueCode } from "../../server/src/devices/pairing"
+import { issueCode } from "../../server/src/devices/pairing"
 import { Runtime } from "../../server/src/runtime"
 import { serverModeFrom } from "../../server/src/server-mode/server-mode"
 import { serverRoutes } from "../../server/src/server-mode/server-routes"
 import { needsSignature, signedHeaders } from "./signing"
-import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing"
+import { claim, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing"
 
 const URL_ = "https://z.example"
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n))
@@ -60,15 +60,11 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-test("what the person types: an HTTPS address (scheme optional) and a code forgiving case, dashes and look-alikes", () => {
+test("what the person types: an HTTPS address (scheme optional)", () => {
   expect(serverOrigin("zorel.example.com/team")).toBe("https://zorel.example.com")
   expect(serverOrigin("http://127.0.0.1:4417")).toBe("http://127.0.0.1:4417")
   expect(serverOrigin("http://192.168.0.5")).toBeUndefined()
   expect(serverOrigin(" ")).toBeUndefined()
-  for (const typed of [" k7q4-m2xb 9trd ", "oi1l-0000-1111", "K7Q4M2XB9TRD"]) expect(codeKey(typed)).toBe(serverCodeKey(typed))
-  expect(pairingCode("k7q4 m2xb 9trd")).toBe("K7Q4-M2XB-9TRD")
-  expect(pairingCode("K7Q4-M2XB-9TR")).toBeUndefined() // too short
-  expect(pairingCode("UUUU-M2XB-9TRD")).toBeUndefined() // no U in the alphabet
 })
 
 test("an invite link opens the app filled in, with the same checks as a typed code", () => {

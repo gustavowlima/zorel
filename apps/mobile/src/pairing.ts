@@ -10,11 +10,12 @@
 // "<deviceId>.session.<timestamp>.<nonce>"; a device removed on the server answers "device_not_active".
 import { p256 } from "@noble/curves/nist.js"
 import { sha256 } from "@noble/hashes/sha2.js"
+import { type Invite, isFingerprint, pairingCode, parseInvite } from "@zorel/contracts/invite"
 import { RouteError, ServerInfo } from "@zorel/contracts/routes"
 import { Option, Result, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 
-export type Pairing = { readonly url: string; readonly code: string; readonly fp?: string | undefined }
+export type Pairing = Invite
 // What the phone keeps (in the system keychain, see device-store.ts). The secret never leaves the phone. `team`: the
 // team's name when its admin set one (ServerInfo.name), `person`: the name an invite was claimed with; for the screens.
 export type Device = {
@@ -36,7 +37,6 @@ export class PairingError extends Error {
   }
 }
 
-const B64U = /^[A-Za-z0-9_-]+$/
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
 const enc = new TextEncoder()
 const b64u = (bytes: Uint8Array) => Base64Url.encode(bytes)
@@ -74,20 +74,6 @@ export function serverOrigin(text: string): string | undefined {
   }
 }
 
-// A code as the server compares it (pairing.ts codeKey): case, spaces and dashes don't matter, i/l read as 1, o as 0.
-export const codeKey = (typed: string) =>
-  typed
-    .toUpperCase()
-    .replace(/[IL]/g, "1")
-    .replace(/O/g, "0")
-    .replace(/[^0-9A-Z]/g, "")
-// Twelve characters of Crockford base32 (no I, L, O or U), shown as XXXX-XXXX-XXXX; anything else is a typo.
-const CODE = /^[0-9A-HJKMNP-TV-Z]{12}$/
-export function pairingCode(typed: string): string | undefined {
-  const key = codeKey(typed)
-  return CODE.test(key) ? `${key.slice(0, 4)}-${key.slice(4, 8)}-${key.slice(8)}` : undefined
-}
-
 // A QR's text (POST /api/devices/:id/pair answers it next to the code). Anything else is refused before a request.
 export function parsePairing(text: string): Pairing | undefined {
   let raw: unknown
@@ -99,32 +85,13 @@ export function parsePairing(text: string): Pairing | undefined {
   const qr = Option.getOrUndefined(decodeQr(raw))
   const url = qr && serverOrigin(qr.url)
   const code = qr && pairingCode(qr.code)
-  // SHA-256 fingerprint, base64url (devices.ts).
-  if (!qr || !url || !code || qr.fp.length !== 43 || !B64U.test(qr.fp)) return undefined
+  if (!qr || !url || !code || !isFingerprint(qr.fp)) return undefined
   return { url, code, fp: qr.fp }
 }
 
-// An invite as a link (zorel://pair?url=<address>&code=<code>, optionally &fp=<fingerprint>): what the desktop's
-// "send the invite" makes, so a tap opens the app filled in. The same checks as a QR or a typed code.
-// Read by hand: React Native's URL has no full searchParams.
-export function parseInviteLink(link: string): Pairing | undefined {
-  const query = /^zorel:\/\/pair\/?\?(.*)$/i.exec(link.trim())?.[1]
-  if (query === undefined) return undefined
-  const params = new Map<string, string>()
-  for (const part of query.split("&")) {
-    const [key, value = ""] = part.split("=")
-    try {
-      if (key) params.set(decodeURIComponent(key), decodeURIComponent(value.replace(/\+/g, " ")))
-    } catch {
-      return undefined // a broken %-escape
-    }
-  }
-  const url = serverOrigin(params.get("url") ?? "")
-  const code = pairingCode(params.get("code") ?? "")
-  const fp = params.get("fp")
-  if (!url || !code || (fp !== undefined && (fp.length !== 43 || !B64U.test(fp)))) return undefined
-  return { url, code, fp }
-}
+// An invite as a link: what the desktop's "send the invite" makes, so a tap opens the app filled in. The same checks as
+// a QR or a typed code.
+export const parseInviteLink = (link: string): Pairing | undefined => parseInvite(link, serverOrigin)
 
 // ---------- keys ----------
 

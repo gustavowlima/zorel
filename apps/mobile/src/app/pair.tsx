@@ -6,6 +6,7 @@
 // first shows the address large and asks before the phone contacts it. Every pairing without the fingerprint (that
 // invite, or a code typed by hand: QA revision 5, P2) shows the safety words after joining, to compare with the
 // computer's, and the phone is kept only if they match. The QR carries the fingerprint and checks it: no words there.
+import { pairingCode } from "@zorel/contracts/invite"
 import { locale, t } from "@zorel/i18n"
 import { installationId } from "../device-store"
 import { claimThroughRelay, relayBaseOf } from "../relay"
@@ -19,7 +20,7 @@ import { teamOf, useLink } from "../link"
 import { Logo } from "../logo"
 import { BubbleGlyph, Check, ClockGlyph, InboxGlyph } from "../icons"
 import { BackButton, BackTop } from "../nav"
-import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing"
+import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing"
 import { needsWords, wordsFor } from "../pairing-words"
 import { httpCall, setSuggestionsSetting } from "../server"
 import { color, logoSize, margin, radius, size, space } from "../theme"

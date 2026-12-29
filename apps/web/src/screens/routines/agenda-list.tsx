@@ -8,7 +8,8 @@ import { VirtualRows } from "../../components/virtual-rows"
 import { agenda, statusOf, type Group } from "./agenda"
 import { RoutineMenu } from "./actions"
 import { agentLook, agentName, type Around, type Routine } from "./data"
-import { clock, DAY_MS, dayKey, weekdayDate } from "./dates"
+import { hm, weekdayDate } from "../agenda/format"
+import { DAY_MS, dayOf, minutesOf } from "../agenda/time"
 import { CARD, Heading, Lines, Problem } from "./parts"
 import { lastOf, whenOf } from "./routine-text"
 
@@ -20,7 +21,7 @@ const BASE = "" // HACK: the engine's address lives in the Rust shell; the copie
 function groupTitle(g: Group, now: number): string {
   switch (g.kind) {
     case "day":
-      return dayKey(g.at) === dayKey(now) ? t("routines.agenda.today") : dayKey(g.at) === dayKey(now + DAY_MS) ? t("routines.agenda.tomorrow") : weekdayDate(g.at)
+      return dayOf(g.at) === dayOf(now) ? t("routines.agenda.today") : dayOf(g.at) === dayOf(now + DAY_MS) ? t("routines.agenda.tomorrow") : weekdayDate(g.at)
     case "events": return t("routines.agenda.events")
     case "onDemand": return t("routines.agenda.onDemand")
     case "off": return t("routines.agenda.off")
@@ -58,7 +59,7 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
               const hint = [agent, at === null && r.enabled ? whenOf(r, now, around.servers) : undefined, lastOf(r, now)].filter(Boolean).join(" · ")
               return (
                 <>
-                  {lane && <span className="w-14 flex-none text-fg-muted">{at === null ? "" : clock(at)}</span>}
+                  {lane && <span className="w-14 flex-none text-fg-muted">{at === null ? "" : hm(minutesOf(at))}</span>}
                   <AgentFace {...agentLook(around.agents, r.agentId)} size={28} />
                   <Lines>
                     <Lines.Title muted={!r.enabled}>{r.name}</Lines.Title>
