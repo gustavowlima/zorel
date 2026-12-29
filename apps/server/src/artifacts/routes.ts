@@ -47,6 +47,8 @@ const Group = HttpApiBuilder.group(Api, "artifacts", (h) =>
     // A restored version goes into the live state too: open rooms show it now, a closed one loads it next time.
     const restored = (who: Principal, id: string, n: number) =>
       Effect.gen(function* () {
+        // What was typed since the last version is saved before the restore replaces it; a save that fails stops here.
+        if ((yield* reader.level(who, id)) === "edit") yield* rooms.save(id).pipe(Effect.orDie)
         const meta = yield* writer.restoreVersion(who, id, n)
         const bytes = yield* reader.open(who, id, n).pipe(
           Effect.flatMap((file) => file.body()),

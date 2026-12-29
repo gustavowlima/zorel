@@ -124,3 +124,23 @@ test("a copy opens with the content it was made from, and the first edit keeps i
   await until(() => again.status() === "open" && elementsOf(again.doc).size === 1, "still one note")
   again.destroy()
 })
+
+test("restoring a version keeps what was typed since the last one in the history", async () => {
+  const made = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "board", title: "Restaurar" }) })
+  const { id } = (await made.json()) as { id: string }
+  const versions = async () => (await (await api(`/api/artifacts/${id}/versions`)).json()) as Array<{ n: number }>
+  const open = () => joinRoom(id, { open: (_p, e) => bridge.open(`/api/live/${id}`, e) })
+  const a = open()
+  const watcher = open()
+  await until(() => a.status() === "open" && a.writable() && watcher.status() === "open", "open and writable")
+  const note = { id: "n1", type: "note", x: 0, y: 0, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "default" }, text: "typed just before the restore" }
+  writeBoard(a.doc, emptyBoard(), { ...emptyBoard(), elements: [note as never] }, "test")
+  await until(() => elementsOf(watcher.doc).size === 1, "the server has it")
+  // Nothing is saved yet: the idle cut waits for a quiet spell. There is no version 1 either until the restore saves one.
+  expect(await versions()).toEqual([])
+  expect((await api(`/api/artifacts/${id}/versions/1/restore`, { method: "POST" })).status).toBe(200)
+  const texts = await Promise.all((await versions()).map(async (v) => (await api(`/api/artifacts/${id}/bytes?v=${v.n}`)).text()))
+  expect(texts.some((t) => t.includes("typed just before the restore"))).toBe(true)
+  a.destroy()
+  watcher.destroy()
+})

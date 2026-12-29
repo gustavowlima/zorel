@@ -9,7 +9,7 @@ import { joinRoom, type JoinedRoom, type LiveBridge } from "../../../../packages
 import { Effect, Exit, Scope } from "effect"
 import * as Y from "yjs"
 import type { Principal } from "../artifacts/service"
-import { type Conn, LiveDenied, makeRooms, type RoomsDeps } from "./rooms"
+import { type Conn, LiveDenied, LiveIo, makeRooms, type RoomsDeps } from "./rooms"
 
 const ana: Principal = { type: "person", id: "ana", role: "member" }
 const bia: Principal = { type: "person", id: "bia", role: "member" }
@@ -21,7 +21,8 @@ const scope = Scope.makeUnsafe()
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)))
 const run = <A, E>(work: Effect.Effect<A, E>) => Effect.runPromise(work)
 
-const harness = (idleMs = 60_000, compactEvery = 200) => {
+const harness = (idleMs = 60_000, compactEvery = 200, maxDirtyMs = 60_000) => {
+  const broken = { cut: false }
   const levels = new Map<string, AccessLevel>([["ana", "edit"], ["bia", "edit"], ["bot", "edit"]])
   const rows: Array<{ id: number; update: Uint8Array }> = []
   let state: Uint8Array | undefined
@@ -40,13 +41,14 @@ const harness = (idleMs = 60_000, compactEvery = 200) => {
         rows.splice(0, rows.length, ...rows.filter((r) => r.id > upTo))
       }),
     cut: (_id, _kind, doc, by, runId) =>
-      Effect.sync(() => {
+      Effect.suspend(() => (broken.cut ? Effect.fail(new LiveIo({ cause: "disk full" })) : Effect.void)).pipe(Effect.andThen(Effect.sync(() => {
         const n = cuts.length + 1
         cuts.push({ by: by.id, runId, text: doc.getText("t").toString(), n })
         return n
-      }),
+      }))),
     identity: (who) => Effect.succeed({ name: who.type === "agent" ? "Robo" : undefined }),
     idleMs,
+    maxDirtyMs,
     compactEvery
   }
   const core = Effect.runSync(makeRooms(deps).pipe(Effect.provideService(Scope.Scope, scope)))
@@ -58,6 +60,7 @@ const harness = (idleMs = 60_000, compactEvery = 200) => {
     join: (who: Principal, id: string, conn: Conn) =>
       run(core.join(who, id, conn)).then((j) => j && { receive: j.receive, leave: () => run(j.leave) }),
     recheck: () => run(core.recheck),
+    save: (id: string) => run(core.save(id)),
     restore: (who: Principal, id: string, bytes: Uint8Array) => run(core.restore(who, id, bytes)),
     agent: (who: Principal, id: string, runId: string) => run(core.agent(who, id, runId)).then((s) => ({ ...s, finish: () => run(s.finish) })),
     agentDenied: (who: Principal, id: string, runId: string) => run(Effect.flip(core.agent(who, id, runId))),
@@ -81,7 +84,7 @@ const harness = (idleMs = 60_000, compactEvery = 200) => {
     }
   })
   const client = (who: Principal) => joinRoom(A, bridge(who), { backoff: { first: 1, max: 5 } })
-  return { rooms, levels, rows, cuts, closed, client, state: () => state }
+  return { rooms, levels, rows, cuts, broken, closed, client, state: () => state }
 }
 
 const text = (r: JoinedRoom) => r.doc.getText("t").toString()
@@ -255,4 +258,31 @@ test("one socket cannot flood a room: frame size, frames a second and awareness 
   const frame = awarenessFrame(writeAwareness(entries))
   ids!.receive(frame)
   expect(h.closed.slice(2)).toEqual([4413])
+})
+
+test("editing that never pauses still gets a version after maxDirtyMs", async () => {
+  const h = harness(300, 200, 100)
+  const a = h.client(ana)
+  await until(() => a.status() === "open" && a.writable(), "open")
+  // A keystroke every 10 ms never leaves the 300 ms of quiet the idle cut waits for.
+  for (let i = 0; i < 40; i++) {
+    a.doc.getText("t").insert(0, "x")
+    await Bun.sleep(10)
+  }
+  expect(h.cuts.length).toBeGreaterThan(0)
+  a.destroy()
+})
+
+test("save fails when the version cannot be saved, and the room stays unsaved for the next try", async () => {
+  const h = harness()
+  const a = h.client(ana)
+  await until(() => a.status() === "open" && a.writable(), "open")
+  a.doc.getText("t").insert(0, "keep me")
+  await until(() => h.rows.length > 0, "the edit arrived")
+  h.broken.cut = true
+  await expect(h.rooms.save(A)).rejects.toThrow()
+  h.broken.cut = false
+  await h.rooms.save(A)
+  expect(h.cuts.map((c) => c.text)).toEqual(["keep me"])
+  a.destroy()
 })

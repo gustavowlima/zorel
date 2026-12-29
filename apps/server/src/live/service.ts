@@ -23,6 +23,8 @@ export class LiveRooms extends Context.Service<LiveRooms, Rooms>()("LiveRooms") 
 const EDITABLE: ReadonlySet<string> = new Set<EditableKind>(["document", "sheet", "board", "table"])
 /** A saved version after this much quiet (plan Q6; it was 30 s, now short so embeds of the document follow it closely). */
 export const IDLE_MS = 3_000
+/** Editing that never pauses still gets a version this often. */
+const MAX_DIRTY_MS = 60_000
 const COMPACT_EVERY = 200
 
 /** What the store, the writer or an adapter failed with becomes the room's one failure; the cause goes to the log only. */
@@ -77,6 +79,7 @@ export const LiveRoomsLive = Layer.effect(
         }),
       identity: (who) => (who.type === "agent" ? store.agent(who.id).pipe(Effect.map((a) => ({ name: a?.name }))) : Effect.succeed({ name: undefined })),
       idleMs: IDLE_MS,
+      maxDirtyMs: MAX_DIRTY_MS,
       compactEvery: COMPACT_EVERY
     }
     const rooms = yield* makeRooms(deps)

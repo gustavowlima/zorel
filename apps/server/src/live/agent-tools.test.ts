@@ -23,6 +23,7 @@ const rooms = Effect.runSync(
     cut: (_id, _kind, _doc, _by, runId) => Effect.sync(() => (cuts.push(runId), cuts.length)),
     identity: () => Effect.succeed({ name: "Robo" }),
     idleMs: 60_000,
+    maxDirtyMs: 60_000,
     compactEvery: 200
   } satisfies RoomsDeps).pipe(Effect.provideService(Scope.Scope, scope))
 )
