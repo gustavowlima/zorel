@@ -1,6 +1,6 @@
 // The shared UI of the desktop and, later, the web (spec 036). Behaviour comes from React Aria; the look is Tailwind utilities in each
 // component, on the tokens (tokens.css, theme.css). components.css keeps the keyframes and the global motion rules: import it with them.
-export { AgentFace, HUES, hexagon, hueColor } from "./components/agent-face"
+export { AgentFace, HUES, hueColor } from "./components/agent-face"
 export { BackButton, Button, IconButton, buttonStyles, type ButtonProps, type IconButtonProps } from "./components/button"
 export { Dialog, DialogActions, DialogHeader, DialogBody, DialogForm, type DialogProps } from "./components/dialog"
 export { InlineInput, type InlineInputProps } from "./components/inline-input"

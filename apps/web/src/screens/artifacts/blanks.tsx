@@ -9,8 +9,6 @@ import type { ReactNode } from "react"
 const FAINT = "color-mix(in srgb, var(--color-text) 8%, transparent)"
 const SOFT = "color-mix(in srgb, var(--color-text) 15%, transparent)"
 const KIND = "color-mix(in srgb, var(--kind) 55%, transparent)"
-const hexagon = (x: number, y: number, r: number) =>
-  [0, 1, 2, 3, 4, 5].map((i) => `${(x + r * Math.sin((i * Math.PI) / 3)).toFixed(2)},${(y - r * Math.cos((i * Math.PI) / 3)).toFixed(2)}`).join(" ")
 const bar = (x: number, y: number, w: number, fill = FAINT, h = 4) => <rect x={x} y={y} width={w} height={h} rx={h / 2} fill={fill} />
 const hair = (y: number) => <line key={y} x1="0" y1={y} x2="100" y2={y} stroke={FAINT} strokeWidth=".8" />
 
@@ -41,7 +39,7 @@ const BOARD = (
   <>
     <rect x="6" y="9" width="88" height="62" rx="4" fill="none" stroke={FAINT} strokeWidth=".9" strokeDasharray="3 3" />
     <rect x="16" y="20" width="30" height="24" rx="3" fill={FAINT} stroke={KIND} strokeWidth=".8" />
-    <polygon points={hexagon(40, 26, 2.4)} fill={KIND} />
+    <circle cx="40" cy="26" r="2.4" fill={KIND} />
   </>
 )
 
@@ -49,11 +47,11 @@ const IMAGE = (
   <>
     <rect x="14" y="14" width="72" height="52" rx="3" fill="none" stroke={SOFT} strokeWidth=".9" />
     <path d="M14 66 38 40l14 16 10-10 24 20Z" fill={FAINT} stroke={SOFT} strokeWidth=".8" strokeLinejoin="round" />
-    <polygon points={hexagon(68, 29, 5)} fill="none" stroke={KIND} strokeWidth="1" strokeLinejoin="round" />
+    <circle cx="68" cy="29" r="5" fill="none" stroke={KIND} strokeWidth="1" />
   </>
 )
 
-// A page with a folded corner: the glyph of a PDF and of any other file (a hexagon inside).
+// A page with a folded corner: the glyph of a PDF and of any other file (a circle inside).
 const FOLD = "M31 10H59L72 23V80H31Z"
 const PAGE = (
   <>
@@ -70,7 +68,7 @@ const PDF = (
 const FILE = (
   <>
     {PAGE}
-    <polygon points={hexagon(51.5, 48, 8)} fill="none" stroke={KIND} strokeWidth="1.2" strokeLinejoin="round" />
+    <circle cx="51.5" cy="48" r="8" fill="none" stroke={KIND} strokeWidth="1.2" />
   </>
 )
 

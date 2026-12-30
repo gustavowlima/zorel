@@ -4,12 +4,12 @@ import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
 import { Eye, EyeOff } from "@zorel/icons"
-import { Button, buttonStyles, cx, Field, HiveMark, IconButton, PersonAvatar } from "@zorel/ui/auth"
+import { Button, buttonStyles, cx, Field, IconButton, PersonAvatar } from "@zorel/ui/auth"
 import { firstRun, send } from "./api"
 import { ERROR_TEXT, FIELD_OF, FORMS, type Kind, MIN_PASSWORD } from "./forms"
 import { keepPerson, lastPerson } from "./last-person"
 import { PasswordStrength } from "./password-strength"
-import { Team } from "./team"
+import { MarkPanel, Team } from "./team"
 
 interface Problem {
   field?: string
@@ -111,7 +111,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
       <main className="grid grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
         <form noValidate onSubmit={submit} className="flex w-full max-w-80 flex-col gap-7">
           <header className="flex flex-col items-center gap-2 text-center">
-            <div className="mb-6"><Team shut={shut} arrived={arrived} /></div>
+            <Team className="mb-6" shut={shut} arrived={arrived} />
             <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{known ? t("auth.login.back", { name: known.name.split(" ")[0] ?? known.name }) : t(form.title)}</h1>
             {text && <p className="m-0 text-body leading-body text-pretty text-fg-muted">{text}</p>}
           </header>
@@ -183,9 +183,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
           </div>}
         </form>
       </main>
-      <div className="relative overflow-hidden rounded-sheet border border-border bg-[color-mix(in_srgb,var(--color-accent)_5%,var(--color-bg-frame))] max-[959px]:hidden">
-        <HiveMark className="absolute inset-0" dim={shut} ring={arrived ? 1 : 0} />
-      </div>
+      <MarkPanel className="rounded-sheet border border-border max-[959px]:hidden" shut={shut} arrived={arrived} />
       </div>
     </div>
   )

@@ -2,7 +2,6 @@
 export { Button, buttonStyles, IconButton } from "./components/button"
 export { Field } from "./components/field"
 export { AgentFace } from "./components/agent-face"
-export { HiveMark } from "./components/hive-mark"
 export { PersonAvatar } from "./components/person-avatar"
 export { Card } from "./components/surface"
 export { cx } from "./cx"

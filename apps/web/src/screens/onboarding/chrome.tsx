@@ -1,4 +1,4 @@
-// What the steps share: where you are (one honeycomb cell per step), the question, and the field that answers it.
+// What the steps share: where you are (one dot per step), the question, and the field that answers it.
 import { t } from "@zorel/i18n"
 import { cx } from "@zorel/ui"
 import { STEPS } from "./rules"
@@ -6,15 +6,13 @@ import { STEPS } from "./rules"
 /** The one field of a step. */
 export const FIELD = "h-13 w-full rounded-control border border-border-strong bg-field px-4 text-center font-[inherit] text-title text-fg caret-accent outline-none transition-[border-color] duration-(--dur-fast) placeholder:text-fg-dim focus:border-border-field-focus"
 
-const CELL = { done: "fill-fg-muted stroke-fg-muted", now: "fill-fg stroke-fg", todo: "fill-transparent stroke-fg-dim" } as const
+const DOT = { done: "w-2 bg-fg-muted", now: "w-5 bg-fg", todo: "w-2 bg-control-active" } as const
 
 export function Progress({ at }: { at: number }) {
   return (
-    <div className="flex items-center gap-1" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={at + 1} aria-label={t("firstRun.progress", { n: at + 1, total: STEPS.length })}>
+    <div className="flex items-center gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={at + 1} aria-label={t("firstRun.progress", { n: at + 1, total: STEPS.length })}>
       {STEPS.map((step, i) => (
-        <svg key={step} viewBox="0 0 20 22" className="h-4 w-3.5" aria-hidden>
-          <polygon points="10,2 18,6.5 18,15.5 10,20 2,15.5 2,6.5" strokeWidth={2} strokeLinejoin="round" className={cx("transition-[fill,stroke] duration-(--dur)", CELL[i === at ? "now" : i < at ? "done" : "todo"])} />
-        </svg>
+        <span key={step} className={cx("h-2 rounded-full transition-[width,background-color] duration-(--dur)", DOT[i === at ? "now" : i < at ? "done" : "todo"])} />
       ))}
     </div>
   )
