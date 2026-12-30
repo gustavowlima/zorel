@@ -14,7 +14,7 @@ export function MarkdownViewer({ source, text }: ViewerProps) {
   if (shown === null) return <Unsupported source={source} reason="cantShow" />
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus so the keyboard can scroll it (WCAG 2.1.1).
-    <section className="min-h-0 flex-1 overflow-auto p-4" tabIndex={0} aria-label={source.name}>
+    <section className="min-h-0 flex-1 overflow-auto bg-canvas p-4" tabIndex={0} aria-label={source.name}>
       <Markdown text={shown} />
     </section>
   )

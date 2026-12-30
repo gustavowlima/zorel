@@ -37,7 +37,7 @@ type Overlay = { kind: "menu"; x: number; y: number; items: ContextItem[] } | { 
 const TREE_MIN = 220
 const TREE_MAX = 480
 /** A tree row's height before it is measured. */
-const TREE_ROW_PX = 28
+const TREE_ROW_PX = 32
 const TREE_DEFAULT = 300
 /** How far each level of the tree steps in. */
 const TREE_STEP = 12
@@ -296,7 +296,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const bare = !full && open.length === 0
   const treeView = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 flex-none items-center gap-0.5 border-b border-border pr-2 focus-within:border-border-strong">
+      <div className="mx-3 mb-1 flex h-10 flex-none items-center gap-0.5 rounded-control bg-field pr-1 touch:h-11">
         <SearchField
           fill
           size="sm"
@@ -346,7 +346,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           rowRole="none"
           reveal={cursor === null ? undefined : rows.findIndex((r) => r.path === cursor)}
           label={t("explorer.label")}
-          className="flex-1 overflow-y-auto px-1.5 py-1.5 outline-none"
+          className="flex-1 overflow-y-auto px-3 py-1.5 outline-none"
           hostProps={{
             role: "tree",
             "aria-multiselectable": true,
@@ -371,7 +371,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                 aria-selected={pick}
                 data-cursor={cursor === row.path || undefined}
                 draggable
-                className="relative flex h-7 cursor-default items-center gap-2 rounded-control-sm pr-2 text-small text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg [[role=tree]:focus-visible_&]:data-[cursor]:outline-1 [[role=tree]:focus-visible_&]:data-[cursor]:outline-border-strong"
+                className="relative flex h-8 cursor-default items-center gap-2 rounded-control pr-2 text-small touch:h-11 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg [[role=tree]:focus-visible_&]:data-[cursor]:outline-1 [[role=tree]:focus-visible_&]:data-[cursor]:outline-border-strong"
                 style={{ paddingLeft: 8 + row.depth * TREE_STEP }}
                 onClick={(e) => clickRow(row, e)}
                 onContextMenu={(e) => rowMenu(row, e)}
@@ -439,8 +439,8 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   )
 
   return (
-    <div className={cx("flex min-h-0 flex-1 flex-col bg-canvas", full && fullWindowStyles)} data-tauri-drag-region={full || undefined} ref={panel}>
-      {!bare && <div className="flex h-10 flex-none items-center gap-1 border-b border-border px-2">
+    <div className={cx("flex min-h-0 flex-1 flex-col", full && cx(fullWindowStyles, "bg-canvas"))} data-tauri-drag-region={full || undefined} ref={panel}>
+      {!bare && <div className="flex h-10 flex-none items-center gap-1 px-3 touch:h-11">
         {full && <Tool icon={PanelLeft} label={treeHidden ? t("explorer.showTree") : t("explorer.hideTree")} onPress={() => setTreeHidden(!treeHidden)} />}
         <TabStrip label={t("workspace.files")} active={shown}>
         {!full && (
@@ -514,20 +514,25 @@ function FileView({ chatId, version, path, doc, saving, dirty, local, changed, r
   ) : null
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 flex-none items-center gap-0.5 border-b border-border pr-2 pl-3">
+      <div className="flex h-10 flex-none items-center gap-0.5 pr-3 pl-5 touch:h-11">
         <Breadcrumbs path={path} />
         {editable && dirty && <Tool icon={Save} label={t("explorer.save")} hint={shortcut("save")} className="text-accent-text" isDisabled={saving} onPress={onSave} />}
         {changed && <Tool icon={Diff} label={t("explorer.showChanges")} onPress={onShowChanges} />}
         {editable && ready && <Tool icon={WrapText} label={m("wrapLines")} aria-pressed={wrap} data-active={wrap || undefined} className={ACTIVE_TOOL} onPress={() => setWrap(!wrap)} />}
         {local && <Tool icon={ExternalLink} label={t("explorer.openInApp")} onPress={onOpenInApp} />}
       </div>
+      <Inset>
       {!editable && <ContentView source={source} />}
       {editable && (!doc || doc.state === "loading") && <Loading />}
       {editable && doc?.state === "cant" && <Empty title={t("explorer.cantShow")} />}
       {editable && ready && <ContentView source={source} text={ready.text} editor={editor} />}
+      </Inset>
     </div>
   )
 }
+
+/** The file itself sits on the inset fill. */
+const Inset = ({ children }: { children: React.ReactNode }) => <div className="mx-3 mb-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-canvas">{children}</div>
 
 /** Text typed in the editor, and its own find, are not the app's shortcuts (the editor sits in a shadow root, so they can't tell it is a field). */
 const keepKeys = (event: React.KeyboardEvent) => {

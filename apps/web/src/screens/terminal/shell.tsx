@@ -48,12 +48,12 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
     const node = host.current
     if (!node) return
     const terminal = new Terminal({
-      fontFamily: '"Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+      fontFamily: token("--font-mono", "ui-monospace, monospace"),
       fontSize: 12,
       scrollback: SCROLLBACK,
       cursorBlink: true,
       theme: {
-        background: token("--color-bg-code", "#1c1c1c"),
+        background: token("--color-bg-canvas", "#171717"),
         foreground: token("--color-text", "#f2f2f2"),
         cursor: token("--color-text", "#f2f2f2"),
         selectionBackground: token("--color-accent-soft", "#2b3a55"),
@@ -119,7 +119,7 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only tells the pane it was pressed so the tab can take focus; the terminal inside is the real control.
-    <div className="relative min-h-0 flex-1 pt-1 pl-2" onMouseDown={onFocus}>
+    <div className="relative min-h-0 flex-1 pt-3 pl-3" onMouseDown={onFocus}>
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the host of the terminal canvas; the label names it for tools that read it. */}
       <div ref={host} className="h-full w-full" aria-label={t("workspace.terminal")} />
       {ended && <p className="absolute bottom-2 left-3 m-0 text-small text-fg-muted">{t("workspace.shellEnded")}</p>}

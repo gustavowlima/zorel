@@ -108,7 +108,7 @@ export function FindResults({ ref, find, files, current, onOpen, onOpenFile, onF
   }
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrows move the focus among the buttons inside, which work without them.
-    <div ref={ref} className="flex-1 overflow-y-auto px-1.5 pb-3" onKeyDown={walk}>
+    <div ref={ref} className="flex-1 overflow-y-auto px-3 pb-3" onKeyDown={walk}>
       {named.length > 0 && (
         <section aria-label={t("workspace.files")}>
           <Heading title={t("workspace.files")} count={named.length} />
@@ -164,7 +164,7 @@ export function FindResults({ ref, find, files, current, onOpen, onOpenFile, onF
                       type="button"
                       key={line.line}
                       data-result
-                      className={cx(ROW, "h-6.5 pl-3")}
+                      className={cx(ROW, "h-7 pl-3")}
                       onClick={() => first && onOpen({ path: file.path, line: line.line, start: line.offset + first.start, end: line.offset + first.end })}
                     >
                       <span className="min-w-7 flex-none text-right text-label text-fg-dim tabular-nums">{line.line}</span>
@@ -182,7 +182,7 @@ export function FindResults({ ref, find, files, current, onOpen, onOpenFile, onF
   )
 }
 
-const ROW = "flex h-7 w-full cursor-default items-center gap-2 rounded-control-sm bg-transparent px-2 text-left text-small text-fg-secondary [font-family:inherit] hover:bg-hover focus-visible:bg-select focus-visible:text-fg data-[selected]:bg-select data-[selected]:text-fg"
+const ROW = "flex h-8 w-full cursor-default items-center gap-2 rounded-control bg-transparent px-2 text-left text-small text-fg-secondary [font-family:inherit] hover:bg-hover focus-visible:bg-select focus-visible:text-fg data-[selected]:bg-select data-[selected]:text-fg touch:min-h-11"
 const NOTE = "px-2 py-1 text-small"
 
 function Heading({ title, count, children }: { title: string; count: number | null; children?: ReactNode }) {

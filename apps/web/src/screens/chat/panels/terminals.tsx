@@ -7,7 +7,7 @@
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
 import { IconButton, Menu, cx } from "@zorel/ui"
-import { ColumnLeft, Pin, Play, Plus, RowBelow, Server, TerminalWindow, Close } from "@zorel/icons"
+import { ColumnLeft, Pin, Play, Plus, RowBelow, Server, Close } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ShellPane } from "../../terminal/shell"
 import type { Attach } from "../../terminal/terminal-connection"
@@ -207,7 +207,7 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-1 border-b border-border px-2 py-1.5">
+      <div className="flex flex-none items-center gap-1 px-3 pb-2">
         <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label={t("workspace.terminal")}>
           {tabs.map((tab, index) => {
             const group = panesOf(tab)
@@ -216,9 +216,8 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
             const pinned = session ? shellPinned(memory, chatId, session) : false
             const ended = group.every((s) => s.ended)
             return (
-              <TabChip key={tab} selected={tab === activeTab} ended={ended} onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, tab }))}>
+              <TabChip key={tab} selected={tab === activeTab} ended={ended} className={closable ? undefined : "pr-3"} onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, tab }))}>
                 <TabLabel role="tab" aria-selected={tab === activeTab} onClick={() => setAt(shells.findIndex((s) => s.tab === tab))}>
-                  <TerminalWindow size={16} aria-hidden />
                   {group[0]?.label && <Play size={16} aria-hidden />}
                   <span className="min-w-0 truncate">{name}</span>
                   {group.length > 1 && <Text as="span">· {group.length}</Text>}
@@ -231,15 +230,15 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
         </div>
         {panes < MAX_PANES && activeTab !== undefined && (
           <>
-            <IconButton icon={ColumnLeft} label={t("workspace.splitRight")} onPress={() => split("row")} />
-            <IconButton icon={RowBelow} label={t("workspace.splitDown")} onPress={() => split("col")} />
+            <IconButton className="touch:size-11" icon={ColumnLeft} label={t("workspace.splitRight")} onPress={() => split("row")} />
+            <IconButton className="touch:size-11" icon={RowBelow} label={t("workspace.splitDown")} onPress={() => split("col")} />
           </>
         )}
         {scripts.length > 0 && (
-          <Menu trigger={<IconButton icon={Play} label={t("workspace.runScript")} />} items={scripts.map((s) => ({ id: s.name, label: s.name }))} onAction={(name) => addTab(name)} />
+          <Menu trigger={<IconButton className="touch:size-11" icon={Play} label={t("workspace.runScript")} />} items={scripts.map((s) => ({ id: s.name, label: s.name }))} onAction={(name) => addTab(name)} />
         )}
         <Menu
-          trigger={<IconButton icon={Server} label={t("workspace.servers")} />}
+          trigger={<IconButton className="touch:size-11" icon={Server} label={t("workspace.servers")} />}
           items={
             servers.length === 0
               ? [{ id: "none", label: t("workspace.noServers"), disabled: true }]
@@ -250,15 +249,15 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
           }
           onAction={(id) => (id.startsWith("open:") ? onOpenPage(`http://localhost:${id.slice(5)}`) : id.startsWith("stop:") ? void stopServer(Number(id.slice(5))) : undefined)}
         />
-        <IconButton icon={Plus} label={t("workspace.newShell")} onPress={() => addTab()} />
+        <IconButton className="touch:size-11" icon={Plus} label={t("workspace.newShell")} onPress={() => addTab()} />
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative mx-3 mb-3 min-h-0 flex-1">
         {tabs.map((tab) => {
           const group = panesOf(tab)
           return (
-            <div key={tab} className={cx("flex h-full bg-code [&[hidden]]:hidden", SPLIT[group[0]?.split ?? "row"])} hidden={tab !== activeTab}>
+            <div key={tab} className={cx("flex h-full overflow-hidden rounded-card bg-canvas [&[hidden]]:hidden", SPLIT[group[0]?.split ?? "row"])} hidden={tab !== activeTab}>
               {group.map((shell, i) => (
-                <div key={shell.key} className={cx("flex min-h-0 min-w-0 flex-1 flex-col border border-transparent", i > 0 && "border-border", shell.key === active?.key && "border-border-strong")}>
+                <div key={shell.key} className={cx("flex min-h-0 min-w-0 flex-1 flex-col", group.length > 1 && "border border-transparent", i > 0 && "border-border", group.length > 1 && shell.key === active?.key && "border-border-strong")}>
                   {group.length > 1 && (
                     <div className="flex flex-none justify-end">
                       <IconButton icon={Close} label={t("workspace.closePane", { n: i + 1 })} onPress={() => void close([shell])} />

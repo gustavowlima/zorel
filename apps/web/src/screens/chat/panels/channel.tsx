@@ -15,7 +15,7 @@ import { baseOf, isAgents, matches, owns, withMember, withRole, worktreeState, t
 import { Actions, Delta, Empty, Initials, MONO, PanelBody, PRESS_ROW, Rows, STATIC_ROW, Text } from "./ui"
 import { Failed, Loading } from "../../../components/loaded"
 
-const WORKTREE = "flex items-start gap-3 rounded-card border border-border bg-surface p-3"
+const WORKTREE = "flex items-start gap-3 border-b border-border py-4 last:border-b-0"
 // The state word is never alone: its dot takes the same colour.
 const STATE_TONE: Record<string, string> = { stateReady: "text-success", stateWorking: "text-accent-text", stateConflict: "text-danger", stateIdle: "text-fg-muted" }
 
@@ -41,7 +41,7 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
   return (
     <PanelBody>
       <div className="flex items-baseline gap-2">
-        <h2 className="m-0 text-lead font-semibold">{t("channel.panel.title")}</h2>
+        <h2 className="m-0 text-title font-semibold tracking-[-0.02em]">{t("channel.panel.title")}</h2>
         <Text as="span">
           {t("channel.panel.people", { count: members.length })} · {t("channel.panel.agents", { count: agents.length })}
         </Text>
@@ -170,7 +170,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
         {t("worktrees.summary", { count: worktrees.length })}
         {ready > 0 && ` · ${t("worktrees.ready", { count: ready })}`}
       </Text>
-      <Rows cards>
+      <Rows>
         <li className={WORKTREE}>
           <span className="inline-flex size-7 flex-none items-center justify-center rounded-row bg-control">
             <Folder size={16} aria-hidden />

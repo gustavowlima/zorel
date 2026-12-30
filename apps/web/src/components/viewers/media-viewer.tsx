@@ -11,7 +11,7 @@ export function MediaViewer({ source }: ViewerProps) {
   if (state.kind === "loading") return <CenterSpinner label={t("common.loading")} />
   if (state.kind === "failed") return <Failed onRetry={reload} detail={state.message} />
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-canvas p-4">
       {source.mime.startsWith("video/") ? (
         // biome-ignore lint/a11y/useMediaCaption: the user's own files carry no caption track to point at.
         <video src={state.data} controls aria-label={source.name} className="max-h-full max-w-full" />

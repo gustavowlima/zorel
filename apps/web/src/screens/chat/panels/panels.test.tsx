@@ -26,14 +26,17 @@ const updateProject = vi.hoisted(() => vi.fn())
 const routines = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() }))
 vi.mock("../../../engine", () => ({ engine: { panels, routines, projects: { update: updateProject }, changes: () => () => {} } }))
 
+import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router"
 import { ChatProcesses, MemberPicker, Panels, PinnedTabs } from "./index"
+import { ChatProvider, type ChatCtxValue } from "../chat-context"
 import { fakeEditorLayout } from "./code-editor-test"
 import { DiffView } from "./diff-view"
 import { GitTab } from "./git"
 import type { GitState } from "./types"
 import { checkOfCron, cronOfCheck } from "./rules"
 import { resetMemory, setSideTabs, toggleSidePin, updateMemory } from "./memory"
+import { StepsTab } from "./steps"
 import { clearResourceCache } from "../../../state/resource"
 
 afterEach(cleanup)
@@ -47,6 +50,9 @@ beforeEach(() => {
   }
 })
 
+// What Steps and Results read of the chat.
+const said = { works: [], agents: [], chat: { messages: [] }, actions: {} } as unknown as ChatCtxValue
+const inChat = ({ children }: { children: ReactNode }) => <ChatProvider value={said}>{children}</ChatProvider>
 const git = (over: Partial<GitState> = {}): GitState => ({ repo: true, branch: "feat/x", base: "main", upstream: null, ahead: 0, behind: 0, files: [{ path: "a.ts", status: "modified" }], remote: true, gh: true, pr: null, commits: [], conflicts: [], ...over })
 const row = (over = {}) => ({ id: "c1", projectId: "p1", agentIds: [], worktree: null, visibility: "private", people: [], ...over }) as never
 
@@ -110,8 +116,8 @@ test("a panel opened again has the tabs it was left with", async () => {
   panels.projects.mockResolvedValue([{ id: "p1", path: null, name: "P" }])
   for (const list of [panels.agents, panels.agentTeams]) list.mockResolvedValue([])
   panels.team.mockResolvedValue(undefined)
-  const show = () => render(<Panels chatId="c9" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={null} />)
-  const first = render(<Panels chatId="c9" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={{ seq: 1, kind: "tab", tab: "git" }} />)
+  const show = () => render(<Panels chatId="c9" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={null} />, { wrapper: inChat })
+  const first = render(<Panels chatId="c9" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={{ seq: 1, kind: "tab", tab: "git" }} />, { wrapper: inChat })
   expect((await screen.findByRole("tab", { name: /Pull request/ })).getAttribute("aria-selected")).toBe("true")
   first.unmount()
   show()
@@ -143,17 +149,16 @@ test("a chat lists its own processes with a Stop, and shows nothing when none ru
   void container
 })
 
-test("with no tab open the panel offers what can open: a chat without a folder only the browser", async () => {
+test("the panel opens on the steps, with the words the chat has: without a folder, steps, results and the browser", async () => {
   panels.chat.mockResolvedValue(row({ projectId: null }))
   panels.projects.mockResolvedValue([])
   panels.agents.mockResolvedValue([])
   panels.agentTeams.mockResolvedValue([])
   panels.team.mockResolvedValue(undefined)
   panels.gitStatus.mockRejectedValue(new Error("no folder"))
-  render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} />)
-  await waitFor(() => expect(screen.getAllByRole("button", { name: /Browser/ }).length).toBe(1))
-  expect(screen.queryByRole("button", { name: "Files" })).toBeNull()
-  expect(screen.queryByRole("button", { name: "Pull request" })).toBeNull()
+  render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} />, { wrapper: inChat })
+  expect((await screen.findByRole("tab", { name: "Steps" })).getAttribute("aria-selected")).toBe("true")
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Steps", "Results", "Browser"])
 })
 
 test("a git folder with a team server offers every tab, and Members opens", async () => {
@@ -164,10 +169,10 @@ test("a git folder with a team server offers every tab, and Members opens", asyn
   panels.team.mockResolvedValue({ me: { id: "u1", role: "owner" }, members: [{ userId: "u1", name: "Ana Souza" }, { userId: "u2", name: "Rui" }] })
   panels.gitStatus.mockResolvedValue(git())
   panels.worktrees.mockResolvedValue([])
-  render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={{ seq: 1, kind: "tab", tab: "members" }} />)
+  render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={{ seq: 1, kind: "tab", tab: "members" }} />, { wrapper: inChat })
   await screen.findByText("Add a person")
   expect(screen.getByText("Rui")).toBeTruthy() // a candidate to add
-  expect(screen.getByRole("button", { name: "Open in the panel" })).toBeTruthy()
+  expect((await screen.findByRole("tab", { name: "Members" })).getAttribute("aria-selected")).toBe("true")
 })
 
 test("git is asked once the folder is known, and Diff shows what isn't committed", async () => {
@@ -182,12 +187,16 @@ test("git is asked once the folder is known, and Diff shows what isn't committed
   panels.gitStatus.mockReturnValue(new Promise<GitState>((done) => (answer = done)))
   panels.worktrees.mockResolvedValue([])
   panels.gitDiff.mockResolvedValue([{ path: "a.ts", status: "modified", added: 1, removed: 1, patch: "@@ -1 +1 @@\n-old line\n+new line\n" }])
-  render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} />)
+  render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} />, { wrapper: inChat })
   await waitFor(() => expect(panels.gitStatus).toHaveBeenCalled())
-  expect(screen.queryByRole("button", { name: "Browser" })).toBeNull() // the options come together, not one by one
+  expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull() // the words come together, not one by one
   answer(git())
-  expect(await screen.findByRole("button", { name: "Pull request" })).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Diff" }))
+  const changes = await screen.findByRole("tab", { name: "Changes" })
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: "Pull request" })).toBeTruthy()
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+  fireEvent.click(changes)
   expect(await screen.findByText("Not committed yet", {}, { timeout: 8000 })).toBeTruthy()
   await waitFor(() => expect(document.querySelector("diffs-container")?.shadowRoot?.textContent).toContain("new line"), { timeout: 8000 })
 })
@@ -255,4 +264,19 @@ test("a pinned tab shows in the title bar where the chat has it; pressing it ope
   fireEvent.click(screen.getByRole("button", { name: "Files", pressed: true }))
   expect(onClose).toHaveBeenCalledOnce()
   expect(onOpenTab).toHaveBeenCalledOnce()
+})
+
+test("Steps draws a request's parts as a timeline, a line opens its part, and the file changes are a result", () => {
+  const openPart = vi.fn()
+  const part = (id: string, title: string, state: string) => ({ task: { id, title, createdAt: Date.now() - 60_000, closedAt: null }, state, agentIds: ["bia"], subs: [] })
+  const value = { ...said, works: [{ id: "w", title: "Ship it", ready: 1, total: 2, ended: false, startedAt: Date.now() - 60_000, parts: [part("a", "Prices", "ready"), part("b", "Publish", "failed")] }], actions: { openPart } } as unknown as ChatCtxValue
+  const onShowChanges = vi.fn()
+  const turns = [{ turnId: "t", agentId: null, agentName: "Bia", at: 1, revertedAt: null, changes: [{ path: "a.ts", status: "modified" as const, added: 3, removed: 1 }] }]
+  render(<ChatProvider value={value}><StepsTab turns={turns} onShowChanges={onShowChanges} /></ChatProvider>)
+  expect(screen.getByText(/1 of 2 steps ready/)).toBeTruthy()
+  expect(screen.getByText("Failed")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Publish/ }))
+  expect(openPart).toHaveBeenCalledWith("b")
+  fireEvent.click(screen.getByRole("button", { name: /File changes.*1 file/ }))
+  expect(onShowChanges).toHaveBeenCalled()
 })

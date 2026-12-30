@@ -94,7 +94,7 @@ export function ImageViewer({ source, size }: ViewerProps) {
         onPointerUp={() => (drag.current = undefined)}
         onPointerCancel={() => (drag.current = undefined)}
         // A flex box with `m-auto` on the picture: centred when it fits, scrollable from its start edge when it does not.
-        className={zoom === "fit" ? "flex min-h-0 flex-1 overflow-hidden p-4" : "flex min-h-0 flex-1 cursor-grab overflow-auto p-4 active:cursor-grabbing"}
+        className={zoom === "fit" ? "flex min-h-0 flex-1 overflow-hidden bg-canvas p-4" : "flex min-h-0 flex-1 cursor-grab overflow-auto bg-canvas p-4 active:cursor-grabbing"}
       >
         <img
           src={state.data}
@@ -106,7 +106,7 @@ export function ImageViewer({ source, size }: ViewerProps) {
           style={(zoom === "fit" && !vector) || !natural ? undefined : { width: natural.width * level, height: natural.height * level }}
         />
       </div>
-      {info && <p className="m-0 flex-none border-t border-border px-3 py-1 text-small tabular-nums text-fg-muted">{info}</p>}
+      {info && <p className="m-0 flex-none px-3 py-1.5 text-small tabular-nums text-fg-muted">{info}</p>}
     </div>
   )
 }
