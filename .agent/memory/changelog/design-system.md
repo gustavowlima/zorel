@@ -92,3 +92,4 @@
 2026-12-30 | first run and sign-in poster calmer: five steps with one question each, options without boxes, two lanes of tasks | user feedback: crowded, needs room
 2026-12-30 | quiet menus with 34px rows, Segmented without a tray in the dark, two-layer composer on Home, icon tiles | user references (AffectUI screenshots)
 2026-12-30 | new palette (graphite frame 08080a, canvas 0f0f11, surface 19191c: the page darker than its cards, the owner turned down the inverse), solid action in ink instead of blue, colour = time (past silver, now coral, next violet) and state; Usage total with a 7-day forecast | user: "do not hold on to the current design"
+2026-12-30 | StepSlider removed; the model picker's effort is a Segmented with the levels by name | the owner did not like the slider

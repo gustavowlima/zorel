@@ -4,7 +4,7 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, StepSlider, animates, cx, usePhone } from "@zorel/ui"
+import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx, usePhone } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Layers, Person, Sliders } from "@zorel/icons"
 import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
@@ -298,16 +298,11 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
 
   const level = choice.effort ?? "default"
   const effortControls = showEffort && (isAutomatic ? entry && providerTakesEffort(entry.provider) : takesEffort(value)) && (
-    <div className="flex flex-none flex-col gap-2 border-t border-border px-3 py-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex flex-none items-center gap-2 text-fg-secondary">
-          <Sliders size={16} aria-hidden />
-          {t("model.effort")}
-        </span>
-        <span className={cx(NOTE, "min-w-0 text-right")}>{t(`model.effortHint.${level}`)}</span>
-      </div>
-      <StepSlider
+    <div className="flex flex-none flex-col gap-2 border-t border-border px-3 pt-3 pb-3.5">
+      <span className="px-1 font-medium text-fg">{t("model.effort")}</span>
+      <Segmented
         label={t("model.effort")}
+        className="w-full *:min-w-0 *:flex-auto *:justify-center *:px-1!"
         options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
         value={level}
         onChange={(e) => {
@@ -316,6 +311,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
           else onChange({ ...value, effort })
         }}
       />
+      <span className={cx(NOTE, "px-1")}>{t(`model.effortHint.${level}`)}</span>
     </div>
   )
   const triggerText = triggerLabel(value, automatic, accounts, models)

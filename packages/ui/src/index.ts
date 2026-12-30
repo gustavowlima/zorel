@@ -34,7 +34,6 @@ export { SortableList, reorderKeys, type SortableListProps } from "./components/
 export { CheckList, type CheckListProps } from "./components/check-list"
 export { StatStrip, type StatStripProps } from "./components/stat-strip"
 export { Segmented, type SegmentedProps } from "./components/segmented"
-export { StepSlider, type StepSliderProps } from "./components/step-slider"
 export { Popover } from "./components/popover"
 export { usePhone } from "./components/sheet"
 export { itemEvents } from "./components/item-frame"

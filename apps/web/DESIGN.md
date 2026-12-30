@@ -156,7 +156,7 @@ Press shrinks to 0.98; hover never moves it. The solid one has a light top edge,
 **Tabs** (`Tabs`, `Segmented role="tabs"`) change what the page shows: words, with the coral line sliding under the open one. One row
 of tabs per screen. **`Segmented`** chooses a value or filters: words, with the chosen one on a raised pill (a tray behind them in the light theme only).
 **`Chart` with `forecast`** (Usage's total): silver behind, hatched below, coral up to today, then a dashed violet line in its band.
-**`StepSlider`** sets a level (the model's effort): bars that grow, filled up to the coral line.
+A level (the model's effort) is a `Segmented` too: every level by name, what it does in one line under it. No sliders.
 
 **Corners**: 10px on controls (8px at 30px or smaller), 14px on menus, 16px on cards, 20px on dialogs. A corner inside another is the outer minus the gap.
 
