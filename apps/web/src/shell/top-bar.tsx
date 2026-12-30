@@ -28,7 +28,7 @@ export function PageControls({ children }: { children: ReactNode }) {
 
 /** The bar's row: the content of the frame's top bar, and of the panel bar beside the Artefatos list (same look, same heights). */
 export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-x-1.5 phone:gap-y-2 phone:py-2 phone:after:order-4 phone:after:basis-full phone:after:content-['']", className)} />
+  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2 phone:flex-wrap phone:gap-x-1.5 phone:gap-y-2 phone:pt-2 phone:pb-3.5 phone:after:order-4 phone:after:basis-full phone:after:content-['']", className)} />
 }
 
 // With little room, a strip of tabs gives way (it scrolls sideways): the title and the buttons keep their size.

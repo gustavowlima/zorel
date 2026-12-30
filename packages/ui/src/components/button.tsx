@@ -17,7 +17,7 @@ export const buttonStyles = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent text-on-accent shadow-solid data-[hovered]:bg-accent-hover data-[disabled]:opacity-45",
+        primary: "bg-primary text-on-primary shadow-solid data-[hovered]:bg-primary-hover data-[disabled]:opacity-45",
         secondary: "bg-control text-fg inset-ring-1 inset-ring-border data-[hovered]:bg-bg-control-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
         ghost: "bg-transparent text-fg-muted data-[hovered]:bg-hover data-[hovered]:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
         danger: "bg-danger-soft text-danger inset-ring-1 inset-ring-danger-soft data-[hovered]:bg-[color-mix(in_srgb,var(--color-danger)_22%,transparent)]",

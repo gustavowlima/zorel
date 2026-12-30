@@ -79,7 +79,7 @@ const DOT: Record<Moment["state"], string> = {
   done: "bg-fg-dim",
   failed: "bg-danger",
   running: "bg-success",
-  next: "inset-ring-[1.5px] inset-ring-fg-dim"
+  next: "inset-ring-[1.5px] inset-ring-next"
 }
 
 export function Day({ moments }: { moments: readonly Moment[] }) {

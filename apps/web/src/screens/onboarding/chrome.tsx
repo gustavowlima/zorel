@@ -10,7 +10,7 @@ export function Progress({ at }: { at: number }) {
   return (
     <div className="mx-auto flex w-28 gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={at + 1} aria-label={t("firstRun.progress", { n: at + 1, total: STEPS.length })}>
       {STEPS.map((step, i) => (
-        <span key={step} className="h-1 flex-1 overflow-hidden rounded-full bg-control-active"><span className={cx("block h-full origin-left bg-accent transition-transform duration-500 ease-out motion-reduce:transition-none", i > at && "scale-x-0")} /></span>
+        <span key={step} className="h-1 flex-1 overflow-hidden rounded-full bg-control-active"><span className={cx("block h-full origin-left bg-primary transition-transform duration-500 ease-out motion-reduce:transition-none", i > at && "scale-x-0")} /></span>
       ))}
     </div>
   )

@@ -12,10 +12,10 @@
 :root { color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */ }
 @theme static {
   --color-eye: rgba(11, 12, 16, 1);
-  /* Neutral greys, no hue: blue is kept for actions and focus. Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
-  --color-bg-frame: #090909;
-  --color-bg-glass: #090909;
-  --color-bg-canvas: #171717;
+  /* Near-neutral greys: blue is kept for actions and focus. The page is near black and each layer over it is a step lighter: card, raised, floating. Owner decision, 2026-12-30. */
+  --color-bg-frame: #08080a;
+  --color-bg-glass: #08080a;
+  --color-bg-canvas: #0f0f11;
   --color-series-1: rgba(91, 148, 220, 1);
   --color-series-2: rgba(214, 120, 84, 1);
   --color-series-3: rgba(72, 170, 132, 1);
@@ -23,32 +23,39 @@
   --color-series-5: rgba(210, 110, 148, 1);
   --color-series-6: rgba(150, 166, 84, 1);
   --color-series-7: rgba(152, 143, 222, 1);
-  --color-bg-surface: #1f1f1f;
-  --color-bg-raised: #282828;
+  --color-bg-surface: #19191c;
+  --color-bg-raised: #232327;
   --color-bg-control: rgb(255 255 255 / 8%);
   /* The light tile a brand logo sits on (most marks are black-on-transparent). */
   --color-bg-logo-tile: rgba(255, 255, 255, 1);
   --color-bg-control-hover: rgb(255 255 255 / 13%);
   --color-control-active: rgb(255 255 255 / 17%);
   --color-bg-hover: rgb(255 255 255 / 4%);
-  --color-bg-field: rgb(0 0 0 / 18%);
+  --color-bg-field: rgb(255 255 255 / 4%);
   --color-bg-code: rgb(255 255 255 / 5%);
-  --color-border: rgb(255 255 255 / 9%);
+  --color-border: rgb(255 255 255 / 8%);
   --color-border-strong: rgb(255 255 255 / 14%);
-  /* A field's edge: the quiet hairline of the app, a step over a card's (the darker fill says it is a field), brighter under the pointer. Owner decision, 2026-12-24. */
+  /* A field's edge: the quiet hairline of the app, a step over a card's (the faint fill says it is a field), brighter under the pointer. Owner decision, 2026-12-24. */
   --color-border-field: rgb(255 255 255 / 14%);
   --color-border-field-hover: rgb(255 255 255 / 26%);
   /* Scrollbar thumb: faint at rest, a step brighter while its scroll area is hovered (styles.css). */
   --color-scrollbar: rgba(255, 255, 255, 0.12);
   --color-scrollbar-hover: rgba(255, 255, 255, 0.26);
-  --color-now: #ff7a59; /* the "now" line, Zorel's mark: the open tab, the caret, the hour on a calendar, a level being set. Always a thin line; never text, a fill or a state */
-  --color-tray: rgb(0 0 0 / 22%); /* the sunken tray of a segmented control, and the part raised in it */
-  --color-thumb: #333333;
+  /* The solid action and what is switched on: ink, so colour is left for time and state. */
+  --color-primary: #ededf0;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #141416;
+  /* Time, Zorel's mark: silver has passed, coral is now, violet is ahead. Thin lines and dots; never text, a fill of a control or a state. */
+  --color-past: #b9b9c6;
+  --color-now: #ff7a59;
+  --color-next: #a78bfa;
+  --color-tray: transparent; /* a segmented control: its tray (only the light theme needs one) and the chosen part */
+  --color-thumb: rgb(255 255 255 / 10%);
   --color-select: rgb(255 255 255 / 8%); /* what is open or chosen in a list, a menu or a tab group: twice a hover, and never a border */
-  --color-text: #eeeeee;
-  --color-text-secondary: #d2d2d2;
-  --color-text-muted: #ababab;
-  --color-text-dim: #9a9a9a;
+  --color-text: #ededf0;
+  --color-text-secondary: #cbcbd0;
+  --color-text-muted: #a2a2aa;
+  --color-text-dim: #92929a;
   --color-brand-blue: #007cf7;
   --color-brand-violet: #795cf6;
   --color-brand-soft: #bcd4ff;
@@ -65,8 +72,8 @@
   --color-warning-yellow: #dfc35a;
   --color-warning-soft: rgba(233, 168, 76, 0.15); /* the waiting count on Notificações */
   --color-wait-soft: rgba(233, 168, 76, 0.15);
-  --color-danger: #ff938b;
-  --color-danger-soft: rgb(255 147 139 / 14%);
+  --color-danger: #ff7f8a;
+  --color-danger-soft: rgb(255 127 138 / 14%);
   --color-success-soft: rgba(90, 200, 144, 0.16);
   --color-diff-add: rgb(46 204 113 / 12%);
   --color-diff-del: rgb(255 77 77 / 13%);
@@ -81,14 +88,14 @@
   --color-illus-sheet-1: #7f7f7f;
   --color-illus-sheet-2: #9f9f9f;
   --color-illus-prong: #b1b1b1;
-  --color-dialog: #232323;
-  --color-border-floating: rgb(255 255 255 / 15%);
+  --color-dialog: #1c1c1f;
+  --color-border-floating: rgb(255 255 255 / 12%);
   --color-border-field-focus: rgb(146 187 255 / 60%);
   --color-border-focus: #92bbff;
-  --color-bg-float: #292929;
-  /* A card inside a floating layer (dialog, popover): a step over the layer, as a card on a page is over the page (components.css). */
-  --color-float-surface: #303030;
-  --color-float-raised: #383838;
+  --color-bg-float: #202024;
+  /* A card inside a floating layer (dialog, popover): a step lighter than the layer, as a card on a page is (components.css). */
+  --color-float-surface: #28282d;
+  --color-float-raised: #323238;
   --color-highlight: rgba(255, 255, 255, 0);
   --color-top-light: rgba(255, 255, 255, 0);
   --color-overlay: rgb(0 0 0 / 50%);
@@ -134,7 +141,7 @@
   --topbar-h: 56px; /* the bar of a page inside a place: Back, the title and its actions */
   --place-bar-h: 104px; /* the bar of a place: its large title sits lower, with room around it */
   --field-h: var(--control-h); /* a field is as tall as a button, so a field and its button share a baseline */
-  --menu-row-h: 30px; /* a menu or listbox row; its 8px side padding and 2px gap sit inside the popover's 6px padding */
+  --menu-row-h: 34px; /* a menu or listbox row */
   --dialog-pad-y: 20px;
   --dialog-pad-x: 24px;
   --dialog-w-sm: 420px;
@@ -173,11 +180,11 @@
   /* A spring (response 0.34 s, damping 0.8) sampled as linear(): a small settle past 1 instead of a flat stop. */
   --ease-spring: linear(0, 0.157 6.5%, 0.48 15%, 0.752 24%, 0.923 33%, 1.012 42%, 1.04 50%, 1.036 58%, 1.017 70%, 1.003 82%, 1);
   --dur-spring: 340ms;
-  --menu-max-h: 280px;
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.25); /* a floating card: popover, menu, dialog, tooltip */
+  --menu-max-h: 340px;
+  --shadow-float: 0 18px 40px -8px rgb(0 0 0 / 0.55), 0 4px 12px -2px rgb(0 0 0 / 0.35); /* a floating card: popover, menu, dialog, tooltip */
   --shadow-paper: 0 6px 16px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3); /* a sheet of paper on a stage (artifact previews) */
   --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.28); /* the chosen part of a segmented control */
-  --shadow-solid: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 0 0 / 0.28); /* the solid button */
+  --shadow-solid: 0 1px 2px rgb(0 0 0 / 0.3); /* the solid button */
   --shadow-knob: 0 1px 3px rgb(0 0 0 / 0.4); /* a switch or stepper knob */
   --color-shimmer: rgba(255, 255, 255, 0.045); /* the moving highlight of a skeleton */
   --color-mix-light: white; /* what the accent text tone mixes toward (accent.ts): light on dark, ink on light */

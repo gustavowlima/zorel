@@ -13,7 +13,7 @@ import { useResource } from "../../state/resource"
 import { AccountSheet } from "./account-sheet"
 import { UsageEmpty } from "./empty"
 import { loadUsage, rangeLabel, useNarrow } from "./load"
-import { Hero } from "./hero"
+import { Hero, type Split } from "./hero"
 import { agentOf, type Lookup, type Metric, type TopTurn } from "./model"
 import { ByAgent, ByModel, ByProject, Subscriptions, TopTurns } from "./sections"
 import { dayOf, RANGES, scoped, startOf, type Range , type UsageRow } from "./rules"
@@ -22,7 +22,7 @@ import "./usage.css"
 export default function Usage() {
   const [metric, setMetric] = useState<Metric>("cost")
   const [range, setRange] = useState<Range>("month")
-  const [split, setSplit] = useState<"model" | "agent">("model")
+  const [split, setSplit] = useState<Split>("total")
   // Only this agent's replies (its page opens Usage this way); null: every agent.
   const [agentId, setAgentId] = useState<string | null>(null)
   const [reading, setReading] = useState<string[]>([])

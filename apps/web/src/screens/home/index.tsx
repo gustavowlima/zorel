@@ -3,7 +3,7 @@
 // `?project=<id>` it is that project's new chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent.
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, locale, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Select, Spinner, usePhone } from "@zorel/ui"
+import { AgentFace, Button, Card, Select, Spinner, usePhone, iconTileStyles } from "@zorel/ui"
 import { ChevronRight, ListCheck, CommentIcon } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -321,10 +321,10 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
 }
 
 /** One line of a list in the left column: a quiet mark, the title, what it is under it, a chevron. */
-function Row({ icon, title, detail, label, onPress }: { icon: ReactNode; title: string; detail?: string | undefined; /** Its name, when the detail is not part of it. */ label?: string; onPress: () => void }) {
+function Row({ icon, kind, title, detail, label, onPress }: { icon: ReactNode; kind?: string | undefined; title: string; detail?: string | undefined; /** Its name, when the detail is not part of it. */ label?: string; onPress: () => void }) {
   return (
     <button type="button" aria-label={label} className="flex min-h-17 w-full cursor-default items-center gap-3.5 border-0 bg-transparent px-5 py-3 text-left text-inherit [font:inherit] transition-colors duration-(--dur-fast) hover:bg-hover active:bg-select motion-reduce:transition-none phone:px-0" onClick={onPress}>
-      <span className="grid size-5 shrink-0 place-items-center text-fg-muted">{icon}</span>
+      <span className={iconTileStyles} data-kind={kind}>{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{title}</span>
         {detail && <span className="truncate text-small text-fg-muted">{detail}</span>}
@@ -339,11 +339,11 @@ function Recent({ loading, artifacts, work }: { loading: boolean; artifacts: rea
   const { agents, statuses } = useShell()
   const navigate = useNavigate()
   if (loading) return <Section title={t("home.resume")} className="phone:order-last"><Loading compact /></Section>
-  const doing = work.doing.map((task) => ({ id: task.id, icon: <ListCheck size={16} aria-hidden />, title: task.title, who: agentName(agents, task.agentId), at: task.updatedAt, to: paths.chat(workChat(task)) }))
-  const talks = work.talks.map((c) => ({ id: c.id, icon: <CommentIcon size={16} aria-hidden />, title: chatTitle(c), who: agents.find((a) => a.id === c.agentIds[0])?.name, at: lastActivity(c, statuses.get(c.id)?.updatedAt), to: paths.chat(c.id) }))
+  const doing = work.doing.map((task) => ({ id: task.id, kind: undefined, icon: <ListCheck size={16} aria-hidden />, title: task.title, who: agentName(agents, task.agentId), at: task.updatedAt, to: paths.chat(workChat(task)) }))
+  const talks = work.talks.map((c) => ({ id: c.id, kind: undefined, icon: <CommentIcon size={16} aria-hidden />, title: chatTitle(c), who: agents.find((a) => a.id === c.agentIds[0])?.name, at: lastActivity(c, statuses.get(c.id)?.updatedAt), to: paths.chat(c.id) }))
   const made = artifacts.map((a) => {
     const Kind = KIND_ICON[a.kind]
-    return { id: a.id, icon: <Kind size={16} aria-hidden />, title: shownOf(a), who: undefined, at: a.updatedAt, to: `/artifacts/${a.id}` }
+    return { id: a.id, kind: a.kind, icon: <Kind size={16} aria-hidden />, title: shownOf(a), who: undefined, at: a.updatedAt, to: `/artifacts/${a.id}` }
   })
   // A task and its chat open the same place: the task stands for both.
   const rows = [...doing, ...talks, ...made].sort((a, b) => b.at - a.at).slice(0, RECENT_MAX)
@@ -351,7 +351,7 @@ function Recent({ loading, artifacts, work }: { loading: boolean; artifacts: rea
   return (
     <Section title={t("home.resume")} className="phone:order-last">
       <div className={CARD}>
-        {rows.map((r) => <Row key={r.id} icon={r.icon} title={r.title} detail={[r.who, formatAge(r.at)].filter(Boolean).join(" · ")} onPress={() => navigate(r.to)} />)}
+        {rows.map((r) => <Row key={r.id} icon={r.icon} kind={r.kind} title={r.title} detail={[r.who, formatAge(r.at)].filter(Boolean).join(" · ")} onPress={() => navigate(r.to)} />)}
       </div>
     </Section>
   )

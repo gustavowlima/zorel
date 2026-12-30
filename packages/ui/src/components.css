@@ -154,7 +154,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   @keyframes zr-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .zr-spinner { animation-duration: 3s; } }
   .zr-menu-item, .zr-card { transition: background var(--dur-fast) ease, color var(--dur-fast) ease; }
-  /* A floating layer is lighter than the page, so what sits on it takes its own steps: depth never goes backwards. */
+  /* A floating layer has its own steps for what sits on it. */
   .zr-input::placeholder { color: var(--color-text-muted); opacity: 1; }
   .zr-modal, .zr-popover { --color-bg-surface: var(--color-float-surface); --color-bg-raised: var(--color-float-raised); }
   /* popover and menu */

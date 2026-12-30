@@ -96,6 +96,39 @@ export function daysChart(rows: readonly UsageRow[], since: number, now: number,
   return { labels, series, top: niceTop(peak), mark: days - 1 }
 }
 
+/** How many days ahead the total's chart looks. */
+export const AHEAD = 7
+
+/** Where a running total leads if the coming days are like the finished ones (today is still open): the average day, and one standard
+ *  deviation either way, which grows with the root of the days. Undefined with too little to say. */
+export function forecast(daily: readonly number[], ahead = AHEAD): { mid: number[]; low: number[]; high: number[] } | undefined {
+  const done = daily.slice(0, -1)
+  const total = daily.reduce((a, b) => a + b, 0)
+  if (done.length < 3 || total <= 0) return undefined
+  const mean = done.reduce((a, b) => a + b, 0) / done.length
+  const spread = Math.sqrt(done.reduce((sum, v) => sum + (v - mean) ** 2, 0) / done.length)
+  const days = Array.from({ length: ahead + 1 }, (_, i) => i)
+  const mid = days.map((i) => total + mean * i)
+  return { mid, low: mid.map((v, i) => Math.max(total, v - spread * Math.sqrt(i))), high: mid.map((v, i) => v + spread * Math.sqrt(i)) }
+}
+
+/** The range's total growing day by day, and the days ahead. */
+export function totalChart(rows: readonly UsageRow[], since: number, now: number, metric: Metric) {
+  const first = dayOf(since)
+  const daily = new Array<number>(Math.max(1, (dayOf(now) - first) / DAY + 1)).fill(0)
+  for (const row of rows) {
+    const i = Math.round((row.day - first) / DAY)
+    if (i >= 0 && i < daily.length) daily[i]! += metricValue(metric, row)
+  }
+  let sum = 0
+  const past = daily.map((v) => (sum += v))
+  const from = past.length - 1
+  const next = forecast(daily)
+  const values = [...past, ...(next?.mid.slice(1) ?? [])]
+  const labels = values.map((_, i) => (i === from ? t("usage.today") : dayMonthUtc(first + i * DAY + DAY / 2)))
+  return { labels, values, mark: from, top: niceTop(Math.max(...(next?.high ?? past))), forecast: next && { from, low: next.low, high: next.high }, more: next ? next.mid[AHEAD]! - sum : null }
+}
+
 /** One row of "By agent": who, and where its budget period is going against its token budget. */
 export interface AgentRow {
   key: string

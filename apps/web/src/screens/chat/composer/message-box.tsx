@@ -343,7 +343,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
-          "relative flex flex-col rounded-panel bg-raised p-2.5",
+          "relative flex flex-col rounded-sheet border border-border",
+          large ? "bg-surface" : "bg-raised p-2.5",
           showDrop && "inset-ring inset-ring-accent-line"
         )}
         data-testid="composer-box"
@@ -353,6 +354,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
         onDrop={onDrop}
       >
+        {/* The large box has two layers: what you say, and under it where it goes and who does it. */}
+        <div className={large ? "-m-px flex flex-col rounded-[inherit] border border-border bg-raised p-3" : "contents"}>
         {above}
         {bar ? <div className="flex flex-wrap items-center gap-2 pb-2">{bar}</div> : null}
         {files.length > 0 && (
@@ -403,11 +406,13 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         </div>
         {/* One group, so a narrow box wraps them together; on a phone the tools take a line of their own, under the rest. */}
         <div className={cx("ml-auto flex items-end gap-1 phone:contents", large && "flex-1")}>
-          {tools ? <div className="flex min-h-(--control-h) min-w-0 items-center gap-1 phone:order-last phone:basis-full">{tools}</div> : null}
+          {tools && !large ? <div className="flex min-h-(--control-h) min-w-0 items-center gap-1 phone:order-last phone:basis-full">{tools}</div> : null}
           {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className={cx(SIDE, "text-fg-muted [&_svg]:fill-current", large && "ml-auto")} onPress={onStop} />}
           <IconButton icon={ArrowUp} iconSize={20} label={queueing ? t("composer.queue") : t("composer.send")} className={cx(SIDE, !canSend && "bg-control", large && !onStop && "ml-auto")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
         </div>
         </div>
+        </div>
+        {tools && large && <div className="flex min-w-0 items-center px-2 py-1.5">{tools}</div>}
         <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => {
           attach([...(event.target.files ?? [])])
           event.target.value = ""

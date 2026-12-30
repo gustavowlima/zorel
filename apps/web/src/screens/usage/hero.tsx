@@ -3,8 +3,10 @@
 import type { Agent } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, t } from "@zorel/i18n"
 import { Card, Chart, Section, Segmented } from "@zorel/ui"
-import { type Lookup, contextLine, daysChart, showMetric, showOrUnpriced, metricValue, type Metric } from "./model"
+import { type Lookup, contextLine, daysChart, totalChart, showMetric, showOrUnpriced, metricValue, type Metric } from "./model"
 import { knownCost, tokensOf, type Range , type UsageRow } from "./rules"
+
+export type Split = "total" | "model" | "agent"
 
 interface HeroProps {
   rows: readonly UsageRow[]
@@ -12,11 +14,11 @@ interface HeroProps {
   now: number
   range: Range
   metric: Metric
-  split: "model" | "agent"
+  split: Split
   /** The agent the page is filtered to. */
   agent: Agent | undefined
   lookup: Lookup
-  onSplit: (split: "model" | "agent") => void
+  onSplit: (split: Split) => void
 }
 
 const rangeName = (range: Range) => (range === "month" ? t("usage.thisMonth") : t("usage.days", { count: Number(range) }))
@@ -30,18 +32,20 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, on
   const known = knownCost(rows.map((r) => r.cost))
   const unit = metric === "cost" ? t("usage.apiEstimate") : t("usage.tokensInOut")
   const metricName = metric === "cost" ? t("usage.metricCost") : t("usage.metricTokens")
-  const title = agent ? t("usage.chart.agent", { metric: metricName, agent: agent.name }) : split === "model" ? t("usage.chart.byModel", { metric: metricName }) : t("usage.chart.byAgent", { metric: metricName })
+  const title = agent ? t("usage.chart.agent", { metric: metricName, agent: agent.name }) : split === "total" ? t("usage.chart.total", { metric: metricName }) : split === "model" ? t("usage.chart.byModel", { metric: metricName }) : t("usage.chart.byAgent", { metric: metricName })
   const byModel = split === "model" || agent !== undefined
+  const whole = split === "total" && !agent ? totalChart(rows, since, now, metric) : undefined
   const days = daysChart(rows, since, now, byModel, metric, lookup)
   // The shared chart names its lines from two up; a single one needs its name too.
-  const only = days.series.length === 1 ? days.series[0] : undefined
+  const only = !whole && days.series.length === 1 ? days.series[0] : undefined
   // The cost's hint: a subscription's cost is what the same use would cost by API, not a charge (a native title; the text
   // also describes the number to assistive tech).
   const hint = metric === "cost" ? t("usage.costHint") : undefined
   const stats: Array<[string, string]> = [
     [t("usage.replies"), formatCompact(turns)],
     [t("usage.avgTime"), formatDuration(duration / Math.max(turns, 1))],
-    metric === "cost" ? [t("usage.tokens"), formatCompact(tokens)] : [t("usage.apiEquivalent"), known === null ? "—" : formatCost(known)]
+    metric === "cost" ? [t("usage.tokens"), formatCompact(tokens)] : [t("usage.apiEquivalent"), known === null ? "—" : formatCost(known)],
+    ...(whole && whole.more !== null ? [[t("usage.ahead"), `+${showMetric(metric, whole.more)}`] as [string, string]] : [])
   ]
   return (
     <Section title={rangeName(range)} note={unit}>
@@ -62,13 +66,15 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, on
               <Segmented
                 label={t("usage.splitBy")}
                 value={split}
-                options={[{ id: "model", label: t("usage.byModel") }, { id: "agent", label: t("usage.byAgent") }]}
-                onChange={(id) => onSplit(id as "model" | "agent")}
+                options={[{ id: "total", label: t("usage.total") }, { id: "model", label: t("usage.byModel") }, { id: "agent", label: t("usage.byAgent") }]}
+                onChange={(id) => onSplit(id as Split)}
               />
             )}
           </div>
           <div className="zr-usage-chart">
-            <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />
+            {whole ? (
+              <Chart label={title} labels={whole.labels} series={[{ name: metricName, color: "var(--color-past)", values: whole.values }]} top={whole.top} show={(v) => showMetric(metric, v)} mark={whole.mark} forecast={whole.forecast} />
+            ) : <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />}
           </div>
           {only && <div className="ms-15 flex items-center gap-1.5 text-small text-fg-muted"><span className="zr-usage-dot" style={{ background: only.color }} aria-hidden />{only.name}</div>}
         </div>

@@ -10,7 +10,7 @@ section is also the release's notes on GitHub.
 
 - **Zorel has a new design.** Everything is still there, with more room and less noise: a slim bar of icons instead of the wide sidebar,
   your projects and channels in a column you can fold away, one main thing leading each screen, and lists in clear cards. Agents have new
-  square faces, and colour now means something: amber waits for you, blue is the main action.
+  square faces, and colour now means something: amber waits for you, green is working, red failed.
 - **In a conversation, an agent's work sits inside its reply.** One line says what it is doing now, or how long it worked, and opens to
   every step. When an agent needs your permission, it asks right there. The panel beside the conversation starts with the steps and the results.
 - **On a phone, Zorel has tabs at the bottom:** Home, Chats, Tasks, Agents and More.
@@ -19,9 +19,12 @@ section is also the release's notes on GitHub.
   on that browser and asks only for the password, says when Caps Lock is on, and explains a forgotten password right there.
 - **New first steps.** Pick what to hand off with a tap, and the page shows what your agent will do and what it may do without asking.
   Connecting an AI is now the last step, and the answers are kept if you leave to add an API key.
-- **Tabs, buttons, fields and switches are redrawn.** Tabs have a coral line under the open one, choices sit in a tray with the chosen one
-  raised, and corners are rounder. That coral always means "now": it is also the current hour in Agenda and your cursor. The effort of a model is
+- **Tabs, buttons, fields and switches are redrawn.** Tabs have a coral line under the open one, the chosen option sits on a raised pill
+  that slides, and corners are rounder. The page is near black and cards sit a step lighter on it, menus are grey until you point at a row, and the box on Home shows who, where
+  and which model on a strip of its own. Main buttons are now white, and colour
+  tells time: silver has passed, coral is now (the open tab, the current hour, your cursor), violet is ahead. The effort of a model is
   now set on a rising scale.
+- **Usage shows where you are heading.** Its chart starts with the total so far and an estimate of the next 7 days at the current pace.
 - **Tasks are grouped by what they need:** waiting on you, in progress and to do ("Queued" is now "To do"). "Mark as done" moved into
   each task's "⋯" menu. Routines that failed come first and say how many times in a row, and Usage starts with your subscriptions.
 - **Zorel in a phone's browser is easier to read and to use.** Text follows the size chosen on the phone (iPhone and Android), titles are no longer

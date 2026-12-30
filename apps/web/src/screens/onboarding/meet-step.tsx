@@ -40,7 +40,7 @@ export function TrustStep({ name, value, onChange }: { name: string; value: Trus
     <>
       <Head title={m("trustTitle", { name })} lede={m("trustLede")} />
       <div className="flex flex-col gap-5">
-        <Segmented label={m("autonomy")} className="h-12! w-full *:min-w-0 *:flex-1 *:justify-center *:px-1!" options={TRUSTS.map((id) => ({ id, label: t(`firstRun.trust.${id}`) }))} value={value} onChange={(id) => onChange(id as Trust)} />
+        <Segmented label={m("autonomy")} className="h-12! w-full *:min-w-0 *:flex-auto *:justify-center *:px-2!" options={TRUSTS.map((id) => ({ id, label: t(`firstRun.trust.${id}`) }))} value={value} onChange={(id) => onChange(id as Trust)} />
         <p className="m-0 min-h-[3lh] text-body leading-body text-pretty text-fg-muted" aria-live="polite">{t(`access.${value}Hint`)}</p>
       </div>
     </>

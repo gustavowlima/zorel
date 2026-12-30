@@ -24,7 +24,7 @@ export function CheckList({ label, options, value, onChange, className }: CheckL
             {o.name}
             {o.hint && <span className={cx(fieldHintStyles, "truncate leading-4")}>{o.hint}</span>}
           </span>
-          <span className={cx(checkBoxStyles, "zr-check-box size-4.5 group-data-[selected]:border-accent group-data-[selected]:bg-accent")} aria-hidden>
+          <span className={cx(checkBoxStyles, "zr-check-box size-4.5 group-data-[selected]:border-primary group-data-[selected]:bg-primary")} aria-hidden>
             <Check size={12} className="transition-[clip-path] duration-(--dur) ease-out [clip-path:inset(0_100%_0_0)] group-data-[selected]:[clip-path:inset(0)] motion-reduce:transition-none" />
           </span>
         </Checkbox>

@@ -41,7 +41,7 @@ export function StepSlider({ label, options, value, onChange, className }: StepS
         />
         <span className="zr-step-track pointer-events-none absolute inset-y-1 right-[calc(var(--thumb)/2)] left-[calc(var(--thumb)/2)] text-control-active" aria-hidden>
           <span className={cx("zr-step-bars", BARS)} />
-          <span className={cx("zr-step-fill text-accent transition-[clip-path] duration-(--dur) ease-out motion-reduce:transition-none", BARS, "[clip-path:polygon(0_84%,var(--at)_calc(84%-var(--i)/var(--last)*84%),var(--at)_100%,0_100%)]")} />
+          <span className={cx("zr-step-fill text-past transition-[clip-path] duration-(--dur) ease-out motion-reduce:transition-none", BARS, "[clip-path:polygon(0_84%,var(--at)_calc(84%-var(--i)/var(--last)*84%),var(--at)_100%,0_100%)]")} />
           <span className="zr-step-now absolute -inset-y-0.5 left-(--at) -ml-0.5 w-1 rounded-full bg-now transition-[left,scale] duration-(--dur) ease-out group-has-[:active]/step:scale-x-150 group-has-[:focus-visible]/step:scale-x-150 motion-reduce:transition-none" />
         </span>
       </div>

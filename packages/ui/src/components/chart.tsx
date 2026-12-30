@@ -31,6 +31,9 @@ export interface ChartProps {
   mark?: number
   /** What the tooltip calls the columns' sum; none: no sum. */
   total?: string
+  /** What is ahead: the values after column `from` are a forecast, between `low` and `high` (one per column from `from` on). The line is
+   *  silver behind, coral up to now and violet, dashed, ahead. For a single series. */
+  forecast?: { from: number; low: number[]; high: number[] } | undefined
   /** Straight segments instead of curves (a limit's history, where a reset is a drop). */
   straight?: boolean
   className?: string
@@ -57,7 +60,39 @@ export function tipAt(s: ChartSeries, i: number, show: (v: number) => string): s
   return s.tips?.[i] ?? show(s.values[i] ?? 0)
 }
 
-export function Chart({ label, labels, series, top, show, mark, total, straight = false, className }: ChartProps) {
+/** One line in time: what was, up to the "now" line, and where it leads. */
+function Timeline({ points, low, high, from, h }: { points: Point[]; low: Point[]; high: Point[]; from: number; h: number }) {
+  const past = points.slice(0, from + 1)
+  const now = past[past.length - 1]
+  if (!now) return null
+  const trace = monotonePath(past)
+  const band = (k: number) => {
+    const mid = points.slice(from)
+    const at = (edge: Point[]) => mid.map((p, i) => ({ x: p.x, y: p.y + ((edge[i]?.y ?? p.y) - p.y) * k }))
+    return `${linePath(at(high))} ${linePath(at(low).reverse()).replace("M", "L")}Z`
+  }
+  return (
+    <g>
+      <defs>
+        <linearGradient id="zr-time-line" gradientUnits="userSpaceOnUse" x1={past[0]!.x} x2={Math.max(now.x, past[0]!.x + 1)} y1={0} y2={0}>
+          <stop offset="0" stopColor="var(--color-past)" stopOpacity={0.45} /><stop offset="0.7" stopColor="var(--color-past)" /><stop offset="1" stopColor="var(--color-now)" />
+        </linearGradient>
+        <linearGradient id="zr-time-fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="white" stopOpacity={0.5} /><stop offset="1" stopColor="white" stopOpacity={0.12} /></linearGradient>
+        <mask id="zr-time-mask"><path d={`${trace} L${now.x} ${h} L${past[0]!.x} ${h}Z`} fill="url(#zr-time-fade)" /></mask>
+        <pattern id="zr-time-hatch" width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1={0} x2={0} y1={0} y2={6} stroke="var(--color-past)" strokeWidth={1.5} strokeOpacity={0.55} /></pattern>
+      </defs>
+      <rect x={past[0]!.x} y={0} width={Math.max(now.x - past[0]!.x, 0)} height={h} fill="url(#zr-time-hatch)" mask="url(#zr-time-mask)" />
+      <path d={band(1)} fill="var(--color-next)" fillOpacity={0.1} />
+      <path d={band(0.5)} fill="var(--color-next)" fillOpacity={0.16} />
+      <path d={trace} fill="none" stroke="url(#zr-time-line)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={linePath(points.slice(from))} fill="none" stroke="var(--color-next)" strokeWidth={2} strokeDasharray="2 6" strokeLinecap="round" />
+      <line x1={now.x} x2={now.x} y1={0} y2={h} stroke="var(--color-now)" strokeOpacity={0.55} />
+      <path d={`M${now.x - 5} -9 h10 l-5 7Z`} fill="var(--color-now)" />
+    </g>
+  )
+}
+
+export function Chart({ label, labels, series, top, show, mark, total, forecast, straight = false, className }: ChartProps) {
   const columns = labels.length
   const last = Math.max(columns - 1, 0)
   const safeTop = top > 0 ? top : 1
@@ -152,7 +187,8 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
           {w > 0 && h > 0 && (
             <svg className="zr-chart-svg absolute inset-0 overflow-visible" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
               {[0, 0.5, 1].map((t) => <line key={t} className="zr-chart-grid stroke-border stroke-1 [stroke-dasharray:4_4]" x1={0} x2={w} y1={t * h} y2={t * h} />)}
-              {series.map((s) => {
+              {forecast && <Timeline points={points(series[0]?.values ?? [])} low={points([...new Array<number>(forecast.from).fill(0), ...forecast.low]).slice(forecast.from)} high={points([...new Array<number>(forecast.from).fill(0), ...forecast.high]).slice(forecast.from)} from={forecast.from} h={h} />}
+              {!forecast && series.map((s) => {
                 const pts = points(s.values)
                 if (pts.length === 0) return null
                 const trace = straight ? linePath(pts) : monotonePath(pts)
@@ -172,7 +208,7 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
               <span className={cx("zr-chart-guide pointer-events-none absolute inset-y-0 left-0 w-0 border-l border-dashed border-border-strong", FADE)} style={{ transform: `translateX(${guideX}px)`, opacity: presence * 0.6 }} aria-hidden />
               {series.map((s) => (
                 <span key={`rest-${s.name}`}>
-                  <span className={cx(DOT, "zr-chart-dot-halo -top-2 -left-2 size-4 border-4 bg-clip-padding")} style={{ transform: `translate(${x(last)}px, ${y(s.values[last] ?? 0)}px)`, opacity: 1 - presence, background: s.color }} aria-hidden />
+                  <span className={cx(DOT, "zr-chart-dot-halo -top-2 -left-2 size-4 border-4 bg-clip-padding")} style={{ transform: `translate(${x(forecast?.from ?? last)}px, ${y(s.values[forecast?.from ?? last] ?? 0)}px)`, opacity: 1 - presence, background: forecast ? "var(--color-now)" : s.color }} aria-hidden />
                   <span className={DOT} style={{ transform: `translate(${guideX}px, ${y(valueBetween(s.values, columns > 1 ? (guideX / w) * last : 0))}px)`, opacity: presence, background: s.color }} aria-hidden />
                 </span>
               ))}

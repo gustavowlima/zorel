@@ -53,7 +53,7 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
       scrollback: SCROLLBACK,
       cursorBlink: true,
       theme: {
-        background: token("--color-bg-canvas", "#171717"),
+        background: token("--color-bg-canvas", "#0f0f11"),
         foreground: token("--color-text", "#f2f2f2"),
         cursor: token("--color-text", "#f2f2f2"),
         selectionBackground: token("--color-accent-soft", "#2b3a55"),

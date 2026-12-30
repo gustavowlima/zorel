@@ -51,7 +51,7 @@ export function MenuCheckboxItem({ label, state, trailing, role = "checkbox", ac
       onClick={disabled ? undefined : onPress}
       onKeyDown={role === "checkbox" ? press : undefined}
     >
-      <span className={cx(checkBoxStyles, "size-4 group-data-[state=on]:border-accent group-data-[state=on]:bg-accent group-data-[state=mixed]:border-accent group-data-[state=mixed]:bg-accent")} aria-hidden>{Icon && <Icon size={12} />}</span>
+      <span className={cx(checkBoxStyles, "size-4 group-data-[state=on]:border-primary group-data-[state=on]:bg-primary group-data-[state=mixed]:border-primary group-data-[state=mixed]:bg-primary")} aria-hidden>{Icon && <Icon size={12} />}</span>
       <span className="zr-menu-label min-w-0 flex-1 truncate">{label}</span>
       {trailing !== undefined && <span className="zr-menu-trailing flex-none text-label text-fg-dim tabular-nums">{trailing}</span>}
     </div>

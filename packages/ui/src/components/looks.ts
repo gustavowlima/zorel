@@ -18,21 +18,26 @@ export const menuStyles = "zr-menu flex max-h-(--menu-max-h) flex-col gap-0.5 ov
 /** The scroll look of any list inside a floating card (thin scrollbar in the border colour). */
 export const menuScrollStyles = "overflow-y-auto [scrollbar-color:var(--color-border-strong)_transparent] [scrollbar-gutter:auto] [scrollbar-width:thin]"
 
+/** The small tile an icon sits on at the start of a list row; `data-kind` gives it an artifact kind's colour. */
+export const iconTileStyles = "grid size-8 flex-none place-items-center rounded-control-sm bg-control text-fg-muted data-[kind]:text-(color:--kind)"
+
 /** The heading over a group of rows. */
 export const menuSectionStyles = "zr-context-section px-2 pt-1.5 pb-0.5 text-label leading-label font-semibold text-fg-muted"
 
 /** A row of a menu or listbox. Focus and hover use a fill. A check marks selection. */
 export const menuItemStyles = cva(
   [
-    "zr-menu-item flex min-h-(--menu-row-h) cursor-default select-none items-center gap-2 rounded-inset px-2 py-1 text-small leading-small text-fg outline-none",
+    "zr-menu-item flex min-h-(--menu-row-h) cursor-default select-none items-center gap-2.5 rounded-inset px-2.5 py-1 text-small leading-small text-fg-muted outline-none",
     "transition-colors duration-(--dur-fast)",
     "data-[focused]:bg-hover data-[hovered]:bg-hover",
+    // At rest a menu is quiet: only the row under the pointer and the chosen one are in full ink.
+    "data-[focused]:text-fg data-[hovered]:text-fg data-[selected]:text-fg data-[checked]:text-fg data-[state=on]:text-fg data-[focused]:[&_.zr-menu-lead]:text-fg data-[focused]:[&_.zr-menu-lead[data-kind]]:text-(color:--kind)",
     "data-[disabled]:opacity-50"
   ],
   {
     variants: {
       /** A destructive row: its icon takes the danger colour too, and hover / focus tint it red instead of grey. */
-      tone: { default: "", danger: "zr-danger text-danger data-[focused]:bg-danger-soft data-[hovered]:bg-danger-soft [&_.zr-menu-lead]:text-inherit" }
+      tone: { default: "", danger: "zr-danger text-danger data-[focused]:text-danger data-[hovered]:text-danger data-[focused]:bg-danger-soft data-[hovered]:bg-danger-soft [&_.zr-menu-lead]:text-inherit" }
     },
     defaultVariants: { tone: "default" }
   }
@@ -61,8 +66,8 @@ export const fieldHintStyles = "zr-field-hint text-small leading-small text-fg-m
 /** Read by assistive technology only: the label stays in the accessible name. */
 export const visuallyHidden = "zr-visually-hidden absolute -m-px size-px overflow-hidden whitespace-nowrap border-0 p-0 [clip:rect(0_0_0_0)]"
 
-/** A choice between values (`Segmented`): a sunken tray where the chosen part is raised and slides. */
-export const segmentTrayStyles = "inline-flex h-(--control-h) items-center rounded-control bg-tray p-(--segment-inset) inset-ring-1 inset-ring-border"
+/** A choice between values (`Segmented`): words, with the chosen one on a raised pill that slides (a tray behind them in the light theme). */
+export const segmentTrayStyles = "inline-flex h-(--control-h) items-center rounded-control bg-tray p-(--segment-inset)"
 export const segmentStyles = cva(
   "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-seg text-body-sm leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg data-[focus-visible]:text-fg data-[selected]:text-fg motion-reduce:transition-none",
   { variants: { pad: { segment: "px-3", icon: "px-2" } }, defaultVariants: { pad: "segment" } }
@@ -80,7 +85,7 @@ export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items
 
 /** The box of a tick, inside a `group` that carries the state. */
 export const checkBoxStyles =
-  "flex flex-none items-center justify-center rounded-tag border border-border-strong bg-field text-on-accent transition-[background-color,border-color,scale] duration-(--dur-fast) group-active:scale-90 group-data-[hovered]:border-border-field-hover"
+  "flex flex-none items-center justify-center rounded-tag border border-border-strong bg-field text-on-primary transition-[background-color,border-color,scale] duration-(--dur-fast) group-active:scale-90 group-data-[hovered]:border-border-field-hover"
 
 /** The closed select: a field-style control (the input's fill and border), not a grey button, so it sits with inputs.
  *  `filter` narrows what a page shows: filled like a secondary button, fitted to its text.

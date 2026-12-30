@@ -46,6 +46,9 @@ html[data-motion="off"] :is(.zr-day, .zr-day-lane) { animation: none; transition
     --color-bg-hover: rgb(0 0 0 / 5%);
     --color-bg-field: rgb(0 0 0 / 3%);
     --color-now: #e2502b;
+    --color-primary: #16161a;
+    --color-primary-hover: #2c2c33;
+    --color-on-primary: #fff;
     --color-tray: rgb(9 15 32 / 6%);
     --color-thumb: #fff;
     --color-accent-soft: rgb(39 103 217 / 14%);
