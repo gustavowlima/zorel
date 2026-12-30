@@ -60,7 +60,7 @@ export function PhoneHomeBar() {
   return (
     <TopBarPortal>
       <TopBarRow>
-        <span role="img" aria-label={t("app.name")} className="flex-1 pl-1"><BrandMark className="size-6" /></span>
+        <span role="img" aria-label={t("app.name")} className="flex-1 pl-1"><BrandMark className="size-7" /></span>
         <IconButton icon={Search} iconSize={20} label={t("nav.searchOrGo")} className="size-11 text-fg-muted" onPress={openPalette} />
         <span className="relative inline-flex">
           <IconButton icon={Bell} iconSize={20} label={pending > 0 ? `${t("nav.notifications")}, ${pending}` : t("nav.notifications")} className="size-11 text-fg-muted" onPress={() => navigate(paths.inbox)} />

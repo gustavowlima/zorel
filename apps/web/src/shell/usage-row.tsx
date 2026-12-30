@@ -1,7 +1,7 @@
-// The signed-in AIs under the projects and channels, one hexagon each (its limits around its logo), the one closest to a limit first. In one
+// The signed-in AIs under the projects and channels, one ring each (its limits around its logo), the one closest to a limit first. In one
 // line, with arrows when they do not fit. Hovering says the numbers, a press opens Usage.
 import { t } from "@zorel/i18n"
-import { Button, ScrollRow, Tooltip, cx, hexagon } from "@zorel/ui"
+import { Button, ScrollRow, Tooltip, cx } from "@zorel/ui"
 import { useEffect } from "react"
 import type { ProviderAccount } from "@zorel/client"
 import { engine } from "../engine"
@@ -73,7 +73,7 @@ interface Plan {
   limits: Limit[]
 }
 
-/** What the hexagon stands for, in words: the account, then a line per limit in its ring's colour. */
+/** What the rings stand for, in words: the account, then a line per limit in its ring's colour. */
 function Detail({ account, plans }: { account: ProviderAccount; plans: Plan[] }) {
   return (
     <div className="flex flex-col gap-2.5 p-1.5">
@@ -84,7 +84,7 @@ function Detail({ account, plans }: { account: ProviderAccount; plans: Plan[] })
           {family && <p className="col-span-4 m-0 text-label leading-label text-fg-muted">{family}</p>}
           {limits.map((limit) => (
             <div key={limit.id} className="contents">
-              <svg viewBox="0 0 100 100" className={cx("size-2.5 fill-current", colorOf(limit))} aria-hidden><polygon points={hexagon(50)} /></svg>
+              <span className={cx("size-2 rounded-full bg-current", colorOf(limit))} aria-hidden />
               <span>{limit.label}</span>
               <span className={cx("pl-4 text-right font-semibold tabular-nums", limit.tone === "critical" ? "text-danger" : "text-fg")}>{m("left", { left: limit.left })}</span>
               <span className="pl-2 text-right text-fg-muted">{limit.renews}</span>

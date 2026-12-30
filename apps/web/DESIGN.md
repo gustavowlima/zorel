@@ -158,6 +158,15 @@ right, without moving the content. Artifacts on desktop and the Settings column 
 **Empty states**: `EmptyState` with a `scene`, a title, one hint, one way out.
 Loading an artifact is one centred ring (`CenterSpinner`), not a skeleton.
 
+**The mark** (`BrandMark`, `public/brand/logo.svg`) is an agent's face in a speech bubble with the team behind it, 28px in the bars.
+Under 20px use `favicon.svg`, with larger eyes. Its colours are its own, not tokens. No honeycomb or hexagons anywhere.
+
+**Sign-in pages** have no card and no mascots. A blue poster (`Day`) shows a day of work rising through a coral "now" line with the real
+time: planned tasks are outlines below it, done ones are filled above it, and signing in takes the line to the bottom. It sits beside the
+form from 960px and above it on a phone, holds still under the pointer and with reduced motion, and its tasks are fixed examples.
+The light theme is white with ink text: no pastel, no grey slabs, no glow.
+Never show the account's own agents or tasks there: nothing of it is public. Whoever signed in before is greeted and asked only for the password.
+
 **Agent faces** (`AgentFace`, `face.ts`): a rounded square tinted with the agent's hue and two eyes.
 The eye shape (bars, round, arches, squares, dashes) comes from the name, so pass `name`.
 Idle is still; `working` looks aside and blinks. Common sizes 16, 20, 28, 32.

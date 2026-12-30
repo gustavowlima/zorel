@@ -958,17 +958,17 @@ for (const copy of document.querySelectorAll("[data-copy]")) copy.onclick = asyn
     getSelection()?.selectAllChildren(prompt)
   }
 }
-// Offset each row in depth so the hexagons converge along the crest.
+// Offset each row in depth so the dots converge along the crest.
 const wave = document.querySelector(".hex-wave")
 for (let row = -5; row <= 5; row++) {
   const band = document.createElementNS(wave.namespaceURI, "path")
   const scale = 1 - Math.abs(row) * .075
-  const w = 2.1 * scale, h = 1.2 * scale
+  const r = 2.2 * scale
   let path = ""
   for (let col = 0; col < 48; col++) {
     const x = col * 10.5 + (row % 2) * 5
     const y = 133 - x * .09 - 34 * Math.sin(x / 63 + row * .11) + row * 5
-    path += `M${x} ${y - 2*h}l${w} ${h}v${2*h}l-${w} ${h}l-${w} -${h}v-${2*h}Z`
+    path += `M${x - r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`
   }
   band.setAttribute("d", path)
   band.setAttribute("fill", "url(#tide)")

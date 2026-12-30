@@ -108,7 +108,7 @@ export function Rail({ pause, onPalette, lists }: RailProps) {
 
   return (
     <aside className={RAIL} data-tauri-drag-region>
-      <span className="mb-3 grid h-9 flex-none place-items-center text-fg" role="img" aria-label={t("app.name")}><BrandMark className="size-5" /></span>
+      <span className="mb-3 grid h-9 flex-none place-items-center text-fg" role="img" aria-label={t("app.name")}><BrandMark className="size-7" /></span>
       <nav aria-label={t("nav.label")} className="relative min-h-0 w-full flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" onScroll={() => setTip(undefined)} data-reorder-scroll>
         <DropSlot at={reorder.slot} />
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `tree` spread of useNavTree, which the rule cannot see. */}
