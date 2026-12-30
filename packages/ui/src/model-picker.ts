@@ -78,6 +78,19 @@ export function modelName(id: string, models: readonly ModelInfoLike[]): string 
   return provider === "claude-cli" || provider === "codex-cli" ? capitalize(model) : model
 }
 
+const VERSION = /\d+(?:\.\d+)*/
+const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0
+
+/** The newest model of each family ("Opus 5.6" over "Opus 5.5"), and the ones it replaced. A name with no version is always current. */
+export function byAge(provider: string, ids: readonly string[], models: readonly ModelInfoLike[]): { current: string[]; older: string[] } {
+  const read = ids.map((id) => {
+    const name = modelName(`${provider}/${id}`, models)
+    return { id, version: VERSION.exec(name)?.[0], family: name.replace(VERSION, "").replace(/[\s-]+/g, " ").trim().toLowerCase() }
+  })
+  const replaced = (m: (typeof read)[number]) => read.some((o) => o.family === m.family && o.version !== undefined && m.version !== undefined && newer(o.version, m.version))
+  return { current: read.filter((m) => !replaced(m)).map((m) => m.id), older: read.filter(replaced).map((m) => m.id) }
+}
+
 /** A model's line under its name: the known families' notes (in the app's language), else what the engine says. */
 export function noteOf(id: string, models: readonly ModelInfoLike[]): string | undefined {
   // "claude-sonnet-5-5" and "sonnet" are the same family.

@@ -3,6 +3,7 @@
 // are exported for tests.
 import type { Field, Value } from "@zorel/table-core"
 import { Check } from "@zorel/icons"
+import { checkBoxStyles, cx } from "@zorel/ui"
 import type { ComponentType } from "react"
 import { m } from "./messages"
 import { dayText, numberText } from "./draft"
@@ -45,7 +46,7 @@ const Pill = ({ value, field }: { value: Value; field: Field }) => {
   return option ? <Tag option={option} /> : <span className="min-w-0 whitespace-pre-wrap text-fg-dim wrap-anywhere">{String(value)}</span>
 }
 const Box = ({ value }: { value: Value }) => (
-  <span data-check data-on={value === true || undefined} className="inline-flex size-4 items-center justify-center rounded-tag border-[1.5px] border-fg-dim text-on-accent transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[on]:border-accent data-[on]:bg-accent motion-reduce:transition-none" role="img" aria-label={value === true ? m("checked") : m("unchecked")}>
+  <span data-check data-on={value === true || undefined} className={cx(checkBoxStyles, "size-4.5 data-[on]:border-primary data-[on]:bg-primary")} role="img" aria-label={value === true ? m("checked") : m("unchecked")}>
     {value === true && <Check size={12} aria-hidden />}
   </span>
 )

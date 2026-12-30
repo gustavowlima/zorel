@@ -5,7 +5,7 @@ import { Calendar, Select, Hash, Checkbox, TextIcon, type ZIcon } from "@zorel/i
 import { m } from "./messages"
 
 export const TYPE_ICON: Readonly<Record<string, ZIcon>> = { text: TextIcon, number: Hash, select: Select, date: Calendar, checkbox: Checkbox }
-const TYPE_WIDTH: Readonly<Record<string, number>> = { text: 280, number: 120, select: 180, date: 160, checkbox: 110 }
+const TYPE_WIDTH: Readonly<Record<string, number>> = { text: 280, number: 150, select: 180, date: 160, checkbox: 110 }
 export const MIN_WIDTH = 72
 export const MAX_WIDTH = 720
 export const GUTTER = 48

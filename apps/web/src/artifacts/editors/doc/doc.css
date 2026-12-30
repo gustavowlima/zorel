@@ -8,11 +8,13 @@
 /* --- 2. Overrides --- */
 /* The page: a full-width toolbar under the bar, then a centred readable column (the shell's .mem-editor card is turned into a plain row). */
 .mem-editor.doc-editor { container-type: inline-size; display: flex; flex-direction: row; height: 100%; border: 0; border-radius: 0; background: none; min-height: 0; }
-.doc-editor .mem-prose, .doc-editor:has(.mem-toolbar) .mem-prose { box-sizing: border-box; max-width: 780px; margin: 0 auto; padding: 40px 64px 112px; min-height: 320px; }
+.doc-editor .mem-prose, .doc-editor:has(.mem-toolbar) .mem-prose { box-sizing: border-box; max-width: 780px; margin: 0 auto; padding: 56px 64px 128px; min-height: 320px; }
+/* A document is read at length: larger text and looser lines than the app's. */
+.doc-editor:not(.notes-editor) .mem-prose { font-size: var(--text-lead); line-height: 1.7; }
 /* "Widen the page": the reading column grows (remembered per computer). */
 .doc-editor[data-wide] .mem-prose, .doc-editor[data-wide]:has(.mem-toolbar) .mem-prose { max-width: 1120px; }
 /* On a phone the text takes the width; room stays under it for the floating bar. */
-@media (max-width: 760px) { .doc-editor .mem-prose, .doc-editor:has(.mem-toolbar) .mem-prose { padding: 20px 16px 112px; } }
+@media (max-width: 760px) { .doc-editor .mem-prose, .doc-editor:has(.mem-toolbar) .mem-prose { padding: 24px 20px 128px; } }
 .doc-panel .mem-link-form { margin-left: 0; }
 /* The floating bar: the shared popover card around a toolbar row. */
 .doc-bubble { z-index: 60; min-width: 0; padding: 4px; }

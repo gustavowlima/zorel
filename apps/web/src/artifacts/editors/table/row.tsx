@@ -13,7 +13,7 @@ import type { RowComments } from "./use-table-comments"
 import type { TableModel } from "./use-table"
 
 /** A person's hue (0..360, from presence) as a colour: dynamic data, the one place a colour is made rather than a token read. */
-const CELL = "relative flex min-w-0 items-center border-r border-border px-3 py-2 text-small leading-small select-none data-[align=end]:justify-end data-[align=end]:text-right data-[align=end]:tabular-nums data-[editing]:bg-surface data-[remote]:z-1 data-[remote]:shadow-[inset_0_0_0_2px_var(--tbl-hue)] data-[selected]:z-1 data-[selected]:shadow-[inset_0_0_0_2px_var(--color-accent)]"
+const CELL = "relative flex min-w-0 items-center px-3 py-2 text-small leading-small text-fg-secondary data-[lead]:font-medium data-[lead]:text-fg select-none data-[align=end]:justify-end data-[align=end]:text-right data-[align=end]:tabular-nums data-[editing]:bg-surface data-[remote]:z-1 data-[remote]:shadow-[inset_0_0_0_2px_var(--tbl-hue)] data-[selected]:z-1 data-[selected]:shadow-[inset_0_0_0_2px_var(--color-accent)]"
 
 const hueOf = (hue: number) => `hsl(${hue} 70% 58%)`
 
@@ -31,7 +31,8 @@ interface RowProps {
   onMenu(at: { x: number; y: number }, record: string, field?: string): void
 }
 
-function CellView({ record, field, model, grid, remote, uid, comments }: { record: TableRecord; field: Field } & Pick<RowProps, "model" | "grid" | "remote" | "uid" | "comments">) {
+/** `lead`: the first field, what the record is called. */
+function CellView({ record, field, lead, model, grid, remote, uid, comments }: { record: TableRecord; field: Field; lead: boolean } & Pick<RowProps, "model" | "grid" | "remote" | "uid" | "comments">) {
   const kind = cellOf(field)
   const value = record.cells[field.id]
   const selected = grid.sel?.record === record.id && grid.sel.field === field.id
@@ -49,6 +50,7 @@ function CellView({ record, field, model, grid, remote, uid, comments }: { recor
       data-selected={selected || undefined}
       data-editing={editing ? "" : undefined}
       data-align={kind.align}
+      data-lead={lead || undefined}
       data-remote={other ? "" : undefined}
       data-field={field.id}
       title={other ? m("editingBy", { name: other.name }) : undefined}
@@ -92,7 +94,7 @@ export function Row({ record, index, model, grid, remote, uid, template, comment
     <div
       role="row"
       aria-rowindex={index + 2}
-      className="group/row relative grid min-h-10 border-b border-border transition-[background-color] duration-(--dur-fast) ease-out hover:bg-hover motion-reduce:transition-none data-[working]:bg-[color-mix(in_srgb,var(--tbl-hue)_12%,transparent)] data-[working]:shadow-[inset_2px_0_0_var(--tbl-hue)]"
+      className="group/row relative grid min-h-11 border-b border-border transition-[background-color] duration-(--dur-fast) ease-out hover:bg-hover motion-reduce:transition-none data-[working]:bg-[color-mix(in_srgb,var(--tbl-hue)_12%,transparent)] data-[working]:shadow-[inset_2px_0_0_var(--tbl-hue)]"
       data-working={working ? "" : undefined}
       style={{ gridTemplateColumns: template, ...(working ? ({ "--tbl-hue": hueOf(working.hue) } as CSSProperties) : {}) }}
       onContextMenu={(e) => {
@@ -100,7 +102,7 @@ export function Row({ record, index, model, grid, remote, uid, template, comment
         onMenu({ x: e.clientX, y: e.clientY }, record.id, (e.target as HTMLElement).closest<HTMLElement>("[data-field]")?.dataset.field)
       }}
     >
-      <div role="rowheader" className={cx(GUTTER, "bg-canvas")}>
+      <div role="rowheader" className={cx(GUTTER, "bg-canvas transition-[background-color] duration-(--dur-fast) group-hover/row:bg-surface motion-reduce:transition-none")}>
         <span className="group-hover/row:invisible">{index + 1}</span>
         {comments?.marks.rows.get(record.id) && <CommentMark ids={comments.marks.rows.get(record.id)!.ids} comments={comments} label={m("commentOpen")} />}
         {model.readOnly && comments?.canComment && (
@@ -114,10 +116,10 @@ export function Row({ record, index, model, grid, remote, uid, template, comment
           </button>
         )}
       </div>
-      {model.fields.map((field) => (
-        <CellView key={field.id} record={record} field={field} model={model} grid={grid} remote={remote} uid={uid} comments={comments} />
+      {model.fields.map((field, i) => (
+        <CellView key={field.id} record={record} field={field} lead={i === 0} model={model} grid={grid} remote={remote} uid={uid} comments={comments} />
       ))}
-      <div className={cx(CELL, "border-r-0")} aria-hidden />
+      <div className={CELL} aria-hidden />
     </div>
   )
 }

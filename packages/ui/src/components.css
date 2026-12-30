@@ -308,20 +308,41 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-link-form { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
 .mem-prose { outline: none; padding: 12px 16px; min-height: 120px; line-height: var(--leading-body); }
 .mem-editor:has(.mem-toolbar) .mem-prose { min-height: 240px; }
-.mem-prose :where(h1, h2, h3, h4, h5, h6) { margin: 16px 0 8px; line-height: var(--leading-title); }
-.mem-prose :where(p, ul, ol, pre, blockquote) { margin: 0 0 12px; }
-.mem-prose blockquote { padding-left: 12px; border-left: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
-.mem-prose :where(code) { background: var(--color-bg-code); border-radius: var(--radius-tag); padding: 0 4px; }
-.mem-prose pre { background: var(--color-bg-code); border-radius: var(--radius-block); padding: 12px; overflow: auto; }
+/* Written text: sizes follow the text around them (em), and the room above a heading is larger than the room under it. */
+.mem-prose :where(h1, h2, h3, h4, h5, h6) { margin: 1.6em 0 0.4em; font-size: 1em; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; }
+.mem-prose :where(h1) { margin-top: 1.4em; font-size: 1.875em; line-height: 1.2; letter-spacing: -0.025em; }
+.mem-prose :where(h2) { font-size: 1.375em; letter-spacing: -0.02em; }
+.mem-prose :where(h3) { font-size: 1.125em; }
+.mem-prose > :where(:first-child) { margin-top: 0; }
+.mem-prose :where(p, ul, ol, pre, blockquote) { margin: 0 0 0.9em; }
+.mem-prose :where(ul, ol) { padding-left: 1.5em; }
+.mem-prose :where(li) + li, .mem-prose :where(li) :where(ul, ol) { margin-top: 0.4em; }
+.mem-prose :where(li, li > div) > :where(p, ul, ol):last-child { margin-bottom: 0; }
+.mem-prose li::marker { color: var(--color-text-muted); }
+.mem-prose blockquote { padding-left: 1em; border-left: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
+.mem-prose blockquote > :last-child { margin-bottom: 0; }
+.mem-prose :where(code) { background: var(--color-bg-code); border-radius: var(--radius-tag); padding: 0.15em 0.4em; font-family: var(--font-mono); font-size: 0.875em; }
+.mem-prose pre { background: var(--color-bg-code); border: 1px solid var(--color-border); border-radius: var(--radius-item); padding: 0.9em 1.1em; overflow: auto; }
 .mem-prose pre code { background: none; padding: 0; }
-.mem-prose hr { border: 0; border-top: 1px solid var(--color-border); }
-.mem-prose a { color: var(--color-accent-text); }
-.mem-prose li.mem-task { list-style: none; display: flex; gap: 8px; margin-left: -20px; }
+.mem-prose hr { margin: 2em 0; border: 0; border-top: 1px solid var(--color-border); }
+.mem-prose a { color: var(--color-accent-text); text-decoration: underline; text-decoration-color: var(--color-accent-line); text-underline-offset: 0.2em; }
+/* A task: the app's check box (looks.ts) drawn on the native input, on the first line of its text; the pressable area is larger than the box. */
+.mem-prose li.mem-task { list-style: none; display: flex; gap: 0.65em; margin-left: -1.5em; }
+.mem-prose .mem-task > input { appearance: none; position: relative; flex: none; display: grid; place-content: center; --check: calc(var(--spacing) * 4.5); width: var(--check); height: var(--check); margin: calc((1lh - var(--check)) / 2) 0 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-tag); background: var(--color-bg-field); outline: none; transition: background-color var(--dur-fast), border-color var(--dur-fast); }
+.mem-prose .mem-task > input::before { content: ""; position: absolute; inset: -8px; }
+.mem-prose .mem-task > input:is(:hover, :focus-visible) { border-color: var(--color-border-field-hover); }
+.mem-prose .mem-task > input:checked { border-color: var(--color-primary); background: var(--color-primary); }
+.mem-prose .mem-task > input:checked::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid var(--color-on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.mem-prose .mem-task > input:checked + div > p { color: var(--color-text-muted); text-decoration: line-through; text-decoration-color: var(--color-border-strong); }
 .mem-raw { color: var(--color-text-secondary); white-space: pre-wrap; }
-.mem-prose table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0 0 12px; }
-.mem-prose :where(th, td) { border: 1px solid var(--color-border); padding: 6px 10px; vertical-align: top; text-align: left; }
+/* A table: one rounded frame, a line between rows and none between columns. Corners are on the cells, so nothing is clipped (a comment's dot sits outside). */
+.mem-prose table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; margin: 0.4em 0 1.4em; border: 1px solid var(--color-border); border-radius: var(--radius-item); }
+.mem-prose :where(th, td) { border: 0; border-bottom: 1px solid var(--color-border); padding: 0.6em 0.9em; vertical-align: top; text-align: left; }
+.mem-prose tr:last-child > :where(th, td) { border-bottom: 0; }
 .mem-prose :where(th, td) > p { margin: 0; }
-.mem-prose th { background: var(--color-bg-control); font-weight: 600; }
+.mem-prose th { background: var(--color-bg-hover); color: var(--color-text-muted); font-size: 0.875em; font-weight: 500; }
+.mem-prose tr:first-child > :first-child { border-top-left-radius: calc(var(--radius-item) - 1px); }
+.mem-prose tr:first-child > :last-child { border-top-right-radius: calc(var(--radius-item) - 1px); }
 .mem-prose .selectedCell { background: var(--color-bg-hover); }
 .mem-prose img { max-width: 100%; border-radius: var(--radius-tag); vertical-align: bottom; }
 .mem-prose img.ProseMirror-selectednode, .mem-prose .zr-img-wrap.ProseMirror-selectednode img { box-shadow: 0 0 0 2px var(--color-border-strong); }

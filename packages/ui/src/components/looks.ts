@@ -85,7 +85,7 @@ export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items
 
 /** The box of a tick, inside a `group` that carries the state. */
 export const checkBoxStyles =
-  "flex flex-none items-center justify-center rounded-tag border border-border-strong bg-field text-on-primary transition-[background-color,border-color,scale] duration-(--dur-fast) group-active:scale-90 group-data-[hovered]:border-border-field-hover"
+  "flex flex-none items-center justify-center rounded-tag border border-border-strong bg-field text-on-primary [&_svg]:[stroke-width:2.75] transition-[background-color,border-color,scale] duration-(--dur-fast) group-active:scale-90 group-data-[hovered]:border-border-field-hover"
 
 /** The closed select: a field-style control (the input's fill and border), not a grey button, so it sits with inputs.
  *  `filter` narrows what a page shows: filled like a secondary button, fitted to its text.
