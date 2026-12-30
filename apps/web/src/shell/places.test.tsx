@@ -19,8 +19,8 @@ const places = (over: Partial<Places> = {}): Places => ({
 
 test("the switcher names where you work, and picking another place switches to it", async () => {
   const p = places()
-  render(<PlaceSwitcher folded={false} onNew={() => {}} places={p} />)
-  fireEvent.click(screen.getByRole("button", { name: "Choose where to work" }))
+  render(<PlaceSwitcher onNew={() => {}} places={p} />)
+  fireEvent.click(screen.getByRole("button", { name: /^Choose where to work/ }))
   expect(await screen.findByRole("menuitem", { name: /Local · Open now/ })).toBeTruthy()
   expect(screen.getByRole("menuitem", { name: /Team · Not answering/ })).toBeTruthy()
   fireEvent.click(screen.getByRole("menuitem", { name: /Work · On this computer/ }))
@@ -29,8 +29,8 @@ test("the switcher names where you work, and picking another place switches to i
 
 test("New workspace opens the dialog; Connect to a server is offered only when it can be", async () => {
   const onNew = vi.fn()
-  render(<PlaceSwitcher folded onNew={onNew}places={places()} />)
-  fireEvent.click(screen.getByRole("button", { name: "Choose where to work" }))
+  render(<PlaceSwitcher onNew={onNew} places={places()} />)
+  fireEvent.click(screen.getByRole("button", { name: /^Choose where to work/ }))
   expect(screen.queryByRole("menuitem", { name: "Connect to a server…" })).toBeNull()
   fireEvent.click(await screen.findByRole("menuitem", { name: "New workspace…" }))
   expect(onNew).toHaveBeenCalled()

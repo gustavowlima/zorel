@@ -1,4 +1,4 @@
-// The interface preferences the shell remembers on this computer: the sidebar's folded state, open projects, closed
+// The interface preferences the shell remembers on this computer: the lists column's folded state, open projects, closed
 // sections, the places' order, and what is pinned or hidden. The GPUI app keeps them in prefs.json; the page keeps them in localStorage.
 // HACK: `personName` (the greeting) is a GPUI preference with no home in the engine; it is read here until Settings
 // saves it (onboarding/settings slices): the key is `zorel.prefs.personName`.
@@ -20,7 +20,7 @@ interface Prefs {
 }
 
 const KEY = "zorel.prefs"
-const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], pinned: [], hidden: ["nav-memory", "nav-artifacts"], personName: "", dismissedServerVersion: "" }
+const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], pinned: [], hidden: ["nav-routines", "nav-memory", "nav-artifacts"], personName: "", dismissedServerVersion: "" }
 
 const read = (): Prefs => ({ ...DEFAULTS, ...readJson<Partial<Prefs>>(KEY, {}) })
 

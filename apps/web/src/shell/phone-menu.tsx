@@ -98,7 +98,7 @@ function MenuPage({ onClose, onSearch, pause }: { onClose: () => void; onSearch:
     )
   }
 
-  const places: ReactNode[] = mergePlaces(prefs.places, PLACES.map((p) => p.id)).flatMap((id) => PLACES.filter((p) => p.id === id)).map((p) => (
+  const places: ReactNode[] = mergePlaces(prefs.places, PLACES.map((p) => p.id)).flatMap((id) => PLACES.filter((p) => p.id === id && !p.lists)).map((p) => (
     <Fragment key={p.id}>
       <PlaceRow icon={p.icon} label={t(p.label)} here={here === p.id} onPress={() => navigate(p.path === "" ? paths.home() : `/${p.path}`)} />
       {p.path === "" && <PlaceRow icon={Bell} label={t("nav.needsYou")} here={pathname === paths.inbox} count={pending} onPress={() => navigate(paths.inbox)} />}

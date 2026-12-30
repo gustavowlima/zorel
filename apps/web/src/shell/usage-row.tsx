@@ -1,5 +1,5 @@
-// The signed-in AIs at the sidebar's foot, one hexagon each (its limits around its logo), the one closest to a limit first. In one
-// line, with arrows when they do not fit; in a column when the sidebar is folded. Hovering says the numbers, a press opens Usage.
+// The signed-in AIs under the projects and channels, one hexagon each (its limits around its logo), the one closest to a limit first. In one
+// line, with arrows when they do not fit. Hovering says the numbers, a press opens Usage.
 import { t } from "@zorel/i18n"
 import { Button, ScrollRow, Tooltip, cx, hexagon } from "@zorel/ui"
 import { useEffect } from "react"
@@ -131,8 +131,7 @@ export function useUsageRows() {
   return { rows, read }
 }
 
-export function UsageRow({ rows, read, folded, onOpen }: ReturnType<typeof useUsageRows> & { folded: boolean; onOpen: () => void }) {
+export function UsageRow({ rows, read, onOpen }: ReturnType<typeof useUsageRows> & { onOpen: () => void }) {
   const hives = rows.map((row) => <Account key={row.account.id} row={row} onHover={() => void read([row.account.id])} onPress={onOpen} />)
-  if (folded) return <div className="flex max-h-[30vh] flex-none mb-2 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none]">{hives}</div>
   return <ScrollRow labels={{ back: m("back"), forward: m("forward") }} className="w-full flex-none mb-2 [&_.zr-scrollrow-inner]:gap-1">{hives}</ScrollRow>
 }
