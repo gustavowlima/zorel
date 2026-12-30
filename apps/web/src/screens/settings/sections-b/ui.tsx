@@ -52,7 +52,7 @@ export function Dot({ color }: { color: string }) {
 
 /** A paragraph that introduces a section. First in its page it belongs to the title: 8px under it, not a section's gap (Column's 28px). */
 export function Lede({ className, ...props }: ComponentProps<"p">) {
-  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted first:-mt-5", className)} />
+  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted first:-mt-5 phone:first:mt-0", className)} />
 }
 
 /** The words of a refusal or failure next to the control that caused it. */

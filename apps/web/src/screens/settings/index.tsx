@@ -154,20 +154,20 @@ export default function Settings() {
 
   return (
     <div className="zr-settings flex h-full min-h-0">
-      <TopBar title={t("settings.title")} {...(phone && inSection && { back: { label: t("settings.title"), onPress: () => navigate("/settings") } })}>
+      <TopBar title={(phone && sections.find((s) => pathname.split("/")[2] === s.id)?.name) || t("settings.title")} {...(phone && inSection && { back: { label: t("settings.title"), onPress: () => navigate("/settings") } })}>
         {search.button}
       </TopBar>
-      <nav data-away={inSection || searching || undefined} className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border px-3.5 py-6 phone:w-full phone:border-r-0 phone:px-2 phone:py-3 phone:data-[away]:hidden" aria-label={t("settings.sections")}>
+      <nav data-away={inSection || searching || undefined} className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border px-3.5 py-6 phone:w-full phone:border-r-0 phone:[&>a]:gap-3.5 phone:px-2 phone:py-3 phone:data-[away]:hidden" aria-label={t("settings.sections")}>
         {sections.filter((s) => !s.hidden).map((s) => (
           <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg [&>svg]:text-accent-text")} onClick={() => setQuery("")}>
-            <s.Icon size={16} aria-hidden />
+            <s.Icon size={phone ? 20 : 16} aria-hidden />
             <span className="flex-1">{s.name}</span>
             {countOf(s.id) > 0 && <span className="text-small font-normal text-fg-muted tabular-nums">{countOf(s.id)}</span>}
           </NavLink>
         ))}
       </nav>
       <div data-away={!inSection && !searching || undefined} className="min-w-0 flex-1 overflow-y-auto phone:data-[away]:hidden" ref={body}>
-        <div className="flex flex-col gap-4 px-(--page-pad) py-6">
+        <div className="flex flex-col gap-4 px-(--page-pad) py-6 phone:pt-3">
           {search.bar}
           {searching ? (
             <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
@@ -192,7 +192,8 @@ function SectionView({ sections, ready }: { sections: SectionEntry[]; ready: boo
   if (section === "providers" && detail && providerPage(detail.split("/")[0]!)) return <View />
   return (
     <div className="flex min-w-0 flex-col gap-7">
-      <h1 className="m-0 text-metric leading-metric font-semibold text-fg">{entry.name}</h1>
+      {/* On a phone the bar says it. */}
+      <h1 className="m-0 text-metric leading-metric font-semibold text-fg phone:hidden">{entry.name}</h1>
       <View />
     </div>
   )

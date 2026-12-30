@@ -25,7 +25,7 @@ ApCard.Who = function Who({ className, ...props }: ComponentProps<"div">) {
 }
 
 ApCard.Title = function Title({ className, ...props }: ComponentProps<"span">) {
-  return <span {...props} className={cx("truncate font-medium in-data-[look=list]:font-semibold in-data-[look=row]:text-body-sm in-data-[look=row]:leading-small", className)} />
+  return <span {...props} className={cx("truncate font-medium phone:line-clamp-2 phone:whitespace-normal in-data-[look=list]:font-semibold in-data-[look=row]:text-body-sm in-data-[look=row]:leading-small", className)} />
 }
 
 ApCard.Meta = function Meta({ className, ...props }: ComponentProps<"span">) {
@@ -33,5 +33,5 @@ ApCard.Meta = function Meta({ className, ...props }: ComponentProps<"span">) {
 }
 
 ApCard.Actions = function Actions({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex items-center gap-2 [&>[data-variant=ghost]:first-child]:-ml-2.5 phone:flex-wrap phone:in-data-[look=row]:ml-auto", className)} />
+  return <div {...props} className={cx("flex items-center gap-2 [&>[data-variant=ghost]:first-child]:-ml-2.5 phone:flex-wrap phone:in-data-[look=row]:pl-10", className)} />
 }

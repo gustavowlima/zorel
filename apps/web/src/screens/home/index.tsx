@@ -218,7 +218,7 @@ export default function Home() {
   // Working and the brief share a row when both are there.
   const half = workingShown && briefShown ? undefined : "col-span-full"
   return (
-    <div className="@container flex flex-col items-center px-6 py-10">
+    <div className="@container flex flex-col items-center px-6 py-10 phone:px-(--page-pad) phone:pt-4">
       <TopBar title={t("nav.homeScreen")} />
       <div className={cx(COL, "flex flex-col gap-5")}>
         <header className="flex items-center justify-between gap-4">

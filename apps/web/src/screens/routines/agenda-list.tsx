@@ -41,15 +41,15 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
   const groups = agenda(around.routines, now, around.dayStart)
   const lane = groups.some((g) => g.group.kind === "day")
   return (
-    <Page className="gap-3">
-      <p className="text-fg-muted">{t("routines.intro")}</p>
+    <Page className="gap-3 phone:p-0">
+      <p className="m-0 text-fg-muted">{t("routines.intro")}</p>
       {groups.map(({ group, slots }) => (
         <section key={`${group.kind}${group.kind === "day" ? group.at : ""}`} aria-label={groupTitle(group, now)}>
           <Heading>{groupTitle(group, now)} <Pill>{slots.length}</Pill></Heading>
           <VirtualRows
             list
-            className={cx(CARD, "m-0 list-none")}
-            rowClassName="flex min-h-15.5 items-center gap-3 border-t border-border pr-3.5 pl-4.5 first:border-t-0 data-[index='0']:border-t-0"
+            className={cx(CARD, "m-0 list-none p-0")}
+            rowClassName="flex min-h-15.5 items-center gap-3 border-t border-border pr-3.5 pl-4.5 phone:gap-2.5 phone:py-2.5 phone:pl-3.5 first:border-t-0 data-[index='0']:border-t-0"
             items={slots}
             getKey={({ routine, at }) => `${routine.id}:${at ?? ""}`}
             estimate={AGENDA_ROW_PX}
@@ -59,16 +59,19 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
               const hint = [agent, at === null && r.enabled ? whenOf(r, now, around.servers) : undefined, lastOf(r, now)].filter(Boolean).join(" · ")
               return (
                 <>
-                  {lane && <span className="w-14 flex-none text-fg-muted">{at === null ? "" : hm(minutesOf(at))}</span>}
+                  {lane && <span className="w-14 flex-none text-fg-muted phone:w-11 phone:text-small">{at === null ? "" : hm(minutesOf(at))}</span>}
                   <AgentFace {...agentLook(around.agents, r.agentId)} size={28} />
-                  <Lines>
-                    <Lines.Title muted={!r.enabled}>{r.name}</Lines.Title>
-                    <Lines.Sub>{hint}</Lines.Sub>
-                  </Lines>
+                  <button type="button" className="flex min-w-0 flex-1 cursor-default self-stretch border-0 bg-transparent p-0 text-left [font:inherit] text-inherit" onClick={() => go(`/routines/${r.id}`)}>
+                    <Lines className="justify-center">
+                      <Lines.Title muted={!r.enabled} className="phone:line-clamp-2 phone:whitespace-normal">{r.name}</Lines.Title>
+                      <Lines.Sub>{hint}</Lines.Sub>
+                    </Lines>
+                  </button>
                   {status === "waiting" && <Pill tone="warning"><ErrorIcon size={16} aria-hidden /> {t("routines.status.waiting")}</Pill>}
-                  {status === "paused" && <Pill>{t("routines.status.paused")}</Pill>}
-                  {r.enabled && <Button variant="ghost" size="sm" onPress={() => acts.run(r.id)}>{t("routines.runNow")}</Button>}
-                  <Button variant="ghost" size="sm" onPress={() => go(`/routines/${r.id}`)}>{t("flows.edit")}</Button>
+                  {status === "paused" && <Pill className="phone:hidden">{t("routines.status.paused")}</Pill>}
+                  {/* On a phone these two are in the … and in a tap on the name. */}
+                  {r.enabled && <Button variant="ghost" size="sm" className="phone:hidden" onPress={() => acts.run(r.id)}>{t("routines.runNow")}</Button>}
+                  <Button variant="ghost" size="sm" className="phone:hidden" onPress={() => go(`/routines/${r.id}`)}>{t("flows.edit")}</Button>
                   <RoutineMenu routine={r} agent={agent} base={BASE} onRun={() => acts.run(r.id)} onHistory={() => acts.history(r.id)} onDelete={() => acts.askDelete(r)} />
                   <Switch isSelected={r.enabled} onChange={(on) => acts.toggle(r.id, on)} aria-label={t("routines.enabled", { name: r.name })}>{""}</Switch>
                 </>

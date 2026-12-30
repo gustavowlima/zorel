@@ -97,7 +97,7 @@ export function AgentsList() {
                 <Table.Col hide="s">{t("agents.colRole")}</Table.Col>
                 <Table.Col hide="s">{t("agents.colWhere")}</Table.Col>
                 <Table.Col hide="m">{t("agents.colModel")}</Table.Col>
-                <Table.Col>{t("agents.colNow")}</Table.Col>
+                <Table.Col hide="phone">{t("agents.colNow")}</Table.Col>
                 <Table.Col aria-hidden />
               </Table.Head>
               {rows}

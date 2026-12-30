@@ -15,7 +15,7 @@ function Root({ children }: { children: ReactNode }) {
 function Link({ onPress, children }: { onPress: () => void; children: ReactNode }) {
   return (
     <>
-      <button type="button" className={cx(crumbButtonStyles, "zr-crumb font-medium text-fg-muted hover:bg-hover hover:text-fg phone:w-9 phone:flex-none phone:justify-center phone:has-[~.zr-crumb]:hidden")} onClick={onPress}><ChevronLeft aria-hidden size={16} className="hidden phone:block" /><span className="truncate phone:sr-only">{children}</span></button>
+      <button type="button" className={cx(crumbButtonStyles, "zr-crumb font-medium text-fg-muted hover:bg-hover hover:text-fg phone:h-11 phone:w-9 phone:flex-none phone:justify-center phone:has-[~.zr-crumb]:hidden")} onClick={onPress}><ChevronLeft aria-hidden size={22} className="hidden phone:block" /><span className="truncate phone:sr-only">{children}</span></button>
       <ChevronRight aria-hidden size={14} className="flex-none text-fg-dim select-none phone:hidden" />
     </>
   )

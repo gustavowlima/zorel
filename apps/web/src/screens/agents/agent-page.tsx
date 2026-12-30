@@ -6,7 +6,7 @@
 // in a place), so leaving the page and coming back shows them again. ⋯ exports, archives or deletes it (never the last).
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, Card, IconButton, Menu, Page as Screen, Segmented, type MenuEntry } from "@zorel/ui"
-import { Check, More } from "@zorel/icons"
+import { Check, CommentIcon, More } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -170,17 +170,17 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
           onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
         />
         {dirty && agent && (<><Hint as="span" className="whitespace-nowrap @max-[960px]/topbar:hidden">{t("agent.unsaved")}</Hint><Button onPress={discard}>{t("agent.discard")}</Button></>)}
-        {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" size="md" iconSize={16} />} items={menu} onAction={onMenu} />}
+        {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" size="md" iconSize={16} className="phone:bg-transparent" />} items={menu} onAction={onMenu} />}
         {dirty ? (
           <Button variant="primary" isDisabled={!canSave(draft, busy, pending)} onPress={() => void save()}>{agent ? t("common.save") : t("agent.create")}</Button>
         ) : (
-          <Button variant="primary" onPress={() => void talk()}>{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
+          <Button variant="primary" onPress={() => void talk()}><CommentIcon size={16} aria-hidden className="hidden phone:block" />{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
         )}
       </TopBar>
       <div className="flex flex-wrap items-center gap-4 pt-1 pb-5.5">
         <AgentFace name={agent ? agent.name : draft.name} color={agent ? agent.color : draft.color} position={position} size={56} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere]">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
+          <h1 className="m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere] phone:sr-only">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
           <span className="flex items-center gap-1.5 text-body-sm text-fg-muted">{agent && <Dot />}{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
         </div>
       </div>

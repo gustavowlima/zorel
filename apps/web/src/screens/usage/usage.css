@@ -4,6 +4,7 @@
 .zr-usage-title { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
 .zr-usage-subtitle { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
 .zr-usage-strip { display: flex; align-items: center; gap: 8px; min-width: 0; }
+@media (max-width: 760px) { .zr-usage-strip { flex: 1; } .zr-usage-strip > .zr-select { min-width: 0; } .zr-usage-strip > .zr-select:last-child { margin-left: auto; } .zr-usage-strip > .zr-select > button { max-width: 100%; } .zr-usage-strip .zr-select-value { display: block; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; } }
 
 .zr-usage-small { font-size: var(--text-small); line-height: var(--leading-small); }
 .zr-usage-label { font-size: var(--text-label); line-height: var(--leading-label); color: var(--color-text-muted); }

@@ -239,7 +239,7 @@ function YoursCard({ task, onReview, onDone }: { task: Task; onReview: () => voi
       <ApCard.Actions>
         <Button variant="secondary" size="xs" onPress={onDone}>{t("tasks.markDone")}</Button>
         <Button variant="secondary" size="xs" onPress={onReview}>{t("tasks.review")}</Button>
-        <span className="ml-1 inline-flex items-center gap-1.5 text-small-sm font-medium whitespace-nowrap text-accent-text"><i aria-hidden className="size-1.75 rounded-full inset-ring-2 inset-ring-current" />{t("tasks.state.yours")}</span>
+        <span className="ml-1 inline-flex items-center gap-1.5 phone:hidden text-small-sm font-medium whitespace-nowrap text-accent-text"><i aria-hidden className="size-1.75 rounded-full inset-ring-2 inset-ring-current" />{t("tasks.state.yours")}</span>
       </ApCard.Actions>
     </ApCard>
   )

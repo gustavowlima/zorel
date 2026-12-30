@@ -48,14 +48,15 @@ export function AgentRow({ agent, position, status, models, where, only, onArchi
           <AgentFace name={agent.name} color={agent.color} position={position} size={32} working={status?.state === "running"} />
           <Row.Text>
             <Row.Name>{agent.name}</Row.Name>
-            {agent.title && <Row.Line className="hidden @max-[720px]:block">{agent.title}</Row.Line>}
+            {agent.title && <Row.Line className="hidden @max-[720px]:block phone:hidden">{agent.title}</Row.Line>}
+            <Row.Line className="hidden phone:block">{[agent.title, status ? now.text : ""].filter(Boolean).join(" · ") || now.text}</Row.Line>
           </Row.Text>
         </Row.Main>
       </Table.Cell>
       <Table.Cell hide="s" className="line-clamp-2 text-body leading-body wrap-anywhere text-fg-secondary" title={agent.title}>{agent.title || "—"}</Table.Cell>
       <Table.Cell hide="s">{where}</Table.Cell>
       <Table.Cell hide="m" className="truncate text-small text-fg-secondary" title={model}>{model}</Table.Cell>
-      <Table.Cell><Now tone={now.tone}>{now.text}</Now></Table.Cell>
+      <Table.Cell hide="phone"><Now tone={now.tone}>{now.text}</Now></Table.Cell>
       <Table.Cell end className="flex justify-end">
         {items.length > 0 && <Menu trigger={<IconButton icon={More} label={t("agents.actions", { name: agent.name })} />} items={items} onAction={onAction} />}
       </Table.Cell>

@@ -4,7 +4,7 @@
 // removing one leaves it on the Agents screen), and building one for it. Tools: the connectors only this project's chats get.
 // On a team server, Overview also has who belongs and whether the agents' browser sign-ins are shared.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Page, Segmented, Skeleton } from "@zorel/ui"
+import { Button, IconButton, Menu, Page, Segmented, Skeleton, cx } from "@zorel/ui"
 import { More, Plus } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
@@ -77,8 +77,8 @@ export function ProjectPage() {
         {phone && <Menu trigger={<IconButton icon={More} label={t("nav.moreFor", { name: project.name })} />} items={[{ id: "delete", label: t("project.deleteAction"), danger: true }]} onAction={() => setDeleting(true)} />}
       </TopBar>
       {deleting && <DeleteProjectDialog project={project} onClose={() => setDeleting(false)} onDelete={() => navigate("/projects")} />}
-      <header className="flex items-center gap-2">
-        <h1 className={TITLE}>{project.name}</h1>
+      <header className="flex items-center gap-2 phone:contents">
+        <h1 className={cx(TITLE, "phone:sr-only")}>{project.name}</h1>
         {waiting > 0 && <span className="inline-flex items-center gap-1.5 text-small text-fg-muted before:size-2 before:rounded-full before:bg-accent before:content-['']" role="status">{m("needsDot", { count: waiting })}</span>}
       </header>
       {tab === "overview" && <Overview project={project} data={data} statuses={shown} onSaved={reload} onMoreAgents={() => setTab("agents")} />}

@@ -6,6 +6,17 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Changed
+
+- **Zorel in a phone's browser is easier to read and to use.** Text follows the size chosen on the phone (iPhone and Android), titles are no longer
+  repeated, buttons sit in one place at the top, tabs that don't fit fade at the edge, and names are no longer cut in lists. Agenda opens
+  on the day and Routines on the list, the month shows dots, and an artifact's bar takes one line.
+
+### Fixed
+
+- **Back finds a page where you left it** instead of at its top, on the computer too.
+- **Routines no longer runs past the edge of a phone's screen,** and an agent's name can be read inside your own message.
+
 ## [0.8.15] - 2026-12-29
 
 ### Security

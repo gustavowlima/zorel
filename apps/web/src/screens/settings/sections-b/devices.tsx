@@ -1,8 +1,8 @@
 // Settings › Devices (a team server only): the computers and phones that sign in, and "connect another computer". Apart from
 // Team (the people): nobody has a password, a person is their devices, each with its own key.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, Note, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Check, Laptop, Smartphone } from "@zorel/icons"
+import { Button, Dialog, Field, IconButton, Menu, Note, SettingRow, SettingsGroup, usePhone } from "@zorel/ui"
+import { Check, Close, Laptop, Plus, Smartphone } from "@zorel/icons"
 import { useEffect, useMemo, useState } from "react"
 import { engine } from "../../../engine"
 import { platform } from "../../../platform"
@@ -17,6 +17,7 @@ import { shell } from "./shell"
 import { Actions, Column, Lede, Muted, Status, useConfirm } from "./ui"
 
 export default function Devices() {
+  const phone = usePhone()
   const data = useResource(() => Promise.all([engine.settingsB.team(), engine.settingsB.devices(false)]))
   const [failed, setFailed] = useState(false)
   const [shown, setShown] = useState<Shown | undefined>()
@@ -60,6 +61,13 @@ export default function Devices() {
     <Column>
       <Lede>{t("people.devicesHint")}</Lede>
       <PageControls>
+          {phone ? (
+            <Menu
+              trigger={<Button variant="primary" isDisabled={!ready} aria-label={t("common.add")}><Plus size={16} aria-hidden />{t("common.add")}</Button>}
+              items={[{ id: "computer", label: t("people.another") }, { id: "phone", label: t("people.phoneConnect") }]}
+              onAction={(kind) => connect(kind as "computer" | "phone")}
+            />
+          ) : <>
           <Button
             data-testid="device-another"
             isDisabled={!ready}
@@ -71,7 +79,7 @@ export default function Devices() {
           <Button data-testid="device-phone" isDisabled={!ready} onPress={() => connect("phone")}>
             <Smartphone size={16} aria-hidden />
             {t("people.phoneConnect")}
-          </Button>
+          </Button></>}
       </PageControls>
       <Loaded resource={data.state} reload={data.reload}>
         {([team, devices]) => {
@@ -83,6 +91,7 @@ export default function Devices() {
                   const here = d.id === thisDevice
                   const name = deviceName(d.name)
                   const Icon = d.kind === "phone" ? Smartphone : Laptop
+                  const revoke = () => ask({ title: t("people.revokeTitle", { name }), body: t("people.revokeBody"), action: t("people.revoke"), onConfirm: () => void write(() => engine.settingsB.revokeDevice(d.id, false)) })
                   const owner = deviceHint(d, team, thisDevice, "") // whose it is, when not mine
                   return (
                     <SettingRow
@@ -93,14 +102,10 @@ export default function Devices() {
                       control={
                         here ? (
                           <Status tone="ok" icon={<Check size={16} aria-hidden />}>{t("people.thisDevice")}</Status>
+                        ) : phone ? (
+                          <IconButton icon={Close} label={t("people.revokeName", { name })} onPress={revoke} />
                         ) : (
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            aria-label={t("people.revokeName", { name })}
-                            data-testid={`device-revoke-${d.id}`}
-                            onPress={() => ask({ title: t("people.revokeTitle", { name }), body: t("people.revokeBody"), action: t("people.revoke"), onConfirm: () => void write(() => engine.settingsB.revokeDevice(d.id, false)) })}
-                          >
+                          <Button variant="danger" size="sm" aria-label={t("people.revokeName", { name })} data-testid={`device-revoke-${d.id}`} onPress={revoke}>
                             {t("people.revoke")}
                           </Button>
                         )

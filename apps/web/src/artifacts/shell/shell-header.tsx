@@ -1,7 +1,7 @@
 // The frame's header: where you are, who is here, whether it is saved (said once), and the artifact's actions.
 import type { ArtifactMeta } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { AvatarStack, Button, IconButton, Menu, type Participant, Tooltip } from "@zorel/ui"
+import { AvatarStack, Button, IconButton, Menu, type Participant, Tooltip, usePhone } from "@zorel/ui"
 import { More, Close, CommentIcon, Maximize, Search } from "@zorel/icons"
 import { shownOf } from "../shared/shown-title"
 import { ArtifactTitle } from "./artifact-title"
@@ -38,12 +38,13 @@ interface Props {
 const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 
 export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
+  const phone = usePhone()
   const canShare = artifact.access === "edit"
   const findText = `${findLabel("label")} (${useShortcutLabel()("artifactFind")})`
   const pagesOpen = usePagesOpen()
   // Pages and Chat live in the "…" (their state is the check); the header keeps people, Comments, Share, the full page and Close.
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
-  const moreItems = headerMenu(artifact, { chat: onChat !== undefined }).map((entry) => (entry.type === "item" && checked[entry.id] ? { ...entry, checked: true } : entry))
+  const moreItems = headerMenu(artifact, { chat: onChat !== undefined, find: phone && SEARCHABLE.has(artifact.kind) }).map((entry) => (entry.type === "item" && checked[entry.id] ? { ...entry, checked: true } : entry))
   const others = participants.length - 1
   const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} folderId={artifact.folderId} />
   const status = (
@@ -55,11 +56,11 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
   )
   const actions = (
     <>
-      {SEARCHABLE.has(artifact.kind) && <Tooltip text={findText}><IconButton icon={Search} label={findLabel("label")} onPress={requestFind} /></Tooltip>}
-      {participants.length > 0 && (
+      {!phone && SEARCHABLE.has(artifact.kind) && <Tooltip text={findText}><IconButton icon={Search} label={findLabel("label")} onPress={requestFind} /></Tooltip>}
+      {participants.length > (phone ? 1 : 0) && (
         <button
           type="button"
-          className="inline-flex h-(--control-h-sm) cursor-default items-center rounded-control bg-transparent px-1 hover:bg-hover"
+          className="inline-flex h-(--control-h-sm) cursor-default items-center rounded-control bg-transparent px-1 hover:bg-hover phone:order-2!"
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect()
             onAvatars(box.left, box.bottom + 4)
@@ -69,14 +70,14 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
         </button>
       )}
       {comments && (
-        <Button size="sm" variant="ghost" className="gap-1.5 @max-[620px]/topbar:px-2 aria-pressed:bg-accent-soft aria-pressed:text-accent-text" aria-pressed={comments.open} aria-label={comments.count > 0 ? cm("buttonCount", { n: comments.count }) : cm("button")} onPress={comments.onToggle}>
+        <Button size="sm" variant="ghost" className="gap-1.5 phone:order-2! phone:min-w-11 phone:justify-center phone:[&>svg]:size-5 @max-[620px]/topbar:px-2 aria-pressed:bg-accent-soft aria-pressed:text-accent-text" aria-pressed={comments.open} aria-label={comments.count > 0 ? cm("buttonCount", { n: comments.count }) : cm("button")} onPress={comments.onToggle}>
           <CommentIcon size={16} aria-hidden />
           <span className="@max-[620px]/topbar:hidden">{cm("button")}</span>
           {comments.count > 0 && <span className="min-w-4 text-center text-label leading-label text-accent-text" aria-hidden>{comments.count}</span>}
         </Button>
       )}
       {canShare && <Button size="sm" variant="secondary" className="@max-[620px]/topbar:hidden" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
-      <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" iconOf={menuIcon} items={moreItems} onAction={onMenu} />
+      <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" iconOf={menuIcon} items={moreItems} onAction={(id) => (id === "find" ? requestFind() : onMenu(id))} />
       {mode === "panel" && onExpand && <Tooltip text={m("expand")}><IconButton icon={Maximize} label={m("expand")} onPress={onExpand} /></Tooltip>}
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}
     </>

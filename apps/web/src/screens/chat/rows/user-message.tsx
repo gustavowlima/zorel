@@ -52,7 +52,7 @@ export function UserMessage({ message }: { message: Message }) {
   const { quote, text } = readQuote(message.text)
   return (
     <div className="group/row flex flex-col items-end gap-0.5" tabIndex={phone ? -1 : undefined}>
-      <div className="max-w-[min(calc(var(--spacing)*170),80%)] rounded-bubble rounded-br-[4px] bg-accent px-3.5 py-2.5 text-body leading-body text-on-accent [&_a]:text-inherit [&_code]:text-inherit" data-bubble>
+      <div className="max-w-[min(calc(var(--spacing)*170),80%)] rounded-bubble rounded-br-[4px] bg-accent px-3.5 py-2.5 text-body leading-body text-on-accent [&_a]:text-inherit [&_code]:text-inherit [&_[data-mention]]:bg-black/20 [&_[data-mention]]:text-inherit" data-bubble>
         {quote ? <QuoteCard quote={quote} messageId={message.id} className="bg-on-accent/12" /> : null}
         <Markdown text={text} />
       </div>
