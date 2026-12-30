@@ -48,7 +48,7 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
     const node = host.current
     if (!node) return
     const terminal = new Terminal({
-      fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+      fontFamily: '"Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
       fontSize: 12,
       scrollback: SCROLLBACK,
       cursorBlink: true,

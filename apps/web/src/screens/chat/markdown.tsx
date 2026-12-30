@@ -218,7 +218,7 @@ const Block = memo(function Block({ text, defs }: { text: string; defs: string }
 })
 
 // The text of a reply. Inline code is the one element the components below do not own (a block's code sits in its <pre>).
-const MD = cx("flex min-w-0 flex-col gap-2 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:[font-family:var(--font-mono,ui-monospace,monospace)]")
+const MD = cx("flex min-w-0 flex-col gap-2 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:font-mono")
 /** A reply's text sits in a bubble (a column child of the reply, not inside a card). */
 const BUBBLE = "max-w-[min(100%,--spacing(190))] self-start rounded-bubble rounded-tl-[4px] bg-surface px-3.5 py-2.5 text-fg"
 

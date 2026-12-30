@@ -29,7 +29,7 @@ type Page = { kind: "list" } | { kind: "zorel"; id: string } | { kind: "file"; p
 
 const OPEN_ROW = "flex w-full items-center gap-3 py-2.5 text-left text-inherit [font:inherit]"
 /** A skill's markdown on a panel: long words wrap, code blocks scroll. */
-const MARKDOWN = "wrap-anywhere [&_pre]:overflow-auto [&_pre]:rounded-block [&_pre]:bg-code [&_pre]:p-3 [&_code]:font-[family-name:ui-monospace,monospace]"
+const MARKDOWN = "wrap-anywhere [&_pre]:overflow-auto [&_pre]:rounded-block [&_pre]:bg-code [&_pre]:p-3 [&_code]:font-mono"
 const DIFF_TONE = { context: "", added: "bg-diff-add", removed: "bg-diff-del" } as const
 const DIFF_NUMBER = "w-[3ch] flex-none text-right text-fg-dim"
 

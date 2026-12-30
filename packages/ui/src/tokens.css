@@ -15,7 +15,7 @@
   /* Neutral greys, no hue: blue is kept for actions and focus. Depth is tone: each layer a visible step over the one under it, so a border only confirms it. */
   --color-bg-frame: #090909;
   --color-bg-glass: #090909;
-  --color-bg-canvas: #121212;
+  --color-bg-canvas: #171717;
   --color-series-1: rgba(91, 148, 220, 1);
   --color-series-2: rgba(214, 120, 84, 1);
   --color-series-3: rgba(72, 170, 132, 1);
@@ -23,8 +23,8 @@
   --color-series-5: rgba(210, 110, 148, 1);
   --color-series-6: rgba(150, 166, 84, 1);
   --color-series-7: rgba(152, 143, 222, 1);
-  --color-bg-surface: #1c1c1c;
-  --color-bg-raised: #252525;
+  --color-bg-surface: #1f1f1f;
+  --color-bg-raised: #282828;
   --color-bg-control: rgb(255 255 255 / 8%);
   /* The light tile a brand logo sits on (most marks are black-on-transparent). */
   --color-bg-logo-tile: rgba(255, 255, 255, 1);
@@ -42,29 +42,29 @@
   --color-scrollbar: rgba(255, 255, 255, 0.12);
   --color-scrollbar-hover: rgba(255, 255, 255, 0.26);
   --color-select: rgb(255 255 255 / 8%); /* what is open or chosen in a list, a menu or a tab group: twice a hover, and never a border */
-  --color-text: #f2f2f2;
-  --color-text-secondary: #d6d6d6;
-  --color-text-muted: #a8a8a8;
-  --color-text-dim: #989898;
+  --color-text: #eeeeee;
+  --color-text-secondary: #d2d2d2;
+  --color-text-muted: #ababab;
+  --color-text-dim: #9a9a9a;
   --color-brand-blue: #007cf7;
   --color-brand-violet: #795cf6;
   --color-brand-soft: #bcd4ff;
   --color-brand-glow: rgb(0 124 247 / 14%);
-  --color-accent: rgba(47, 106, 214, 1);
-  --color-accent-hover: rgba(38, 90, 190, 1);
-  --color-accent-text: #92bbff;
-  --color-accent-soft: rgb(0 124 247 / 16%);
-  --color-accent-faint: rgb(0 124 247 / 8%);
-  --color-accent-line: rgb(0 124 247 / 40%);
-  --color-success: rgba(78, 190, 126, 1);
-  --color-success-faint: rgba(78, 190, 126, 0.07);
-  --color-warning: rgba(229, 160, 75, 1);
+  --color-accent: rgba(39, 103, 217, 1);
+  --color-accent-hover: rgba(31, 88, 191, 1);
+  --color-accent-text: #8fb9ff;
+  --color-accent-soft: rgb(39 103 217 / 20%);
+  --color-accent-faint: rgb(39 103 217 / 10%);
+  --color-accent-line: rgb(39 103 217 / 48%);
+  --color-success: rgba(90, 200, 144, 1);
+  --color-success-faint: rgba(90, 200, 144, 0.07);
+  --color-warning: rgba(233, 168, 76, 1);
   --color-warning-yellow: #dfc35a;
-  --color-warning-soft: rgba(229, 160, 75, 0.15); /* the waiting count on Notificações */
-  --color-wait-soft: rgba(229, 160, 75, 0.15);
-  --color-danger: #ff8983;
-  --color-danger-soft: rgb(255 137 131 / 14%);
-  --color-success-soft: rgba(78, 190, 126, 0.16);
+  --color-warning-soft: rgba(233, 168, 76, 0.15); /* the waiting count on Notificações */
+  --color-wait-soft: rgba(233, 168, 76, 0.15);
+  --color-danger: #ff938b;
+  --color-danger-soft: rgb(255 147 139 / 14%);
+  --color-success-soft: rgba(90, 200, 144, 0.16);
   --color-diff-add: rgb(46 204 113 / 12%);
   --color-diff-del: rgb(255 77 77 / 13%);
   --color-on-accent: rgba(255, 255, 255, 1);
@@ -102,30 +102,34 @@
   --color-agent-10: rgba(153, 187, 159, 1);
   --color-agent-11: rgba(198, 172, 143, 1);
   --color-agent-12: rgba(167, 178, 193, 1);
+  /* Geist, served by the app itself (fonts.css); a letter it lacks falls to the system's font. */
+  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-label: 12px;
   --text-small: 13px;
-  --text-body: 14px;
+  --text-body: 15px;
   --text-body-sm: 14px; /* fields, banners and the teach line */
   --text-body-xs: 13px; /* group headings */
   --text-small-sm: 12px; /* a banner's second line */
-  --text-lead: 15px;
-  --text-title: 17px;
+  --text-lead: 16px;
+  --text-title: 18px;
   --text-metric: 22px; /* a big number on a stat card (Processos, Armazenamento) */
-  --text-headline: 30px;
+  --text-headline: 28px;
   --text-display: 36px;
   --leading-label: 16px;
   --leading-small: 18px;
-  --leading-body: 21px;
-  --leading-lead: 23px;
-  --leading-title: 24px;
+  --leading-body: 22px;
+  --leading-lead: 24px;
+  --leading-title: 25px;
   --leading-metric: 28px;
-  --leading-headline: 35px;
+  --leading-headline: 34px;
   --leading-display: 40px;
   --control-h: 36px; /* md: buttons, inputs, selects, search (forms, dialogs) */
   --control-h-sm: 30px; /* sm: toolbars and inline rows */
   --control-h-xs: 26px;
   --control-h-lg: 44px;
-  --topbar-h: 52px; /* the frame's top bar: Back, Forward, the title and the screen's actions */
+  --topbar-h: 56px; /* the bar of a page inside a place: Back, the title and its actions */
+  --place-bar-h: 104px; /* the bar of a place: its large title sits lower, with room around it */
   --field-h: var(--control-h); /* a field is as tall as a button, so a field and its button share a baseline */
   --menu-row-h: 30px; /* a menu or listbox row; its 8px side padding and 2px gap sit inside the popover's 6px padding */
   --dialog-pad-y: 20px;
@@ -135,28 +139,29 @@
   --dialog-w-lg: 640px;
   --nav-h: 36px;
   --nav-h-tall: 56px;
-  --row-h: 60px;
+  --row-h: 68px;
   /* Buttons, fields and tab groups share the same outer curve. */
   --radius-tag: 6px;
   --radius-menu: 12px;
   --radius-toolbar: 14px;
   --radius-inset: calc(var(--radius-menu) - 6px); /* a row that fills a popover's 6px padding: concentric with its corner (outer radius minus the gap) */
-  --radius-item: 9px;
+  --radius-item: 8px;
   --radius-bubble: 16px; /* your own message in a chat */
-  --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
+  --radius-tile: 12px; /* a small card in a column: a board's task card, a folded column */
   /* A box on a page has one corner, whatever it is called. */
-  --radius-block: 16px;
-  --radius-card: 16px;
-  --radius-sheet: 16px;
+  --radius-block: 12px;
+  --radius-card: 12px;
+  --radius-sheet: 12px;
   --radius-dialog: 16px;
-  --radius-panel: 24px;
+  --radius-panel: 16px;
   --radius-row: var(--radius-item); /* a list or navigation row: the same corner everywhere */
   --radius-control: var(--radius-item);
   --radius-control-sm: var(--radius-control);
   --segment-inset: 3px;
   --radius-seg: calc(var(--radius-control) - var(--segment-inset));
   --inset-card: 8px;
-  --page-pad: 24px; /* the side space of every screen's content */
+  --page-pad: 32px; /* the side space of every screen's content */
+  --page-max: 1168px; /* a page's column with its side space: 1104px of content, centred in the sheet (Page, TopBar) */
   --chat-w: 980px; /* the conversation's column: wider than Home's, so replies, code and tables breathe */
   --page-w: 760px; /* the reading column: Home (the conversation uses --chat-w). Pages fill the panel (Page in @zorel/ui) */
   --dur-fast: 120ms; /* press, hover */
@@ -171,15 +176,15 @@
   --shadow-knob: 0 1px 3px rgb(0 0 0 / 0.4); /* a switch or stepper knob */
   --color-shimmer: rgba(255, 255, 255, 0.045); /* the moving highlight of a skeleton */
   --color-mix-light: white; /* what the accent text tone mixes toward (accent.ts): light on dark, ink on light */
-  /* One colour per artifact kind: identity only (never an action; actions stay on the accent). Each is a series/status tone with
+  /* One colour per artifact kind: identity only (never an action; actions stay on the accent). Each has
      4.5:1 or better against the dark surfaces; the kind's icon and word always travel with it, so colour is never the only cue.
      html reads as a document and a diagram as a board (data-kind aliases in components.css). */
-  --kind-document: var(--color-series-1);
-  --kind-sheet: var(--color-success);
-  --kind-board: var(--color-series-7);
-  --kind-table: var(--color-series-3);
-  --kind-image: var(--color-series-2);
-  --kind-pdf: var(--color-danger);
-  --kind-folder: rgba(110, 152, 186, 1); /* cool steel: distinct from the document blue, a place rather than content */
+  --kind-document: #7fb0ff;
+  --kind-sheet: #5ac890;
+  --kind-board: #b39bff;
+  --kind-table: #54c7c0;
+  --kind-image: #f08fc0;
+  --kind-pdf: #ff938b;
+  --kind-folder: rgba(110, 152, 186, 1); /* cool steel: a place rather than content */
   --kind-file: var(--color-text-dim);
 }

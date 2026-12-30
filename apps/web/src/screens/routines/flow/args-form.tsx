@@ -107,7 +107,7 @@ function ArgsJson({ args, onArgs, schema, omit = "", id }: ArgsProps & { schema:
         <textarea
           ref={area}
           id={`${id}-json`}
-          className="zr-input zr-textarea font-[family-name:ui-monospace,monospace]"
+          className="zr-input zr-textarea font-mono"
           value={raw}
           spellCheck={false}
           aria-invalid={broken || problems.length > 0}

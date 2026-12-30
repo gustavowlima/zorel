@@ -85,7 +85,7 @@ function CustomColor({ start, labels, onUse }: { start: string | undefined; labe
         <Input
           aria-label={labels.hex}
           aria-invalid={invalid || undefined}
-          className={cx(inputStyles(), "zr-colorpick-hex min-w-0 flex-1 [font-family:var(--font-mono,monospace)]")}
+          className={cx(inputStyles(), "zr-colorpick-hex min-w-0 flex-1 font-mono")}
           value={typed}
           placeholder="#rrggbb"
           autoFocus

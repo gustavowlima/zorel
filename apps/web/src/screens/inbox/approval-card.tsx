@@ -38,7 +38,7 @@ interface ApprovalCardProps {
 }
 
 /** The block of text a card shows: a command or the arguments of a tool. */
-const CODE = "rounded-block bg-code px-3.5 py-2.5 font-[family-name:ui-monospace,SF_Mono,Menlo,monospace] text-small break-words"
+const CODE = "rounded-block bg-code px-3.5 py-2.5 font-mono text-small break-words"
 const ARGS = cx("m-0 max-h-60 w-full overflow-auto whitespace-pre-wrap", CODE)
 
 function useCardContext(a: Approval) {

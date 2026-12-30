@@ -7,8 +7,7 @@ import { FileIcon as File, FileIcon as FileCode, FileImage, FileIcon as FileJson
 import { publicUrl } from "../../../components/logo-tile"
 import type { FileStatus } from "./types"
 
-// ponytail: no --font-mono token yet, so the monospace stack lives here once (a token would replace it).
-export const MONO = "font-[ui-monospace,SF_Mono,Menlo,Consolas,monospace]"
+export const MONO = "font-mono"
 
 const TONES = { muted: "text-body text-fg-muted", error: "text-small text-danger", ok: "text-small text-success", warn: "text-small text-warning" } as const
 

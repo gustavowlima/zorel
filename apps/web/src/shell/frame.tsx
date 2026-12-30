@@ -68,19 +68,20 @@ export function Frame() {
     <ShellProvider>
       <div className="flex h-full bg-frame pad-safe phone:bg-canvas">
         {phone ? <PhoneMenu isOpen={nav} onClose={() => setNav(false)} onSearch={openPalette} pause={pause} /> : <Sidebar folded={folded} pause={pause} onPalette={openPalette} onFold={toggleSidebar} />}
-        <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3 phone:bg-canvas phone:p-0 phone:[view-transition-name:screen]">
-          {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them.
+        {/* The sheet: one rounded panel on the black frame, with the screen's bar on top and the screen under it. */}
+        <div className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-border bg-canvas phone:m-0 phone:rounded-none phone:border-0 phone:[view-transition-name:screen]">
+          {/* macOS overlay title bar: with the rail alone, the window controls (~70px) overhang it, so the bar starts after them.
               "deep": the screen's bar fills the strip, and its title and empty space move the window too (double-click: zoom); buttons and fields don't. */}
-          <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-[calc(var(--page-pad)+1px)] phone:relative phone:isolate phone:h-auto phone:min-h-(--topbar-h) phone:px-3 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region="deep">
+          <div className="flex flex-none items-center has-[>:empty]:hidden phone:relative phone:isolate phone:min-h-(--topbar-h) phone:px-3 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region="deep">
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" />
           </div>
-          {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mb-2 phone:mx-3">{t("pause.banner")}</Banner>}
+          {pause.paused && <Banner tone="warning" action={t("pause.resume")} onAction={pause.toggle} card icon={Pause} className="mx-3 mb-2">{t("pause.banner")}</Banner>}
           {/* Elsewhere they are in the sidebar's foot. */}
           {phone && <AppUpdateBanner />}
           {phone && <ServerUpdateBanner />}
-          {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
+          {/* The screen. Settings scrolls its own column, so this must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />
-          <main {...screenScroll} data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas phone:rounded-none phone:border-0 [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
+          <main {...screenScroll} data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto bg-canvas [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
             <PhoneMenuOpener.Provider value={phone ? toggleSidebar : undefined}>
             <TopBarSlot.Provider value={slot}>
               <PageControlsSlot.Provider value={pageControls}>

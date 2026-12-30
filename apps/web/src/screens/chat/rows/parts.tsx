@@ -11,7 +11,7 @@ export const SHIMMER =
 export const BARE = "cursor-default bg-transparent p-0 text-left [font-family:inherit] text-[length:inherit] font-[weight:inherit] leading-[inherit]"
 /** A small accent text button ("Show all", "See in pending"). */
 export const LINK = cx(BARE, "self-start text-small text-accent-text hover:underline")
-export const MONO = "[font-family:var(--font-mono,ui-monospace,monospace)]"
+export const MONO = "font-mono"
 /** The copy and info actions of a row: hidden until the pointer or the keyboard is on it (`group/row` on the row).
  *  They sit in the row's own bottom padding (transcript.tsx, 10px), so unseen they don't open a gap between messages.
  *  A phone reserves no room for them: a tap focuses the message and opens the line. */

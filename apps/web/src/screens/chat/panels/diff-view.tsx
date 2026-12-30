@@ -55,7 +55,7 @@ export function DiffView({ path, patch, onAddToChat }: { path: string; patch: st
       selectedLines={picked}
       lineAnnotations={under ? [under.kind === "removed" ? { side: "deletions", lineNumber: under.old ?? 0 } : { side: "additions", lineNumber: under.new ?? 0 }] : []}
       renderAnnotation={() => (
-        <div className="flex flex-col gap-2 border-y border-border bg-surface p-2.5 whitespace-normal [font-family:system-ui,-apple-system,'Segoe_UI',sans-serif]">
+        <div className="flex flex-col gap-2 border-y border-border bg-surface p-2.5 whitespace-normal font-sans">
           {/* biome-ignore lint/a11y/noAutofocus: the box appears after the person chose a line to comment on, so it takes focus. */}
           <Field label={t("diff.comment")} hideLabel multiline autoFocus placeholder={t("diff.commentHint")} value={text} onChange={setText} />
           <Actions>

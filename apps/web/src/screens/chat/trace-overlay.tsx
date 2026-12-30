@@ -289,7 +289,7 @@ function Detail({ row, turn, title }: { row: TraceRow; turn: TraceTurn; title: s
         ))}
       </dl>
       {/* biome-ignore lint/suspicious/noArrayIndexKey: code blocks are an ordered list of strings that can repeat. */}
-      {code.map((c, i) => <pre key={i} className="m-0 rounded-block bg-code px-2.5 py-1.5 font-[ui-monospace,SF_Mono,Menlo,Consolas,monospace] text-small leading-small wrap-anywhere whitespace-pre-wrap text-fg-secondary">{c}</pre>)}
+      {code.map((c, i) => <pre key={i} className="m-0 rounded-block bg-code px-2.5 py-1.5 font-mono text-small leading-small wrap-anywhere whitespace-pre-wrap text-fg-secondary">{c}</pre>)}
       <section className="flex flex-col gap-1 border-t border-border pt-2.5 whitespace-pre-line"><h4 className={cx("m-0", MUTED_SMALL)}>{t("chat.trace.why")}</h4><p className="m-0">{why}</p></section>
       {switches.length > 0 ? <section className="flex flex-col gap-1 border-t border-border pt-2.5 whitespace-pre-line"><h4 className={cx("m-0", MUTED_SMALL)}>{t("chat.trace.switch")}</h4><p className="m-0">{switches.join("\n")}</p></section> : null}
     </aside>

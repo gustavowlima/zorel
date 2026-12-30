@@ -34,7 +34,7 @@ export function Hint({ className, ...props }: ComponentProps<"p">) {
 }
 
 /** Pre-formatted output or an address. */
-export const CODE = "m-0 max-h-60 overflow-auto rounded-block bg-code p-3 font-[family-name:ui-monospace,monospace] text-small leading-small break-words whitespace-pre-wrap"
+export const CODE = "m-0 max-h-60 overflow-auto rounded-block bg-code p-3 font-mono text-small leading-small break-words whitespace-pre-wrap"
 
 /** A toggle chip (a day, a channel): pressed is `aria-pressed`. */
 export function Chip({ className, ...props }: ComponentProps<"button">) {

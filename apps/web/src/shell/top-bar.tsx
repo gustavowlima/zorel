@@ -61,19 +61,18 @@ export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
 }
 
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). `sub`: a muted line under the title, on a phone only (who is in a chat). */
-export function TopBar({ title, sub, crumbs, back, children }: { title: string; sub?: string | undefined; crumbs?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
+export function TopBar({ title, sub, crumbs, back, wide, children }: { title: string; sub?: string | undefined; crumbs?: ReactNode; /** The page under it fills the sheet (`Page wide`). */ wide?: boolean; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
   const slot = useContext(TopBarSlot)
   const controls = useContext(PageControlsSlot)
   const openMenu = useContext(PhoneMenuOpener)
   const place = !back && crumbs === undefined // a place of its own, not a step inside one
-  // -top-px, here, in the crumbs and on the sidebar's name: letters sit 1px low in their line, and these share a row with icons.
   const body = (
-    <TopBarRow>
+    <TopBarRow className={cx("px-(--page-pad) phone:px-0", place ? "h-(--place-bar-h) phone:h-auto" : "h-(--topbar-h) phone:h-auto", place && !wide && "mx-auto w-full max-w-(--page-max)")}>
       {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
       {back && <span className={cx("-ml-1.75 inline-flex flex-none phone:-ml-2.5 phone:[&_svg]:size-5.5", crumbs !== undefined && "phone:hidden")}><BackButton label={back.label} onPress={back.onPress} /></span>}
       {crumbs ?? (
         <div className="min-w-0 phone:flex-[1_1_6rem]">
-          <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg", place ? "phone:pl-1 phone:text-headline phone:leading-10 phone:@max-[345px]/topbar:text-metric" : cx("phone:text-lead", !sub && "phone:leading-10"))}>{title}</h1>
+          <h1 className={cx("m-0 truncate font-semibold text-fg", place ? "text-headline leading-headline tracking-[-0.03em]" : "text-body tracking-[-0.01em]", place ? "phone:pl-1 phone:text-headline phone:leading-10 phone:@max-[345px]/topbar:text-metric" : cx("phone:text-lead", !sub && "phone:leading-10"))}>{title}</h1>
           {sub && <p className="m-0 hidden truncate text-small leading-small text-fg-muted phone:block">{sub}</p>}
         </div>
       )}

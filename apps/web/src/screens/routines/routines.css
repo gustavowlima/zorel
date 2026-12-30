@@ -13,7 +13,7 @@
 .rt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--rt-u) * 2); }
 .rt-plain { list-style: none; margin: 0; padding: 0; }
 .rt-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--rt-u) * 2); flex: 1; text-align: center; }
-.rt-code { margin: 0; padding: calc(var(--rt-u) * 3); border-radius: var(--radius-block); background: var(--color-bg-code); font: var(--text-small) / var(--leading-small) ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--rt-u) * 60); overflow: auto; }
+.rt-code { margin: 0; padding: calc(var(--rt-u) * 3); border-radius: var(--radius-block); background: var(--color-bg-code); font: var(--text-small) / var(--leading-small) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--rt-u) * 60); overflow: auto; }
 .rt-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 0; }
 
 /* canvas */

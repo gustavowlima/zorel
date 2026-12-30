@@ -94,7 +94,7 @@ export function ToolsTab({ project }: { project: Project }) {
             <div key={s.id} className="flex flex-col gap-2 pb-3" data-testid={`project-tool-${s.id}`}>
               <SettingRow
                 title={s.name}
-                hint={<span className="font-[ui-monospace,SF_Mono,Menlo,monospace]">{address(s)}</span>}
+                hint={<span className="font-mono">{address(s)}</span>}
                 control={<Switch isSelected={s.enabled} onChange={(on) => void run(() => engine.projects.patchConnector(s.id, { enabled: on }), t("mcp.updateFailed", { name: s.name }))} aria-label={t("mcp.enabled", { name: s.name })}>{""}</Switch>}
               />
               <div className="flex flex-wrap items-center gap-3">

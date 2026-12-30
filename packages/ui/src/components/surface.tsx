@@ -6,11 +6,10 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div {...props} className={cx("zr-card rounded-card border border-border bg-surface p-4 transition-colors duration-(--dur-fast)", className)} />
 }
 
-/** A screen's content: fills the panel edge to edge with --page-pad at the sides, never a centred column (a column is for
- * reading, in chat and Home). Every page starts here so toolbars and content line up on all of them; a page's own class
- * only sets how its blocks are spaced. */
-export function Page({ className, ...props }: ComponentProps<"section">) {
-  return <section {...props} className={cx("zr-page flex w-full flex-col gap-4 px-(--page-pad) pt-6 pb-8", className)} />
+/** A screen's content: one centred column (--page-max), the same the top bar's title stands on. `wide` fills the sheet: a board, a
+ * calendar, a map (its TopBar takes `wide` too). Every page starts here so titles and content line up on all of them. */
+export function Page({ className, wide, ...props }: ComponentProps<"section"> & { wide?: boolean }) {
+  return <section {...props} className={cx("zr-page flex w-full flex-col gap-12 px-(--page-pad) pt-2 pb-16 phone:gap-8 phone:pb-8", !wide && "mx-auto max-w-(--page-max)", className)} />
 }
 
 const pillStyles = cva("zr-pill inline-flex h-5.5 items-center rounded-full px-2.5 text-label font-medium", {

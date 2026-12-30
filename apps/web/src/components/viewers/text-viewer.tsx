@@ -16,7 +16,7 @@ export function TextViewer({ source, text, editor }: ViewerProps) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus so the keyboard can scroll it (WCAG 2.1.1).
     // biome-ignore lint/a11y/useSemanticElements: a `pre` keeps the whitespace of the text; a `section` would not.
-    <pre className="m-0 min-h-0 flex-1 overflow-auto bg-code p-3 font-[ui-monospace,'SF_Mono',Menlo,Consolas,monospace] text-small leading-[1.5] whitespace-pre text-fg" tabIndex={0} role="region" aria-label={source.name}>
+    <pre className="m-0 min-h-0 flex-1 overflow-auto bg-code p-3 font-mono text-small leading-[1.5] whitespace-pre text-fg" tabIndex={0} role="region" aria-label={source.name}>
       {shown}
     </pre>
   )
