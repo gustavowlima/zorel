@@ -181,7 +181,7 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
             Clipboard.setStringAsync(text).then(() => setCopied(true), () => {})
           }}
         >
-          <T kind="small" strong="semibold" tone={copied ? "success" : "accentText"}>
+          <T kind="small" strong="semibold" tone={copied ? "success" : "secondary"}>
             {copied ? t("mobile.md.copied") : t("mobile.md.copy")}
           </T>
         </Pressable>
@@ -193,7 +193,7 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
       </ScrollView>
       {cut && (
         <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.md.showAll", { count: total })} hitSlop={space.s} onPress={() => setOpen(true)}>
-          <T kind="small" strong="semibold" tone="accentText">
+          <T kind="small" strong="semibold" tone="secondary">
             {t("mobile.md.showAll", { count: total })}
           </T>
         </Pressable>

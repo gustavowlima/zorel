@@ -30,7 +30,7 @@ export function TabsBar({ sheet, onMenu, onAdd }: { sheet: Sheet; onMenu: (at: {
     requestAnimationFrame(() => (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus())
   }
   return (
-    <div className="flex items-center gap-1 border-t border-border bg-surface p-2">
+    <div className="flex items-center gap-1 border-t border-border bg-canvas p-2">
       <div role="tablist" aria-label={m("tabs")} className="flex min-w-0 items-center gap-1 overflow-x-auto" onKeyDown={arrows}>
         {order.map((id) => {
           const t = model.wb.tabs[id]!
@@ -44,7 +44,7 @@ export function TabsBar({ sheet, onMenu, onAdd }: { sheet: Sheet; onMenu: (at: {
               data-tab={id}
               aria-selected={id === tab.id}
               tabIndex={id === tab.id ? 0 : -1}
-              className={cx("h-(--control-h-sm) cursor-default bg-transparent px-3 text-small whitespace-nowrap text-fg-muted outline-none hover:bg-hover aria-selected:bg-control-active aria-selected:text-fg", CORNER)}
+              className={cx("h-(--control-h-sm) cursor-default bg-transparent px-3 text-small whitespace-nowrap text-fg-muted outline-none hover:bg-hover aria-selected:bg-select aria-selected:text-fg", CORNER)}
               onClick={() => sheet.selectTab(id)}
               onDoubleClick={() => !readOnly && sheet.rename(id)}
               onContextMenu={(e) => {

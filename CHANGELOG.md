@@ -33,6 +33,10 @@ section is also the release's notes on GitHub.
   repeated, buttons sit in one place at the top, tabs that don't fit fade at the edge, and names are no longer cut in lists. Agenda opens
   on the day and Routines on the list, the month shows dots, and an artifact's bar takes one line.
 
+- **The phone app has the new design too:** white main buttons, your messages in a calm grey bubble, coral for now, and a model list that
+  starts with the current models and shows how much of each limit is used.
+- **Sheets, date pickers and check boxes follow the new design,** with lighter grid lines and one check box everywhere.
+
 ### Added
 
 - **Search in Tasks and in Agenda,** by title.
@@ -40,6 +44,9 @@ section is also the release's notes on GitHub.
 ### Fixed
 
 - **Back finds a page where you left it** instead of at its top, on the computer too.
+- **Copying from one board to another keeps everything.** A pasted picture now belongs to the board it was pasted in, so it stays when the
+  first board is deleted and everyone who sees the second one sees it. Lines you routed by hand land with their shapes, a pasted group is
+  a group of its own, and what you paste in an empty board is shown whole. Moving and duplicating keep hand-routed lines in place too.
 - **Routines no longer runs past the edge of a phone's screen,** and an agent's name can be read inside your own message.
 
 ## [0.8.15] - 2026-12-29

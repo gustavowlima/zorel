@@ -1,4 +1,4 @@
-// A conversation's pieces (frame 06, DeskBubble and DeskMessage): the person's blue bubble on the right, as on the desktop; an agent's reply
+// A conversation's pieces (frame 06, DeskBubble and DeskMessage): the person's raised bubble on the right, as on the desktop; an agent's reply
 // with its face, name and time, its Markdown in a quiet bubble and its trace chip
 // ("5 etapas · 27 s ›", trace.tsx); the reply being written with a blue cursor; and the crew of the
 // top (the chat's faces, overlapped, with the amber or blue dot of what they are doing).
@@ -18,15 +18,14 @@ import { TraceChip } from "./trace"
 import { MessageActions, QuoteCard, ReplyExtras, TaskCard } from "./reply-parts"
 import { chipOf, isPicture, liveChip } from "./view"
 
-const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)
+const CURSOR = "▍" // the live reply's coral cursor (still: nothing blinks)
 
-// The person's message: a blue bubble on the right, its bottom right corner tighter. Someone else's (a shared channel) is their
+// The person's message: a raised bubble on the right, its bottom right corner tighter. Someone else's (a shared channel) is their
 // name over the text on the left, behind a thin rule.
 // A picture shows as a thumbnail (opens full screen); any other file as a chip with its name.
 export function Bubble({ text: sent, message, files, failed = false, onRetry, author, device }: { text: string; message?: Message | undefined; files?: ReadonlyArray<ShownFile> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined; device?: Device | undefined }) {
   const { quote, text } = readQuote(sent)
   const [acting, setActing] = useState(false) // a tap shows Reply and Copy, which the desktop shows on hover
-  const tone = author === undefined ? "onAccent" : "text"
   return (
     <View style={[styles.mine, author !== undefined && styles.theirs]}>
       {author !== undefined && (
@@ -41,8 +40,8 @@ export function Bubble({ text: sent, message, files, failed = false, onRetry, au
         onPress={() => setActing(!acting)}
         style={[author === undefined ? styles.bubble : styles.ruled, failed && styles.faded]}
       >
-        {quote ? <QuoteCard quote={quote} messageId={message?.id} tone={author === undefined ? "onAccent" : "secondary"} /> : null}
-        <T kind="body" tone={tone}>
+        {quote ? <QuoteCard quote={quote} messageId={message?.id} /> : null}
+        <T kind="body">
           {text}
         </T>
       </Pressable>
@@ -119,7 +118,7 @@ export function Reply({ message: m, agents, round, children }: { message: Messag
 }
 
 // A reply being written: the author's ring, the live chip (opens the trace as it runs), what it asks (children) and the text
-// with a blue cursor.
+// with a coral cursor.
 export function LiveReply({ live, agents, children }: { live: LiveTurn; agents: ReadonlyArray<Agent>; children?: ReactNode }) {
   const waiting = live.steps.some((s) => s.status === "waiting") // on the person: nothing is being written
   return (
@@ -132,7 +131,7 @@ export function LiveReply({ live, agents, children }: { live: LiveTurn; agents: 
           {t("activity.paused")}
         </T>
       ) : waiting ? null : (
-        <T kind="body" tone="accentText" accessible={false}>
+        <T kind="body" tone="now" accessible={false}>
           {CURSOR}
         </T>
       )}
@@ -143,7 +142,7 @@ export function LiveReply({ live, agents, children }: { live: LiveTurn; agents: 
 const styles = StyleSheet.create({
   mine: { alignItems: "flex-end", gap: space.xs },
   theirs: { alignItems: "flex-start" }, // another person's message in a shared channel: on the left, named
-  bubble: { maxWidth: "92%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.accent, borderRadius: radius.bubble, borderBottomRightRadius: radius.bubbleTail },
+  bubble: { maxWidth: "92%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.raised, borderRadius: radius.bubble, borderBottomRightRadius: radius.bubbleTail },
   ruled: { maxWidth: "92%", paddingLeft: space.m, borderLeftWidth: 2, borderLeftColor: color.borderStrong },
   said: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.surface, borderRadius: radius.bubble, borderTopLeftRadius: radius.bubbleTail },
   faded: { opacity: 0.6 },

@@ -4,11 +4,11 @@ import { Animated, Pressable, TextInput, type TextInputProps, View } from "react
 import { t } from "@zorel/i18n"
 import { Check } from "./icons"
 import { useReducedMotion } from "./motion"
-import { color, size, space, type } from "./theme"
+import { caret, color, size, space, type } from "./theme"
 import { T } from "./ui-text"
 import { SEGMENT_H, styles } from "./ui-styles"
 
-// DeskSwitch: 36×20, blue when on, takes effect at once (never a Save). The knob springs across.
+// DeskSwitch: 36×20, ink when on, takes effect at once (never a Save). The knob springs across.
 export function Switch({ value, onValueChange, label, hint, disabled = false }: { value: boolean; onValueChange: (on: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
   const reduced = useReducedMotion()
   const x = useRef(new Animated.Value(value ? 1 : 0)).current
@@ -25,16 +25,16 @@ export function Switch({ value, onValueChange, label, hint, disabled = false }: 
       disabled={disabled}
       onPress={() => onValueChange(!value)}
       hitSlop={{ top: space.m, bottom: space.m, left: space.s, right: space.s }}
-      style={[styles.switch, { backgroundColor: value ? color.accent : color.controlActive, opacity: disabled ? 0.45 : 1 }]}
+      style={[styles.switch, { backgroundColor: value ? color.primary : color.controlActive, opacity: disabled ? 0.45 : 1 }]}
     >
-      <Animated.View style={[styles.knob, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, SWITCH_TRAVEL] }) }] }]} />
+      <Animated.View style={[styles.knob, value && { backgroundColor: color.onPrimary }, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, SWITCH_TRAVEL] }) }] }]} />
     </Pressable>
   )
 }
 const SWITCH_TRAVEL = 16
 
 // A round check mark box for a pick-list row's trailing slot.
-export const Tick = ({ on }: { on: boolean }) => <View style={[styles.box, on && styles.boxOn]}>{on && <Check size={12} color={color.onAccent} />}</View>
+export const Tick = ({ on }: { on: boolean }) => <View style={[styles.box, on && styles.boxOn]}>{on && <Check size={12} color={color.onPrimary} />}</View>
 
 type FieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & { label: string; error?: string | undefined; hint?: string | undefined }
 export function Field({ label, error, hint, ...input }: FieldProps) {
@@ -47,7 +47,7 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
         accessibilityLabel={label}
         accessibilityHint={error ?? hint}
         placeholderTextColor={color.muted}
-        selectionColor={color.accent}
+        {...caret}
         style={[styles.input, type.body, input.multiline && { paddingVertical: space.m }, error ? { borderColor: color.danger, borderWidth: 1.5 } : null]}
         {...input}
       />

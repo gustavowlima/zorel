@@ -30,10 +30,10 @@ type Tab = "today" | "all" | "scheduled"
 const DONE_DAYS = 7
 
 const GROUP: Record<TaskState, { title: () => string; tone: Tone }> = {
-  yourTurn: { title: () => t("mobile.tasks.group.yourTurn"), tone: "accentText" },
+  yourTurn: { title: () => t("mobile.tasks.group.yourTurn"), tone: "text" },
   needsYou: { title: () => t("mobile.tasks.group.needsYou"), tone: "warning" },
   blocked: { title: () => t("mobile.tasks.group.blocked"), tone: "danger" },
-  working: { title: () => t("mobile.tasks.group.working"), tone: "accentText" },
+  working: { title: () => t("mobile.tasks.group.working"), tone: "text" },
   waiting: { title: () => t("mobile.tasks.group.waiting"), tone: "muted" },
   queued: { title: () => t("mobile.tasks.group.queued"), tone: "dim" }
 }

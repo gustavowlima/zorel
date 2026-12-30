@@ -57,7 +57,7 @@ export function NoteLineView({ line }: { line: NoteLine }) {
             {t("mobile.chat.quote", { reason: line.reason })}
           </T>
           {!open && line.reason.length > 120 && (
-            <T kind="small" strong="semibold" tone="accentText">
+            <T kind="small" strong="semibold" tone="secondary">
               {t("mobile.chat.seeMore")}
             </T>
           )}

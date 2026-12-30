@@ -24,7 +24,7 @@ function Navigation() {
   const dark = Platform.OS !== "ios" || scheme !== "light"
   const color = palette[dark ? "dark" : "light"]
   const base = dark ? DarkTheme : DefaultTheme
-  const theme = { ...base, colors: { ...base.colors, background: color.canvas, card: color.canvas, text: color.text, primary: color.accent, border: color.border } }
+  const theme = { ...base, colors: { ...base.colors, background: color.canvas, card: color.canvas, text: color.text, primary: color.primary, border: color.border } }
   return (
     <SafeAreaProvider>
       <ThemeProvider value={theme}>

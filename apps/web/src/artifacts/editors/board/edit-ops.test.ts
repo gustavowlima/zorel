@@ -105,3 +105,14 @@ test("groups two or more shapes, never arrows, and ungroups the whole group", ()
   expect(g.elements.map((e) => e.groupId)).toEqual(["g1", "g1", undefined, undefined])
   expect(ungroupElements(g, ids("a")).elements.every((e) => e.groupId === undefined)).toBe(true)
 })
+
+test("a manual route goes along when both its shapes move or are duplicated; with one it stays", () => {
+  const b = els({ id: "a", type: "rect", groupId: "g" }, { id: "b", type: "rect", x: 300, groupId: "g" }, { id: "l", type: "arrow", route: "elbow", via: [160, 30], from: { shape: "a", side: "right" }, to: { shape: "b", side: "left" } })
+  expect(moveElements(b, ids("a", "b"), 10, 5).elements[2]!.via).toEqual([170, 35])
+  expect(moveElements(b, ids("a"), 10, 5).elements[2]!.via).toEqual([160, 30])
+  let k = 0
+  const d = duplicate(b, ids("a", "b"), () => `d${++k}`).board.elements
+  expect(d[5]!.via).toEqual([184, 54])
+  expect(d[3]!.groupId).toBe(d[4]!.groupId)
+  expect(d[3]!.groupId).not.toBe("g")
+})

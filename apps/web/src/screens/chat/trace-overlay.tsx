@@ -24,7 +24,7 @@ const ROW_BASE = "flex w-full items-center bg-transparent p-0 text-left text-fg 
 const BAR: Record<string, string> = {
   step: "bg-fg-muted",
   turn: "bg-bg-control-hover",
-  live: "bg-accent",
+  live: "bg-success",
   failed: "bg-danger",
   quiet: "bg-fg-dim",
   estimated: "border border-dashed border-fg-dim bg-transparent",

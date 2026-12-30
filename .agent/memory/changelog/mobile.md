@@ -27,3 +27,4 @@
 2026-11-26 | trace rows/why from the server; noteItem dispatcher; rounds indexed once; formatStepDuration | code-quality review
 2026-12-06 | removed the New agent entry (Zorel builder chat), the needsYou filter and the Zorel special cases; i18n mobile.agents.new/newHint/newPrompt dropped | spec 042: the built-in Zorel agent no longer exists, mobile gets no create flow
 2026-12-29 | Tasks: a command left running puts its task under Waiting, the row says what it waits for | spec 063: it read as Queued on the phone
+2026-12-30 | new look: tokens primary/onPrimary/past/now/next in native-tokens, ink buttons and switches, raised bubble, coral cursor, model picker folds older models (`byAge`) and shows the limits line | follow the web's new design; not seen on a device yet

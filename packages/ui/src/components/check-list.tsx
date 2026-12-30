@@ -1,8 +1,8 @@
-import { Check } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { Checkbox, CheckboxGroup } from "react-aria-components"
 import { cx } from "../cx"
-import { checkBoxStyles, fieldHintStyles } from "./looks"
+import { CheckMark } from "./check-box"
+import { fieldHintStyles } from "./looks"
 
 export interface CheckListProps {
   label: string
@@ -24,9 +24,7 @@ export function CheckList({ label, options, value, onChange, className }: CheckL
             {o.name}
             {o.hint && <span className={cx(fieldHintStyles, "truncate leading-4")}>{o.hint}</span>}
           </span>
-          <span className={cx(checkBoxStyles, "zr-check-box size-4.5 group-data-[selected]:border-primary group-data-[selected]:bg-primary")} aria-hidden>
-            <Check size={12} className="transition-[clip-path] duration-(--dur) ease-out [clip-path:inset(0_100%_0_0)] group-data-[selected]:[clip-path:inset(0)] motion-reduce:transition-none" />
-          </span>
+          <CheckMark />
         </Checkbox>
       ))}
     </CheckboxGroup>

@@ -20,6 +20,8 @@ export interface Options {
   onSelection(ids: readonly string[], board: Board): void
   /** Uploads a picture and says which artifact it became and how big it is (default: the engine's artifact upload). */
   upload?(file: File): Promise<{ id: string; w: number; h: number }>
+  /** Reads an image artifact back as a file, for a picture pasted from another board (default: from the engine). */
+  readImage?(artifactId: string): Promise<File>
   /** Something the person should hear about (a refused or failed picture), as a message key. */
   onNotice?(key: "imageRefused" | "imageFailed"): void
   /** The menu asks for a picture: the UI opens its file picker and calls `addImages` with the answer. */

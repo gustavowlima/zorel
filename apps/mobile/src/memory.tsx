@@ -16,7 +16,7 @@ import { MemoryGraph, MemoryPages } from "./memory-views"
 import { PlaceTop } from "./nav"
 import { PlaceScreen, PlaceScroll } from "./place-scroll"
 import { listMemories, listProjects, statusOf, updateMemory } from "./server"
-import { color, face, radius, size, space, type } from "./theme"
+import { caret, color, face, radius, size, space, type } from "./theme"
 import { Button } from "./ui-buttons"
 import { Segments } from "./ui-controls"
 import { Empty, Notice, SkeletonRows } from "./ui-feedback"
@@ -164,7 +164,7 @@ function MemoryList() {
             accessibilityLabel={t("mobile.memory.search")}
             placeholder={t("mobile.memory.search")}
             placeholderTextColor={color.dim}
-            selectionColor={color.accent}
+            {...caret}
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
@@ -262,7 +262,7 @@ function FactRow({ memory: m, origin, action, onPress, muted = false }: { memory
         </Pressable>
       ) : <View style={ui.grow} accessible accessibilityLabel={label}>{body}</View>}
       {action}
-      {m.essential && <Pin size={16} color={color.accentText} />}
+      {m.essential && <Pin size={16} color={color.text} />}
     </View>
   )
 }

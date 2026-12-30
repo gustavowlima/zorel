@@ -8,11 +8,11 @@ import { color, size } from "./theme"
 import { T, type Tone } from "./ui-text"
 import { styles } from "./ui-styles"
 
-// DeskButton: primary is the one solid blue action of a screen; secondary the tonal fill; ghost text only (text-2);
+// DeskButton: primary is the one solid ink action of a screen; secondary the tonal fill; ghost text only (text-2);
 // link a blue text action; danger the destructive one in red text. The controls' corner; main 44 high, compact (a card's) 40.
 type Variant = "primary" | "secondary" | "ghost" | "link" | "danger"
 const BUTTON: Record<Variant, { fill?: ColorValue; ink: Tone }> = {
-  primary: { fill: color.accent, ink: "onAccent" },
+  primary: { fill: color.primary, ink: "onPrimary" },
   secondary: { fill: color.control, ink: "text" },
   ghost: { ink: "secondary" },
   link: { ink: "accentText" },

@@ -20,6 +20,7 @@ const names = {
   frame: "bg-frame", code: "bg-code", field: "bg-field", control: "bg-control", controlActive: "control-active",
   fill: "select", fillFaint: "bg-hover", text: "text", secondary: "text-secondary", muted: "text-muted", dim: "text-dim",
   accent: "accent", onAccent: "on-accent", accentText: "accent-text", accentSoft: "accent-soft",
+  primary: "primary", onPrimary: "on-primary", past: "past", now: "now", next: "next",
   addSoft: "diff-add", delSoft: "diff-del", warning: "warning", warningSoft: "warning-soft",
   success: "success", successSoft: "success-soft", danger: "danger", dangerSoft: "danger-soft",
   border: "border", borderStrong: "border-floating", onAgent: "eye", eye: "eye"

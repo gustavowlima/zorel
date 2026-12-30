@@ -1,7 +1,7 @@
 // The pieces of the grid that only draw: headers, a row of cells, the selection, other people's cursors, the cell editor.
 // They get plain data and callbacks; the geometry comes from layout.ts and the state from the Sheet.
 import { cellRef, type Finds } from "./find"
-import { PresenceFlag, cx } from "@zorel/ui"
+import { checkBoxStyles, PresenceFlag, cx } from "@zorel/ui"
 import { Check, ChevronDown } from "@zorel/icons"
 import { memo, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { isHidden } from "./axis"
@@ -19,7 +19,7 @@ import type { RowMap } from "./row-map"
 import type { Axis, Tab } from "@zorel/sheet-core"
 
 const range = (s: Span) => Array.from({ length: s.end - s.start }, (_, i) => s.start + i)
-const HEAD = "absolute box-border flex items-center justify-center border-r border-b border-border bg-surface text-label text-fg-muted select-none data-[on]:bg-[image:linear-gradient(var(--color-accent-faint),var(--color-accent-faint))] data-[on]:text-accent-text"
+const HEAD = "absolute box-border flex items-center justify-center border-r border-b border-border/60 bg-canvas text-label text-fg-muted select-none data-[on]:bg-[image:linear-gradient(var(--color-accent-faint),var(--color-accent-faint))] data-[on]:text-accent-text"
 export const cellId = (uid: string, r: number, c: number) => `${uid}-${r}-${c}`
 
 /** A box of no size that stays in view while the content scrolls (the frozen panes); what it holds is positioned inside it. */
@@ -61,9 +61,9 @@ export function ColumnHeaders({ span, rect, cols, frozen, tab, editable, onResiz
     </div>
   )
   return (
-    <div className="sticky top-0 z-4 border-b border-border-strong bg-surface" role="row" aria-rowindex={1} style={{ height: HEAD_H, width: HEAD_W + cols.total }}>
+    <div className="sticky top-0 z-4 border-b border-border bg-canvas" role="row" aria-rowindex={1} style={{ height: HEAD_H, width: HEAD_W + cols.total }}>
       {frozen > 0 && <Pane edge="cols" left={HEAD_W} className="z-5">{range({ start: 0, end: frozen }).filter((c) => cols.size(c) > 0).map((c) => head(c, cols.pos(c)))}</Pane>}
-      <div className="sticky left-0 z-5 border-r border-border-strong bg-surface" role="columnheader" aria-label={m("grid")} style={{ width: HEAD_W, height: HEAD_H }} />
+      <div className="sticky left-0 z-5 border-r border-border bg-canvas" role="columnheader" aria-label={m("grid")} style={{ width: HEAD_W, height: HEAD_H }} />
       {range(span).filter((c) => c >= frozen && cols.size(c) > 0).map((c) => head(c, HEAD_W + cols.pos(c)))}
     </div>
   )
@@ -84,7 +84,7 @@ export function RowHeaders({ span, rect, rows, track, frozen, tab, editable, onR
     )
   }
   return (
-    <div className="sticky left-0 z-3 border-r border-border-strong bg-surface" style={{ width: HEAD_W, height: track.total }}>
+    <div className="sticky left-0 z-3 border-r border-border bg-canvas" style={{ width: HEAD_W, height: track.total }}>
       {frozen > 0 && <Pane edge="rows" top={HEAD_H} className="z-5">{Array.from({ length: frozen }, (_, r) => head(r))}</Pane>}
       {range(span).filter((r) => r >= frozen).map(head)}
     </div>
@@ -106,7 +106,7 @@ const findMark = (finds: Finds | undefined, r: number, c: number) => (finds ? (f
 /** A checkbox cell, drawn like the app's checkbox. The grid handles the press (it is a hook), so the mark needs no handler per cell. */
 const CheckMark = ({ on, label }: { on: boolean; label: string }) => (
   // biome-ignore lint/a11y/useSemanticElements: a native checkbox would take the focus and the keys from the grid
-  <button type="button" role="checkbox" aria-checked={on} aria-label={m("checkbox")} tabIndex={-1} data-sheet-hook="check" data-at={label} className={cx("mx-auto flex size-4 flex-none cursor-default items-center justify-center rounded-tag border p-0", on ? "border-accent bg-accent text-on-accent" : "border-border-strong bg-field")}>
+  <button type="button" role="checkbox" aria-checked={on} aria-label={m("checkbox")} tabIndex={-1} data-sheet-hook="check" data-at={label} className={cx(checkBoxStyles, "mx-auto size-4 cursor-default p-0", on && "border-primary bg-primary")}>
     {on && <Check size={12} aria-hidden />}
   </button>
 )

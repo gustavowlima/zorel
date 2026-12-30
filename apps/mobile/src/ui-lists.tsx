@@ -42,9 +42,10 @@ type RowProps = {
   strong?: boolean // 600 title (a card with an action)
   subTone?: Tone
   selected?: boolean
+  expanded?: boolean // a row that folds others under it
   lines?: number // the sub's lines (1)
 }
-export function Row({ title, sub, lead, trailing, time, onPress, label, hint, strong = false, subTone = "muted", selected = false, lines = 1 }: RowProps) {
+export function Row({ title, sub, lead, trailing, time, onPress, label, hint, strong = false, subTone = "muted", selected = false, expanded, lines = 1 }: RowProps) {
   const body = (
     <>
       {lead}
@@ -73,7 +74,7 @@ export function Row({ title, sub, lead, trailing, time, onPress, label, hint, st
       accessibilityRole="button"
       accessibilityLabel={label ?? [title, sub, time].filter(Boolean).join(", ")}
       accessibilityHint={hint}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, expanded }}
       onPress={onPress}
       style={({ pressed }) => [look, pressed && { backgroundColor: color.fillFaint }]}
     >
@@ -82,7 +83,7 @@ export function Row({ title, sub, lead, trailing, time, onPress, label, hint, st
   )
 }
 
-// A section's head over a card: 15/600 as on the desktop, an optional count beside it, an optional blue link at the right.
+// A section's head over a card: 15/600 as on the desktop, an optional count beside it, an optional quiet action at the right.
 export function Section({ title, count, action }: { title: string; count?: number | string | undefined; action?: { label: string; onPress: () => void; hint?: string } | undefined }) {
   return (
     <View style={styles.section}>
@@ -93,7 +94,7 @@ export function Section({ title, count, action }: { title: string; count?: numbe
       <View style={styles.grow} />
       {action && (
         <Pressable accessibilityRole="link" accessibilityLabel={action.label} accessibilityHint={action.hint} onPress={action.onPress} hitSlop={space.m}>
-          <T kind="section" tone="accentText">
+          <T kind="section" tone="muted">
             {action.label}
           </T>
         </Pressable>

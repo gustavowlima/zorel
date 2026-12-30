@@ -11,7 +11,7 @@ import { NewChannelSheet } from "../new-channel"
 import { PlaceTop } from "../nav"
 import { SearchGlyph } from "../work-glyphs"
 import { groupRecent, type RecentGroup } from "../rows"
-import { color, margin, radius, size, space, type } from "../theme"
+import { caret, color, margin, radius, size, space, type } from "../theme"
 import { Button, IconButton } from "../ui-buttons"
 import { Empty, Notice, SkeletonRows } from "../ui-feedback"
 import { Card, Section } from "../ui-lists"
@@ -75,7 +75,7 @@ function RecentList() {
                 accessibilityLabel={t("mobile.recent.search")}
                 placeholder={t("mobile.recent.search")}
                 placeholderTextColor={color.dim}
-                selectionColor={color.accent}
+                {...caret}
                 value={query}
                 onChangeText={setQuery}
                 autoCorrect={false}

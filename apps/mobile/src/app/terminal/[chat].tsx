@@ -30,7 +30,7 @@ import { isRelayDevice, relaySocket } from "../../relay"
 import { closeTerminal, listProjects, listTerminals, session } from "../../server"
 import { type Confirmation, signedAction, socketSignature } from "../../signed"
 import { type Ansi, EMPTY_TERM, feed, gridOf, KEY_BYTES, lastOutput, spansOf, type Term, TERM_KEYS, type TermKey, terminalPath, textOf, withCtrl } from "../../term"
-import { agentHues, color, margin, radius, size, space, type } from "../../theme"
+import { caret, agentHues, color, margin, radius, size, space, type } from "../../theme"
 import { Button, IconButton } from "../../ui-buttons"
 import { Empty, Notice, Sheet, SkeletonRows } from "../../ui-feedback"
 import { Card, Row } from "../../ui-lists"
@@ -347,7 +347,7 @@ function Screen() {
                   hitSlop={{ top: KEY_SLOP, bottom: KEY_SLOP }}
                   style={({ pressed }) => [styles.key, on && ui.selected, on && styles.keyOn, { opacity: phase !== "live" ? 0.45 : pressed ? 0.7 : 1 }]}
                 >
-                  <T kind="section" strong="medium" tone={on ? "accentText" : "secondary"} numberOfLines={1}>
+                  <T kind="section" strong="medium" tone={on ? "text" : "secondary"} numberOfLines={1}>
                     {t(`mobile.terminal.keyCap.${k}`)}
                   </T>
                 </Pressable>
@@ -374,7 +374,7 @@ function Screen() {
               autoCorrect={false}
               spellCheck={false}
               returnKeyType="send"
-              selectionColor={color.accent}
+              {...caret}
               style={[styles.input, styles.mono]}
             />
           </View>
@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
   toEnd: { position: "absolute", alignSelf: "center", bottom: space.m, minHeight: size.touch, paddingHorizontal: space.l, justifyContent: "center", borderRadius: radius.round, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
   keys: { flexDirection: "row", gap: 6, paddingHorizontal: space.m, paddingTop: space.m - 2, paddingBottom: 6 },
   key: { flex: 1, minWidth: 0, height: size.send, alignItems: "center", justifyContent: "center", borderRadius: radius.control - 2, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
-  keyOn: { borderColor: color.accent },
+  keyOn: { borderColor: color.primary },
   inputRow: { flexDirection: "row", alignItems: "center", gap: space.s, marginHorizontal: space.m, marginTop: space.xs, minHeight: size.field - space.xs, paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   input: { flex: 1, minHeight: size.touch, color: color.text, ...type.section },
   cross: { transform: [{ rotate: "45deg" }] }, // × : the plus turned

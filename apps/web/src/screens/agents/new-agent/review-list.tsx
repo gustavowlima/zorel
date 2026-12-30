@@ -1,5 +1,5 @@
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Field, IconButton, Switch } from "@zorel/ui"
+import { AgentFace, Button, Field, IconButton, Switch, CheckBox } from "@zorel/ui"
 import { Pencil, Plus, Trash } from "@zorel/icons"
 import { TEAM_MAX } from "../rules"
 import { Body, Foot } from "./parts"
@@ -46,7 +46,7 @@ export function ReviewList({ items, busy, place, project, teamName, onTeamName, 
           return (
             <article key={id} className="na-candidate flex flex-none items-start gap-3 rounded-card border border-border p-4 max-[520px]:flex-wrap" data-picked={item.selected && !createdId || undefined}>
               {!createdId && (
-                <input type="checkbox" className="mt-2 size-4 shrink-0 cursor-default accent-accent" aria-label={t("newAgent.flow.pick", { name })} checked={item.selected} disabled={busy}
+                <CheckBox className="mt-2" label={t("newAgent.flow.pick", { name })} isSelected={item.selected} isDisabled={busy}
                   onChange={() => onChange(items.map((row) => row.id === id ? { ...row, selected: !row.selected } : row))} />
               )}
               <AgentFace name={name} color={item.color} size={36} />

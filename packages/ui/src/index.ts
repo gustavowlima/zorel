@@ -31,6 +31,7 @@ export { DANGER, WARNING, meterTone, type MeterTone } from "./components/meter-r
 export { ScrollRow, type ScrollRowProps } from "./components/scroll-row"
 export { ScrollRail, type ScrollRailItem, type ScrollRailProps } from "./components/scroll-rail"
 export { SortableList, reorderKeys, type SortableListProps } from "./components/sortable-list"
+export { CheckBox, type CheckBoxProps } from "./components/check-box"
 export { CheckList, type CheckListProps } from "./components/check-list"
 export { StatStrip, type StatStripProps } from "./components/stat-strip"
 export { Segmented, type SegmentedProps } from "./components/segmented"

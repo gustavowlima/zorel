@@ -64,6 +64,9 @@ export const moveSegment = (pts: ReadonlyArray<Point>, index: number, delta: num
 /** The interior vertices of a path as the flat, rounded `via` list; empty when the path has none (it is a straight line: nothing to store). */
 export const viaOf = (pts: ReadonlyArray<Point>): number[] => pts.slice(1, -1).flatMap((p) => [round(p.x), round(p.y)])
 
+/** The via list moved by a step. */
+export const shiftVia = (via: ReadonlyArray<number>, dx: number, dy: number): number[] => via.map((v, i) => round(v + (i % 2 ? dy : dx)))
+
 /** The via list as points. */
 export const viaPoints = (via: ReadonlyArray<number>): Point[] => Array.from({ length: via.length >> 1 }, (_, i) => ({ x: via[2 * i]!, y: via[2 * i + 1]! }))
 

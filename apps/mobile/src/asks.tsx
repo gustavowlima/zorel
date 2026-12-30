@@ -9,7 +9,7 @@ import { Preview, RequestCard } from "./decide"
 import { Check, Close, ClockGlyph } from "./icons"
 import { useLink } from "./link"
 import { usePending } from "./pending"
-import { color, radius, size, space, type } from "./theme"
+import { caret, color, radius, size, space, type } from "./theme"
 import { Button } from "./ui-buttons"
 import { Tick } from "./ui-controls"
 import { styles as ui } from "./ui-styles"
@@ -89,7 +89,7 @@ function Question({ approval: a }: { approval: Approval }) {
         accessibilityLabel={t("question.answer")}
         placeholder={t(options.length > 0 ? "question.other" : "question.placeholder")}
         placeholderTextColor={color.muted}
-        selectionColor={color.accent}
+        {...caret}
         value={typed}
         onChangeText={(text) => edit({ picked: text ? undefined : picked, typed: text })}
         editable={!off}

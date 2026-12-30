@@ -1,9 +1,10 @@
 // The controller and the tools against a real Yjs doc and a fake renderer: gestures in, doc and undo out.
-import { applyOps, type BoardElement, emptyBoard } from "@zorel/board-core"
+import { applyOps, type BoardElement, emptyBoard, serialize } from "@zorel/board-core"
 import { beforeEach, expect, test, vi } from "vitest"
 import * as Y from "yjs"
 import type { LiveRoom } from "../../shell/types"
 import { BoardController, type UiState } from "./controller"
+import { newElement } from "./edit-ops"
 import { emptyOverlay, type Renderer } from "./renderer"
 import { readBoard, writeBoard } from "./scene-sync"
 import { element as elementMenu, menuTraits } from "./menus"
@@ -21,13 +22,13 @@ let ui: UiState
 const notices: string[] = []
 const opened: Array<{ artifact: string }> = []
 const refreshed: string[] = []
-const open = (readOnly = false, upload?: (f: File) => Promise<{ id: string; w: number; h: number }>, name?: string) => {
+const open = (readOnly = false, upload?: (f: File) => Promise<{ id: string; w: number; h: number }>, name?: string, readImage?: (id: string) => Promise<File>) => {
   const me = name ? new Map([[doc.clientID, { kind: "person" as const, id: "me", name, hue: 1 }]]) : new Map()
   const room: LiveRoom = { doc, awareness: { setLocal() {}, states: () => me, onChange: () => () => {} } }
   const host = document.createElement("div")
   Object.defineProperty(host, "clientWidth", { value: 1000 })
   Object.defineProperty(host, "clientHeight", { value: 600 })
-  return new BoardController({ room, readOnly, host, renderer: fakeRenderer(), onUi: (s) => (ui = s), onSelection: () => {}, onNotice: (k) => notices.push(k), artifactId: "self", openRef: (r) => opened.push(r), ...(upload ? { upload } : {}) })
+  return new BoardController({ room, readOnly, host, renderer: fakeRenderer(), onUi: (s) => (ui = s), onSelection: () => {}, onNotice: (k) => notices.push(k), artifactId: "self", openRef: (r) => opened.push(r), ...(upload ? { upload } : {}), ...(readImage ? { readImage } : {}) })
 }
 const click = (c: BoardController, p: { x: number; y: number }) => { const s = TOOLS[c.tool].down(c, p, { shiftKey: false, screen: p }); s?.up(p, p) }
 const drag = (c: BoardController, a: { x: number; y: number }, b: { x: number; y: number }) => { const s = TOOLS[c.tool].down(c, a, { shiftKey: false, screen: a }); s?.move(b, b); s?.up(b, b) }
@@ -233,14 +234,42 @@ test("a file that is not an image, or is read-only, never reaches the server", a
   expect(upload).not.toHaveBeenCalled()
 })
 
-test("an image copied from one board pastes into another with the same artifact", async () => {
+test("an image pasted from another board becomes this board's own; pasted in its own board it is not sent again", async () => {
+  const c = open(false, async () => ({ id: "art-7", w: 100, h: 100 }))
+  await c.addImages([png()], { x: 0, y: 0 })
+  const text = c.copyText()!
+  c.pasteText(text)
+  expect(readBoard(doc).elements.map((e) => e.artifactId)).toEqual(["art-7", "art-7"])
+  doc = new Y.Doc()
+  const upload = vi.fn(async () => ({ id: "art-8", w: 100, h: 100 }))
+  const other = open(false, upload, undefined, async () => png())
+  other.pasteText(text)
+  expect(readBoard(doc).elements[0]).toMatchObject({ type: "image", artifactId: "art-7" })
+  await vi.waitFor(() => expect(readBoard(doc).elements[0]).toMatchObject({ artifactId: "art-8" }))
+  other.undo()
+  expect(readBoard(doc).elements).toHaveLength(0) // one step: the paste and its picture
+})
+
+test("a paste in an empty board is seen whole; in a board with things the view stays", () => {
+  const wide = serialize({ background: "default", elements: [0, 3000].map((x, i) => newElement("note", { x, y: 0, w: 160, h: 120 }, `w${i}`)) })
+  const c = open()
+  c.pasteText(wide)
+  const zoom = c.viewport.zoom
+  expect(zoom).toBeLessThan(1)
+  c.pasteText(wide)
+  expect(c.viewport.zoom).toBe(zoom)
+})
+
+test("a picture that cannot be sent again keeps the first one and says so", async () => {
   const c = open(false, async () => ({ id: "art-7", w: 100, h: 100 }))
   await c.addImages([png()], { x: 0, y: 0 })
   const text = c.copyText()!
   doc = new Y.Doc()
-  const other = open()
-  other.pasteText(text)
-  expect(readBoard(doc).elements[0]).toMatchObject({ type: "image", artifactId: "art-7" })
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+  open(false, async () => ({ id: "x", w: 1, h: 1 }), undefined, () => Promise.reject(new Error("gone"))).pasteText(text)
+  await vi.waitFor(() => expect(notices).toEqual(["imageFailed"]))
+  expect(readBoard(doc).elements[0]).toMatchObject({ artifactId: "art-7" })
+  spy.mockRestore()
 })
 
 test("Mod+B toggles bold on the selection: bold, then back to regular", () => {
