@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { ModelPickerView } from "./index"
-import { defaultChoice, entries, entryOf, modelName, noteOf, pick, splitModel, takesEffort, triggerLabel, validId, type AccountLike, type ModelChoice, type ModelInfoLike } from "./rules"
+import { byAge, defaultChoice, entries, entryOf, modelName, noteOf, pick, splitModel, takesEffort, triggerLabel, validId, type AccountLike, type ModelChoice, type ModelInfoLike } from "./rules"
 
 afterEach(cleanup)
 
@@ -74,7 +74,7 @@ test("a pick closes the float and reports the pinned choice; Automatic unpins it
   open()
   expect(screen.getByTestId("model-auto").getAttribute("aria-selected")).toBe("true")
   fireEvent.click(screen.getByTestId("model-custom"))
-  fireEvent.click(screen.getByRole("radio", { name: "High" }))
+  fireEvent.change(screen.getByRole("slider", { name: "Reasoning" }), { target: { value: "3" } })
   expect(changed).not.toHaveBeenCalled()
   fireEvent.click(screen.getByTestId("model-option-home-sonnet"))
   expect(changed).toHaveBeenLastCalledWith({ model: "claude-cli/sonnet", accountId: null, effort: "high", pinned: true })
@@ -93,10 +93,9 @@ test("the reasoning level shows for Claude and Codex with every level named, and
   const changed = vi.fn()
   render(<ModelPickerView value={defaultChoice()} models={models} accounts={accounts} onChange={changed} />)
   open()
-  const group = screen.getByRole("radiogroup", { name: "Reasoning" })
-  expect([...group.querySelectorAll("[role=radio]")].map((r) => r.textContent)).toEqual(["Default", "Low", "Medium", "High", "Max"])
-  expect(screen.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true")
-  fireEvent.click(screen.getByRole("radio", { name: "High" }))
+  const level = screen.getByRole("slider", { name: "Reasoning" })
+  expect([level.getAttribute("aria-valuetext"), level.getAttribute("max")]).toEqual(["Default", "4"])
+  fireEvent.change(level, { target: { value: "3" } })
   expect(changed).toHaveBeenCalledWith({ ...defaultChoice(), effort: "high" })
 })
 
@@ -104,8 +103,9 @@ test("the chosen level is the checked one and Default clears the effort", () => 
   const changed = vi.fn()
   render(<ModelPickerView value={{ ...defaultChoice(), effort: "medium" }} models={models} accounts={accounts} onChange={changed} />)
   open()
-  expect(screen.getByRole("radio", { name: "Medium" }).getAttribute("aria-checked")).toBe("true")
-  fireEvent.click(screen.getByRole("radio", { name: "Default" }))
+  const level = screen.getByRole("slider", { name: "Reasoning" })
+  expect(level.getAttribute("aria-valuetext")).toBe("Medium")
+  fireEvent.change(level, { target: { value: "0" } })
   expect(changed).toHaveBeenLastCalledWith({ ...defaultChoice(), effort: null })
 })
 
@@ -218,16 +218,35 @@ test("Automático opens on two choices; Customizado leads to the selection with 
   const search = screen.getByRole("searchbox")
   expect(back.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(["home"])
-  expect(screen.getByRole("radiogroup", { name: "Reasoning" })).toBeTruthy()
+  expect(screen.getByRole("slider", { name: "Reasoning" })).toBeTruthy()
   fireEvent.click(back)
   expect(screen.getByTestId("model-auto")).toBeTruthy()
   unmount()
   render(<ModelPickerView value={{ ...defaultChoice(), model: "claude-cli/opus", pinned: true }} automatic models={models} accounts={accounts} onChange={vi.fn()} />)
   open()
   expect(screen.getByRole("searchbox")).toBeTruthy()
-  expect(screen.getByRole("radiogroup", { name: "Reasoning" })).toBeTruthy()
+  expect(screen.getByRole("slider", { name: "Reasoning" })).toBeTruthy()
 })
 
 test("a model named with its full id gets the same note as its short id", () => {
   expect(noteOf("claude-cli/claude-sonnet-5-5", [model("claude-cli/claude-sonnet-5-5", { note: "Most efficient" })])).toBe("Balanced, everyday coding")
+})
+
+test("only the newest model of each family is current; a name with no version stays", () => {
+  const named = [["opus", "Opus 5.6"], ["claude-opus-5-5", "Opus 5.5"], ["claude-opus-5", "Opus 5"], ["haiku", "Haiku 5.5"], ["sol", "GPT-6.9-Sol"], ["terra", "GPT-6.10 Terra"], ["sol-new", "GPT-6.10-Sol"], ["default", "Default"]] as const
+  const list = named.map(([id, name]) => model(`claude-cli/${id}`, { name }))
+  expect(byAge("claude-cli", named.map(([id]) => id), list)).toEqual({ current: ["opus", "haiku", "terra", "sol-new", "default"], older: ["claude-opus-5-5", "claude-opus-5", "sol"] })
+})
+
+test("older models wait under Other models, open when one of them is the choice", () => {
+  const list = [model("claude-cli/opus", { name: "Opus 5.6" }), model("claude-cli/claude-opus-5-5", { name: "Opus 5.5" })]
+  const { unmount } = render(<ModelPickerView value={{ ...defaultChoice(), model: "claude-cli/opus" }} models={list} accounts={accounts} onChange={vi.fn()} />)
+  open()
+  expect(screen.queryByRole("option", { name: /Opus 5\.5/ })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Other models" }))
+  expect(screen.getByRole("option", { name: /Opus 5\.5/ })).toBeTruthy()
+  unmount()
+  render(<ModelPickerView value={{ ...defaultChoice(), model: "claude-cli/claude-opus-5-5" }} models={list} accounts={accounts} onChange={vi.fn()} />)
+  open()
+  expect(screen.getByRole("option", { name: /Opus 5\.5/, selected: true })).toBeTruthy()
 })

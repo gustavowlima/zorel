@@ -20,6 +20,7 @@
   --animate-drawer-in: zr-drawer-in var(--dur) var(--ease-out);
   --animate-nav-in: zr-nav-in var(--dur) var(--ease-out);
   --animate-nav-out: zr-nav-in var(--dur) ease-in reverse;
+  --animate-glide: zr-glide var(--dur-spring) var(--ease-out);
   --animate-rail-in: zr-rail-in var(--dur-fast) var(--ease-out);
 }
 /* Settings > Appearance > motion off sets html[data-motion="off"]: `motion-off:` styles an element under it. */
@@ -30,6 +31,7 @@
 /* The notch, the rounded corners and the home indicator (only a touch screen has them); --safe-b is 0 while the keyboard covers
    the indicator (apps/web shell/phone-nav.tsx). --dialog-room: the tallest a dialog gets, its overlay's margins and those taken out. */
 :root {
+  caret-color: var(--color-now);
   --safe-t: 0px; --safe-r: 0px; --safe-b: 0px; --safe-l: 0px;
   --dialog-room: calc(var(--app-h, 100dvh) - 1.5rem - 2px - var(--safe-t) - var(--safe-b));
 }
@@ -54,13 +56,29 @@
 @keyframes zr-nav-under { to { transform: translateX(-24%); opacity: 0.6; } }
 @keyframes zr-drawer-out { to { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-rail-in { from { opacity: 0; transform: translate(6px, -50%); } }
+@keyframes zr-glide { 35% { scale: 1.1 0.94; } } /* what slides to a new place stretches on the way */
 @keyframes zr-set-flash { from { background: var(--color-accent-faint); } to { background: transparent; } }
+
+/* A menu or a select has one highlight, which glides from row to row. A browser without anchors keeps each row's own fill (menuItemStyles). */
+@supports (anchor-name: --a) and (top: anchor(top)) {
+  .zr-menu { position: relative; anchor-scope: --zr-row; }
+  .zr-menu .zr-menu-item { position: relative; }
+  .zr-menu .zr-menu-item[data-focused] { anchor-name: --zr-row; }
+  .zr-menu .zr-menu-item:is([data-focused], [data-hovered]) { background: transparent; }
+  .zr-menu:has([data-focused])::before {
+    content: ""; position: absolute; position-anchor: --zr-row; inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: var(--radius-inset); background: var(--color-bg-control); pointer-events: none;
+    transition: inset var(--dur) var(--ease-out), background-color var(--dur-fast);
+  }
+  .zr-menu:has(.zr-danger[data-focused])::before { background: var(--color-danger-soft); }
+  @media (prefers-reduced-motion: reduce) { .zr-menu::before { transition: none; } }
+}
 
 .zr-leaving .zr-drawer { animation: zr-drawer-out var(--dur) ease-in forwards; pointer-events: none; }
 /* Global motion rules. Reduced motion drops every React Aria enter and exit; "motion off" zeroes durations (the spinners keep turning). */
 @media (prefers-reduced-motion: reduce) { [data-entering], [data-exiting] { animation: none; } }
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }
-html[data-motion="off"] .zr-spinner, html[data-motion="off"] .sh-ring { animation-duration: 0.8s !important; }
+html[data-motion="off"] .zr-spinner { animation-duration: 0.8s !important; }
 /* The screen cross-fade (shell/view-transitions.ts): the sidebar and the strip keep still, only `.sh-screen` fades. */
 ::view-transition-group(root) { animation-duration: 0s; }
 ::view-transition-old(screen), ::view-transition-new(screen) { animation-duration: var(--dur); animation-timing-function: ease-out; }
@@ -129,14 +147,13 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   .zr-field[data-invalid] .zr-input { border-color: var(--color-danger); }
   .zr-input[data-size="sm"], .zr-search[data-size="sm"] { height: var(--control-h-sm); }
   .zr-input[data-size="sm"] { padding: 0 12px; font-size: var(--text-small); }
-  .zr-search-key { flex: none; font: inherit; font-size: var(--text-label); padding: 2px 7px; border-radius: var(--radius-tag); background: var(--color-bg-hover); }
   /* card, spinner */
   .zr-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 20px; }
   .zr-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-accent); border-radius: 50%; animation: zr-spin 0.8s linear infinite; }
   @keyframes zr-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .zr-spinner { animation-duration: 3s; } }
   .zr-menu-item, .zr-card { transition: background var(--dur-fast) ease, color var(--dur-fast) ease; }
-  /* A floating layer is lighter than the page, so what sits on it takes its own steps: depth never goes backwards. */
+  /* A floating layer has its own steps for what sits on it. */
   .zr-input::placeholder { color: var(--color-text-muted); opacity: 1; }
   .zr-modal, .zr-popover { --color-bg-surface: var(--color-float-surface); --color-bg-raised: var(--color-float-raised); }
   /* popover and menu */
@@ -180,12 +197,9 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   .zr-load-failed { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
   .zr-set-card .zr-load-failed { padding-bottom: 12px; }
   /* A section that fails as a whole reads as the card it would have been. */
-  .zb-section > .zr-load-failed { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg-surface); }
-  .zr-load-detail { margin: 0; font-size: var(--text-small); color: var(--color-text-dim); }
   /* skeleton */
   .zr-skel-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
   .zr-skel { display: block; width: var(--w, 100%); background: var(--color-bg-surface); border-radius: var(--radius-card); }
-  .zr-skel-row { height: var(--row-h); }
   .zr-skel { position: relative; overflow: hidden; }
   .zr-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); transform: translateX(-100%); animation: zr-sweep 1.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .zr-skel::after { animation: none; } }
@@ -198,7 +212,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-page { gap: 48px; }
 @media (max-width: 760px) { .mem-page { gap: 32px; } }
 .mem-head { display: flex; flex-direction: column; gap: 16px; }
-.mem-tabs-row { display: flex; align-items: center; gap: 12px; }
 .mem-owners { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .mem-owner-filter { font-weight: 400; }
 .mem-audience, .mem-meta { font-size: var(--text-small); color: var(--color-text-muted); }
@@ -257,7 +270,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-receipt { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 520px; padding: 8px 8px 8px 16px; background: var(--color-bg-float); border: 1px solid var(--color-border-floating); border-radius: var(--radius-card); box-shadow: var(--shadow-float); }
 .mem-receipt-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
 .mem-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.mem-menu-heading { padding: 6px 12px; font-size: var(--text-label); color: var(--color-text-dim); }
 .mem-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mem-pad { padding: 16px; }
 .mem-title { margin: 0; font-size: var(--text-headline); line-height: var(--leading-headline); font-weight: 600; letter-spacing: -0.03em; }
@@ -290,20 +302,41 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-link-form { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
 .mem-prose { outline: none; padding: 12px 16px; min-height: 120px; line-height: var(--leading-body); }
 .mem-editor:has(.mem-toolbar) .mem-prose { min-height: 240px; }
-.mem-prose :where(h1, h2, h3, h4, h5, h6) { margin: 16px 0 8px; line-height: var(--leading-title); }
-.mem-prose :where(p, ul, ol, pre, blockquote) { margin: 0 0 12px; }
-.mem-prose blockquote { padding-left: 12px; border-left: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
-.mem-prose :where(code) { background: var(--color-bg-code); border-radius: var(--radius-tag); padding: 0 4px; }
-.mem-prose pre { background: var(--color-bg-code); border-radius: var(--radius-block); padding: 12px; overflow: auto; }
+/* Written text: sizes follow the text around them (em), and the room above a heading is larger than the room under it. */
+.mem-prose :where(h1, h2, h3, h4, h5, h6) { margin: 1.6em 0 0.4em; font-size: 1em; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; }
+.mem-prose :where(h1) { margin-top: 1.4em; font-size: 1.875em; line-height: 1.2; letter-spacing: -0.025em; }
+.mem-prose :where(h2) { font-size: 1.375em; letter-spacing: -0.02em; }
+.mem-prose :where(h3) { font-size: 1.125em; }
+.mem-prose > :where(:first-child) { margin-top: 0; }
+.mem-prose :where(p, ul, ol, pre, blockquote) { margin: 0 0 0.9em; }
+.mem-prose :where(ul, ol) { padding-left: 1.5em; }
+.mem-prose :where(li) + li, .mem-prose :where(li) :where(ul, ol) { margin-top: 0.4em; }
+.mem-prose :where(li, li > div) > :where(p, ul, ol):last-child { margin-bottom: 0; }
+.mem-prose li::marker { color: var(--color-text-muted); }
+.mem-prose blockquote { padding-left: 1em; border-left: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
+.mem-prose blockquote > :last-child { margin-bottom: 0; }
+.mem-prose :where(code) { background: var(--color-bg-code); border-radius: var(--radius-tag); padding: 0.15em 0.4em; font-family: var(--font-mono); font-size: 0.875em; }
+.mem-prose pre { background: var(--color-bg-code); border: 1px solid var(--color-border); border-radius: var(--radius-item); padding: 0.9em 1.1em; overflow: auto; }
 .mem-prose pre code { background: none; padding: 0; }
-.mem-prose hr { border: 0; border-top: 1px solid var(--color-border); }
-.mem-prose a { color: var(--color-accent-text); }
-.mem-prose li.mem-task { list-style: none; display: flex; gap: 8px; margin-left: -20px; }
+.mem-prose hr { margin: 2em 0; border: 0; border-top: 1px solid var(--color-border); }
+.mem-prose a { color: var(--color-accent-text); text-decoration: underline; text-decoration-color: var(--color-accent-line); text-underline-offset: 0.2em; }
+/* A task: the app's check box (looks.ts) drawn on the native input, on the first line of its text; the pressable area is larger than the box. */
+.mem-prose li.mem-task { list-style: none; display: flex; gap: 0.65em; margin-left: -1.5em; }
+.mem-prose .mem-task > input { appearance: none; position: relative; flex: none; display: grid; place-content: center; --check: calc(var(--spacing) * 4.5); width: var(--check); height: var(--check); margin: calc((1lh - var(--check)) / 2) 0 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-tag); background: var(--color-bg-field); outline: none; transition: background-color var(--dur-fast), border-color var(--dur-fast); }
+.mem-prose .mem-task > input::before { content: ""; position: absolute; inset: -8px; }
+.mem-prose .mem-task > input:is(:hover, :focus-visible) { border-color: var(--color-border-field-hover); }
+.mem-prose .mem-task > input:checked { border-color: var(--color-primary); background: var(--color-primary); }
+.mem-prose .mem-task > input:checked::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid var(--color-on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.mem-prose .mem-task > input:checked + div > p { color: var(--color-text-muted); text-decoration: line-through; text-decoration-color: var(--color-border-strong); }
 .mem-raw { color: var(--color-text-secondary); white-space: pre-wrap; }
-.mem-prose table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0 0 12px; }
-.mem-prose :where(th, td) { border: 1px solid var(--color-border); padding: 6px 10px; vertical-align: top; text-align: left; }
+/* A table: one rounded frame, a line between rows and none between columns. Corners are on the cells, so nothing is clipped (a comment's dot sits outside). */
+.mem-prose table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; margin: 0.4em 0 1.4em; border: 1px solid var(--color-border); border-radius: var(--radius-item); }
+.mem-prose :where(th, td) { border: 0; border-bottom: 1px solid var(--color-border); padding: 0.6em 0.9em; vertical-align: top; text-align: left; }
+.mem-prose tr:last-child > :where(th, td) { border-bottom: 0; }
 .mem-prose :where(th, td) > p { margin: 0; }
-.mem-prose th { background: var(--color-bg-control); font-weight: 600; }
+.mem-prose th { background: var(--color-bg-hover); color: var(--color-text-muted); font-size: 0.875em; font-weight: 500; }
+.mem-prose tr:first-child > :first-child { border-top-left-radius: calc(var(--radius-item) - 1px); }
+.mem-prose tr:first-child > :last-child { border-top-right-radius: calc(var(--radius-item) - 1px); }
 .mem-prose .selectedCell { background: var(--color-bg-hover); }
 .mem-prose img { max-width: 100%; border-radius: var(--radius-tag); vertical-align: bottom; }
 .mem-prose img.ProseMirror-selectednode, .mem-prose .zr-img-wrap.ProseMirror-selectednode img { box-shadow: 0 0 0 2px var(--color-border-strong); }
@@ -315,7 +348,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-map-page > .mem-owners { padding: 0 var(--page-pad) 8px; }
 .mem-map-page, .mem-map-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mem-map-body { flex-direction: row; flex: 1; }
-.mem-map-head { padding: 24px 24px 0; overflow: auto; }
 .mem-map-ground { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .mem-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .mem-svg [role="button"] { cursor: default; outline: none; }

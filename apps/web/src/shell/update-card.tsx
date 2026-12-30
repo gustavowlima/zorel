@@ -34,7 +34,7 @@ export function UpdateCard({ folded, state, title, detail, action, dismiss }: Up
         <span className="truncate text-label leading-label text-fg-muted">{detail}</span>
         {state === "busy" && (
           <span className="mt-1.5 mr-1 block h-0.5 overflow-hidden rounded-full bg-hover" aria-hidden>
-            <i className="block h-full w-1/3 animate-[zr-travel_1.4s_ease-in-out_infinite_alternate] rounded-full bg-accent motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-60" />
+            <i className="block h-full w-1/3 animate-[zr-travel_1.4s_ease-in-out_infinite_alternate] rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-60" />
           </span>
         )}
       </div>

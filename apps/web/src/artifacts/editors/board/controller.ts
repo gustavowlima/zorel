@@ -10,7 +10,7 @@ import { type Anchor, type Grab, grabOf, plusBoxOf } from "./connector-handles"
 import { defaultBox, duplicate, propsOn, editElements, type ElementProps, groupElements, newElement, PROP_KEYS, removeElements, setColor, setText, boxOf, ungroupElements, unlockAll } from "./edit-ops"
 import { frameTab, tabReach, onTab } from "./frame-tab"
 import { saveBlob, selectionSvg, svgToPng, writeClipboard } from "./export-image"
-import { fitSize, isImageFile, uploadImage } from "./images"
+import { fitSize, imageFile, isImageFile, uploadImage } from "./images"
 import { linkOfRef, refOfLink, routeOfRef } from "../../shared/embed/ref-address"
 import { announce, othersOf } from "./presence"
 import { emptyOverlay, type Overlay, type Renderer } from "./renderer"
@@ -141,9 +141,7 @@ export class BoardController extends BoardCore {
     const at = this.pointer ? { center: { x: this.pointer.x + step, y: this.pointer.y + step } } : { offset: 24 + step }
     const out = pasteBoard(this.board, text, this.newId, at)
     if (!out) { const ref = refOfLink(text); return !!ref && this.addEmbed(ref) } // a pasted artifact link becomes an embed
-    this.commit(out.board)
-    this.select(out.ids)
-    return true
+    return this.addPasted(out)
   }
 
   /** Replaces the selection with the elements a clipboard text holds, centred where the selection was; one undo step. */
@@ -152,9 +150,40 @@ export class BoardController extends BoardCore {
     if (!box) return this.pasteText(text)
     const out = pasteBoard(removeElements(this.board, this.selection), text, this.newId, { center: { x: box.x + box.w / 2, y: box.y + box.h / 2 } })
     if (!out) return false
+    return this.addPasted(out)
+  }
+
+  private addPasted(out: { board: Board; ids: string[] }): boolean {
+    const had = new Set(this.board.elements.map((e) => e.artifactId))
+    const first = !this.board.elements.length
     this.commit(out.board)
     this.select(out.ids)
+    if (first) this.fitAll() // a whole board pasted in an empty one is seen whole
+    const pasted = new Set(out.ids)
+    void this.adoptImages(new Set(out.board.elements.flatMap((e) => (pasted.has(e.id) && e.artifactId && !had.has(e.artifactId) ? [e.artifactId] : []))))
     return true
+  }
+
+  /**
+   * Pictures pasted from another board belong to that one: they would go when it is deleted, and stay hidden from people who only
+   * see this one. Each is sent again as this board's own; until then (or when that fails) the element shows the first one.
+   */
+  private async adoptImages(from: ReadonlySet<string>): Promise<void> {
+    const upload = this.o.upload ?? ((file: File) => uploadImage(file, this.o.artifactId))
+    for (const old of from) {
+      this.uploading++
+      try {
+        const { id } = await upload(await (this.o.readImage ?? imageFile)(old))
+        const now = readBoard(this.doc)
+        // Not this person's undo step: undoing the paste takes the picture with it.
+        writeBoard(this.doc, now, { ...now, elements: now.elements.map((e) => (e.artifactId === old ? { ...e, artifactId: id } : e)) }, "adopt")
+      } catch (e) {
+        console.error("board image copy:", e)
+        this.o.onNotice?.("imageFailed")
+      } finally {
+        this.uploading--
+      }
+    }
   }
 
   /** The selection as a PNG on the clipboard. */

@@ -3,21 +3,25 @@ name: Zorel
 description: An AI agent workspace. Dark, premium, calm.
 # A copy of the main values. The source is packages/ui/src/tokens.css.
 colors:
-  frame: "#090909"
-  canvas: "#171717"
-  surface: "#1f1f1f"
-  raised: "#282828"
-  float: "#292929"
-  dialog: "#232323"
-  border: "rgb(255 255 255 / 9%)"
+  frame: "#08080a"
+  canvas: "#0f0f11"
+  surface: "#19191c"
+  raised: "#232327"
+  float: "#202024"
+  dialog: "#1c1c1f"
+  border: "rgb(255 255 255 / 8%)"
   border-strong: "rgb(255 255 255 / 14%)"
-  text: "#eeeeee"
-  text-muted: "#ababab"
+  text: "#ededf0"
+  text-muted: "#a2a2aa"
+  primary: "#ededf0"
+  past: "#b9b9c6"
+  now: "#ff7a59"
+  next: "#a78bfa"
   accent: "rgba(39, 103, 217, 1)"
   accent-text: "#8fb9ff"
   success: "rgba(90, 200, 144, 1)"
   warning: "rgba(233, 168, 76, 1)"
-  danger: "#ff938b"
+  danger: "#ff7f8a"
 typography:
   headline: { fontFamily: "Geist", fontSize: "28px", lineHeight: "34px", fontWeight: 600 }
   title: { fontFamily: "Geist", fontSize: "18px", lineHeight: "25px", fontWeight: 600 }
@@ -26,7 +30,7 @@ typography:
   small: { fontFamily: "Geist", fontSize: "13px", lineHeight: "18px", fontWeight: 400 }
   label: { fontFamily: "Geist", fontSize: "12px", lineHeight: "16px", fontWeight: 500 }
   code: { fontFamily: "Geist Mono", fontSize: "13px" }
-rounded: { tag: "6px", control: "8px", card: "12px", sheet: "16px", dialog: "16px" }
+rounded: { tag: "6px", control: "10px", card: "16px", sheet: "20px", dialog: "20px" }
 spacing: { control-sm: "30px", control: "36px", control-lg: "44px", row: "68px", page-pad: "32px", section: "48px" }
 ---
 
@@ -50,16 +54,21 @@ If the code and this file disagree, check the code and fix this file.
 `packages/ui/src/tokens.css` is the source. Use token classes (`bg-surface`, `text-fg-muted`,
 `rounded-card`, `h-(--control-h)`). No raw colours or new sizes in screens.
 
-**Surfaces**, each a visible step over the one under it: `frame` (black, the rail and lists),
-`canvas` (the sheet), `surface` (cards), `raised` (composer, your messages), `float` and `dialog`.
-Neutral greys, no hue. Borders only confirm a step.
+**Surfaces**: `frame` (black, the rail and lists), `canvas` (the page, near black), `surface` (cards: a step lighter, with a
+hairline), `raised` (the composer, your messages, the row that leads: lighter again), `float` and `dialog` (lighter than the page, with a deep shadow).
+The page is always darker than what sits on it.
+Near-neutral greys.
 
 **Inks**: `text-fg` and `text-fg-muted`. `fg-secondary` and `fg-dim` are for small details.
 
 **Colour means something:**
 - **Amber** (`warning`): it waits for the person. Also limits running out and other warnings.
-- **Blue** (`accent`): the one main action of a view. One solid blue button; the rest `secondary`.
-  Blue also marks what is switched on or chosen (a radio, a pressed tool, the "now" line in Agenda).
+- **Ink** (`primary`): the one main action of a view and what is switched on (a switch, a tick). One solid light button
+  (dark in the light theme); the rest `secondary`. Actions have no colour, so colour is left for time and state.
+- **Time**, Zorel's mark: **silver** (`past`) has happened, **coral** (`now`) is now, **violet** (`next`) is ahead. The line under the open tab,
+  the caret and the current hour are coral; what is coming on Home's day and Usage's forecast is violet. Thin lines and dots,
+  never text, an action or a state.
+- **Blue** (`accent`): links, unread, a pressed tool, a selection in an editor, and the brand (logo, sign-in poster).
 - **Green** (`success`): the step happening now.
 - **Red** (`danger`): failure, and actions that destroy (soft red button, red menu row).
 - **Artifact kinds**: `--kind-document|sheet|board|table|image|pdf|folder|file`, set by `data-kind`.
@@ -142,12 +151,20 @@ The row that leads what waits for you has a thin amber edge.
 **Side column**: no boxes. A 16px semibold title, then plain rows.
 
 **Buttons** (`Button`): `primary` (one per view), `secondary` (default), `ghost`, `danger`, `link`.
-Press shrinks to 0.97. Icon-only buttons use `IconButton`, which requires a label.
+Press shrinks to 0.98; hover never moves it. The solid one has a light top edge, the filled ones a hairline. Icon-only buttons use `IconButton`, which requires a label.
 
-**Tabs and segments** (`Tabs`, `Segmented`): muted words, no tray; one grey pill slides to the chosen one.
+**Tabs** (`Tabs`, `Segmented role="tabs"`) change what the page shows: words, with the coral line sliding under the open one. One row
+of tabs per screen. **`Segmented`** chooses a value or filters: words, with the chosen one on a raised pill (a tray behind them in the light theme only).
+**`Chart` with `forecast`** (Usage's total): silver behind, hatched below, coral up to today, then a dashed violet line in its band.
+**Written text** (`.mem-prose`: documents, notes, memory pages) has one set of rules in `packages/ui/src/components.css`, in `em`, so it follows the
+size around it. Tables, in text or as data, have a line between rows and none between columns; the first column is the name, in ink.
+**`StepSlider`** sets a level (the model's effort): a thin rail, a round knob, every level's name under its stop.
+
+**Corners**: 10px on controls (8px at 30px or smaller), 14px on menus, 16px on cards, 20px on dialogs. A corner inside another is the outer minus the gap.
 
 **Selects and menus**: `Select` variants `field`, `filter`, `toolbar`; options take a hint and a face.
-`Menu` and `ContextMenu` share entries; destructive rows go last.
+A menu is grey at rest: only the row under the pointer and the chosen one are in full ink, shortcuts are dim, and one highlight glides
+from row to row. `Menu` and `ContextMenu` share entries; destructive rows go last.
 
 **Dialogs**: sizes 420, 520, 640px; 18px title; a footer band with Cancel first and the action last,
 all filled. A change that cannot be undone asks first (`ConfirmDialog`), never `window.confirm`.
@@ -162,7 +179,7 @@ Loading an artifact is one centred ring (`CenterSpinner`), not a skeleton.
 Under 20px use `favicon.svg`, with larger eyes. Its colours are its own, not tokens. No honeycomb or hexagons anywhere.
 
 **Sign-in pages** have no card and no mascots. A blue poster (`Day`) shows a day of work rising through a coral "now" line with the real
-time: planned tasks are outlines below it, done ones are filled above it, and signing in takes the line to the bottom. It sits beside the
+time: two lanes of tasks (one on a phone); planned ones are outlines below it, done ones are filled above it, and signing in takes the line to the bottom. It sits beside the
 form from 960px and above it on a phone, holds still under the pointer and with reduced motion, and its tasks are fixed examples.
 The light theme is white with ink text: no pastel, no grey slabs, no glow.
 Never show the account's own agents or tasks there: nothing of it is public. Whoever signed in before is greeted and asked only for the password.
@@ -182,7 +199,9 @@ People are circles with initials (`PersonAvatar`), so people and agents never lo
   Always allow. Once answered it is one quiet line. Questions use the same frame.
 - Text of a live reply is revealed over a few frames (at once with reduced motion).
 - Row actions (copy, info) show on hover or focus.
-- **Composer**: one raised box, `rounded-panel`: attach, text, tools, Stop, Send.
+- **Composer**: one raised box: attach, text, tools, Stop, Send. On Home it has two layers: what you say, and a darker
+  strip under it with who does it, the project and the model.
+- **List icons** that are not a face sit on a small neutral tile (`iconTileStyles`), in the artifact kind's colour when there is one.
   Enter sends and Shift+Enter breaks the line; on touch Enter only breaks.
   `@`, `$`, `/` open a list above (arrows, Enter or Tab, Esc). `Mod+U` attaches.
   The context meter turns amber at 80%. What is sent during a turn waits in a queue tray.
@@ -216,8 +235,12 @@ two stay and a narrow "+N" lists the others.
 **Usage**: the range's total on one quiet line over the chart, then agents and accounts in rows.
 No giant numbers.
 
-**First run**: one question per screen in a 440px column, with Back, progress and Skip.
-A drawing above builds up with each answer. It is the only motion allowed past 300ms.
+**First run**: the sign-in's two halves. One question per screen, in this order: name, what to hand off, the agent, how much
+it does alone, an AI for it (last, because it is the only step with work in it). Skip and the progress on top; Back beside the main button.
+One question and few words per screen, options without boxes.
+The poster (`Stage`) answers as the person does: it greets them while they type, lists what the agent will do, shows which actions it
+takes alone at the chosen level (`RULES`, true to the engine's policy) and fills in once an AI is connected. Whatever it shows is also in
+the step. It is the only motion allowed past 300ms.
 
 ## 5. Behaviour
 

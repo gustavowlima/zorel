@@ -3,18 +3,6 @@ import type { Ctx, Draw } from "./pipeline"
 // The icons whose geometry comes from the owner's reference drawings (24 canvas, live 4.5..19.5). Written in that space and sized by `c.own*`,
 // which maps them onto the live area of the shipped 24 drawing.
 
-// hexagon (pointy top), vertical edges at cx +- hw, corners cut with Q (cut length d)
-export const hexPath = (hw: number, R: number, d: number, cx: number, cy: number, e = R / 2) => {
-  const v = [[cx, cy - R], [cx + hw, cy - e], [cx + hw, cy + e], [cx, cy + R], [cx - hw, cy + e], [cx - hw, cy - e]] as const
-  let o = ""
-  v.forEach((p, i) => {
-    const a = v[(i + 5) % 6]!, b = v[(i + 1) % 6]!
-    const t = (q: readonly [number, number]): [number, number] => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + ((q[0] - p[0]) * d) / L, p[1] + ((q[1] - p[1]) * d) / L] }
-    const s = t(a), n = t(b)
-    o += `${i ? "L" : "M"}${s[0].toFixed(2)} ${s[1].toFixed(2)}Q${p[0]} ${p[1]} ${n[0].toFixed(2)} ${n[1].toFixed(2)}`
-  })
-  return o + "Z"
-}
 const along = (a: readonly [number, number], b: readonly [number, number], r: number) => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
   return `M${(a[0] + u[0]! * r).toFixed(2)} ${(a[1] + u[1]! * r).toFixed(2)}L${(b[0] - u[0]! * r).toFixed(2)} ${(b[1] - u[1]! * r).toFixed(2)}`

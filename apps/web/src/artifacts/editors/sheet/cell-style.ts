@@ -34,7 +34,7 @@ export function cellAttrs(id: string | undefined): CellAttrs | undefined {
  *  (the line after a frozen column) or its row's (the line under a frozen row). A palette id maps to its token here and nowhere else.
  *  The background is not here: it depends on three things at once (see `cellBackground`). */
 export const CELL_LOOK = [
-  "absolute inset-y-0 box-border flex items-center overflow-hidden border-r border-b border-border px-2 text-small text-ellipsis whitespace-nowrap select-none",
+  "absolute inset-y-0 box-border flex items-center overflow-hidden border-r border-b border-border/60 px-2 text-small text-ellipsis whitespace-nowrap select-none",
   "data-[edge]:border-r-border-strong group-data-[edge]/row:border-b-border-strong",
   "data-[b]:font-semibold data-[i]:italic data-[u]:underline data-[x]:line-through data-[u]:data-[x]:[text-decoration-line:underline_line-through]",
   "data-[va]:py-1 data-[va=top]:items-start data-[va=bottom]:items-end",

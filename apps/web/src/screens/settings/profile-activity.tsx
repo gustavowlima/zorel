@@ -15,8 +15,8 @@ const MODE_HINT: Record<ActivityMode, MessageKey> = {
   cumulative: "settings.profile.hintCumulative"
 }
 
-// Level 0 is the empty square; the rest step up in the accent colour.
-const LEVEL = ["bg-control", "bg-accent/25", "bg-accent/50", "bg-accent/75", "bg-accent"] as const
+// Level 0 is the empty square; the rest step up in silver, the colour of what has happened.
+const LEVEL = ["bg-control", "bg-past/25", "bg-past/50", "bg-past/75", "bg-past"] as const
 
 const monthName = (day: number): string => new Intl.DateTimeFormat(locale(), { month: "short", timeZone: "UTC" }).format(day)
 

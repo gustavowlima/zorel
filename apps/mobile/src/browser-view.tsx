@@ -267,7 +267,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
         {mode === "control" ? (
           <>
             <View style={styles.controlStrip} accessibilityLiveRegion="polite">
-              <T kind="small" strong="semibold" tone="onAccent">
+              <T kind="small" strong="semibold" tone="onPrimary">
                 {t("mobile.browser.inControl", { name: actingName })}
               </T>
             </View>
@@ -379,6 +379,6 @@ const styles = StyleSheet.create({
   ring: { position: "absolute", width: size.touch, height: size.touch, borderRadius: size.touch / 2, borderWidth: 2, borderColor: color.accent, backgroundColor: color.accentSoft },
   zoomBadge: { position: "absolute", right: space.s, top: space.s, minHeight: size.touch, minWidth: size.touch, paddingHorizontal: space.s, alignItems: "center", justifyContent: "center", borderRadius: radius.control, backgroundColor: color.float },
   strip: { flexDirection: "row", alignItems: "center", gap: space.m - 2, marginHorizontal: space.m, marginTop: space.s + 2, paddingVertical: space.s + 2, paddingLeft: space.m + 2, paddingRight: space.m, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  controlStrip: { alignItems: "center", marginHorizontal: space.m, marginVertical: space.s, paddingVertical: space.s, borderRadius: radius.round, backgroundColor: color.accent },
+  controlStrip: { alignItems: "center", marginHorizontal: space.m, marginVertical: space.s, paddingVertical: space.s, borderRadius: radius.round, backgroundColor: color.primary },
   bar: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: size.toolbar, paddingHorizontal: space.s, paddingBottom: space.s, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border }
 })

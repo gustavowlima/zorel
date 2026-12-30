@@ -30,7 +30,7 @@ export function Notice({ text, tone = "warning", action }: { text: string; tone?
   )
 }
 
-const NOTICE = { danger: color.danger, warning: color.warning, info: color.accentText } as const
+const NOTICE = { danger: color.danger, warning: color.warning, info: color.muted } as const
 
 // A sheet from the bottom: the screen behind dims, a tap outside or the Android Back closes it, focus stays inside.
 // `leading` is an optional text action at the header's left (the "Cancelar" of a form sheet); the title then centers.
@@ -83,7 +83,7 @@ export function SkeletonRows({ count, label }: { count: number; label: string })
 export function CenterSpinner({ label }: { label: string }) {
   return (
     <View accessible accessibilityLabel={label} accessibilityRole="progressbar" style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 160 }}>
-      <ActivityIndicator color={color.accentText} />
+      <ActivityIndicator color={color.secondary} />
     </View>
   )
 }

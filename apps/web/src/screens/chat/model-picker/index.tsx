@@ -4,7 +4,7 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx, usePhone } from "@zorel/ui"
+import { Button, Collapse, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, StepSlider, animates, cx, usePhone } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Layers, Person, Sliders } from "@zorel/icons"
 import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
@@ -14,6 +14,7 @@ import { engine } from "../../../engine"
 import { time } from "../../usage/format"
 import { useResource } from "../../../state/resource"
 import {
+  byAge,
   EFFORTS,
   entries,
   entryOf,
@@ -103,6 +104,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
   const [query, setQuery] = useState("")
   const [draftEffort, setDraftEffort] = useState(value.effort)
   const [custom, setCustom] = useState("")
+  const [olderShown, setOlder] = useState<boolean | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -131,6 +133,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
       setTab(null)
       setQuery("")
       setCustom("")
+      setOlder(null)
     }
   }
   const close = () => setOpenState(false)
@@ -177,6 +180,9 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
     const limitedUntil = entry.account?.limitedUntil ?? null
     const limited = limitedUntil !== null
     const signedOut = entry.kind === "subscription"
+    // An API provider's ids say nothing sure about age, so only a subscription's list is folded. It opens unfolded on an older choice.
+    const { current, older } = signedOut ? byAge(entry.provider, entry.models, models) : { current: entry.models, older: [] }
+    const olderOpen = olderShown ?? (entry.key === currentKey && older.includes(splitModel(value.model)[1]))
     const [who, plan] = (entry.account?.identity ?? "").split(" · ")
     const kind = entry.kind === "subscription" ? undefined : t(KIND_LABEL[entry.kind] ?? "model.apiKey")
     return (
@@ -199,8 +205,23 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
           {limited && <p className="m-0 px-2.5 text-small text-warning">{t("failover.limitedUntil", { time: time(limitedUntil, Date.now()) })}</p>}
         </div>
         {(entry.available || limited) && (
-          <div role="listbox" aria-label={entry.label} className="flex flex-col gap-0.5">
-            {entry.models.map((m) => optionRow(entry, m))}
+          <div className="flex flex-col gap-0.5">
+            <div role="listbox" aria-label={entry.label} className="flex flex-col gap-0.5">
+              {current.map((m) => optionRow(entry, m))}
+            </div>
+            {older.length > 0 && (
+              <>
+                <button type="button" data-stop aria-expanded={olderOpen} className={cx(OPTION, "text-small")} onClick={() => setOlder(!olderOpen)}>
+                  {t("model.older")}
+                  <ChevronDown size={16} aria-hidden className={cx("flex-none text-fg-muted transition-transform duration-(--dur) ease-out", olderOpen && "rotate-180")} />
+                </button>
+                <Collapse open={olderOpen}>
+                  <div role="listbox" aria-label={t("model.older")} className="flex flex-col gap-0.5">
+                    {older.map((m) => optionRow(entry, m))}
+                  </div>
+                </Collapse>
+              </>
+            )}
           </div>
         )}
         {entry.available && entry.kind !== "subscription" && (
@@ -260,6 +281,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         onClick={() => {
           setTab(key)
           setCustom("")
+          setOlder(null)
         }}
       >
         {icon}
@@ -298,17 +320,13 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
 
   const level = choice.effort ?? "default"
   const effortControls = showEffort && (isAutomatic ? entry && providerTakesEffort(entry.provider) : takesEffort(value)) && (
-    <div className="flex flex-none flex-col gap-2 border-t border-border px-3 py-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex flex-none items-center gap-2 text-fg-secondary">
-          <Sliders size={16} aria-hidden />
-          {t("model.effort")}
-        </span>
-        <span className={cx(NOTE, "min-w-0 text-right")}>{t(`model.effortHint.${level}`)}</span>
-      </div>
-      <Segmented
+    <div className="flex flex-none flex-col gap-4 border-t border-border px-4 pt-3.5 pb-4">
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium text-fg">{t("model.effort")}</span>
+        <span className={NOTE}>{t(`model.effortHint.${level}`)}</span>
+      </span>
+      <StepSlider
         label={t("model.effort")}
-        className="w-full [&_.zr-segment]:min-w-0 [&_.zr-segment]:flex-1 [&_.zr-segment]:justify-center [&_.zr-segment]:px-1"
         options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
         value={level}
         onChange={(e) => {
@@ -318,6 +336,52 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         }}
       />
     </div>
+  )
+  // Search, the rail of accounts, the chosen one's models and the level: the whole float where Automatic is not offered, its second step where it is.
+  const browse = (
+    <>
+      <div className="flex flex-none items-center gap-1 border-b border-border p-2">
+        {automatic && <IconButton icon={ArrowLeft} label={t("nav.back")} size="sm" onPress={() => go(false)} />}
+        <SearchField
+          fill
+          size="sm"
+          label={t("model.search")}
+          value={query}
+          onChange={setQuery}
+          autoFocus={!phone}
+        />
+      </div>
+      <div className="flex min-h-0 max-h-[460px] flex-1">
+        <div className="flex w-14 flex-none flex-col items-center gap-1 border-r border-border py-2">
+          <div
+            role="tablist"
+            aria-label={t("model.accounts")}
+            aria-orientation="vertical"
+            className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            onKeyDown={(event) => {
+              const move = TAB_KEYS[event.key]
+              if (!move) return
+              event.preventDefault()
+              const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")]
+              const next = tabs[move(Math.max(0, tabs.indexOf(document.activeElement as HTMLElement)), tabs.length)]
+              next?.focus()
+              next?.click()
+            }}
+          >
+            {list.map((e) => railTab(e.key, e.label, <Mark provider={e.provider} />, !e.available, e.badge))}
+          </div>
+          {onSetUp && (
+            <AriaButton aria-label={t("settings.providers")} className={RAIL_TAB} onPress={() => onSetUp(entry?.provider ?? "")}>
+              <Sliders size={16} aria-hidden />
+            </AriaButton>
+          )}
+        </div>
+        <div ref={scrollRef} className="flex min-h-32 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pt-1.5 pb-2.5">
+          {content()}
+        </div>
+      </div>
+      {effortControls}
+    </>
   )
   const triggerText = triggerLabel(value, automatic, accounts, models)
   return (
@@ -343,47 +407,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
               {expanded ? (
                 <AnimateView key="custom" enter={CUSTOM_ENTER} exit={CUSTOM_EXIT}>
                   <div className="flex min-h-0 flex-1 flex-col" style={SCREEN}>
-              <div className="flex flex-none items-center gap-1 border-b border-border p-2">
-                {automatic && <IconButton icon={ArrowLeft} label={t("nav.back")} size="sm" onPress={() => go(false)} />}
-                <SearchField
-                  fill
-                  size="sm"
-                  label={t("model.search")}
-                  value={query}
-                  onChange={setQuery}
-                  autoFocus={!phone}
-                />
-              </div>
-                <div className="flex min-h-0 max-h-[460px] flex-1">
-              <div className="flex w-14 flex-none flex-col items-center gap-1 border-r border-border py-2">
-                <div
-                  role="tablist"
-                  aria-label={t("model.accounts")}
-                  aria-orientation="vertical"
-                  className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                  onKeyDown={(event) => {
-                    const move = TAB_KEYS[event.key]
-                    if (!move) return
-                    event.preventDefault()
-                    const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")]
-                    const next = tabs[move(Math.max(0, tabs.indexOf(document.activeElement as HTMLElement)), tabs.length)]
-                    next?.focus()
-                    next?.click()
-                  }}
-                >
-                  {list.map((e) => railTab(e.key, e.label, <Mark provider={e.provider} />, !e.available, e.badge))}
-                </div>
-                {onSetUp && (
-                  <AriaButton aria-label={t("settings.providers")} className={RAIL_TAB} onPress={() => onSetUp(entry?.provider ?? "")}>
-                    <Sliders size={16} aria-hidden />
-                  </AriaButton>
-                )}
-              </div>
-              <div ref={scrollRef} className="flex min-h-32 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pt-1.5 pb-2.5">
-                {content()}
-              </div>
-                </div>
-              {effortControls}
+              {browse}
                   </div>
                 </AnimateView>
               ) : (
@@ -418,47 +442,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex flex-none items-center gap-1 border-b border-border p-2">
-                {automatic && <IconButton icon={ArrowLeft} label={t("nav.back")} size="sm" onPress={() => go(false)} />}
-                <SearchField
-                  fill
-                  size="sm"
-                  label={t("model.search")}
-                  value={query}
-                  onChange={setQuery}
-                  autoFocus={!phone}
-                />
-              </div>
-                <div className="flex min-h-0 max-h-[460px] flex-1">
-              <div className="flex w-14 flex-none flex-col items-center gap-1 border-r border-border py-2">
-                <div
-                  role="tablist"
-                  aria-label={t("model.accounts")}
-                  aria-orientation="vertical"
-                  className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                  onKeyDown={(event) => {
-                    const move = TAB_KEYS[event.key]
-                    if (!move) return
-                    event.preventDefault()
-                    const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")]
-                    const next = tabs[move(Math.max(0, tabs.indexOf(document.activeElement as HTMLElement)), tabs.length)]
-                    next?.focus()
-                    next?.click()
-                  }}
-                >
-                  {list.map((e) => railTab(e.key, e.label, <Mark provider={e.provider} />, !e.available, e.badge))}
-                </div>
-                {onSetUp && (
-                  <AriaButton aria-label={t("settings.providers")} className={RAIL_TAB} onPress={() => onSetUp(entry?.provider ?? "")}>
-                    <Sliders size={16} aria-hidden />
-                  </AriaButton>
-                )}
-              </div>
-              <div ref={scrollRef} className="flex min-h-32 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pt-1.5 pb-2.5">
-                {content()}
-              </div>
-                </div>
-              {effortControls}
+              {browse}
             </div>
           )}
         </div>
@@ -467,26 +451,27 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
   )
 }
 
-/** The account's limit windows, two to a row: what each has used; a nearly used one says when it resets. */
+/** The account's limit windows: one quiet line of what each has used; one that is nearly used up gets a bar and says when it resets. */
 function Limits({ account }: { account: AccountLike }) {
   const windows = account.usage?.windows ?? []
-  if (windows.length === 0) return null
-  const now = Date.now()
+  const near = windows.filter((w) => w.usedPercent >= DANGER * 100)
+  const calm = windows.filter((w) => !near.includes(w))
   return (
-    <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-2.5 px-2.5">
-      {windows.map((w) => (
-        <li key={w.id} className="flex min-w-0 flex-col gap-1">
+    <>
+      {calm.length > 0 && <p className={cx(NOTE, "m-0 px-2.5 tabular-nums")}>{calm.map((w) => `${windowLabel(w.id)} ${Math.round(w.usedPercent)}%`).join(" · ")}</p>}
+      {near.map((w) => (
+        <div key={w.id} className="flex flex-col gap-1 px-2.5">
           <div className="flex items-baseline justify-between gap-2 text-small">
             <span className="min-w-0 truncate text-fg-secondary">
               {windowLabel(w.id)}
-              {w.usedPercent >= DANGER * 100 && w.resetsAt != null && <span className="text-fg-muted">{` · ${t("usage.resets", { time: time(w.resetsAt, now) })}`}</span>}
+              {w.resetsAt != null && <span className="text-fg-muted">{` · ${t("usage.resets", { time: time(w.resetsAt, Date.now()) })}`}</span>}
             </span>
             <span className="flex-none text-fg-muted tabular-nums">{Math.round(w.usedPercent)}%</span>
           </div>
           <ProgressMeter kind="limit" used={w.usedPercent / 100} label={windowLabel(w.id)} />
-        </li>
+        </div>
       ))}
-    </ul>
+    </>
   )
 }
 

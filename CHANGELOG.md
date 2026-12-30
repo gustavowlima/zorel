@@ -10,18 +10,33 @@ section is also the release's notes on GitHub.
 
 - **Zorel has a new design.** Everything is still there, with more room and less noise: a slim bar of icons instead of the wide sidebar,
   your projects and channels in a column you can fold away, one main thing leading each screen, and lists in clear cards. Agents have new
-  square faces, and colour now means something: amber waits for you, blue is the main action.
+  square faces, and colour now means something: amber waits for you, green is working, red failed.
 - **In a conversation, an agent's work sits inside its reply.** One line says what it is doing now, or how long it worked, and opens to
   every step. When an agent needs your permission, it asks right there. The panel beside the conversation starts with the steps and the results.
 - **On a phone, Zorel has tabs at the bottom:** Home, Chats, Tasks, Agents and More.
-- **Zorel has a new logo:** an agent in a speech bubble, with its team behind it. It replaces the honeycomb everywhere, from the icon to the first steps.
+- **Zorel has a new logo:** an agent in a speech bubble, with its team behind it. It replaces the old marks everywhere: the icon, the opening screen,
+  the page shown without a connection, the pages that finish connecting an account, and inside the phone app.
 - **A new sign-in.** A day of work moves beside the form, and signing in completes it. Zorel remembers who signed in
   on that browser and asks only for the password, says when Caps Lock is on, and explains a forgotten password right there.
+- **New first steps.** Pick what to hand off with a tap, and the page shows what your agent will do and what it may do without asking.
+  Connecting an AI is now the last step, and the answers are kept if you leave to add an API key.
+- **Tabs, buttons, fields and switches are redrawn.** Tabs have a coral line under the open one, the chosen option sits on a raised pill
+  that slides, and corners are rounder. The page is near black and cards sit a step lighter on it, menus are grey until you point at a row, and the box on Home shows who, where
+  and which model on a strip of its own. Main buttons are now white, and colour
+  tells time: silver has passed, coral is now (the open tab, the current hour, your cursor), violet is ahead. How much a model
+  reasons is set on a slider that names every level, and the model list starts with the current models.
+- **Documents and tables are easier to read.** Text is larger with clear headings, tasks have the app's check boxes, tables lose their heavy grid,
+  and a new record is one press away at the end of the list. Long titles no longer overlap on a phone.
+- **Usage shows where you are heading.** Its chart starts with the total so far and an estimate of the next 7 days at the current pace.
 - **Tasks are grouped by what they need:** waiting on you, in progress and to do ("Queued" is now "To do"). "Mark as done" moved into
   each task's "⋯" menu. Routines that failed come first and say how many times in a row, and Usage starts with your subscriptions.
 - **Zorel in a phone's browser is easier to read and to use.** Text follows the size chosen on the phone (iPhone and Android), titles are no longer
   repeated, buttons sit in one place at the top, tabs that don't fit fade at the edge, and names are no longer cut in lists. Agenda opens
   on the day and Routines on the list, the month shows dots, and an artifact's bar takes one line.
+
+- **The phone app has the new design too:** white main buttons, your messages in a calm grey bubble, coral for now, and a model list that
+  starts with the current models and shows how much of each limit is used.
+- **Sheets, date pickers and check boxes follow the new design,** with lighter grid lines and one check box everywhere.
 
 ### Added
 
@@ -30,6 +45,9 @@ section is also the release's notes on GitHub.
 ### Fixed
 
 - **Back finds a page where you left it** instead of at its top, on the computer too.
+- **Copying from one board to another keeps everything.** A pasted picture now belongs to the board it was pasted in, so it stays when the
+  first board is deleted and everyone who sees the second one sees it. Lines you routed by hand land with their shapes, a pasted group is
+  a group of its own, and what you paste in an empty board is shown whole. Moving and duplicating keep hand-routed lines in place too.
 - **Routines no longer runs past the edge of a phone's screen,** and an agent's name can be read inside your own message.
 
 ## [0.8.15] - 2026-12-29

@@ -238,7 +238,7 @@ export default function Connect() {
               {t("mobile.connect.tipsHeading")}
             </T>
             {[
-              { id: "ask" as const, icon: <BubbleGlyph size={18} color={color.accentText} /> },
+              { id: "ask" as const, icon: <BubbleGlyph size={18} color={color.secondary} /> },
               { id: "pending" as const, icon: <InboxGlyph size={18} color={color.warning} /> }
             ].map((tip) => (
               <View key={tip.id} style={styles.tip}>
@@ -274,7 +274,7 @@ export default function Connect() {
               {t("suggest.lede")}
             </T>
             {[
-              { id: "reads" as const, icon: <InboxGlyph size={18} color={color.accentText} /> },
+              { id: "reads" as const, icon: <InboxGlyph size={18} color={color.secondary} /> },
               { id: "when" as const, icon: <ClockGlyph size={18} color={color.secondary} /> },
               { id: "only" as const, icon: <LockGlyph size={18} color={color.secondary} /> }
             ].map((row) => (

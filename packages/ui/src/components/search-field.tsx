@@ -23,7 +23,7 @@ const searchStyles = cva(
     "transition-[background-color,border-color] duration-(--dur-fast) ease-out",
     "hover:not-focus-within:border-border-field-hover focus-within:border-border-field-focus"
   ],
-  { variants: { size: { md: "h-(--field-h)", sm: "h-(--control-h-sm)" }, fill: { true: "w-full", false: "w-70" } }, defaultVariants: { size: "md", fill: false } }
+  { variants: { size: { md: "h-(--field-h)", sm: "h-(--control-h-sm) rounded-control-sm" }, fill: { true: "w-full", false: "w-70" } }, defaultVariants: { size: "md", fill: false } }
 )
 
 /** The search box: the field look (fill, border, hover, neutral focus border) around a bare input. Extra input props (role, aria-*) pass through. */

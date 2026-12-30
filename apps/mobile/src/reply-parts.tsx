@@ -47,25 +47,23 @@ const useReply = (): ReplyActions => {
 
 // ---------- the message it answers ----------
 
-export function QuoteText({ quote, tone = "secondary" }: { quote: Quote; tone?: "secondary" | "onAccent" }) {
+export function QuoteText({ quote }: { quote: Quote }) {
   return (
-    <View style={[styles.quoteText, { borderLeftColor: color[tone] }]}>
+    <View style={[styles.quoteText, { borderLeftColor: color.secondary }]}>
       {quote.who ? (
-        <T kind="small" strong="semibold" tone={tone} numberOfLines={1}>
+        <T kind="small" strong="semibold" tone="secondary" numberOfLines={1}>
           {quote.who}
         </T>
       ) : null}
-      <T kind="small" tone={tone} numberOfLines={2}>
+      <T kind="small" tone="secondary" numberOfLines={2}>
         {quote.text}
       </T>
     </View>
   )
 }
 
-const QUOTE_FILL = { secondary: color.surface, onAccent: "rgba(255, 255, 255, 0.12)" } as const
-
 // The quote of a sent message; a tap goes to the message, when this chat has it.
-export function QuoteCard({ quote, messageId, tone }: { quote: Quote; messageId: string | undefined; tone: "secondary" | "onAccent" }) {
+export function QuoteCard({ quote, messageId }: { quote: Quote; messageId: string | undefined }) {
   const { messages, goTo } = useReply()
   const at = messages.findIndex((x) => x.id === messageId)
   const original = [...(at < 0 ? messages : messages.slice(0, at))].reverse().find((x) => isFrom(quote, x.text))
@@ -76,9 +74,9 @@ export function QuoteCard({ quote, messageId, tone }: { quote: Quote; messageId:
       accessibilityHint={original && t("mobile.chat.goToQuoted")}
       disabled={!original}
       onPress={() => original && goTo(original.id)}
-      style={[styles.quote, { backgroundColor: QUOTE_FILL[tone] }]}
+      style={[styles.quote, { backgroundColor: color.fillFaint }]}
     >
-      <QuoteText quote={quote} tone={tone} />
+      <QuoteText quote={quote} />
     </Pressable>
   )
 }

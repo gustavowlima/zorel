@@ -2,7 +2,7 @@
 // files, and what the project is (instructions, folder, name), read first and edited in place. The side column is side.tsx.
 import { type ArtifactMeta, EngineError } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, Field, Note, SettingLink, SettingsCard, Spinner, buttonStyles, cx } from "@zorel/ui"
+import { AgentFace, Button, Field, Note, SettingLink, SettingsCard, Spinner, buttonStyles, cx, iconTileStyles } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { shownOf } from "../../artifacts/shared/shown-title"
@@ -141,7 +141,7 @@ function Files({ project, agents }: { project: Project; agents: readonly Agent[]
           return (
             <SettingLink
               key={file.id}
-              lead={<Icon size={16} aria-hidden style={{ color: `var(--kind-${file.kind}, var(--kind-file))` }} />}
+              lead={<span className={iconTileStyles} data-kind={file.kind}><Icon size={16} aria-hidden /></span>}
               title={shownOf(file)}
               hint={[m(KIND_NAME[file.kind]), by, formatAge(file.updatedAt, now)].filter(Boolean).join(" · ")}
               onPress={() => navigate(`/artifacts/${file.id}`)}

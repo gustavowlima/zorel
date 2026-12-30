@@ -45,7 +45,7 @@ export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProp
       {lead === "icon" && <MenuLead icon={icon(item)} kindId={item.kindId} />}
       <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
       {item.trailing !== undefined && <span className="zr-menu-trailing flex-none text-label leading-label text-fg-muted tabular-nums">{item.trailing}</span>}
-      {item.shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-muted [font-family:inherit]" aria-hidden>{item.shortcut}</kbd>}
+      {item.shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-dim [font-family:inherit]" aria-hidden>{item.shortcut}</kbd>}
       {item.checked && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
     </MenuItem>
   )
@@ -56,7 +56,7 @@ export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProp
         <AriaMenu className={menuStyles} onAction={(key) => onAction(String(key))}>
           {menuGroups(items).map((group, i) => (
             <Fragment key={group.rows[0]!.id}>
-              {i > 0 && <Separator className="zr-context-sep mx-2 my-1.5 shrink-0 border-0 border-t border-solid border-border-strong" />}
+              {i > 0 && <Separator className="zr-context-sep mx-2.5 my-1.5 shrink-0 border-0 border-t border-solid border-border" />}
               {group.label === undefined ? group.rows.map(row) : (
                 <MenuSection className="flex flex-col gap-0.5">
                   <Header className={menuSectionStyles}>{group.label}</Header>

@@ -60,7 +60,7 @@ export function PictureThumb({ file, device }: { file: ShownFile; device: Device
   if (!src) {
     return (
       <View style={styles.frame}>
-        <ActivityIndicator color={color.accentText} />
+        <ActivityIndicator color={color.secondary} />
       </View>
     )
   }

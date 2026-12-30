@@ -49,8 +49,8 @@ function Resize({ field, width, onWidth, onCommitWidth }: { field: Field; width:
 
 export function Header({ fields, widths, sort, readOnly, template, onWidth, onCommitWidth, onOpen, onMenu, onAdd }: HeaderProps) {
   return (
-    <div role="row" aria-rowindex={1} className="sticky top-0 z-3 grid h-(--control-h) border-b border-border-strong bg-surface" style={{ gridTemplateColumns: template }}>
-      <div role="columnheader" className={cx(HEAD_CELL, GUTTER, "bg-surface")} aria-label="#" />
+    <div role="row" aria-rowindex={1} className="sticky top-0 z-3 grid h-(--control-h) border-b border-border bg-canvas" style={{ gridTemplateColumns: template }}>
+      <div role="columnheader" className={cx(HEAD_CELL, GUTTER, "bg-canvas")} aria-label="#" />
       {fields.map((field, i) => {
         const Icon = iconOf(field.type)
         const dir = sort.find((s) => s.field === field.id)?.dir
@@ -74,7 +74,7 @@ export function Header({ fields, widths, sort, readOnly, template, onWidth, onCo
           </div>
         )
       })}
-      <div role="columnheader" className={cx(HEAD_CELL, "border-r-0 pl-1.5")} aria-label={m("addField")}>
+      <div role="columnheader" className={cx(HEAD_CELL, "pl-1.5")} aria-label={m("addField")}>
         {!readOnly && (
           <button type="button" className="inline-flex size-(--control-h-sm) cursor-default items-center justify-center rounded-control-sm bg-transparent p-0 text-fg-muted transition-[background-color] duration-(--dur-fast) ease-out outline-none hover:bg-control hover:text-fg focus-visible:bg-control focus-visible:text-fg motion-reduce:transition-none" aria-label={m("addField")} title={m("addField")} onClick={(e) => onAdd(e.currentTarget)}>
             <Plus size={16} aria-hidden />

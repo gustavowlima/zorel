@@ -1,79 +1,69 @@
-// The stage: one drawing over the question, in the same place on every step, that the whole first run builds. Zorel's mark on
-// Hello; on the AIs it gives way to one tile per AI, lit with its logo once connected; then they fold into a single tile, and the
-// agent's face is drawn in it. The same tiles move, so each step shows what it changed.
-// HTML boxes moved by transform (not SVG groups), so the compositor does the work.
+// The stage: the sign-in's blue poster, beside the question (over it on a phone), answering as the person does. One thing at a time,
+// large: a greeting, what the agent will do, the agent, what it may do alone. The work is ticked off once there is an AI to do it.
+// All of it is also said in the step, so it is hidden from assistive tech.
+import { locale, t } from "@zorel/i18n"
+import { Check } from "@zorel/icons"
 import { AgentFace } from "@zorel/ui"
-import type { CSSProperties } from "react"
-import { type LOGOS, publicUrl } from "../../components/logo-tile"
-import { BrandMark } from "../../shell/brand-mark"
-import type { Engine, Step } from "./rules"
-
-/** A tile's box, and how far its centre sits from the middle, across and down. */
-const BOX = 72
-const OFF = 40
-const FACE = 116
-
-type Tone = "off" | "on" | "gone" | "hollow"
-interface Place { x: number; y: number; scale: number; tone: Tone }
-
-/** Two by two, one tile per AI, and the one that stays for the agent. */
-const TILES: ReadonlyArray<{ id: string; engine?: Engine; at: [number, number] }> = [
-  { id: "claude", engine: "claude", at: [-OFF, -OFF] },
-  { id: "codex", engine: "codex", at: [OFF, -OFF] },
-  { id: "antigravity", engine: "antigravity", at: [-OFF, OFF] },
-  { id: "local", engine: "local", at: [OFF, OFF] },
-  { id: "agent", at: [0, 0] }
-]
-
-/** The shipped logo each AI goes by, here and in the list. */
-export const LOGO: Record<Engine, (typeof LOGOS.providers)[number]> = { claude: "claude", codex: "codex", antigravity: "gemini", local: "ollama" }
-
-/** An AI's tile: lit, breathing while something is under way, or only an outline. */
-export type Light = "on" | "wait" | "off"
-
-/** How an AI's tile is painted for its light. */
-const LIT: Record<Light, Tone> = { on: "on", wait: "off", off: "off" }
-
-function placeOf(tile: (typeof TILES)[number], step: Step, lights: Record<Engine, Light>, drawn: boolean): Place {
-  if (step === "scan" && tile.engine) return { x: tile.at[0], y: tile.at[1], scale: 1, tone: LIT[lights[tile.engine]] }
-  // The one tile that stays grows to the size of the face drawn over it, so it hides behind it.
-  const waits = !tile.engine && !drawn && (step === "ask" || step === "meet")
-  return { x: 0, y: 0, scale: tile.engine ? 0.3 : FACE / BOX, tone: waits ? "hollow" : "gone" }
-}
+import type { ReactNode } from "react"
+import { greetingAt } from "../home/messages"
+import { m } from "./messages"
+import { ALONE, RULES, type Step, type Template, type Trust } from "./rules"
 
 interface StageProps {
   step: Step
-  lights: Record<Engine, Light>
+  person: string
   /** The agent being made, once the words make one. */
-  agent: { name: string; color: string | undefined } | null
-  busy: boolean
+  agent: { template: Template; name: string; color: string | undefined; trust: Trust } | null
+  /** There is an AI for it. */
+  connected: boolean
 }
 
-export function Stage({ step, lights, agent, busy }: StageProps) {
-  const face = step === "ask" || step === "meet" ? agent : null
+export function Stage({ step, person, agent, connected }: StageProps) {
+  // Until the words make an agent the greeting stays.
+  const at = agent ? step : "hello"
+  const text = (key: "role" | "does1" | "does2" | "does3") => agent && t(`firstRun.agents.${agent.template.key}.${key}` as "firstRun.agents.code.role")
   return (
-    <div className="relative h-[clamp(190px,30vh,280px)] w-full flex-none" aria-hidden>
-      <div className="zr-onb-art absolute top-1/2 left-1/2" data-step={step}>
-        <div className="zr-onb-mark" data-shown={step === "hello" || undefined}><BrandMark className="size-full" /></div>
-        {TILES.map((tile, i) => {
-          const at = placeOf(tile, step, lights, face !== null)
-          return (
-            <div
-              key={tile.id}
-              className="zr-onb-cell"
-              data-tone={at.tone}
-              data-wait={(step === "scan" && tile.engine && lights[tile.engine] === "wait") || undefined}
-              style={{ width: BOX, height: BOX, margin: -BOX / 2, transform: `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(${at.scale.toFixed(3)})`, "--i": i } as CSSProperties}
-            >
-              <div className="zr-onb-in">
-                <svg viewBox={`0 0 ${BOX} ${BOX}`} width={BOX} height={BOX} aria-hidden><rect x={3} y={3} width={BOX - 6} height={BOX - 6} rx={(BOX - 6) * 0.3} vectorEffect="non-scaling-stroke" /></svg>
-                {tile.engine && <img src={publicUrl(`brand/providers/${LOGO[tile.engine]}.svg`)} alt="" draggable={false} />}
-              </div>
-            </div>
-          )
-        })}
-        {face && <div className="zr-onb-face" style={{ width: FACE, height: FACE, margin: -FACE / 2 }}><AgentFace name={face.name} color={face.color} size={FACE} working={busy} /></div>}
-      </div>
+    <div className="zr-day zr-onb-stage" data-tauri-drag-region="deep" aria-hidden>
+      <Pane on={at === "hello"}><Greeting person={person} /></Pane>
+      <Pane on={at === "ask" || at === "scan"}>
+        {agent && (
+          // Keyed by the agent: another choice brings its own lines in.
+          <ul key={agent.template.key} className="zr-onb-list" data-done={(at === "scan" && connected) || undefined}>
+            {(["does1", "does2", "does3"] as const).map((key) => <li key={key}><span className="zr-onb-tick"><Check size={16} /></span>{text(key)}</li>)}
+          </ul>
+        )}
+      </Pane>
+      <Pane on={at === "meet"}>
+        {agent && (
+          <>
+            <AgentFace name={agent.name} color={agent.color} size={72} />
+            <div><p className="zr-onb-big">{agent.name}</p><p className="zr-onb-small">{text("role")}</p></div>
+          </>
+        )}
+      </Pane>
+      <Pane on={at === "trust"}>
+        {agent && (
+          <ul className="zr-onb-list">
+            {RULES.map((rule, i) => {
+              const alone = i < ALONE[agent.trust]
+              return <li key={rule} data-alone={alone || undefined}><span className="flex-1">{t(`firstRun.rules.${rule}`)}</span><small>{m(alone ? "alone" : "asks")}</small></li>
+            })}
+          </ul>
+        )}
+      </Pane>
     </div>
+  )
+}
+
+const Pane = ({ on, children }: { on: boolean; children: ReactNode }) => <div className="zr-onb-pane" data-on={on || undefined}>{children}</div>
+
+function Greeting({ person }: { person: string }) {
+  const now = new Date()
+  const day = (options: Intl.DateTimeFormatOptions) => now.toLocaleDateString(locale(), options)
+  return (
+    <>
+      <p className="zr-onb-big">{t(`mobile.home.${greetingAt(now.getHours())}`)},<span data-named={person !== "" || undefined}>{person || m("you")}</span></p>
+      <p className="zr-onb-small first-letter:uppercase">{day({ weekday: "long", day: "numeric", month: "long" })}</p>
+    </>
   )
 }

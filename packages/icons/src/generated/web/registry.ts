@@ -47,7 +47,6 @@ import { Collapse } from "./collapse"
 import { ColumnLeft } from "./column-left"
 import { ColumnRight } from "./column-right"
 import { CommentIcon } from "./comment"
-import { CommentPin } from "./comment-pin"
 import { CommentPlus } from "./comment-plus"
 import { Connector } from "./connector"
 import { Copy } from "./copy"
@@ -243,7 +242,6 @@ export const ICONS: Readonly<Record<IconName, ZIcon>> = {
   "column-left": ColumnLeft,
   "column-right": ColumnRight,
   "comment": CommentIcon,
-  "comment-pin": CommentPin,
   "comment-plus": CommentPlus,
   "connector": Connector,
   "copy": Copy,

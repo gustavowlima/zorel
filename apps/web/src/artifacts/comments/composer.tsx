@@ -204,7 +204,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
               </>
             )}
             {grown && <span className="flex-1" />}
-            <IconButton icon={ArrowUp} label={submitLabel} className="flex-none rounded-full bg-accent text-on-accent disabled:bg-control disabled:text-fg-dim" isDisabled={(!text.trim() && attached.length === 0) || tooLong} onPress={() => void send()} />
+            <IconButton icon={ArrowUp} label={submitLabel} className="flex-none rounded-full bg-primary text-on-primary disabled:bg-control disabled:text-fg-dim" isDisabled={(!text.trim() && attached.length === 0) || tooLong} onPress={() => void send()} />
           </div>
         </>
       )}

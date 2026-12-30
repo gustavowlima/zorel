@@ -94,7 +94,7 @@ export function WorkCard({ work }: { work: Work }) {
           <span className="tabular-nums" aria-hidden>{percent}%</span>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-control" role="progressbar" aria-label={m("workProgress")} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-accent transition-[width] duration-(--dur) motion-reduce:transition-none" style={{ width: `${percent}%` }} />
+          <div className="h-full rounded-full bg-primary transition-[width] duration-(--dur) motion-reduce:transition-none" style={{ width: `${percent}%` }} />
         </div>
         <div className="flex gap-3 text-small leading-small text-fg-muted tabular-nums">
           <span className="min-w-0 flex-1">{[m("workReady", { ready, total }), fresh ? m(fresh === 1 ? "workNewOne" : "workNew", { count: fresh }) : moving ? m("workMoving", { count: moving }) : ""].filter(Boolean).join(" · ")}</span>

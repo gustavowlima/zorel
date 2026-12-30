@@ -126,8 +126,8 @@ const styles = StyleSheet.create({
   who: { gap: space.s + 2 },
   grow: { flex: 1 },
   option: { flexDirection: "row", alignItems: "center", gap: space.m, padding: space.m + 2, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  optionOn: { borderColor: color.accent },
+  optionOn: { borderColor: color.primary },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: color.borderStrong, alignItems: "center", justifyContent: "center" },
-  radioOn: { borderColor: color.accent },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent }
+  radioOn: { borderColor: color.primary },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.primary }
 })

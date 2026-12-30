@@ -255,7 +255,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
                 type="button"
                 role="tab"
                 aria-selected={tab === current}
-                className="h-8.5 flex-none cursor-default rounded-control bg-transparent px-1.75 text-small text-fg-muted [font-family:inherit] hover:bg-hover hover:text-fg active:bg-select aria-selected:bg-control aria-selected:text-fg phone:px-3 touch:h-11"
+                className="relative h-8.5 flex-none cursor-default bg-transparent px-2 text-small font-medium text-fg-muted [font-family:inherit] hover:text-fg aria-selected:text-fg aria-selected:after:absolute aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:h-0.5 aria-selected:after:rounded-full aria-selected:after:bg-now phone:px-3 phone:aria-selected:after:inset-x-3 touch:h-11"
                 onClick={() => open(tab)}
                 onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, tab }))}
               >

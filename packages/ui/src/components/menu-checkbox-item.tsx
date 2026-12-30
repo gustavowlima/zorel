@@ -1,7 +1,7 @@
 import { Check, Minus } from "@zorel/icons"
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react"
 import { cx } from "../cx"
-import { menuItemStyles } from "./looks"
+import { checkBoxStyles, menuItemStyles } from "./looks"
 
 export type MenuCheckState = "on" | "off" | "mixed"
 
@@ -51,7 +51,7 @@ export function MenuCheckboxItem({ label, state, trailing, role = "checkbox", ac
       onClick={disabled ? undefined : onPress}
       onKeyDown={role === "checkbox" ? press : undefined}
     >
-      <span className="inline-flex size-4 flex-none items-center justify-center rounded-tag border border-border-strong bg-field text-on-accent group-data-[state=on]:border-accent group-data-[state=on]:bg-accent group-data-[state=mixed]:border-accent group-data-[state=mixed]:bg-accent" aria-hidden>{Icon && <Icon size={12} />}</span>
+      <span className={cx(checkBoxStyles, "size-4 group-data-[state=on]:border-primary group-data-[state=on]:bg-primary group-data-[state=mixed]:border-primary group-data-[state=mixed]:bg-primary")} aria-hidden>{Icon && <Icon size={12} />}</span>
       <span className="zr-menu-label min-w-0 flex-1 truncate">{label}</span>
       {trailing !== undefined && <span className="zr-menu-trailing flex-none text-label text-fg-dim tabular-nums">{trailing}</span>}
     </div>

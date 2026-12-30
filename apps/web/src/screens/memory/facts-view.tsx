@@ -216,8 +216,7 @@ export function OwnerControls({ tab, facts, onPick }: { tab: string; facts: read
   const onForgotten = tab === "forgotten"
   return (
     <div className="mem-owners">
-      {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
-      <Segmented role="tabs"
+      <Segmented
         label={t("memory.title")}
         options={[
           { id: "all", label: t("memory.tab.all"), count: kept(facts, "all") },

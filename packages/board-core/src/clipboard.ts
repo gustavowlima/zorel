@@ -2,6 +2,7 @@
 // works within a board and between two boards (or tabs). Pure: the controller reads and writes the clipboard itself.
 import { boundsOf, byId } from "./geometry"
 import { BoardFormatError, parseBoard, serialize } from "./json"
+import { shiftVia } from "./segments"
 import type { ArrowEnd, Board, BoardElement, Point } from "./types"
 
 /** More than this in one paste is refused: the clipboard is outside input. */
@@ -28,6 +29,15 @@ export const copyBoard = (board: Board, ids: ReadonlySet<string>): string | null
   return serialize({ background: board.background, elements: keep.map((el) => (el.frameId && !kept.has(el.frameId) ? { ...el, frameId: null } : el)) })
 }
 
+/**
+ * What a copy of `el` changes besides its place and links: its group is a new one, shared by the copies of that group's members
+ * (`groups` holds the old id -> the new one), and a manual route moves along, since its corners are world points.
+ */
+export const copyExtras = (el: BoardElement, groups: Map<string, string>, newId: () => string, dx: number, dy: number): Partial<BoardElement> => {
+  if (el.groupId && !groups.has(el.groupId)) groups.set(el.groupId, newId())
+  return { ...(el.groupId && { groupId: groups.get(el.groupId)! }), ...(el.via && { via: shiftVia(el.via, dx, dy) }) }
+}
+
 export type PasteAt = { center: Point } | { offset: number }
 
 /** What a paste adds: the elements with new ids (links between them kept), moved to `at`, on top of the stack. */
@@ -48,8 +58,9 @@ export const pasteBoard = (board: Board, text: string, newId: () => string, at: 
   const [dx, dy] = "center" in at ? [at.center.x - (x0 + x1) / 2, at.center.y - (y0 + y1) / 2] : [at.offset, at.offset]
   const end = (e: ArrowEnd | undefined): ArrowEnd | undefined =>
     e === undefined ? undefined : "shape" in e ? { ...e, shape: ids.get(e.shape) ?? e.shape } : { x: e.x + dx, y: e.y + dy }
+  const groups = new Map<string, string>()
   const added: BoardElement[] = parsed.elements.map((el) => {
-    const copy: BoardElement = { ...el, id: ids.get(el.id)!, frameId: el.frameId ? (ids.get(el.frameId) ?? null) : null }
+    const copy: BoardElement = { ...el, ...copyExtras(el, groups, newId, dx, dy), id: ids.get(el.id)!, frameId: el.frameId ? (ids.get(el.frameId) ?? null) : null }
     if (el.type === "arrow") {
       const [from, to] = [end(el.from), end(el.to)]
       if (from) copy.from = from

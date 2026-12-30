@@ -1,6 +1,7 @@
 // The grid: a `role="grid"` scroller holding a sticky header and the records. Rows have the height their content needs (long
 // text wraps), so they are windowed by the shared VirtualRows (measured as they mount) once a table is longer than a screen.
 // The grid has focus and names the active cell with aria-activedescendant; cells never take focus themselves.
+import { Plus } from "@zorel/icons"
 import { EmptyState, Button } from "@zorel/ui"
 import type { Field, TableRecord } from "@zorel/table-core"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
@@ -15,7 +16,7 @@ import type { RowComments } from "./use-table-comments"
 import type { TableModel } from "./use-table"
 
 const PAGE = 12 // rows a Page key moves when the real count is not known
-const ESTIMATE = 41 // a one-line row: min height plus its divider
+const ESTIMATE = 45 // a one-line row: min height plus its divider
 
 export interface GridProps {
   readonly model: TableModel
@@ -26,12 +27,13 @@ export interface GridProps {
   /** What the empty body says when there is a search in effect. */
   readonly query: string
   onClearSearch(): void
+  onNewRecord(): void
   onMenu(at: { x: number; y: number }, target: { kind: "record"; id: string; field?: string } | { kind: "field"; id: string }): void
   onField(field: Field, anchor: HTMLElement): void
   onAddField(anchor: HTMLElement): void
 }
 
-export function Grid({ model, rows, grid, remote, comments, query, onClearSearch, onMenu, onField, onAddField }: GridProps) {
+export function Grid({ model, rows, grid, remote, comments, query, onClearSearch, onNewRecord, onMenu, onField, onAddField }: GridProps) {
   const uid = useId()
   const scroller = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ field: string; w: number } | null>(null)
@@ -80,7 +82,7 @@ export function Grid({ model, rows, grid, remote, comments, query, onClearSearch
       aria-activedescendant={active}
       aria-readonly={model.readOnly || undefined}
       tabIndex={0}
-      className="tbl-scroll relative min-h-0 flex-1 scroll-pt-(--control-h) scroll-pl-12 overflow-auto overscroll-contain border-t border-border outline-none"
+      className="tbl-scroll relative min-h-0 flex-1 scroll-pt-(--control-h) scroll-pl-12 overflow-auto overscroll-contain outline-none"
       onKeyDown={grid.onKeyDown}
     >
       <div className="relative" style={{ minWidth: totalWidth(widths) }}>
@@ -97,6 +99,13 @@ export function Grid({ model, rows, grid, remote, comments, query, onClearSearch
           onAdd={onAddField}
         />
         {body}
+        {/* The next record is one press away, where the eye ends. Its keys are its own, not the grid's. */}
+        {!model.readOnly && !query && (
+          <button type="button" className="sticky left-0 flex h-11 cursor-default items-center bg-transparent pr-4 text-small text-fg-muted outline-none hover:text-fg focus-visible:text-fg" onClick={onNewRecord} onKeyDown={(e) => e.stopPropagation()}>
+            <span className="flex w-12 justify-center"><Plus size={14} aria-hidden /></span>
+            <span className="pl-3">{m("addRecord")}</span>
+          </button>
+        )}
       </div>
     </div>
   )

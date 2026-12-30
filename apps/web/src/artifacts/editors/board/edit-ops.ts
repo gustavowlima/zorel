@@ -1,6 +1,6 @@
 // What a person's gestures do to the board, as pure functions Board -> Board (the controller commits the result as one
 // transaction and one undo unit). The agent's semantic ops live in board-core; these are the direct-manipulation ones.
-import { applyStyle, type Board, type BoardElement, boundsOf, byId, center, COLORS, type ElementType, isLocked, NOTE_SIZES, type Point, type Rect, SIZES, type StylePatch } from "@zorel/board-core"
+import { applyStyle, type Board, type BoardElement, boundsOf, byId, center, COLORS, copyExtras, type ElementType, isLocked, NOTE_SIZES, type Point, type Rect, shiftVia, SIZES, type StylePatch } from "@zorel/board-core"
 
 const replace = (board: Board, f: (el: BoardElement) => BoardElement): Board => ({ ...board, elements: board.elements.map(f) })
 
@@ -20,7 +20,12 @@ export const rectOf = (a: Point, b: Point): Rect => ({ x: Math.min(a.x, b.x), y:
 export const moveElements = (board: Board, ids: ReadonlySet<string>, dx: number, dy: number): Board => {
   const moving = new Set(ids)
   for (const el of board.elements) if (el.frameId && ids.has(el.frameId)) moving.add(el.id)
-  return replace(board, (el) => (moving.has(el.id) && el.type !== "arrow" ? { ...el, x: el.x + dx, y: el.y + dy } : el))
+  const rides = (e: BoardElement["from"]) => !!e && "shape" in e && moving.has(e.shape)
+  return replace(board, (el) => {
+    // An arrow follows its ends by itself; only a manual route's corners, when both ends move, have to go along.
+    if (el.type === "arrow") return el.via && rides(el.from) && rides(el.to) ? { ...el, via: shiftVia(el.via, dx, dy) } : el
+    return moving.has(el.id) ? { ...el, x: el.x + dx, y: el.y + dy } : el
+  })
 }
 
 /** After a drop: each moved shape belongs to the topmost frame holding its centre, or to none. */
@@ -55,16 +60,18 @@ export const duplicate = (board: Board, ids: ReadonlySet<string>, newId: () => s
   const joins = (el: BoardElement) => el.type === "arrow" && [el.from, el.to].every((e) => e && "shape" in e && ids.has(e.shape))
   for (const el of board.elements) if (ids.has(el.id) || joins(el)) copies.set(el.id, newId())
   const made: BoardElement[] = []
+  const groups = new Map<string, string>()
   for (const el of board.elements) {
     const id = copies.get(el.id)
     if (!id) continue
+    const extras = copyExtras(el, groups, newId, step, step)
     const end = (e: BoardElement["from"]) => (e && "shape" in e ? (copies.has(e.shape) ? { ...e, shape: copies.get(e.shape)! } : e) : e)
     if (el.type === "arrow") {
       // An arrow comes along only when both its ends are selected; otherwise it would point at the originals.
-      made.push({ ...el, id, from: end(el.from)!, to: end(el.to)! })
+      made.push({ ...el, ...extras, id, from: end(el.from)!, to: end(el.to)! })
       continue
     }
-    made.push({ ...el, id, x: el.x + step, y: el.y + step, frameId: el.frameId && copies.has(el.frameId) ? copies.get(el.frameId)! : el.frameId })
+    made.push({ ...el, ...extras, id, x: el.x + step, y: el.y + step, frameId: el.frameId && copies.has(el.frameId) ? copies.get(el.frameId)! : el.frameId })
   }
   return { board: { ...board, elements: [...board.elements, ...made] }, ids: made.map((e) => e.id) }
 }

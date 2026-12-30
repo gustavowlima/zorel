@@ -38,9 +38,9 @@ export function checkAccent(value: string): AccentCheck {
   return { ok: true, hex: hex(rgb) }
 }
 
-const TOKENS = ["--color-accent", "--color-accent-hover", "--color-accent-text", "--color-accent-soft", "--color-accent-faint", "--color-accent-line"] as const
+const TOKENS = ["--color-accent", "--color-accent-text", "--color-accent-soft", "--color-accent-faint", "--color-accent-line"] as const
 
-/** Sets every accent token from the colour ("" puts the theme's own back). The hover and text tones mix in OKLab, as the web's. */
+/** Sets every accent token from the colour ("" puts the theme's own back). The text tone mixes in OKLab, as the web's. */
 export function applyAccent(colour: string, root: HTMLElement = document.documentElement) {
   const checked = checkAccent(colour)
   if (!checked.ok || checked.hex === "") {
@@ -49,7 +49,6 @@ export function applyAccent(colour: string, root: HTMLElement = document.documen
   }
   const c = checked.hex
   root.style.setProperty("--color-accent", c)
-  root.style.setProperty("--color-accent-hover", `color-mix(in oklab, ${c} 86%, black)`)
   root.style.setProperty("--color-accent-text", `color-mix(in oklab, ${c} 55%, white)`)
   root.style.setProperty("--color-accent-soft", `color-mix(in srgb, ${c} 16%, transparent)`)
   root.style.setProperty("--color-accent-faint", `color-mix(in srgb, ${c} 8%, transparent)`)

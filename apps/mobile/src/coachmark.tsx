@@ -171,7 +171,7 @@ export function Coachmark({ tip, at, total, target, onNext, onBack, onClose, onE
 }
 
 const styles = StyleSheet.create({
-  ring: { position: "absolute", borderWidth: RING, borderColor: color.accent },
+  ring: { position: "absolute", borderWidth: RING, borderColor: color.primary },
   card: { position: "absolute", gap: space.s, padding: space.l, borderRadius: radius.card, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
   hidden: { opacity: 0 },
   // The pointer: a square turned 45°, half of it outside the card's edge, same fill and hairline.

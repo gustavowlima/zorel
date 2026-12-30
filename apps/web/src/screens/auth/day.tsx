@@ -12,8 +12,7 @@ const SKETCH = {
 // Examples, the same in every Zorel. Never the account's own tasks: before signing in, the page shows nothing of it.
 const LANES = [
   [["meeting", "text"], ["report", "bars", "ink"], ["inbox", "list"], ["contract", "text", "sky"]],
-  [["week", "list", "sky"], ["proposal", "text"], ["budget", "line"], ["post", "text", "ink"]],
-  [["research", "line", "ink"], ["invoices", "list"], ["slides", "bars", "sky"], ["followup", "list"]]
+  [["week", "list", "sky"], ["proposal", "text"], ["budget", "line"], ["post", "text", "ink"]]
 ] as const
 
 function Layer({ done }: { done?: boolean }) {
@@ -40,19 +39,24 @@ function Layer({ done }: { done?: boolean }) {
 
 const clock = () => new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
 
-/** The poster of the sign-in pages, over the form on a phone and beside it at a computer: a day of work rising through the present. Below
- * the line a task is an outline, above it is done; signing in (`done`) finishes the day. The motion is in auth-theme.css. */
-export function Day({ done }: { done: boolean }) {
+/** The "now" line, with the real time. */
+function NowLine() {
   const [now, setNow] = useState(clock)
   useEffect(() => {
     const timer = setInterval(() => setNow(clock()), 5000)
     return () => clearInterval(timer)
   }, [])
+  return <div className="zr-day-now"><span>{now}</span></div>
+}
+
+/** The poster of the sign-in pages, over the form on a phone and beside it at a computer: a day of work rising through the present. Below
+ * the line a task is an outline, above it is done; signing in (`done`) finishes the day. The motion is in auth-theme.css. */
+export function Day({ done }: { done: boolean }) {
   return (
     <div className="zr-day" data-done={done || undefined} aria-hidden>
       <Layer />
       <Layer done />
-      <div className="zr-day-now"><span>{now}</span></div>
+      <NowLine />
     </div>
   )
 }

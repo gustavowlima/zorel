@@ -11,7 +11,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Face, toneOf } from "./face"
 import { ArrowUp, Chevron, Plus, StopSquare } from "./icons"
-import { color, face, radius, size, space, type } from "./theme"
+import { caret, color, face, radius, size, space, type } from "./theme"
 import { IconButton } from "./ui-buttons"
 import { styles as ui } from "./ui-styles"
 import { T, type ViewRef } from "./ui-text"
@@ -142,7 +142,7 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
           accessibilityLabel={placeholder}
           placeholder={placeholder}
           placeholderTextColor={color.dim}
-          selectionColor={color.accent}
+          {...caret}
           value={text}
           onChangeText={(v) => {
             setText(v)
@@ -170,9 +170,9 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
             disabled={!stop && !ready}
             onPress={press}
             hitSlop={(size.touch - size.send) / 2}
-            style={({ pressed }) => [styles.send, { backgroundColor: stop || ready ? color.accent : color.control, opacity: pressed ? 0.8 : 1 }]}
+            style={({ pressed }) => [styles.send, { backgroundColor: stop || ready ? color.primary : color.control, opacity: pressed ? 0.8 : 1 }]}
           >
-            {stop ? <StopSquare size={12} /> : <ArrowUp size={16} color={ready ? color.onAccent : color.muted} />}
+            {stop ? <StopSquare size={12} /> : <ArrowUp size={16} color={ready ? color.onPrimary : color.muted} />}
           </Pressable>
         </View>
       </View>

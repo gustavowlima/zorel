@@ -54,7 +54,7 @@ export function MenuRow({ id, mark, kindId, label, description, icon, lead = "ic
         aria-current={checked || undefined}
         data-checked={checked || undefined}
         data-focused={active || undefined}
-        className={cx(menuItemStyles({ tone }), "zr-context-item w-full justify-between border-0 bg-transparent text-left [font-family:inherit] focus:bg-hover enabled:hover:bg-hover disabled:opacity-50", tone === "danger" && "focus:bg-danger-soft enabled:hover:bg-danger-soft", className)}
+        className={cx(menuItemStyles({ tone }), "zr-context-item w-full justify-between border-0 bg-transparent text-left [font-family:inherit] focus:bg-hover focus:text-fg enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-50", tone === "danger" && "focus:bg-danger-soft enabled:hover:bg-danger-soft", className)}
         onPointerMove={onHover}
         onClick={onPress}
       >
@@ -64,7 +64,7 @@ export function MenuRow({ id, mark, kindId, label, description, icon, lead = "ic
           {description && <span className="zr-menu-desc block text-label leading-label text-fg-muted">{description}</span>}
         </span>
         {trailing !== undefined && <span className="zr-menu-trailing flex-none text-label leading-label text-fg-muted tabular-nums">{trailing}</span>}
-        {shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-muted [font-family:inherit]" aria-hidden>{shortcut}</kbd>}
+        {shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-dim [font-family:inherit]" aria-hidden>{shortcut}</kbd>}
         {checked && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
       </button>
     </li>

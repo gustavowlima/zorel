@@ -279,7 +279,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                       </button>
                     )
                   })}
-                  {d === today && <i className="pointer-events-none absolute inset-x-0 h-0 border-t-2 border-fg-muted before:absolute before:-top-1.25 before:-left-1 before:size-2 before:rounded-full before:bg-fg-muted" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
+                  {d === today && <i className="pointer-events-none absolute inset-x-0 h-0 border-t border-now before:absolute before:-top-1 before:-left-1 before:size-1.75 before:rounded-full before:bg-now" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
                 </div>
               )
             })}

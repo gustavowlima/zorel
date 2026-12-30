@@ -128,8 +128,8 @@ ${standaloneTokens}
   h1{margin:.8rem auto 1rem;max-width:26ch;font-size:clamp(1.8rem,4.2vw,2.75rem);line-height:1.12;font-weight:600;letter-spacing:-.045em;text-wrap:balance}
   p{margin:0 auto;max-width:46ch;color:var(--color-text-secondary);text-wrap:pretty}
   .note{margin-top:1rem;font-size:var(--text-body);line-height:var(--leading-body);color:var(--color-text-muted)}
-  button{display:block;width:min(100%,21rem);margin:1.75rem auto 0;min-height:var(--control-h-lg);font:inherit;font-weight:600;padding:.75rem 1.25rem;border:1px solid transparent;border-radius:var(--radius-menu);background:var(--color-brand-soft);color:var(--color-eye);transition:background-color var(--dur-fast) ease-out}
-  button:hover{background:var(--color-on-accent)}
+  button{display:block;width:min(100%,21rem);margin:1.75rem auto 0;min-height:var(--control-h-lg);font:inherit;font-weight:600;padding:.75rem 1.25rem;border:1px solid transparent;border-radius:var(--radius-menu);background:var(--color-primary);color:var(--color-on-primary);transition:background-color var(--dur-fast) ease-out}
+  button:hover{background:var(--color-primary-hover)}
   button:focus-visible{outline:3px solid var(--color-accent-text);outline-offset:4px}
   @media (max-height:520px){.art{width:min(100%,18rem);margin-bottom:.75rem}body{padding-block:1.25rem}}
   @media (prefers-reduced-motion:reduce){button{transition:none}}
@@ -140,19 +140,15 @@ type PageState =
   | { kind: "confirm"; action: string; note: string; service: "calendar" | "plug" }
   | { kind: "connected" | "failed"; service: "calendar" | "plug" }
 
-const hexagon = (x: number, y: number, radius: number, color: string) =>
-  `<path transform="translate(${x} ${y}) scale(${radius / 10})" d="M0-10 8.66-5V5L0 10-8.66 5V-5Z" fill="var(--color-${color})"/>`
-
-const zorelMark = [24, 50, 76].map((x) =>
-  hexagon(x, 27.5, 13.4, "accent-text") + hexagon(x, 72.5, 13.4, "brand-blue")
-).join("") + hexagon(63, 50, 13.4, "on-accent")
+// The mark of apps/web/public/brand/logo.svg, in its own 112 box.
+const zorelMark = `<path fill="#8fb9ff" d="M17 43C12 28 24 8 43 5C57 2 67 10 74 21L43 81C22 90 3 76 5 61C6 53 11 47 17 43Z"/><path fill="#2767d9" d="M20 57C20 34 43 20 70 20H79C96 20 106 33 106 49V55C106 71 96 81 81 84C77 94 66 98 52 98H43C34 98 27 102 23 104C21 105 20 103 20 100V93L21 90V62Z"/><path fill="#090f20" d="M20 61C20 45 32 35 48 35H69C83 35 92 44 92 57V62C92 74 84 81 72 81H48C35 81 26 86 20 94Z"/><g fill="#eee"><rect x="39.5" y="49" width="9" height="18" rx="4.5"/><rect x="62.5" y="49" width="9" height="18" rx="4.5"/></g>`
 
 const serviceArt = {
   calendar: `<rect x="14" y="20" width="72" height="65" rx="13" fill="var(--color-illus-3)" stroke="var(--color-illus-line-2)" stroke-width="2"/>
     <path d="M15 42V33Q15 21 27 21H73Q85 21 85 33V42Z" fill="var(--color-brand-blue)"/>
     <path d="M32 14V28M68 14V28" stroke="var(--color-brand-soft)" stroke-width="6" stroke-linecap="round"/>
     <path d="M29 54H34M47 54H52M65 54H70M29 70H34M65 70H70" stroke="var(--color-illus-sheet)" stroke-width="6" stroke-linecap="round"/>
-    ${hexagon(50, 70, 7, "brand-soft")}`,
+    <circle cx="50" cy="70" r="6" fill="var(--color-brand-soft)"/>`,
   plug: `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M50 68V77Q50 86 61 86H76" stroke="var(--color-illus-sheet)" stroke-width="7"/>
     <path d="M36 17V37M64 17V37" stroke="var(--color-brand-soft)" stroke-width="8"/>
@@ -169,6 +165,8 @@ const artTile = (x: number, art: string) =>
     ${art}
   </g>`
 
+const tileMark = `<g transform="translate(16 16) scale(.62)">${zorelMark}</g>`
+
 function pageArt(state: PageState) {
   const wave = Array.from({ length: 17 }, (_, i) => {
     const t = i / 16
@@ -178,22 +176,22 @@ function pageArt(state: PageState) {
     return [-2, -1, 0, 1, 2].map((row) => {
       const y = 89 + Math.sin(t * Math.PI * 2) * 12 + row * (4 + 5 * Math.sin(t * Math.PI))
       const color = i < 6 ? "brand-violet" : i < 11 ? "brand-soft" : "brand-blue"
-      return `<g opacity="${0.95 - Math.abs(row) * 0.3}">${hexagon(x, y, 3.3 - Math.abs(row) * 0.55, color)}</g>`
+      return `<g opacity="${0.95 - Math.abs(row) * 0.3}"><circle cx="${x}" cy="${y}" r="${2.6 - Math.abs(row) * 0.45}" fill="var(--color-${color})"/></g>`
     }).join("")
   }).join("")
   const gap = state.kind === "failed"
     ? `<path d="M194 72L185 61M214 106L223 117M203 78L199 100" fill="none" stroke="var(--color-danger)" stroke-width="4" stroke-linecap="round"/>`
     : ""
   const art = state.kind === "plain"
-    ? artTile(154, zorelMark)
-    : wave + gap + artTile(26, zorelMark) + artTile(282, serviceArt[state.service])
+    ? artTile(154, tileMark)
+    : wave + gap + artTile(26, tileMark) + artTile(282, serviceArt[state.service])
   return `<svg class="art" viewBox="0 0 408 178" aria-hidden="true">${art}</svg>`
 }
 
 function page(title: string, message: string, status = 200, language: CallbackLanguage = "en", state: PageState = { kind: "plain" }) {
   const brand = state.kind === "plain"
     ? `<div class="brand">Zorel</div>`
-    : `<div class="brand"><svg viewBox="0 0 100 100" aria-hidden="true">${zorelMark}</svg>Zorel</div>`
+    : `<div class="brand"><svg viewBox="0 0 112 112" aria-hidden="true">${zorelMark}</svg>Zorel</div>`
   const heading = `${pageArt(state)}${brand}<h1>${Bun.escapeHTML(title)}</h1><p>${Bun.escapeHTML(message.slice(0, 300))}</p>`
   const content = state.kind === "confirm"
     ? `<form method="post">${heading}<button type="submit">${Bun.escapeHTML(state.action)}</button><p class="note">${Bun.escapeHTML(state.note)}</p></form>`

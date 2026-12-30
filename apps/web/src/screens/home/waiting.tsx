@@ -53,7 +53,7 @@ export function Waiting({ items, routines, lead }: { items: readonly ReviewItem[
                 <span className="truncate font-medium phone:line-clamp-2 phone:whitespace-normal">{view.title}</span>
                 <span className="truncate text-small text-fg-muted">{[name, view.kind, formatAge(item.at)].filter(Boolean).join(" · ")}</span>
               </span>
-              <span data-variant={first && lead ? "primary" : "secondary"} className={cx(buttonStyles({ variant: first && lead ? "primary" : "secondary" }), "min-w-24 shrink-0", first ? "phone:col-start-2 phone:h-11 phone:justify-self-start" : "phone:sr-only", first && lead && "group-hover:bg-accent-hover")}>
+              <span data-variant={first && lead ? "primary" : "secondary"} className={cx(buttonStyles({ variant: first && lead ? "primary" : "secondary" }), "min-w-24 shrink-0", first ? "phone:col-start-2 phone:h-11 phone:justify-self-start" : "phone:sr-only", first && lead && "group-hover:bg-primary-hover")}>
                 {view.action}
               </span>
               {!first && <ChevronRight size={16} aria-hidden className="hidden shrink-0 text-fg-muted phone:block" />}

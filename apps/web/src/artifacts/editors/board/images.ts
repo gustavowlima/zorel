@@ -2,8 +2,10 @@
 // elements on screen) and the upload that turns a picked or pasted file into an image artifact. Elements store the
 // artifact id, never bytes.
 import { artifactThumbPath, artifactUploadPath, type ArtifactMeta } from "@zorel/client"
+import { engine } from "../../../engine"
 import { platform } from "../../../platform"
 import { toBytes } from "../../../platform/bytes"
+import { artifactBytes } from "../../shell/bytes"
 
 export type ThumbWidth = 96 | 480 | 960
 /** What the drawing code needs: the bitmap when it is ready (null: draw the placeholder) and the failure state. */
@@ -86,4 +88,11 @@ export async function uploadImage(file: File, boardId?: string): Promise<{ id: s
     createImageBitmap(file).then((b) => { const s = { w: b.width, h: b.height }; b.close?.(); return s }, () => ({ w: 0, h: 0 }))
   ])
   return { id: meta.id, ...size }
+}
+
+/** An image artifact as a file again (a picture pasted from another board is sent once more, to belong to this one). */
+export async function imageFile(id: string): Promise<File> {
+  const [meta, versions, bytes] = await Promise.all([engine.artifacts.get(id), engine.artifacts.versions(id), artifactBytes(id)])
+  const type = versions.find((v) => v.n === meta.currentVersion)?.contentType ?? ""
+  return new File([bytes], meta.title, { type })
 }

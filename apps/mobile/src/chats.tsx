@@ -94,11 +94,11 @@ export function PlaceGate({ children }: { children: ReactNode }) {
 
 // A conversation's row (frames 02, 05): face (ring when working, amber dot when waiting), title, a sub line (what's
 // happening when there's news, else the preview with who wrote it), and at the right the time over a state dot
-// (amber waiting, blue working or unread).
+// (amber waiting, green working, blue unread).
 type Look = { readonly line: () => string; readonly ink: Tone; readonly face: FaceState; readonly dot?: ColorValue }
 const LOOK: Record<RowState, (status: ChatStatus | undefined) => Look> = {
   waiting: () => ({ line: () => t("mobile.state.waiting"), ink: "warning", face: "waiting", dot: color.warning }),
-  running: (s) => ({ line: () => s?.label || t("mobile.state.running"), ink: "muted", face: "working", dot: color.accent }),
+  running: (s) => ({ line: () => s?.label || t("mobile.state.running"), ink: "muted", face: "working", dot: color.success }),
   failed: () => ({ line: () => t("mobile.state.failed"), ink: "danger", face: "idle" })
 }
 

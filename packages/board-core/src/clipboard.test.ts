@@ -74,3 +74,21 @@ test("an oversized paste is refused", () => {
   const big: Board = { background: "default", elements: Array.from({ length: 1001 }, (_, i) => el(`e${i}`)) }
   expect(pasteBoard({ background: "default", elements: [] }, copyBoard(big, new Set(big.elements.map((e) => e.id)))!, ids("n"), { offset: 0 })).toBeNull()
 })
+
+test("a pasted group is a group of its own, each time", () => {
+  const grouped: Board = { background: "default", elements: [el("a", { groupId: "g" }), el("b", { groupId: "g" }), el("c")] }
+  const next = ids("n")
+  const text = copyBoard(grouped, new Set(["a", "b", "c"]))!
+  const once = pasteBoard(grouped, text, next, { offset: 24 })!
+  const twice = pasteBoard(once.board, text, next, { offset: 48 })!
+  const groups = twice.board.elements.map((e) => e.groupId)
+  expect(groups[0]).toBe("g")
+  expect(groups[3]).toBe(groups[4])
+  expect(groups[5]).toBeUndefined()
+  expect(new Set(groups.filter(Boolean)).size).toBe(3)
+})
+
+test("a manual route moves with the paste", () => {
+  const routed: Board = { background: "default", elements: [el("a"), el("b", { x: 300, y: 200 }), el("ab", { type: "arrow", route: "elbow", via: [160, 30, 160, 230], from: { shape: "a", side: "right" }, to: { shape: "b", side: "left" } })] }
+  expect(pasted(copyBoard(routed, new Set(["a", "b"]))!, { offset: 1000 }).board.elements[2]!.via).toEqual([1160, 1030, 1160, 1230])
+})

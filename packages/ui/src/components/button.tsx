@@ -10,22 +10,22 @@ import { ChevronLeft } from "@zorel/icons"
 export const buttonStyles = cva(
   [
     "zr-button inline-flex cursor-default items-center justify-center gap-2 rounded-control border-0 text-body font-medium leading-none select-none no-underline",
-    "transition-[background-color,color,transform] duration-(--dur-fast) ease-out",
-    "data-[pressed]:scale-[0.97] data-[hovered]:not-data-[disabled]:-translate-y-[0.5px] motion-reduce:transform-none",
+    "transition-[background-color,color,box-shadow,scale] duration-(--dur-fast) ease-out",
+    "data-[pressed]:scale-[0.98] motion-reduce:scale-100",
     "data-[disabled]:opacity-50"
   ],
   {
     variants: {
       variant: {
-        primary: "bg-accent text-on-accent data-[hovered]:bg-accent-hover data-[disabled]:opacity-45",
-        secondary: "bg-control text-fg data-[hovered]:bg-bg-control-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
+        primary: "bg-primary text-on-primary shadow-solid data-[hovered]:bg-primary-hover data-[disabled]:opacity-45",
+        secondary: "bg-control text-fg inset-ring-1 inset-ring-border data-[hovered]:bg-bg-control-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
         ghost: "bg-transparent text-fg-muted data-[hovered]:bg-hover data-[hovered]:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
-        danger: "bg-danger-soft text-danger",
+        danger: "bg-danger-soft text-danger inset-ring-1 inset-ring-danger-soft data-[hovered]:bg-[color-mix(in_srgb,var(--color-danger)_22%,transparent)]",
         link: "h-auto bg-transparent p-0 text-small font-normal text-accent-text data-[hovered]:underline"
       },
       size: {
-        xs: "h-(--control-h-xs) gap-1.5 px-2.5 text-small",
-        sm: "h-(--control-h-sm) px-3",
+        xs: "h-(--control-h-xs) rounded-control-sm gap-1.5 px-2.5 text-small",
+        sm: "h-(--control-h-sm) rounded-control-sm px-3 text-body-sm",
         md: "h-(--control-h) px-3.5",
         lg: "h-(--control-h-lg) px-5"
       }

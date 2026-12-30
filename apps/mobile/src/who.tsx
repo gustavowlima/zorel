@@ -46,7 +46,7 @@ export function WhoAnswers({ open, onClose, choices, agents, recommended, chosen
                   </T>
                   {best && (
                     <View style={styles.badge}>
-                      <T kind="label" strong="semibold" tone="accentText">
+                      <T kind="label" strong="semibold" tone="secondary">
                         {t("mobile.chat.recommended")}
                       </T>
                     </View>
@@ -58,7 +58,7 @@ export function WhoAnswers({ open, onClose, choices, agents, recommended, chosen
                   </T>
                 ) : null}
               </View>
-              {picked && <Check size={16} color={color.accentText} />}
+              {picked && <Check size={16} color={color.text} />}
             </Pressable>
           )
         })}
@@ -73,5 +73,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.m, padding: space.s, borderRadius: radius.button },
   name: { flexDirection: "row", alignItems: "center", gap: space.s },
   shrink: { flexShrink: 1 },
-  badge: { paddingHorizontal: space.s, paddingVertical: 2, borderRadius: radius.round, backgroundColor: color.accentSoft }
+  badge: { paddingHorizontal: space.s, paddingVertical: 2, borderRadius: radius.round, backgroundColor: color.control }
 })

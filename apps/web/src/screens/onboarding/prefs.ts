@@ -11,3 +11,15 @@ export const savePersonName = (name: string, accountId?: string) => write(nameKe
 /** Skipped or finished here: it doesn't open by itself again. */
 export const firstRunDone = (): boolean => read(KEYS.done) === "1"
 export const saveFirstRunDone = () => write(KEYS.done, "1")
+
+/** The answers so far, kept while the person is away on the providers' page. For this tab only, and read once. */
+const DRAFT = "zorel.firstRunDraft"
+export const keepDraft = (draft: unknown) => write(DRAFT, JSON.stringify(draft), sessionStorage)
+export const dropDraft = () => write(DRAFT, null, sessionStorage)
+export function readDraft<T>(): T | null {
+  try {
+    return JSON.parse(read(DRAFT, sessionStorage) ?? "null") as T | null
+  } catch {
+    return null
+  }
+}

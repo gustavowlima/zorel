@@ -91,13 +91,13 @@ function DayChip({ day, on, dot, onPress }: { day: number; on: boolean; dot: boo
   const name = formatDay(day, { weekday: "short" }).replace(".", "")
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={formatDay(day, { dateStyle: "full" })} accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
-      <T kind="label" tone={on ? "onAccent" : "muted"}>
+      <T kind="label" tone={on ? "onPrimary" : "muted"}>
         {name}
       </T>
-      <T kind="title" strong="semibold" tone={on ? "onAccent" : "text"}>
+      <T kind="title" strong="semibold" tone={on ? "onPrimary" : "text"}>
         {new Date(day).getDate()}
       </T>
-      <View style={[styles.dot, { backgroundColor: dot ? (on ? color.onAccent : color.accentText) : "transparent" }]} />
+      <View style={[styles.dot, { backgroundColor: dot ? (on ? color.onPrimary : color.accentText) : "transparent" }]} />
     </Pressable>
   )
 }
@@ -207,7 +207,7 @@ function Entry({ item, dim = false }: { item: AgendaItem; dim?: boolean }) {
 const styles = StyleSheet.create({
   week: { flexDirection: "row", justifyContent: "space-between" },
   chip: { flex: 1, alignItems: "center", gap: 2, paddingVertical: space.s, borderRadius: radius.control },
-  chipOn: { backgroundColor: color.accent },
+  chipOn: { backgroundColor: color.primary },
   dot: { width: 4, height: 4, borderRadius: 2 },
   group: { gap: space.s + 2 },
   connect: { padding: space.l, gap: space.xs },

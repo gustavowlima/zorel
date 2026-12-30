@@ -26,6 +26,9 @@ export const palette = {
     muted: "#5c5c61",
     dim: "#636367",
     accentText: "#005db8",
+    primary: "#16161a",
+    onPrimary: "#ffffff",
+    now: "#e2502b",
     warning: "#855100",
     success: "#186a40",
     danger: "#b02322",
@@ -45,6 +48,9 @@ export const color = Object.fromEntries(
       : palette.dark[key]
   ])
 ) as { readonly [K in keyof typeof palette.dark]: NonNullable<ColorValue> }
+
+// The text cursor is coral. iOS draws it with selectionColor; Android has cursorColor and keeps the selection blue.
+export const caret = { selectionColor: Platform.OS === "ios" ? color.now : color.accent, cursorColor: color.now }
 
 // The type scale: size/line height. allowFontScaling (React Native's default) multiplies it by the system's text size.
 export const type = {

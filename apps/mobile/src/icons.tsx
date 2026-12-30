@@ -12,8 +12,8 @@ export function Chevron({ direction = "left", size = 16, color = palette.text }:
   return <Icon size={size} color={color} />
 }
 
-export const ArrowUp = icon(Up, 18, palette.onAccent)
-export const StopSquare = icon(Stop, 14, palette.onAccent)
+export const ArrowUp = icon(Up, 18, palette.onPrimary)
+export const StopSquare = icon(Stop, 14, palette.onPrimary)
 export const Check = icon(CheckMark, 14, palette.success)
 export const Dots = icon(More, 18, palette.text)
 export function Dot({ size = 8, color = palette.accent }: ZNativeIconProps) {

@@ -7,8 +7,8 @@
   gap: 1rem;
   color-scheme: dark;
   /* The tokens of packages/ui, written out: they aren't loaded yet. */
-  color: #eeeeee;
-  background: #090909;
+  color: #ededf0;
+  background: #08080a;
   font: 0.9375rem system-ui, sans-serif;
   text-align: center;
 }
@@ -17,30 +17,24 @@
   overflow: visible;
 }
 
-#startup-logo polygon {
+/* Quiet signs of life while it opens: the agent blinks and the team behind it leans in and out. */
+#startup-team, #startup-eyes {
   transform-box: fill-box;
   transform-origin: center;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #startup:not([data-failed]) polygon {
-    animation: startup-signal 2.4s ease-in-out infinite;
-    animation-delay: var(--signal-delay, 0s);
-  }
-  #startup-logo polygon:nth-child(2) { --signal-delay: 0.1s; }
-  #startup-logo polygon:nth-child(3) { --signal-delay: 0.2s; }
-  #startup-logo polygon:nth-child(4) { --signal-delay: 0.3s; }
-  #startup-logo polygon:nth-child(5) { --signal-delay: 0.4s; }
-  #startup-logo polygon:nth-child(6) { --signal-delay: 0.5s; }
-  #startup-logo polygon:nth-child(7) { --signal-delay: 0.6s; }
+  #startup:not([data-failed]) #startup-team { animation: startup-lean 2.8s ease-in-out infinite alternate; }
+  #startup:not([data-failed]) #startup-eyes { animation: startup-blink 2.8s ease-in-out infinite; }
 }
 
-@keyframes startup-signal {
-  0%, 42%, 100% { transform: none; opacity: 1; }
-  8% { transform: scale(0.85); opacity: 0.6; }
-  21% {
-    transform: translateY(-4px) scale(1.13);
-  }
+@keyframes startup-lean {
+  to { transform: translate(-3px, -2px) rotate(-4deg); }
+}
+
+@keyframes startup-blink {
+  0%, 38%, 46%, 100% { transform: none; }
+  42% { transform: scaleY(0.1); }
 }
 
 #startup-status {
@@ -56,12 +50,12 @@
   margin: 0;
   min-height: 44px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 0 1.25rem;
   font: inherit;
   font-weight: 500;
-  color: #ffffff;
-  background: #2767d9;
+  color: #141416;
+  background: #ededf0;
   cursor: pointer;
 }
 

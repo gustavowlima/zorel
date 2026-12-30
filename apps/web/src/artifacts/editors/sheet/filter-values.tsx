@@ -6,9 +6,9 @@ import { useId, useRef, useState, type KeyboardEvent } from "react"
 import { windowOf } from "./layout"
 import { m } from "./messages"
 
-/** One row is the kit's menu row (--menu-row-h, 32px) and the list shows six of them. */
-const ITEM_H = 32
-const LIST_H = 192
+/** One row is the kit's menu row (--menu-row-h, 34px) and the list shows six of them. */
+const ITEM_H = 34
+const LIST_H = 204
 
 const labelOf = (d: Distinct) => (d.key === "" ? m("filterBlanks") : d.label)
 

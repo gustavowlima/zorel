@@ -4,7 +4,7 @@
 import { artifactsOf } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { Check, ChevronRight, Diff, type ZIcon } from "@zorel/icons"
-import { cx } from "@zorel/ui"
+import { cx, iconTileStyles } from "@zorel/ui"
 import { shownOf } from "../../../artifacts/shared/shown-title"
 import { m as artifactText } from "../../../artifacts/shell/messages"
 import { useWho } from "../../../artifacts/shell/use-who"
@@ -170,7 +170,7 @@ function Row({ icon: Icon, kind, title, onPress, children }: { icon: ZIcon; kind
   return (
     <li>
       <button type="button" className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] cursor-default items-center gap-3.5 rounded-control bg-transparent px-2 py-1.5 text-left [font:inherit] hover:bg-hover active:bg-select" onClick={onPress}>
-        <span data-kind={kind} className={cx("flex-none", kind ? "text-(--kind)" : "text-fg-muted")}>
+        <span data-kind={kind} className={iconTileStyles}>
           <Icon size={16} aria-hidden />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">

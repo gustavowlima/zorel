@@ -27,7 +27,7 @@ export function ProjectLine({ row }: { row: ProjectRow }) {
       lead={<FolderGlyph size={18} color={color.secondary} />}
       trailing={
         <>
-          {working > 0 && <Dot size={8} color={color.accent} />}
+          {working > 0 && <Dot size={8} color={color.success} />}
           <Chevron direction="right" size={14} color={color.dim} />
         </>
       }

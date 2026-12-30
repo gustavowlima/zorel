@@ -104,7 +104,7 @@ function Ring({ share, warn }: { share: number; warn: boolean }) {
   return (
     <Svg width={30} height={30} viewBox="0 0 30 30" accessibilityElementsHidden>
       <Circle cx={15} cy={15} r={12} strokeWidth={3} stroke={color.controlActive} fill="none" />
-      {share > 0 && <Circle cx={15} cy={15} r={12} strokeWidth={3} stroke={warn ? color.warning : color.accent} fill="none" strokeDasharray={arc} strokeDashoffset={arc * (1 - Math.min(1, share))} rotation={-90} origin="15, 15" />}
+      {share > 0 && <Circle cx={15} cy={15} r={12} strokeWidth={3} stroke={warn ? color.warning : color.success} fill="none" strokeDasharray={arc} strokeDashoffset={arc * (1 - Math.min(1, share))} rotation={-90} origin="15, 15" />}
     </Svg>
   )
 }
