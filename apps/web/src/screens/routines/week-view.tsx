@@ -196,9 +196,9 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         <IconButton icon={ChevronRight} label={t("routines.nextWeek")} onPress={() => move(offset + 1)} />
         <Button variant="secondary" size="sm" onPress={() => move(0)}>{t("routines.thisWeek")}</Button>
         <strong className="ms-2 text-lead font-semibold">{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
-        {counts.done > 0 && <span className="text-fg-muted">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
+        {counts.done > 0 && <span className="text-fg-muted phone:hidden">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
         {counts.needs > 0 && <Button variant="ghost" size="sm" onPress={() => go("/inbox")}>{t("routines.sideNeeds", { count: counts.needs })}</Button>}
-        <span className="ms-auto text-body-xs text-fg-muted">
+        <span className="ms-auto text-body-xs text-fg-muted phone:hidden">
           {[t("routines.dayStartsAround", { time: hm(around.dayStart) }), quiet ? t("routines.quietFromTo", { from: hm(quiet.from), to: hm(quiet.to) }) : undefined].filter(Boolean).join(" · ")}{" "}
           <Link to="/settings" className="no-underline">{t("routines.change")}</Link>
         </span>

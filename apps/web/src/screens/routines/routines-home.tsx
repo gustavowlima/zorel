@@ -1,6 +1,6 @@
 // Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
 import { read, write } from "../../platform/local-store"
-import { Button, EmptyState, Segmented } from "@zorel/ui"
+import { Button, EmptyState, Segmented, usePhone } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
@@ -17,13 +17,15 @@ import { Starter } from "./starter"
 import { WeekView } from "./week-view"
 
 const VIEW = "zorel.routines.list"
-const stored = (): boolean => read(VIEW) === "1"
+/** The week, or on a phone the list: seven days don't fit there. */
+const stored = (phone: boolean): boolean => (read(VIEW) ?? (phone ? "1" : "0")) === "1"
 
 export function RoutinesHome() {
   const go = useNavigate()
+  const phone = usePhone()
   const { state, reload } = useAround()
   const acts = useRoutineActions(reload)
-  const [list, setList] = useState(stored)
+  const [list, setList] = useState(() => stored(phone))
   const [sheet, setSheet] = useState<{ id: string; run?: string } | null>(null)
   const [deleting, setDeleting] = useState<Routine | null>(null)
   const pick = (id: string) => { setList(id === "list"); write(VIEW, id === "list" ? "1" : "0") }

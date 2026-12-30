@@ -113,7 +113,7 @@ export function FlowEditorPage() {
           {flowView && <Button variant="secondary" aria-label={t("flows.settings")} onPress={() => setSettings(true)}><Sliders size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{t("flows.settings")}</span></Button>}
           {ed.isNew ? (
             <>
-              <Button onPress={() => go("/routines")}>{t("common.cancel")}</Button>
+              <Button className="phone:hidden" onPress={() => go("/routines")}>{t("common.cancel")}</Button>
               <Button variant="primary" isDisabled={ed.busy || ed.name.trim() === "" || !ed.agent} onPress={() => void create()}>{t("routines.create")}</Button>
             </>
           ) : (

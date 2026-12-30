@@ -43,6 +43,17 @@ test("the header says what is saved once, and the history lists versions with th
   expect(within(drawer).getByText("Current")).toBeTruthy()
 })
 
+test("on a phone, find is a row of the … menu", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 760px)", addEventListener() {}, removeEventListener() {} }))
+  e.get.mockResolvedValue({ ...meta, kind: "document" })
+  show()
+  await screen.findByRole("heading", { name: "Plan" })
+  expect(screen.queryByRole("button", { name: /^Find/ })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: /^Find/ })).toBeTruthy()
+  vi.unstubAllGlobals()
+})
+
 test("picking an old version shows the banner and Restore sends that version", async () => {
   show()
   await screen.findByRole("heading", { name: "Plan" })

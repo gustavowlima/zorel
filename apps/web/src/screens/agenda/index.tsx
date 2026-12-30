@@ -5,8 +5,8 @@
 // to connect one.
 import { t } from "@zorel/i18n"
 import type { Meeting } from "@zorel/client"
-import { Button, ContextMenu, IconButton, Menu, Segmented, Spinner } from "@zorel/ui"
-import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Key, Link, List, Plus, Warning } from "@zorel/icons"
+import { Button, ContextMenu, IconButton, Menu, type MenuEntry, Segmented, Spinner, usePhone } from "@zorel/ui"
+import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Key, Link, List, More, Plus, Warning } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useHiddenCalendars } from "./hidden-calendars"
 import { useNavigate, useSearchParams } from "react-router"
@@ -54,7 +54,8 @@ export default function Agenda() {
     else next.delete("requests")
     setParams(next)
   }
-  const [span, setSpan] = usePref<(typeof SPANS)[number]>("zorel.agendaSpan", SPANS, "week")
+  const phone = usePhone()
+  const [span, setSpan] = usePref<(typeof SPANS)[number]>("zorel.agendaSpan", SPANS, phone ? "day" : "week")
   const [routinesPref, setRoutinesPref] = usePref<(typeof SHOWN)[number]>("zorel.agendaRoutines", SHOWN, "shown")
   const { hidden, toggle: toggleCalendar, isHidden } = useHiddenCalendars()
   const [offset, setOffset] = useState(0)
@@ -206,6 +207,24 @@ export default function Agenda() {
     </Button>
   )
 
+  // On a phone what is not a day, a week or a month waits under one "…".
+  const needsAccount = !connect && state.kind === "ready" && state.data.account === null
+  const calendars = account && !account.error && account.calendars?.length ? [{ key: "primary", name: account.email ?? account.connector }, ...account.calendars] : []
+  const more: MenuEntry[] = [
+    { id: "requests", label: mm("requests") },
+    { id: "routines", label: t("agenda.showRoutines"), checked: showRoutines },
+    ...calendars.map(({ key, name }) => ({ id: `calendar:${key}`, label: name, checked: !hidden.includes(key) })),
+    ...(needsAccount ? [{ id: "connect", label: t("agenda.connectTitle"), disabled: google.busy }] : []),
+    ...(settings?.accountConfigured === false ? [{ id: "authenticate", label: authenticateLabel }] : [])
+  ]
+  const onMore = (id: string) => {
+    if (id === "requests") showRequests(true)
+    else if (id === "routines") setRoutinesPref(showRoutines ? "hidden" : "shown")
+    else if (id === "connect") setConnect(true)
+    else if (id === "authenticate") setSignIn(true)
+    else toggleCalendar(id.slice("calendar:".length))
+  }
+
   const newMeeting = (variant: "primary" | "secondary" = "primary") => (
     <Menu
       trigger={<Button variant={variant} className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={t("agenda.newMeeting")}><Plus size={16} aria-hidden /><span className="@max-[560px]/topbar:hidden">{t("agenda.newMeeting")}</span><ChevronDown size={16} aria-hidden className="@max-[440px]/topbar:hidden" /></Button>}
@@ -254,9 +273,9 @@ export default function Agenda() {
   )
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-(--page-pad) pt-6 pb-4">
+    <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-(--page-pad) pt-6 pb-4 phone:gap-2 phone:pt-2">
       <TopBar title={t("agenda.title")}>
-        {authenticate}
+        {!phone && authenticate}
         <Segmented
           label={t("agenda.view")}
           options={[
@@ -270,24 +289,25 @@ export default function Agenda() {
             move(0)
           }}
         />
-        <Button className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={mm("requests")} onPress={() => showRequests(true)}><List size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{mm("requests")}</span></Button>
+        {phone && <Menu trigger={<IconButton icon={More} label={t("common.more")} />} items={more} onAction={onMore} />}
+        {!phone && <Button className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={mm("requests")} onPress={() => showRequests(true)}><List size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{mm("requests")}</span></Button>}
         {newMeeting()}
       </TopBar>
 
       <div className="flex min-h-(--control-h-sm) flex-none flex-wrap items-center gap-1.5">
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <IconButton icon={ChevronLeft} label={labels[0]} className="size-(--control-h-xs)" onPress={() => move(-1)} />
           <IconButton icon={ChevronRight} label={labels[1]} className="size-(--control-h-xs)" onPress={() => move(1)} />
-          <Button size="xs" onPress={() => move(0)}>
+          {(!phone || offset !== 0) && <Button size="xs" onPress={() => move(0)}>
             {t("agenda.today")}
-          </Button>
-          <span className="ml-2 animate-[rise-in_200ms_ease-out] text-lead leading-(--control-h-sm) font-semibold motion-reduce:animate-none" key={`range-${offset}-${span}`}>
+          </Button>}
+          <span className="ml-2 min-w-0 truncate animate-[rise-in_200ms_ease-out] text-lead leading-(--control-h-sm) font-semibold motion-reduce:animate-none" key={`range-${offset}-${span}`}>
             {range}
           </span>
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2 text-small text-fg-muted">
           {state.kind === "loading" && <span className="inline-flex animate-appear opacity-0"><Spinner label={t("common.loading")} /></span>}
-          {account && !account.error && (account.calendars?.length ? (
+          {!phone && account && !account.error && (account.calendars?.length ? (
             <Menu
               trigger={<Button size="xs" className="shrink-0 whitespace-nowrap"><Calendar size={16} aria-hidden />{t("agenda.account", { name: account.connector })}<ChevronDown size={16} aria-hidden /></Button>}
               items={[{ id: "primary", label: account.email ?? account.connector, checked: !hidden.includes("primary") }, ...account.calendars.map(({ key, name }) => ({ id: key, label: name, checked: !hidden.includes(key) }))]}
@@ -299,10 +319,10 @@ export default function Agenda() {
               <span className="truncate">{t("agenda.account", { name: account.connector })}</span>
             </span>
           ))}
-          {!connect && state.kind === "ready" && state.data.account === null && (
+          {!phone && needsAccount && (
             <Button size="xs" className="shrink-0 whitespace-nowrap" isDisabled={google.busy} onPress={() => setConnect(true)}>{t("agenda.connectTitle")}</Button>
           )}
-          <Menu
+          {!phone && <Menu
             trigger={
               <Button size="xs" className="shrink-0 whitespace-nowrap">
                 <Clock size={16} aria-hidden />
@@ -312,7 +332,7 @@ export default function Agenda() {
             }
             items={[{ id: "toggle", label: t("agenda.showRoutines"), checked: showRoutines }]}
             onAction={() => setRoutinesPref(showRoutines ? "hidden" : "shown")}
-          />
+          />}
         </div>
       </div>
 
@@ -345,7 +365,7 @@ export default function Agenda() {
       ) : (
         <Grid from={from} days={days} items={items} face={face} dayStart={dayStart} quiet={quiet} now={now} onPick={pick} onMenu={openMenu} onSlot={(slot) => setForm({ item: null, slot })} slide={slide} slideKey={`${span}-${offset}`} />
       )}
-      <Legend routines={showRoutines} />
+      {!phone && <Legend routines={showRoutines} />}
       {state.kind === "failed" && (
         <div className="flex items-center gap-3 text-body text-danger" role="alert">
           <span>{t("agenda.loadFailed")}</span>

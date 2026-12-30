@@ -23,15 +23,22 @@
 /* A finger needs more room than a pointer: taller controls and menu rows. A field under 16px makes iOS zoom the page when it is tapped. */
 @media (pointer: coarse) {
   :root { --control-h-xs: 32px; --control-h-sm: 40px; --control-h: 44px; --control-h-lg: 48px; --nav-h: 44px; --menu-row-h: 44px; }
-  input, select, textarea, [contenteditable="true"]:not(.cm-content) { font-size: 16px !important; }
+  input, select, textarea, [contenteditable="true"]:not(.cm-content) { font-size: max(16px, var(--type, 16px)) !important; }
 }
-/* A phone reads as its own apps do: a step larger than at a desk. */
+/* A phone reads as its own apps do: a step larger than at a desk, and at the text size the person chose for the phone.
+   --type is the body: 16px, or what the system says (iOS below; Android scales 1rem), up to 22px. The spacing stays in px. */
 @media (max-width: 760px) {
   :root {
-    --page-pad: 16px; --dialog-pad-x: 16px; --topbar-h: 56px;
-    --text-label: 13px; --text-small: 14px; --text-small-sm: 14px; --text-body: 16px; --text-body-sm: 16px; --text-body-xs: 14px; --text-lead: 17px; --text-title: 20px;
-    --leading-small: 20px; --leading-body: 23px; --leading-lead: 24px;
+    --spacing: 4px; --page-pad: 16px; --dialog-pad-x: 16px; --topbar-h: 56px;
+    --type: clamp(16px, 1rem, 22px);
+    --text-label: calc(var(--type) * 0.8125); --text-small: calc(var(--type) * 0.875); --text-small-sm: var(--text-small); --text-body: var(--type); --text-body-sm: var(--type); --text-body-xs: var(--text-small);
+    --text-lead: calc(var(--type) * 1.0625); --text-title: calc(var(--type) * 1.25);
+    --leading-label: calc(var(--type) * 1.125); --leading-small: calc(var(--type) * 1.25); --leading-body: calc(var(--type) * 1.4375); --leading-lead: calc(var(--type) * 1.5); --leading-title: calc(var(--type) * 1.5);
   }
+}
+/* iOS only (-webkit-touch-callout): the root takes the text size of Settings, 17px unless the person changed it. */
+@supports (-webkit-touch-callout: none) and (font: -apple-system-body) {
+  @media (max-width: 760px) { html { font: -apple-system-body; } }
 }
 
 html, body, #root { height: 100%; margin: 0; }

@@ -29,8 +29,8 @@ const FACT: Record<StepState, { text: () => string; tone: Tone } | undefined> = 
 // The step list. The line joining each step to the next is the ::after of every step but the last (the disc is 20px wide: its middle).
 const STEPS = "m-0 mt-1 flex list-none flex-col p-0"
 const STEP = "relative flex items-start gap-2 py-2 not-last:after:absolute not-last:after:top-8 not-last:after:-bottom-1 not-last:after:left-2.5 not-last:after:w-px not-last:after:-translate-x-1/2 not-last:after:bg-border-strong not-last:after:content-['']"
-const STEP_TITLE = "text-body-sm leading-5 text-fg"
-const STEP_FACT = "flex-none leading-5 tabular-nums"
+const STEP_TITLE = "text-body-sm leading-5 phone:leading-body text-fg"
+const STEP_FACT = "flex-none leading-5 phone:leading-body tabular-nums"
 
 /** The round tile on a step's timeline: a check on green, a cross on red, a clock on amber, a spinner while it runs. */
 function Disc({ state }: { state: StepState }) {

@@ -232,6 +232,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-review > * + * { border-top: 0; }
 .mem-review-head, .mem-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mem-row-top { align-items: flex-start; }
+.mem-teach-wrap > .mem-meta { padding: 6px 4px 0; }
 .mem-teach { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 16px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-item); color: var(--color-text-dim); font-size: var(--text-body-sm); }
 .mem-teach-input::placeholder { color: var(--color-text-dim); }
 .mem-teach:focus-within { border-color: var(--color-border-field-focus); }
@@ -250,6 +251,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-fact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mem-fact-text .mem-meta { line-height: var(--leading-small); }
 .mem-sentence { line-height: 20px; }
+@media (max-width: 760px) { .mem-sentence { line-height: var(--leading-body); } }
 .mem-forgotten { color: var(--color-text-muted); }
 .mem-actions { display: flex; align-items: center; gap: 6px; flex: none; color: var(--color-text-muted); }
 .mem-actions .zr-icon-button { color: var(--color-text-muted); }

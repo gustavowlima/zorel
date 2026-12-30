@@ -2,6 +2,7 @@
 // the shared ContextMenu or Menu. Destructive rows are last; every row's icon comes from shared/menu-icons. The id is what the caller acts on.
 import { type ArtifactFolder, type ArtifactMeta, kindOfFile, type MenuEntry } from "@zorel/client"
 import type { ZIcon } from "@zorel/icons"
+import { m as findLabel } from "../shared/find/messages"
 import { m } from "./messages"
 
 type Row = { danger?: boolean; disabled?: boolean }
@@ -42,9 +43,10 @@ export const trashItemMenu = (a: ArtifactMeta): MenuEntry[] => [item("restore", 
 export const opensAsSheet = (a: ArtifactMeta) => a.kind === "file" && ["csv", "sheet"].includes(kindOfFile(a.title).kind)
 
 /** What the "…" also carries because the header does not: the chat toggle. */
-export interface HeaderExtras { chat?: boolean }
+export interface HeaderExtras { chat?: boolean; /** On a phone the find button is a row here. */ find?: boolean }
 /** The "…" of the shell header. */
 export const headerMenu = (a: ArtifactMeta, extras: HeaderExtras = {}): MenuEntry[] => [
+  ...(extras.find ? [item("find", findLabel("label"))] : []),
   item("history", m("history")),
   ...(a.kind === "document" ? [item("pages", m("pages"))] : []),
   ...(extras.chat ? [item("chat", m("chat"))] : []),

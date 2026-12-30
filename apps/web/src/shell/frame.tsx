@@ -16,6 +16,7 @@ import { PhoneMenu } from "./phone-menu"
 import { useKeyboardRoom, useMedia, usePhone } from "./phone-nav"
 import { updatePrefs, usePrefs } from "./prefs"
 import { QuitDialog } from "./quit-dialog"
+import { useScreenScroll } from "./screen-scroll"
 import { ServerUpdateBanner } from "./server-update"
 import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
@@ -39,6 +40,7 @@ export function Frame() {
   const [controls, setControls] = useState<HTMLElement | null>(null)
   const [over, setOver] = useState<HTMLElement | null>(null)
   const pageControls = useMemo(() => ({ slot: controls, setSlot: setControls, over }), [controls, over])
+  const screenScroll = useScreenScroll()
   const pause = usePaused()
   const folded = !phone && (prefs.sidebarFolded || narrow)
   const toggleSidebar = () => (phone ? setNav((open) => !open) : updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded })))
@@ -78,7 +80,7 @@ export function Frame() {
           {phone && <ServerUpdateBanner />}
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />
-          <main data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas phone:rounded-none phone:border-0 [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
+          <main {...screenScroll} data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas phone:rounded-none phone:border-0 [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
             <PhoneMenuOpener.Provider value={phone ? toggleSidebar : undefined}>
             <TopBarSlot.Provider value={slot}>
               <PageControlsSlot.Provider value={pageControls}>

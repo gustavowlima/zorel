@@ -134,7 +134,7 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
   return (
     <Dialog title={t("palette.label")} isOpen onClose={onClose} width={576}
       header={(title) => <div className="sr-only">{title}</div>}
-      className="[&_.zr-dialog]:gap-0 [&_.zr-dialog]:p-0"
+      className="[&_.zr-dialog]:gap-0 [&_.zr-dialog]:p-0 phone:mb-auto"
     >
       <div className="flex h-13 items-center gap-2.5 border-b border-border px-4 text-fg-muted focus-within:text-fg-secondary">
         <Search size={18} aria-hidden />

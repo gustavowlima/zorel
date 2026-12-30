@@ -45,11 +45,14 @@ export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
 const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[9999] [&_:has(>.zr-tab-list)]:min-w-30 [&_:has(>.zr-tab-list)]:overflow-x-auto [&_:has(>.zr-tab-list)]:rounded-control [&_:has(>.zr-tab-list)]:[scrollbar-width:none]"
 
 // On a phone the bar has two lines (TopBarRow's ::after breaks them, order 4). Beside the title: the icon buttons, the one solid
-// action as a round button (its words stay for a screen reader), the Zorel mark. Under it: the tabs without their tray, then the filters.
+// action as a round button (its words stay for a screen reader), the Zorel mark. Under it: the tabs and the view switches without
+// their tray, then the filters. The page's own controls (PageControls, a `contents` slot) follow the same places.
+// Tabs that don't fit fade out at the edge, so a cut word reads as "there is more".
 const PHONE_LINES = [
-  "phone:contents phone:*:order-5 phone:[&>.contents>*]:order-6 phone:[&>.zr-icon-button]:order-2 phone:[&>[data-variant=primary]]:order-3",
-  "phone:[&>[data-variant=primary]:has(>svg)]:size-10 phone:[&>[data-variant=primary]:has(>svg)]:rounded-full phone:[&>[data-variant=primary]:has(>svg)]:bg-control phone:[&>[data-variant=primary]:has(>svg)]:p-0 phone:[&>[data-variant=primary]:has(>svg)]:text-[0px] phone:[&>[data-variant=primary]:has(>svg)]:text-fg phone:[&>[data-variant=primary]>svg]:size-5",
-  "phone:[&_:has(>.zr-tab-list)]:flex-1 phone:has-[>.contents_.zr-tab-list]:[&>:has(>.zr-tab-list)]:basis-full phone:[&_.zr-tab-list]:bg-transparent phone:[&_.zr-tab-list]:p-0 phone:[&_.zr-tab-list]:inset-ring-0 phone:[&_.zr-tab_.zr-sel]:rounded-full"
+  "phone:contents phone:[&_.zr-icon-button>svg]:size-5 phone:*:order-5 phone:[&>.contents>*]:order-6 phone:[&>.zr-icon-button]:order-2 phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:order-3 phone:[&>[data-variant=primary]]:order-3",
+  "phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:size-10 phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:rounded-full phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:bg-control phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:p-0 phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:text-[0px] phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:text-fg phone:[:is(&,&>.contents)>[data-variant=primary]>svg]:size-5",
+  "phone:[&_:has(>.zr-tab-list)]:flex-1 phone:has-[>.contents_.zr-tab-list]:[&>:has(>.zr-tab-list)]:basis-full phone:[&_:is(.zr-tab-list,.zr-segmented)]:bg-transparent phone:[&_:is(.zr-tab-list,.zr-segmented)]:p-0 phone:[&_:is(.zr-tab-list,.zr-segmented)]:inset-ring-0 phone:[&_:is(.zr-tab,.zr-segment)_.zr-sel]:rounded-full",
+  "phone:[&_:has(>.zr-tab-list)]:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] phone:[&_.zr-tab-list]:pr-6"
 ].join(" ")
 
 /** The actions, pushed to the end of the row. */
@@ -67,10 +70,10 @@ export function TopBar({ title, sub, crumbs, back, children }: { title: string; 
   const body = (
     <TopBarRow>
       {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
-      {back && <span className={cx("-ml-1.75 inline-flex flex-none", crumbs !== undefined && "phone:hidden")}><BackButton label={back.label} onPress={back.onPress} /></span>}
+      {back && <span className={cx("-ml-1.75 inline-flex flex-none phone:-ml-2.5 phone:[&_svg]:size-5.5", crumbs !== undefined && "phone:hidden")}><BackButton label={back.label} onPress={back.onPress} /></span>}
       {crumbs ?? (
         <div className="min-w-0 phone:flex-[1_1_6rem]">
-          <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg", place ? "phone:pl-1 phone:text-headline phone:leading-10" : cx("phone:text-lead", !sub && "phone:leading-10"))}>{title}</h1>
+          <h1 className={cx("relative -top-px m-0 truncate text-body font-semibold tracking-[-0.01em] text-fg", place ? "phone:pl-1 phone:text-headline phone:leading-10 phone:@max-[345px]/topbar:text-metric" : cx("phone:text-lead", !sub && "phone:leading-10"))}>{title}</h1>
           {sub && <p className="m-0 hidden truncate text-small leading-small text-fg-muted phone:block">{sub}</p>}
         </div>
       )}

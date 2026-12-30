@@ -5,7 +5,7 @@ import { weeks } from "./calendar"
 import { m } from "./messages"
 import { dayOf, parseDay, type Day } from "./time"
 import type { AgendaItem } from "./types"
-import { cx } from "@zorel/ui"
+import { cx, usePhone } from "@zorel/ui"
 import type { OpenMeetingMenu } from "./meeting-actions"
 import { CARD, DatedItem, TimedItem, TODAY } from "./grid"
 
@@ -37,6 +37,7 @@ interface MonthProps {
 }
 
 export function MonthGrid({ month, today, items, onPick, onMenu, onDay }: MonthProps) {
+  const phone = usePhone()
   const days = byDay(items)
   const dateItems = items.filter((item) => item.dateRange)
   return (
@@ -59,15 +60,17 @@ export function MonthGrid({ month, today, items, onPick, onMenu, onDay }: MonthP
             const number = parseDay(day)!.day
             return (
               <div key={day} className={CELL} role="gridcell" aria-current={day === today ? "date" : undefined}>
-                <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
+                <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 phone:relative phone:self-center phone:after:absolute phone:after:-inset-x-1 phone:after:-top-1 phone:after:h-16 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
                   {number}
                 </button>
+                {/* A phone has room for a mark, not for a name: the day's button opens it. */}
+                {phone ? list.length > 0 && <span className="flex gap-1 self-center" aria-hidden>{list.slice(0, 3).map((item) => <i key={item.id} className={cx("size-1.5 rounded-full", item.kind === "routine" ? "bg-fg-dim" : "bg-accent")} />)}</span> : <>
                 {list.slice(0, CELL_ITEMS).map((item) => item.dateRange ? <DatedItem key={item.id} item={item} onPick={onPick} onMenu={onMenu} /> : <TimedItem key={item.id} item={item} onPick={onPick} onMenu={onMenu} />)}
                 {list.length > CELL_ITEMS && (
                   <button type="button" className="cursor-default self-start border-0 bg-transparent px-1 font-[inherit] text-small text-fg-muted" onClick={() => onDay(day)}>
                     {m("more", { count: list.length - CELL_ITEMS })}
                   </button>
-                )}
+                )}</>}
               </div>
             )
           })}

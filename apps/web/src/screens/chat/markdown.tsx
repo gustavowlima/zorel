@@ -55,7 +55,7 @@ export const copyText = (text: string): Promise<void> => navigator.clipboard.wri
 function Mention({ person }: { person: MentionPerson }) {
   const env = useContext(Env)
   return (
-    <button type="button" className={MENTION_CHIP} style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onClick={() => env?.openAgent(person.id)}>
+    <button type="button" data-mention className={MENTION_CHIP} style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onClick={() => env?.openAgent(person.id)}>
       @{person.name}
     </button>
   )

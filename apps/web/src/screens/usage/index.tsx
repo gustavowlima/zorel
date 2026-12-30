@@ -4,7 +4,7 @@
 // the hero (the total and the days as lines), by agent, subscriptions, by model beside by project, the most expensive
 // replies. Subscriptions show the API equivalent, not a charge.
 import { t } from "@zorel/i18n"
-import { Button, Card, Page, Segmented, Select, Skeleton, cx } from "@zorel/ui"
+import { Button, Card, Page, Segmented, Select, Skeleton, cx, usePhone } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -29,6 +29,7 @@ export default function Usage() {
   const [sheet, setSheet] = useState<string | null>(null)
   const page = useRef<HTMLElement>(null)
   const narrow = useNarrow(page)
+  const phone = usePhone()
   const navigate = useNavigate()
   const { state, reload } = useResource(() => loadUsage(range), ["agents", "projects", "chats"], `usage:${range}`)
 
@@ -88,7 +89,8 @@ export default function Usage() {
     const withReplies = data.agents.filter((a) => data.rows.some((r) => r.agentId === a.id && r.day >= dayOf(since)))
     strip = (
       <div className="zr-usage-strip">
-        <Select variant="filter" label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...withReplies.map((a) => ({ id: a.id, label: a.name }))]} />
+        {/* A phone has no room for the three: the agent is picked by a tap in "By agent" below. */}
+        {(!phone || agentId !== null) && <Select variant="filter" label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...withReplies.map((a) => ({ id: a.id, label: a.name }))]} />}
         <Segmented label={t("usage.metric")} value={metric} onChange={(id) => setMetric(id as Metric)} options={[{ id: "cost", label: t("usage.metricCost") }, { id: "tokens", label: t("usage.metricTokens") }]} />
         {/* Narrow, the range is a select: three tabs beside the agent overflow the strip. */}
         {narrow ? (

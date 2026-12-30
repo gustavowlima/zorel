@@ -2,6 +2,7 @@
 // lists their names come from; the page's narrow flag; the label of a range.
 import type { Agent, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
 import { t } from "@zorel/i18n"
+import { usePhone } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import type { TopTurn } from "./model"
@@ -52,7 +53,7 @@ export async function loadUsage(range: Range): Promise<UsageData> {
   return { rows: [...rows], top: [...top], history: [...history], accounts: [...(accounts ?? [])], agents: [...agents], models: [...(models ?? [])], projects: [...projects], connected }
 }
 
-/** Whether the page's own column is narrower than NARROW_W (unmeasured, as in a test, it reads as wide). */
+/** Whether the page's own column is narrower than NARROW_W: a phone always, so nothing jumps after the first frame (unmeasured, as in a test, it reads as wide). */
 export function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
@@ -65,7 +66,7 @@ export function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
     observer.observe(node)
     return () => observer.disconnect()
   }, [ref])
-  return narrow
+  return usePhone() || narrow
 }
 
 export const rangeLabel = (range: Range): string => (range === "month" ? t("usage.thisMonth") : t("usage.rangeDays", { count: Number(range) }))

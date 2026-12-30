@@ -374,7 +374,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], men
         <Menu trigger={<IconButton icon={Plus} iconSize={phone ? 20 : 16} label={t("composer.more.label")} className={cx(ROUND, "phone:bg-control")} />} items={entries} onAction={onMore} />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a tap on the pill's padding goes to its field, which the keyboard reaches itself. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
-        <div onClick={focus} className={cx("grid min-w-0 flex-1 px-1 py-[calc((var(--control-h-sm)-1lh)/2)] touch:text-[16px] phone:rounded-[22px] phone:border phone:border-solid phone:border-border-field phone:bg-surface phone:px-4 phone:py-[calc((var(--spacing)*10-1lh)/2-1px)]", large ? "text-lead leading-lead" : "text-body leading-body")}>
+        <div onClick={focus} className={cx("grid min-w-0 flex-1 px-1 py-[calc((var(--control-h-sm)-1lh)/2)] touch:text-[length:max(16px,var(--type,16px))] phone:rounded-[22px] phone:border phone:border-solid phone:border-border-field phone:bg-surface phone:px-4 phone:py-[calc((var(--spacing)*10-1lh)/2-1px)]", large ? "text-lead leading-lead" : "text-body leading-body")}>
           <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 const routine = (over: Record<string, unknown>) => ({
@@ -29,7 +29,7 @@ beforeEach(() => {
   engine.routines.run.mockResolvedValue({})
   engine.agents.list.mockResolvedValue([{ id: "a1", name: "Duda", color: null, archivedAt: null, projectId: null }])
 })
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
 const open = () => render(<MemoryRouter><RoutinesHome /></MemoryRouter>)
 
@@ -47,6 +47,15 @@ describe("routines home", () => {
     engine.routines.week.mockResolvedValue({ runs: [], planned: [{ routineId: "r1", at: at.getTime() }] })
     open()
     expect(await screen.findByRole("button", { name: /Morning brief: Next/ })).toBeTruthy()
+  })
+
+  test("a phone opens on the list, and a tap on a name opens the routine", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 760px)", addEventListener() {}, removeEventListener() {} }))
+    engine.routines.list.mockResolvedValue([routine({})])
+    const Where = () => <output>{useLocation().pathname}</output>
+    render(<MemoryRouter><RoutinesHome /><Where /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole("button", { name: /^Morning brief.*Duda/ }))
+    expect(screen.getByRole("status").textContent).toBe("/routines/r1")
   })
 
   test("a week that fails to load takes the calendar's place, in words, and Try again brings it back", async () => {
