@@ -15,7 +15,7 @@ section is also the release's notes on GitHub.
   every step. When an agent needs your permission, it asks right there. The panel beside the conversation starts with the steps and the results.
 - **On a phone, Zorel has tabs at the bottom:** Home, Chats, Tasks, Agents and More.
 - **Zorel has a new logo:** an agent in a speech bubble, with its team behind it. It replaces the honeycomb everywhere, from the icon to the first steps.
-- **A livelier sign-in.** Your team greets you, follows what you type and closes its eyes for the password. Zorel remembers who signed in
+- **A new sign-in.** A day of work moves beside the form, and signing in completes it. Zorel remembers who signed in
   on that browser and asks only for the password, says when Caps Lock is on, and explains a forgotten password right there.
 - **Tasks are grouped by what they need:** waiting on you, in progress and to do ("Queued" is now "To do"). "Mark as done" moved into
   each task's "⋯" menu. Routines that failed come first and say how many times in a row, and Usage starts with your subscriptions.

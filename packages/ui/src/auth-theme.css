@@ -1,25 +1,42 @@
-/* The faces of the sign-in pages (screens/auth/team.tsx): the agents above the form, and the mark in the panel at a computer.
-   The eyes look to `--x`/`--y` (-1 to 1), blink now and then, and close while a password is typed. */
-.zr-team { display: flex; justify-content: center; gap: 8px; }
-.zr-team > span:nth-child(odd) { translate: 0 5px; }
-.zr-team > span:nth-child(3) { translate: 0 -2px; scale: 1.14; margin-inline: 4px; }
-.zr-mark-panel { display: grid; place-items: center; background: radial-gradient(70% 60% at 50% 46%, color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-frame)), color-mix(in srgb, var(--color-accent) 5%, var(--color-bg-frame)) 78%); }
-.zr-mark-panel > span { width: min(44%, 300px); aspect-ratio: 1; }
-.zr-team .zr-face-eyes { translate: calc(var(--x, 0) * 2.6px) calc(var(--y, 0) * 2.6px); }
-.zr-mark-panel .zr-mark-eyes { translate: calc(var(--x, 0) * 9px) calc(var(--y, 0) * 5px); transform-origin: 55.5px 58px; }
-:is(.zr-team .zr-face-eyes, .zr-mark-panel .zr-mark-eyes) { transition: translate 180ms ease-out, scale 160ms ease; animation: zr-eyes-blink 6.5s linear infinite; animation-delay: calc(var(--n) * -1.7s); }
-:is(.zr-team[data-shut] .zr-face-eyes, .zr-mark-panel[data-shut] .zr-mark-eyes) { animation: none; scale: 1 0.14; }
-:is(.zr-team, .zr-mark-panel)[data-in] > span { animation: zr-team-hop 480ms ease calc(var(--n) * 55ms) both; }
-@keyframes zr-eyes-blink { 0%, 95%, 100% { scale: 1; } 97.5% { scale: 1 0.12; } }
-@keyframes zr-team-hop { 40% { translate: 0 -14px; } }
-html[data-motion="off"] :is(.zr-team, .zr-mark-panel) * { animation: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { :is(.zr-team, .zr-mark-panel) * { animation: none !important; transition: none; } }
+/* The sign-in poster: a day of work rising through the "now" line. The same day is drawn twice, planned and done, and `--now` cuts between
+   the two, so a task fills in exactly as it crosses the line. Signing in takes the line to the bottom: all done. */
+@property --now { syntax: "<percentage>"; inherits: true; initial-value: 58%; }
+.zr-day { container-type: size; position: relative; overflow: hidden; height: 200px; border-radius: var(--radius-sheet); background: #2767d9; color: #fff; user-select: none; animation: zr-day-in 1.4s cubic-bezier(0.22, 1, 0.36, 1); transition: --now 450ms ease-out; }
+.zr-day[data-done] { --now: 100%; }
+.zr-day-layer { position: absolute; inset: 0; display: flex; gap: 10px; padding-inline: 10px; clip-path: inset(var(--now) 0 0); }
+.zr-day-layer[data-done] { clip-path: inset(0 0 calc(100% - var(--now))); }
+.zr-day-lane { flex: 1; min-width: 0; height: max-content; animation: zr-day-rise 80s linear infinite; }
+.zr-day-lane:nth-child(2) { animation-duration: 104s; animation-delay: -37s; } .zr-day-lane:nth-child(3) { display: none; animation-duration: 92s; animation-delay: -62s; }
+.zr-day-lane > div { display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px; min-height: 100cqh; }
+.zr-day-task { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 38%); font-size: 13px; line-height: 1.25; font-weight: 500; }
+.zr-day-task:nth-child(even) { flex-grow: 2.4; }
+.zr-day-task > div { display: flex; justify-content: space-between; gap: 8px; }
+.zr-day-task > svg { width: 100%; height: auto; opacity: 0.55; }
+[data-done] > * > * > .zr-day-task { box-shadow: none; background: #fff; color: #0b1a3d; }
+[data-done] > * > * > .zr-day-task > svg { opacity: 1; color: #2767d9; }
+[data-done] > * > * > .zr-day-task[data-tone="ink"] { background: #0b1530; color: #fff; } [data-done] > * > * > .zr-day-task[data-tone="ink"] > svg { color: #8fb9ff; }
+[data-done] > * > * > .zr-day-task[data-tone="sky"] { background: #b9d3ff; }
+.zr-day-now { position: absolute; inset: var(--now) 0 auto; height: 2px; margin-top: -1px; background: #ff7a59; }
+.zr-day-now > span { position: absolute; right: 10px; top: 50%; translate: 0 -50%; padding: 3px 9px; border-radius: 99px; background: #ff7a59; color: #0b1530; font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (min-width: 960px) {
+  .zr-day { order: 1; height: auto; min-height: 0; }
+  .zr-day-layer { gap: 14px; padding-inline: 14px; }
+  .zr-day-lane:nth-child(3) { display: block; }
+  .zr-day-lane > div { gap: 14px; padding-bottom: 14px; }
+  .zr-day-task { gap: 32px; padding: 18px; border-radius: 16px; font-size: 16px; }
+  .zr-day-now > span { right: 14px; padding: 5px 12px; font-size: 14px; line-height: 18px; }
+}
+@media (hover: hover) { .zr-day:hover .zr-day-lane { animation-play-state: paused; } }
+@keyframes zr-day-in { from { --now: 0%; } }
+@keyframes zr-day-rise { to { translate: 0 -50%; } }
+html[data-motion="off"] :is(.zr-day, .zr-day-lane) { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .zr-day, .zr-day-lane { animation: none !important; transition: none; } }
 /* Public account forms follow the system scheme, using the existing iPhone light palette. */
 @media (prefers-color-scheme: light) {
   .zr-auth {
     color-scheme: light;
-    --color-bg-frame: #ebebed;
-    --color-bg-canvas: #f5f5f6;
+    --color-bg-frame: #fff;
+    --color-bg-canvas: #f6f7f9;
     --color-bg-surface: #fff;
     --color-bg-raised: #fff;
     --color-bg-control: rgb(0 0 0 / 8%);
@@ -27,23 +44,20 @@ html[data-motion="off"] :is(.zr-team, .zr-mark-panel) * { animation: none; trans
     --color-control-active: rgb(0 0 0 / 16%);
     --color-bg-hover: rgb(0 0 0 / 5%);
     --color-bg-field: rgb(0 0 0 / 3%);
-    --color-border: rgb(0 0 0 / 9%);
+    --color-border: rgb(9 15 32 / 11%);
     --color-border-strong: rgb(0 0 0 / 18%);
-    --color-border-field: rgb(0 0 0 / 22%);
-    --color-border-field-focus: rgb(0 0 0 / 45%);
-    --color-border-focus: #636367;
-    --color-text: #19191a;
-    --color-text-secondary: #363638;
-    --color-text-muted: #5c5c61;
-    --color-text-dim: #636367;
-    --color-accent: #006bd6;
-    --color-accent-hover: #005db8;
-    --color-accent-text: #005db8;
+    --color-border-field: rgb(9 15 32 / 20%);
+    --color-border-field-focus: #2767d9;
+    --color-border-focus: #2767d9;
+    --color-text: #090f20;
+    --color-text-secondary: #2b3347;
+    --color-text-muted: #566075;
+    --color-text-dim: #667085;
+    --color-accent: #2767d9;
+    --color-accent-hover: #1f58bf;
+    --color-accent-text: #1f58bf;
     --color-danger: #b02322;
     --color-success: #186a40;
     --color-warning: #8a5300;
   }
-  .zr-auth .zr-face { background: color-mix(in srgb, var(--hue) 34%, #fff); }
-  .zr-auth .zr-face > svg { fill: color-mix(in srgb, var(--hue) 45%, #000); }
-  .zr-auth .zr-face path { stroke: color-mix(in srgb, var(--hue) 45%, #000); }
 }

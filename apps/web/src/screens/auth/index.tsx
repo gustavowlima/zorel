@@ -6,10 +6,11 @@ import { Link } from "react-aria-components"
 import { Eye, EyeOff } from "@zorel/icons"
 import { Button, buttonStyles, cx, Field, IconButton, PersonAvatar } from "@zorel/ui/auth"
 import { firstRun, send } from "./api"
+import { BrandMark } from "../../shell/brand-mark"
+import { Day } from "./day"
 import { ERROR_TEXT, FIELD_OF, FORMS, type Kind, MIN_PASSWORD } from "./forms"
 import { keepPerson, lastPerson } from "./last-person"
 import { PasswordStrength } from "./password-strength"
-import { MarkPanel, Team } from "./team"
 
 interface Problem {
   field?: string
@@ -20,7 +21,7 @@ interface Problem {
 const RESET_EMAIL = "zorel.reset-email"
 
 /** A link-like action that does not compete with the button; tall enough for a finger on a phone. */
-const QUIET = "text-fg-muted touch:inline-flex touch:min-h-11 touch:items-center"
+const QUIET = "px-0 text-fg-muted touch:inline-flex touch:min-h-11 touch:items-center"
 
 const initial = (kind: Kind): Record<string, string> => {
   const values = Object.fromEntries(FORMS[kind].fields.map((f) => [f.name, ""]))
@@ -84,6 +85,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
         const name = result.name ?? known?.name
         if (name) keepPerson({ name, email: email.trim() })
         setArrived(true)
+        await new Promise((r) => setTimeout(r, 400)) // the day fills up (Day) before the app replaces the page
       }
       if (kind === "reset" && result.email) sessionStorage.setItem(RESET_EMAIL, result.email)
       else sessionStorage.removeItem(RESET_EMAIL)
@@ -103,23 +105,23 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     setProblem(undefined)
     setValues((all) => ({ ...all, password: "" }))
   }
-  const shut = typing && !shown && !!values.password
 
   return (
     <div className="zr-auth zr-screen-canvas h-full overflow-y-auto bg-frame pad-safe text-fg">
-      <div className="grid min-h-full grid-cols-[minmax(0,1fr)] min-[960px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] min-[960px]:p-2">
-      <main className="grid grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
-        <form noValidate onSubmit={submit} className="flex w-full max-w-80 flex-col gap-7">
-          <header className="flex flex-col items-center gap-2 text-center">
-            <Team className="mb-6" shut={shut} arrived={arrived} />
-            <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{known ? t("auth.login.back", { name: known.name.split(" ")[0] ?? known.name }) : t(form.title)}</h1>
+      <div className="grid min-h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] p-2 min-[960px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] min-[960px]:grid-rows-1">
+      <Day done={arrived} />
+      <main className="grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] justify-items-center p-6 phone:p-4">
+        <div className="flex items-center gap-2 text-title font-semibold tracking-tight min-[960px]:justify-self-start"><BrandMark className="size-8" />Zorel</div>
+        <form noValidate onSubmit={submit} className="flex w-full max-w-90 flex-col gap-7 self-center py-6">
+          <header className="flex flex-col items-center gap-2 text-center min-[960px]:items-start min-[960px]:text-left">
+            <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg min-[960px]:text-display min-[960px]:leading-display">{known ? t("auth.login.back", { name: known.name.split(" ")[0] ?? known.name }) : t(form.title)}</h1>
             {text && <p className="m-0 text-body leading-body text-pretty text-fg-muted">{text}</p>}
           </header>
           {problem && !fields.some((f) => f.name === problem.field) && <p role="alert" className="m-0 text-body text-danger">{problem.text}</p>}
           {!needsLink && (
             <div className="flex flex-col gap-5">
               {known && (
-                <div className="flex items-center gap-3 rounded-item bg-control px-3 py-2.5">
+                <div className="flex items-center gap-3 rounded-item border border-border bg-surface px-3 py-2.5">
                   <PersonAvatar name={known.name} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-body-sm font-medium">{known.name}</div>
@@ -170,7 +172,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                 {busy ? t("auth.ui.working") : t(form.button)}
               </Button>
             )}
-            <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1", needsLink && "flex-col")}>
+            <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1 min-[960px]:justify-start", needsLink && "flex-col")}>
               {links.map((l) => kind === "login" && !help ? (
                 <Button key={l.href} variant="link" className={QUIET} onPress={() => setHelp(true)}>{t(l.text)}</Button>
               ) : (
@@ -178,12 +180,11 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                   {t(kind === "login" ? "auth.login.haveCode" : l.text)}
                 </Link>
               ))}
-              {help && <p role="status" className="m-0 text-center text-small leading-small text-pretty text-fg-muted">{t("auth.reset.lead")}</p>}
+              {help && <p role="status" className="m-0 text-center text-small leading-small text-pretty text-fg-muted min-[960px]:text-left">{t("auth.reset.lead")}</p>}
             </nav>
           </div>}
         </form>
       </main>
-      <MarkPanel className="rounded-sheet border border-border max-[959px]:hidden" shut={shut} arrived={arrived} />
       </div>
     </div>
   )
