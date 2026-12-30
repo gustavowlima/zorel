@@ -48,7 +48,7 @@ export const inputStyles = cva(
   ],
   {
     variants: {
-      size: { md: "h-(--field-h) px-3", sm: "h-(--control-h-sm) px-3 text-small" },
+      size: { md: "h-(--field-h) px-3", sm: "h-(--control-h-sm) rounded-control-sm px-3 text-small" },
       multiline: { true: "h-auto min-h-24 resize-y py-3", false: "" }
     },
     defaultVariants: { size: "md", multiline: false }
@@ -61,15 +61,26 @@ export const fieldHintStyles = "zr-field-hint text-small leading-small text-fg-m
 /** Read by assistive technology only: the label stays in the accessible name. */
 export const visuallyHidden = "zr-visually-hidden absolute -m-px size-px overflow-hidden whitespace-nowrap border-0 p-0 [clip:rect(0_0_0_0)]"
 
-/** Tabs and segmented controls: plain words in muted ink, no tray; one grey pill (`SelectionIndicator`) slides to the chosen one. */
-export const segmentTrayStyles = "inline-flex h-(--control-h) items-center gap-1"
+/** A choice between values (`Segmented`): a sunken tray where the chosen part is raised and slides. */
+export const segmentTrayStyles = "inline-flex h-(--control-h) items-center rounded-control bg-tray p-(--segment-inset) inset-ring-1 inset-ring-border"
 export const segmentStyles = cva(
-  "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-control text-body leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg data-[hovered]:not-data-[selected]:bg-hover data-[selected]:text-fg motion-reduce:transition-none",
-  { variants: { pad: { tab: "px-3", segment: "px-3", icon: "px-2.5" } }, defaultVariants: { pad: "tab" } }
+  "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-seg text-body-sm leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg data-[focus-visible]:text-fg data-[selected]:text-fg motion-reduce:transition-none",
+  { variants: { pad: { segment: "px-3", icon: "px-2" } }, defaultVariants: { pad: "segment" } }
 )
-export const selectionIndicatorStyles =
-  "zr-sel absolute inset-0 z-0 rounded-control bg-control transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
-export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items-center gap-[inherit]"
+export const segmentThumbStyles =
+  "zr-sel absolute inset-0 z-0 animate-glide rounded-seg bg-thumb shadow-raised motion-reduce:animate-none transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
+
+/** Tabs (`Tabs`, `Segmented role="tabs"`) change what the page shows: words on the page, a line sliding under the open one. */
+export const tabListStyles = "inline-flex h-(--control-h) items-center gap-5"
+export const tabStyles =
+  "zr-tab relative inline-flex h-full cursor-default items-center whitespace-nowrap text-body leading-none font-medium text-fg-muted outline-none transition-colors duration-150 after:absolute after:inset-y-0 after:-inset-x-2.5 data-[hovered]:text-fg data-[focus-visible]:text-fg data-[selected]:text-fg motion-reduce:transition-none"
+export const tabLineStyles =
+  "zr-sel absolute inset-x-0 bottom-0 h-0.5 animate-glide rounded-full bg-now motion-reduce:animate-none transition-[translate,width] duration-(--dur-spring) ease-spring motion-reduce:transition-none"
+export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items-center gap-1.5"
+
+/** The box of a tick, inside a `group` that carries the state. */
+export const checkBoxStyles =
+  "flex flex-none items-center justify-center rounded-tag border border-border-strong bg-field text-on-accent transition-[background-color,border-color,scale] duration-(--dur-fast) group-active:scale-90 group-data-[hovered]:border-border-field-hover"
 
 /** The closed select: a field-style control (the input's fill and border), not a grey button, so it sits with inputs.
  *  `filter` narrows what a page shows: filled like a secondary button, fitted to its text.
@@ -79,18 +90,18 @@ export const selectTriggerStyles = cva(
   {
     variants: {
       variant: {
-        field: "min-w-40 border border-border-field bg-field font-normal text-fg data-[hovered]:border-border-field-hover aria-expanded:border-border-field-focus data-[focus-visible]:border-border-field-focus",
+        field: "min-w-40 border border-border-field bg-field inset-ring-0 font-normal text-fg data-[hovered]:border-border-field-hover aria-expanded:border-border-field-focus data-[focus-visible]:border-border-field-focus",
         filter: "min-w-0 border-0 bg-control font-medium text-fg data-[hovered]:bg-bg-control-hover aria-expanded:bg-bg-control-hover data-[focus-visible]:bg-bg-control-hover",
         toolbar:
-          "h-(--control-h-sm) min-w-0 gap-1.5 border-0 bg-transparent pr-1.5 pl-2 text-small text-fg-secondary data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:bg-hover"
+          "h-(--control-h-sm) min-w-0 gap-1.5 border-0 bg-transparent inset-ring-0 pr-1.5 pl-2 text-small text-fg-secondary data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:bg-hover"
       },
       size: { md: "", sm: "" }
     },
     compoundVariants: [
       { variant: "filter", size: "md", class: "h-(--control-h) px-3" },
-      { variant: "filter", size: "sm", class: "h-(--control-h-sm) pr-2.5 pl-3 text-small" },
+      { variant: "filter", size: "sm", class: "h-(--control-h-sm) rounded-control-sm pr-2.5 pl-3 text-small" },
       { variant: "field", size: "md", class: "h-(--field-h) px-3" },
-      { variant: "field", size: "sm", class: "h-(--control-h-sm) pr-2.5 pl-3 text-small" }
+      { variant: "field", size: "sm", class: "h-(--control-h-sm) rounded-control-sm pr-2.5 pl-3 text-small" }
     ],
     defaultVariants: { variant: "field", size: "md" }
   }

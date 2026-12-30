@@ -1,4 +1,4 @@
-// Meet the agent: its name, its colour and how much it does on its own, drawn on the poster as they change. All of it is already answered; the
+// Meet the agent (its name and colour), then how much it does on its own, both drawn on the poster as they change. All of it is already answered; the
 // person only changes what they want to.
 import { t } from "@zorel/i18n"
 import { HUES, Segmented, cx, hueColor } from "@zorel/ui"
@@ -18,8 +18,7 @@ export function MeetStep({ name, template, value, onChange }: { name: string; te
   return (
     <>
       <Head title={m("meetTitle", { name })} lede={m("meetLede")} />
-      <div className="flex flex-col gap-2.5">
-        <span className="text-body-sm font-medium" aria-hidden>{m("look")}</span>
+      <div className="flex flex-col gap-6">
         <input className={cx(FIELD, "placeholder:text-fg! focus:placeholder:text-fg-dim!")} aria-label={m("agentName")} placeholder={template.name} maxLength={40} value={value.name} onChange={(e) => onChange({ name: e.target.value })} />
         <fieldset className="m-0 -ml-2 flex border-0 p-0 phone:ml-0 phone:justify-between">
           <legend className="sr-only">{m("color")}</legend>
@@ -31,10 +30,18 @@ export function MeetStep({ name, template, value, onChange }: { name: string; te
           ))}
         </fieldset>
       </div>
-      <div className="flex flex-col gap-2.5">
-        <span className="text-body-sm font-medium" aria-hidden>{m("autonomy")}</span>
-        <Segmented label={m("autonomy")} className="w-full gap-0! rounded-control border border-border bg-field *:min-w-0 *:flex-1 *:justify-center *:px-1! *:text-small! touch:h-11!" options={TRUSTS.map((id) => ({ id, label: t(`firstRun.trust.${id}`) }))} value={value.trust} onChange={(id) => onChange({ trust: id as Trust })} />
-        <p className="m-0 min-h-[3lh] text-small leading-small text-pretty text-fg-muted" aria-live="polite">{t(`access.${value.trust}Hint`)}</p>
+    </>
+  )
+}
+
+/** How much it may do without asking. The poster lists what that means. */
+export function TrustStep({ name, value, onChange }: { name: string; value: Trust; onChange: (trust: Trust) => void }) {
+  return (
+    <>
+      <Head title={m("trustTitle", { name })} lede={m("trustLede")} />
+      <div className="flex flex-col gap-5">
+        <Segmented label={m("autonomy")} className="h-12! w-full *:min-w-0 *:flex-1 *:justify-center *:px-1!" options={TRUSTS.map((id) => ({ id, label: t(`firstRun.trust.${id}`) }))} value={value} onChange={(id) => onChange(id as Trust)} />
+        <p className="m-0 min-h-[3lh] text-body leading-body text-pretty text-fg-muted" aria-live="polite">{t(`access.${value}Hint`)}</p>
       </div>
     </>
   )

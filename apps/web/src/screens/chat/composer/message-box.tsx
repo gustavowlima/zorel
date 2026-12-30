@@ -378,7 +378,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
           <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}
-            className={cx(BOX_LAYER, "max-h-[calc(8*1lh)] resize-none overflow-y-auto bg-transparent text-transparent caret-fg outline-none placeholder:text-fg-muted")}
+            className={cx(BOX_LAYER, "max-h-[calc(8*1lh)] resize-none overflow-y-auto bg-transparent text-transparent caret-now outline-none placeholder:text-fg-muted")}
             rows={1}
             value={text}
             placeholder={placeholder}

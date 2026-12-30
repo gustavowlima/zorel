@@ -56,7 +56,7 @@ test("a suggested name steps aside for one already taken", () => {
 })
 
 test("four steps, one after the other; an agent works in its project's folder unless told otherwise", () => {
-  expect(STEPS).toEqual(["hello", "ask", "meet", "scan"])
+  expect(STEPS).toEqual(["hello", "ask", "meet", "trust", "scan"])
   expect(prevStep("hello")).toBeNull()
   expect(nextStep("hello")).toBe("ask")
   expect(nextStep("scan")).toBeNull()

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { locale, t } from "@zorel/i18n"
 import { Check } from "@zorel/icons"
 
@@ -12,19 +12,8 @@ const SKETCH = {
 // Examples, the same in every Zorel. Never the account's own tasks: before signing in, the page shows nothing of it.
 const LANES = [
   [["meeting", "text"], ["report", "bars", "ink"], ["inbox", "list"], ["contract", "text", "sky"]],
-  [["week", "list", "sky"], ["proposal", "text"], ["budget", "line"], ["post", "text", "ink"]],
-  [["research", "line", "ink"], ["invoices", "list"], ["slides", "bars", "sky"], ["followup", "list"]]
+  [["week", "list", "sky"], ["proposal", "text"], ["budget", "line"], ["post", "text", "ink"]]
 ] as const
-
-/** One task of the day, as an outline or done (auth-theme.css paints it by its layer). */
-export function Task({ children, sketch, tone, done }: { children: ReactNode; sketch: keyof typeof SKETCH; tone?: "ink" | "sky" | undefined; done?: boolean | undefined }) {
-  return (
-    <div className="zr-day-task" data-tone={tone}>
-      <div>{children}{done && <Check size={18} className="shrink-0" />}</div>
-      <svg aria-hidden viewBox="0 0 100 36" fill="none" stroke="currentColor" strokeWidth={sketch === "bars" ? 11 : 2.4} strokeLinecap={sketch === "bars" ? "butt" : "round"} strokeLinejoin="round"><path d={SKETCH[sketch]} /></svg>
-    </div>
-  )
-}
 
 function Layer({ done }: { done?: boolean }) {
   return (
@@ -34,7 +23,12 @@ function Layer({ done }: { done?: boolean }) {
           {/* Twice, so the loop has no seam. */}
           {[0, 1].map((copy) => (
             <div key={copy}>
-              {lane.map(([task, sketch, tone]) => <Task key={task} sketch={sketch} tone={tone} done={done}>{t(`auth.day.${task}`)}</Task>)}
+              {lane.map(([task, sketch, tone]) => (
+                <div key={task} className="zr-day-task" data-tone={tone}>
+                  <div>{t(`auth.day.${task}`)}{done && <Check size={18} className="shrink-0" />}</div>
+                  <svg aria-hidden viewBox="0 0 100 36" fill="none" stroke="currentColor" strokeWidth={sketch === "bars" ? 11 : 2.4} strokeLinecap={sketch === "bars" ? "butt" : "round"} strokeLinejoin="round"><path d={SKETCH[sketch]} /></svg>
+                </div>
+              ))}
             </div>
           ))}
         </div>
@@ -46,7 +40,7 @@ function Layer({ done }: { done?: boolean }) {
 const clock = () => new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
 
 /** The "now" line, with the real time. */
-export function NowLine() {
+function NowLine() {
   const [now, setNow] = useState(clock)
   useEffect(() => {
     const timer = setInterval(() => setNow(clock()), 5000)

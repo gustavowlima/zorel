@@ -4,11 +4,11 @@ import { cx } from "@zorel/ui"
 import { STEPS } from "./rules"
 
 /** The one field of a step. */
-export const FIELD = "h-12 w-full rounded-control border border-border-field bg-field px-3.5 font-[inherit] text-title text-fg caret-accent outline-none transition-[border-color] duration-(--dur-fast) placeholder:text-fg-dim focus:border-border-field-focus"
+export const FIELD = "h-12 w-full rounded-control border border-border-field bg-field px-3.5 font-[inherit] text-title text-fg outline-none transition-[border-color] duration-(--dur-fast) placeholder:text-fg-dim focus:border-border-field-focus"
 
 export function Progress({ at }: { at: number }) {
   return (
-    <div className="flex gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={at + 1} aria-label={t("firstRun.progress", { n: at + 1, total: STEPS.length })}>
+    <div className="mx-auto flex w-28 gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={at + 1} aria-label={t("firstRun.progress", { n: at + 1, total: STEPS.length })}>
       {STEPS.map((step, i) => (
         <span key={step} className="h-1 flex-1 overflow-hidden rounded-full bg-control-active"><span className={cx("block h-full origin-left bg-accent transition-transform duration-500 ease-out motion-reduce:transition-none", i > at && "scale-x-0")} /></span>
       ))}
@@ -21,7 +21,7 @@ export function Head({ title, lede }: { title: string; lede: string }) {
   return (
     <div>
       <h1 tabIndex={-1} className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance outline-none min-[960px]:text-display min-[960px]:leading-display">{title}</h1>
-      <p className="mt-2 mb-0 text-body leading-body text-pretty text-fg-muted">{lede}</p>
+      <p className="mt-3 mb-0 text-body leading-body text-pretty text-fg-muted">{lede}</p>
     </div>
   )
 }

@@ -194,7 +194,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
               )
             })}
             {todayShown && (
-              <span className="absolute right-2 bg-surface text-label font-semibold text-accent-text tabular-nums" style={{ top: topOf(nowMinutes, 38) - 8 }}>
+              <span className="absolute right-2 bg-surface text-label font-semibold text-fg tabular-nums" style={{ top: topOf(nowMinutes, 38) - 8 }}>
                 {clock(now)}
               </span>
             )}
@@ -300,7 +300,7 @@ function DayColumn({
       {more.map(({ top, bottom, hidden, ...box }) => (
         <More key={drawn[hidden[0]!]!.item.id} items={hidden.map((i) => drawn[i]!.item)} style={{ top, height: bottom - top, ...across(box) }} onPick={onPick} onMenu={onMenu} />
       ))}
-      {nowAt !== null && <i className="pointer-events-none absolute inset-x-0 z-3 h-px bg-accent-text before:absolute before:-top-0.75 before:-left-1 before:size-1.75 before:rounded-full before:bg-accent-text" style={{ top: topOf(nowAt, 38) }} aria-hidden />}
+      {nowAt !== null && <i className="pointer-events-none absolute inset-x-0 z-3 h-px bg-now before:absolute before:-top-0.75 before:-left-1 before:size-1.75 before:rounded-full before:bg-now" style={{ top: topOf(nowAt, 38) }} aria-hidden />}
     </div>
   )
 }
@@ -322,7 +322,7 @@ export function Legend({ routines }: { routines: boolean }) {
     <div className="flex flex-none flex-wrap items-center gap-5 px-1 text-small text-fg-muted">
       <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-accent-soft">{t("agenda.legend.meeting")}</Key>
       {routines && <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-hover">{t("agenda.legend.routine")}</Key>}
-      <Key swatch="h-px bg-accent-text">{t("agenda.legend.now")}</Key>
+      <Key swatch="h-px bg-now">{t("agenda.legend.now")}</Key>
     </div>
   )
 }

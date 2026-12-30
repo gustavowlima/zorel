@@ -26,7 +26,7 @@ typography:
   small: { fontFamily: "Geist", fontSize: "13px", lineHeight: "18px", fontWeight: 400 }
   label: { fontFamily: "Geist", fontSize: "12px", lineHeight: "16px", fontWeight: 500 }
   code: { fontFamily: "Geist Mono", fontSize: "13px" }
-rounded: { tag: "6px", control: "8px", card: "12px", sheet: "16px", dialog: "16px" }
+rounded: { tag: "6px", control: "10px", card: "16px", sheet: "20px", dialog: "20px" }
 spacing: { control-sm: "30px", control: "36px", control-lg: "44px", row: "68px", page-pad: "32px", section: "48px" }
 ---
 
@@ -59,7 +59,9 @@ Neutral greys, no hue. Borders only confirm a step.
 **Colour means something:**
 - **Amber** (`warning`): it waits for the person. Also limits running out and other warnings.
 - **Blue** (`accent`): the one main action of a view. One solid blue button; the rest `secondary`.
-  Blue also marks what is switched on or chosen (a radio, a pressed tool, the "now" line in Agenda).
+  Blue also marks what is switched on or chosen (a radio, a pressed tool).
+- **Coral** (`now`): where you are now, Zorel's mark. The line under the open tab, the caret, the current hour on Home, Agenda and
+  Routines, and the level on a `StepSlider`. Always a thin line, never text, a fill, an action or a state.
 - **Green** (`success`): the step happening now.
 - **Red** (`danger`): failure, and actions that destroy (soft red button, red menu row).
 - **Artifact kinds**: `--kind-document|sheet|board|table|image|pdf|folder|file`, set by `data-kind`.
@@ -142,9 +144,13 @@ The row that leads what waits for you has a thin amber edge.
 **Side column**: no boxes. A 16px semibold title, then plain rows.
 
 **Buttons** (`Button`): `primary` (one per view), `secondary` (default), `ghost`, `danger`, `link`.
-Press shrinks to 0.97. Icon-only buttons use `IconButton`, which requires a label.
+Press shrinks to 0.98; hover never moves it. The solid one has a light top edge, the filled ones a hairline. Icon-only buttons use `IconButton`, which requires a label.
 
-**Tabs and segments** (`Tabs`, `Segmented`): muted words, no tray; one grey pill slides to the chosen one.
+**Tabs** (`Tabs`, `Segmented role="tabs"`) change what the page shows: words, with the coral line sliding under the open one. One row
+of tabs per screen. **`Segmented`** chooses a value or filters: a sunken tray with the chosen part raised.
+**`StepSlider`** sets a level (the model's effort): bars that grow, filled up to the coral line.
+
+**Corners**: 10px on controls (8px at 30px or smaller), 14px on menus, 16px on cards, 20px on dialogs. A corner inside another is the outer minus the gap.
 
 **Selects and menus**: `Select` variants `field`, `filter`, `toolbar`; options take a hint and a face.
 `Menu` and `ContextMenu` share entries; destructive rows go last.
@@ -162,7 +168,7 @@ Loading an artifact is one centred ring (`CenterSpinner`), not a skeleton.
 Under 20px use `favicon.svg`, with larger eyes. Its colours are its own, not tokens. No honeycomb or hexagons anywhere.
 
 **Sign-in pages** have no card and no mascots. A blue poster (`Day`) shows a day of work rising through a coral "now" line with the real
-time: planned tasks are outlines below it, done ones are filled above it, and signing in takes the line to the bottom. It sits beside the
+time: two lanes of tasks (one on a phone); planned ones are outlines below it, done ones are filled above it, and signing in takes the line to the bottom. It sits beside the
 form from 960px and above it on a phone, holds still under the pointer and with reduced motion, and its tasks are fixed examples.
 The light theme is white with ink text: no pastel, no grey slabs, no glow.
 Never show the account's own agents or tasks there: nothing of it is public. Whoever signed in before is greeted and asked only for the password.
@@ -216,8 +222,9 @@ two stay and a narrow "+N" lists the others.
 **Usage**: the range's total on one quiet line over the chart, then agents and accounts in rows.
 No giant numbers.
 
-**First run**: the sign-in's two halves. One question per screen, in this order: name, what to hand off, the agent, an AI for it (last,
-because it is the only step with work in it). Skip on top, Back beside the main button, one bar per step below.
+**First run**: the sign-in's two halves. One question per screen, in this order: name, what to hand off, the agent, how much
+it does alone, an AI for it (last, because it is the only step with work in it). Skip and the progress on top; Back beside the main button.
+One question and few words per screen, options without boxes.
 The poster (`Stage`) answers as the person does: it greets them while they type, lists what the agent will do, shows which actions it
 takes alone at the chosen level (`RULES`, true to the engine's policy) and fills in once an AI is connected. Whatever it shows is also in
 the step. It is the only motion allowed past 300ms.

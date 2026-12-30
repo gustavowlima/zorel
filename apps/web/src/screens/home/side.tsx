@@ -95,7 +95,7 @@ export function Day({ moments }: { moments: readonly Moment[] }) {
   const line = (
     <div className="-mt-1.5 mb-2 flex h-5 items-center gap-3" aria-current="time">
       <span className="w-10 flex-none text-small font-semibold tabular-nums">{formatTime(now)}</span>
-      <span aria-hidden className="relative h-px flex-1 bg-accent-text before:absolute before:-top-0.75 before:left-0 before:size-1.75 before:rounded-full before:bg-accent-text" />
+      <span aria-hidden className="relative h-px flex-1 bg-now before:absolute before:-top-0.75 before:left-0 before:size-1.75 before:rounded-full before:bg-now" />
     </div>
   )
   return (

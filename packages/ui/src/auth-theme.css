@@ -3,15 +3,17 @@
 @property --now { syntax: "<percentage>"; inherits: true; initial-value: 58%; }
 .zr-day { container-type: size; position: relative; overflow: hidden; height: 200px; border-radius: var(--radius-sheet); background: #2767d9; color: #fff; user-select: none; animation: zr-day-in 1.4s cubic-bezier(0.22, 1, 0.36, 1); transition: --now 450ms ease-out; }
 .zr-day[data-done] { --now: 100%; }
-.zr-day-layer { position: absolute; inset: 0; display: flex; gap: 10px; padding-inline: 10px; clip-path: inset(var(--now) 0 0); }
+.zr-day-layer { position: absolute; inset: 0; display: flex; gap: 16px; padding-inline: 16px; clip-path: inset(var(--now) 0 0); }
 .zr-day-layer[data-done] { clip-path: inset(0 0 calc(100% - var(--now))); }
 .zr-day-lane { flex: 1; min-width: 0; height: max-content; animation: zr-day-rise 80s linear infinite; }
-.zr-day-lane:nth-child(2) { animation-duration: 104s; animation-delay: -37s; } .zr-day-lane:nth-child(3) { display: none; animation-duration: 92s; animation-delay: -62s; }
-.zr-day-lane > div { display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px; min-height: 100cqh; }
-.zr-day-task { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 38%); font-size: 13px; line-height: 1.25; font-weight: 500; }
+/* On a phone, one lane of short rows: there is no room for more. */
+@media (max-width: 959px) { .zr-day-lane:nth-child(2), .zr-day-task > svg { display: none; } .zr-day-lane .zr-day-task { justify-content: center; padding: 18px 20px; font-size: 15px; } }
+.zr-day-lane:nth-child(2) { animation-duration: 104s; animation-delay: -37s; }
+.zr-day-lane > div { display: flex; flex-direction: column; gap: 16px; padding-bottom: 16px; min-height: 100cqh; }
+.zr-day-task { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 14px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 38%); font-size: 13px; line-height: 1.25; font-weight: 500; }
 .zr-day-task:nth-child(even) { flex-grow: 2.4; }
 .zr-day-task > div { display: flex; justify-content: space-between; gap: 8px; }
-.zr-day-task > svg { width: 100%; height: auto; opacity: 0.55; }
+.zr-day-task > svg { width: 60%; height: auto; opacity: 0.55; }
 .zr-day-layer[data-done] .zr-day-task { box-shadow: none; background: #fff; color: #0b1a3d; }
 .zr-day-layer[data-done] .zr-day-task > svg { opacity: 1; color: #2767d9; }
 .zr-day-layer[data-done] .zr-day-task[data-tone="ink"] { background: #0b1530; color: #fff; } .zr-day-layer[data-done] .zr-day-task[data-tone="ink"] > svg { color: #8fb9ff; }
@@ -20,10 +22,9 @@
 .zr-day-now > span { position: absolute; right: 10px; top: 50%; translate: 0 -50%; padding: 3px 9px; border-radius: 99px; background: #ff7a59; color: #0b1530; font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (min-width: 960px) {
   .zr-day { order: 1; height: auto; min-height: 0; }
-  .zr-day-layer { gap: 14px; padding-inline: 14px; }
-  .zr-day-lane:nth-child(3) { display: block; }
-  .zr-day-lane > div { gap: 14px; padding-bottom: 14px; }
-  .zr-day-task { gap: 32px; padding: 18px; border-radius: 16px; font-size: 16px; }
+  .zr-day-layer { gap: clamp(24px, 2.4vw, 40px); padding-inline: clamp(32px, 4vw, 72px); }
+  .zr-day-lane > div { gap: clamp(24px, 2.4vw, 40px); padding-bottom: clamp(24px, 2.4vw, 40px); min-height: 130cqh; }
+  .zr-day-task { gap: 48px; padding: 24px; border-radius: 16px; font-size: 16px; }
   .zr-day-now > span { right: 14px; padding: 5px 12px; font-size: 14px; line-height: 18px; }
 }
 @media (hover: hover) { .zr-day:hover .zr-day-lane { animation-play-state: paused; } }
@@ -44,9 +45,15 @@ html[data-motion="off"] :is(.zr-day, .zr-day-lane) { animation: none; transition
     --color-control-active: rgb(0 0 0 / 16%);
     --color-bg-hover: rgb(0 0 0 / 5%);
     --color-bg-field: rgb(0 0 0 / 3%);
+    --color-now: #e2502b;
+    --color-tray: rgb(9 15 32 / 6%);
+    --color-thumb: #fff;
+    --color-accent-soft: rgb(39 103 217 / 14%);
+    --shadow-raised: 0 1px 2px rgb(9 15 32 / 0.16), 0 0 0 0.5px rgb(9 15 32 / 0.08);
     --color-border: rgb(9 15 32 / 11%);
     --color-border-strong: rgb(0 0 0 / 18%);
     --color-border-field: rgb(9 15 32 / 20%);
+    --color-border-field-hover: rgb(9 15 32 / 32%);
     --color-border-field-focus: #2767d9;
     --color-border-focus: #2767d9;
     --color-text: #090f20;

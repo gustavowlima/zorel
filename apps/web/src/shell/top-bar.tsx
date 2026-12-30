@@ -32,7 +32,7 @@ export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
 }
 
 // With little room, a strip of tabs gives way (it scrolls sideways): the title and the buttons keep their size.
-const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[9999] [&_:has(>.zr-tab-list)]:min-w-30 [&_:has(>.zr-tab-list)]:overflow-x-auto [&_:has(>.zr-tab-list)]:rounded-control [&_:has(>.zr-tab-list)]:[scrollbar-width:none]"
+const TABS_GIVE_WAY = "has-[.zr-tab-list]:min-w-0 has-[.zr-tab-list]:shrink-[9999] [&_:has(>.zr-tab-list)]:min-w-30 [&_:has(>.zr-tab-list)]:overflow-x-auto [&_:has(>.zr-tab-list)]:[scrollbar-width:none] [&_:has(>.zr-tab-list):not(:last-child)]:mr-3 phone:[&_:has(>.zr-tab-list):not(:last-child)]:mr-0"
 
 // On a phone the bar has two lines (TopBarRow's ::after breaks them, order 4). Beside the title: the icon buttons, the one solid
 // action as a round button (its words stay for a screen reader). Under it: the tabs and the view switches, then the filters. The page's own controls (PageControls, a `contents` slot) follow the same places.
@@ -41,7 +41,7 @@ const PHONE_LINES = [
   "phone:contents phone:[&_.zr-icon-button>svg]:size-5 phone:*:order-5 phone:[&>.contents>*]:order-6 phone:[&>.zr-icon-button]:order-2 phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:order-3 phone:[&>[data-variant=primary]]:order-3",
   "phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:size-10 phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:rounded-full phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:bg-control phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:p-0 phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:text-[0px] phone:[:is(&,&>.contents)>[data-variant=primary]:has(>svg)]:text-fg phone:[:is(&,&>.contents)>[data-variant=primary]>svg]:size-5",
   "phone:[&_:has(>.zr-tab-list)]:flex-1 phone:has-[>.contents_.zr-tab-list]:[&>:has(>.zr-tab-list)]:basis-full",
-  "phone:[&_:has(>.zr-tab-list)]:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] phone:[&_.zr-tab-list]:pr-6"
+  "phone:[&_:has(>.zr-tab-list)]:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] phone:[&_.zr-tab-list]:pr-6 phone:[&_.zr-tab-list]:pl-1 phone:[&_.zr-segmented]:ml-1"
 ].join(" ")
 
 /** The actions, pushed to the end of the row. */

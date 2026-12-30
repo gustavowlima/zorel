@@ -4,7 +4,7 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, Segmented, animates, cx, usePhone } from "@zorel/ui"
+import { Button, DANGER, Field, IconButton, Popover, ProgressMeter, SearchField, StepSlider, animates, cx, usePhone } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Layers, Person, Sliders } from "@zorel/icons"
 import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
@@ -306,9 +306,8 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         </span>
         <span className={cx(NOTE, "min-w-0 text-right")}>{t(`model.effortHint.${level}`)}</span>
       </div>
-      <Segmented
+      <StepSlider
         label={t("model.effort")}
-        className="w-full [&_.zr-segment]:min-w-0 [&_.zr-segment]:flex-1 [&_.zr-segment]:justify-center [&_.zr-segment]:px-1"
         options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
         value={level}
         onChange={(e) => {

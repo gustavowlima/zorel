@@ -20,6 +20,7 @@
   --animate-drawer-in: zr-drawer-in var(--dur) var(--ease-out);
   --animate-nav-in: zr-nav-in var(--dur) var(--ease-out);
   --animate-nav-out: zr-nav-in var(--dur) ease-in reverse;
+  --animate-glide: zr-glide var(--dur-spring) var(--ease-out);
   --animate-rail-in: zr-rail-in var(--dur-fast) var(--ease-out);
 }
 /* Settings > Appearance > motion off sets html[data-motion="off"]: `motion-off:` styles an element under it. */
@@ -30,6 +31,7 @@
 /* The notch, the rounded corners and the home indicator (only a touch screen has them); --safe-b is 0 while the keyboard covers
    the indicator (apps/web shell/phone-nav.tsx). --dialog-room: the tallest a dialog gets, its overlay's margins and those taken out. */
 :root {
+  caret-color: var(--color-now);
   --safe-t: 0px; --safe-r: 0px; --safe-b: 0px; --safe-l: 0px;
   --dialog-room: calc(var(--app-h, 100dvh) - 1.5rem - 2px - var(--safe-t) - var(--safe-b));
 }
@@ -54,7 +56,23 @@
 @keyframes zr-nav-under { to { transform: translateX(-24%); opacity: 0.6; } }
 @keyframes zr-drawer-out { to { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-rail-in { from { opacity: 0; transform: translate(6px, -50%); } }
+@keyframes zr-glide { 35% { scale: 1.1 0.94; } } /* what slides to a new place stretches on the way */
 @keyframes zr-set-flash { from { background: var(--color-accent-faint); } to { background: transparent; } }
+
+/* A menu or a select has one highlight, which glides from row to row. A browser without anchors keeps each row's own fill (menuItemStyles). */
+@supports (anchor-name: --a) and (top: anchor(top)) {
+  .zr-menu { position: relative; anchor-scope: --zr-row; }
+  .zr-menu .zr-menu-item { position: relative; }
+  .zr-menu .zr-menu-item[data-focused] { anchor-name: --zr-row; }
+  .zr-menu .zr-menu-item:is([data-focused], [data-hovered]) { background: transparent; }
+  .zr-menu:has([data-focused])::before {
+    content: ""; position: absolute; position-anchor: --zr-row; inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: var(--radius-inset); background: var(--color-bg-control); pointer-events: none;
+    transition: inset var(--dur) var(--ease-out), background-color var(--dur-fast);
+  }
+  .zr-menu:has(.zr-danger[data-focused])::before { background: var(--color-danger-soft); }
+  @media (prefers-reduced-motion: reduce) { .zr-menu::before { transition: none; } }
+}
 
 .zr-leaving .zr-drawer { animation: zr-drawer-out var(--dur) ease-in forwards; pointer-events: none; }
 /* Global motion rules. Reduced motion drops every React Aria enter and exit; "motion off" zeroes durations (the spinners keep turning). */

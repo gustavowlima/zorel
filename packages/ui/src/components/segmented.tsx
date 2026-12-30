@@ -1,7 +1,7 @@
 import type { ZIcon } from "@zorel/icons"
 import { SelectionIndicator, Tab, TabList, Tabs, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { cx } from "../cx"
-import { segmentStyles, segmentTrayStyles, selectionIndicatorStyles, selectionLabelStyles, visuallyHidden } from "./looks"
+import { segmentStyles, segmentThumbStyles, segmentTrayStyles, selectionLabelStyles, tabLineStyles, tabListStyles, tabStyles, visuallyHidden } from "./looks"
 
 export interface SegmentedProps {
   label: string
@@ -21,20 +21,20 @@ export interface SegmentedProps {
 export function Segmented({ label, options, value, onChange, role, iconOnly, className }: SegmentedProps) {
   const body = (option: SegmentedProps["options"][number]) => (
     <>
-      <SelectionIndicator className={selectionIndicatorStyles} />
+      <SelectionIndicator className={role === "tabs" ? tabLineStyles : segmentThumbStyles} />
       <span className={selectionLabelStyles}>
         {option.icon && <option.icon size={16} aria-hidden />}
         {iconOnly && option.icon ? <span className={visuallyHidden}>{option.label}</span> : option.label}
-        {option.count !== undefined && <span className="mem-count ml-1.5">{option.count}</span>}
+        {option.count !== undefined && <span className="mem-count text-small text-fg-dim tabular-nums">{option.count}</span>}
       </span>
     </>
   )
   if (role === "tabs") {
     return (
       <Tabs selectedKey={value ?? ""} onSelectionChange={(key) => onChange(String(key))}>
-        <TabList aria-label={label} className={cx("zr-tab-list mem-seg self-auto", segmentTrayStyles, className)}>
+        <TabList aria-label={label} className={cx("zr-tab-list mem-seg self-auto", tabListStyles, className)}>
           {options.map((option) => (
-            <Tab key={option.id} id={option.id} className={cx("zr-tab", segmentStyles({ pad: "tab" }))}>{body(option)}</Tab>
+            <Tab key={option.id} id={option.id} className={tabStyles}>{body(option)}</Tab>
           ))}
         </TabList>
       </Tabs>

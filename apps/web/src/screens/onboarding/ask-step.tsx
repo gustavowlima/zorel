@@ -2,6 +2,8 @@
 // only write the field). The poster shows what comes of it as the words change.
 import { t } from "@zorel/i18n"
 import { Calendar, Code, CommentIcon, Pencil, Search, Table, type ZIcon } from "@zorel/icons"
+import { Button } from "@zorel/ui"
+import { useState } from "react"
 import { FIELD, Head } from "./chrome"
 import { m } from "./messages"
 import { SUGGESTIONS } from "./rules"
@@ -9,22 +11,26 @@ import { SUGGESTIONS } from "./rules"
 const ICON: Record<(typeof SUGGESTIONS)[number], ZIcon> = { support: CommentIcon, week: Calendar, research: Search, writing: Pencil, numbers: Table, code: Code }
 
 export function AskStep({ person, wish, onWish }: { person: string; wish: string; onWish: (wish: string) => void }) {
+  const ready = SUGGESTIONS.map((key) => ({ key, text: t(`firstRun.suggestions.${key}`), Icon: ICON[key] }))
+  // The options or the field, never both: the field opens for whoever wants their own words.
+  const [own, setOwn] = useState(wish !== "" && !ready.some((r) => r.text === wish))
   return (
     <>
       <Head title={person === "" ? t("firstRun.askTitleAnon") : t("firstRun.askTitle", { name: person })} lede={m("askLede")} />
-      <div className="grid grid-cols-2 gap-2">
-        {SUGGESTIONS.map((key) => {
-          const text = t(`firstRun.suggestions.${key}`)
-          const Icon = ICON[key]
-          return (
-            <button key={key} type="button" aria-pressed={wish === text} onClick={() => onWish(text)} className="flex min-h-12 cursor-default items-center gap-2.5 rounded-item border border-border bg-surface px-3 py-2.5 text-left text-body-sm phone:text-small leading-tight font-medium text-fg outline-none transition-[border-color,background-color,scale] duration-(--dur-fast) hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus active:scale-[0.98] aria-pressed:border-accent aria-pressed:bg-accent-soft min-[960px]:flex-col min-[960px]:items-start min-[960px]:gap-2">
+      {own ? (
+        // biome-ignore lint/a11y/noAutofocus: the person just asked to write.
+        <input className={FIELD} aria-label={t("firstRun.askName")} placeholder={t("firstRun.askPlaceholder")} value={wish} onChange={(e) => onWish(e.target.value)} autoFocus />
+      ) : (
+        <div className="-mx-3 flex flex-col gap-1">
+          {ready.map(({ key, text, Icon }) => (
+            <button key={key} type="button" aria-pressed={wish === text} onClick={() => onWish(text)} className="flex h-11 cursor-default items-center gap-4 rounded-item px-3 text-left text-body text-fg outline-none transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:outline-2 focus-visible:outline-border-focus aria-pressed:bg-accent-soft aria-pressed:font-medium">
               <Icon size={20} className="shrink-0 text-accent-text" aria-hidden />{text}
             </button>
-          )
-        })}
-      </div>
-      {/* biome-ignore lint/a11y/noAutofocus: typing right away is the point of the screen; on a phone the keyboard would cover the options, so only a computer starts here. */}
-      <input className={FIELD} aria-label={t("firstRun.askName")} placeholder={t("firstRun.askPlaceholder")} value={wish} onChange={(e) => onWish(e.target.value)} autoFocus={window.matchMedia?.("(pointer: fine)").matches} />
+          ))}
+          <Button variant="link" className="h-11 self-start px-3! text-fg-muted" onPress={() => setOwn(true)}>{m("ownWords")}</Button>
+        </div>
+      )}
+      {own && <Button variant="link" className="-mt-4 self-start px-0! text-fg-muted touch:min-h-11" onPress={() => setOwn(false)}>{m("seeOptions")}</Button>}
     </>
   )
 }

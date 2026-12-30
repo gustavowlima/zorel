@@ -1,4 +1,4 @@
-// The first run: one question per screen (your name, what to hand off, meet the agent, an AI for it), beside the sign-in's poster,
+// The first run: one question per screen (your name, what to hand off, meet the agent, how much it may do, an AI for it), beside the sign-in's poster,
 // which answers each one (stage.tsx). Creating the agent lands on Home with it and the person's own words waiting in
 // the box. What isn't needed here is asked where it matters: suggestions on Tasks, notices on the inbox, a work folder when a
 // project is made. Each step is a form, so Enter goes on; Back is on every step after the first; Skip leaves with no agent.
@@ -12,7 +12,7 @@ import { useResource } from "../../state/resource"
 import { AskStep } from "./ask-step"
 import { Progress } from "./chrome"
 import { HelloStep } from "./hello-step"
-import { MeetStep, type Overrides } from "./meet-step"
+import { MeetStep, TrustStep, type Overrides } from "./meet-step"
 import { m } from "./messages"
 import { dropDraft, keepDraft, readDraft, saveFirstRunDone } from "./prefs"
 import { DEFAULT_TRUST, FALLBACK_MODEL, GENERAL, STEPS, builderModel, canAdvance, freeName, hasAnyAi, nextStep, prevStep, templateFor, type Step } from "./rules"
@@ -24,8 +24,6 @@ import "./onboarding.css"
 
 /** How long a question takes to leave before the next one comes in (zr-onb-leave in onboarding.css). */
 const LEAVE_MS = 160
-/** The finished work shows for a moment before Home takes over. */
-const DONE_MS = 700
 interface Draft { wish: string; set: Overrides }
 
 export default function Onboarding() {
@@ -43,7 +41,6 @@ export default function Onboarding() {
   // The name being created, held: once it exists the list has it, and a free name would become "Duda 2" on the way out.
   const [creating, setCreating] = useState<string | null>(null)
   const busy = creating !== null
-  const [made, setMade] = useState(false)
   const main = useRef<HTMLButtonElement>(null)
   const ais = useAis(setError)
   const { scan, scanned } = ais
@@ -67,7 +64,7 @@ export default function Onboarding() {
   // Where nothing has to be typed, the main button takes the focus as soon as it can be pressed, so Enter goes on there too. Not when
   // that would create an agent with no AI: then, as on any step with no field, the question has it.
   useEffect(() => {
-    if (step === "meet" || (step === "scan" && connected)) main.current?.focus({ preventScroll: true })
+    if (step === "meet" || step === "trust" || (step === "scan" && connected)) main.current?.focus({ preventScroll: true })
     else if (!page.current?.contains(document.activeElement)) page.current?.querySelector("h1")?.focus({ preventScroll: true })
   }, [step, connected])
 
@@ -104,8 +101,6 @@ export default function Onboarding() {
         color: HUES[set.hue ?? template.tone] ?? null
       })
       saveFirstRunDone()
-      setMade(true)
-      if (animates()) await new Promise((r) => setTimeout(r, DONE_MS))
       navigate(`/?agent=${encodeURIComponent(agent.id)}&draft=${encodeURIComponent(wish.trim())}`)
     } catch (failure) {
       console.error("first run:", failure)
@@ -140,15 +135,16 @@ export default function Onboarding() {
     // `zr-auth`: light where the system is, like the sign-in it follows.
     <div ref={page} className="zr-auth zr-screen-canvas fixed inset-0 z-10 overflow-y-auto bg-frame pad-safe text-fg" data-onboarding style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
       <div className="grid min-h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] p-2 min-[960px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] min-[960px]:grid-rows-1">
-        <Stage step={target} person={person} agent={template && { template, name: agentName, color: HUES[set.hue ?? template.tone], trust: set.trust }} connected={connected} made={made} />
-        <main className="flex flex-col gap-6 px-6 pt-4 pb-6 phone:gap-4 phone:px-4 phone:pt-3 phone:pb-4">
+        <Stage step={target} person={person} agent={template && { template, name: agentName, color: HUES[set.hue ?? template.tone], trust: set.trust }} connected={connected} />
+        <main className="flex flex-col gap-6 px-8 pt-6 pb-8 phone:gap-4 phone:px-4 phone:pt-3 phone:pb-4">
           {/* macOS: the window controls sit over this corner, so the row starts under them. */}
           <header className="flex flex-none items-center gap-2 text-title font-semibold tracking-tight [:root[data-titlebar=overlay]_&]:pt-7" data-tauri-drag-region="deep">
             <BrandMark className="size-8" />Zorel
-            <Button variant="ghost" size="sm" className="-mr-2 ml-auto touch:min-h-11" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button>
+            <Progress at={STEPS.indexOf(target)} />
+            <Button variant="ghost" size="sm" className="-mr-2 touch:min-h-11" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button>
           </header>
           <form
-            className="zr-onb-step m-auto flex w-full max-w-105 flex-none flex-col gap-6 phone:gap-5"
+            className="zr-onb-step m-auto flex w-full max-w-105 flex-none flex-col gap-10 phone:gap-8"
             key={step}
             data-leaving={target !== step || undefined}
             onSubmit={(e) => {
@@ -159,15 +155,15 @@ export default function Onboarding() {
             {step === "hello" && <HelloStep name={name} onName={setName} onUseInvite={(invite) => navigate(`/settings/places?invite=${encodeURIComponent(invite)}`)} />}
             {step === "ask" && <AskStep person={person} wish={wish} onWish={setWish} />}
             {step === "meet" && template && <MeetStep name={agentName} template={template} value={set} onChange={(change) => setSet((old) => ({ ...old, ...change }))} />}
+            {step === "trust" && <TrustStep name={agentName} value={set.trust} onChange={(trust) => setSet((old) => ({ ...old, trust }))} />}
             {step === "scan" && <ScanStep name={agentName} ais={ais} onApiKey={toProviders} />}
             {error && <p className="m-0 text-danger" role="alert">{error}</p>}
             {/* Always in reach: a step taller than a small phone scrolls under it. */}
-            <div className="sticky bottom-0 -my-3 flex gap-2 bg-frame pt-3 pb-[max(0.75rem,var(--safe-b))]">
-              {step !== "hello" && <Button variant="ghost" size="lg" isDisabled={busy} onPress={() => go(prevStep(step))}>{t("firstRun.back")}</Button>}
-              <Button ref={main} type="submit" variant={without ? "secondary" : "primary"} size="lg" className="min-w-0 flex-1" id="onboarding-continue" isDisabled={busy || !allowed}>{mainLabel}</Button>
+            <div className="sticky bottom-0 -my-3 flex justify-between gap-2 bg-frame pt-3 pb-[max(0.75rem,var(--safe-b))]">
+              {step !== "hello" && <Button variant="ghost" size="lg" className="-ml-4 phone:ml-0" isDisabled={busy} onPress={() => go(prevStep(step))}>{t("firstRun.back")}</Button>}
+              <Button ref={main} type="submit" variant={without ? "secondary" : "primary"} size="lg" className="min-w-44 phone:flex-1 only:flex-1" id="onboarding-continue" isDisabled={busy || !allowed}>{mainLabel}</Button>
             </div>
           </form>
-          <div className="mx-auto w-full max-w-105"><Progress at={STEPS.indexOf(target)} /></div>
         </main>
       </div>
     </div>

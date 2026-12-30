@@ -46,8 +46,8 @@ export type Trust = (typeof TRUSTS)[number]
 export const DEFAULT_TRUST: Trust = "workspace"
 
 /** What an agent does, from the safest: at each level the first `ALONE` of them happen without asking (engines/policy.ts), the rest wait for the person. */
-export const RULES = ["readFolder", "editFolder", "runCommands", "readOutside", "editOutside", "riskyCommands"] as const
-export const ALONE: Record<Trust, number> = { ask: 1, workspace: 3, full: 6 }
+export const RULES = ["readFolder", "editFolder", "runCommands", "riskyCommands"] as const
+export const ALONE: Record<Trust, number> = { ask: 1, workspace: 3, full: 4 }
 
 /** A name no agent has yet ("Duda", then "Duda 2"): two alike can't be told apart where one is picked. */
 export function freeName(name: string, taken: readonly string[]): string {
@@ -59,7 +59,7 @@ export function freeName(name: string, taken: readonly string[]): string {
 
 // ---------- the steps ----------
 
-export const STEPS = ["hello", "ask", "meet", "scan"] as const
+export const STEPS = ["hello", "ask", "meet", "trust", "scan"] as const
 export type Step = (typeof STEPS)[number]
 
 export const nextStep = (step: Step): Step | null => STEPS[STEPS.indexOf(step) + 1] ?? null

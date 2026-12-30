@@ -25,15 +25,22 @@ const toAsk = async (name = "") => {
   await start()
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: name } })
   enter()
+  fireEvent.click(await screen.findByRole("button", { name: "Write it my way" }))
   return screen.findByLabelText("What you want to hand off")
+}
+/** From the agent to the last step. */
+const pastTrust = async () => {
+  enter()
+  await screen.findByRole("heading", { name: /without asking/ })
+  enter()
+  await waitFor(() => expect(main().disabled).toBe(false))
 }
 /** On to the last step, with Duda chosen. */
 const toAis = async (name = "") => {
   answer(await toAsk(name), "responder meus clientes")
   enter()
   await screen.findByRole("heading", { name: "Meet Duda" })
-  enter()
-  await waitFor(() => expect(main().disabled).toBe(false))
+  await pastTrust()
 }
 const answer = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
 
@@ -86,12 +93,14 @@ test("Enter walks the steps; the second waits for words that make an agent, and 
   enter()
   expect(await screen.findByRole("heading", { name: "Meet Duda" })).toBeTruthy()
   await waitFor(() => expect(document.activeElement).toBe(main()))
-  enter()
+  await pastTrust()
   expect(await screen.findByRole("heading", { name: "I found an AI for Duda" })).toBeTruthy()
   expect(main().textContent).toBe("Create Duda")
   await waitFor(() => expect(document.activeElement).toBe(main()))
   expect(api.createAgent).not.toHaveBeenCalled()
   const back = () => fireEvent.click(screen.getByRole("button", { name: "Back" }))
+  back()
+  await screen.findByRole("heading", { name: "How much may Duda do without asking?" })
   back()
   await screen.findByRole("heading", { name: "Meet Duda" })
   back()
@@ -105,6 +114,8 @@ test("the poster shows what each level of autonomy does alone", async () => {
   answer(await toAsk(), "responder meus clientes")
   enter()
   await screen.findByRole("heading", { name: "Meet Duda" })
+  enter()
+  await screen.findByRole("heading", { name: /without asking/ })
   const alone = () => document.querySelectorAll("[data-alone]").length
   expect(alone()).toBe(3)
   fireEvent.click(screen.getByRole("radio", { name: "Asks first" }))
@@ -138,15 +149,15 @@ test("creating the agent lands on Home with it and the person's words in the box
 })
 
 test("a ready answer writes the field, and the agent's name and colour can change before it is made", async () => {
-  const wish = (await toAsk()) as HTMLInputElement
+  await toAsk()
+  fireEvent.click(screen.getByRole("button", { name: "See the options" }))
   fireEvent.click(screen.getByRole("button", { name: "Organize my week" }))
-  expect(wish.value).toBe("Organize my week")
+  expect(screen.getByRole("button", { name: "Organize my week" }).getAttribute("aria-pressed")).toBe("true")
   enter()
   answer(screen.getByLabelText("Agent's name"), "Agenda da Ana")
   fireEvent.click(screen.getByRole("radio", { name: "Colour 3" }))
-  enter()
-  await waitFor(() => expect(main().textContent).toBe("Create Agenda da Ana"))
-  await waitFor(() => expect(main().disabled).toBe(false))
+  await pastTrust()
+  expect(main().textContent).toBe("Create Agenda da Ana")
   enter()
   await waitFor(() => expect(api.createAgent).toHaveBeenCalled())
   expect(api.createAgent.mock.calls[0]![0]).toMatchObject({ name: "Agenda da Ana", instructions: TEMPLATES[1]!.instructions, color: "rose" })
@@ -177,8 +188,8 @@ test("with no AI the step says so and still goes on", async () => {
   api.models.mockResolvedValue([])
   await toAis()
   expect(screen.getByRole("heading").textContent).toBe("Give Duda an AI")
-  expect(screen.getByRole("note").textContent).toContain("can't reply yet")
-  expect(main().textContent).toBe("Create Duda, connect later")
+  expect(screen.getByText(/Duda can't reply yet/)).toBeTruthy()
+  expect(main().textContent).toBe("Connect later")
   expect(document.activeElement).not.toBe(main())
   enter()
   await waitFor(() => expect(api.createAgent).toHaveBeenCalled())
@@ -188,7 +199,7 @@ test("a computer that can't be read doesn't hold the person", async () => {
   api.accounts.mockRejectedValue(new Error("down"))
   await toAis()
   expect(screen.getByRole("alert").textContent).toContain("Couldn't check this computer")
-  expect(main().textContent).toBe("Create Duda, connect later")
+  expect(main().textContent).toBe("Connect later")
 })
 
 test("the agy command is copied", async () => {
