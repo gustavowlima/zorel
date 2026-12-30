@@ -1,5 +1,4 @@
 import type React from "react"
-import { vertex } from "@zorel/contracts"
 import { cx } from "../cx"
 import { EYES, eyesOf, faceBox } from "../face"
 
@@ -14,7 +13,11 @@ export function hueColor(color: string | null | undefined, position = 0): string
 }
 
 /** The points of a pointy-top hexagon of radius `r` in a 100 by 100 box, from the top clockwise. */
-export const hexagon = (r: number) => Array.from({ length: 6 }, (_, j) => vertex(j, r).map((x) => x.toFixed(1)).join(",")).join(" ")
+export const hexagon = (r: number) =>
+  Array.from({ length: 6 }, (_, j) => {
+    const turn = ((60 * j - 90) * Math.PI) / 180
+    return `${(50 + Math.cos(turn) * r).toFixed(1)},${(50 + Math.sin(turn) * r).toFixed(1)}`
+  }).join(" ")
 
 /** An agent: a rounded square tinted with its hue, and two eyes whose shape comes from its name (face.ts). Idle is still;
  * `working` blinks and looks aside. `label` names it for assistive tech; omit it when a name sits beside. */

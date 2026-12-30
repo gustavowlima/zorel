@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { scheduleWords } from "./kinds"
 import { argProblems, completions, fieldHint, fieldProblemOf, listToolFor, pathsFromSample, pathsFromSchema, spotAt, textFieldOf } from "./rules"
 
 const argsSchema = {
@@ -7,6 +8,12 @@ const argsSchema = {
 }
 
 describe("flow rules", () => {
+  test("a schedule reads in words, every N hours too; another shape is left to the cron", () => {
+    expect(scheduleWords("0 */3 * * *")).toBe("Every 3 hours")
+    expect(scheduleWords("30 18 * * *")).toMatch(/18:30$/)
+    expect(scheduleWords("0 9 1 * *")).toBeUndefined()
+  })
+
   test("a step's fields come from its schema or its last test", () => {
     const schema = { type: "object", properties: { items: { type: "array", items: { type: "object", properties: { id: {}, title: {} } } }, next: { type: "string" } } }
     expect(pathsFromSchema(schema)).toEqual(["items", "items.0", "items.0.id", "items.0.title", "next"])

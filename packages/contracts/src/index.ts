@@ -6,7 +6,6 @@ export { LIMITS, LIMIT_NAMES, type Limit, type LimitName } from "./limits"
 export { WorkspaceInvalid, MAX_FOLDERS, Folder, FolderListing, GitHubRepositories, ProjectRepository, FileDiff, TraceCall, TraceRowKind, TraceRow, TraceWhy, TraceTurn, Trace, UndoConflict, GitStatus, GitBranch, GitCommitFile, PreviewFailed, GitFailed, WorkspaceFile, MAX_WORKSPACE_FILES, MAX_FIND_MATCHES, MAX_FIND_FILES, FindQuery, FindRange, FindLine, FindFile, FindResult, BUNDLE_ITEMS, BundleItem, BundleAgent, BundleSkill, BundleConnector, BundleFact, BundleSettings, BundleRoutine, WorkspaceBundle, BundleSkip, WorkspaceBundleSummary } from "./workspace"
 export { TaskClosed, TaskOutcome, TaskCheck, Task, TasksQuery, TaskPatch, Wait, WaitOutput, NewTask, Suggestion, SuggestionStart, SuggestionsSetting, AgendaPerson, AgendaItem, Agenda, NewMeeting, MeetingPatch, AgendaQuery, MeetingConference, StartMeetingNow, GoogleClientInfo, GoogleClientInput, GoogleConnect, GoogleAccount, AgendaFailed, AccountLoginFailed, Api } from "./api"
 
-export * from "./agent-rings"
 export { MadeProgram, NewProgram, Program } from "./programs"
 export { loginOrigin, VAULT_PASSWORD_MIN, VaultItem, VaultUse, NewVaultItem, VaultBlock, VaultItemPatch } from "./vault"
 export * from "./agent-templates"

@@ -31,15 +31,9 @@ interface RowActs {
   askDelete: (r: Routine) => void
 }
 
-/** A cron that runs every N hours reads in words; other shapes keep the cron. */
-function everyHours(cron: string): string | undefined {
-  const n = /^0 \*\/(\d+) \* \* \*$/.exec(cron.trim())?.[1]
-  return n ? t("routines.everyHours", { count: Number(n) }) : undefined
-}
-
 /** What the row says it does and when it runs next. */
 function scheduleLine(r: Routine, at: number | null, now: number, around: Around): string {
-  const words = r.onDayStart || r.watch ? whenOf({ ...r, enabled: true }, now, around.servers) : r.cron ? (scheduleWords(r.cron) ?? everyHours(r.cron) ?? r.cron) : r.token ? t("routines.agenda.events") : t("routines.onDemand")
+  const words = r.onDayStart || r.watch ? whenOf({ ...r, enabled: true }, now, around.servers) : r.cron ? (scheduleWords(r.cron) ?? r.cron) : r.token ? t("routines.agenda.events") : t("routines.onDemand")
   return [words, at === null ? undefined : t("routines.next", { when: formatTime(at, now) })].filter(Boolean).join(" · ")
 }
 

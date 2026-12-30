@@ -35,8 +35,10 @@ export function title(n: Node): string {
   return tk(`flows.kind.${n.kind}`)
 }
 
-/** "Mon–Fri · 09:00", "Every day · 18:30", "Mon, Wed · 08:00". */
+/** "Mon–Fri · 09:00", "Every day · 18:30", "Mon, Wed · 08:00", "Every 3 hours"; undefined: another shape, shown as the cron. */
 export function scheduleWords(cron: string): string | undefined {
+  const hours = /^0 \*\/(\d+) \* \* \*$/.exec(cron.trim())?.[1]
+  if (hours) return t("routines.everyHours", { count: Number(hours) })
   const w = weekly(cron)
   if (!w) return undefined
   const key = w.days.join(",")
