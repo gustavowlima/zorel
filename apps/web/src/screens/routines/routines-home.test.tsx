@@ -31,6 +31,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
+const Where = () => <output>{useLocation().pathname}</output>
 const open = () => render(<MemoryRouter><RoutinesHome /></MemoryRouter>)
 
 describe("routines home", () => {
@@ -52,7 +53,6 @@ describe("routines home", () => {
   test("a phone opens on the list, and a tap on a name opens the routine", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 760px)", addEventListener() {}, removeEventListener() {} }))
     engine.routines.list.mockResolvedValue([routine({})])
-    const Where = () => <output>{useLocation().pathname}</output>
     render(<MemoryRouter><RoutinesHome /><Where /></MemoryRouter>)
     fireEvent.click(await screen.findByRole("button", { name: /^Morning brief.*Duda/ }))
     expect(screen.getByRole("status").textContent).toBe("/routines/r1")
