@@ -6,7 +6,7 @@ import type { ComponentProps } from "react"
 
 /** The column templates per table, wide to narrow (full class strings: Tailwind reads them as written). */
 const COLUMNS = {
-  runs: "[--cols:minmax(180px,1fr)_minmax(200px,2fr)_250px] @max-[720px]:[--cols:minmax(0,1fr)_230px] phone:[--cols:minmax(0,1fr)_minmax(0,7.5rem)]!"
+  runs: "[--cols:minmax(180px,1fr)_minmax(200px,2fr)_250px] @max-[720px]:[--cols:minmax(0,1fr)_230px] phone:[--cols:minmax(0,1fr)_auto]!"
 } as const
 
 /** Which narrow step hides a cell: "s" from 720px down. */
@@ -17,7 +17,7 @@ const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border
 // biome-ignore-start lint/a11y/useSemanticElements: a CSS-grid table shared by every list (columns come from a custom property and cells hide at narrow widths); native table elements would not take that layout.
 // biome-ignore-start lint/a11y/useFocusableInteractive: rows and headers are static; the controls inside the cells are what take focus.
 export function Table({ columns, label, children }: { columns: keyof typeof COLUMNS; label: string; children: React.ReactNode }) {
-  return <div role="table" aria-label={label} className={cx("overflow-hidden rounded-card border border-border bg-surface phone:rounded-none phone:border-0 phone:bg-transparent", COLUMNS[columns])}>{children}</div>
+  return <div role="table" aria-label={label} className={cx("overflow-hidden rounded-card border border-border bg-surface", COLUMNS[columns])}>{children}</div>
 }
 
 function Head({ className, ...props }: ComponentProps<"div">) {

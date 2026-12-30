@@ -1,7 +1,7 @@
 // The desktop's corners (packages/ui/src/tokens.css, --radius-*); desktop-look.test.ts fails when they part.
 export const radius = {
   card: 12,
-  sheet: 12, // top corners
+  sheet: 16, // top corners
   composer: 12,
   menuItem: 8,
   bubble: 16,
