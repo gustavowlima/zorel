@@ -4,6 +4,7 @@ import { defineMessages } from "../../state/messages"
 export const m = defineMessages({
   en: {
     month: "Month",
+    searchEvents: "Search the calendar",
     startNow: "Start now",
     instantTitle: "Quick meeting",
     creatingInstant: "Adding the meeting to your calendar…",
@@ -89,6 +90,7 @@ export const m = defineMessages({
   },
   "pt-BR": {
     month: "Mês",
+    searchEvents: "Buscar na agenda",
     startNow: "Iniciar agora",
     instantTitle: "Reunião rápida",
     creatingInstant: "Adicionando a reunião à agenda…",

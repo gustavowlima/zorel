@@ -60,7 +60,7 @@ export function MonthGrid({ month, today, items, onPick, onMenu, onDay }: MonthP
             const number = parseDay(day)!.day
             return (
               <div key={day} className={CELL} role="gridcell" aria-current={day === today ? "date" : undefined}>
-                <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 phone:relative phone:self-center phone:after:absolute phone:after:-inset-x-1 phone:after:-top-1 phone:after:h-16 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
+                <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 phone:relative phone:self-center phone:after:absolute phone:after:-inset-x-1 phone:after:-top-1 phone:after:h-16 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] hover:bg-hover", day === today ? TODAY : "text-fg")} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
                   {number}
                 </button>
                 {/* A phone has room for a mark, not for a name: the day's button opens it. */}

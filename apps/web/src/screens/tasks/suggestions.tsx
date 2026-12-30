@@ -6,12 +6,11 @@ import { Calendar } from "@zorel/icons"
 import { LogoTile } from "../../components/logo-tile"
 import { clock } from "../agenda/format"
 import { CALENDAR_KINDS, minutesLeft, suggestionExpired } from "./rules"
-import { ROW_LIST } from "../row-list"
-import { Group, ROW, ROW_MAIN, RowText } from "./task-row"
+import { CARD, Group, ROW, ROW_MAIN, RowText } from "./task-row"
 import type { Suggestion } from "./types"
 
 /** A suggestion's source, where the face would be. */
-const MARK = "inline-flex size-6.5 flex-none items-center justify-center rounded-item bg-control text-small font-semibold text-fg-muted"
+const MARK = "inline-flex size-8 flex-none items-center justify-center rounded-item text-small font-semibold text-fg-muted"
 
 /** "Google Calendar · detail", then how long it stays: "disappears in 12 min" under an hour, "until 14:00" otherwise. */
 function suggestionDetail(s: Suggestion, now: number): string {
@@ -37,7 +36,7 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
   if (live.length === 0) return null
   return (
     <Group title={t("tasks.suggestions")} count={live.length} note={t("tasks.suggestionsNote")}>
-      <ul className={ROW_LIST}>
+      <ul className={CARD}>
         {live.map((s) => (
           <li key={s.id} className={ROW} data-testid={`suggestion-${s.id}`}>
             <span className={ROW_MAIN}>
@@ -48,11 +47,11 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
               )}
               <RowText title={s.title} meta={suggestionDetail(s, now)} />
             </span>
-            <span className="flex flex-none items-center gap-1.5">
-              <Button size="xs" onPress={() => onHide(s.id)}>
+            <span className="flex flex-none items-center gap-2 phone:basis-full phone:pb-3 phone:pl-11.5">
+              <Button size="sm" className="phone:h-11" onPress={() => onHide(s.id)}>
                 {t("tasks.suggestHide")}
               </Button>
-              <Button size="xs" onPress={() => onStart(s.id)}>
+              <Button size="sm" className="phone:h-11" onPress={() => onStart(s.id)}>
                 {t("tasks.suggestStart")}
               </Button>
             </span>

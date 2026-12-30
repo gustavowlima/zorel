@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { answerKey, DAY_MS, isOpenable, linkName, linkUrl, meetings, upcomingMeetings, MIN_SPAN, peopleOf, place, sideBySide, step, timeOptions, until, windowStart } from "./rules"
+import { answerKey, DAY_MS, isOpenable, linkName, linkUrl, meetings, upcomingMeetings, MIN_SPAN, peopleOf, place, sideBySide, step, timeOptions, until, windowStart, matches } from "./rules"
 import { earliestIn, minutesOf, weekStart } from "./time"
 import type { AgendaItem } from "./types"
 
@@ -135,4 +135,8 @@ test("the time picker offers the step and keeps an off-step time", () => {
   expect(withOff).toHaveLength(97)
   expect(withOff.every((m, i) => i === 0 || withOff[i - 1]! < m)).toBe(true)
   expect(timeOptions(600), "on the step: nothing added").toHaveLength(96)
+})
+
+test("the search matches titles without accents or case", () => {
+  expect([matches({ title: "Reunião de preços" }, " REUNIAO "), matches({ title: "Daily" }, "preço")]).toEqual([true, false])
 })

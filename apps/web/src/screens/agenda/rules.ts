@@ -94,6 +94,11 @@ export function sideBySide(spans: readonly (readonly [number, number])[], fold: 
   return { boxes, more }
 }
 
+/** The search: the typed words in the title, accents and case aside. */
+export const matches = (item: { title: string }, query: string): boolean => plain(item.title).includes(plain(query.trim()))
+
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+
 /** The meetings among the items, earliest first. */
 export const meetings = (items: readonly AgendaItem[]): AgendaItem[] =>
   items.filter((i) => i.kind === "meeting" && !i.dateRange).sort((a, b) => a.start - b.start)

@@ -4,7 +4,7 @@
 import { engine } from "../../engine"
 import { type MeetingDetail, type MeetingItem } from "@zorel/client"
 import { Button, EmptyState, IconButton, Pill, Spinner, Tooltip } from "@zorel/ui"
-import { Check, Close, Info, Refresh, Undo } from "@zorel/icons"
+import { Close, Info, Refresh, Undo } from "@zorel/icons"
 import { t } from "@zorel/i18n"
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -62,7 +62,7 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
       </div>
       {failed && <p className="m-0 text-small text-danger" role="alert">{mm("pointsFailed")}</p>}
       {started && (
-        <div role="status" className="flex shrink-0 items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-small text-fg-muted">
+        <div role="status" className="flex shrink-0 items-center justify-between gap-2 text-small text-fg-muted">
           {mm("startedTask")}
           <Button size="sm" variant="secondary" onPress={() => navigate(`/chat/${encodeURIComponent(started)}`)}>{mm("openTask")}</Button>
         </div>
@@ -77,11 +77,11 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
             const rows = items.filter((item) => item.kind === kind)
             if (rows.length === 0) return null
             return (
-              <section key={kind} className="mb-5 grid gap-2">
-                <h4 className="m-0 mb-1 text-small font-semibold text-fg-secondary">{mm(`kind.${kind}`)}</h4>
+              <section key={kind} className="mb-8 grid">
+                <h4 className="m-0 mb-1 text-lead leading-lead font-semibold">{mm(`kind.${kind}`)}</h4>
                 {rows.map((item) => (
-                  <div key={item.id} className="grid gap-2 rounded-card border border-border bg-surface p-3">
-                    {/* The card says what will be done; the point as it was noted is one hover away. */}
+                  <div key={item.id} className="grid gap-2 border-b border-border py-4 last:border-b-0">
+                    {/* The row says what will be done; the point as it was noted is one hover away. */}
                     <div className="flex items-start justify-between gap-2">
                       <span className={item.status === "dismissed" ? "text-fg-muted line-through" : "text-fg"}>{item.proposal ?? item.text}</span>
                       {item.proposal && (
@@ -92,11 +92,11 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {item.source !== "model" && <Pill tone="accent">{mm(`source.${item.source}`)}</Pill>}
+                        {item.source !== "model" && <Pill>{mm(`source.${item.source}`)}</Pill>}
                         {(item.owner || item.due !== null) && <span className="text-small text-fg-muted">{[item.owner, item.due !== null && day(item.due)].filter(Boolean).join(" · ")}</span>}
                       </span>
                       <span className="ml-auto flex items-center gap-1">
-                        {item.status === "accepted" && <Pill tone="success"><Check size={12} aria-hidden />{mm("accepted")}</Pill>}
+                        {item.status === "accepted" && <span className="text-small text-fg-muted">{mm("accepted")}</span>}
                         {item.status === "dismissed" && <IconButton icon={Undo} label={mm("restore")} isDisabled={busy} onPress={() => void status([item.id], "open")} />}
                         {item.status === "open" && (
                           <>
