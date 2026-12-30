@@ -12,7 +12,7 @@ import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
 import { AppUpdateBanner } from "./app-update"
 import { paths, PLACES, placeOf } from "./navigation"
 import { Palette, type Target } from "./palette"
-import { PhoneMenu } from "./phone-menu"
+import { PaletteOpener, PhoneTabs } from "./phone-tabs"
 import { useKeyboardRoom, useMedia, usePhone } from "./phone-nav"
 import { updatePrefs, usePrefs } from "./prefs"
 import { QuitDialog } from "./quit-dialog"
@@ -24,9 +24,9 @@ import { SideColumnSlot, useRoomWanted } from "./side-column"
 import { Sidebar } from "./sidebar"
 import { usePaused } from "./sidebar-foot"
 import { ShellProvider } from "./store"
-import { PageControlsSlot, PhoneMenuOpener, TopBarSlot } from "./top-bar"
+import { PageControlsSlot, TopBarSlot } from "./top-bar"
 
-/** Below this window width the projects column stays folded, whatever was chosen; on a phone (the `phone:` styles) the Zorel menu takes the place of both (phone-menu.tsx). */
+/** Below this window width the projects column stays folded, whatever was chosen; on a phone (the `phone:` styles) the tabs take the place of both (phone-tabs.tsx). */
 const NARROW_QUERY = "(max-width: 900px)"
 
 export function Frame() {
@@ -36,7 +36,6 @@ export function Frame() {
   const narrow = useMedia(NARROW_QUERY)
   const phone = usePhone()
   useKeyboardRoom(phone)
-  const [nav, setNav] = useState(false)
   const [palette, setPalette] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [controls, setControls] = useState<HTMLElement | null>(null)
@@ -53,10 +52,10 @@ export function Frame() {
   const kept = !narrow && !roomWanted && PLACES.some((p) => p.lists && p.id === placeOf(location.pathname, location.search))
   const listsOpen = kept ? !prefs.sidebarFolded : peek
   const column = !phone && (inSettings ? "menu" : listsOpen ? "lists" : undefined)
-  const toggleSidebar = () => (phone ? setNav((open) => !open) : kept ? updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded })) : setPeek((open) => !open))
-  // Going somewhere closes the phone's menu and the column opened for one visit, the page already open too (each visit is a new location).
+  const toggleSidebar = () => (kept ? updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded })) : setPeek((open) => !open))
+  // Going somewhere closes the column opened for one visit, the page already open too (each visit is a new location).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the visit is the trigger
-  useEffect(() => (setNav(false), setPeek(false)), [location])
+  useEffect(() => setPeek(false), [location])
 
   useShortcut("palette", () => setPalette((open) => !open))
   useShortcut("sidebar", toggleSidebar)
@@ -69,15 +68,12 @@ export function Frame() {
     else toggleSidebar()
   }
 
-  const openPalette = () => {
-    setNav(false)
-    setPalette(true)
-  }
+  const openPalette = () => setPalette(true)
 
   return (
     <ShellProvider>
       <div className="flex h-full bg-frame pad-safe phone:bg-canvas">
-        {phone ? <PhoneMenu isOpen={nav} onClose={() => setNav(false)} onSearch={openPalette} pause={pause} /> : <Rail pause={pause} onPalette={openPalette} lists={{ open: listsOpen, toggle: toggleSidebar }} />}
+        {!phone && <Rail pause={pause} onPalette={openPalette} lists={{ open: listsOpen, toggle: toggleSidebar }} />}
         {column && (
           <aside className="flex w-62 flex-none flex-col py-3 pr-3 pl-1 [:root[data-titlebar=overlay]_&]:pt-10" ref={column === "menu" ? setSide : undefined} key={column}>
             {column === "lists" && <Sidebar onFold={toggleSidebar} />}
@@ -97,7 +93,7 @@ export function Frame() {
           {/* The screen. Settings scrolls its own column, so this must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />
           <main {...screenScroll} className="min-h-0 flex-1 overflow-auto bg-canvas [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
-            <PhoneMenuOpener.Provider value={phone ? toggleSidebar : undefined}>
+            <PaletteOpener.Provider value={openPalette}>
             <SideColumnSlot.Provider value={side}>
             <TopBarSlot.Provider value={slot}>
               <PageControlsSlot.Provider value={pageControls}>
@@ -107,8 +103,9 @@ export function Frame() {
               </PageControlsSlot.Provider>
             </TopBarSlot.Provider>
             </SideColumnSlot.Provider>
-            </PhoneMenuOpener.Provider>
+            </PaletteOpener.Provider>
           </main>
+          {phone && <PhoneTabs />}
         </div>
         <NewAgentHost />
         <QuitDialog />

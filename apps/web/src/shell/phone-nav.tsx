@@ -1,4 +1,4 @@
-// The app on a phone (a window up to 760px): when it is one, and as tall as what the keyboard leaves. Its navigation is phone-menu.tsx.
+// The app on a phone (a window up to 760px): when it is one, and as tall as what the keyboard leaves. Its navigation is phone-tabs.tsx.
 import { useEffect, useState } from "react"
 
 export function useMedia(query: string) {
@@ -25,7 +25,9 @@ export function useKeyboardRoom(phone: boolean) {
     const fit = () => {
       if (view.scale > 1.01) return // zoomed in by hand
       root.style.setProperty("--app-h", `${view.height}px`)
-      if (view.height < window.innerHeight - 100) root.style.setProperty("--safe-b", "0px") // the keyboard is over the home indicator
+      const typing = view.height < window.innerHeight - 100
+      root.toggleAttribute("data-keyboard", typing)
+      if (typing) root.style.setProperty("--safe-b", "0px") // the keyboard is over the home indicator
       else root.style.removeProperty("--safe-b")
       window.scrollTo(0, 0)
     }
@@ -35,6 +37,7 @@ export function useKeyboardRoom(phone: boolean) {
       view.removeEventListener("resize", fit)
       view.removeEventListener("scroll", fit)
       root.style.removeProperty("--app-h")
+      root.removeAttribute("data-keyboard")
       root.style.removeProperty("--safe-b")
     }
   }, [phone])

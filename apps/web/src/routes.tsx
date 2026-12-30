@@ -27,6 +27,9 @@ export const routes: AppRoute[] = [
   screen("usage", () => import("./screens/usage"), "usage.title"),
   screen("settings/*", () => import("./screens/settings"), "settings.title"),
   screen("chat/:chatId", () => import("./screens/chat")),
+  // A phone's own pages, behind its tabs.
+  screen("chats", () => import("./shell/phone-chats")),
+  screen("more", () => import("./shell/phone-more")),
   screen("onboarding", () => import("./screens/onboarding"))
 ]
 
