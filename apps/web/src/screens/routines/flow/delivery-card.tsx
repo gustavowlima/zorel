@@ -1,11 +1,11 @@
 // Where a routine's result goes (apps/desktop routines/flow/delivery.rs), as the last card of its steps: where the runs
 // happen, when you're told, where (a notification, Telegram, a page it keeps up to date), urgent, look first; and up to
 // three connector destinations (a write tool that takes text, its text input taking the result).
-import { Button, Switch, cx, SelectField } from "@zorel/ui"
+import { Button, Section, Switch, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Send, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
-import { Chip, Fields, Heading, Lines, Problem, Stack, Surface, Tile } from "../parts"
+import { Chip, Fields, Heading, Lines, Problem, Stack, Surface } from "../parts"
 import { ArgsForm } from "./args-form"
 import { CHANNELS, MAX_DESTINATIONS, needsPage, RUN_IN, TELLS, type Destination } from "./delivery"
 import { outside, type FlowEditorState } from "./use-flow-editor"
@@ -70,13 +70,9 @@ export function DeliveryCard({ ed, bare = false }: { ed: FlowEditorState; bare?:
   )
   if (bare) return <section aria-labelledby="rt-result" className="flex flex-col gap-3 border-t border-border pt-4"><Heading as="h3" id="rt-result" className="mb-0">{t("newRoutine.resultTitle")}</Heading>{fields}</section>
   return (
-    <Surface as="section" className={cx("overflow-hidden", needsPage(d) && "border-warning")} aria-label={t("newRoutine.resultTitle")}>
-      <div className="flex items-center gap-3 px-4 py-3">
-        <Tile color="var(--color-accent)" size={36}><Send size={18} /></Tile>
-        <Lines><Lines.Title>{t("newRoutine.resultTitle")}</Lines.Title><Lines.Sub>{summary}</Lines.Sub></Lines>
-      </div>
-      <div className="px-4 pt-1 pb-4">{fields}</div>
-    </Surface>
+    <Section title={t("newRoutine.resultTitle")} note={summary}>
+      <Surface className={cx("p-5 phone:p-4", needsPage(d) && "border-warning")}>{fields}</Surface>
+    </Section>
   )
 }
 

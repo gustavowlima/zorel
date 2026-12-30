@@ -4,9 +4,9 @@ import { cx } from "@zorel/ui"
 import { STEPS } from "./rules"
 
 /** The one field of a step. */
-export const FIELD = "h-13 w-full rounded-item border border-border-strong bg-field px-4 text-center font-[inherit] text-title text-fg caret-accent outline-none transition-[border-color] duration-(--dur-fast) placeholder:text-fg-dim focus:border-border-field-focus"
+export const FIELD = "h-13 w-full rounded-control border border-border-strong bg-field px-4 text-center font-[inherit] text-title text-fg caret-accent outline-none transition-[border-color] duration-(--dur-fast) placeholder:text-fg-dim focus:border-border-field-focus"
 
-const CELL = { done: "fill-accent stroke-accent", now: "fill-fg stroke-fg", todo: "fill-transparent stroke-fg-dim" } as const
+const CELL = { done: "fill-fg-muted stroke-fg-muted", now: "fill-fg stroke-fg", todo: "fill-transparent stroke-fg-dim" } as const
 
 export function Progress({ at }: { at: number }) {
   return (
@@ -24,8 +24,8 @@ export function Progress({ at }: { at: number }) {
 export function Head({ title, lede }: { title: string; lede: string }) {
   return (
     <div className="text-center">
-      <h1 className="m-0 text-headline leading-headline font-bold tracking-tight text-balance">{title}</h1>
-      <p className="mt-2.5 mb-0 text-lead leading-lead text-pretty text-fg-muted">{lede}</p>
+      <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance">{title}</h1>
+      <p className="mt-2.5 mb-0 text-body text-pretty text-fg-muted">{lede}</p>
     </div>
   )
 }

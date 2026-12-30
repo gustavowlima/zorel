@@ -18,13 +18,13 @@ export const meetingsText = defineMessages({
   en: {
     title: "Meetings",
     enable: "Enable meeting bot",
-    enableHint: "Allow people on this server to send Zorel Notes to Google Meet. The speech model downloads on first use.",
+    enableHint: "Lets people send Zorel Notes to Google Meet. Downloads a voice model at first use.",
     administrator: "A server administrator manages this setting.",
     browser: "Browser",
     account: "Zorel Notes account",
     accountDisconnected: "Google sign-in for the bot in meetings.",
     accountConnected: "Google account connected.",
-    browserHint: "Checks that the browser can start with isolation. Zorel downloads Chromium if a supported browser is missing.",
+    browserHint: "Checks it can start isolated; Zorel downloads Chromium if needed.",
     check: "Check browser",
     checking: "Checking browser…",
     ready: "Browser ready",
@@ -75,22 +75,22 @@ export const meetingsText = defineMessages({
     removeFailed: "Couldn't delete the model.",
     modelFailed: "Couldn't change the model.",
     summary: "Summary model",
-    summaryHint: "The transcript is sent to it to write and revise the notes. Automatic: Claude Sonnet or, without it, Codex.",
+    summaryHint: "Writes the notes from the transcript. Automatic: Claude Sonnet, else Codex.",
     summaryAuto: "Automatic",
     summaryAutoHint: "The first available: Claude Sonnet, then Codex",
     autoNotes: "Write notes when the meeting ends",
-    autoNotesHint: "A model reads the transcript and writes the notes and the points (decisions, actions, questions, risks). Off: you generate them from the meeting page."
+    autoNotesHint: "Notes, decisions and actions. Off: generate them on the meeting's page."
   },
   "pt-BR": {
     title: "Reuniões",
     enable: "Ativar bot de reuniões",
-    enableHint: "Permite que as pessoas deste servidor enviem o Zorel Notes ao Google Meet. O modelo de voz é baixado no primeiro uso.",
+    enableHint: "Deixa enviar o Zorel Notes ao Google Meet. Baixa o modelo de voz no primeiro uso.",
     administrator: "Um administrador do servidor gerencia esta configuração.",
     browser: "Navegador",
     account: "Conta do Zorel Notes",
     accountDisconnected: "Login do Google usado pelo bot nas reuniões.",
     accountConnected: "Conta Google conectada.",
-    browserHint: "Verifica se o navegador consegue iniciar com isolamento. O Zorel baixa o Chromium se faltar um navegador compatível.",
+    browserHint: "Testa o isolamento; se preciso, o Zorel baixa o Chromium.",
     check: "Verificar navegador",
     checking: "Verificando navegador…",
     ready: "Navegador pronto",
@@ -141,11 +141,11 @@ export const meetingsText = defineMessages({
     removeFailed: "Não foi possível excluir o modelo.",
     modelFailed: "Não foi possível trocar o modelo.",
     summary: "Modelo de resumo",
-    summaryHint: "A transcrição é enviada a ele para escrever e revisar as notas. Automático: Claude Sonnet ou, sem ele, Codex.",
+    summaryHint: "Escreve as notas da transcrição. Automático: Claude Sonnet ou Codex.",
     summaryAuto: "Automático",
     summaryAutoHint: "O primeiro disponível: Claude Sonnet, depois Codex",
     autoNotes: "Escrever as notas ao fim da reunião",
-    autoNotesHint: "Um modelo lê a transcrição e escreve as notas e os pontos (decisões, ações, perguntas, riscos). Desligado: você gera pela página da reunião."
+    autoNotesHint: "Notas, decisões e ações. Desligado: gere na página da reunião."
   }
 })
 
@@ -259,10 +259,7 @@ function OpenRouterModelRow({ value, onChange }: { value: string | null; onChang
 }
 
 /** The picker's quiet trigger drawn as the Select field the other rows have. */
-const FIELD_TRIGGER = cx(
-  "[&_.zr-model-trigger]:min-w-40 [&_.zr-model-trigger]:rounded-item [&_.zr-model-trigger]:border-border-field [&_.zr-model-trigger]:bg-field [&_.zr-model-trigger]:pr-2.5 [&_.zr-model-trigger]:pl-3 [&_.zr-model-trigger]:text-fg",
-  "[&_.zr-model-trigger:hover]:border-border-field-hover [&_.zr-model-trigger[aria-expanded=true]]:border-border-field-focus [&_.zr-model-trigger>svg:last-child]:ml-auto"
-)
+const FIELD_TRIGGER = "[&_.zr-model-trigger]:min-w-40 [&_.zr-model-trigger]:rounded-item [&_.zr-model-trigger]:border-transparent [&_.zr-model-trigger]:bg-control [&_.zr-model-trigger]:pr-2.5 [&_.zr-model-trigger]:pl-3 [&_.zr-model-trigger]:text-fg [&_.zr-model-trigger:hover]:bg-(--color-bg-control-hover) [&_.zr-model-trigger>svg:last-child]:ml-auto"
 
 /** The model Revise with AI starts with: the app's model picker, with each account's usage, narrowed to the models notes can use. */
 function SummaryModelRow({ summaryModel, onChange }: { summaryModel: string | null; onChange: Change }) {

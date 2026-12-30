@@ -1,14 +1,16 @@
-// The open columns follow live task states. Dragging between Done and the open columns closes or reopens a task.
+// Columns without boxes, one per group (rules.ts). They follow live task states; dragging between Done and the open columns closes or reopens a task.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, cx, itemEvents } from "@zorel/ui"
-import { Check, Grip, Info, Plus, RotateLeft } from "@zorel/icons"
+import { Button, IconButton, Spinner, cx, itemEvents } from "@zorel/ui"
+import { Grip, Plus } from "@zorel/icons"
 import { useEffect, useId, useState, type DragEvent } from "react"
 import "../motion.css"
 import { m } from "./messages"
-import { columnTakes, COLUMN_CAP, dropOn, OPEN, type TaskState } from "./rules"
-import { agentName, Count, detail, Face, STATE_TONE, StateDot, where, type Crew } from "./task-row"
+import { columnTakes, COLUMN_CAP, dropOn, GROUPS, inGroup, type GroupId, type TaskState } from "./rules"
+import { agentName, detail, Face, STATE_TONE, where, type Crew } from "./task-row"
 import { menuAnywhere, TaskMore, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
+
+const GROUP_NAME = { you: "groupYou", doing: "groupDoing", todo: "groupTodo" } as const
 
 /** How long the "columns move by themselves" hint stays after a refused drop. */
 const REFUSED_HINT_MS = 4000
@@ -22,7 +24,7 @@ export interface BoardProps extends TaskMenuProps {
   openId: string | null
   onSee: (task: Task) => void
   onClose: (task: Task, closed: "done" | null) => void
-  /** A planned task by hand: the Queued column's "+". */
+  /** A planned task by hand: the To do column's "+". */
   onNewPlanned: () => void
   /** "See all": the list (Todas when it is Done's). */
   onSeeAll: (done: boolean) => void
@@ -57,79 +59,74 @@ export function Board({ open, closed, crew, openId, onSee, onClose, onNewPlanned
     } else if (effect === "refuse") setRefused(id)
   }
 
-  const columns: { state: TaskState; tasks: { task: Task; state: TaskState }[] }[] = [
-    ...OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) })),
-    { state: "done" as const, tasks: closed.map((task) => ({ task, state: "done" as const })) }
+  const columns: { id: GroupId; title: string; tasks: { task: Task; state: TaskState }[] }[] = [
+    ...GROUPS.map(({ id, states }) => ({ id, title: m(GROUP_NAME[id]), tasks: inGroup(open, states) })),
+    { id: "done", title: t("tasks.group.done"), tasks: closed.map((task) => ({ task, state: "done" as const })) }
   ]
 
   return (
-    <div className="flex min-h-80 min-w-0 flex-1 flex-col gap-3">
-      <p id={hint} className="m-0 flex items-start gap-2 pr-(--page-pad) text-small text-fg-muted">
-        <Info size={14} aria-hidden className="mt-0.5 shrink-0" />
+    <div className="flex min-h-80 min-w-0 flex-1 flex-col gap-4">
+      <p id={hint} className="m-0 text-small text-fg-muted">
         <span role="status">
           {refused ? t("tasks.dropRefused") : drag ? m(drag.closed ? "reopenHint" : "dragHandle") : m("boardHint")}
         </span>
       </p>
       {/* biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the board. */}
-      <div className="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto pr-(--page-pad) pb-3" role="group" aria-label={t("tasks.view.board")} aria-describedby={hint}>
-        {columns.map(({ state, tasks }) => {
-          const done = state === "done"
+      <div className="flex min-h-0 flex-1 items-stretch gap-6 overflow-x-auto" role="group" aria-label={t("tasks.view.board")} aria-describedby={hint}>
+        {columns.map(({ id, title, tasks }) => {
+          const done = id === "done"
           const takes = drag ? columnTakes(drag.closed, done) : null
           return (
             <section
-              key={state}
-              className="flex min-h-0 w-56 max-w-full shrink-0 grow basis-auto flex-col gap-2 rounded-card border border-border bg-canvas p-2 transition-opacity duration-(--dur-fast) data-[drop=dim]:opacity-50 data-[drop=takes]:border-dashed data-[drop=takes]:border-success motion-reduce:transition-none"
+              key={id}
+              className="flex min-h-0 w-60 shrink-0 grow basis-0 flex-col gap-3 rounded-card outline-offset-4 transition-opacity duration-(--dur-fast) data-[drop=dim]:opacity-50 data-[drop=takes]:outline-1 data-[drop=takes]:outline-border-strong data-[drop=takes]:outline-dashed motion-reduce:transition-none"
               data-drop={takes === null ? undefined : takes ? "takes" : "dim"}
-              aria-label={t(`tasks.group.${state}`)}
-              data-testid={`tasks-col-${state}`}
+              aria-label={title}
+              data-testid={`tasks-col-${id}`}
               onDragOver={(event) => drag && event.preventDefault()}
               onDrop={drop(done)}
             >
-              <header className={cx("flex min-h-(--control-h-sm) flex-none items-center gap-2 px-1.5 text-small font-semibold", STATE_TONE[state])}>
-                <StateDot state={state} />
-                <h2 className="m-0 min-w-0 flex-1 leading-label text-fg-secondary">{t(`tasks.group.${state}`)}</h2>
-                <Count className="flex-none tabular-nums">{tasks.length}</Count>
-                {state === "queued" && <IconButton icon={Plus} label={t("tasks.new.addQueued")} size="sm" className="ml-auto" onPress={onNewPlanned} />}
+              <header className="flex min-h-(--control-h-sm) flex-none items-center gap-2">
+                <h2 className="m-0 min-w-0 truncate text-body leading-body font-semibold">{title}</h2>
+                <span className="flex-none text-small text-fg-muted tabular-nums">{tasks.length}</span>
+                {id === "todo" && <IconButton icon={Plus} label={t("tasks.new.addQueued")} size="sm" className="ml-auto" onPress={onNewPlanned} />}
               </header>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                {tasks.slice(0, COLUMN_CAP).map(({ task, state: s }) => {
+                {tasks.slice(0, COLUMN_CAP).map(({ task, state: s }, at) => {
                   const activity = detail(task, s, crew)
-                  const source = where(task, crew)
                   const assignee = agentName(crew.agents, task.agentId)
+                  const word = s === "needs" ? m("needsWord") : s === "blocked" ? t("tasks.state.blocked").toLowerCase() : s === "yours" ? m("forReview") : null
+                  const facts = [assignee, activity, where(task, crew)].filter(Boolean).join(" · ")
                   const menu = (x: number, y: number) => onMenu(task, s, { x, y })
                   return (
                     // biome-ignore lint/a11y/noStaticElementInteractions: right-click only, for the whole card; the button inside opens the same menu by keyboard.
                     <div
                       key={task.id}
-                      className="relative flex-none rounded-tile border border-border bg-surface data-[back]:animate-[slide-back_220ms_ease-out] motion-reduce:data-[back]:animate-none"
+                      className={cx("group relative flex-none rounded-card border border-border bg-surface data-[back]:animate-[slide-back_220ms_ease-out] motion-reduce:data-[back]:animate-none", id === "you" && at === 0 && "before:absolute before:top-3 before:bottom-3 before:left-0 before:w-0.5 before:rounded-r-full before:bg-warning")}
                       data-back={refused === task.id ? "" : undefined}
                       data-testid={`task-card-${task.id}`}
                       onContextMenu={menuAnywhere(menu)}
                     >
-                      <button className="flex w-full cursor-default flex-col gap-1 rounded-tile border-0 bg-transparent p-3 text-left text-inherit transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover aria-[current]:bg-hover motion-reduce:transition-none" aria-current={openId === task.id || undefined} {...itemEvents(() => onSee(task), menu)}>
-                        <span className="line-clamp-2 max-w-full pr-14 text-body-sm leading-small font-semibold wrap-anywhere" title={task.title}>{task.title}</span>
-                        <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={source}>{source}</span>
-                        {activity && <span className="max-w-full truncate text-small-sm leading-label text-fg-muted" title={activity}>{activity}</span>}
-                        <span className="mt-1 flex w-full items-center gap-1.5 pr-7 text-small-sm text-fg-secondary">
+                      <button type="button" className="flex w-full cursor-default flex-col gap-2 rounded-card border-0 bg-transparent p-4 text-left text-inherit [font:inherit] transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:bg-hover active:bg-select aria-[current]:bg-hover motion-reduce:transition-none" aria-current={openId === task.id || undefined} {...itemEvents(() => onSee(task), menu)}>
+                        <span className="line-clamp-3 max-w-full pr-6 text-body leading-body font-medium wrap-anywhere" title={task.title}>{task.title}</span>
+                        <span className="flex w-full min-w-0 items-center gap-2 pr-6 text-small leading-small text-fg-muted" title={facts}>
                           <Face agents={crew.agents} id={task.agentId} size={16} />
-                          <span className="truncate" title={assignee}>{assignee}</span>
+                          <span className="truncate">
+                            {assignee}
+                            {word && <> · <span className={STATE_TONE[s]}>{word}</span></>}
+                            {[activity, where(task, crew)].filter(Boolean).map((part) => ` · ${part}`)}
+                          </span>
                         </span>
                       </button>
-                      <span className="absolute top-1.5 right-1.5 flex">
-                        <IconButton
-                          icon={done ? RotateLeft : Check}
-                          label={done ? m("reopen") : t("tasks.markDone")}
-                          size="xs"
-                          iconSize={16}
-                          onPress={() => onClose(task, done ? null : "done")}
-                        />
+                      <span className="absolute top-2.5 right-2 flex items-center gap-1">
+                        {s === "working" && <span aria-hidden className="inline-flex"><Spinner label={t("tasks.state.working")} className="border-t-success!" /></span>}
                         <TaskMore task={task} state={s} onAction={onAction} />
                       </span>
-                      {/* biome-ignore lint/a11y/noStaticElementInteractions: this is a pointer drag handle; the button above performs the same operation by keyboard. */}
+                      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer drag handle; the menu closes and reopens by keyboard. */}
                       <span
                         aria-hidden
                         title={m(done ? "reopenHint" : "dragHandle")}
-                        className="absolute right-1.5 bottom-1.5 grid size-(--control-h-xs) cursor-grab place-items-center rounded-full text-fg-dim hover:bg-hover hover:text-fg-secondary active:cursor-grabbing"
+                        className="absolute right-2 bottom-2.5 grid size-(--control-h-xs) cursor-grab place-items-center rounded-control text-fg-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover hover:text-fg active:cursor-grabbing touch:opacity-100"
                         draggable
                         onDragStart={(event) => {
                           const handle = event.currentTarget
@@ -147,7 +144,7 @@ export function Board({ open, closed, crew, openId, onSee, onClose, onNewPlanned
                     </div>
                   )
                 })}
-                {tasks.length === 0 && <p className="m-0 rounded-tile border border-dashed border-border px-2 py-4 text-center text-small text-fg-dim">{t("tasks.columnEmpty")}</p>}
+                {tasks.length === 0 && <p className="m-0 text-small text-fg-muted">{t("tasks.columnEmpty")}</p>}
                 {tasks.length > COLUMN_CAP && (
                   <Button variant="ghost" size="sm" onPress={() => onSeeAll(done)}>
                     {t("tasks.seeAll")}

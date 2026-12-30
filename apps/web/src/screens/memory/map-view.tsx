@@ -317,7 +317,7 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
       <div className="mem-panel-head">
         <div>
           <div className="mem-kind-label" style={{ color: COLOR[point.type] }}>
-            {t(`memory.kind.${point.type}`).toUpperCase()}
+            {t(`memory.kind.${point.type}`)}
           </div>
           <h2 className="mem-title">{point.name}</h2>
         </div>

@@ -4,12 +4,14 @@ import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
 import { serviceName } from "../../../shell/rules"
 import type { Approval } from "../../../shell/types"
+import { cx } from "@zorel/ui"
+import { WAIT_CARD } from "./parts"
 import { LogoTile } from "../../../components/logo-tile"
 
 export function ConnectCard({ approval, onConnect, onDecline }: { approval: Approval; onConnect: () => void; onDecline: () => void }) {
   const service = serviceName(approval.summary)
   return (
-    <section className="flex w-full max-w-80 flex-col gap-3 self-start rounded-card bg-control p-3" aria-label={service}>
+    <section className={cx("flex w-full max-w-80 flex-col gap-3 self-start p-4", WAIT_CARD)} aria-label={service}>
       <div className="flex items-center gap-3">
         <LogoTile kind="connectors" name={service} className="inline-flex size-10 flex-none items-center justify-center rounded-item text-fg-secondary font-semibold" />
         <div className="flex min-w-0 flex-1 flex-col">

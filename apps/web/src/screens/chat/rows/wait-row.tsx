@@ -51,7 +51,7 @@ export function WaitRow({ wait }: { wait: Wait }) {
     </>
   )
   return (
-    <div data-work={wait.id} className={cx("relative ml-3.5 flex min-h-(--control-h-xs) w-fit max-w-[min(100%-var(--spacing)*3.5,var(--spacing)*205)] items-center gap-2 pl-5.5 text-small", "before:absolute before:-top-2.5 before:left-1.5 before:h-[calc(50%+var(--spacing)*2.5)] before:w-2.5 before:rounded-bl-item before:border-b before:border-l before:border-border before:content-['']", "phone:ml-0 phone:w-full phone:max-w-full phone:pl-0 phone:before:hidden")}>
+    <div data-work={wait.id} className="flex min-h-(--control-h-xs) w-fit max-w-full items-center gap-2 pl-9 text-small phone:w-full phone:pl-10">
       {timed ? <div className={cx(WORDS, PHONE_WORDS)}>{words}</div> : (
         <button type="button" className={cx(BARE, WORDS, PHONE_WORDS, "hover:bg-hover aria-expanded:bg-hover")} aria-expanded={waitOpen === wait.id} onClick={() => actions.openWait(wait.id)}>{words}</button>
       )}

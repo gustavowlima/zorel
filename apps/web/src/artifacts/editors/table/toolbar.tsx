@@ -39,9 +39,9 @@ export function Toolbar({ model, query, searching, onQuery, onSearching, onNewRe
   useEffect(() => void (searching && input.current?.focus()), [searching])
   const hidden = new Set(model.view.hidden)
   return (
-    <div className="box-border flex min-h-[calc(var(--control-h-sm)+var(--inset-card)*2)] items-center gap-2 p-2" role="toolbar" aria-label={m("grid")}>
+    <div className="box-border flex min-h-[calc(var(--control-h-sm)+var(--inset-card)*2)] items-center gap-2 px-(--page-pad) py-2" role="toolbar" aria-label={m("grid")}>
       <div className="flex min-w-0 items-center gap-1" role="tablist">
-        <span role="tab" aria-selected className={cx("inline-flex h-(--control-h-sm) items-center bg-accent-soft px-3 text-small whitespace-nowrap text-accent-text", CORNER)}>{model.view.name}</span>
+        <span role="tab" aria-selected className={cx("inline-flex h-(--control-h-sm) items-center bg-select px-3 text-small whitespace-nowrap text-fg touch:h-11", CORNER)}>{model.view.name}</span>
       </div>
       <SortChip model={model} />
       <span className="flex-1" />

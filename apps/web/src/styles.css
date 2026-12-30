@@ -2,6 +2,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+@import "@zorel/ui/fonts.css";
 @import "@zorel/ui/tokens.css";
 @import "@zorel/ui/theme.css";
 @import "@zorel/ui/components.css";
@@ -63,7 +64,8 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /
 body {
   background: var(--color-bg-canvas);
   color: var(--color-text);
-  font: 400 var(--text-body) / var(--leading-body) system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 400 var(--text-body) / var(--leading-body) var(--font-sans);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 /* In the base layer: an unlayered rule would beat every utility (text-fg on a link) */

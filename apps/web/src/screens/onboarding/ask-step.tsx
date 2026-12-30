@@ -15,7 +15,7 @@ export function AskStep({ person, wish, onWish }: { person: string; wish: string
       <div className="flex flex-wrap justify-center gap-2">
         {SUGGESTIONS.map((key) => {
           const text = t(`firstRun.suggestions.${key}`)
-          return <Button key={key} size="sm" aria-pressed={wish === text} className="aria-pressed:bg-accent-soft aria-pressed:text-accent-text" onPress={() => onWish(text)}>{text}</Button>
+          return <Button key={key} size="sm" aria-pressed={wish === text} className="aria-pressed:bg-control-active aria-pressed:text-fg touch:min-h-11" onPress={() => onWish(text)}>{text}</Button>
         })}
       </div>
     </>

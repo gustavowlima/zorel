@@ -18,12 +18,12 @@ export function ShareHeading({ className, ...props }: ComponentProps<"h3">) {
 
 /** A name on the left, its control on the right. */
 export function ShareRow({ as: Tag = "div", className, ...props }: ComponentProps<"div"> & { as?: ElementType }) {
-  return <Tag {...props} className={cx("flex min-h-(--control-h) items-center justify-between gap-4", className)} />
+  return <Tag {...props} className={cx("flex min-h-(--control-h) items-center justify-between gap-4 [&_button]:whitespace-nowrap", className)} />
 }
 
 /** The row's name (or a person's), cut with an ellipsis. */
 export function ShareName({ className, ...props }: ComponentProps<"span">) {
-  return <span {...props} className={cx("truncate", className)} />
+  return <span {...props} className={cx("truncate phone:whitespace-normal", className)} />
 }
 
 /** Rows in a field-coloured card: a hairline between them, no taller than their content. */

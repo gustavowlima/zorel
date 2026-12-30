@@ -27,7 +27,7 @@ const PT_BR = {
 
 // The panel's own surface and type, from the design tokens; they cross into the editor's shadow root.
 export const LOOK = {
-  "--diffs-font-family": "ui-monospace, SF Mono, Menlo, Consolas, monospace",
+  "--diffs-font-family": "var(--font-mono)",
   "--diffs-font-size": "var(--text-small)",
   "--diffs-line-height": "20px",
   "--diffs-tab-size": "2",

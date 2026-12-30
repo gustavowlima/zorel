@@ -3,17 +3,17 @@
 // with nobody to answer, the scene that asks to add someone. Home uses `MessageBox` directly (it creates the chat itself).
 import { type Quote, readQuote, withQuote } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Clock, Close, Layers } from "@zorel/icons"
-import { Button, IconButton } from "@zorel/ui"
+import { ChevronDown, Close } from "@zorel/icons"
+import { AgentFace, Button, IconButton, Menu } from "@zorel/ui"
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import { engine } from "../../../engine"
-import { usePhone } from "../../../shell/phone-nav"
 import { SetupNotice, useMissing } from "../../../shell/setup-notice"
 import { useResource } from "../../../state/resource"
-import { mentions } from "../model/labels"
+import { m as chatText } from "../messages"
+import { handleOf, mentions } from "../model/labels"
 import { QuoteText } from "../rows/quote-card"
 import { ModelPicker, type ModelChoice } from "../model-picker"
-import { modelName, type EffortLevel } from "../model-picker/rules"
+import type { EffortLevel } from "../model-picker/rules"
 import { useComposerExtras } from "./extras"
 import { heldFiles, holdDraft, onRecover, readDraft, readQueue, recover, writeQueue, type QueuedDraft } from "./drafts"
 import { MessageBox, type Draft, type MessageBoxHandle } from "./message-box"
@@ -43,11 +43,6 @@ type ComposerCommand = "new" | "changes" | "terminal" | "set-up"
 /** The message being answered. `call`: the handle of the agent who wrote it, when someone else would answer. */
 export interface Answering extends Quote {
   call?: string | undefined
-}
-
-export interface OpenControl {
-  isOpen: boolean
-  onOpenChange: (open: boolean) => void
 }
 
 export interface ComposerHandle extends MessageBoxHandle {
@@ -86,10 +81,12 @@ export interface ComposerProps {
   onAddAgent?: () => void
   /** Someone joined, the model changed, the chat was summarized or a message left: read the chats again. */
   onChatChanged?: () => void
-  /** At the far right under the box: the context ring. A phone opens it from the + menu, so there it is controlled. */
-  context?: (control?: OpenControl) => ReactNode
-  /** How much of the context is used, for that menu row. */
-  contextUsed?: string | undefined
+  /** The context ring, beside Send. */
+  context?: () => ReactNode
+  /** Who answers the next message unless it names someone: shown in the box when the chat has more than one agent. */
+  answerer?: string | undefined
+  /** The one reply running has its own Stop: the box doesn't repeat it. */
+  replyStops?: boolean
   ref?: Ref<ComposerHandle>
 }
 
@@ -108,8 +105,6 @@ function ChatComposer(props: ComposerProps) {
   const { chat, agents, teams, busy, ready = true, onChatChanged, onCommand } = props
   const { bar, artifact } = useComposerExtras()
   const noAi = useMissing() === "ai" // a chat with no agent has its own scene (needsAgent)
-  const phone = usePhone()
-  const [sheet, setSheet] = useState<"model" | "context">()
   const artifactRef = useRef(artifact)
   artifactRef.current = artifact
   const box = useRef<MessageBoxHandle>(null)
@@ -136,7 +131,7 @@ function ChatComposer(props: ComposerProps) {
   const reply = (to: Answering) => (setAnswering(to), box.current?.focus())
   // A failed send comes back with what was written since: a reply picked for that stays.
   useEffect(() => onRecover(chat.id, (draft, why) => box.current?.restore(unquoted(draft, true), why)), [])
-  useImperativeHandle(props.ref, () => ({ focus: () => box.current?.focus(), append: (x) => box.current?.append(x), setDraft, restore, reply }), [])
+  useImperativeHandle(props.ref, () => ({ focus: () => box.current?.focus(), append: (x) => box.current?.append(x), call: (x) => box.current?.call(x), setDraft, restore, reply }), [])
 
   const save = (next: QueuedDraft[]) => {
     queueRef.current = next
@@ -332,12 +327,26 @@ function ChatComposer(props: ComposerProps) {
     )
   }
 
-  const control = (name: "model" | "context"): OpenControl => ({ isOpen: sheet === name, onOpenChange: (next) => setSheet(next ? name : undefined) })
-  const picker = <ModelPicker value={value} onChange={changeModel} automatic above onSetUp={onCommand && ((provider) => onCommand("set-up", provider))} {...(phone && control("model"))} />
-  const menuRows = [
-    { id: "model", label: m("model"), icon: Layers, trailing: value.pinned ? modelName(value.model, modelList) : t("model.automatic"), run: () => setSheet("model") },
-    ...(props.context ? [{ id: "context", label: m("contextUsed"), icon: Clock, trailing: props.contextUsed, run: () => setSheet("context") }] : [])
-  ]
+  const picker = <ModelPicker value={value} onChange={changeModel} automatic above onSetUp={onCommand && ((provider) => onCommand("set-up", provider))} />
+  const members = chat.agentIds.flatMap((id) => agents.find((a) => a.id === id) ?? [])
+  const answerer = members.find((a) => a.id === props.answerer)
+  // Picking someone calls them in the text: that is how the next message reaches them.
+  const who = answerer && members.length > 1 ? (
+    <Menu
+      trigger={
+        <Button variant="ghost" size="sm" className="min-w-0 gap-1.5 px-2 text-fg-muted touch:h-11" aria-label={chatText("answers", { name: answerer.name })}>
+          <AgentFace name={answerer.name} color={answerer.color} position={agents.indexOf(answerer)} size={20} />
+          <span className="max-w-28 truncate">{answerer.name}</span>
+          <ChevronDown size={16} aria-hidden />
+        </Button>
+      }
+      items={members.map((a) => ({ id: a.id, label: a.name, checked: a.id === answerer.id }))}
+      onAction={(id) => {
+        const picked = members.find((a) => a.id === id)
+        if (picked) setTimeout(() => box.current?.call(handleOf(picked.name))) // after the menu has closed and given focus back
+      }}
+    />
+  ) : null
 
   const placeholder = answering?.who ? t("chat.replyTo", { name: answering.who }) : props.placeholder ?? (props.replyName ? t("chat.replyTo", { name: props.replyName }) : t("composer.placeholder"))
   return (
@@ -359,8 +368,6 @@ function ChatComposer(props: ComposerProps) {
       />
       {note && <p className="m-0 px-3 text-small text-fg-dim" role="status">{note}</p>}
       {noAi && <div className="mb-2"><SetupNotice missing="ai" /></div>}
-      {/* The pickers stay mounted out of sight on a phone: the + menu opens them, anchored over the box. */}
-      {phone && <div className="relative"><div className="sr-only">{picker}{props.context?.(control("context"))}</div></div>}
       <MessageBox
         ref={box}
         placeholder={placeholder}
@@ -368,7 +375,7 @@ function ChatComposer(props: ComposerProps) {
         sources={sources}
         more={more}
         queueing={busy}
-        onStop={busy && !props.waitsOnCard ? stop : undefined}
+        onStop={busy && !props.waitsOnCard && !props.replyStops ? stop : undefined}
         onSubmit={submit}
         onEscape={answering ? () => setAnswering(null) : undefined}
         above={answering && (
@@ -382,15 +389,13 @@ function ChatComposer(props: ComposerProps) {
         onDraftChange={(draft) => holdDraft(chat.id, draft)}
         autoFocus
         bar={bar}
-        menuRows={phone ? menuRows : undefined}
         tools={
-          phone ? undefined : (
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              {picker}
-              <span className="flex-1" />
-              {props.context?.()}
-            </div>
-          )
+          <>
+            {who}
+            {picker}
+            <span className="hidden flex-1 phone:block" />
+            {props.context?.()}
+          </>
         }
       />
       {(stuck ?? problem) && <p className="m-0 px-1 text-danger" role="alert">{stuck ?? problem}</p>}

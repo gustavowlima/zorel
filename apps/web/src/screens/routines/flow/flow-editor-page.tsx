@@ -1,7 +1,7 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
+import { Button, Dialog, Field, Page, Section, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ErrorIcon, Sliders } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
@@ -60,7 +60,7 @@ function DraftCard({ ed, fixed, bare = false }: { ed: FlowEditorState; fixed: bo
       )}
     </Fields>
   )
-  return bare ? fields : <Surface className="p-4">{fields}</Surface>
+  return bare ? fields : <Surface className="p-5 phone:p-4">{fields}</Surface>
 }
 
 export function FlowEditorPage() {
@@ -139,9 +139,9 @@ export function FlowEditorPage() {
       {starter && !ed.restored && around && <div className={NOTICE} role="note">{t("routines.starterConfirm", { zone: around.timeZone ?? "?" })}</div>}
       <div className="min-h-0 flex-1 overflow-auto">
         {flowView ? <CanvasView ed={ed} g={g} /> : (
-          <Page className="gap-4">
+          <Page className="[--page-max:808px]">
             {ed.isNew && <DraftCard ed={ed} fixed={query.get("agent") !== null} />}
-            <StepList ed={ed} g={g} />
+            <Section title={t("flows.run.steps")}><StepList ed={ed} g={g} /></Section>
             <DeliveryCard ed={ed} />
           </Page>
         )}

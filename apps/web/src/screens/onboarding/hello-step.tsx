@@ -18,7 +18,7 @@ export function HelloStep({ name, onName, onUseInvite }: { name: string; onName:
       {/* A browser is already in its server: only the app joins another. */}
       {platform.supports("places") && (
         <div className="text-center">
-          <Button variant="link" className="px-0!" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>
+          <Button variant="link" className="px-0! text-fg-muted touch:min-h-11" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>
           <Collapse open={inviteOpen}>
             <div className="flex gap-2 pt-3">
               <Field label={t("firstRun.inviteName")} hideLabel className="min-w-0 flex-1 text-left" placeholder={t("firstRun.invitePlaceholder")} value={invite} onChange={setInvite} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); takeInvite() } }} />

@@ -11,7 +11,7 @@ import { canCreate, type Fields } from "../../agents/new-agent/rules"
 import { useChatCtx } from "../chat-context"
 import { accessKey, factsOf, fieldsOfProposal, overrideOf, type ProposedAgent } from "../model/builder"
 import { providerLabel, splitModel } from "../model/labels"
-import { RowCard } from "./parts"
+import { WAIT_CARD } from "./parts"
 import { ProposalEditor } from "./proposal-editor"
 
 export function ProposalRow() {
@@ -45,7 +45,7 @@ function Proposal({ drafts }: { drafts: ReadonlyArray<ProposedAgent> }) {
     </Button>
   )
   return (
-    <RowCard as="section" surface data-request={proposalOf(ctx.chat.approvals)?.id} className="flex w-full max-w-150 flex-col self-start overflow-hidden" aria-label={t("builder.proposal")}>
+    <section data-request={proposalOf(ctx.chat.approvals)?.id} className={`flex w-full max-w-150 flex-col self-start overflow-hidden ${WAIT_CARD}`} aria-label={t("builder.proposal")}>
       <ul className="m-0 flex list-none flex-col p-0">
         {agents.map((fields, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: drafts are positional: edits and the avatar position are indexed by i.
@@ -61,7 +61,7 @@ function Proposal({ drafts }: { drafts: ReadonlyArray<ProposedAgent> }) {
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-field py-2.5 pr-2.5 pl-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border py-2.5 pr-2.5 pl-4">
         {team ? <p className="m-0 text-small leading-small text-fg-muted">{t("builder.teamHint")}</p> : agents[0] ? <Facts draft={drafts[0]!} fields={agents[0]} /> : null}
         <div className="ml-auto flex min-w-0 gap-2">
           <Button isDisabled={ctx.deciding} onPress={() => ctx.actions.decideProposal(false)}>{t("builder.discard")}</Button>
@@ -83,6 +83,6 @@ function Proposal({ drafts }: { drafts: ReadonlyArray<ProposedAgent> }) {
           }
         />
       ) : null}
-    </RowCard>
+    </section>
   )
 }

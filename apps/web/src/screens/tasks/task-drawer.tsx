@@ -10,7 +10,7 @@ import "../chat/chat.css"
 import { m } from "./messages"
 import { isYours, stateOf, type TaskState } from "./rules"
 import { canStart, taskEntries, taskIcon, type TaskMenuProps } from "./task-menu"
-import { agentName, detail, Face, STATE_TONE, where, type Crew } from "./task-row"
+import { agentName, detail, Face, STATE_TONE, type Crew } from "./task-row"
 import type { Task } from "./types"
 
 // The chat screen is another place's chunk: read only once a task with a chat is open.
@@ -20,10 +20,42 @@ const PLACE = "max-w-full bg-canvas @max-[56rem]:absolute @max-[56rem]:inset-y-0
 
 function Part({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-1.5" aria-label={name}>
-      <h3 className="m-0 text-small font-medium text-fg-muted">{name}</h3>
+    <section className="flex flex-col gap-3" aria-label={name}>
+      <h3 className="m-0 text-lead leading-lead font-semibold">{name}</h3>
       {children}
     </section>
+  )
+}
+
+/** A step's mark, as the chat's timeline draws it: a check when done, amber while it waits for the person, green while it happens, else an empty ring. */
+function Mark({ state }: { state: TaskState }) {
+  if (state === "done") {
+    return (
+      <span className="grid size-4.5 flex-none place-items-center rounded-full bg-control text-fg-muted" aria-hidden>
+        <Check size={12} />
+      </span>
+    )
+  }
+  const tone = state === "needs" ? "border-warning" : state === "working" ? "border-success" : "border-fg-dim"
+  return (
+    <span className={cx("grid size-4.5 flex-none place-items-center rounded-full border-[1.5px]", tone)} aria-hidden>
+      {(state === "needs" || state === "working") && <span className={cx("size-1.5 rounded-full", state === "needs" ? "bg-warning" : "bg-success")} />}
+    </span>
+  )
+}
+
+/** A line of a timeline: its mark, joined to the next one. */
+function Step({ state, title, note }: { state: TaskState; title: string; note?: ReactNode }) {
+  return (
+    <li className="relative flex gap-3.5 pb-5 last:pb-0 after:absolute after:top-6.5 after:bottom-1 after:left-2.25 after:w-px after:bg-border last:after:hidden">
+      <span className="mt-0.5 flex">
+        <Mark state={state} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
+        <span className="text-body leading-body font-medium">{title}</span>
+        {note && <span className="text-small leading-small text-fg-muted">{note}</span>}
+      </span>
+    </li>
   )
 }
 
@@ -31,18 +63,21 @@ function Part({ name, children }: { name: string; children: ReactNode }) {
 function DoneWhen({ checks }: { checks: NonNullable<Task["checks"]> }) {
   return (
     <Part name={m("doneWhen")}>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul className="m-0 flex list-none flex-col p-0">
         {checks.map((c) => (
-          <li key={c.text} className="flex items-start gap-2 text-small">
-            {c.proof ? <Check size={16} className="mt-0.5 flex-none text-success" aria-hidden /> : <span className="mx-0.5 mt-1 size-3 flex-none rounded-full text-fg-dim inset-ring inset-ring-current" aria-hidden />}
-            <span className="flex min-w-0 flex-col wrap-anywhere">
-              <span className="text-fg-secondary">{c.text}</span>
-              {c.proof ? <span className="text-fg-muted">{c.proof}</span> : <span className="sr-only">{m("noProof")}</span>}
-            </span>
-          </li>
+          <Step key={c.text} state={c.proof ? "done" : "queued"} title={c.text} note={c.proof ?? <span className="sr-only">{m("noProof")}</span>} />
         ))}
       </ul>
     </Part>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="flex-none text-fg-muted">{label}</dt>
+      <dd className="m-0 min-w-0 text-right wrap-anywhere">{children}</dd>
+    </div>
   )
 }
 
@@ -67,11 +102,10 @@ interface TaskDrawerProps {
 export function TaskDrawer({ task, state, crew, subs = [], result, mark, onAction, onOpen, onClose }: TaskDrawerProps) {
   const [wait, setWait] = useState<string>() // the command whose output takes this drawer's place (spec 063)
   const now = Date.now()
-  const source = [where(task, crew), task.closedAt === null ? m("created", { time: time(task.createdAt, now) }) : m("closedAt", { time: time(task.closedAt, now) })].join(" · ")
   const doing = state === "working" || (state === "waiting" && !mark) ? detail(task, state, crew) : null
   const names = [...new Set([task.agentId, ...subs.map((x) => x.agentId)])].map((id) => agentName(crew.agents, id)).join(", ")
   // The menu's entries, what moves the task first; Delete stays in the menu.
-  const phone = usePhone() // its row there has no menu: Delete is here
+  const phone = usePhone() // over the whole screen there: Delete is here too
   const entries = taskEntries(task, state).flatMap((entry) => (entry.type === "item" && (phone || entry.id !== "delete") ? [entry] : []))
   const actions = [...entries.filter((entry) => entry.id !== "chat"), ...entries.filter((entry) => entry.id === "chat")]
   if (wait && task.taskChatId) {
@@ -91,31 +125,36 @@ export function TaskDrawer({ task, state, crew, subs = [], result, mark, onActio
     >
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex max-h-1/2 flex-none flex-col border-b border-border">
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-2">
-            <div className="flex items-center gap-2.5 text-body-sm text-fg-secondary">
-              <Face agents={crew.agents} id={task.agentId} size={18} />
-              <span className="min-w-0 flex-1 truncate">{names}</span>
-              {mark && typeof mark !== "string" ? mark : <span className={cx("flex-none text-small", mark ? "text-fg-muted" : STATE_TONE[state])} role="status">{mark ?? t(`tasks.state.${state}`)}</span>}
-            </div>
-            {doing && <Part name={m("now")}><p className="m-0 text-small text-fg-secondary wrap-anywhere">{doing}</p></Part>}
+          <div className="flex min-h-0 flex-col gap-8 overflow-y-auto px-5 pt-5 pb-2">
+            <dl className="m-0 flex flex-col gap-2 text-body leading-body">
+              <Fact label={m("who")}>
+                <span className="inline-flex items-center gap-2">
+                  <Face agents={crew.agents} id={task.agentId} size={18} />
+                  {names}
+                </span>
+              </Fact>
+              <Fact label={m("state")}>
+                {mark && typeof mark !== "string" ? mark : <span className={mark ? "text-fg-muted" : STATE_TONE[state]} role="status">{mark ?? t(`tasks.state.${state}`)}</span>}
+              </Fact>
+              <Fact label={m("chatFact")}># {task.chatTitle}</Fact>
+              <Fact label={m("askedBy")}>{task.byAgentId == null ? m("you") : agentName(crew.agents, task.byAgentId)}</Fact>
+              <Fact label={m(task.closedAt === null ? "createdFact" : "closedFact")}>{time(task.closedAt ?? task.createdAt, now)}</Fact>
+            </dl>
+            {doing && <Part name={m("now")}><p className="m-0 text-body wrap-anywhere">{doing}</p></Part>}
             {result && <Part name={m("result")}>{result}</Part>}
             {subs.length > 0 && (
               <Part name={m("subtasks")}>
-                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-                  {subs.map((sub) => (
-                    <li key={sub.id} className="flex items-center gap-2.5 text-small">
-                      <Face agents={crew.agents} id={sub.agentId} size={18} />
-                      <span className="min-w-0 flex-1 truncate text-fg-secondary" title={sub.title}>{sub.title}</span>
-                      <span className="flex-none text-fg-dim">{t(`tasks.state.${subState(sub, crew)}`)}</span>
-                    </li>
-                  ))}
+                <ul className="m-0 flex list-none flex-col p-0">
+                  {subs.map((sub) => {
+                    const at = subState(sub, crew)
+                    return <Step key={sub.id} state={at} title={sub.title} note={<>{agentName(crew.agents, sub.agentId)} · {t(`tasks.state.${at}`)}</>} />
+                  })}
                 </ul>
               </Part>
             )}
             {!!task.checks?.length && <DoneWhen checks={task.checks} />}
-            <p className="m-0 flex-none truncate text-small text-fg-dim" title={source}>{source}</p>
           </div>
-          <div className="flex flex-none flex-wrap gap-2 px-4 pt-2 pb-4">
+          <div className="flex flex-none flex-wrap gap-2 px-5 pt-4 pb-4">
             {actions.map((entry) => {
               const Icon = taskIcon(entry.id)
               return (
@@ -134,12 +173,11 @@ export function TaskDrawer({ task, state, crew, subs = [], result, mark, onActio
             </Suspense>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
             {task.detail && (
-              <section className="flex flex-col gap-1.5">
-                <h3 className="m-0 text-small font-semibold text-fg-secondary">{t("tasks.new.detail")}</h3>
-                <p className="m-0 text-body-sm whitespace-pre-wrap wrap-anywhere">{task.detail}</p>
-              </section>
+              <Part name={t("tasks.new.detail")}>
+                <p className="m-0 text-body whitespace-pre-wrap wrap-anywhere">{task.detail}</p>
+              </Part>
             )}
             <p className="m-0 text-small text-fg-muted">{m(canStart(task, state) ? "planned" : "elsewhere")}</p>
           </div>

@@ -8,8 +8,8 @@ const project = (over: Record<string, unknown> = {}) => ({ id: "p1", name: "Atla
 const server = (id: string, projectId: string | null) => ({ id, projectId, name: id, command: "npx", args: ["-y", "docs"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 
 const api = vi.hoisted(() => ({ repository: vi.fn(async (): Promise<{ url: string | null }> => ({ url: null })), list: vi.fn(), agents: vi.fn(), teams: vi.fn(), chats: vi.fn(), statuses: vi.fn(), update: vi.fn(), connectors: vi.fn(), addConnector: vi.fn(), patchConnector: vi.fn(), removeConnector: vi.fn(), testConnector: vi.fn(), signInConnector: vi.fn(), team: vi.fn(), projectMembers: vi.fn(), setMember: vi.fn() }))
-const extra = vi.hoisted(() => ({ days: vi.fn(), memories: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { projects: api, workspaces: { repositories: async () => ({ git: "ready", repositories: [] }) }, usage: { days: extra.days }, chats: { memories: extra.memories }, changes: () => () => {} } }))
+const extra = vi.hoisted(() => ({ days: vi.fn(), memories: vi.fn(), files: vi.fn() }))
+vi.mock("../../engine", () => ({ engine: { projects: api, workspaces: { repositories: async () => ({ git: "ready", repositories: [] }) }, usage: { days: extra.days }, chats: { memories: extra.memories }, artifacts: { list: extra.files }, changes: () => () => {} } }))
 
 const show = async (path = "/p1") => {
   const { default: Projects } = await import("./index")
@@ -30,6 +30,7 @@ beforeEach(() => {
   api.statuses.mockReturnValue(() => {})
   extra.days.mockResolvedValue([])
   extra.memories.mockResolvedValue([])
+  extra.files.mockResolvedValue([])
   api.connectors.mockResolvedValue([])
   api.team.mockRejectedValue(new Error("404"))
   api.projectMembers.mockRejectedValue(new Error("404"))
@@ -105,7 +106,7 @@ test("the chats are the project's own, newest first, and a live one says what it
   })
   await show()
   await screen.findByText("ana is working")
-  const chats = [screen.getByRole("button", { name: /^New chat ?ana is working$/ }), screen.getByRole("button", { name: /^Older/ })]
+  const chats = [screen.getByRole("button", { name: /^New chat ?ana is working/ }), screen.getByRole("button", { name: /^Older/ })]
   expect(chats[0]!.compareDocumentPosition(chats[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByText("Elsewhere")).toBeNull()
   expect(screen.queryByText("A task")).toBeNull()
@@ -119,6 +120,8 @@ test("a project with no chats says so", async () => {
 
 test("saving sends the changed fields, and a refused folder says why", async () => {
   await show()
+  expect(await screen.findByText("Ship it")).toBeTruthy() // read first
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
   const name = await screen.findByLabelText("Name")
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   fireEvent.change(name, { target: { value: "Atlas 2" } })
@@ -129,7 +132,11 @@ test("saving sends the changed fields, and a refused folder says why", async () 
   api.update.mockResolvedValueOnce(project({ name: "Atlas 2" }))
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(api.update).toHaveBeenLastCalledWith("p1", { name: "Atlas 2", brief: "Ship it", path: "/work/atlas" }))
+  // Saved: back to reading; editing again, Cancel puts the saved name back.
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Atlas 3" } })
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
   await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Atlas"))
 })
 
@@ -217,15 +224,21 @@ test("Add opens the dialog and creates the connector in this project", async () 
   await waitFor(() => expect(api.addConnector).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", name: "docs", command: "npx", args: ["-y", "docs"] })))
 })
 
-test("on a team server, who belongs is shown and an admin switches a member", async () => {
+test("on a team server, who belongs is shown and an admin adds and removes a member", async () => {
   api.team.mockResolvedValue({ me: { role: "admin" }, members: [{ userId: "u1", name: "Bruna", role: "member" }, { userId: "u2", name: "Caio", role: "owner" }] })
   api.projectMembers.mockResolvedValue({ members: [] })
   api.setMember.mockResolvedValue({})
   await show()
   expect(await screen.findByText("People")).toBeTruthy()
-  expect(screen.getByText("Sees every project")).toBeTruthy()
-  fireEvent.click(screen.getByRole("switch", { name: "Bruna" }))
+  expect(screen.getByText(/sees every project/)).toBeTruthy()
+  expect(screen.queryByText("Bruna")).toBeNull() // not in it yet
+  api.projectMembers.mockResolvedValue({ members: ["u1"] })
+  fireEvent.click(screen.getByRole("button", { name: "Add" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Bruna" }))
   await waitFor(() => expect(api.setMember).toHaveBeenCalledWith("p1", "u1", true))
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Bruna" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from project" }))
+  await waitFor(() => expect(api.setMember).toHaveBeenCalledWith("p1", "u1", false))
 })
 
 test("the Memory tab lists what this project's agents kept and links to the Memory screen", async () => {
@@ -239,27 +252,37 @@ test("the Memory tab lists what this project's agents kept and links to the Memo
   expect(screen.queryByText("Not here")).toBeNull()
 })
 
-test("the Overview groups chats that need the person first", async () => {
-  api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Old one", createdAt: 1 }, { id: "c2", projectId: "p1", parentId: null, title: "Waiting one", createdAt: 2 }])
+const rowsInOrder = (...titles: RegExp[]) => {
+  const rows = titles.map((name) => screen.getByRole("button", { name }))
+  for (let i = 1; i < rows.length; i++) expect(rows[i - 1]!.compareDocumentPosition(rows[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+}
+
+test("the Overview lists the chats that need the person first", async () => {
+  api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Old one", createdAt: 3 }, { id: "c2", projectId: "p1", parentId: null, title: "Waiting one", createdAt: 2 }])
   api.statuses.mockImplementation((on: (s: unknown) => void) => {
     on({ chatId: "c2", state: "waiting", agentId: null, label: "", unread: false, updatedAt: 0 })
     return () => {}
   })
   await show()
-  const heads = await screen.findAllByRole("heading", { level: 3 })
-  expect(heads.map((h) => h.textContent?.replace(/\d+$/, "").trim())).toEqual(["Needs you", "Earlier"])
-  expect(screen.getByRole("status").textContent).toMatch(/1 waiting for you/)
+  expect(await screen.findByText("1 waiting for you")).toBeTruthy()
+  rowsInOrder(/^Waiting one/, /^Old one/)
 })
 
-test("a task waiting for you puts its parent chat in Needs you", async () => {
+test("a task waiting for you puts its parent chat first", async () => {
   api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Parent", createdAt: 1 }, { id: "t1", projectId: "p1", parentId: "c1", title: "Task", createdAt: 2 }, { id: "c2", projectId: "p1", parentId: null, title: "Other", createdAt: 3 }])
   api.statuses.mockImplementation((on: (s: unknown) => void) => {
     on({ chatId: "t1", state: "waiting", agentId: null, label: "", unread: false, updatedAt: 0 })
     return () => {}
   })
   await show()
-  const heads = await screen.findAllByRole("heading", { level: 3 })
-  expect(heads.map((h) => h.textContent?.replace(/\d+$/, "").trim())).toEqual(["Needs you", "Earlier"])
-  expect(screen.getByRole("status").textContent).toMatch(/1 waiting for you/)
+  expect(await screen.findByText("1 waiting for you")).toBeTruthy()
+  rowsInOrder(/^Parent/, /^Other/)
   expect(screen.queryByText("Task")).toBeNull()
+})
+
+test("the latest files of the project are listed", async () => {
+  extra.files.mockResolvedValue([{ id: "f1", kind: "sheet", title: "Freight", excerpt: "", ownerType: "person", ownerId: "u", updatedAt: 1 }])
+  await show()
+  expect(await screen.findByRole("button", { name: /^Freight ?Spreadsheet/ })).toBeTruthy()
+  expect(extra.files).toHaveBeenCalledWith(expect.objectContaining({ project: "p1", trashed: false }))
 })

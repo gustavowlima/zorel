@@ -1,27 +1,12 @@
-// The page's blocks under the hero (each a titled section, 40 px apart): by agent, subscriptions, by model, by project, the
-// most expensive replies. Every bar is the shared ProgressMeter.
+// The page's blocks (each a titled section): subscriptions (what is left and until when), by agent, by model, by project,
+// the most expensive replies. Every bar is the shared ProgressMeter.
 import type { ProviderAccount } from "@zorel/client"
 import { formatAge, formatPercent, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, ProgressMeter, cx } from "@zorel/ui"
+import { AgentFace, Button, Card, ProgressMeter, Section, cx } from "@zorel/ui"
 import { ChevronRight } from "@zorel/icons"
-import type { ReactNode } from "react"
 import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, seriesColor, showMetric, showOrUnpriced, metricValue, type AgentRow } from "./model"
 import { time } from "./format"
-import { company, groupBy, headWindow, LINES, modelName, owner, providerLabel, ranked, share, splitModel, subscriptionsInOrder, windowLabel, windowsOf, tokensOf , type UsageRow } from "./rules"
-
-/** A titled section of the page: the lead title with a muted hint beside it, an action on the right, the body under it. */
-export function Section({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="zr-usage-section">
-      <header className="zr-usage-section-head">
-        <h2>{title}</h2>
-        {hint && <span className="zr-usage-hint">{hint}</span>}
-        {action && <span className="zr-usage-section-action">{action}</span>}
-      </header>
-      {children}
-    </section>
-  )
-}
+import { company, groupBy, LINES, modelName, owner, providerLabel, ranked, share, splitModel, subscriptionsInOrder, windowLabel, windowsOf, tokensOf , type UsageRow } from "./rules"
 
 // ---------- by agent ----------
 
@@ -33,7 +18,7 @@ export function Section({ title, hint, action, children }: { title: string; hint
 export function ByAgent({ rows, all, metric, now, lookup, chosen, onPick }: { rows: readonly UsageRow[]; all: readonly UsageRow[]; metric: Metric; now: number; lookup: Lookup; chosen: string | null; onPick: (id: string | null) => void }) {
   const list = agentRows(rows, all, metric, now, lookup)
   return (
-    <Section title={t("usage.agents")} hint={t(list.some((row) => row.limit !== null) ? "usage.agentsHint" : "usage.agentsNoLimitHint")}>
+    <Section title={t("usage.agents")} note={t(list.some((row) => row.limit !== null) ? "usage.agentsHint" : "usage.agentsNoLimitHint")}>
       <Card className="zr-usage-list">
         {list.map((row) => <AgentLine key={row.key} row={row} lookup={lookup} chosen={row.pick !== null && row.pick === chosen} onPick={onPick} />)}
       </Card>
@@ -82,20 +67,20 @@ export function percentTone(used: number, crosses: boolean): "dim" | "text" | "w
 
 /**
  * Every subscription, signed-out ones too, in one card: a small label per provider and a hairline between providers; one
- * line per account: its name and identity, its fullest window's name and bar, its percent and a chevron. A line opens the
- * account's sheet. Manage opens Providers.
+ * row per account: its name and identity, then each limit window with its bar, how much is left and when it renews (or
+ * when it runs out at this pace). A row opens the account's sheet. Manage opens Providers.
  */
-export function Subscriptions({ accounts, now, narrow, onOpen, onManage }: { accounts: readonly ProviderAccount[]; now: number; narrow: boolean; onOpen: (id: string) => void; onManage: () => void }) {
+export function Subscriptions({ accounts, now, onOpen, onManage }: { accounts: readonly ProviderAccount[]; now: number; onOpen: (id: string) => void; onManage: () => void }) {
   const subs = subscriptionsInOrder(accounts)
   if (subs.length === 0) return null
   const providers = [...new Set(subs.map((a) => a.provider))]
   return (
     <Section title={t("usage.subscriptions")} action={<Button variant="ghost" size="sm" onPress={onManage}>{t("usage.manage")}</Button>}>
-      <Card className="zr-usage-subs">
+      <Card className="zr-usage-list">
         {providers.map((provider) => (
           <div key={provider} className="zr-usage-provider">
-            <div className="zr-usage-provider-name"><span className="zr-usage-logo" aria-hidden>{providerLabel(company(provider)).slice(0, 1)}</span>{providerLabel(company(provider))}</div>
-            {subs.filter((a) => a.provider === provider).map((a) => <AccountLine key={a.id} account={a} now={now} narrow={narrow} onOpen={onOpen} />)}
+            <div className="zr-usage-provider-name">{providerLabel(company(provider))}</div>
+            {subs.filter((a) => a.provider === provider).map((a) => <AccountLine key={a.id} account={a} now={now} onOpen={onOpen} />)}
           </div>
         ))}
       </Card>
@@ -103,28 +88,33 @@ export function Subscriptions({ accounts, now, narrow, onOpen, onManage }: { acc
   )
 }
 
-/** One account's line: its name and identity, its fullest window (name and bar; "Nothing used" at nothing), its percent and a chevron; "Limited until …" when rate-limited, "No reading yet" before its first reading. */
-function AccountLine({ account, now, narrow, onOpen }: { account: ProviderAccount; now: number; narrow: boolean; onOpen: (id: string) => void }) {
-  const head = headWindow(windowsOf(account, now))
-  const crosses = head?.pace.runsOutAt != null
-  let middle: ReactNode
-  if (account.limitedUntil !== null) middle = <span className="zr-usage-small zr-usage-warn zr-usage-grow">{t("failover.limitedUntil", { time: time(account.limitedUntil, now) })}</span>
-  else if (!head) middle = <span className="zr-usage-small zr-usage-muted zr-usage-grow">{t("usage.noReading")}</span>
-  else
-    middle = (
-      <span className="zr-usage-sub-bar zr-usage-grow">
-        {!narrow && <span className="zr-usage-small zr-usage-muted zr-usage-window-name">{head.pace.used > 0 ? windowLabel(head.id) : t("usage.nothingUsed")}</span>}
-        <ProgressMeter kind="limit" used={head.pace.used} crosses={crosses} />
-      </span>
-    )
+/** One account: "Limited until …" when rate-limited, "No reading yet" before its first reading, else a line per window. */
+function AccountLine({ account, now, onOpen }: { account: ProviderAccount; now: number; onOpen: (id: string) => void }) {
+  const windows = windowsOf(account, now)
   return (
     <button type="button" className="zr-usage-account" aria-label={account.label} onClick={() => onOpen(account.id)}>
-      <span className={cx("zr-usage-account-name", narrow && "zr-usage-grow")}>
+      <span className="zr-usage-account-name">
         <span className="zr-usage-medium">{account.label}</span>
         <span className="zr-usage-small zr-usage-muted">{account.identity ?? ""}</span>
       </span>
-      {middle}
-      {head && <span className={cx("zr-usage-percent", "zr-usage-percent-" + (percentTone(head.pace.used, crosses)))}>{formatPercent(head.pace.used)}</span>}
+      <span className="zr-usage-windows">
+        {account.limitedUntil !== null && <span className="zr-usage-small zr-usage-warn">{t("failover.limitedUntil", { time: time(account.limitedUntil, now) })}</span>}
+        {windows.length === 0 && account.limitedUntil === null && <span className="zr-usage-small zr-usage-muted">{t("usage.noReading")}</span>}
+        {windows.map((w) => {
+          const runsOut = w.pace.runsOutAt
+          const left = formatPercent(Math.max(0, 1 - w.pace.used))
+          return (
+            <span key={w.id} className="zr-usage-window">
+              <span className="zr-usage-window-name">{windowLabel(w.id)}</span>
+              <ProgressMeter className="zr-usage-window-bar" kind="limit" used={w.pace.used} crosses={runsOut !== null} label={`${windowLabel(w.id)} ${formatPercent(w.pace.used)}`} />
+              <span className={cx("zr-usage-left", "zr-usage-percent-" + percentTone(w.pace.used, runsOut !== null))}>{t("usage.left", { share: left })}</span>
+              <span className={cx("zr-usage-resets", runsOut !== null ? "zr-usage-warn" : "zr-usage-muted")}>
+                {runsOut !== null ? t("usage.runsOut", { time: time(runsOut, now) }) : w.resetsAt !== null ? t("usage.resets", { time: time(w.resetsAt, now) }) : ""}
+              </span>
+            </span>
+          )
+        })}
+      </span>
       <ChevronRight size={16} aria-hidden className="zr-usage-chevron" />
     </button>
   )
@@ -141,7 +131,7 @@ export function ByModel({ rows, metric, lookup }: { rows: readonly UsageRow[]; m
     <div className="zr-usage-half">
       <Section title={t("usage.models")}>
         <Card className="zr-usage-list">
-          <ProgressMeter kind="stacked" label={t("usage.models")} parts={groups.map((g, n) => ({ share: share(g.value, total), color: color(n) }))} />
+          <div className="py-4"><ProgressMeter kind="stacked" label={t("usage.models")} parts={groups.map((g, n) => ({ share: share(g.value, total), color: color(n) }))} /></div>
           {groups.map((g, n) => (
             <div key={g.key} className="zr-usage-model">
               <span className="zr-usage-dot" style={{ background: color(n) }} aria-hidden />
@@ -184,10 +174,11 @@ export function ByProject({ rows, metric, lookup }: { rows: readonly UsageRow[];
 /** The most expensive replies in the range (the engine's top ten), as a table: the reply (its chat), the agent, the model, its tokens, its cost and when; narrow, the agent, model and tokens columns go. A row opens its chat. */
 export function TopTurns({ turns, now, narrow, lookup, onOpen }: { turns: readonly TopTurn[]; now: number; narrow: boolean; lookup: Lookup; onOpen: (chatId: string) => void }) {
   return (
-    <Section title={t("usage.topTurns")} hint={t("usage.topTurnsHint")}>
+    <Section title={t("usage.topTurns")} note={t("usage.topTurnsHint")}>
       {turns.length === 0 ? (
         <p className="zr-usage-muted">{t("usage.noTopTurns")}</p>
       ) : (
+        <Card className="zr-usage-list">
         <table className="zr-usage-table">
           <thead>
             <tr>
@@ -221,6 +212,7 @@ export function TopTurns({ turns, now, narrow, lookup, onOpen }: { turns: readon
             })}
           </tbody>
         </table>
+        </Card>
       )}
     </Section>
   )

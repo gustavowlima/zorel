@@ -2,7 +2,8 @@
 // It sits under the reply, quiet: the page's title and its first words, then Ignore / Save page.
 import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
-import { RowCard } from "./parts"
+import { cx } from "@zorel/ui"
+import { WAIT_CARD } from "./parts"
 import { DocumentIcon } from "@zorel/icons"
 import type { Approval } from "../../../shell/types"
 
@@ -19,7 +20,7 @@ export function pageOf(args: string): { title: string; lead: string } {
 export function PageCard({ approval, onSave, onIgnore }: { approval: Approval; onSave: () => void; onIgnore: () => void }) {
   const { title, lead } = pageOf(approval.args)
   return (
-    <RowCard as="section" className="flex w-full max-w-90 flex-col gap-2 self-start p-3" aria-label={t("chat.page.suggest", { title })}>
+    <section className={cx("flex w-full max-w-90 flex-col gap-2 self-start p-4", WAIT_CARD)} aria-label={t("chat.page.suggest", { title })}>
       <div className="flex items-start gap-2.5">
         <span className="inline-flex size-7 flex-none items-center justify-center rounded-item bg-control text-fg-secondary" aria-hidden><DocumentIcon size={16} /></span>
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -32,6 +33,6 @@ export function PageCard({ approval, onSave, onIgnore }: { approval: Approval; o
         <Button size="sm" onPress={onIgnore}>{t("chat.connect.ignore")}</Button>
         <Button variant="secondary" size="sm" onPress={onSave}>{t("chat.page.save")}</Button>
       </div>
-    </RowCard>
+    </section>
   )
 }

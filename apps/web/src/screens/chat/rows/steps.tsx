@@ -1,224 +1,213 @@
-// Steps: a run of them as one folded line that opens to each (finished and live), and each step's row.
-import { formatDuration, t, type MessageKey } from "@zorel/i18n"
+// The work inside a reply: one quiet line ("Worked for 2 min", or what the agent does now) that opens a thread of thoughts
+// and actions beside a thin line. An action says its result at its right and opens in place to what it ran and printed.
+import { formatDuration, t } from "@zorel/i18n"
 import { STEP_CUT } from "@zorel/client"
-import { Brain, Check, ChevronRight, Clock, Close, Pause } from "@zorel/icons"
+import { ChevronRight } from "@zorel/icons"
 import type { ReactNode } from "react"
-import { engine } from "../../../engine"
-import { useChatCtx } from "../chat-context"
-import { joinNames } from "../model/labels"
-import { agentStep } from "../model/rules"
-import type { Step, WorkStep } from "../types"
 import { Collapse, cx } from "@zorel/ui"
-import { TONE, type Tone } from "../ui"
+import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
-import { BARE, CodeBox, ENTER, LINK, SHIMMER } from "./parts"
+import { agentStep, type Cut } from "../model/rules"
+import { Markdown } from "../markdown"
+import { isAside, testCounts } from "../model/thread"
+import type { Message, Step, WorkStep } from "../types"
+import { TONE, type Tone } from "../ui"
+import { AskedCard } from "./asked-card"
+import { BARE, CodeBox, ENTER, LINK } from "./parts"
+import { DecidedCard } from "./request-card"
 
 type StepState = "ok" | "failed" | "refused" | "cut" | "waiting" | "running"
 
 const STATE_OF: Record<string, StepState> = { ok: "ok", error: "failed", refused: "refused", waiting: "waiting", running: "running" }
 const stateOf = (status: string, output: string): StepState => (output.startsWith(STEP_CUT) ? "cut" : STATE_OF[status] ?? "ok")
-const FACT: Record<StepState, { text: () => string; tone: Tone } | undefined> = {
-  failed: { text: () => t("activity.failedStep"), tone: "danger" },
-  refused: { text: () => t("activity.refusedStep"), tone: "warning" },
-  cut: { text: () => t("activity.cutStep"), tone: "dim" },
-  waiting: { text: () => t("activity.waiting"), tone: "warning" },
-  ok: undefined,
-  running: undefined
+
+interface Result {
+  text: string
+  tone: Tone
+}
+const STOPPED: Partial<Record<StepState, () => Result>> = {
+  failed: () => ({ text: t("activity.failedStep"), tone: "danger" }),
+  refused: () => ({ text: t("activity.refusedStep"), tone: "muted" }),
+  cut: () => ({ text: t("activity.cutStep"), tone: "muted" }),
+  waiting: () => ({ text: t("activity.waiting"), tone: "warning" })
 }
 
-// The step list. The line joining each step to the next is the ::after of every step but the last (the disc is 20px wide: its middle).
-const STEPS = "m-0 mt-1 flex list-none flex-col p-0"
-const STEP = "relative flex items-start gap-2 py-2 not-last:after:absolute not-last:after:top-8 not-last:after:-bottom-1 not-last:after:left-2.5 not-last:after:w-px not-last:after:-translate-x-1/2 not-last:after:bg-border-strong not-last:after:content-['']"
-const STEP_TITLE = "text-body-sm leading-5 phone:leading-body text-fg"
-const STEP_FACT = "flex-none leading-5 phone:leading-body tabular-nums"
+type Delta = ReadonlyArray<{ added: number; removed: number }>
 
-/** The round tile on a step's timeline: a check on green, a cross on red, a clock on amber, a spinner while it runs. */
-function Disc({ state }: { state: StepState }) {
-  const mark = { ok: <Check size={16} />, failed: <Close size={16} />, refused: <Clock size={16} />, cut: <Pause size={16} />, waiting: <Clock size={16} />, running: <i className="size-1.5 rounded-full bg-accent animate-[chat-pulse_1.4s_ease-in-out_infinite] motion-reduce:animate-none" /> }[state]
-  return (
-    <span className="inline-flex size-5 flex-none items-center justify-center rounded-full bg-control data-[state=cut]:text-fg-muted data-[state=failed]:bg-danger-soft data-[state=failed]:text-danger data-[state=ok]:bg-success-soft data-[state=ok]:text-success data-[state=refused]:bg-wait-soft data-[state=refused]:text-warning data-[state=running]:bg-accent-faint data-[state=waiting]:bg-wait-soft data-[state=waiting]:text-warning" data-state={state} aria-hidden={state !== "running"}>
-      {mark}
-    </span>
-  )
+/** What stands at an action's right: why it stopped, what its tests said, or the lines it added and took out. */
+function resultOf(state: StepState, command: string, output: string, changes: Delta): Result | undefined {
+  const tests = state === "ok" || state === "failed" ? testCounts(command, output) : {}
+  if (tests.failed) return { text: t("activity.errors", { count: tests.failed }), tone: "danger" }
+  const stopped = STOPPED[state]?.()
+  if (stopped) return stopped
+  if (tests.passed) return { text: m(tests.passed === 1 ? "passedOne" : "passed", { count: tests.passed }), tone: "muted" }
+  if (changes.length === 0) return undefined
+  const sum = (key: "added" | "removed") => changes.reduce((total, c) => total + c[key], 0)
+  return { text: `+${sum("added")} −${sum("removed")}`, tone: "muted" }
 }
 
-/** What follows the step's title: why it stopped, or how long it took (a second or more). */
-function fact(state: StepState, ms: number | null | undefined) {
-  const named = FACT[state]
-  if (named) return { text: named.text(), tone: named.tone }
-  return ms !== null && ms !== undefined && ms >= 1000 ? { text: formatDuration(ms), tone: "dim" as const } : undefined
-}
+const ROW = "flex min-h-8 w-full items-center gap-2.5 text-body-sm leading-5"
+/** The one step happening now: a green dot on the thread's line. */
+const NOW = "before:absolute before:top-[12.5px] touch:before:top-[18.5px] before:-left-6 before:size-1.75 before:rounded-full before:bg-success before:ring-4 before:ring-canvas before:content-[''] motion-safe:before:animate-[chat-pulse_1.6s_ease-in-out_infinite]"
 
-/** "Read 2 files and ran 3 commands", in the interface language. */
-export function sentence(parts: ReadonlyArray<{ kind: string; count: number }>): string {
-  const text = joinNames(parts.map((part) => t(`activity.did.${part.kind}` as MessageKey, { count: part.count })))
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-interface SummaryInput {
-  kind: string
-  status: string
-  title: string
-  detail: string
-  files: ReadonlyArray<string>
-}
-const summaryLine = (steps: ReadonlyArray<SummaryInput>) => {
-  const summary = engine.chats.logic.summarize(steps)
-  return { summary, text: sentence(summary.parts) }
-}
-
-function Head({ id, open, onToggle, lead, children }: { id: string; open: boolean; onToggle: () => void; lead?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <button type="button" className={cx(BARE, "inline-flex min-h-(--control-h-xs) max-w-full -ml-1.5 items-center gap-2 self-start rounded-control pr-2.5 pl-1.5 text-body-xs leading-small text-fg-muted transition-[background-color,color] duration-(--dur-fast) hover:bg-hover hover:text-fg-secondary motion-reduce:transition-none")} aria-expanded={open} aria-controls={id} onClick={onToggle}>
-      <ChevronRight size={16} className="mx-0.5 flex-none transition-transform duration-(--dur-fast) data-[open=true]:rotate-90" data-open={open} aria-hidden />
-      {lead}
-      {children}
-    </button>
-  )
-}
-
-function Counts({ failed, refused, took }: { failed: number; refused: number; took?: number | undefined }) {
-  return (
-    <span className="flex flex-none items-center gap-2 whitespace-nowrap">
-      {failed > 0 ? <span className={TONE.danger}>× {t("activity.errors", { count: failed })}</span> : null}
-      {refused > 0 ? <span className={TONE.warning}>· {t("activity.refused", { count: refused })}</span> : null}
-      {took !== undefined && took >= 1000 ? <span className={TONE.dim}>· {formatDuration(took)}</span> : null}
-    </span>
-  )
-}
-
-/** A step's row, finished or live: its title in plain words and, after it, how long it took or that it failed. What it ran or read (`children`) shows only when the row is pressed. */
-function StepRow({ stepKey, state, title, ms, className, children }: { stepKey: string; state: StepState; title: string; ms?: number | null | undefined; className?: string; children?: ReactNode }) {
+/** One action in the thread. `children` is what it ran or read; with it the row opens. */
+function StepRow({ stepKey, title, result, ms, current = false, className, children }: { stepKey: string; title: string; result?: Result | undefined; ms?: number | null | undefined; current?: boolean; className?: string; children?: ReactNode }) {
   const ctx = useChatCtx()
   const open = ctx.open.has(stepKey)
   const bodyId = `${stepKey}-body`
-  const f = fact(state, ms)
   // The engines name a command without a description in English.
-  const words = <span className={cx(STEP_TITLE, "truncate", state === "running" && SHIMMER)}>{title === "Run a command" ? m("stepRun") : title}</span>
-  const end = f ? <span className={cx(STEP_FACT, TONE[f.tone])}>{f.text}</span> : null
+  const words = title === "Run a command" ? m("stepRun") : title
+  const end = result ? <span className={cx("flex-none text-small tabular-nums", TONE[result.tone])}>{result.text}</span> : null
   return (
-    <li className={cx(STEP, className)}>
-      <Disc state={state} />
-      <div className="flex min-w-0 flex-1 flex-col text-small">
-        {children ? (
-          <button type="button" className={cx(BARE, "group/step flex w-full items-center gap-2 rounded-control text-left")} aria-expanded={open} aria-controls={bodyId} onClick={() => ctx.actions.toggle(stepKey)}>
-            {words}
-            {end}
-            <ChevronRight size={16} aria-hidden className="flex-none text-fg-dim transition-[transform,color] duration-(--dur-fast) group-hover/step:text-fg group-focus-visible/step:text-fg group-aria-expanded/step:rotate-90 motion-reduce:transition-none" />
-          </button>
-        ) : (
-          <div className="flex items-center gap-2">{words}{end}</div>
-        )}
-        {children ? (
-          <Collapse open={open}>
-            <div id={bodyId} className="flex flex-col gap-1.5 pt-1.5">
-              {children}
-            </div>
-          </Collapse>
-        ) : null}
-      </div>
+    <li className={cx("relative", current && NOW, className)} data-current={current || undefined}>
+      {children ? (
+        <button type="button" className={cx(BARE, ROW, "group/step touch:min-h-11")} aria-expanded={open} aria-controls={bodyId} onClick={() => ctx.actions.toggle(stepKey)}>
+          <span className="min-w-0 flex-1 truncate text-fg">{words}</span>
+          {end}
+          <ChevronRight size={16} aria-hidden className="flex-none text-fg-dim transition-[rotate,color] duration-(--dur-fast) group-hover/step:text-fg group-aria-expanded/step:rotate-90 motion-reduce:transition-none" />
+        </button>
+      ) : (
+        <div className={ROW}>
+          <span className="min-w-0 flex-1 text-fg wrap-anywhere">{words}</span>
+          {end}
+        </div>
+      )}
+      {children ? (
+        <Collapse open={open}>
+          <div id={bodyId} className="flex flex-col gap-1.5 pt-0.5 pb-2.5">
+            {children}
+            {ms !== null && ms !== undefined && ms >= 1000 ? <span className="text-small text-fg-muted">{m("took", { time: formatDuration(ms) })}</span> : null}
+          </div>
+        </Collapse>
+      ) : null}
     </li>
   )
 }
 
-/** A finished step; it opens to the whole command and the start of its output. */
-function StoredStep({ stepKey, step }: { stepKey: string; step: Step }) {
+/** A thought, or a remark made on the way: muted words in the thread. */
+export function Aside({ children }: { children: ReactNode }) {
+  return <li className="max-w-140 py-1.25 text-body-sm leading-[22px] text-fg-muted wrap-anywhere">{children}</li>
+}
+
+/** A command or output in an open step: its first lines, and the rest behind "Show all". */
+function Output({ stepKey, text }: { stepKey: string; text: string }) {
   const ctx = useChatCtx()
-  if (step.tool === "thought") {
-    const words = [step.detail, step.args, step.result].find((w) => w && w.trim() !== "")
-    return (
-      <StepRow stepKey={stepKey} state="ok" title={t("activity.thought", { time: formatDuration(step.ms ?? 0) })}>
-        {words ? <p className="m-0 text-fg-muted">{words}</p> : null}
-      </StepRow>
-    )
-  }
+  const allKey = `${stepKey}#all`
+  const all = ctx.open.has(allKey)
+  const lines = text.split("\n")
+  return (
+    <>
+      <CodeBox text={all ? text : lines.slice(0, 8).join("\n")} tone="muted" />
+      {lines.length > 8 ? (
+        <button type="button" className={LINK} onClick={() => ctx.actions.toggle(allKey)}>
+          {all ? t("activity.showLess") : t("activity.showAll")}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
+/** A finished step of a saved reply. `changes`: what the turn changed in the files this step alone edited. */
+export function SavedStep({ stepKey, step, changes }: { stepKey: string; step: Step; changes: Delta }) {
   // What it made is the title: the rest of its record is ids for the model.
   const agents = agentStep(step)
-  if (agents) return <StepRow stepKey={stepKey} state={stateOf(step.status, step.result)} title={agents} />
+  if (agents) return <StepRow stepKey={stepKey} title={agents} result={resultOf(stateOf(step.status, step.result), "", "", [])} />
   const title = step.title || ({ run: `$ ${step.args}`, read: `${step.tool} ${step.args}`, search: `${step.tool} ${step.args}`, edit: step.args } as Record<string, string>)[step.tool] || step.tool
   const command = step.tool === "run" ? step.args : (step.detail ?? "")
-  const allKey = `${stepKey}#all`
-  const showingAll = ctx.open.has(allKey)
-  const lines = step.result.split("\n")
-  const result = showingAll ? step.result : lines.slice(0, 3).join("\n")
+  const given = command || step.args
   return (
-    <StepRow stepKey={stepKey} state={stateOf(step.status, step.result)} title={title} ms={step.ms}>
-      {command !== "" || step.args !== "" || step.result !== "" ? (
+    <StepRow stepKey={stepKey} title={title} ms={step.ms} result={resultOf(stateOf(step.status, step.result), `${command} ${step.title ?? ""}`, step.result, changes)}>
+      {given !== "" || step.result !== "" ? (
         <>
-          {command === "" && step.args !== "" ? <CodeBox text={step.args} /> : null}
-          {command !== "" ? <CodeBox text={command} /> : null}
-          {result !== "" ? <CodeBox text={result} tone="muted" /> : null}
-          {lines.length > 3 ? (
-            <button type="button" className={LINK} onClick={() => ctx.actions.toggle(allKey)}>
-              {showingAll ? t("activity.showLess") : t("activity.showAll")}
-            </button>
-          ) : null}
+          {given !== "" ? <CodeBox text={given} /> : null}
+          {step.result !== "" ? <Output stepKey={stepKey} text={step.result} /> : null}
         </>
       ) : null}
     </StepRow>
   )
 }
 
-/** One folded line of work ("Read 2 files and ran 3 commands · 1 failed · 12s") that opens to its steps. */
-export function Activity({ groupKey, steps, took, openByDefault = false }: { groupKey: string; steps: ReadonlyArray<Step>; took: number | undefined; openByDefault?: boolean }) {
-  const ctx = useChatCtx()
-  const { summary, text } = summaryLine(steps.map((s) => ({ kind: s.tool, status: s.result.startsWith(STEP_CUT) ? "ok" : s.status, title: s.title ?? "", detail: s.detail || s.args, files: s.tool === "edit" ? s.args.split(", ").filter(Boolean) : [] })))
-  // Open by default, the toggle then closes it (the live group's rule); folded by default, the toggle opens it.
-  const toggleKey = openByDefault ? `${groupKey}-toggled` : groupKey
-  const open = openByDefault ? !ctx.open.has(toggleKey) : ctx.open.has(toggleKey)
-  const shown = steps.filter((s) => s.tool !== "thought" || (s.ms ?? 0) >= 1000)
+/** A step of the reply being written. */
+export function LiveStep({ stepKey, step, current }: { stepKey: string; step: WorkStep; current: boolean }) {
+  const agents = agentStep(step)
+  const state = stateOf(step.status, step.output)
+  const detail = !agents && step.detail && step.detail !== step.title ? step.detail : ""
+  const output = !agents && !step.output.startsWith(STEP_CUT) ? step.output : ""
   return (
-    <div className="flex flex-col">
-      <Head id={`${groupKey}-steps`} open={open} onToggle={() => ctx.actions.toggle(toggleKey)}>
-        <span className="truncate">{text}</span>
-        <Counts failed={summary.failed} refused={summary.refused} took={took} />
-      </Head>
+    <StepRow stepKey={stepKey} className={ENTER} current={current} title={agents ?? step.title} ms={step.durationMs} result={resultOf(state, `${step.detail} ${step.title}`, step.output, step.changes)}>
+      {detail || output ? (
+        <>
+          {detail ? <CodeBox text={detail} /> : null}
+          {output ? <Output stepKey={stepKey} text={output} /> : null}
+        </>
+      ) : null}
+    </StepRow>
+  )
+}
+
+/** What a turn changed in the files that `step` alone edited (a saved step keeps no counts of its own). */
+export function changesOf(step: Step, steps: ReadonlyArray<Step>, changes: Message["changes"]): Delta {
+  if (step.tool !== "edit") return []
+  const edits = (s: Step, path: string) => s.tool === "edit" && s.args.split(", ").some((file) => file !== "" && (file === path || file.endsWith(`/${path}`)))
+  return changes.filter((c) => edits(step, c.path) && steps.filter((s) => edits(s, c.path)).length === 1)
+}
+
+const LABEL_TONE = { quiet: "text-fg-muted hover:text-fg", now: "text-fg", waiting: "text-warning" } as const
+
+/** The reply's one line of work and, opened, its thread (`children`; without any the line is only words). Whether it is open
+ *  lives in the chat under the turn, so it stays folded when the turn ends unless the person opened it. */
+export function Work({ threadKey, label, look = "quiet", children }: { threadKey: string; label: ReactNode; look?: keyof typeof LABEL_TONE; children?: ReactNode }) {
+  const ctx = useChatCtx()
+  const open = ctx.open.has(threadKey)
+  const id = `${threadKey}-steps`
+  const line = cx("flex min-h-7 max-w-full items-center gap-1 self-start text-body leading-body", LABEL_TONE[look])
+  if (!children) return <div className={line}>{label}</div>
+  return (
+    <div className="flex min-w-0 flex-col">
+      <button type="button" className={cx(BARE, line, "relative touch:after:absolute touch:after:-inset-y-2 touch:after:inset-x-0")} aria-expanded={open} aria-controls={id} onClick={() => ctx.actions.toggle(threadKey)}>
+        {label}
+        <ChevronRight size={16} aria-hidden data-open={open} className="flex-none text-fg-dim transition-[rotate] duration-(--dur-fast) data-[open=true]:rotate-90 motion-reduce:transition-none" />
+      </button>
       <Collapse open={open}>
-        <ul id={`${groupKey}-steps`} className={STEPS}>
-          {shown.map((step, n) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: stored steps are an ordered list with no id; the key already includes the group.
-            <StoredStep key={n} stepKey={`${groupKey}-${n}`} step={step} />
-          ))}
-        </ul>
+        <ol id={id} className="m-0 mt-1.5 mb-1 ml-0.75 flex list-none flex-col border-l border-border-strong p-0 pl-5">
+          {children}
+        </ol>
       </Collapse>
     </div>
   )
 }
 
-/** One run of a live turn's steps: its summary (a spinner while one runs, the clock while one waits for you) and, open by default, its steps as they come. */
-export function LiveGroup({ groupKey, steps, foldedByDefault = false }: { groupKey: string; steps: ReadonlyArray<WorkStep>; foldedByDefault?: boolean }) {
-  const ctx = useChatCtx()
-  const { summary, text } = summaryLine(steps.map((s) => ({ kind: s.kind, status: (s.status === "error" || s.status === "refused") && !s.output.startsWith(STEP_CUT) ? s.status : "ok", title: s.title, detail: s.detail || s.title, files: s.files })))
-  const toggled = ctx.open.has(`${groupKey}-toggled`)
-  const open = foldedByDefault ? toggled : !toggled
-  const working = steps.find((s) => s.status === "running" || s.status === "waiting")
-  const lead = working?.status === "waiting" ? <Clock size={16} className={TONE.warning} aria-hidden /> : undefined
-  const running = working?.status === "running"
-  return (
-    <div className="flex flex-col">
-      <Head id={`${groupKey}-live`} open={open} lead={lead} onToggle={() => ctx.actions.toggle(`${groupKey}-toggled`)}>
-        <span className={cx("truncate", running && SHIMMER)}>{text}</span>
-        <Counts failed={summary.failed} refused={summary.refused} />
-      </Head>
-      <Collapse open={open}>
-        <ul id={`${groupKey}-live`} className={STEPS}>
-          {steps.map((s) => (
-            <StepRow key={s.id} stepKey={`${groupKey}-${s.id}`} className={ENTER} state={stateOf(s.status, s.output)} title={agentStep(s) ?? s.title} ms={s.durationMs}>
-              {s.detail && s.detail !== s.title && !agentStep(s) ? <CodeBox text={s.detail} /> : null}
-            </StepRow>
-          ))}
-        </ul>
-      </Collapse>
-    </div>
-  )
-}
-
-/** A live reply's finished thinking: how long. */
-export function ThoughtLine({ took }: { took: number }) {
-  return (
-    <div className="flex min-h-(--control-h-sm) items-center gap-2 text-small text-fg-muted">
-      <Brain size={16} aria-hidden />
-      {t("activity.thought", { time: formatDuration(took) })}
-    </div>
-  )
+/** A reply's pieces, told apart: what belongs to the thread of work (actions, and the short remarks made between them) and
+ *  what stays in the reply (the answer, and what you answered on the way), each in the order it happened. */
+export function layOut<S extends Step | WorkStep>({ id, pieces, cut, step, loose }: {
+  id: string
+  pieces: ReadonlyArray<{ kind: "text"; text: string } | { kind: "steps"; steps: ReadonlyArray<S> }>
+  cut: (steps: ReadonlyArray<S>) => Cut<S>[]
+  /** An action's rows in the thread. */
+  step: (step: S) => ReactNode
+  /** The answers no step holds: after the last run of steps. */
+  loose: ReactNode
+}): { thread: ReactNode[]; body: ReactNode[] } {
+  const thread: ReactNode[] = []
+  const body: ReactNode[] = []
+  const lastText = pieces.findLastIndex((p) => p.kind === "text")
+  const lastSteps = pieces.findLastIndex((p) => p.kind === "steps")
+  if (lastSteps < 0) body.push(loose)
+  let texts = 0
+  pieces.forEach((piece, n) => {
+    if (piece.kind === "text") {
+      const key = `${id}-t${texts++}`
+      const words = <Markdown key={key} text={piece.text} />
+      if (n < lastText && isAside(piece.text)) thread.push(<Aside key={key}>{words}</Aside>)
+      else body.push(words)
+      return
+    }
+    for (const part of cut(piece.steps)) {
+      if (part.kind === "decided") body.push(<DecidedCard key={part.items[0]!.receipt.approval.id} items={part.items} />)
+      else if (part.kind === "asked") body.push(<AskedCard key={part.asked.id} asked={part.asked} />)
+      else thread.push(...part.steps.map(step))
+    }
+    if (n === lastSteps) body.push(loose)
+  })
+  return { thread, body }
 }

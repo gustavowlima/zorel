@@ -1,14 +1,13 @@
 // Small pieces the panels share: +/− counts, a status letter (never colour alone), empty state,
 // and the file icon.
 import { t } from "@zorel/i18n"
-import { EmptyState, IconButton, type IconButtonProps, ScrollRow, Tooltip, cx } from "@zorel/ui"
+import { IconButton, type IconButtonProps, ScrollRow, Tooltip, cx } from "@zorel/ui"
 import { type ReactNode, useEffect, useRef } from "react"
 import { FileIcon as File, FileIcon as FileCode, FileImage, FileIcon as FileJson, DocumentIcon, Folder, type ZIcon } from "@zorel/icons"
 import { publicUrl } from "../../../components/logo-tile"
 import type { FileStatus } from "./types"
 
-// ponytail: no --font-mono token yet, so the monospace stack lives here once (a token would replace it).
-export const MONO = "font-[ui-monospace,SF_Mono,Menlo,Consolas,monospace]"
+export const MONO = "font-mono"
 
 const TONES = { muted: "text-body text-fg-muted", error: "text-small text-danger", ok: "text-small text-success", warn: "text-small text-warning" } as const
 
@@ -23,7 +22,7 @@ export function Text({ tone = "muted", as: Tag = "p", className, children, ...re
 
 /** A vertical stack of sections with the panel's own padding. */
 export function PanelBody({ children, padded = true }: { children: ReactNode; padded?: boolean }) {
-  return <div className={cx("flex flex-col gap-4", padded && "p-4")}>{children}</div>
+  return <div className={cx("flex flex-col gap-8", padded && "px-6 py-4 phone:px-4")}>{children}</div>
 }
 
 /** A right-aligned row of buttons (`start` aligns them to the left). */
@@ -31,10 +30,10 @@ export function Actions({ children, start = false, className }: { children: Reac
   return <div className={cx("flex items-center gap-2", start ? "justify-start" : "justify-end", className)}>{children}</div>
 }
 
-/** A list without bullets; `cards` spaces its items apart. */
-export function Rows({ children, cards = false, className, ...rest }: { children: ReactNode; cards?: boolean; className?: string; "aria-label"?: string }) {
+/** A list without bullets. */
+export function Rows({ children, className, ...rest }: { children: ReactNode; className?: string; "aria-label"?: string }) {
   return (
-    <ul {...rest} className={cx("m-0 flex list-none flex-col p-0", cards && "gap-2", className)}>
+    <ul {...rest} className={cx("m-0 flex list-none flex-col p-0", className)}>
       {children}
     </ul>
   )
@@ -55,13 +54,13 @@ export function Initials({ children }: { children: ReactNode }) {
 }
 
 export const TAB_CHIP =
-  "inline-flex h-(--control-h-sm) max-w-45 flex-none items-center rounded-control-sm pl-3 text-body-xs text-fg-muted hover:bg-hover data-[ended]:text-fg-dim data-[selected]:bg-surface data-[selected]:text-fg"
+  "inline-flex h-(--control-h-sm) max-w-45 flex-none items-center rounded-control-sm pl-3 text-body-xs text-fg-muted hover:bg-hover data-[ended]:text-fg-dim data-[selected]:bg-control data-[selected]:text-fg touch:h-11"
 
 /** An action of a panel's own bar: its icon, and its name on hover (`hint` adds the keys). */
 export function Tool({ hint, ...button }: IconButtonProps & { hint?: string }) {
   return (
     <Tooltip text={hint ? `${button.label} (${hint})` : button.label}>
-      <IconButton size="xs" {...button} />
+      <IconButton size="xs" {...button} className={cx("touch:size-11", button.className ? String(button.className) : undefined)} />
     </Tooltip>
   )
 }
@@ -128,8 +127,9 @@ export function StatusMark({ status }: { status: FileStatus }) {
 
 export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-4 py-8 text-center">
-      <EmptyState scene="terminal" title={title} {...(hint ? { hint } : {})} />
+    <div className="flex h-full flex-col items-center justify-center gap-1 px-6 py-8 text-center">
+      <p className="m-0 text-body font-medium text-fg">{title}</p>
+      {hint && <p className="m-0 max-w-80 text-small text-fg-muted">{hint}</p>}
     </div>
   )
 }

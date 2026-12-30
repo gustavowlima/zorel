@@ -3,7 +3,7 @@
 // when, how long, its steps, errors and tokens; a run opens its chat on its reply.
 import { formatAge, formatCompact, formatDuration, t } from "@zorel/i18n"
 import { EmptyState, Section, Spinner, cx } from "@zorel/ui"
-import { Success, Stop, ErrorIcon } from "@zorel/icons"
+import { Stop, ErrorIcon } from "@zorel/icons"
 import { Link } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
@@ -52,13 +52,13 @@ export function WorkSections({ agent, statuses }: { agent: Agent; statuses: read
     })
     .sort((a, b) => Number(b.status.state === "waiting") - Number(a.status.state === "waiting"))
   const wording = { running: t("agent.work.running"), waiting: t("agent.work.waiting"), failed: t("agent.work.failed"), idle: "" } as const
-  const tone = { running: "accent", waiting: "warning", failed: "danger", idle: "success" } as const
+  const tone = { running: "success", waiting: "warning", failed: "danger", idle: "muted" } as const
 
   return (
     <>
       <Section title={t("agent.work.now")}>
         {live.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3.5">
+          <div className="flex min-h-(--row-h) flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-5 py-3">
             <Now className="font-medium text-fg">{t("agents.available")}</Now>
             <Hint as="span">{t("agent.work.idle")}</Hint>
           </div>
@@ -105,19 +105,21 @@ export function WorkSections({ agent, statuses }: { agent: Agent; statuses: read
                     <Table.Row key={run.turnId} className="relative">
                       <Table.Cell>
                         <Row.Main cover to={`/chat/${run.chatId}${run.messageId ? `?at=${run.messageId}` : ""}`} aria-label={t("agent.work.openChat")}>
-                          {run.state === "running" ? <Spinner label={t("agent.work.running")} /> : failed ? <ErrorIcon size={16} color="var(--color-danger)" aria-label={t("agent.work.failed")} /> : stopped ? <Stop size={16} color="var(--color-warning)" aria-label={t("agent.work.stopped")} /> : <Success size={16} color="var(--color-success)" aria-hidden />}
+                          {/* A finished run has no mark: only what is happening or went wrong stands out. */}
+                          <span className="flex w-4 flex-none justify-center">{run.state === "running" ? <Spinner label={t("agent.work.running")} className="border-t-success!" /> : failed ? <ErrorIcon size={16} color="var(--color-danger)" aria-label={t("agent.work.failed")} /> : stopped ? <Stop size={16} color="var(--color-text-dim)" aria-label={t("agent.work.stopped")} /> : null}</span>
                           <Row.Text className="gap-0">
                             <Row.Name>{chat ? chatTitle(chat) : t("agent.work.deletedChat")}</Row.Name>
                             <Row.Line>{projectName(projectList, chat?.projectId)}</Row.Line>
+                            <Row.Line className="hidden phone:block">{meta.slice(1).join(" · ")}</Row.Line>
                           </Row.Text>
                         </Row.Main>
                       </Table.Cell>
-                      <Table.Cell hide="s" className={cx(CELL_MUTED, failed && "text-warning")}>{summary || "—"}</Table.Cell>
+                      <Table.Cell hide="s" className={cx(CELL_MUTED, failed && "text-danger")}>{summary}</Table.Cell>
                       <Table.Cell end className="flex items-center gap-2 tabular-nums">
                         {task && <Tag>{t("agent.work.task")}</Tag>}
                         <span className="flex flex-col items-end text-body-sm text-fg-secondary">
                           <span>{meta[0]}</span>
-                          <Row.Line>{meta.slice(1).join(" · ")}</Row.Line>
+                          <Row.Line className="phone:hidden">{meta.slice(1).join(" · ")}</Row.Line>
                         </span>
                       </Table.Cell>
                     </Table.Row>

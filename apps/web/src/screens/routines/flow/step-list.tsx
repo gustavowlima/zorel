@@ -51,7 +51,7 @@ function AddMenu({ ed, item }: { ed: FlowEditorState; item: Item }) {
 export function StepList({ ed, g }: { ed: FlowEditorState; g: Graph }) {
   const issue = issueOf(ed, g)
   return (
-    <Surface as="ol" className="m-0 list-none px-4 py-0">
+    <Surface as="ol" className="m-0 list-none px-5 py-0 phone:px-4">
       {order(g).map((item) => {
         const n = item.node
         const open = ed.open === n.id
@@ -60,7 +60,7 @@ export function StepList({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         return (
           <li key={n.id} className="border-t border-border first:border-t-0" style={{ marginInlineStart: INDENT_PX * item.depth }}>
             {item.branch && <span className="mt-3 inline-block rounded-control bg-control px-2 text-label text-fg-secondary">{tk(`flows.branch.${item.branch}`)}</span>}
-            <div className="flex items-center gap-3 py-3">
+            <div className="flex min-h-17 items-center gap-3 py-3">
               <button type="button" className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" aria-expanded={open} onClick={() => ed.setOpen(open ? null : n.id)}>
                 <KindTile kind={n.kind} />
                 <Lines>

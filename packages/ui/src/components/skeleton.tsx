@@ -5,7 +5,7 @@ import { cx } from "../cx"
 import { SettingRow, SettingsCard } from "./settings"
 
 const ROW = {
-  row: "h-14",
+  row: "h-(--row-h)",
   line: "h-3.5 rounded-full"
 } as const
 

@@ -3,26 +3,27 @@
 import { proposalOf } from "@zorel/client"
 import { ConnectCard } from "./connect-card"
 import { LoginRequestCard } from "../../../components/vault/login-request"
-import { AskedCard } from "./asked-card"
 import { PageCard, isPage } from "./page-card"
 import { ProposalRow } from "./proposal-row"
 import { paths } from "../../../shell/navigation"
 import { isConnect, isLoginRequest, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
-import { IconButton } from "@zorel/ui"
+import { cx, IconButton } from "@zorel/ui"
 import { SHIMMER } from "./parts"
-import { Clock, Pause, Rectangle } from "@zorel/icons"
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { Rectangle } from "@zorel/icons"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { agentName, splitModel, providerLabel } from "../model/labels"
-import { cutAtAnswers, lastWords, placeReceipts, shownText } from "../model/rules"
+import { agentStep, cutAtAnswers, lastWords, placeReceipts, shownText } from "../model/rules"
+import { m } from "../messages"
 import { useRevealed } from "../use-revealed"
 import { ReplyFrame } from "./reply-frame"
 import { DecidedCard, isYesNo, RequestCard } from "./request-card"
-import { LiveGroup, ThoughtLine } from "./steps"
+import { Aside, layOut, LiveStep, Work } from "./steps"
+import { spent } from "./work-card"
 
 /** A clock that moves once a second while a turn runs (the elapsed time), and not at all otherwise. */
 function useNow(running: boolean): number {
@@ -35,9 +36,6 @@ function useNow(running: boolean): number {
   }, [running])
   return now
 }
-
-/** The status text by what the reply is doing: amber while it waits for you, muted before anything came, a light sweep while it works. */
-const LABEL = { waiting: "text-warning", idle: "text-fg-muted", working: SHIMMER } as const
 
 export function LiveReply({ turnId }: { turnId: string }) {
   const ctx = useChatCtx()
@@ -73,8 +71,7 @@ export function LiveReply({ turnId }: { turnId: string }) {
   const steps = marked.filter((s) => !carded.has(s) && !((proposalOut || asking) && s.status === "waiting"))
   const pieces = engine.chats.logic.interleave(text, steps, (s) => live.stepAt[s.id])
   const placed = placeReceipts(receipts, steps)
-  const lastSteps = pieces.findLastIndex((p) => p.kind === "steps")
-  const loose = placed.loose.length > 0 ? <DecidedCard items={placed.loose.map((receipt) => ({ receipt }))} /> : null
+  const loose = placed.loose.length > 0 ? <DecidedCard key="decided" items={placed.loose.map((receipt) => ({ receipt }))} /> : null
   const thought = live.thinking
   const tone = toneOf(ctx.agents, live.agentId)
   const name = agentName(ctx.agents, live.agentId)
@@ -82,53 +79,54 @@ export function LiveReply({ turnId }: { turnId: string }) {
   const current = [...steps].reverse().find((s) => s.status === "running" || s.status === "waiting")
   const waiting = mine.length > 0 || current?.status === "waiting"
   const idle = text === "" && steps.length === 0
+  const doing = current && (agentStep(current) ?? (current.title === "Run a command" ? m("stepRun") : current.title))
   const label = live.paused ? t("activity.paused") : waiting
     ? t("approval.waitsFor", { agent: name })
-    : current ? current.title
+    : doing ? doing
     : thought.now ? t("activity.thinking")
     : idle ? t("activity.waitingFor", { provider: providerLabel(splitModel(live.model)[0]) })
     : t("activity.working")
-  // The face shows what it is doing: a step running, the model thinking, or only waiting for the model to answer.
-  const elapsed = live.startedAt && now - live.startedAt >= 5000 && !waiting && !live.paused ? formatDuration(now - live.startedAt) : undefined
+  const ran = live.startedAt && !live.paused && now - live.startedAt >= 1000 ? spent(now - live.startedAt) : undefined
   // Each reply has its own Stop while several run; alone, the chat's.
   const stopTurn = ctx.chat.lives.length > 1 ? turnId : undefined
 
-  let ordinal = 0
+  const threadKey = `thread-${turnId}`
+  const { thread, body } = layOut({
+    id: turnId,
+    pieces,
+    cut: (run) => cutAtAnswers(run, (s) => s.id, placed.on),
+    step: (s) => <LiveStep key={s.id} stepKey={`${threadKey}-${live.steps.indexOf(steps.find((x) => x.id === s.id)!)}`} step={s} current={s.id === current?.id && s.status === "running"} />,
+    loose
+  })
+  const thinking = lastWords(thought.text, 600)
+  if (thinking) thread.push(<Aside key="thinking">{thinking}</Aside>)
+  else if (!thought.now && thought.took >= 1000) thread.push(<Aside key="thinking">{t("activity.thought", { time: formatDuration(thought.took) })}</Aside>)
+  const quiet = waiting || live.paused || idle
+  // With a card out, the card says what it waits for: the line keeps only the work so far.
+  const line = onCard ? (
+    thread.length > 0 ? <Work threadKey={threadKey} label={ran ? m("worked", { time: ran }) : m("workedOnly")}>{thread}</Work> : null
+  ) : (
+    <div role="status">
+      <Work threadKey={threadKey} look={waiting ? "waiting" : quiet ? "quiet" : "now"} label={<span className={cx("min-w-0 truncate", !quiet && SHIMMER)}>{label}</span>}>
+        {thread.length > 0 ? thread : undefined}
+      </Work>
+    </div>
+  )
   const column = (
     <>
-      {!thought.now && thought.took >= 1000 ? <ThoughtLine took={thought.took} /> : null}
-      {pieces.map((piece, n) =>
-        piece.kind === "text" ? (
-          <Markdown key={`${turnId}-t${ordinal++}`} text={piece.text} bubble />
-        ) : (
-          // A group is named by its first step, so a question cut in before or after it does not make it a new one (it would lose its open state).
-          <Fragment key={piece.key}>
-            {cutAtAnswers(piece.steps, (s) => s.id, placed.on).map((part) =>
-              part.kind === "decided" ? <DecidedCard key={part.items[0]!.receipt.approval.id} items={part.items} /> : part.kind === "asked" ? <AskedCard key={part.asked.id} asked={part.asked} agentId={live.agentId} /> : <LiveGroup key={`${turnId}-g-${part.steps[0]!.id}`} groupKey={`${turnId}-g-${part.steps[0]!.id}`} steps={part.steps} />
-            )}
-            {n === lastSteps ? loose : null}
-          </Fragment>
-        )
-      )}
-      {lastSteps < 0 ? loose : null}
-      {thought.now && !onCard && lastWords(thought.text, 240) ? <p className="m-0 line-clamp-2 text-small text-fg-dim">{lastWords(thought.text, 240)}</p> : null}
+      {line}
+      {body}
       {/* The agent's reason says why, in its own voice, when it wrote nothing else first. */}
-      {text.trim() === "" && (connect ?? login)?.args.trim() ? <Markdown text={(connect ?? login)!.args} bubble /> : null}
+      {text.trim() === "" && (connect ?? login)?.args.trim() ? <Markdown text={(connect ?? login)!.args} /> : null}
       {requests.map((a) => <RequestCard key={a.id} approval={a} />)}
       {proposalOut ? <ProposalRow /> : null}
       {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate(paths.connect(connect.summary)))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
       {login ? <LoginRequestCard approval={login} onDecide={(outcome) => ctx.actions.decide(login.id, outcome)} /> : null}
       {page ? <PageCard approval={page} onSave={() => ctx.actions.decide(page.id, "approved")} onIgnore={() => ctx.actions.decide(page.id, "denied")} /> : null}
-      {!onCard ? (
-        <div className="flex min-h-(--control-h-sm) items-center gap-2 text-small" role="status">
-          {live.paused ? <Pause size={16} className="text-fg-muted" aria-hidden /> : null}
-          {waiting ? <span className="inline-flex w-4 justify-center"><Clock size={16} className="text-warning" aria-hidden /></span> : null}
-          <span className={LABEL[waiting ? "waiting" : idle || live.paused ? "idle" : "working"]}>{label}</span>
-          {elapsed ? <span className="text-fg-dim tabular-nums">· {elapsed}</span> : null}
-          <IconButton icon={Rectangle} label={t("composer.stop")} className="ml-0.5 size-(--control-h-xs) min-w-0 text-fg-muted data-[hovered]:bg-control data-[hovered]:text-fg [&_svg]:size-3 [&_svg]:fill-current" onPress={() => ctx.actions.stop(stopTurn)} />
-        </div>
-      ) : null}
     </>
   )
-  return <ReplyFrame who={{ name, agentId: live.agentId, color: tone.color, position: tone.position }} state={live.paused ? "idle" : waiting || proposalOut ? "waiting" : "working"} column={column} />
+  const stop = onCard ? null : (
+    <IconButton icon={Rectangle} label={t("composer.stop")} className="relative size-8 min-w-0 rounded-full bg-raised text-fg-muted data-[hovered]:bg-control-hover data-[hovered]:text-fg touch:after:absolute touch:after:-inset-1.5 [&_svg]:size-3 [&_svg]:fill-current" onPress={() => ctx.actions.stop(stopTurn)} />
+  )
+  return <ReplyFrame who={{ name, agentId: live.agentId, color: tone.color, position: tone.position }} time={ran} end={stop} state={live.paused ? "idle" : waiting || proposalOut ? "waiting" : "working"} column={column} />
 }

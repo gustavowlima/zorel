@@ -39,7 +39,7 @@ function MemoryOf({ id }: { id: string }) {
 /** On the replies' text column, where the words that split the request are. */
 function WorkRow({ id }: { id: string }) {
   const work = useChatCtx().works.find((w) => w.id === id)
-  return work ? <div className="max-w-205 pl-11 phone:pl-0"><WorkCard work={work} /></div> : null
+  return work ? <div className="pl-10.5 phone:pl-10"><WorkCard work={work} /></div> : null
 }
 
 function WaitOf({ id }: { id: string }) {
@@ -52,7 +52,7 @@ function RequestRow({ id }: { id: string }) {
   const { approvals } = useChatCtx().chat
   const approval = approvals.find((a) => a.id === id)
   if (!approval) return null
-  return <div className="flex max-w-205 flex-col pl-11 phone:pl-0">{proposalOf(approvals)?.id === id ? <ProposalRow /> : <RequestCard approval={approval} />}</div>
+  return <div className="flex flex-col pl-10.5 phone:pl-10">{proposalOf(approvals)?.id === id ? <ProposalRow /> : <RequestCard approval={approval} who />}</div>
 }
 
 const DRAW: { [K in Row["kind"]]: (row: Extract<Row, { kind: K }>, loaded: boolean) => ReactElement | null } = {

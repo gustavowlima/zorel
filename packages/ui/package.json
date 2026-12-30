@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth": "./src/auth.ts",
+    "./face": "./src/face.ts",
     "./model-picker": "./src/model-picker.ts",
     "./memory-map": "./src/memory-map.ts",
     "./reply-ending": "./src/reply-ending.ts",
@@ -13,6 +14,7 @@
     "./drawing/svg": "./src/drawing/svg.ts",
     "./empty-scenes": "./src/components/empty-scenes.tsx",
     "./native-tokens": "./src/native-tokens.ts",
+    "./fonts.css": "./src/fonts.css",
     "./tokens.css": "./src/tokens.css",
     "./auth-theme.css": "./src/auth-theme.css",
     "./theme.css": "./src/theme.css",

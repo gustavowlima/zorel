@@ -1,15 +1,18 @@
-// Settings (GPUI screens/settings/mod.rs): the sections down the left with a search on top, one at a time on the right in
-// a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
+// Settings (GPUI screens/settings/mod.rs): the sections' menu, with its search, in the column beside the rail (on a phone the
+// list is a page of its own), one section at a time in a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Gear, Smartphone, Sun, People, Person, Package, Terminal } from "@zorel/icons"
-import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
+import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Search, Shield, Laptop, Gear, Smartphone, Sun, People, Person, Package, Terminal } from "@zorel/icons"
+import { type ComponentType, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
-import { cx } from "@zorel/ui"
+import { cx, IconButton, SearchField } from "@zorel/ui"
 import { platform } from "../../platform"
 import { useScreenSearch } from "../../shell/screen-search"
 import { usePhone } from "../../shell/phone-nav"
-import { TopBar } from "../../shell/top-bar"
+import { useShortcut } from "../../shell/shortcuts"
+import { SideColumn } from "../../shell/side-column"
+import { PageControlsSlot, TopBar } from "../../shell/top-bar"
+import { defineMessages } from "../../state/messages"
 import { applySavedAccent } from "./accent"
 import { providerPage } from "./provider-data"
 import Appearance from "./appearance"
@@ -20,14 +23,22 @@ import { Hint, SetStack, logFailure } from "./parts"
 import { NotifyGroup } from "./notify"
 import Providers from "./providers"
 import Profile from "./profile"
-import { SECTION_ORDER, count, find, snippet, step, type Found, type Range, type SectionId } from "./search"
+import { SECTION_GROUPS, SECTION_ORDER, count, find, snippet, step, type Found, type Range, type SectionId } from "./search"
 import { sectionsB } from "./sections-b/index"
 import { shell } from "./shell"
 import Storage from "./storage"
 import Suggestions from "./suggestions"
 
-/** A nav row: quiet until hovered, washed with a hairline when it is the open section. */
-const NAV_LINK = "flex h-8 items-center gap-2.5 rounded-row px-2.5 text-body font-medium text-fg-secondary no-underline touch:h-11 transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg"
+/** A nav row: quiet until hovered, raised when it is the open section. */
+const NAV_LINK = "flex h-8.5 flex-none items-center gap-2.5 rounded-row px-2.5 text-body-sm text-fg-muted no-underline touch:h-11 transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg active:bg-select motion-reduce:transition-none"
+
+const groupTitle = defineMessages({
+  en: { you: "", team: "Team", connections: "Connections", server: "Server" },
+  "pt-BR": { you: "", team: "Time", connections: "Conexões", server: "Servidor" }
+})
+
+/** Sections with tables or charts that read better wider than the reading column. */
+const WIDE = new Set(["audit", "processes"])
 
 interface SectionEntry {
   id: string
@@ -126,12 +137,6 @@ export default function Settings() {
     return () => cancelAnimationFrame(frame)
   }, [reveal])
 
-  const open = (f: Found) => {
-    search.close()
-    navigate(`/settings/${f.section}${f.provider ? `/${f.provider}` : ""}`)
-    if (f.anchor) setReveal({ anchor: f.anchor, key: Date.now() })
-  }
-
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!searching) return
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -140,43 +145,95 @@ export default function Settings() {
     } else if (e.key === "Enter" && found[lit]) open(found[lit])
   }
 
-  const search = useScreenSearch({
-    label: t("settings.find.placeholder"),
-    value: query,
-    onChange: (next) => { setQuery(next); setLit(0) },
-    onKeyDown,
-    role: "combobox",
-    "aria-expanded": searching,
-    "aria-controls": "settings-found"
-  })
+  // A phone opens the search from its top bar; a wide window from the head of the menu's column.
+  const change = (next: string) => { setQuery(next); setLit(0) }
+  const combobox = { role: "combobox", "aria-expanded": searching, "aria-controls": "settings-found" } as const
+  const search = useScreenSearch({ label: t("settings.find.placeholder"), value: query, onChange: change, onKeyDown, enabled: phone, ...combobox })
+  const [finding, setFinding] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const fieldOpen = finding || searching
+  const closeFind = () => { setFinding(false); change("") }
+  useShortcut("find", () => { setFinding(true); field.current?.focus() }, { enabled: !phone })
+  useEffect(() => {
+    if (finding) field.current?.focus()
+  }, [finding])
+
+  const open = (f: Found) => {
+    search.close()
+    closeFind()
+    navigate(`/settings/${f.section}${f.provider ? `/${f.provider}` : ""}`)
+    if (f.anchor) setReveal({ anchor: f.anchor, key: Date.now() })
+  }
+
+  // A section's own controls stand at the end of its title; on a phone, in the top bar.
+  const frameControls = useContext(PageControlsSlot)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const controls = useMemo(() => ({ slot, setSlot, over: null }), [slot])
+  const section = pathname.split("/")[2]
+  const current = sections.find((s) => s.id === section)
+  const detail = section === "providers" && providerPage(pathname.split("/")[3] ?? "") !== null
 
   const countOf = (id: string) => (searching ? count(found, id) : 0)
+  const groups = SECTION_GROUPS.map((g) => ({ id: g.id, items: g.sections.flatMap((id) => sections.filter((s) => s.id === id && !s.hidden)) })).filter((g) => g.items.length > 0)
+  const links = groups.map((g) => (
+    <div key={g.id} className="flex flex-col gap-0.5">
+      {groupTitle(g.id) && <h3 className="m-0 px-2.5 pt-5 pb-1.5 text-small leading-small font-normal text-fg-muted">{groupTitle(g.id)}</h3>}
+      {g.items.map((s) => (
+        <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-raised text-fg")} onClick={closeFind}>
+          <s.Icon size={phone ? 20 : 16} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{s.name}</span>
+          {countOf(s.id) > 0 && <span className="text-small text-fg-muted tabular-nums">{countOf(s.id)}</span>}
+        </NavLink>
+      ))}
+    </div>
+  ))
 
   return (
     <div className="zr-settings flex h-full min-h-0">
-      <TopBar title={(phone && sections.find((s) => pathname.split("/")[2] === s.id)?.name) || t("settings.title")} {...(phone && inSection && { back: { label: t("settings.title"), onPress: () => navigate("/settings") } })}>
-        {search.button}
-      </TopBar>
-      <nav data-away={inSection || searching || undefined} className="flex w-57 flex-none flex-col gap-0.5 overflow-y-auto border-r border-border px-3.5 py-6 phone:w-full phone:border-r-0 phone:[&>a]:gap-3.5 phone:px-2 phone:py-3 phone:data-[away]:hidden" aria-label={t("settings.sections")}>
-        {sections.filter((s) => !s.hidden).map((s) => (
-          <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => cx(NAV_LINK, isActive && !searching && "bg-select text-fg [&>svg]:text-accent-text")} onClick={() => setQuery("")}>
-            <s.Icon size={phone ? 20 : 16} aria-hidden />
-            <span className="flex-1">{s.name}</span>
-            {countOf(s.id) > 0 && <span className="text-small font-normal text-fg-muted tabular-nums">{countOf(s.id)}</span>}
-          </NavLink>
-        ))}
-      </nav>
+      {phone ? (
+        <>
+          {/* A provider's page goes back to the providers, the rest to the list. */}
+          <TopBar title={current?.name || t("settings.title")} {...(inSection && { back: { label: detail ? t("settings.providers") : t("settings.title"), onPress: () => navigate(detail ? "/settings/providers" : "/settings") } })}>
+            {search.button}
+          </TopBar>
+          <nav data-away={inSection || searching || undefined} className="w-full flex-none overflow-y-auto px-2 py-3 data-[away]:hidden [&_a]:gap-3.5 [&_a]:text-body" aria-label={t("settings.sections")}>
+            {links}
+          </nav>
+        </>
+      ) : (
+        <SideColumn>
+          <div className="flex min-h-0 w-full flex-1 flex-col">
+            <div className="flex flex-none items-center gap-2 pt-1 pb-2 pl-2.5">
+              <h2 className="m-0 min-w-0 flex-1 truncate text-lead leading-lead font-semibold text-fg">{t("settings.title")}</h2>
+              <IconButton icon={Search} label={t("settings.find.placeholder")} aria-expanded={fieldOpen} onPress={() => (fieldOpen ? closeFind() : setFinding(true))} />
+            </div>
+            {fieldOpen && (
+              <SearchField inputRef={field} fill size="sm" className="mb-2 flex-none" label={t("settings.find.placeholder")} value={query} onChange={change} {...combobox}
+                onKeyDown={(e) => (e.key === "Escape" ? closeFind() : onKeyDown(e))} />
+            )}
+            <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2" aria-label={t("settings.sections")}>{links}</nav>
+          </div>
+        </SideColumn>
+      )}
       <div data-away={!inSection && !searching || undefined} className="min-w-0 flex-1 overflow-y-auto phone:data-[away]:hidden" ref={body}>
-        <div className="flex flex-col gap-4 px-(--page-pad) py-6 phone:pt-3">
+        <div className={cx("mx-auto flex w-full flex-col gap-12 px-(--page-pad) pt-9 pb-16 phone:gap-8 phone:pt-3 phone:pb-8", WIDE.has(section ?? "") && !searching ? "max-w-266" : "max-w-186")}>
           {search.bar}
-          {searching ? (
-            <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
-          ) : (
-            <Routes>
-              <Route index element={phone ? null : <Navigate to="general" replace />} />
-              <Route path=":section/*" element={<SectionView sections={sections} ready={team !== undefined} />} />
-            </Routes>
+          {!phone && !detail && (searching || current) && (
+            <header className="-mb-1 flex min-h-10 flex-wrap items-center gap-x-4 gap-y-3" data-tauri-drag-region="deep">
+              <h1 className="m-0 min-w-0 flex-1 text-headline leading-headline font-semibold tracking-[-0.03em] text-fg">{searching ? t("settings.title") : current?.name}</h1>
+              {!searching && <div ref={setSlot} className="flex flex-wrap items-center justify-end gap-2" />}
+            </header>
           )}
+          <PageControlsSlot.Provider value={phone ? frameControls : controls}>
+            {searching ? (
+              <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
+            ) : (
+              <Routes>
+                <Route index element={phone ? null : <Navigate to="general" replace />} />
+                <Route path=":section/*" element={<SectionView sections={sections} ready={team !== undefined} />} />
+              </Routes>
+            )}
+          </PageControlsSlot.Provider>
         </div>
       </div>
     </div>
@@ -184,19 +241,12 @@ export default function Settings() {
 }
 
 function SectionView({ sections, ready }: { sections: SectionEntry[]; ready: boolean }) {
-  const { section, "*": detail } = useParams()
+  const { section } = useParams()
   const entry = sections.find((s) => s.id === section)
   // A team section is not listed until the shell has answered: wait for that, then decide, instead of redirecting early.
   if (!entry) return ready ? <Navigate to="/settings/general" replace /> : null
   const View = entry.Component
-  if (section === "providers" && detail && providerPage(detail.split("/")[0]!)) return <View />
-  return (
-    <div className="flex min-w-0 flex-col gap-7">
-      {/* On a phone the bar says it. */}
-      <h1 className="m-0 text-metric leading-metric font-semibold text-fg phone:hidden">{entry.name}</h1>
-      <View />
-    </div>
-  )
+  return <View />
 }
 
 function Results({ found, query, lit, sections, onLit, onOpen }: { found: Found[]; query: string; lit: number; sections: SectionEntry[]; onLit: (i: number) => void; onOpen: (f: Found) => void }) {
@@ -211,7 +261,7 @@ function Results({ found, query, lit, sections, onLit, onOpen }: { found: Found[
     <SetStack id="settings-found" role="listbox" aria-label={t("settings.title")}>
       {groups.map((g) => (
         <section key={g.section} className="flex flex-col gap-2">
-          <header><h2 className="m-0 text-lead leading-lead font-semibold text-fg">{sections.find((s) => s.id === g.section)?.name ?? g.section}</h2></header>
+          <header><h2 className="m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg">{sections.find((s) => s.id === g.section)?.name ?? g.section}</h2></header>
           {g.items.map(({ f, ix }) => {
             const line = f.inHint ? snippet(f.hint, f.inHint, HINT_LEAD) : { text: f.hint, range: null }
             return (

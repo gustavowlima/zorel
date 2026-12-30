@@ -21,7 +21,7 @@ export function Status({ tone, icon, children }: { tone: "ok" | "warn" | "wait";
 
 /** Match SetStack spacing between settings groups. */
 export function Column({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col gap-7", className)} />
+  return <div {...props} className={cx("flex flex-col gap-12 phone:gap-8", className)} />
 }
 
 /** A line under a title: small and quiet. */
@@ -30,12 +30,12 @@ export function Muted({ className, ...props }: ComponentProps<"span">) {
 }
 
 /** The small heading above a group of rows: the same one as on Home and the other settings. */
-export const GROUP_TITLE = "m-0 text-lead leading-lead font-semibold text-fg"
+export const GROUP_TITLE = "m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg"
 
 /** A titled group: a quiet heading (with something at its end) over whatever the caller lays out. */
 export function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-4 phone:gap-3">
       <div className="flex min-h-(--leading-lead) items-center justify-between gap-3">
         <h2 className={GROUP_TITLE}>{title}</h2>
         {aside}
@@ -50,9 +50,9 @@ export function Dot({ color }: { color: string }) {
   return <span className="size-2 flex-none rounded-full" style={{ background: color }} aria-hidden />
 }
 
-/** A paragraph that introduces a section. First in its page it belongs to the title: 8px under it, not a section's gap (Column's 28px). */
+/** A paragraph that introduces a section. First in its page it belongs to the title: 8px under it, not a section's gap (Column's 48px). */
 export function Lede({ className, ...props }: ComponentProps<"p">) {
-  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted first:-mt-5 phone:first:mt-0", className)} />
+  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted first:-mt-10 phone:first:mt-0", className)} />
 }
 
 /** The words of a refusal or failure next to the control that caused it. */

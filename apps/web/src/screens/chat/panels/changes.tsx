@@ -58,7 +58,7 @@ export function ChangesTab({ turns, focus, onFocus, worktrees, uncommitted, gitB
   const agents = worktrees.filter(isAgents)
   const picker =
     agents.length > 0 ? (
-      <div className="flex items-center gap-2 px-4 pt-3 text-fg-muted">
+      <div className="flex items-center gap-2 px-6 pb-2 text-fg-muted phone:px-4">
         <Branch size={16} aria-hidden />
         <Select
           variant="filter"
@@ -122,8 +122,8 @@ const DeltaOf = ({ changes }: { changes: ChangedTurn["changes"] }) => <Delta add
 /** One set of changes: its line (who and when, or that it isn't committed) that opens to the files. */
 function Group({ title, mark, open, onToggle, children }: { title: string; mark: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <section className="border-b border-border">
-      <Button className={cx(STILL, "h-auto w-full justify-start gap-2.5 rounded-none bg-transparent px-3.5 py-3 text-left text-body leading-body font-normal text-fg-secondary data-[hovered]:bg-hover")} aria-expanded={open} onPress={onToggle}>
+    <section className="border-b border-border last:border-b-0">
+      <Button className={cx(STILL, "h-auto w-full justify-start gap-2.5 rounded-none bg-transparent px-6 py-3 text-left text-body leading-body font-medium text-fg data-[hovered]:bg-hover phone:px-4 touch:min-h-11")} aria-expanded={open} onPress={onToggle}>
         {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
         <span className="min-w-0 flex-1">{title}</span>
         {mark}
@@ -165,12 +165,12 @@ function Files({ changes, diffs, path, onPath, onAddToChat }: { changes: Changed
   const many = changes.length > MANY
   return (
     <div>
-      <Rows aria-label={t("workspace.changes")} className={cx("px-1.5 pb-2", many && "max-h-72 overflow-y-auto")}>
+      <Rows aria-label={t("workspace.changes")} className={cx("px-4 pb-2 phone:px-2", many && "max-h-72 overflow-y-auto")}>
         {changes.map((change) => {
           const selected = path === change.path
           return (
             <li key={change.path}>
-              <Button className={cx(PRESS_ROW, STILL, "h-auto justify-start font-normal")} aria-pressed={selected} data-selected={selected || undefined} onPress={() => onPath(selected ? null : change.path)}>
+              <Button className={cx(PRESS_ROW, STILL, "h-auto justify-start font-normal touch:min-h-11")} aria-pressed={selected} data-selected={selected || undefined} onPress={() => onPath(selected ? null : change.path)}>
                 <StatusMark status={change.status} />
                 <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{change.path}</span>
                 <Delta added={change.added} removed={change.removed} />
@@ -180,7 +180,7 @@ function Files({ changes, diffs, path, onPath, onAddToChat }: { changes: Changed
         })}
       </Rows>
       {diffs.kind === "loading" && (
-        <div className="flex items-center gap-2 px-3.5 pb-3 text-fg-muted">
+        <div className="flex items-center gap-2 px-6 pb-3 text-fg-muted">
           <Loading label={t("workspace.loadingDiff")} />
           <span>{t("workspace.loadingDiff")}</span>
         </div>
@@ -190,8 +190,8 @@ function Files({ changes, diffs, path, onPath, onAddToChat }: { changes: Changed
         diffs.files
           .filter((file) => (path === null ? !many : file.path === path))
           .map((file) => (
-            <div key={file.path} className="border-t border-border">
-              <div className="flex items-center gap-2 border-b border-border bg-surface px-3.5 py-1.5">
+            <div key={file.path} className="mx-3 mb-3 overflow-hidden rounded-card bg-canvas">
+              <div className="flex items-center gap-2 px-3 py-2">
                 <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{file.path}</span>
                 <Delta added={file.added} removed={file.removed} />
               </div>

@@ -57,10 +57,10 @@ const COMPARE: Readonly<Record<Sort, (a: Entry, b: Entry) => number>> = {
 // ponytail: sorts what is loaded (a page is 200); "Load more" brings older ones in by change date, then they sort in.
 export const sortEntries = (items: readonly Entry[], sort: Sort): readonly Entry[] => [...items].sort(COMPARE[sort])
 
-export type Row = { type: "heading"; key: DateGroupKey; count: number } | { type: "item"; entry: Entry }
+export type Row = { type: "heading"; key: DateGroupKey } | { type: "item"; entry: Entry }
 /** Date headings with their items under them, in one flat list (what the virtualised list walks). */
 export const rowsOf = (items: readonly Entry[], now?: number, grouped = true): Row[] =>
-  !grouped ? items.map((entry) => ({ type: "item" as const, entry })) : groupByDate(items.map((entry) => ({ entry, updatedAt: entryTime(entry) })), now).flatMap((group) => [{ type: "heading" as const, key: group.key, count: group.items.length }, ...group.items.map(({ entry }) => ({ type: "item" as const, entry }))])
+  !grouped ? items.map((entry) => ({ type: "item" as const, entry })) : groupByDate(items.map((entry) => ({ entry, updatedAt: entryTime(entry) })), now).flatMap((group) => [{ type: "heading" as const, key: group.key }, ...group.items.map(({ entry }) => ({ type: "item" as const, entry }))])
 
 /** What narrows the list, in the order the chips show: the search text, the type, the owner, the document-tables filter. */
 export type FilterId = "q" | "chip" | "owner" | "owned"

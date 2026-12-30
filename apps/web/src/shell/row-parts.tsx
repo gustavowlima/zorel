@@ -2,10 +2,11 @@
 import { animates, cx } from "@zorel/ui"
 import { motion } from "motion/react"
 import type { ComponentProps, ReactNode } from "react"
+import type { Slot } from "./use-reorder"
 
 /** The open page's wash: one shared shape (Motion's `layoutId`), so going from a row to another it slides there instead of jumping. */
-export function ActiveMarker() {
-  return <motion.span layoutId="sidebar-active" aria-hidden className="absolute inset-0 -z-10 bg-select" style={{ borderRadius: "var(--radius-row)" }} transition={animates() ? { type: "spring", duration: 0.32, bounce: 0 } : { duration: 0 }} />
+export function ActiveMarker({ of }: { of: "rail" | "lists" }) {
+  return <motion.span layoutId={`${of}-active`} aria-hidden className="absolute inset-0 -z-10 bg-select" style={{ borderRadius: "var(--radius-row)" }} transition={animates() ? { type: "spring", duration: 0.32, bounce: 0 } : { duration: 0 }} />
 }
 
 export function RowTitle({ className, ...props }: ComponentProps<"span">) {
@@ -35,4 +36,10 @@ export function RowEnd({ rest, children }: { rest: ReactNode; children: ReactNod
       <span className={cx("col-start-1 row-start-1 flex items-center opacity-0 transition-opacity duration-(--dur-fast)", ACTING)}>{children}</span>
     </span>
   )
+}
+
+/** The place the dragged row will take: an outline that slides along the list, under the row. */
+export function DropSlot({ at }: { at: Slot | undefined }) {
+  if (!at) return null
+  return <i aria-hidden data-slot className="pointer-events-none absolute rounded-row border border-accent bg-accent-soft transition-[top] duration-200 ease-out motion-reduce:transition-none" style={at} />
 }

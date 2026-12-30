@@ -32,12 +32,12 @@ const DAY_PX = 24 * HOUR_PX
 export const CARD = "flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-surface"
 /** The week sliding in from the side it moved to (`--slide`, set where the move is known). */
 const SLIDE = "animate-[slide-in_220ms_ease-out] motion-reduce:animate-none"
-/** Today's number in the head, and in the month. */
-export const TODAY = "min-w-6 bg-accent text-on-accent"
+/** Today, in the head and in the month: the blue number alone marks it. */
+export const TODAY = "text-accent-text"
 /** A meeting is blue, a routine run muted: the look of its block and of its chip in the month. */
 export const KIND: Record<AgendaItem["kind"], string> = {
-  meeting: "border-accent-line bg-accent-soft text-accent-text",
-  routine: "border-border bg-hover text-fg-muted",
+  meeting: "border-transparent bg-accent-soft text-fg",
+  routine: "border-transparent bg-hover text-fg-muted",
   googleTask: "border-border-strong bg-hover text-fg"
 }
 const BLOCK = "absolute z-2 flex cursor-default flex-col gap-px overflow-hidden rounded-item border-0 px-2 py-0.75 text-left [font:inherit] transition-[filter] duration-(--dur-fast) hover:brightness-125 motion-reduce:transition-none"
@@ -47,7 +47,7 @@ const FILL: Record<AgendaItem["kind"], string> = {
   routine: "bg-surface bg-[linear-gradient(var(--color-bg-hover),var(--color-bg-hover))]",
   googleTask: "bg-surface bg-[linear-gradient(var(--color-bg-hover),var(--color-bg-hover))]"
 }
-const SUB = "truncate text-label leading-3.5 tabular-nums opacity-80"
+const SUB = "truncate text-label leading-3.5 tabular-nums text-fg-muted"
 /** A block's place across the column: 4px from each edge, 2px between neighbours. */
 const across = ({ left, width }: { left: number; width: number }) => ({ left: `calc(4px + (100% - 6px) * ${left})`, width: `calc((100% - 6px) * ${width} - 2px)` })
 
@@ -160,9 +160,9 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
           {dayList.map((day, d) => {
             const { name, number } = weekdayShort(atMinutes(day, 12 * 60) ?? from)
             return (
-              <div key={day} className={cx("flex flex-1 items-center justify-center gap-1 text-small-sm text-fg-muted phone:flex-col phone:gap-0 phone:text-label", d === today && "text-fg")}>
+              <div key={day} className="flex flex-1 items-center justify-center gap-1 text-small text-fg-muted phone:flex-col phone:gap-0 phone:text-label">
                 <span>{name}</span>
-                <span className={cx("inline-flex h-6 items-center justify-center rounded-full text-body font-semibold text-fg-secondary tabular-nums", d === today && TODAY)} aria-current={d === today ? "date" : undefined}>
+                <span className={cx("inline-flex h-6 items-center justify-center text-body font-semibold tabular-nums", d === today ? TODAY : "text-fg")} aria-current={d === today ? "date" : undefined}>
                   {number}
                 </span>
               </div>
@@ -188,13 +188,13 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
               // The now label takes the place of an hour it would cover.
               if (todayShown && Math.abs(top + 7 - topOf(nowMinutes, 38)) < 14) return null
               return (
-                <span key={h} className="absolute right-2 text-label text-fg-dim tabular-nums" style={{ top }}>
+                <span key={h} className="absolute right-2 text-label text-fg-muted tabular-nums" style={{ top }}>
                   {String(h).padStart(2, "0")}:00
                 </span>
               )
             })}
             {todayShown && (
-              <span className="absolute right-1 rounded-tag bg-danger px-1 text-label font-semibold text-frame" style={{ top: topOf(nowMinutes, 38) - 8 }}>
+              <span className="absolute right-2 bg-surface text-label font-semibold text-accent-text tabular-nums" style={{ top: topOf(nowMinutes, 38) - 8 }}>
                 {clock(now)}
               </span>
             )}
@@ -300,7 +300,7 @@ function DayColumn({
       {more.map(({ top, bottom, hidden, ...box }) => (
         <More key={drawn[hidden[0]!]!.item.id} items={hidden.map((i) => drawn[i]!.item)} style={{ top, height: bottom - top, ...across(box) }} onPick={onPick} onMenu={onMenu} />
       ))}
-      {nowAt !== null && <i className="pointer-events-none absolute inset-x-0 z-3 h-0.5 bg-danger before:absolute before:-top-0.75 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: topOf(nowAt, 38) - 1 }} aria-hidden />}
+      {nowAt !== null && <i className="pointer-events-none absolute inset-x-0 z-3 h-px bg-accent-text before:absolute before:-top-0.75 before:-left-1 before:size-1.75 before:rounded-full before:bg-accent-text" style={{ top: topOf(nowAt, 38) }} aria-hidden />}
     </div>
   )
 }
@@ -319,10 +319,10 @@ function Key({ swatch, children }: { swatch: string; children: ReactNode }) {
 /** What the colours mean, under the grid. */
 export function Legend({ routines }: { routines: boolean }) {
   return (
-    <div className="flex flex-none flex-wrap items-center gap-4.5 px-1 text-small-sm text-fg-muted">
+    <div className="flex flex-none flex-wrap items-center gap-5 px-1 text-small text-fg-muted">
       <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-accent-soft">{t("agenda.legend.meeting")}</Key>
       {routines && <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-hover">{t("agenda.legend.routine")}</Key>}
-      <Key swatch="h-0.5 bg-danger">{t("agenda.legend.now")}</Key>
+      <Key swatch="h-px bg-accent-text">{t("agenda.legend.now")}</Key>
     </div>
   )
 }

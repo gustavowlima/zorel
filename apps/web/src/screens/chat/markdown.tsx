@@ -146,7 +146,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     // Focusable so a keyboard can scroll it sideways (no focus ring: the app has none by design).
     // biome-ignore lint/a11y/useSemanticElements: a pre cannot become a section; the region role names the scroll area.
     // biome-ignore lint/a11y/noNoninteractiveTabindex: focus lets a keyboard scroll the code sideways.
-    <pre className={cx("m-0 overflow-x-auto px-3 pt-1.5 pb-2.5 text-small leading-small", MONO)} tabIndex={0} role="region" aria-label={t("common.codeRegion")}>
+    <pre className={cx("m-0 overflow-x-auto px-3 pt-1.5 pb-3 text-small leading-5", MONO)} tabIndex={0} role="region" aria-label={t("common.codeRegion")}>
       {lines ? (
         <code>
           {lines.map((line, i) => (
@@ -164,8 +164,8 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const drawing = writing ? undefined : drawingOf(language, text)
   if (drawing) return <DrawingBlock kind={drawing} text={text} copied={copied} onCopy={copy} code={body} />
   return (
-    <div className="overflow-hidden rounded-block bg-code">
-      <div className="flex min-h-(--control-h-xs) items-center justify-between pt-1 pr-2 pl-3 text-small text-fg-dim">
+    <div className="overflow-hidden rounded-control bg-field">
+      <div className="flex min-h-(--control-h-xs) items-center justify-between pt-1 pr-2 pl-3 text-small text-fg-muted">
         <span>{language ?? ""}</span>
         <button type="button" className={cx(BARE, "inline-flex rounded-control-sm p-1 text-fg-muted hover:bg-hover hover:text-fg")} onClick={copy} aria-label={copied ? t("common.copied") : t("common.copy")}>
           {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
@@ -218,18 +218,15 @@ const Block = memo(function Block({ text, defs }: { text: string; defs: string }
 })
 
 // The text of a reply. Inline code is the one element the components below do not own (a block's code sits in its <pre>).
-const MD = cx("flex min-w-0 flex-col gap-2 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:[font-family:var(--font-mono,ui-monospace,monospace)]")
-/** A reply's text sits in a bubble (a column child of the reply, not inside a card). */
-const BUBBLE = "max-w-[min(100%,--spacing(190))] self-start rounded-bubble rounded-tl-[4px] bg-surface px-3.5 py-2.5 text-fg"
-
+const MD = cx("flex min-w-0 flex-col gap-2 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:font-mono")
 /** Markdown text. `streaming`: the text still grows (only its last block is read again). */
-export function Markdown({ text, bubble = false }: { text: string; bubble?: boolean }) {
+export function Markdown({ text }: { text: string }) {
   const { closed, open } = splitBlocks(text)
   // Definitions usually come last, in the tail, so every block sees them all. The string changes only while a definition
   // line is being written: just then the closed blocks render again, otherwise they stay memoized.
   const defs = definitions([...closed, open])
   return (
-    <div className={cx(MD, bubble && BUBBLE)}>
+    <div className={MD}>
       {closed.map((block, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional chunks of the stream: the closed list only grows and the text can repeat.
         <Block key={i} text={block} defs={defs} />

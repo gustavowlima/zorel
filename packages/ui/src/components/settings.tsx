@@ -10,15 +10,15 @@ export function SettingsHeader({ title, hint, action }: { title: string; hint?: 
   return (
     <header className="zr-set-head">
       <div className="zr-set-title flex min-h-(--leading-small) items-center justify-between gap-3 [&>button]:flex-none [&>button]:whitespace-nowrap">
-        <h2 className="m-0 text-lead leading-lead font-semibold text-fg">{title}</h2>
+        <h2 className="m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg">{title}</h2>
         {action}
       </div>
-      {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-muted">{hint}</p>}
+      {hint && <p className="mt-1 mb-0 max-w-[64ch] text-small leading-small text-fg-muted">{hint}</p>}
     </header>
   )
 }
 
-const cardStyles = cva("zr-set-card rounded-block border border-border bg-surface px-4", {
+const cardStyles = cva("zr-set-card rounded-block border border-border bg-surface px-5 phone:px-4", {
   variants: {
     columns: {
       1: "flex flex-col [&>*+*]:border-t [&>*+*]:border-border",
@@ -38,7 +38,7 @@ export function SettingsCard({ children, className, columns }: { children: React
  * compose those two directly for a group that needs another layout inside. */
 export function SettingsGroup({ title, hint, action, children, id, className }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; id?: string; className?: string }) {
   return (
-    <section className={cx("zr-set-group flex flex-col gap-2", className)} data-anchor={id ?? title}>
+    <section className={cx("zr-set-group flex flex-col gap-4 phone:gap-3", className)} data-anchor={id ?? title}>
       {title && <SettingsHeader title={title} {...(hint !== undefined && { hint })} {...(action !== undefined && { action })} />}
       <SettingsCard>{children}</SettingsCard>
     </section>
@@ -47,26 +47,26 @@ export function SettingsGroup({ title, hint, action, children, id, className }: 
 
 const hintStyles = cva("zr-set-hint max-w-[64ch] [overflow-wrap:anywhere] text-small leading-small", { variants: { tone: { default: "text-fg-muted", warning: "zr-set-warn text-warning" } }, defaultVariants: { tone: "default" } })
 
-// The wash is its own layer, as wide as the card (its px-4) and round where the card is, so the hairlines and the text stay where they are.
+// The wash is its own layer, as wide as the card (its side padding) and round where the card is, so the hairlines and the text stay where they are.
 const LINK_ROW = cx(
   "group relative isolate flex min-h-(--row-h) w-full cursor-default items-center gap-3 border-0 bg-transparent py-3 text-left [font:inherit]",
-  "before:absolute before:-inset-x-4 before:inset-y-0 before:-z-1 before:bg-hover before:opacity-0 before:transition-opacity before:duration-(--dur-fast) hover:before:opacity-100 active:before:opacity-100 motion-reduce:before:transition-none",
+  "before:absolute before:-inset-x-5 phone:before:-inset-x-4 before:inset-y-0 before:-z-1 before:bg-hover before:opacity-0 before:transition-opacity before:duration-(--dur-fast) hover:before:opacity-100 active:before:opacity-100 motion-reduce:before:transition-none",
   "first:before:rounded-t-[calc(var(--radius-block)-1px)] last:before:rounded-b-[calc(var(--radius-block)-1px)]"
 )
 
 /** One setting: its title and hint on the left, its control on the right; `actions` sit on a quiet line under the hint. */
 export function SettingRow({ title, hint, control, actions, lead, tone, anchor, className }: { title: ReactNode; hint?: ReactNode; control?: ReactNode; actions?: ReactNode; lead?: ReactNode; tone?: "warning"; anchor?: string; className?: string }) {
   return (
-    <div className={cx("zr-set-row flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-2 py-3 phone:gap-x-4 phone:has-[>.zr-set-control>.zr-switch:only-child]:flex-nowrap", className)} data-anchor={anchor ?? (typeof title === "string" ? title : undefined)}>
-      <div className="zr-set-text flex min-w-0 shrink grow basis-70 items-center gap-3 phone:basis-50 phone:has-[>.zr-set-lead]:basis-36">
+    <div className={cx("zr-set-row flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-2 py-4 phone:gap-x-4 phone:has-[>.zr-set-control>.zr-switch:only-child]:flex-nowrap", className)} data-anchor={anchor ?? (typeof title === "string" ? title : undefined)}>
+      <div className="zr-set-text flex min-w-0 shrink grow basis-70 items-center gap-3 phone:basis-40 phone:has-[>.zr-set-lead]:basis-36">
         {lead && <span className="zr-set-lead inline-flex flex-none text-fg-muted">{lead}</span>}
-        <div className="zr-set-body flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="zr-set-name text-body leading-body font-normal [overflow-wrap:anywhere]">{title}</div>
+        <div className="zr-set-body flex min-w-0 flex-1 flex-col gap-1">
+          <div className="zr-set-name text-body leading-body font-medium [overflow-wrap:anywhere]">{title}</div>
           {hint ? <div className={hintStyles({ tone: tone ?? "default" })}>{hint}</div> : null}
           {actions && <div className="zr-set-actions flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">{actions}</div>}
         </div>
       </div>
-      {control && <div className="zr-set-control ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full [&_.zr-select-value]:whitespace-normal [&_.zr-select-value]:text-left [&_.zr-select-value]:leading-5 [&_.zr-select-trigger]:h-auto [&_.zr-select-trigger]:min-h-(--control-h-sm) [&_.zr-select-trigger]:py-1">{control}</div>}
+      {control && <div className="zr-set-control ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&>.zr-select]:min-w-0 [&>.zr-select]:max-w-full [&_.zr-select-value]:whitespace-normal [&_.zr-select-value]:text-left [&_.zr-select-value]:leading-5 [&_.zr-select-trigger]:h-auto [&_.zr-select-trigger]:min-h-(--control-h) [&_.zr-select-trigger]:py-1 [&_.zr-select-trigger[data-variant=field]]:min-w-34 [&_.zr-select-trigger[data-variant=field]]:border-transparent [&_.zr-select-trigger[data-variant=field]]:bg-control [&_.zr-select-trigger[data-variant=field]]:text-body [&_.zr-select-trigger[data-variant=field][data-hovered]]:bg-bg-control-hover [&_.zr-select-trigger[data-variant=field][aria-expanded=true]]:bg-bg-control-hover">{control}</div>}
     </div>
   )
 }
@@ -89,9 +89,9 @@ export function SettingLink({ title, hint, lead, end, tone, onPress, ...props }:
 /** A titled block of a page (a title with an action at its end, a note under them) over whatever the caller lays out. */
 export function Section({ title, note, action, children, className }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx("zr-section flex flex-col gap-2", className)}>
+    <section className={cx("zr-section flex flex-col gap-4 phone:gap-3", className)}>
       <div className="zr-section-head grid min-h-(--leading-lead) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-        <h2 className="zr-section-title m-0 text-lead leading-lead font-semibold text-fg">{title}</h2>
+        <h2 className="zr-section-title m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg">{title}</h2>
         {action && <div className="zr-section-action col-start-2 row-start-1">{action}</div>}
         {note ? <p className="zr-section-note col-span-full m-0 text-small leading-small text-fg-muted">{note}</p> : null}
       </div>

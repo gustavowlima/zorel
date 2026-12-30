@@ -39,12 +39,12 @@ export function statusKey(status: ChatStatus): "status.running" | "status.runnin
 
 /** A project's chats by what they need from the person: those that wait or failed first, then those working, then the rest (newest first inside each). Empty groups are left out. */
 export type ChatGroup = "needs" | "working" | "idle"
-export function groupChats<C extends { id: string; createdAt: number }>(chats: readonly C[], statuses: Readonly<Record<string, ChatStatus>>): Array<{ group: ChatGroup; chats: C[] }> {
+export function groupChats<C extends { id: string; createdAt: number; lastAt?: number | null }>(chats: readonly C[], statuses: Readonly<Record<string, ChatStatus>>): Array<{ group: ChatGroup; chats: C[] }> {
   const of = (c: C): ChatGroup => {
     const state = statuses[c.id]?.state
     return state === "waiting" || state === "failed" ? "needs" : state === "running" ? "working" : "idle"
   }
-  const sorted = [...chats].sort((a, b) => b.createdAt - a.createdAt)
+  const sorted = [...chats].sort((a, b) => (b.lastAt ?? b.createdAt) - (a.lastAt ?? a.createdAt))
   return (["needs", "working", "idle"] as const).map((group) => ({ group, chats: sorted.filter((c) => of(c) === group) })).filter((g) => g.chats.length > 0)
 }
 

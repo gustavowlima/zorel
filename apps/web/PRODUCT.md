@@ -72,6 +72,6 @@ What other agent tools cannot truthfully say:
 
 ## Accessibility & Inclusion
 
-- Full keyboard navigation, visible focus and accessible labels (React Aria base).
+- Full keyboard navigation (focus shows as the hover wash, no ring) and accessible labels (React Aria base).
 - Respects "reduce motion".
-- Adequate contrast in the dark (default) and light themes.
+- Adequate contrast in the dark theme, the only one.

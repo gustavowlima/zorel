@@ -17,7 +17,7 @@ function theme() {
   const node = over(accent, surface, 0.35)
   const series = Array.from({ length: 7 }, (_, i) => token(`--color-series-${i + 1}`))
   const all = {
-    darkMode: true, useGradient: false, dropShadow: "none", background: surface, fontFamily: "system-ui, sans-serif", fontSize: "14px",
+    darkMode: true, useGradient: false, dropShadow: "none", background: surface, fontFamily: "Geist, system-ui, sans-serif", fontSize: "14px",
     primaryColor: node, primaryTextColor: text, primaryBorderColor: edge, secondaryColor: node, tertiaryColor: surface, lineColor: line, textColor: text, titleColor: text, noteBkgColor: node, noteTextColor: text, noteBorderColor: edge, edgeLabelBackground: surface, clusterBkg: surface, clusterBorder: line,
     pieTitleTextSize: "16px", pieTitleTextColor: text, pieLegendTextSize: "14px", pieLegendTextColor: quiet, pieSectionTextSize: "14px", pieSectionTextColor: ink, pieStrokeColor: surface, pieOuterStrokeWidth: "0px", pieOpacity: "1",
     ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`pie${i + 1}`, series[i % 7]])),

@@ -6,9 +6,10 @@
   justify-items: center;
   gap: 1rem;
   color-scheme: dark;
-  color: CanvasText;
-  background: Canvas;
-  font: 1rem system-ui, sans-serif;
+  /* The tokens of packages/ui, written out: they aren't loaded yet. */
+  color: #eeeeee;
+  background: #090909;
+  font: 0.9375rem system-ui, sans-serif;
   text-align: center;
 }
 
@@ -28,21 +29,17 @@
   }
   #startup-logo polygon:nth-child(2) { --signal-delay: 0.1s; }
   #startup-logo polygon:nth-child(3) { --signal-delay: 0.2s; }
-  #startup-logo polygon:nth-child(4) {
-    --signal-delay: 0.3s;
-    --signal-glow: rgb(255 255 255 / 70%);
-  }
+  #startup-logo polygon:nth-child(4) { --signal-delay: 0.3s; }
   #startup-logo polygon:nth-child(5) { --signal-delay: 0.4s; }
   #startup-logo polygon:nth-child(6) { --signal-delay: 0.5s; }
   #startup-logo polygon:nth-child(7) { --signal-delay: 0.6s; }
 }
 
 @keyframes startup-signal {
-  0%, 42%, 100% { transform: none; filter: none; }
-  8% { transform: scale(0.85); filter: brightness(0.7); }
+  0%, 42%, 100% { transform: none; opacity: 1; }
+  8% { transform: scale(0.85); opacity: 0.6; }
   21% {
     transform: translateY(-4px) scale(1.13);
-    filter: brightness(1.25) drop-shadow(0 0 5px var(--signal-glow, rgb(71 158 255 / 75%)));
   }
 }
 
@@ -57,11 +54,14 @@
 
 #startup-retry {
   margin: 0;
-  border: 1px solid GrayText;
-  border-radius: 0.5rem;
-  padding: 0.5rem 1rem;
-  color: ButtonText;
-  background: ButtonFace;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 1.25rem;
+  font: inherit;
+  font-weight: 500;
+  color: #ffffff;
+  background: #2767d9;
   cursor: pointer;
 }
 

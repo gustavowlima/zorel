@@ -2,7 +2,7 @@ import type { ZIcon } from "@zorel/icons"
 import type { HTMLAttributes, ReactNode } from "react"
 import { Pill } from "./surface"
 import { cx } from "../cx"
-import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame"
+import { itemEvents, RowFrame } from "./item-frame"
 
 export interface ArtifactItemProps {
   /** Lets a screen find the card again (to give it focus when the person comes back). */
@@ -33,10 +33,6 @@ export interface ArtifactItemProps {
   className?: string
 }
 
-// The sheet of paper and the one tilted behind it, on the stage: the kind's colour mixed low into the canvas.
-const SHEET = "absolute inset-x-[9%] top-[12%] -bottom-[22%] rounded-item border border-border-strong"
-const PAPER_FILL = "bg-[color-mix(in_srgb,var(--color-text)_7%,var(--color-bg-surface))]"
-
 const button = ({ id, selected, kindId, onOpen, onMenu, dragProps }: ArtifactItemProps) => ({
   ...dragProps,
   ...itemEvents((event) => onOpen(event.metaKey || event.ctrlKey), onMenu),
@@ -45,28 +41,25 @@ const button = ({ id, selected, kindId, onOpen, onMenu, dragProps }: ArtifactIte
   "aria-pressed": selected
 })
 
-/**
- * A grid card: the kind's tinted stage with a paper sheet on it (a second sheet tilted behind), the preview drawn on the paper and
- * cropped at the stage edge; below, a one-line title and a meta line (kind, age) with the status pill and the owner at its end.
- * One button, one tab stop.
- */
+/** A grid card: the preview on a faint tint of its kind, and a foot with the kind's icon, the title, "kind · when" and who made it. */
 export function ArtifactCard(item: ArtifactItemProps) {
   const { title, kind, kindIcon: Kind, avatar, owner, place, time, preview, pill } = item
-  const stage = (
-    <>
-      <span className={cx(SHEET, "zr-art-back origin-[50%_100%] border-border bg-[color-mix(in_srgb,var(--color-text)_4%,var(--color-bg-surface))] [transform:translate(5%,1.5%)_rotate(2deg)]")} />
-      <span className={cx(SHEET, PAPER_FILL, "zr-art-paper overflow-hidden shadow-paper transition-transform duration-(--dur-fast) ease-out group-hover:-translate-y-0.75 motion-reduce:transition-none [&>*]:size-full")}>{preview}</span>
-    </>
+  return (
+    <button className={cx("zr-art-card group flex w-full min-w-0 cursor-default flex-col overflow-hidden rounded-card border border-border bg-surface p-0 text-left text-fg outline-none transition-colors duration-(--dur-fast) [font-family:inherit] hover:bg-hover active:bg-select aria-pressed:bg-select motion-reduce:transition-none", item.className)} {...button(item)}>
+      <span className="zr-art-stage block h-44 w-full overflow-hidden bg-[color-mix(in_srgb,var(--kind)_9%,var(--color-bg-canvas))] px-5.5 pt-4.5" aria-hidden>
+        <span className="zr-art-paper block h-full overflow-hidden rounded-t-item border border-b-0 border-border bg-raised shadow-paper transition-transform duration-(--dur-fast) ease-out group-hover:-translate-y-0.5 motion-reduce:transition-none [&>*]:size-full">{preview}</span>
+      </span>
+      <span className="zr-art-foot flex w-full min-w-0 items-center gap-3 px-4 py-3.5" title={`${owner} · ${place}`}>
+        <Kind size={16} strokeWidth={1.6} className="flex-none text-(color:--kind)" aria-hidden />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="zr-art-title truncate text-body leading-body font-medium">{title}</span>
+          <span className="zr-art-meta truncate text-small leading-small text-fg-muted">{kind} · {time}</span>
+        </span>
+        {pill && <Pill className="shrink-0">{pill}</Pill>}
+        <span className="zr-art-owner inline-flex shrink-0" role="img" aria-label={owner}>{avatar}</span>
+      </span>
+    </button>
   )
-  const meta = (
-    <>
-      <Kind size={12} strokeWidth={1.6} className="text-(color:--kind)" aria-hidden />
-      <span className="zr-art-kind min-w-0 truncate text-fg-muted">{kind}</span>
-      <span aria-hidden>·</span>
-      <span className="zr-art-time whitespace-nowrap">{time}</span>
-    </>
-  )
-  return <CardFrame stage={stage} stageClass={KIND_STAGE} title={title} meta={meta} badge={pill && <Pill className="shrink-0">{pill}</Pill>} avatar={avatar} owner={owner} footTitle={`${owner} · ${place}`} className={item.className} button={button(item)} />
 }
 
 /** A list row with the same facts, no thumbnail. */

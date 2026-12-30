@@ -3,7 +3,7 @@
 import { formatDuration, formatTime, t } from "@zorel/i18n"
 import { AgentFace, Button, Tooltip, cx } from "@zorel/ui"
 import { chatIconButton } from "../ui"
-import { Dot, RowCard } from "./parts"
+import { RowCard } from "./parts"
 import { Info, Pause } from "@zorel/icons"
 import { Button as AriaButton } from "react-aria-components"
 import { toneOf, useChatCtx } from "../chat-context"
@@ -13,7 +13,7 @@ import { chip as chipOf, continueText, continuedAfter, isStop, waitingNames } fr
 import type { Message } from "../types"
 
 /** A reply's Info: the tooltip holds its work (steps or calls, how long, how it ended) and its details; a press opens the
- * trace of the reply's turn, and the tooltip says so. A dot says live or failed. */
+ * trace of the reply's turn, and the tooltip says so. It turns red when the turn failed. */
 export function InfoButton({ index, details }: { index: number; details: readonly string[] }) {
   const ctx = useChatCtx()
   const { messages } = ctx.chat
@@ -46,8 +46,7 @@ export function InfoButton({ index, details }: { index: number; details: readonl
   return (
     <Tooltip text={card} delay={150} placement="bottom start" className="max-w-70 p-2.5">
       <AriaButton className={chatIconButton} aria-label={t("chat.details")} onPress={turn ? () => ctx.actions.openTrace(turn) : undefined}>
-        <Info size={16} aria-hidden />
-        {live ? <Dot className="bg-accent" /> : failed ? <Dot className="bg-danger" /> : null}
+        <Info size={16} aria-hidden className={failed ? "text-danger" : undefined} />
       </AriaButton>
     </Tooltip>
   )

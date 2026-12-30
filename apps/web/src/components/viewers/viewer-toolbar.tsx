@@ -34,11 +34,11 @@ interface Props {
 
 export function ViewerToolbar({ zoom, onFit, onActual, onZoomOut, onZoomIn, label }: Props) {
   return (
-    <div className="flex flex-none items-center gap-1 border-b border-border px-2 py-1" role="toolbar" aria-label={label}>
-      <Button variant="ghost" size="sm" onPress={onFit}>{m("fit")}</Button>
-      <Button variant="ghost" size="sm" onPress={onActual}>{m("actualSize")}</Button>
-      <IconButton icon={ZoomOut} label={m("zoomOut")} onPress={onZoomOut} isDisabled={zoom <= MIN_ZOOM} />
-      <IconButton icon={ZoomIn} label={m("zoomIn")} onPress={onZoomIn} isDisabled={zoom >= MAX_ZOOM} />
+    <div className="flex flex-none items-center gap-1 px-2 py-1" role="toolbar" aria-label={label}>
+      <Button variant="ghost" size="sm" className="touch:h-11" onPress={onFit}>{m("fit")}</Button>
+      <Button variant="ghost" size="sm" className="touch:h-11" onPress={onActual}>{m("actualSize")}</Button>
+      <IconButton className="touch:size-11" icon={ZoomOut} label={m("zoomOut")} onPress={onZoomOut} isDisabled={zoom <= MIN_ZOOM} />
+      <IconButton className="touch:size-11" icon={ZoomIn} label={m("zoomIn")} onPress={onZoomIn} isDisabled={zoom >= MAX_ZOOM} />
       <output className="min-w-[4ch] text-small tabular-nums text-fg-muted" aria-label={m("zoomLevel", { percent: percent(zoom) })}>{percent(zoom)}%</output>
     </div>
   )

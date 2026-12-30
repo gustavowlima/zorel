@@ -36,8 +36,8 @@ export function RunRow({ run, now, onOpen }: { run: Run; now: number; onOpen?: (
     <>
       <Dot outcome={run.outcome} />
       <Lines>
-        <span className="min-w-0 truncate">{title}</span>
-        <span className="min-w-0 truncate text-fg-muted">{meta}</span>
+        <span className={cx("min-w-0 truncate", runBroke(run.summary) && "text-danger")}>{title}</span>
+        <span className="min-w-0 truncate text-small text-fg-muted">{meta}</span>
       </Lines>
       {onOpen && <ChevronRight size={16} aria-hidden />}
     </>

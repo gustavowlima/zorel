@@ -72,17 +72,17 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
     emit(list.map((r) => (r.key === key ? { key, target: { model: choice.model, accountId: choice.accountId } } : r)))
 
   return (
-    <FieldBlock className="gap-2 py-2">
+    <FieldBlock className="min-h-(--row-h) justify-center gap-3 py-4">
       <Actions className="justify-between gap-4">
         {list.length === 0 ? (
           <Muted>
             {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}
             {fallsBack && onOpenDefaults && <LinkButton onClick={onOpenDefaults} data-testid="failover-open-defaults">{t("failover.openDefaults")}</LinkButton>}
           </Muted>
-        ) : <span />}
+        ) : <Muted className="min-w-0 flex-1">{list.map((r) => modelName(r.target.model, models)).join(" → ")}</Muted>}
         <Actions>
           {full && <Muted>{t("failover.max", { max: MAX_BACKUPS })}</Muted>}
-          <Button size="sm" onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
+          <Button onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
         </Actions>
       </Actions>
       {pending && (

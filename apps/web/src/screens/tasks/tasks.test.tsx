@@ -67,27 +67,28 @@ const show = () =>
     </MemoryRouter>
   )
 
-test("a task in your turn offers Review and Mark as done, and the others nothing but their state", async () => {
+test("a task in your turn offers Review, with Mark as done in its menu, and the others nothing but their state", async () => {
   e.open.mockResolvedValue([task({ id: "t1", outcome: "done" }), task({ id: "t2", taskChatId: "tc2" })])
   show()
   const yours = await screen.findByTestId("task-row-t1")
   expect(within(yours).getByRole("button", { name: "Review" })).toBeTruthy()
-  expect(within(yours).getByRole("button", { name: "Mark as done" })).toBeTruthy()
   expect(within(yours).getByRole("status").textContent).toBe("Your turn")
   const other = screen.getByTestId("task-row-t2")
   expect(within(other).queryByRole("button", { name: "Review" })).toBeNull()
-  expect(within(other).getByRole("status").textContent).toBe("Queued")
+  expect(within(other).getByRole("status").textContent).toBe("To do")
+  fireEvent.click(within(yours).getByRole("button", { name: "More actions for Do it" }))
+  expect(await screen.findByRole("menuitem", { name: "Mark as done" })).toBeTruthy()
 })
 
-test("a task that waits, for a command its agent left running or for a teammate, is under Waiting and says for what", async () => {
+test("a task that waits, for a command its agent left running or for a teammate, is under In progress and says for what", async () => {
   e.open.mockResolvedValue([task({ id: "t1", taskChatId: "tc1" }), task({ id: "t2", taskChatId: "tc2" }), task({ id: "t3", taskChatId: "tc3" })])
   e.running.mockResolvedValue([{ id: "w1", chatId: "tc1", agentId: "a1", command: "bun test", why: "Test suite", state: "running", exitCode: null, until: null, startedAt: 1, endedAt: null }])
   show()
-  const group = await screen.findByRole("region", { name: "Waiting" })
+  const group = await screen.findByRole("region", { name: "In progress" })
   expect(within(group).getByTestId("task-row-t1").textContent).toContain("waits for: test suite")
   act(() => e.push.current?.(status({ chatId: "tc3", state: "idle", waits: [{ agentId: "a1", on: ["a2"], taskChatId: null }] })))
   expect(within(group).getByTestId("task-row-t3").textContent).toContain("waits for: a2")
-  expect(within(screen.getByRole("region", { name: "Queued" })).getByTestId("task-row-t2")).toBeTruthy()
+  expect(within(screen.getByRole("region", { name: "To do" })).getByTestId("task-row-t2")).toBeTruthy()
 })
 
 test("a task that waits for a time says until when", async () => {
@@ -95,7 +96,7 @@ test("a task that waits for a time says until when", async () => {
   // Built from this computer's own calendar, so it reads the same in any zone, and is never today.
   e.running.mockResolvedValue([{ id: "w1", chatId: "tc1", agentId: "a1", command: "", why: "Look again", state: "running", exitCode: null, until: new Date(2020, 2, 4, 14, 30).getTime(), startedAt: 1, endedAt: null }])
   show()
-  const group = await screen.findByRole("region", { name: "Waiting" })
+  const group = await screen.findByRole("region", { name: "In progress" })
   expect(within(group).getByTestId("task-row-t1").textContent).toMatch(/waits until Mar 4 at 02:30\sPM/)
   expect(group.textContent).not.toContain("Look again")
 })
@@ -107,10 +108,14 @@ test("the groups come in priority order and the closed ones only on All", async 
   show()
   await screen.findByTestId("task-row-q")
   const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))
-  expect(names).toEqual(["Needs you", "Blocked", "Queued"])
+  expect(names).toEqual(["Waiting for you", "To do"])
+  expect(screen.getAllByTestId(/task-row-/).map((row) => row.dataset.testid)).toEqual(["task-row-n", "task-row-b", "task-row-q"])
   expect(screen.queryByTestId("task-row-d")).toBeNull()
   fireEvent.click(screen.getByRole("tab", { name: "All" }))
-  expect(await screen.findByTestId("task-row-d")).toBeTruthy()
+  const done = await screen.findByRole("button", { name: /Done|Completed/ })
+  expect(screen.queryByTestId("task-row-d")).toBeNull() // folded
+  fireEvent.click(done)
+  expect(screen.getByTestId("task-row-d")).toBeTruthy()
 })
 
 test("a planned task starts from its row, and Mark as done closes", async () => {
@@ -118,7 +123,8 @@ test("a planned task starts from its row, and Mark as done closes", async () => 
   show()
   fireEvent.click(await screen.findByRole("button", { name: "Start" }))
   await waitFor(() => expect(e.start).toHaveBeenCalledWith("plan"))
-  fireEvent.click(screen.getByRole("button", { name: "Mark as done" }))
+  fireEvent.click(within(screen.getByTestId("task-row-t1")).getByRole("button", { name: "More actions for Do it" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Mark as done" }))
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
 })
 
@@ -153,13 +159,13 @@ test("a planned task shows the text it will start with, and starts from there; E
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Task: Do it" })).toBeNull())
 })
 
-test("a status that arrives moves the task to Working", async () => {
+test("a status that arrives moves the task to In progress", async () => {
   e.open.mockResolvedValue([task({ id: "t1" })])
   show()
   await screen.findByTestId("task-row-t1")
-  expect(screen.getByRole("region", { name: "Queued" })).toBeTruthy()
+  expect(screen.getByRole("region", { name: "To do" })).toBeTruthy()
   act(() => e.push.current?.(status({ label: "Ana is writing" })))
-  expect(await screen.findByRole("region", { name: "Working now" })).toBeTruthy()
+  expect(await screen.findByRole("region", { name: "In progress" })).toBeTruthy()
   expect(screen.getByText(/Ana is writing/)).toBeTruthy()
 })
 
@@ -206,14 +212,14 @@ test("a card dragged to Done closes it, and a closed one dragged to a live colum
   expect(screen.getByRole("status").textContent).toContain("Open statuses update automatically")
   expect(card.hasAttribute("draggable")).toBe(false)
   fireEvent.dragStart(within(card).getByTitle("Drag to Done to close the task."), { dataTransfer: dt })
-  expect(screen.getByTestId("tasks-col-queued").dataset.drop).toBe("dim")
+  expect(screen.getByTestId("tasks-col-todo").dataset.drop).toBe("dim")
   expect(done.dataset.drop).toBe("takes")
   fireEvent.drop(done, { dataTransfer: dt })
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
 
   const dt2 = dataTransfer()
   fireEvent.dragStart(within(screen.getByTestId("task-card-d")).getByTitle("Drag to any open column to reopen the task."), { dataTransfer: dt2 })
-  fireEvent.drop(screen.getByTestId("tasks-col-queued"), { dataTransfer: dt2 })
+  fireEvent.drop(screen.getByTestId("tasks-col-todo"), { dataTransfer: dt2 })
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("d", null))
 })
 
@@ -222,7 +228,7 @@ test("an open card dropped on another live column springs back and says why", as
   await board()
   const dt = dataTransfer()
   fireEvent.dragStart(within(screen.getByTestId("task-card-t1")).getByTitle("Drag to Done to close the task."), { dataTransfer: dt })
-  fireEvent.drop(screen.getByTestId("tasks-col-working"), { dataTransfer: dt })
+  fireEvent.drop(screen.getByTestId("tasks-col-doing"), { dataTransfer: dt })
   expect((await screen.findByRole("status")).textContent).toContain("Columns follow what the agent is doing")
   expect(e.close).not.toHaveBeenCalled()
   expect(screen.getByTestId("task-card-t1").hasAttribute("data-back")).toBe(true)
@@ -231,17 +237,18 @@ test("an open card dropped on another live column springs back and says why", as
 test("a column draws 20 cards and the rest are behind See all", async () => {
   e.open.mockResolvedValue(Array.from({ length: 23 }, (_, i) => task({ id: `t${i}`, taskChatId: null })))
   const done = await board()
-  expect(within(screen.getByTestId("tasks-col-queued")).getAllByTestId(/task-card-/)).toHaveLength(20)
+  expect(within(screen.getByTestId("tasks-col-todo")).getAllByTestId(/task-card-/)).toHaveLength(20)
   expect(done).toBeTruthy()
-  fireEvent.click(within(screen.getByTestId("tasks-col-queued")).getByRole("button", { name: "See all" }))
+  fireEvent.click(within(screen.getByTestId("tasks-col-todo")).getByRole("button", { name: "See all" }))
   expect(await screen.findByTestId("task-row-t22")).toBeTruthy()
 })
 
 test("an empty column says so, and the card has a keyboard way to close", async () => {
   e.open.mockResolvedValue([task({ id: "t1" })])
   await board()
-  expect(within(screen.getByTestId("tasks-col-blocked")).getByText("No tasks")).toBeTruthy()
-  fireEvent.click(within(screen.getByTestId("task-card-t1")).getByRole("button", { name: "Mark as done" }))
+  expect(within(screen.getByTestId("tasks-col-doing")).getByText("No tasks")).toBeTruthy()
+  fireEvent.click(within(screen.getByTestId("task-card-t1")).getByRole("button", { name: "More actions for Do it" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Mark as done" }))
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
 })
 
@@ -345,6 +352,16 @@ test("suggestions show only in their tab, and a refused Hide brings the row back
   await waitFor(() => expect(screen.queryByTestId("suggestion-s1")).toBeNull())
 })
 
+test("the search narrows the list by title, accents aside", async () => {
+  e.open.mockResolvedValue([task({ id: "t1", title: "Página de frete" }), task({ id: "t2", title: "Banner" })])
+  show()
+  await screen.findByTestId("task-row-t2")
+  fireEvent.click(screen.getByRole("button", { name: "Search tasks" }))
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "pagina" } })
+  expect(screen.queryByTestId("task-row-t2")).toBeNull()
+  expect(screen.getByTestId("task-row-t1")).toBeTruthy()
+})
+
 // ---- new task ----
 
 test("the dialog posts the task from the channel's lead, planned, the title trimmed", async () => {
@@ -361,7 +378,7 @@ test("the dialog posts the task from the channel's lead, planned, the title trim
   fireEvent.click(within(dialog).getByRole("switch", { name: "Start now" }))
   fireEvent.click(within(dialog).getByRole("button", { name: "Create" }))
   await waitFor(() => expect(e.create).toHaveBeenCalledWith({ agentId: "a2", chatId: "c1", start: false, title: "Ship the release" }))
-  expect(await screen.findByText("Task added to Queued")).toBeTruthy()
+  expect(await screen.findByText("Task added to To do")).toBeTruthy()
 })
 
 test("a title that is empty stays in the dialog with its problem", async () => {

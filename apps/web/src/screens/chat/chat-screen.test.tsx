@@ -114,6 +114,7 @@ test("a reply cut by the pause stays as paused, its command as interrupted and n
   await push({ _tag: "step-finished", step: { ...run, status: "refused", output: `${STEP_CUT} It may or may not have taken effect.` } })
   await push({ _tag: "queued", turn: turn("queued") })
   expect(await screen.findByText("Paused")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Paused" }))
   expect(screen.getByText("interrupted")).toBeTruthy()
   expect(screen.queryByText(/failed|refused/)).toBeNull()
   await push({ _tag: "turn-started", turn: turn("running") })
@@ -129,7 +130,7 @@ test("a question is a card in the reply, not above the box, and its answer stays
   await push(snapshot([message("m1", { role: "user", text: "Start it", agentId: null })]))
   await push({ _tag: "turn-started", turn: turn("running") })
   await push({ _tag: "approval", approval: question })
-  const card = (await screen.findByRole("radio", { name: "8080" })).closest<HTMLElement>("[role=region]")!
+  const card = (await screen.findByRole("radio", { name: "8080" })).closest<HTMLElement>("section[aria-label]")!
   expect(card.closest("[data-testid=chat-bottom]")).toBeNull()
   fireEvent.click(screen.getByRole("radio", { name: "8080" }))
   fireEvent.click(within(card).getByRole("button", { name: "Send" }))
@@ -225,6 +226,8 @@ test("an answered question keeps its options with the one chosen, and a typed an
   await open()
   await push(snapshot([message("m1", { text: "Done.", turnId: "t1", steps: [step("3000")] }), message("m2", { text: "Again.", turnId: "t2", steps: [step("5000")] })]))
   const [picked, typed] = await screen.findAllByRole("group", { name: "The agent asked a question" })
+  fireEvent.click(within(picked!).getByRole("button", { name: /Which port/ }))
+  fireEvent.click(within(typed!).getByRole("button", { name: /Which port/ }))
   expect(within(picked!).getAllByRole("listitem").map((o) => [o.textContent, o.getAttribute("aria-current")])).toEqual([["8080", null], ["3000", "true"]])
   expect(within(picked!).queryByText("Your answer")).toBeNull()
   expect(within(typed!).getAllByRole("listitem").every((o) => !o.hasAttribute("aria-current"))).toBe(true)
@@ -251,6 +254,7 @@ test("a long answer shows a few lines with Show all, live and saved alike", asyn
   await push({ _tag: "turn-started", turn: turn("running") })
   await push({ _tag: "step-finished", step: askStep({ output: long }) })
   const asked = await screen.findByRole("group", { name: "The agent asked a question" })
+  fireEvent.click(within(asked).getByRole("button", { name: /Which port/ }))
   const clamped = () => asked.querySelector("[data-clamped]")
   expect(clamped()?.textContent).toBe(long)
   fireEvent.click(within(asked).getByRole("button", { name: "Show all" }))
@@ -260,7 +264,9 @@ test("a long answer shows a few lines with Show all, live and saved alike", asyn
   // The saved reply carries the same text, so nothing grows when the turn ends.
   await push({ _tag: "turn-completed", turn: turn("completed"), message: message("m2", { text: "Done.", turnId: "t1", steps: [{ tool: ASK_TOOL_NAME, args: "{}", status: "ok", result: long, title: "Which port?", at: 0 }] }) })
   await waitFor(() => expect(screen.getByText("Done.")).toBeTruthy())
-  expect(within(screen.getByRole("group", { name: "The agent asked a question" })).getByText(long)).toBeTruthy()
+  const saved = screen.getByRole("group", { name: "The agent asked a question" })
+  fireEvent.click(within(saved).getByRole("button", { name: /Which port/ }))
+  expect(saved.querySelector("[data-clamped]")?.textContent).toBe(long)
 })
 
 test("Enter pressed twice sends one answer", async () => {
@@ -425,22 +431,53 @@ test("a task chat says whose task it is, with a way back, in the full view only"
   expect(screen.queryByRole("button", { name: "Open the chat" })).toBeNull()
 })
 
-test("a step shows only its title; what it ran opens on a press, live and saved alike", async () => {
+test("a step shows only its title; what it ran opens on a press, and what you opened stays open when the turn ends", async () => {
   await open()
   await push(snapshot([message("m1", { role: "user", text: "Look", agentId: null })]))
   await push({ _tag: "turn-started", turn: turn("running") })
-  await push({ _tag: "step-finished", step: askStep({ id: "s9", kind: "run", tool: null, title: "List the files", detail: "ls -la apps", chatId: undefined }) })
-  const live = await screen.findByRole("button", { name: "List the files" })
+  await push({ _tag: "step-finished", step: askStep({ id: "s9", kind: "run", tool: null, title: "List the files", detail: "ls -la apps", output: "web", chatId: undefined }) })
+  const line = await screen.findByRole("button", { name: "Working" })
+  expect(screen.queryByText("List the files")).toBeNull()
+  fireEvent.click(line)
+  const live = screen.getByRole("button", { name: "List the files" })
   expect(live.getAttribute("aria-expanded")).toBe("false")
   fireEvent.click(live)
-  expect(live.getAttribute("aria-expanded")).toBe("true")
   expect(screen.getByText("ls -la apps")).toBeTruthy()
-  await push({ _tag: "turn-completed", turn: turn("completed"), message: message("m2", { text: "Seen.", turnId: "t1", steps: [{ tool: "run", args: "git status", status: "ok", result: "clean", title: "Run a command", detail: "git status", at: 0 }] }) })
-  const saved = await screen.findByRole("button", { name: "Run a command" })
-  expect(saved.getAttribute("aria-expanded")).toBe("false")
-  fireEvent.click(saved)
+  expect(screen.getByText("web")).toBeTruthy()
+  await push({ _tag: "turn-completed", turn: turn("completed"), message: message("m2", { text: "Seen.", turnId: "t1", durationMs: 120_000, steps: [{ tool: "run", args: "git status", status: "ok", result: "clean", title: "Run a command", detail: "git status", at: 0 }] }) })
+  const worked = await screen.findByRole("button", { name: "Worked for 2m" })
+  expect(worked.getAttribute("aria-expanded")).toBe("true")
+  const saved = screen.getByRole("button", { name: "Run a command" })
   expect(saved.getAttribute("aria-expanded")).toBe("true")
-  expect(screen.getByText("git status")).toBeTruthy()
+  expect(screen.getByText("clean")).toBeTruthy()
+  fireEvent.click(saved)
+  expect(saved.getAttribute("aria-expanded")).toBe("false")
+})
+
+test("a finished reply keeps its work behind one line: remarks and results in the thread, the answer outside", async () => {
+  const step = (over: Record<string, unknown>) => ({ tool: "run", args: "bun test", status: "ok", result: " 5 pass\n 1 fail", title: "Ran the tests", detail: "bun test", at: 0, ...over })
+  await open()
+  await push(snapshot([message("m2", { text: "Let me look.Done, all good.", turnId: "t1", steps: [step({ at: 0 }), { tool: "edit", args: "src/a.ts", status: "ok", result: "", title: "Edited the sum", at: 12 }], changes: [{ path: "src/a.ts", status: "modified", added: 18, removed: 4 }] })]))
+  const line = await screen.findByRole("button", { name: "Worked" })
+  expect(line.getAttribute("aria-expanded")).toBe("false")
+  expect(screen.getByText("Done, all good.")).toBeTruthy()
+  expect(screen.queryByText("Let me look.")).toBeNull()
+  fireEvent.click(line)
+  expect(screen.getByText("Let me look.")).toBeTruthy()
+  expect(screen.getByText("1 failed").closest("button")?.textContent).toContain("Ran the tests")
+  expect(screen.getByText("+18 −4")).toBeTruthy()
+})
+
+test("a running reply's thread folds by itself when it ends, and only its current step is marked", async () => {
+  await open()
+  await push(snapshot([message("m1", { role: "user", text: "Look", agentId: null })]))
+  await push({ _tag: "turn-started", turn: turn("running") })
+  await push({ _tag: "step-started", step: askStep({ id: "s9", kind: "run", tool: null, title: "Reading the contract", detail: "cat contract", output: "", status: "running" }) })
+  const line = await screen.findByRole("button", { name: "Reading the contract" })
+  expect(line.getAttribute("aria-expanded")).toBe("false")
+  await push({ _tag: "turn-completed", turn: turn("completed"), message: message("m2", { text: "Read.", turnId: "t1", steps: [{ tool: "run", args: "cat contract", status: "ok", result: "", title: "Read the contract", at: 0 }] }) })
+  expect((await screen.findByRole("button", { name: "Worked" })).getAttribute("aria-expanded")).toBe("false")
+  expect(screen.queryByText("Read the contract")).toBeNull()
 })
 
 test("Reply quotes a message over the box, calls the agent who wrote it, and the sent bubble shows the quote", async () => {
@@ -655,7 +692,7 @@ test("a part whose agent left a command running says what it waits for; in its d
   expect(await screen.findByRole("complementary", { name: "Task: Part A" })).toBeTruthy()
 })
 
-test("on a phone the header's “…” reaches search, people and panels, and the + menu holds the model", async () => {
+test("on a phone search is in the header, “…” reaches people and panels, and the model is in the box", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width: 760px"), addEventListener() {}, removeEventListener() {} }))
   try {
     await open()
@@ -668,11 +705,11 @@ test("on a phone the header's “…” reaches search, people and panels, and t
         await new Promise((r) => setTimeout(r, 20))
       })
     }
-    await choose("More for this conversation", /^Find in this chat/)
+    fireEvent.click(screen.getByRole("button", { name: "Find in this chat" }))
     expect(screen.getByRole("searchbox")).toBeTruthy()
     await choose("More for this conversation", /^Panels/)
     expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeTruthy()
-    await choose("More options", /^Model/)
+    fireEvent.click(screen.getByRole("button", { name: /^Choose model/ }))
     expect(await screen.findByRole("dialog", { name: "Choose model" })).toBeTruthy()
   } finally {
     vi.unstubAllGlobals()

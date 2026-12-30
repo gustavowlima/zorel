@@ -5,9 +5,9 @@ import type { ComponentProps } from "react"
 export const logFailure = (what: string) => (error: unknown) => console.error(what, error)
 
 /** The monospace of addresses, codes and diffs (no token for it yet). */
-export const MONO = "font-[family-name:ui-monospace,monospace]"
+export const MONO = "font-mono"
 
-const GAPS = { normal: "gap-7 pb-8", tight: "gap-2" }
+const GAPS = { normal: "gap-12 phone:gap-8", tight: "gap-2" }
 
 /** A settings section's column of groups (`tight` for a short list of rows with no breathing room under it). */
 export function SetStack({ tight, className, ...props }: ComponentProps<"div"> & { tight?: boolean }) {

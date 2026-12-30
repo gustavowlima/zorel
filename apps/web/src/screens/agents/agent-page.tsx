@@ -13,14 +13,14 @@ import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { AccessTab } from "./access-tab"
 import { ActivityTab } from "./activity-tab"
-import { placeInProject, useModelCatalog, useStatuses } from "./data"
+import { openTalk, placeInProject, useModelCatalog, useStatuses } from "./data"
 import { MemoryTab } from "./memory-tab"
 import { ProfileTab } from "./profile-tab"
 import { AgentUsage } from "../usage/agent-usage"
-import { blankDraft, canSave, directChat, type Draft, draftChanged, draftKey, draftPayload, isTeammate, placesOf, savedDraft, termsPending } from "./rules"
+import { blankDraft, canSave, type Draft, draftChanged, draftKey, draftPayload, isTeammate, placesOf, savedDraft, termsPending } from "./rules"
 import { placesText } from "./where-menu"
 import { exportAgent } from "./transfer"
-import { Confirm, Dot, ErrorText, Hint, Lead, refusal } from "./ui"
+import { Confirm, ErrorText, Hint, Lead, refusal } from "./ui"
 import { Loaded } from "../../components/loaded"
 import { Crumbs } from "../../shell/crumbs"
 import { TopBar } from "../../shell/top-bar"
@@ -31,8 +31,8 @@ const LABELS: Record<Tab, () => string> = { profile: () => t("agent.tabs.profile
 /** The tabs a page shows: profile comes first; a new agent has its profile and its tools only. */
 const tabsShown = (isNew: boolean): Tab[] => (isNew ? ["profile", "tools"] : ["profile", "tools", "memory", "activity", "usage"])
 
-/** The page's own spacing over Page: its blocks sit 10px apart (`!`: Page's legacy rule is unlayered; drop it when Page moves to utilities). */
-const SCREEN = "@container gap-2.5!"
+/** The page's own spacing over Page: the header, the tabs and the open tab sit closer than a page's sections. */
+const SCREEN = "@container gap-8!"
 
 /** Unsaved profiles, kept for this run: leaving the page never loses them. */
 const kept = new Map<string, Draft>()
@@ -131,10 +131,8 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   }
   const talk = async () => {
     if (!agent) return
-    const direct = chats.state.kind === "ready" ? directChat(chats.state.data, agent) : undefined
     try {
-      const chat = direct ?? (await engine.agents.createChat(agent))
-      navigate(`/chat/${chat.id}`)
+      navigate(`/chat/${await openTalk(chats.state.kind === "ready" ? chats.state.data : [], agent)}`)
     } catch (e) {
       setError(refusal(e, t("agent.saveFailed")))
     }
@@ -162,13 +160,6 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   return (
     <Screen className={SCREEN}>
       <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} back={{ label: t("mobile.chat.back", { place: t("agents.title") }), onPress: () => navigate("/agents") }} crumbs={<Crumbs><Crumbs.Link onPress={() => navigate("/agents")}>{t("agents.title")}</Crumbs.Link><Crumbs.Current as="span">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</Crumbs.Current></Crumbs>}>
-        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
-        <Segmented role="tabs"
-          label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
-          options={tabsShown(isNew).map((id) => ({ id, label: LABELS[id]() }))}
-          value={tab}
-          onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
-        />
         {dirty && agent && (<><Hint as="span" className="whitespace-nowrap @max-[960px]/topbar:hidden">{t("agent.unsaved")}</Hint><Button onPress={discard}>{t("agent.discard")}</Button></>)}
         {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" size="md" iconSize={16} className="phone:bg-transparent" />} items={menu} onAction={onMenu} />}
         {dirty ? (
@@ -177,11 +168,23 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
           <Button variant="primary" onPress={() => void talk()}><CommentIcon size={16} aria-hidden className="hidden phone:block" />{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
         )}
       </TopBar>
-      <div className="flex flex-wrap items-center gap-4 pt-1 pb-5.5">
+      <div className="flex flex-wrap items-center gap-4">
         <AgentFace name={agent ? agent.name : draft.name} color={agent ? agent.color : draft.color} position={position} size={56} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere] phone:sr-only">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
-          <span className="flex items-center gap-1.5 text-body-sm text-fg-muted">{agent && <Dot />}{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
+          <h1 className="m-0 text-headline leading-headline font-semibold tracking-[-0.03em] [overflow-wrap:anywhere] phone:sr-only">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
+          <span className="text-fg-muted">{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
+        </div>
+      </div>
+      {/* Plain words under the name; on a narrow window they scroll sideways. */}
+      <div className="-mx-3 -mb-4 overflow-x-auto [scrollbar-width:none]">
+        <div className="w-max px-0.5">
+          {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
+            <Segmented role="tabs"
+              label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
+              options={tabsShown(isNew).map((id) => ({ id, label: LABELS[id]() }))}
+              value={tab}
+              onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
+            />
         </div>
       </div>
       {error && <ErrorText role="alert">{error}</ErrorText>}
@@ -192,7 +195,7 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
           <div><Button size="sm" onPress={() => engine.agents.update(agent.id, { archived: false }).catch((e: unknown) => setError(refusal(e, t("agent.saveFailed"))))}><Check size={16} aria-hidden />{t("agent.restoreArchived")}</Button></div>
         </Card>
       )}
-      <div role="tabpanel" className="ag-panel flex min-w-0 flex-col gap-7 [&_.zr-section-title]:text-lead [&_.zr-section-title]:leading-lead [&_.zr-section-title]:text-fg">{panels[tab]}</div>
+      <div role="tabpanel" className="ag-panel flex min-w-0 flex-col gap-12 phone:gap-8">{panels[tab]}</div>
       {confirmDelete && agent && (
         <Confirm isOpen title={t("agent.deleteTitle", { name: agent.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} onClose={() => setConfirmDelete(false)} onConfirm={() => void engine.agents.remove(agent.id).then(() => navigate("/agents"), (e: unknown) => setError(refusal(e, t("agent.saveFailed"))))} />
       )}

@@ -70,13 +70,8 @@ export const OWNER: Record<string, Draw> = {
     for (const [x, y] of [[5, 4.75], [13.75, 4.75], [5, 14], [13.75, 14]] as const) c.ownPath(`M${x + 1} ${y}H${x + 4.25}Q${x + 5.25} ${y} ${x + 5.25} ${y + 1}V${y + 4.25}Q${x + 5.25} ${y + 5.25} ${x + 4.25} ${y + 5.25}H${x + 1}Q${x} ${y + 5.25} ${x} ${y + 4.25}V${y + 1}Q${x} ${y} ${x + 1} ${y}Z`)
   },
   folder: (c) => c.ownPath("M4.75 7.5Q4.75 5.75 6.5 5.75H9.4Q10.1 5.75 10.55 6.3L11.6 7.6Q11.95 8 12.5 8H17.5Q19.25 8 19.25 9.75V16.75Q19.25 18.5 17.5 18.5H6.5Q4.75 18.5 4.75 16.75Z"),
-  agent: (c) => {
-    // hexagon ring with an open hexagon inside (the honeycomb of the logo), both on the canvas centre
-    const hex = (r: number) => [0, 1, 2, 3, 4, 5].map((i): [number, number] => [8 + r * Math.cos(((-90 + 60 * i) * Math.PI) / 180), 8 + r * Math.sin(((-90 + 60 * i) * Math.PI) / 180)])
-    c.body(hex(6), ["M", "M", "M", "M", "M", "M"])
-    const [t, , br, b, bl, tl] = hex(2.5)
-    c.open([t!, tl!, bl!, b!, br!, [br![0], 7.25]], [0, "T", "T", "T", "T", 0])
-  },
+  // an agent's face: a rounded square with two eyes
+  agent: (c) => c.ownPath("M8.5 4.75H15.5Q19.25 4.75 19.25 8.5V15.5Q19.25 19.25 15.5 19.25H8.5Q4.75 19.25 4.75 15.5V8.5Q4.75 4.75 8.5 4.75ZM9.25 10.5V13.5M14.75 10.5V13.5"),
   comment: (c) => c.ownPath("M6.5 5H17.5Q19.25 5 19.25 6.75V12.25Q19.25 14 17.5 14H12L8.25 18V14H6.5Q4.75 14 4.75 12.25V6.75Q4.75 5 6.5 5Z"),
   share: (c) => {
     for (const n of node) c.ownCircle(n[0], n[1], 2.25)

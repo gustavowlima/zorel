@@ -5,7 +5,6 @@
 import { BUDGET_PERIODS, type BudgetPeriod } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { AgentFace, Field, Section, Select, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
-import { Check } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { ColorField } from "./color-field"
@@ -80,7 +79,7 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
   )
   return (
     <>
-      <SettingsGroup title={t("agent.identity")} action={agent && !changed ? <span className="inline-flex h-6 items-center gap-1 rounded-control bg-success-soft px-2.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("agent.saved")}</span> : undefined}>
+      <SettingsGroup title={t("agent.identity")} action={agent && !changed ? <span className="text-small text-fg-muted">{t("agent.saved")}</span> : undefined}>
         <div className="flex flex-col gap-4 py-4">
           <div className="flex flex-wrap items-center gap-4">
             <AgentFace name={draft.name} color={color} position={position} size={56} />

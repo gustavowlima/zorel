@@ -1,34 +1,24 @@
 // How each kind of step looks and reads (apps/desktop routines/flow/kinds.rs), shared by the editor and a run's trace.
-// Each kind reads at a glance by its colour: the trigger keeps the blue (where it starts), an "Ask me" the warning (the
-// one step that waits for you), the end stays quiet; the steps between take the chart series.
+// The kinds are told apart by their icon, in quiet ink; only an "Ask me" (the one step that waits for you) is amber.
 import { t } from "@zorel/i18n"
+import { cx } from "@zorel/ui"
 import { Stop, Filter, CommentIcon, ShieldCheck, Split, Wrench, Bolt, type ZIcon } from "@zorel/icons"
 import { weekdayAbbr } from "../../agenda/format"
 import { tk } from "../i18n"
 import type { Kind, Node } from "./model"
 import { text } from "./model"
-import { Tile } from "../parts"
 import { weekly } from "../week"
 
-const LOOK: Record<Kind, { icon: ZIcon; color: string }> = {
-  trigger: { icon: Bolt, color: "var(--color-accent)" },
-  tool: { icon: Wrench, color: "var(--color-series-3)" },
-  agent: { icon: CommentIcon, color: "var(--color-series-7)" }, // a model call is a speech bubble, never an AI glyph
-  check: { icon: Filter, color: "var(--color-series-5)" },
-  condition: { icon: Split, color: "var(--color-series-2)" },
-  approval: { icon: ShieldCheck, color: "var(--color-warning)" },
-  end: { icon: Stop, color: "var(--color-text-dim)" }
-}
+const ICON: Record<Kind, ZIcon> = { trigger: Bolt, tool: Wrench, agent: CommentIcon /* a model call is a speech bubble, never an AI glyph */, check: Filter, condition: Split, approval: ShieldCheck, end: Stop }
 
-export const kindIcon = (kind: Kind): ZIcon => LOOK[kind].icon
+export const kindIcon = (kind: Kind): ZIcon => ICON[kind]
 
-/** The kind's tile: its icon on a soft wash of its colour. */
-export function KindTile({ kind, size = 36 }: { kind: Kind; size?: number }) {
-  const { icon: Icon, color } = LOOK[kind]
+export function KindTile({ kind }: { kind: Kind }) {
+  const Icon = ICON[kind]
   return (
-    <Tile color={color} size={size}>
-      <Icon size={Math.round(size * 0.5)} />
-    </Tile>
+    <span aria-hidden className={cx("inline-flex w-6 flex-none justify-center", kind === "approval" ? "text-warning" : "text-fg-muted")}>
+      <Icon size={18} />
+    </span>
   )
 }
 
@@ -45,8 +35,10 @@ export function title(n: Node): string {
   return tk(`flows.kind.${n.kind}`)
 }
 
-/** "Mon–Fri · 09:00", "Every day · 18:30", "Mon, Wed · 08:00". */
-function scheduleWords(cron: string): string | undefined {
+/** "Mon–Fri · 09:00", "Every day · 18:30", "Mon, Wed · 08:00", "Every 3 hours"; undefined: another shape, shown as the cron. */
+export function scheduleWords(cron: string): string | undefined {
+  const hours = /^0 \*\/(\d+) \* \* \*$/.exec(cron.trim())?.[1]
+  if (hours) return t("routines.everyHours", { count: Number(hours) })
   const w = weekly(cron)
   if (!w) return undefined
   const key = w.days.join(",")

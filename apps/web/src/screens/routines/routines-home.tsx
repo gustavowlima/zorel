@@ -1,6 +1,6 @@
 // Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
 import { read, write } from "../../platform/local-store"
-import { Button, EmptyState, Segmented, usePhone } from "@zorel/ui"
+import { Button, EmptyState, Page, Segmented, usePhone } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
@@ -31,22 +31,22 @@ export function RoutinesHome() {
   const pick = (id: string) => { setList(id === "list"); write(VIEW, id === "list" ? "1" : "0") }
 
   const header = (
-    <TopBar title={t("routines.title")}>
+    <TopBar title={t("routines.title")} wide={!list}>
       <Segmented label={t("routines.view")} options={[{ id: "week", label: t("routines.week") }, { id: "list", label: t("routines.list") }]} value={list ? "list" : "week"} onChange={pick} />
       <Button variant="primary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
     </TopBar>
   )
-  if (state.kind === "loading") return <RoutinePage>{header}<Loading /></RoutinePage>
-  if (state.kind === "failed") {
-    return <RoutinePage>{header}<Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} /></RoutinePage>
-  }
+  // The list scrolls with the page; the week fills the sheet and scrolls inside.
+  const frame = (content: React.ReactNode) =>
+    list ? <>{header}{content}</> : <RoutinePage className="pt-2">{header}{content}</RoutinePage>
+  if (state.kind === "loading") return frame(<Loading />)
+  if (state.kind === "failed") return frame(<Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} />)
   const around = state.data
-  return (
-    <RoutinePage>
-      {header}
+  return frame(
+    <>
       {list ? (
         around.routines.length === 0 ? (
-          <EmptyState scene="agenda" title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="secondary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} />
+          <Page><EmptyState scene="agenda" title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="secondary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} /></Page>
         ) : (
           <AgendaList around={around} error={acts.error} acts={{ run: (id) => void acts.run(id), toggle: (id, on) => void acts.toggle(id, on), history: (id) => setSheet({ id }), askDelete: setDeleting }} />
         )
@@ -59,6 +59,6 @@ export function RoutinesHome() {
       <RoutineSheet around={around} routineId={sheet?.id ?? null} runId={sheet?.run} error={acts.error} onClose={() => setSheet(null)} onRun={(id) => void acts.run(id)} onToggle={(id, on) => void acts.toggle(id, on)} />
       <DeleteDialog routine={deleting} onClose={() => setDeleting(null)} onDelete={(id) => void acts.remove(id)} />
       {acts.undo && <PauseToast id={acts.undo} onUndo={(id) => { acts.dismissUndo(); void acts.toggle(id, true) }} />}
-    </RoutinePage>
+    </>
   )
 }

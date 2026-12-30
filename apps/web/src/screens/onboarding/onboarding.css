@@ -40,9 +40,8 @@
 .zr-onb-cell[data-tone="on"] img { opacity: 1; }
 .zr-onb-cell[data-wait] .zr-onb-in { animation: zr-onb-breathe 1.6s ease-in-out infinite; }
 
-/* The face appears over the cell that waited for it, and its lines draw themselves (agent-face's own transition). */
+/* The face appears over the cell that waited for it. */
 .zr-onb-face { position: absolute; animation: zr-onb-face 500ms ease 200ms backwards; }
-@starting-style { .zr-onb-face .zr-face-edge { stroke-dashoffset: 1; opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .zr-onb-step, .zr-onb-step[data-leaving], .zr-onb-in, .zr-onb-face, .zr-onb-cell[data-wait] .zr-onb-in { animation: none; }

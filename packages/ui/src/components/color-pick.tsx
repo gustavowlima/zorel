@@ -41,7 +41,7 @@ export function ColorPick({ value, onChange, labels }: ColorPickProps) {
   const swatches = [...HUES.map((key) => ({ key, name: labels.hues[key] })), ...(custom ? [{ key: custom, name: labels.customNamed(custom) }] : [])]
   return (
     <div className="zr-colorpick flex flex-wrap items-center gap-2">
-      <RadioGroup aria-label={labels.group} orientation="horizontal" value={value ?? ""} onChange={onChange} className="zr-colorpick-group flex flex-wrap gap-2">
+      <RadioGroup aria-label={labels.group} orientation="horizontal" value={value ?? ""} onChange={onChange} className="zr-colorpick-group contents">
         {swatches.map((swatch) => (
           <Radio key={swatch.key} value={swatch.key} aria-label={swatch.name} className={SWATCH} style={{ background: hueColor(swatch.key) }} />
         ))}
@@ -85,7 +85,7 @@ function CustomColor({ start, labels, onUse }: { start: string | undefined; labe
         <Input
           aria-label={labels.hex}
           aria-invalid={invalid || undefined}
-          className={cx(inputStyles(), "zr-colorpick-hex min-w-0 flex-1 [font-family:var(--font-mono,monospace)]")}
+          className={cx(inputStyles(), "zr-colorpick-hex min-w-0 flex-1 font-mono")}
           value={typed}
           placeholder="#rrggbb"
           autoFocus

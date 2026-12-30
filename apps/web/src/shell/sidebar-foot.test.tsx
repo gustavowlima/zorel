@@ -9,8 +9,8 @@ const engine = vi.hoisted(() => ({
 }))
 vi.mock("../engine", () => ({ engine }))
 
-import { SidebarFoot, usePaused } from "./sidebar-foot"
-import { plansOf, rowsOf, toneOf } from "./usage-row"
+import { usePaused } from "./sidebar-foot"
+import { plansOf, rowsOf, toneOf, UsageRow, useUsageRows } from "./usage-row"
 
 setLocale("en")
 afterEach(cleanup)
@@ -26,9 +26,12 @@ beforeEach(() => {
 })
 
 const onUsage = vi.fn()
-function Foot({ folded = false }: { folded?: boolean }) {
-  const pause = usePaused()
-  return <SidebarFoot folded={folded} place={null} here="/" paused={pause.paused} pending={0} onInbox={() => {}} onTogglePause={pause.toggle} onUsage={onUsage} onSettings={() => {}} />
+function Foot() {
+  return <UsageRow {...useUsageRows()} onOpen={onUsage} />
+}
+function Pausing() {
+  const { paused, toggle } = usePaused()
+  return <button type="button" onClick={toggle}>{paused ? "Resume" : "Pause all agents"}</button>
 }
 
 test("the account closest to its limit comes first, signed-out ones are left out", () => {
@@ -39,19 +42,13 @@ test("the account closest to its limit comes first, signed-out ones are left out
   expect(tones).toEqual(["ok", "warning", "critical"])
 })
 
-test("with no AI connected there is a plain Usage button", async () => {
-  render(<Foot />)
-  expect(screen.getByRole("button", { name: "Usage" })).toBeTruthy()
-})
-
-for (const folded of [false, true])
-  test(`each AI says its limits and opens Usage, and every window is read once they are known (folded: ${folded})`, async () => {
+test("each AI says its limits and opens Usage, and every window is read once they are known", async () => {
     onUsage.mockClear()
     const week = { id: "seven_day", usedPercent: 95, resetsAt: Date.now() + 2 * 86_400_000 }
     engine.usage.accounts.mockResolvedValueOnce([account("Claude", [week]), account("Gemini", [])])
     // What the reading brings: a turn's notice had only said the week.
     engine.usage.accounts.mockResolvedValue([account("Claude", [week, { id: "five_hour", usedPercent: 12, resetsAt: null }, { id: "model:Opus", usedPercent: 0, resetsAt: null }]), account("Gemini", [])])
-    render(<Foot folded={folded} />)
+    render(<Foot />)
     const claude = await screen.findByRole("button", { name: "Usage, Claude, Weekly 5% left, 5-hour 88% left" })
     expect(engine.usage.readLimits.mock.calls).toEqual([["Claude", false], ["Gemini", false]])
     fireEvent.keyDown(document.body, { key: "Tab" }) // a keyboard focus shows the tip too
@@ -71,7 +68,7 @@ test("limits go by what they cover, the longest window outside", () => {
 })
 
 test("Pause all agents asks the engine and turns into Resume; a refusal puts it back", async () => {
-  render(<Foot folded />)
+  render(<Pausing />)
   fireEvent.click(screen.getByRole("button", { name: "Pause all agents" }))
   await waitFor(() => expect(engine.workspaces.setPaused).toHaveBeenCalledWith(true))
   expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy()
@@ -83,7 +80,7 @@ test("Pause all agents asks the engine and turns into Resume; a refusal puts it 
 
 test("a pause made in another window shows here too", async () => {
   engine.changes.mockClear()
-  render(<Foot folded />)
+  render(<Pausing />)
   expect(await screen.findByRole("button", { name: "Pause all agents" })).toBeTruthy()
   engine.workspaces.paused.mockResolvedValue(true)
   engine.changes.mock.calls[0]![0]({ list: "pause" })

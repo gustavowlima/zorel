@@ -4,7 +4,7 @@
 // system keychain by the engine), the CLI's version, whether a local server answers, and the models it offers.
 // Zorel never reads a CLI's login: the engine only reports who is signed in.
 import { t } from "@zorel/i18n"
-import { Button, Note, Pill, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
+import { Button, Note, Pill, SettingRow, SettingsGroup , SettingsSkeleton, usePhone } from "@zorel/ui"
 import { Check } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate, useParams } from "react-router"
@@ -105,6 +105,9 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
   const missing = isMissing(provider, state)
   const name = t(`providers.names.${provider.id}`)
   const [error, setError] = useState<string | null>(null)
+  // On a phone the top bar has the page's heading already.
+  const phone = usePhone()
+  const Title = phone ? "h2" : "h1"
   // Keyed: the program's section moves down once installed and keeps its "installed" line.
   const subscriptions = provider.account && <Subscriptions key="subscriptions" provider={provider.account} name={name} state={state} data={data} setError={setError} />
   const key = provider.key && <KeySection key="key" provider={provider} keyName={provider.key} state={state} data={data} />
@@ -113,11 +116,11 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
   return (
     <SetStack>
       <div className="flex items-center gap-3">
-        <BackButton label={t("settings.providers")} onPress={() => navigate("/settings/providers")} />
+        {!phone && <BackButton label={t("settings.providers")} onPress={() => navigate("/settings/providers")} />}
         <ProviderMark provider={provider} size="lg" />
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="m-0 text-metric leading-metric font-semibold">{name}</h1>
+            <Title className="m-0 text-headline leading-headline font-semibold tracking-[-0.03em]">{name}</Title>
             <Pill tone={connected ? "success" : "neutral"}>{connected ? t("providers.isConnected") : t(missing ? "providers.notInstalled" : "providers.notConnected")}</Pill>
           </div>
           <Hint>{agentsLine(provider, agents)}</Hint>

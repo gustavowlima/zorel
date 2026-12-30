@@ -3,11 +3,20 @@
 // board's drop rules. Pure (ported from zorel-model `tasks.rs`).
 import type { Agent, Approval, Chat, ChatStatus, NewTask, Suggestion, Task, Wait } from "./types"
 
-/** One live state per open task, in priority order (027 design, "Live states"); `done` is the board's closed column. */
+/** One live state per open task, in priority order (027 design, "Live states"); `done` is the closed ones. */
 export type TaskState = "needs" | "blocked" | "yours" | "working" | "waiting" | "queued" | "done"
 
-/** The open states in the order their groups and columns are drawn. */
-export const OPEN: readonly TaskState[] = ["needs", "blocked", "yours", "working", "waiting", "queued"]
+/** The open groups, drawn in this order by the list and the board, each with its states in priority order. */
+export const GROUPS = [
+  { id: "you", states: ["needs", "blocked", "yours"] },
+  { id: "doing", states: ["working", "waiting"] },
+  { id: "todo", states: ["queued"] }
+] as const satisfies readonly { id: string; states: readonly TaskState[] }[]
+
+export type GroupId = (typeof GROUPS)[number]["id"] | "done"
+
+/** A group's tasks, the most pressing state first. */
+export const inGroup = <T extends { state: TaskState }>(open: readonly T[], states: readonly TaskState[]): T[] => states.flatMap((state) => open.filter((o) => o.state === state))
 
 /** The chat the task's work happens in: its own hand-off chat, else the chat it came from. */
 export const workChat = (task: Task): string => task.taskChatId ?? task.chatId
@@ -116,10 +125,14 @@ export interface Filters {
   /** The chat the list is narrowed to; null: every one. */
   channel: string | null
   agent: string | null
+  /** What was typed in the search, matched against titles. */
+  query?: string
 }
 
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+
 export const keeps = (task: Task, filters: Filters): boolean =>
-  (filters.channel === null || filters.channel === task.chatId) && (filters.agent === null || filters.agent === task.agentId)
+  (filters.channel === null || filters.channel === task.chatId) && (filters.agent === null || filters.agent === task.agentId) && plain(task.title).includes(plain(filters.query?.trim() ?? ""))
 
 /**
  * What dropping a card on a column does. Cards move only to and from Done (the live columns follow what the agents do):

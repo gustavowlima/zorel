@@ -24,7 +24,7 @@ The set follows the owner spec, approved on 2026-12-07 from eight reference icon
 | Optical size | Round parts use the same extents as square ones; symmetric shapes centre exactly on 12. A square that fills the whole live box (panels, sheet, table, grid, send, group, row/column insert) is drawn through `c.optical` at 0.9 around the centre (box 4.25..19.75), so it does not read bigger than a circle or a glyph beside it. |
 | Modifier (plus) | Top-right, centre at nominal (11.5, 4.5), arms 2 / 1.75 / 1.5 from the centre (24 / 20 / 16), round caps. The base outline is cut by a circle of radius 5 / 4.5 / 4 around the centre: the stroke stops at the gap, no fill-only shape sits behind it. Where the corner is a fold (the document) the plus takes the fold's place. Other modifiers (a badge, a slash) are also cut by a gap or are a ring. A positional plus (row and column insert) is a dot ring in the half it adds to at 24, and is dropped at 20 and 16 (the divider moves to the narrow side instead). |
 | Slash | The off state of an icon (`eye-off`, `pin-off`, `cloud-off`) is a diagonal line with the shape cut around it by radius 1.5 + gap (gap 1 / 1.25 / 1.5 at 16 / 20 / 24). |
-| Signature | Round joins, small rings for dots, a plus top-right with a gap. No AI sparkle: the agent is a hexagon ring with an open hexagon inside (the honeycomb of the logo). |
+| Signature | Round joins, small rings for dots, a plus top-right with a gap. No AI sparkle: the agent is its own face, a rounded square with two eyes. |
 | Selected state | There is no filled state. `filled` and `fill` are accepted by the components and ignored. A selected icon is shown with colour and a background at the call site. |
 
 ## Pipeline
@@ -70,7 +70,7 @@ Defined in `draw/icons-kinds.ts` and the pipeline; copy by calling the same help
 - Plus modifier and its gap: `c.cutShape` / `c.cutBox`, plus centre nominal (11.5, 4.5); used by `comment-plus`, `file-plus`, `image-plus`.
 - Dots: `c.dot(x, y)` (ring r .5), `c.dot(x, y, true)` the bigger ring.
 - Arrow head: two arms from the tip, 45 degrees from the shaft (turn arrows use 56 degrees at 16 and 3 x sc nominal at most).
-- Hexagon (agent): pointy-top hexagon ring with rounded corners and an open hexagon in the middle, both on the centre.
+- Face (agent): a rounded square with two short upright eyes, on the centre.
 - Stem and base of the bell, the pillars of the trash, the circles of sliders: copy from `icons-owner.ts`.
 
 ## Decisions
@@ -90,7 +90,7 @@ Defined in `draw/icons-kinds.ts` and the pipeline; copy by calling the same help
 - **No fills, no solid parts.** The earlier set had a translucent selected fill and solid parts (table header, board note, dots). Both are gone: the selected state is styled by the app with colour and background. `filled` stays in the component props only so call sites keep compiling.
 - **Junction convention.** From the owner examples: a line may end on another shape's centre line (settings and share lines end on a ring). That counts as a join and is allowed with the relaxed centre distance above.
 - **Tips and circles may pass the box by one grid step**, so a search handle, a pin tip or a circle does not look smaller than a box.
-- **Where a nominal source is tight at 16, the 16 drawing is raw**: `sort`, `trash`, `sliders`, `grid-2x2`, `agent`, `share`, `people` (and `sliders` and `bell` at 20) are drawn by hand in owner coordinates in `icons-owner.ts`.
+- **Where a nominal source is tight at 16, the 16 drawing is raw**: `sort`, `trash`, `sliders`, `grid-2x2`, `share`, `people` (and `sliders` and `bell` at 20) are drawn by hand in owner coordinates in `icons-owner.ts`.
 - **Components are drop-ins for the old library type**: `ZIcon` takes `size`, `className`, `style`, `title`, `aria-label`, `aria-hidden`, `color` (CSS colour), any other SVG attribute; `strokeWidth`, `absoluteStrokeWidth`, `filled` and `fill` are accepted and ignored. Components whose id would shadow a browser global get the suffix `Icon` (`ErrorIcon`, `DocumentIcon`, `ImageIcon`, `FileIcon`, `TextIcon`, `CommentIcon`, `HistoryIcon`).
 - **Mapped, not drawn**: Orbit maps to `agent`. Other old names without a close object were drawn as objects: Box = `package`, Cpu = `chip`, Brain = `brain`, Zap = `bolt`, Home and House = `house`, Send = `send` (arrow up in a rounded square), SquareTerminal = `terminal-window`.
 - **comment-plus is the cut-out variant** (the plus in the bubble's top-right corner, the outline cut around it). The inside-plus candidate is also drawn in the gallery.

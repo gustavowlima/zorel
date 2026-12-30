@@ -3,15 +3,15 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, ContextMenu, EmptyState, IconButton, Menu, Presence, Segmented, type MenuProps, type SelectOption, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, ContextMenu, EmptyState, IconButton, Menu, Page, Presence, Segmented, type MenuProps, type SelectOption } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
-import { ROW_LIST } from "../row-list"
 import { Toast } from "../toast"
 import { Board as BoardIcon, Clock, Filter, List, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { usePhone } from "../../shell/phone-nav"
+import { useScreenSearch } from "../../shell/screen-search"
 import { useShortcut } from "../../shell/shortcuts"
 import { ACTIVE_TOOL, PageControls, TopBar } from "../../shell/top-bar"
 import { time } from "../agenda/format"
@@ -20,12 +20,12 @@ import { useLive, useSuggestions, useTasksData, type TasksData } from "./data"
 import { m } from "./messages"
 import { NewTaskDialog } from "./new-task-dialog"
 import { usePref } from "./prefs"
-import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, suggestionExpired, workChat, type Filters, type TaskState } from "./rules"
+import { callable, GROUPS, inGroup, keeps, lastUsed, recentlyClosed, stateOf, suggestionExpired, workChat, type Filters, type TaskState } from "./rules"
 import { SuggestInvite } from "./suggest-invite"
 import { Suggestions } from "./suggestions"
-import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
+import { agentName, CARD, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
 import { TaskDrawer } from "./task-drawer"
-import { taskEntries, taskIcon, type TaskMenuProps } from "./task-menu"
+import { canStart, taskEntries, taskIcon, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
 
 /** How long the "task created" notice stays. */
@@ -34,6 +34,7 @@ const CREATED_TOAST_MS = 6000
 type Tab = "today" | "all" | "scheduled" | "suggestions"
 const TABS: readonly Tab[] = ["today", "all", "scheduled", "suggestions"]
 const VIEWS = ["list", "board"] as const
+const GROUP_NAME = { you: "groupYou", doing: "groupDoing", todo: "groupTodo" } as const
 
 export default function Tasks() {
   const navigate = useNavigate()
@@ -44,6 +45,10 @@ export default function Tasks() {
   const [chosenView, setView] = usePref<(typeof VIEWS)[number]>("zorel.tasksView", VIEWS, "list")
   const view = usePhone() ? "list" : chosenView // a board needs its columns side by side
   const [filters, setFilters] = useState<Filters>({ channel: null, agent: null })
+  const [query, setQuery] = useState("")
+  const searching = tab === "today" || tab === "all"
+  const search = useScreenSearch({ label: m("searchTasks"), value: query, onChange: setQuery, enabled: searching })
+  const [doneOpen, setDoneOpen] = useState(false)
   const [dialog, setDialog] = useState<{ start: boolean } | null>(null)
   const [created, setCreated] = useState<{ task: Task; n: number } | null>(null)
   const [suggestFailed, setSuggestFailed] = useState(false)
@@ -139,7 +144,9 @@ export default function Tasks() {
           running={running}
           tab={tab}
           view={view}
-          filters={filters}
+          filters={{ ...filters, query }}
+          doneOpen={doneOpen}
+          onToggleDone={() => setDoneOpen((open) => !open)}
           setFilters={setFilters}
           setView={setView}
           suggestions={shownSuggestions}
@@ -154,7 +161,10 @@ export default function Tasks() {
           onAction={act}
           onNew={(startNow) => setDialog({ start: startNow })}
           onSeeAll={(done) => {
-            if (done) setTab("all")
+            if (done) {
+              setTab("all")
+              setDoneOpen(true)
+            }
             setView("list")
           }}
           onStartSuggestion={startSuggestion}
@@ -169,11 +179,14 @@ export default function Tasks() {
   const seen = ready && openId ? [...ready.open, ...ready.closed].find((task) => task.id === openId) : undefined
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <TopBar title={t("tasks.title")}>
+      <TopBar title={t("tasks.title")} wide={view === "board" && searching}>
+        {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
         <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: tabLabel(id) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
-        {newButton("tasks-new")}
+        {/* A task open and not started has its own blue Start: this one steps back. */}
+        {newButton("tasks-new", seen && canStart(seen, stateOf(seen, approvals, statuses, running)) ? "secondary" : "primary")}
       </TopBar>
+      {search.bar}
       <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
         <Presence show={seen !== undefined}>
@@ -239,6 +252,8 @@ interface BoardProps extends TaskMenuProps {
   tab: Tab
   view: (typeof VIEWS)[number]
   filters: Filters
+  doneOpen: boolean
+  onToggleDone: () => void
   setFilters: (f: Filters) => void
   setView: (v: (typeof VIEWS)[number]) => void
   suggestions: Parameters<typeof Suggestions>[0]["suggestions"]
@@ -272,8 +287,10 @@ function TasksBoard(p: BoardProps) {
   if (tab === "suggestions") {
     if (p.suggestions.length === 0) return <EmptyState scene="tasks" title={t("tasks.suggestionsEmpty")} />
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-(--page-pad) pt-6 pb-6.5">
-        <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Page>
+          <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} />
+        </Page>
       </div>
     )
   }
@@ -317,79 +334,61 @@ function TasksBoard(p: BoardProps) {
   )
 
   const nothing = open.length === 0 && (today || closed.length === 0)
+  const searched = !!filters.query?.trim()
 
-  let list: ReactNode
+  const failed = p.updateFailed && (
+    <p className="m-0 text-small text-danger" role="alert">
+      {m("updateFailed")}
+    </p>
+  )
+
   if (board) {
-    list = (
-      <Board
-        open={open}
-        closed={closed}
-        crew={crew}
-        openId={p.openId}
-        onSee={p.onSee}
-        onClose={p.onClose}
-        onNewPlanned={() => p.onNew(false)}
-        onSeeAll={p.onSeeAll}
-        onMenu={p.onMenu}
-        onAction={p.onAction}
-      />
-    )
-  } else if (nothing) {
-    list = (
-      <EmptyState scene="tasks" title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
-    )
-  } else {
-    const groups: { state: TaskState; tasks: typeof open }[] = OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) }))
-    list = (
-      <div className="flex flex-col gap-4.5">
-        {groups
-          .filter((g) => g.tasks.length > 0)
-          .map((g) => (
-            <Group key={g.state} state={g.state} title={t(`tasks.group.${g.state}`)} count={g.tasks.length} note={g.state === "yours" ? t("tasks.yoursNote") : undefined}>
-              <ul className={ROW_LIST}>
-                {g.tasks.map(({ task, state }) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    state={state}
-                    crew={crew}
-                    openId={p.openId}
-                    onSee={p.onSee}
-                    onOpen={p.onOpen}
-                    onStart={p.onStart}
-                    onDone={(x) => p.onClose(x, "done")}
-                    onMenu={p.onMenu}
-                    onAction={p.onAction}
-                  />
-                ))}
-              </ul>
-            </Group>
-          ))}
-        {tab === "all" && closed.length > 0 && (
-          <Group state="done" title={t("tasks.group.done")} count={closed.length}>
-            <ul className={ROW_LIST}>
-              {closed.map((task) => (
-                <TaskRow key={task.id} task={task} state="done" crew={crew} openId={p.openId} onSee={p.onSee} onOpen={p.onOpen} onMenu={p.onMenu} onAction={p.onAction} />
-              ))}
-            </ul>
-          </Group>
-        )}
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-(--page-pad) pt-2 pb-4">
+        {controls}
+        {failed}
+        <Board open={open} closed={closed} crew={crew} openId={p.openId} onSee={p.onSee} onClose={p.onClose} onNewPlanned={() => p.onNew(false)} onSeeAll={p.onSeeAll} onMenu={p.onMenu} onAction={p.onAction} />
       </div>
     )
   }
 
+  const row = { crew, openId: p.openId, onSee: p.onSee, onOpen: p.onOpen, onMenu: p.onMenu, onAction: p.onAction }
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-6 phone:pt-2 pl-(--page-pad)">
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       {controls}
-      {p.updateFailed && (
-        <p className="m-0 text-small text-danger" role="alert">
-          {m("updateFailed")}
-        </p>
-      )}
-      <div className={cx("flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pb-6.5", !board && "pr-(--page-pad)")}>
-        {list}
-        {today && !board && <SuggestInvite />}
-      </div>
+      <Page className="phone:pt-0">
+        {failed}
+        {nothing &&
+          (searched ? (
+            <EmptyState scene="tasks" title={m("noMatch")} />
+          ) : (
+            <EmptyState scene="tasks" title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
+          ))}
+        {GROUPS.map(({ id, states }) => {
+          const tasks = inGroup(open, states)
+          if (tasks.length === 0) return null
+          return (
+            <Group key={id} title={m(GROUP_NAME[id])} count={tasks.length}>
+              <ul className={CARD}>
+                {tasks.map(({ task, state }, at) => (
+                  <TaskRow key={task.id} task={task} state={state} lead={id === "you" && at === 0} onStart={p.onStart} {...row} />
+                ))}
+              </ul>
+            </Group>
+          )
+        })}
+        {tab === "all" && closed.length > 0 && (
+          // A search opens the closed ones too: a match folded away would read as none.
+          <Group title={t("tasks.group.done")} count={closed.length} open={p.doneOpen || searched} onToggle={p.onToggleDone}>
+            <ul className={CARD}>
+              {closed.map((task) => (
+                <TaskRow key={task.id} task={task} state="done" {...row} />
+              ))}
+            </ul>
+          </Group>
+        )}
+        {today && <SuggestInvite />}
+      </Page>
     </div>
   )
 }
@@ -404,18 +403,20 @@ function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string)
   }
   const now = Date.now()
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-(--page-pad) pt-6 pb-6.5">
-      <ul className={ROW_LIST}>
+    <div className="min-h-0 flex-1 overflow-y-auto">
+     <Page>
+      <ul className={CARD}>
         {routines.map((r) => (
           <li key={r.id} className={ROW}>
             <button type="button" className={ROW_MAIN} onClick={() => onOpen(r.chatId)}>
-              <Face agents={data.agents} id={r.agentId} />
+              <Face agents={data.agents} id={r.agentId} size={32} />
               <RowText title={r.name} meta={`${agentName(data.agents, r.agentId)} · ${r.nextRunAt == null ? t("tasks.noNext") : t("tasks.nextRun", { when: time(r.nextRunAt, now) })}`} />
               <Clock size={16} aria-hidden className="flex-none text-fg-muted" />
             </button>
           </li>
         ))}
       </ul>
+     </Page>
     </div>
   )
 }

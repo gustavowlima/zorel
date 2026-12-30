@@ -3,18 +3,18 @@ import { routes } from "../routes"
 import { chatOf, homeProjectOf, paths, PLACES, placeOf } from "./navigation"
 
 test("every place opens a screen the route registry has", () => {
-  const registered = routes.map((r) => r.path.replace("/*", ""))
+  const registered = routes.map((r) => r.path.replace(/\/(\*|:.*)$/, ""))
   for (const place of PLACES.filter((p) => p.path !== "")) expect(registered).toContain(place.path)
 })
 
 test("every place is marked open on its own screen, and on its inner pages", () => {
   for (const place of PLACES) expect(placeOf(`/${place.path}`, "")).toBe(place.id)
   expect(placeOf("/agents/abc", "")).toBe("nav-agents")
-  expect(placeOf("/chat/c1", "")).toBeUndefined()
+  expect(placeOf("/chat/c1", "")).toBe("nav-chats")
 })
 
-test("a project's new chat is not the Home place", () => {
-  expect(placeOf("/", "?project=p1")).toBeUndefined()
+test("a project's new chat belongs to Chats, not to Home", () => {
+  expect(placeOf("/", "?project=p1")).toBe("nav-chats")
   expect(placeOf("/", "")).toBe("nav-home")
 })
 

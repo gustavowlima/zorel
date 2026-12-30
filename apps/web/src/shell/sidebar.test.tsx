@@ -13,6 +13,7 @@ vi.mock("../engine", () => ({ engine }))
 
 import { type Platform, setPlatform } from "../platform"
 import { resetPrefs, updatePrefs } from "./prefs"
+import { Rail } from "./rail"
 import { Sidebar } from "./sidebar"
 import { ShortcutsProvider } from "./shortcuts"
 import { agent, chat, project, Shell, status } from "./test-support"
@@ -41,26 +42,45 @@ const data = (over: Partial<ShellData> = {}): Partial<ShellData> => ({
   ...over
 })
 const onFold = vi.fn()
-const show = (d: Partial<ShellData> = data(), folded = false, at = "/") =>
+const onPause = vi.fn()
+const show = (d: Partial<ShellData> = data(), at = "/chat/none") =>
   render(
     <ShortcutsProvider defaultOptions={{ platform: "mac" }}>
       <Shell data={d} at={at}>
-        <Sidebar folded={folded} pause={{ paused: false, toggle: () => {} }} onPalette={() => {}} onFold={onFold} />
+        <Rail pause={{ paused: false, toggle: onPause }} onPalette={() => {}} lists={{ open: true, toggle: onFold }} />
+        <Sidebar onFold={onFold} />
         <Where />
       </Shell>
     </ShortcutsProvider>
   )
 
-test("the places open their screens, and Notifications is the bell in the foot", () => {
+test("the places open their screens by icon, and Notifications is the bell at the foot", () => {
   show(data({ pending: 3 }))
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "More"])
+  expect(within(nav).getAllByRole("treeitem").map((i) => i.getAttribute("aria-label"))).toEqual(["Search or go to…", "Home", "Chats", "Projects", "Tasks", "Agenda", "Agents", "More"])
+  fireEvent.click(within(nav).getByRole("treeitem", { name: "Agenda" }))
+  expect(screen.getByTestId("where").textContent).toBe("/agenda")
   fireEvent.click(screen.getByRole("button", { name: "Notifications, 3" }))
   expect(screen.getByTestId("where").textContent).toBe("/inbox")
 })
 
+test("Chats goes back to the chat last open, else to the one whose turn it is; pressed again, it folds the lists", () => {
+  show(data(), "/tasks")
+  const nav = screen.getByRole("tree", { name: "Navigation" })
+  const go = (name: string) => fireEvent.click(within(nav).getByRole("treeitem", { name }))
+  go("Chats")
+  expect(screen.getByTestId("where").textContent).toBe("/chat/asks")
+  fireEvent.click(screen.getByRole("treeitem", { name: /Old plan/ }))
+  go("Tasks")
+  go("Chats")
+  expect(screen.getByTestId("where").textContent).toBe("/chat/old")
+  expect(onFold).not.toHaveBeenCalled()
+  go("Chats")
+  expect(onFold).toHaveBeenCalledOnce()
+})
+
 test("the open place is marked, and Tab stops once on the places", () => {
-  show(data(), false, "/tasks")
+  show(data(), "/tasks")
   const nav = screen.getByRole("tree", { name: "Navigation" })
   expect(within(nav).getByRole("treeitem", { name: "Tasks" }).getAttribute("aria-current")).toBe("page")
   expect(within(nav).getAllByRole("treeitem").filter((i) => i.tabIndex === 0)).toHaveLength(1)
@@ -70,13 +90,13 @@ test("channels list whose turn it is first, with what it says and where it opens
   show()
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
   const titles = within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent)
-  expect(titles).toEqual(["Atlas", "Channels", "Needs me", "New idea", "Old plan"])
+  expect(titles).toEqual(["Projects", "Atlas", "Channels", "Needs me", "New idea", "Old plan"])
   expect(within(lists).getByRole("treeitem", { name: /Needs me.*Ana waits for your OK/ })).toBeTruthy()
   fireEvent.click(within(lists).getByRole("treeitem", { name: /New idea/ }))
   expect(screen.getByTestId("where").textContent).toBe("/chat/new")
 })
 
-test("a project is a section of its own that opens to its channels; an empty one says so", () => {
+test("a project opens to its channels; an empty one says so", () => {
   show()
   fireEvent.click(screen.getByRole("treeitem", { name: /Atlas/ }))
   expect(screen.getByRole("treeitem", { name: /In project/ })).toBeTruthy()
@@ -110,29 +130,35 @@ test("a channel shows who works in it, or waits for you, under its name; a folde
 })
 
 // jsdom has no hover, so this pins the classes: a project, Channels and a channel answer the pointer as a place does.
-test("every row has the same hover, and the open one its mark and a blue icon", () => {
-  show(data(), false, "/chat/old")
+test("every row has the same hover, and the open one its mark", () => {
+  show(data(), "/chat/old")
   const row = (name: RegExp) => screen.getByRole("treeitem", { name })
   for (const name of [/Agents/, /Atlas/, /Channels/, /New idea/]) {
     expect(row(name).classList.contains("hover:bg-hover")).toBe(true)
     expect(row(name).classList.contains("hover:bg-transparent")).toBe(false)
   }
   expect(row(/Old plan/).dataset.active).toBe("true")
-  expect(row(/Old plan/).querySelector(".text-accent-text [data-icon=hash]")).toBeTruthy()
 })
 
 test("a channel has a lock only where others are shared", () => {
-  const icon = (name: RegExp) => screen.getByRole("treeitem", { name }).querySelector("[data-icon]")?.getAttribute("data-icon")
+  const lock = (name: RegExp) => screen.getByRole("treeitem", { name }).querySelector("[data-icon=lock]") !== null
   show(data({ chats: [chat("a", "Mine", { visibility: "private" })] }))
-  expect(icon(/Mine/)).toBe("hash")
+  expect(lock(/Mine/)).toBe(false)
   cleanup()
   show(data({ chats: [chat("a", "Mine", { visibility: "private" }), chat("b", "Ours", { visibility: "shared" })] }))
-  expect([icon(/Mine/), icon(/Ours/)]).toEqual(["lock", "hash"])
+  expect([lock(/Mine/), lock(/Ours/)]).toEqual([true, false])
+})
+
+test("in Projects a press on a project opens its page, and the open one is marked", () => {
+  show(data(), "/projects")
+  fireEvent.click(screen.getByRole("treeitem", { name: /Atlas/ }))
+  expect(screen.getByTestId("where").textContent).toBe("/projects/p1")
+  expect(screen.getByRole("treeitem", { name: /Atlas/ }).dataset.active).toBe("true")
 })
 
 test("the project of the open chat folds too, and stands for the chat while folded", () => {
   const one = [chat("inp", "In project", { projectId: "p1" }), chat("two", "Second", { projectId: "p1" })]
-  show(data({ chats: one }), false, "/chat/inp")
+  show(data({ chats: one }), "/chat/inp")
   const row = () => screen.getByRole("treeitem", { name: /Atlas/ })
   expect(screen.getByText("In project")).toBeTruthy()
   expect(row().dataset.active).toBeUndefined()
@@ -146,7 +172,7 @@ test("the project of the open chat folds too, and stands for the chat while fold
 
 test("five chats per group until Show more, and the open chat always shows", () => {
   const many = Array.from({ length: 8 }, (_, i) => chat(`c${i}`, `Chat ${i}`, { createdAt: 100 - i }))
-  show(data({ chats: many }), false, "/chat/c7")
+  show(data({ chats: many }), "/chat/c7")
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
   expect(within(lists).getByText("Chat 7")).toBeTruthy()
   expect(within(lists).queryByText("Chat 6")).toBeNull()
@@ -157,7 +183,7 @@ test("five chats per group until Show more, and the open chat always shows", () 
 
 test("does not offer Show more when the open chat already reveals every chat", () => {
   const six = Array.from({ length: 6 }, (_, i) => chat(`c${i}`, `Chat ${i}`, { createdAt: 100 - i }))
-  show(data({ chats: six }), false, "/chat/c5")
+  show(data({ chats: six }), "/chat/c5")
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
   expect(within(lists).queryByRole("treeitem", { name: /Show 0 more/ })).toBeNull()
 })
@@ -186,12 +212,10 @@ test("a closed section stays closed, and says how many chats wait for you", () =
   expect(screen.getByLabelText("1 chat waits for you")).toBeTruthy()
 })
 
-test("folded, it is a rail: each place is named by its icon", () => {
-  show(data({ pending: 2 }), true)
-  expect(screen.queryByRole("tree", { name: "Projects and chats" })).toBeNull()
-  expect(screen.getByRole("treeitem", { name: "Tasks" })).toBeTruthy()
-  expect(screen.getByRole("treeitem", { name: "Search or go to…" })).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Open the sidebar (⌘.)" }))
+test("the lists fold from their own button", () => {
+  onFold.mockClear()
+  show()
+  fireEvent.click(screen.getByRole("button", { name: /⌘\./  }))
   expect(onFold).toHaveBeenCalledOnce()
 })
 
@@ -206,7 +230,7 @@ test("Rename trims the name and sends it", async () => {
 })
 
 test("Delete asks first; deleting the open chat goes home", async () => {
-  show(data(), false, "/chat/old")
+  show(data(), "/chat/old")
   fireEvent.click(screen.getByRole("button", { name: "More actions for Old plan" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }))
   expect(await screen.findByText("Delete this chat?")).toBeTruthy()
@@ -221,7 +245,7 @@ test("what a row says at rest never takes the pointer from its actions", () => {
   show(data({ statuses: new Map([["old", status("old", "waiting")], ["inp", status("inp", "waiting")]]) }))
   for (const name of ["More actions for Old plan", "More actions for Atlas"]) {
     const rest = screen.getByRole("button", { name }).parentElement!.previousElementSibling!
-    expect(rest.textContent).not.toBe("")
+    expect(rest.childElementCount).toBe(1)
     expect(rest.classList.contains("pointer-events-none")).toBe(true)
   }
 })
@@ -275,7 +299,7 @@ test("a press that barely moves is a click; over its own place, or with Escape, 
   expect(tasks.dataset.lifted).toBeUndefined()
   fireEvent.pointerUp(window)
   drag(tasks, middle(tasks) + 8, middle(tasks))
-  expect(slot()!.style.top).toBe("20px")
+  expect(slot()!.style.top).toBe("60px")
   fireEvent.pointerUp(window)
   drag(tasks, 500, middle(tasks))
   expect(slot()).toBeTruthy()
@@ -295,42 +319,39 @@ test("a place dragged to a new spot is remembered on this computer", () => {
   expect(JSON.parse(localStorage.getItem("zorel.prefs")!).places[0]).toBe("nav-agents")
 })
 
-test("the last places wait in More, beside the sidebar; one opened from it stays in sight while it is open", async () => {
+test("the last places wait in More, with usage, settings and the pause; it is marked while one of them is open", async () => {
   show()
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.querySelector("[data-part=title]")?.textContent)
-  fireEvent.click(within(nav).getByRole("treeitem", { name: "More" }))
+  const more = () => within(nav).getByRole("treeitem", { name: "More", hidden: true })
+  fireEvent.click(more())
   const panel = await screen.findByRole("dialog", { name: "More" })
-  expect(within(panel).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Memory", "Artifacts", "Customize sidebar"])
-  expect(document.activeElement?.textContent).toBe("Memory")
+  expect(within(panel).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Routines", "Memory", "Artifacts", "Usage", "Settings", "Pause all agents", "Customize sidebar"])
+  expect(document.activeElement?.textContent).toBe("Routines")
   fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
-  expect(document.activeElement?.textContent).toBe("Artifacts")
   fireEvent.click(within(panel).getByRole("menuitem", { name: "Memory" }))
   expect(screen.getByTestId("where").textContent).toBe("/memory")
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(names()).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "Memory", "More"])
+  expect(more().dataset.active).toBe("true")
+  fireEvent.click(more())
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Pause all agents" }))
+  expect(onPause).toHaveBeenCalledOnce()
 })
 
-test("Customize sidebar chooses the places that stay, and a place's own menu hides it", async () => {
+test("Customize sidebar chooses the places that stay", async () => {
   show()
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.querySelector("[data-part=title]")?.textContent)
-  fireEvent.click(screen.getByRole("button", { name: "More actions for Tasks" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Hide" }))
-  await waitFor(() => expect(names()).toEqual(["Home", "Agenda", "Agents", "Routines", "More"]))
-  fireEvent.click(within(nav).getByRole("treeitem", { name: "More", hidden: true }))
+  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.getAttribute("aria-label")).slice(1)
+  fireEvent.click(within(nav).getByRole("treeitem", { name: "More" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Customize sidebar" }))
-  for (const name of ["Tasks", "Memory", "Artifacts"]) fireEvent.click(screen.getByRole("checkbox", { name, checked: false }))
-  // Nothing is left out: More stays while its panel is open, and goes with it.
-  expect(names()).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "Memory", "Artifacts", "More"])
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
-  await waitFor(() => expect(names()).not.toContain("More"))
+  fireEvent.click(screen.getByRole("checkbox", { name: "Tasks", checked: true }))
+  for (const name of ["Memory", "Artifacts"]) fireEvent.click(screen.getByRole("checkbox", { name, checked: false }))
+  expect(names()).toEqual(["Home", "Chats", "Projects", "Agenda", "Agents", "Memory", "Artifacts", "More"])
 })
 
 test("a pinned channel comes first; a hidden one waits behind Show more unless it needs you", async () => {
   show()
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
-  const titles = () => within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent).slice(2)
+  const titles = () => within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent).slice(3)
   const choose = async (chat: string, action: string) => {
     fireEvent.click(screen.getByRole("button", { name: `More actions for ${chat}` }))
     fireEvent.click(await screen.findByRole("menuitem", { name: action }))
@@ -351,14 +372,13 @@ test("projects past the fifth wait behind Show more too", () => {
 
 test("New channel and New project open their dialogs", async () => {
   show()
-  const add = async (what: string) => {
-    fireEvent.click(screen.getByRole("button", { name: "New channel or project" }))
-    fireEvent.click(await screen.findByRole("menuitem", { name: what }))
+  const add = (what: string) => {
+    fireEvent.click(screen.getByRole("button", { name: what }))
   }
-  await add("New channel")
+  add("New channel")
   expect(await screen.findByRole("dialog", { name: "New channel" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  await add("New project")
+  add("New project")
   expect(await screen.findByRole("dialog", { name: "New project" })).toBeTruthy()
 })

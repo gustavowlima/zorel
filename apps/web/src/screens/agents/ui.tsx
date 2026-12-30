@@ -7,7 +7,7 @@ import "./agents.css"
 
 /** The page's quiet line under a heading or between blocks (an empty list, what a tab is for). */
 export function Lead({ className, ...props }: ComponentProps<"p">) {
-  return <p {...props} className={cx("m-0 pl-1 text-body-xs text-fg-muted", className)} />
+  return <p {...props} className={cx("m-0 text-small text-fg-muted", className)} />
 }
 
 /** A small muted text: a hint under a control, a count. `as` picks the element it must be. */
@@ -25,19 +25,20 @@ export function Actions({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("flex flex-wrap justify-end gap-2", className)} />
 }
 
-/** Mono text: a route, an id. No --font-mono token yet, so the stack lives here once. */
-export const MONO = "font-[ui-monospace,SF_Mono,Menlo,Consolas,monospace] text-small text-fg-dim"
+/** Mono text: a route, an id. */
+export const MONO = "font-mono text-small text-fg-dim"
 
-const DOT = { success: "bg-success", accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" } as const
+// Green is the step happening now; someone who is free is just quiet.
+const DOT = { muted: "bg-fg-dim", success: "bg-success", warning: "bg-warning", danger: "bg-danger" } as const
 
 /** A status dot: available, working, waiting on you, failed. */
-export function Dot({ tone = "success", className }: { tone?: keyof typeof DOT; className?: string }) {
+export function Dot({ tone = "muted", className }: { tone?: keyof typeof DOT; className?: string }) {
   return <span aria-hidden className={cx("size-2 flex-none rounded-full", DOT[tone], className)} />
 }
 
 /** The same dot with a line: what an agent does now. Waiting turns the words amber too. */
-const NOW_TEXT = { success: "", accent: "", warning: "text-warning", danger: "" } as const
-export function Now({ tone = "success", className, children }: { tone?: keyof typeof NOW_TEXT; className?: string; children: ReactNode }) {
+const NOW_TEXT = { muted: "", success: "", warning: "text-warning", danger: "" } as const
+export function Now({ tone = "muted", className, children }: { tone?: keyof typeof NOW_TEXT; className?: string; children: ReactNode }) {
   return (
     <span className={cx("flex items-center gap-2 text-body-sm text-fg-secondary", className)}>
       <Dot tone={tone} />

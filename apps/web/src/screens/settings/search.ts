@@ -88,8 +88,14 @@ export function step(at: number | null, count: number, down: boolean): number | 
 }
 
 export type SectionId = "general" | "profile" | "notifications" | "team" | "devices" | "phone" | "providers" | "connectors" | "mcp" | "vault" | "suggestions" | "skills" | "processes" | "storage" | "meetings" | "audit" | "appearance"
-/** The prototype's order of the sections in the nav. */
-export const SECTION_ORDER: readonly SectionId[] = ["general", "profile", "notifications", "team", "devices", "phone", "providers", "connectors", "mcp", "meetings", "vault", "suggestions", "skills", "processes", "storage", "audit"]
+/** The nav's groups, in order (the first has no title). */
+export const SECTION_GROUPS: ReadonlyArray<{ id: "you" | "team" | "connections" | "server"; sections: readonly SectionId[] }> = [
+  { id: "you", sections: ["general", "profile", "notifications", "devices", "phone"] },
+  { id: "team", sections: ["team", "skills", "suggestions", "meetings"] },
+  { id: "connections", sections: ["providers", "connectors", "mcp", "vault"] },
+  { id: "server", sections: ["processes", "storage", "audit"] }
+]
+export const SECTION_ORDER: readonly SectionId[] = SECTION_GROUPS.flatMap((g) => g.sections)
 
 /** A catalog key, or a screen's own text (its `messages.ts`), read when searching: the language may change. */
 type Words = MessageKey | (() => string)

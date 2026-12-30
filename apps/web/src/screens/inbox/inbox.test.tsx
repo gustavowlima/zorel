@@ -50,14 +50,14 @@ test("a raw HTTP failure is not shown to the person", () => {
   expect(screen.getByRole("alert").textContent).not.toMatch(/503|service unavailable/i)
 })
 
-test("a waiting request is a card; the newest leads and carries the solid Approve; deciding sends it", async () => {
+test("a waiting request is a card; the longest wait leads and carries the solid Approve; deciding sends it", async () => {
   const older = approval("old", { createdAt: 1, summary: "Older" })
   const newer = approval("new", { createdAt: 2, summary: "Newer" })
   render(<Shell data={{ ...base, needsYou: [older, newer] }}><Inbox /></Shell>)
   const approves = await screen.findAllByRole("button", { name: "Approve" })
   expect(approves.map((b) => b.getAttribute("data-variant") === "primary")).toEqual([true, false])
   fireEvent.click(approves[0]!)
-  expect(engine.approvals.decide).toHaveBeenCalledWith("new", "approved", undefined, undefined)
+  expect(engine.approvals.decide).toHaveBeenCalledWith("old", "approved", undefined, undefined)
 })
 
 test("a decision the engine refuses is said", async () => {
@@ -91,7 +91,7 @@ test("500 history rows and 500 waiting cards mount only the ones in view", async
   fakeViewport()
   const closedAt = Date.now() - 1000
   engine.approvals.closedTasks.mockResolvedValue(Array.from({ length: 500 }, (_, i) => task(`d${i}`, { closed: "done", closedAt: closedAt - i })))
-  const needsYou = Array.from({ length: 500 }, (_, i) => approval(`w${i}`, { createdAt: 1000 - i, summary: `Ask ${i}` }))
+  const needsYou = Array.from({ length: 500 }, (_, i) => approval(`w${i}`, { createdAt: 1000 + i, summary: `Ask ${i}` }))
   const { container } = render(<Shell data={{ ...base, needsYou }}><Inbox /></Shell>)
   await screen.findByText("Ana finished Task d0")
   const past = container.querySelectorAll("[role=list] [data-key]")
@@ -107,8 +107,8 @@ test("500 history rows and 500 waiting cards mount only the ones in view", async
 const asked = [approval("old", { createdAt: 1, summary: "Older" }), approval("new", { createdAt: 2, summary: "Newer" })]
 
 test("?approval focuses and marks that request, which carries the solid Approve", async () => {
-  render(<Shell data={{ ...base, needsYou: asked }} at="/inbox?approval=old"><Inbox /></Shell>)
-  const card = await screen.findByRole("region", { name: "Older" })
+  render(<Shell data={{ ...base, needsYou: asked }} at="/inbox?approval=new"><Inbox /></Shell>)
+  const card = await screen.findByRole("region", { name: "Newer" })
   await waitFor(() => expect(document.activeElement).toBe(card))
   expect(screen.getAllByRole("button", { name: "Approve" }).map((b) => b.getAttribute("data-variant") === "primary")).toEqual([false, true])
   expect(screen.queryByText(/already decided or expired/)).toBeNull()
@@ -130,7 +130,7 @@ test("in a long list the request asked for is brought into view and focused", as
   fakeViewport()
   Element.prototype.scrollBy = () => {}
   Element.prototype.scrollTo = () => {}
-  const needsYou = Array.from({ length: 500 }, (_, i) => approval(`w${i}`, { createdAt: 1000 - i, summary: `Ask ${i}` }))
+  const needsYou = Array.from({ length: 500 }, (_, i) => approval(`w${i}`, { createdAt: 1000 + i, summary: `Ask ${i}` }))
   render(<Shell data={{ ...base, needsYou }} at="/inbox?approval=w300"><Inbox /></Shell>)
   const card = await screen.findByRole("region", { name: "Ask 300" })
   await waitFor(() => expect(document.activeElement).toBe(card))

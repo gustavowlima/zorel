@@ -1,0 +1,9 @@
+/* The period's arrows stand beside the title: the bar's actions take the rest of the line and the arrows its start. On a
+   phone they end the line of the view switch. The bar is the shell's, so this reaches it from what the agenda puts inside. */
+@media (min-width: 761px) {
+  :has(> .agenda-nav) { flex: 1; }
+  .agenda-nav { margin-right: auto; }
+}
+@media (max-width: 760px) {
+  .agenda-nav.agenda-nav { order: 6; margin-left: auto; }
+}

@@ -17,7 +17,7 @@ export interface UpdateCardProps {
 
 export function UpdateCard({ folded, state, title, detail, action, dismiss }: UpdateCardProps) {
   const Icon = ICONS[state]
-  const tone = state === "failed" ? "text-warning" : "text-accent-text"
+  const tone = state === "failed" ? "text-warning" : "text-fg-muted"
   if (folded) {
     const words = `${title}. ${detail}`
     return (
@@ -38,7 +38,7 @@ export function UpdateCard({ folded, state, title, detail, action, dismiss }: Up
           </span>
         )}
       </div>
-      {action && <Button variant="ghost" size="xs" className="flex-none text-accent-text" onPress={action.run}>{action.label}</Button>}
+      {action && <Button variant="ghost" size="xs" className="flex-none text-fg touch:min-h-11" onPress={action.run}>{action.label}</Button>}
       {dismiss && <IconButton icon={Close} size="xs" iconSize={14} label={dismiss.label} className="-ml-2 flex-none text-fg-muted" onPress={dismiss.run} />}
     </div>
   )

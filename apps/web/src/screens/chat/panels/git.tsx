@@ -16,7 +16,7 @@ import { Failed, Loading } from "../../../components/loaded"
 type Phase = 0 | 1 | 2 // done, now, later
 
 // The marker of each phase: done is filled, now is ringed, later is empty.
-const DOT: Record<Phase, string> = { 0: "border-success bg-success text-canvas", 1: "border-2 border-accent", 2: "" }
+const DOT: Record<Phase, string> = { 0: "border-transparent bg-control text-fg-muted", 1: "border-2 border-accent", 2: "" }
 /** The commit message: its box is the field (the buttons sit inside it). */
 const TEXT_AREA = "w-full resize-y bg-transparent px-3 py-2 text-fg outline-none [font:inherit]"
 const END = "flex justify-end pt-1"
@@ -27,7 +27,7 @@ function Milestone({ phase, title, hint, last, children }: { phase: Phase; title
       className="relative flex gap-3 pb-4 before:absolute before:top-4.5 before:bottom-0 before:left-1.75 before:w-px before:bg-border before:content-[''] data-[last]:before:hidden"
       data-last={last || undefined}
     >
-      <span className={cx("mt-0.5 inline-flex size-3.75 flex-none items-center justify-center rounded-full border border-border-strong bg-canvas", DOT[phase])} aria-hidden>
+      <span className={cx("mt-0.5 inline-flex size-3.75 flex-none items-center justify-center rounded-full border border-border-strong bg-surface", DOT[phase])} aria-hidden>
         {phase === 0 && <Check size={10} />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -58,7 +58,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
   const [showFiles, setShowFiles] = useState(false)
   const [branch, setBranch] = useState("")
   if (!s) return failed ? <Failed detail={t("common.loadFailedHint")} onRetry={onChanged} /> : <Loading />
-  if (!s.repo) return <Text className="p-4">{t("git.notRepo")}</Text>
+  if (!s.repo) return <Text className="px-6 py-4">{t("git.notRepo")}</Text>
 
   const worktree = chat?.worktree ?? null
   const hasFiles = s.files.length > 0
@@ -265,7 +265,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
       )}
       <div className="flex flex-col gap-2">
         {worktree !== null && (
-          <div className="flex items-center gap-3 rounded-card border border-border px-3 py-2">
+          <div className="flex items-center gap-3">
             <Folder size={16} aria-hidden />
             <div className="min-w-0 flex-1">
               <div>{t("git.inWorktree")}</div>
@@ -282,7 +282,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
           </div>
         )}
         {newBranch === null ? (
-          <Actions start>
+          <Actions start className="flex-wrap whitespace-nowrap">
             <Button size="sm" variant="ghost" onPress={() => onNewBranch(false)}>
               <Branch size={16} aria-hidden /> {t("git.newBranch")}
             </Button>

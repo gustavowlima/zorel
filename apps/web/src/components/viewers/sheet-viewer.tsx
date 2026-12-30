@@ -36,9 +36,9 @@ export default function SheetViewer({ source }: ViewerProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {tabs.length > 1 && (
-        <div className="flex flex-none gap-1 overflow-x-auto border-b border-border px-2 py-1.5" role="tablist" aria-label={m("sheetTabs")}>
+        <div className="flex flex-none gap-1 overflow-x-auto px-2 py-1.5" role="tablist" aria-label={m("sheetTabs")}>
           {tabs.map((t, i) => (
-            <button key={t.name} type="button" role="tab" className="h-(--control-h-sm) rounded-control-sm bg-transparent px-3 text-body-xs text-fg-muted font-[family-name:inherit] aria-selected:bg-control-active aria-selected:text-fg" aria-selected={i === at} data-selected={i === at || undefined} onClick={() => setAt(i)}>
+            <button key={t.name} type="button" role="tab" className="h-(--control-h-sm) rounded-control-sm bg-transparent px-3 text-body-xs text-fg-muted font-[family-name:inherit] aria-selected:bg-control aria-selected:text-fg hover:bg-hover touch:h-11" aria-selected={i === at} data-selected={i === at || undefined} onClick={() => setAt(i)}>
               {t.name}
             </button>
           ))}
@@ -49,7 +49,7 @@ export default function SheetViewer({ source }: ViewerProps) {
       ) : (
         // biome-ignore-start lint/a11y/useSemanticElements: a windowed grid of divs: a `table` cannot be virtualised, so the ARIA grid roles carry the structure.
         // biome-ignore-start lint/a11y/useFocusableInteractive: rows and cells are read-only; the grid itself takes focus (tabIndex 0) and the keyboard scrolls it.
-        <div className="min-h-0 flex-1 overflow-auto text-small" role="grid" aria-label={m("grid", { name: tab.name })} aria-rowcount={tab.rows.length + 1} aria-colcount={cols + 1} tabIndex={0}>
+        <div className="min-h-0 flex-1 overflow-auto bg-canvas text-small" role="grid" aria-label={m("grid", { name: tab.name })} aria-rowcount={tab.rows.length + 1} aria-colcount={cols + 1} tabIndex={0}>
           <div className={cx(ROW, "sticky top-0 z-1")} role="row" style={template}>
             <span role="columnheader" />
             {labels.map((label) => (

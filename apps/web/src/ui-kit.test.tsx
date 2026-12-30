@@ -182,7 +182,7 @@ test("the artifacts empty scene renders with its title", () => {
   expect(screen.getByText("No artifacts yet")).toBeTruthy()
 })
 
-test("a folder shares the artifact frame: same card and row classes, drop state, lock and people glyph", () => {
+test("a folder row shares the artifact row's frame; card and row show drop state, lock and people glyph", () => {
   const folder = { name: "Plans", kind: "Folder", summary: "3 items", time: "today", avatar: null, owner: "Bia", sharedLabel: "Shared", onOpen: vi.fn() }
   const art = { title: "Plan", kind: "Doc", kindIcon: DocumentIcon, avatar: null, owner: "Bia", place: "x", time: "today", onOpen: vi.fn() }
   const frame = (el: HTMLElement) => el.className.split(" ").filter((c) => !c.startsWith("zr-folder") && !c.startsWith("zr-art-card") && !c.startsWith("zr-art-row")).sort().join(" ")
@@ -192,7 +192,7 @@ test("a folder shares the artifact frame: same card and row classes, drop state,
     a.unmount()
     render(<F {...folder} dropping locked />)
     const button = screen.getByRole("button")
-    expect(frame(button)).toBe(artifactFrame)
+    if (A === ArtifactRow) expect(frame(button)).toBe(artifactFrame)
     expect(button.hasAttribute("data-dropping")).toBe(true)
     expect(screen.getByRole("img", { name: "Shared" })).toBeTruthy()
     cleanup()

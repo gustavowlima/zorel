@@ -575,7 +575,7 @@ test("the Agenda hides Google tasks in every view while keeping all-day events",
   expect(await screen.findByRole("button", { name: "Team retreat" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Send keys" })).toBeNull()
   const views = screen.getByRole("radiogroup", { name: "Agenda view" })
-  fireEvent.click(within(views).getByRole("radio", { name: "Today" }))
+  fireEvent.click(within(views).getByRole("radio", { name: "Day" }))
   expect(await within(screen.getByRole("group", { name: "All day" })).findByRole("button", { name: "Team retreat" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Send keys" })).toBeNull()
   fireEvent.click(within(views).getByRole("radio", { name: "Month" }))

@@ -42,7 +42,7 @@ export function AgentUsage({ agentId }: { agentId: string }) {
       <Card className="zr-usage-empty"><EmptyState scene="usage" title={t("usage.empty")} /></Card>
     ) : (
       <>
-        <Hero rows={rows} since={since} now={now} range={range} metric={metric} split="model" agent={agentOf(data.agents, agentId)} lookup={lookup} narrow={narrow} onSplit={() => undefined} />
+        <Hero rows={rows} since={since} now={now} range={range} metric={metric} split="model" agent={agentOf(data.agents, agentId)} lookup={lookup} onSplit={() => undefined} />
         <div className="zr-usage-pair">
           <ByModel rows={rows} metric={metric} lookup={lookup} />
           <ByProject rows={rows} metric={metric} lookup={lookup} />

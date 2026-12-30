@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { agent, ask, chat, status, suggestion, task } from "./fixtures"
-import { callable, columnTakes, defaultAgent, dropOn, inSentence, keeps, lastUsed, minutesLeft, newTask, OPEN, isYours, recentlyClosed, stateOf, suggestionExpired, workChat } from "./rules"
+import { callable, columnTakes, defaultAgent, dropOn, inSentence, keeps, lastUsed, minutesLeft, newTask, GROUPS, inGroup, isYours, recentlyClosed, stateOf, suggestionExpired, workChat } from "./rules"
 
 const none = {}
 const at = (statuses: ReturnType<typeof status>[]) => Object.fromEntries(statuses.map((s) => [s.chatId, s]))
@@ -42,7 +42,8 @@ test("a task with no chat of its own works in the chat it came from", () => {
 })
 
 test("the open states come in the order the groups are drawn", () => {
-  expect(OPEN).toEqual(["needs", "blocked", "yours", "working", "waiting", "queued"])
+  expect(GROUPS.flatMap((g) => g.states)).toEqual(["needs", "blocked", "yours", "working", "waiting", "queued"])
+  expect(inGroup([{ state: "yours" as const }, { state: "queued" as const }, { state: "needs" as const }], GROUPS[0].states).map((o) => o.state)).toEqual(["needs", "yours"])
 })
 
 test("a new task is trimmed, checked and comes from one place", () => {

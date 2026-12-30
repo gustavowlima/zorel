@@ -3,7 +3,7 @@
 // blue blocks that open a dialog, routine runs are muted blocks with the agent's face that open the routine. Above the
 // grid, the next meeting in one strip with arrows and Join. Add and edit are one dialog; without an account a dialog offers
 // to connect one.
-import { t } from "@zorel/i18n"
+import { formatDuration, t } from "@zorel/i18n"
 import type { Meeting } from "@zorel/client"
 import { Button, ContextMenu, IconButton, Menu, type MenuEntry, Segmented, Spinner, usePhone } from "@zorel/ui"
 import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Key, Link, List, More, Plus, Warning } from "@zorel/icons"
@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useHiddenCalendars } from "./hidden-calendars"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
+import { useScreenSearch } from "../../shell/screen-search"
 import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
 import { MeetingAccountDialog, meetingAccountText } from "../browser/meeting-account-dialog"
@@ -18,8 +19,7 @@ import { usePref } from "../tasks/prefs"
 import { Face } from "../tasks/task-row"
 import { ActionToast, type ActionFeedback } from "../toast"
 import { MAX_WINDOW_MS } from "./api"
-import { clock, dayMonth, monthTitle, weekdayDate } from "./format"
-import { formatDuration } from "@zorel/i18n"
+import { clock, dayMonth, monthsTitle, monthTitle, weekdayDate } from "./format"
 import { openExternal } from "./external"
 import { useGoogleConnect } from "./google"
 import { InstantMeeting } from "./instant-meeting"
@@ -34,6 +34,7 @@ import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, startOfDay } from "./time"
 import type { AgendaData, AgendaItem } from "./types"
 import "../motion.css"
+import "./agenda.css"
 
 const SPANS = ["day", "week", "month"] as const
 const SHOWN = ["shown", "hidden"] as const
@@ -155,7 +156,9 @@ export default function Agenda() {
   }
 
   const showRoutines = routinesPref === "shown"
-  const items = useMemo(() => (data?.items ?? []).filter((item) => item.kind !== "googleTask" && (showRoutines || item.kind !== "routine") && !isHidden(item)), [data, showRoutines, hidden])
+  const [query, setQuery] = useState("")
+  const search = useScreenSearch({ label: m("searchEvents"), value: query, onChange: setQuery, enabled: requests === null })
+  const items = useMemo(() => (data?.items ?? []).filter((item) => item.kind !== "googleTask" && (showRoutines || item.kind !== "routine") && !isHidden(item) && agenda.matches(item, query)), [data, showRoutines, hidden, query])
   const account = data?.account ?? null
   const accountName = account ? { name: account.connector, email: account.email } : null
 
@@ -171,10 +174,11 @@ export default function Agenda() {
     month: [m("prevMonth"), m("nextMonth")] as [string, string]
   }[span]
   const fromDay = dayOf(from)
+  // A phone's title is short: the day heads under it already say the weekdays and the numbers.
   const range = {
-    day: () => weekdayDate(from),
-    week: () => `${dayMonth(from)} – ${dayMonth(atMinutes(addDays(fromDay, 6), 12 * 60) ?? from)}`,
-    month: () => monthTitle(fromDay)
+    day: () => (phone ? dayMonth(from) : weekdayDate(from)),
+    week: () => (phone ? monthsTitle(fromDay, addDays(fromDay, 6)) : `${dayMonth(from)} – ${dayMonth(atMinutes(addDays(fromDay, 6), 12 * 60) ?? from)}`),
+    month: () => (phone ? monthsTitle(fromDay, fromDay) : monthTitle(fromDay))
   }[span]()
 
   const meetings = agenda.upcomingMeetings(items, now)
@@ -203,7 +207,7 @@ export default function Agenda() {
   const authenticateLabel = meetingAccountText(accountNeedsSignIn ? "reauthenticateNotes" : "authenticate")
   const authenticate = settings?.accountConfigured === false && (
     <Button variant="ghost" className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={authenticateLabel} onPress={() => setSignIn(true)}>
-      <Key size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{authenticateLabel}</span>
+      <Key size={16} aria-hidden /><span className="@max-[1150px]/topbar:hidden">{authenticateLabel}</span>
     </Button>
   )
 
@@ -273,13 +277,22 @@ export default function Agenda() {
   )
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-(--page-pad) pt-6 pb-4 phone:gap-2 phone:pt-2">
-      <TopBar title={t("agenda.title")}>
+    <div className="relative flex h-full min-h-0 flex-col gap-4 px-(--page-pad) pt-2 pb-4 phone:gap-2">
+      <TopBar title={range.charAt(0).toUpperCase() + range.slice(1)} wide>
+        <div className="agenda-nav order-first flex items-center gap-1">
+          <IconButton icon={ChevronLeft} label={labels[0]} onPress={() => move(-1)} />
+          <IconButton icon={ChevronRight} label={labels[1]} onPress={() => move(1)} />
+          {(!phone || offset !== 0) && <Button variant="ghost" onPress={() => move(0)}>
+            {t("agenda.today")}
+          </Button>}
+          {state.kind === "loading" && <span className="ml-1 inline-flex animate-appear opacity-0"><Spinner label={t("common.loading")} /></span>}
+        </div>
+        {search.button}
         {!phone && authenticate}
         <Segmented
           label={t("agenda.view")}
           options={[
-            { id: "day", label: t("agenda.today") },
+            { id: "day", label: t("period.day") },
             { id: "week", label: t("agenda.week") },
             { id: "month", label: m("month") }
           ]}
@@ -290,51 +303,46 @@ export default function Agenda() {
           }}
         />
         {phone && <Menu trigger={<IconButton icon={More} label={t("common.more")} />} items={more} onAction={onMore} />}
-        {!phone && <Button className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={mm("requests")} onPress={() => showRequests(true)}><List size={16} aria-hidden /><span className="@max-[900px]/topbar:hidden">{mm("requests")}</span></Button>}
+        {!phone && <Button variant="ghost" className="shrink-0 whitespace-nowrap @max-[440px]/topbar:px-2" aria-label={mm("requests")} onPress={() => showRequests(true)}><List size={16} aria-hidden /><span className="@max-[1150px]/topbar:hidden">{mm("requests")}</span></Button>}
         {newMeeting()}
       </TopBar>
+      {search.bar}
 
-      <div className="flex min-h-(--control-h-sm) flex-none flex-wrap items-center gap-1.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <IconButton icon={ChevronLeft} label={labels[0]} className="size-(--control-h-xs)" onPress={() => move(-1)} />
-          <IconButton icon={ChevronRight} label={labels[1]} className="size-(--control-h-xs)" onPress={() => move(1)} />
-          {(!phone || offset !== 0) && <Button size="xs" onPress={() => move(0)}>
-            {t("agenda.today")}
-          </Button>}
-          <span className="ml-2 min-w-0 truncate animate-[rise-in_200ms_ease-out] text-lead leading-(--control-h-sm) font-semibold motion-reduce:animate-none" key={`range-${offset}-${span}`}>
-            {range}
-          </span>
-        </div>
-        <div className="ml-auto flex min-w-0 items-center gap-2 text-small text-fg-muted">
-          {state.kind === "loading" && <span className="inline-flex animate-appear opacity-0"><Spinner label={t("common.loading")} /></span>}
-          {!phone && account && !account.error && (account.calendars?.length ? (
-            <Menu
-              trigger={<Button size="xs" className="shrink-0 whitespace-nowrap"><Calendar size={16} aria-hidden />{t("agenda.account", { name: account.connector })}<ChevronDown size={16} aria-hidden /></Button>}
-              items={[{ id: "primary", label: account.email ?? account.connector, checked: !hidden.includes("primary") }, ...account.calendars.map(({ key, name }) => ({ id: key, label: name, checked: !hidden.includes(key) }))]}
-              onAction={(key) => toggleCalendar(String(key))}
-            />
-          ) : (
-            <span className="flex min-w-0 items-center gap-1.5" title={account.connector}>
-              <Calendar size={16} className="shrink-0" aria-hidden />
-              <span className="truncate">{t("agenda.account", { name: account.connector })}</span>
-            </span>
-          ))}
-          {!phone && needsAccount && (
-            <Button size="xs" className="shrink-0 whitespace-nowrap" isDisabled={google.busy} onPress={() => setConnect(true)}>{t("agenda.connectTitle")}</Button>
+      {(meetings.length > 0 || !phone) && (
+        <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1">
+          <Strip meetings={meetings} id={strip} now={now} onId={setStrip} onOpen={setDetail} />
+          {!phone && (
+            <div className="ml-auto flex min-w-0 items-center gap-1 text-small text-fg-muted">
+              {account && !account.error && (account.calendars?.length ? (
+                <Menu
+                  trigger={<Button variant="ghost" size="sm" className="shrink-0 whitespace-nowrap"><Calendar size={16} aria-hidden />{t("agenda.account", { name: account.connector })}<ChevronDown size={16} aria-hidden /></Button>}
+                  items={[{ id: "primary", label: account.email ?? account.connector, checked: !hidden.includes("primary") }, ...account.calendars.map(({ key, name }) => ({ id: key, label: name, checked: !hidden.includes(key) }))]}
+                  onAction={(key) => toggleCalendar(String(key))}
+                />
+              ) : (
+                <span className="flex min-w-0 items-center gap-1.5 px-2" title={account.connector}>
+                  <Calendar size={16} className="shrink-0" aria-hidden />
+                  <span className="truncate">{t("agenda.account", { name: account.connector })}</span>
+                </span>
+              ))}
+              {needsAccount && (
+                <Button size="sm" className="shrink-0 whitespace-nowrap" isDisabled={google.busy} onPress={() => setConnect(true)}>{t("agenda.connectTitle")}</Button>
+              )}
+              <Menu
+                trigger={
+                  <Button variant="ghost" size="sm" className="shrink-0 whitespace-nowrap">
+                    <Clock size={16} aria-hidden />
+                    {t(showRoutines ? "agenda.routinesShown" : "agenda.routinesHidden")}
+                    <ChevronDown size={16} aria-hidden />
+                  </Button>
+                }
+                items={[{ id: "toggle", label: t("agenda.showRoutines"), checked: showRoutines }]}
+                onAction={() => setRoutinesPref(showRoutines ? "hidden" : "shown")}
+              />
+            </div>
           )}
-          {!phone && <Menu
-            trigger={
-              <Button size="xs" className="shrink-0 whitespace-nowrap">
-                <Clock size={16} aria-hidden />
-                {t(showRoutines ? "agenda.routinesShown" : "agenda.routinesHidden")}
-                <ChevronDown size={16} aria-hidden />
-              </Button>
-            }
-            items={[{ id: "toggle", label: t("agenda.showRoutines"), checked: showRoutines }]}
-            onAction={() => setRoutinesPref(showRoutines ? "hidden" : "shown")}
-          />}
         </div>
-      </div>
+      )}
 
       {account?.error && (
         <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-secondary">
@@ -357,8 +365,6 @@ export default function Agenda() {
           {isPartial && <Button variant="ghost" size="xs" isDisabled={google.busy} onPress={() => void google.start(true)}>{m("reconnect")}</Button>}
         </div>
       )}
-
-      <Strip meetings={meetings} id={strip} now={now} onId={setStrip} onOpen={setDetail} />
 
       {span === "month" ? (
         <MonthGrid month={fromDay} today={dayOf(now)} items={items} onPick={pick} onMenu={openMenu} onDay={goToDay} />
@@ -412,7 +418,7 @@ export default function Agenda() {
   )
 }
 
-/** The next meeting in one strip: arrows to the one before and after, when it is, its title, where the call is, who is in it, and Join. */
+/** The next meeting in one quiet line: arrows to the one before and after, when it is, its title, where the call is, who is in it, and Join. */
 function Strip({ meetings, id, now, onId, onOpen }: { meetings: AgendaItem[]; id: string | null; now: number; onId: (id: string) => void; onOpen: (item: AgendaItem) => void }) {
   const found = id ? meetings.findIndex((x) => x.id === id) : -1
   const at = Math.max(found, 0)
@@ -422,24 +428,24 @@ function Strip({ meetings, id, now, onId, onOpen }: { meetings: AgendaItem[]; id
   const when = { now: () => t("agenda.now"), in: () => t("agenda.in", { time: formatDuration(Math.ceil((until as { ms: number }).ms / 60_000) * 60_000) }), on: () => dayMonth(item.start) }[until.kind]()
   const [before, after] = [meetings[agenda.step(at, meetings.length, -1)]!, meetings[agenda.step(at, meetings.length, 1)]!]
   return (
-    <div className="flex h-(--topbar-h) flex-none items-center gap-4 rounded-card border border-border bg-surface pr-3 pl-2.5 text-body-xs leading-5 whitespace-nowrap" data-testid="agenda-strip">
-      <span className="-mr-1 flex gap-0.5">
-        <IconButton icon={ChevronUp} label={t("agenda.prevMeeting")} className="size-(--control-h-xs)" isDisabled={at === 0} onPress={() => onId(before.id)} />
-        <IconButton icon={ChevronDown} label={t("agenda.nextMeeting")} className="size-(--control-h-xs)" isDisabled={at + 1 >= meetings.length} onPress={() => onId(after.id)} />
+    <div className="flex min-h-(--control-h) min-w-0 max-w-full items-center gap-3 text-small whitespace-nowrap phone:basis-full phone:flex-wrap phone:gap-y-0" data-testid="agenda-strip">
+      <span className="-mr-1 -ml-1.5 flex">
+        <IconButton icon={ChevronUp} label={t("agenda.prevMeeting")} size="sm" isDisabled={at === 0} onPress={() => onId(before.id)} />
+        <IconButton icon={ChevronDown} label={t("agenda.nextMeeting")} size="sm" isDisabled={at + 1 >= meetings.length} onPress={() => onId(after.id)} />
       </span>
-      <span className="flex-none font-semibold text-accent-text tabular-nums">{`${when} · ${clockRange(item)}`}</span>
-      <button type="button" className="min-w-0 cursor-default truncate border-0 bg-transparent p-0 font-[inherit] font-semibold text-[length:inherit] text-inherit" onClick={() => onOpen(item)}>
+      <span className="flex-none text-fg-muted tabular-nums">{`${when} · ${clockRange(item)}`}</span>
+      <button type="button" className="min-w-0 cursor-default truncate border-0 bg-transparent p-0 font-[inherit] font-semibold text-[length:inherit] text-inherit hover:underline phone:order-first phone:min-h-11 phone:basis-[calc(100%-7rem)] phone:text-left phone:text-body" onClick={() => onOpen(item)}>
         {item.title}
       </button>
       {item.link && (
-        <span className="flex flex-none items-center gap-1.5 text-fg-muted">
+        <span className="flex flex-none items-center gap-1.5 text-fg-muted phone:hidden">
           <Link size={16} aria-hidden />
           {agenda.linkName(item.link)}
         </span>
       )}
-      <PeopleStack item={item} />
+      <span className="contents phone:hidden"><PeopleStack item={item} /></span>
       {item.link && agenda.isOpenable(item.link) && (
-        <Button size="xs" className="ml-auto" onPress={() => void openExternal(agenda.linkUrl(item.link!))}>
+        <Button size="sm" className="phone:order-first phone:ml-auto phone:h-11" onPress={() => void openExternal(agenda.linkUrl(item.link!))}>
           {t("agenda.joinShort")}
         </Button>
       )}

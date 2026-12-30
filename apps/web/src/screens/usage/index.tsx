@@ -1,7 +1,7 @@
 // Usage (ARCHITECTURE §10.2): what the agents consumed, from Zorel's own records; ported from the GPUI client's
 // screens/usage.rs (the owner's approved prototype, 2026-11-17). The strip holds the agent, the metric (cost or tokens) and
-// the range (this month, 7 or 30 days; a select when the page is narrow). The page, top to bottom, 40 px between sections:
-// the hero (the total and the days as lines), by agent, subscriptions, by model beside by project, the most expensive
+// the range (this month, 7 or 30 days; a select when the page is narrow). The page, top to bottom: the subscriptions (what
+// is left and until when), the range (total and days as lines), by agent, by model beside by project, the most expensive
 // replies. Subscriptions show the API equivalent, not a charge.
 import { t } from "@zorel/i18n"
 import { Button, Card, Page, Segmented, Select, Skeleton, cx, usePhone } from "@zorel/ui"
@@ -84,7 +84,7 @@ export default function Usage() {
     const lookup: Lookup = { agents: data.agents, models: data.models, projects: data.projects }
     const rows = scoped(data.rows, since, agentId)
     const turns = rows.reduce((sum, r) => sum + r.turns, 0)
-    const subscriptions = <Subscriptions accounts={data.accounts} now={now} narrow={narrow} onOpen={setSheet} onManage={() => manage()} />
+    const subscriptions = <Subscriptions accounts={data.accounts} now={now} onOpen={setSheet} onManage={() => manage()} />
     // The agents that have replies in the range, and "All agents" first.
     const withReplies = data.agents.filter((a) => data.rows.some((r) => r.agentId === a.id && r.day >= dayOf(since)))
     strip = (
@@ -105,14 +105,14 @@ export default function Usage() {
       <>
         {turns === 0 ? (
           <>
-            <UsageEmpty rows={data.rows} range={range} now={now} agentId={agentId} connected={data.connected} onAllAgents={() => setAgentId(null)} onRange={setRange} onConnect={() => manage()} onStart={() => navigate("/")} />
             {subscriptions}
+            <UsageEmpty rows={data.rows} range={range} now={now} agentId={agentId} connected={data.connected} onAllAgents={() => setAgentId(null)} onRange={setRange} onConnect={() => manage()} onStart={() => navigate("/")} />
           </>
         ) : (
           <>
-            <Hero rows={rows} since={since} now={now} range={range} metric={metric} split={split} agent={agentId === null ? undefined : agentOf(data.agents, agentId)} lookup={lookup} narrow={narrow} onSplit={(next) => { setSplit(next); setAgentId(null) }} />
-            <ByAgent rows={rows} all={data.rows} metric={metric} now={now} lookup={lookup} chosen={agentId} onPick={setAgentId} />
             {subscriptions}
+            <Hero rows={rows} since={since} now={now} range={range} metric={metric} split={split} agent={agentId === null ? undefined : agentOf(data.agents, agentId)} lookup={lookup} onSplit={(next) => { setSplit(next); setAgentId(null) }} />
+            <ByAgent rows={rows} all={data.rows} metric={metric} now={now} lookup={lookup} chosen={agentId} onPick={setAgentId} />
             <div className="zr-usage-pair">
               <ByModel rows={rows} metric={metric} lookup={lookup} />
               <ByProject rows={rows} metric={metric} lookup={lookup} />

@@ -29,7 +29,7 @@ function ForeignMessage({ message, name }: { message: Message; name: string }) {
         <Avatar name={name} />
         <strong className="font-medium">{name}</strong>
         <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
-        <span className={cx(ROW_ACTIONS, "mb-0")}><ReplyButton message={message} /></span>
+        <span className={cx(ROW_ACTIONS, "static")}><ReplyButton message={message} /></span>
       </div>
       <div className="flex gap-3">
         <span className="w-0.5 flex-none rounded-full bg-border-strong" aria-hidden />
@@ -51,13 +51,13 @@ export function UserMessage({ message }: { message: Message }) {
   const copied = ctx.copied === message.id
   const { quote, text } = readQuote(message.text)
   return (
-    <div className="group/row flex flex-col items-end gap-0.5" tabIndex={phone ? -1 : undefined}>
-      <div className="max-w-[min(calc(var(--spacing)*170),80%)] rounded-bubble rounded-br-[4px] bg-accent px-3.5 py-2.5 text-body leading-body text-on-accent [&_a]:text-inherit [&_code]:text-inherit [&_[data-mention]]:bg-black/20 [&_[data-mention]]:text-inherit" data-bubble>
-        {quote ? <QuoteCard quote={quote} messageId={message.id} className="bg-on-accent/12" /> : null}
+    <div className="group/row relative flex flex-col items-end gap-1" tabIndex={phone ? -1 : undefined}>
+      <div className="max-w-[70%] rounded-bubble bg-raised px-4 py-3 text-body leading-lead text-fg phone:max-w-[88%] [&_[data-mention]]:bg-transparent [&_[data-mention]]:px-0 [&_[data-mention]]:text-accent-text" data-bubble>
+        {quote ? <QuoteCard quote={quote} messageId={message.id} className="bg-hover" /> : null}
         <Markdown text={text} />
       </div>
       <Attachments attachments={message.attachments} />
-      <div className={ROW_ACTIONS}>
+      <div className={cx(ROW_ACTIONS, "right-0 left-auto justify-end")}>
         <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
         <ReplyButton message={message} />
         <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>

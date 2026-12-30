@@ -6,7 +6,8 @@ import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { modelName } from "../../shell/labels"
-import type { ModelInfo, ProviderAccount } from "./types"
+import { directChat } from "./rules"
+import type { Agent, Chat, ModelInfo, ProviderAccount } from "./types"
 
 export type { ChatStatus }
 export interface ModelCatalog {
@@ -77,4 +78,9 @@ export async function placeInChat(chatId: string, agentId: string): Promise<bool
   if (chat.agentIds.length >= 8) return false
   await engine.panels.setTeam(chatId, [...chat.agentIds, agentId])
   return true
+}
+
+/** The chat "Chat with" opens: the one it continues, else a new one. */
+export async function openTalk(chats: readonly Chat[], agent: Agent): Promise<string> {
+  return (directChat(chats, agent) ?? (await engine.agents.createChat(agent))).id
 }

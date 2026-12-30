@@ -81,7 +81,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
   return (
     // The actions panel sits beside the whole screen, as the chat's panels do: RequestDetail fills `panelSlot`.
     <div className="flex h-full min-h-0">
-    <div className={`@container flex h-full min-h-0 min-w-0 flex-1 flex-col px-(--page-pad) pt-6 pb-4 ${selected ? "overflow-hidden" : "overflow-auto"}`}>
+    <div className={`@container flex h-full min-h-0 min-w-0 flex-1 flex-col px-(--page-pad) pt-6 pb-4 phone:pt-2 ${selected ? "overflow-hidden" : "overflow-auto"}`}>
       <TopBar title={title} back={back} crumbs={
         <Crumbs>
           <Crumbs.Link onPress={back.onPress}>{parentTitle}</Crumbs.Link>
@@ -92,7 +92,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
         <span ref={setActionsSlot} className="contents" />
         {newMeeting}
       </TopBar>
-      <div className={selected ? "flex min-h-0 w-full min-w-0 flex-1 flex-col gap-5 overflow-auto @min-[52rem]:[@media(min-height:580px)]:overflow-clip" : "grid w-full min-w-0 grid-cols-1 gap-5"}>
+      <div className={selected ? "flex min-h-0 w-full min-w-0 flex-1 flex-col gap-5 overflow-auto @min-[52rem]:[@media(min-height:580px)]:overflow-clip" : "mx-auto grid w-full max-w-[1104px] min-w-0 grid-cols-1 content-start gap-12 pb-12 phone:gap-8"}>
         {offline && <div className="flex flex-wrap items-center gap-2 text-small text-fg-muted">
           <span role="status">{mm("refreshFailed")}</span>
           <Button size="sm" onPress={reload}>{t("common.retry")}</Button>
@@ -115,7 +115,7 @@ export function MeetingRequests({ selected, submitted, onSelect, newMeeting, onC
               <MeetingGroup title={mm("history")} loading={loading && history.length === 0}>
                 {history.length > 0
                   ? <MeetingRows meetings={history} onSelect={onSelect} onDelete={setDeleting} />
-                  : <Note className="px-4 text-small">{mm(filter ? "noMeetingsFound" : list ? "emptyHistory" : "noData")}</Note>}
+                  : <Note className="px-5 text-small">{mm(filter ? "noMeetingsFound" : list ? "emptyHistory" : "noData")}</Note>}
               </MeetingGroup>
             )}
           </>
@@ -159,10 +159,10 @@ function DeleteRecordDialog({ meeting, onClose, onDone }: { meeting: Meeting; on
 function MeetingGroup({ title, loading, children }: { title: string; loading: boolean; children: ReactNode }) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} className="@container grid min-w-0 grid-cols-1 gap-2.5">
-      <h2 id={titleId} className="m-0 text-lead font-semibold">{title}</h2>
+    <section aria-labelledby={titleId} className="@container grid min-w-0 grid-cols-1 gap-4 phone:gap-3">
+      <h2 id={titleId} className="m-0 text-title leading-title font-semibold tracking-[-0.02em] phone:text-lead">{title}</h2>
       <Card className="overflow-hidden p-0" aria-busy={loading}>
-        {loading ? <div className="px-4 py-3"><RequestPlaceholder /></div> : children}
+        {loading ? <div className="px-5 py-3"><RequestPlaceholder /></div> : children}
       </Card>
     </section>
   )
@@ -190,11 +190,11 @@ function MeetingRow({ title, time, duration, status, onOpen, onDelete }: {
   return (
     <li className="group relative">
       <button type="button" aria-labelledby={`${id}-title`} aria-describedby={`${id}-time ${id}-status`}
-        className={cx("grid w-full cursor-default grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 pl-4 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[44rem]:grid-cols-[minmax(0,1fr)_13rem_6rem_minmax(9rem,25%)]", onDelete ? "pr-14" : "pr-4")}
+        className={cx("grid min-h-(--row-h) w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4 gap-y-1 border-0 bg-transparent py-3 pl-5 text-left text-inherit [font:inherit] hover:bg-hover focus-visible:bg-hover active:bg-select phone:pl-4 @min-[44rem]:grid-cols-[minmax(0,1fr)_13rem_6rem_minmax(9rem,25%)]", onDelete ? "pr-14" : "pr-5")}
         onClick={onOpen}>
         <span id={`${id}-title`} className="truncate text-body font-medium" title={title}>{title}</span>
         <span id={`${id}-time`} className="text-small text-fg-muted tabular-nums">{time}</span>
-        <span className="hidden text-small text-fg-muted tabular-nums @min-[44rem]:block">{duration ?? <span aria-hidden>—</span>}</span>
+        <span className="hidden text-small text-fg-muted tabular-nums @min-[44rem]:block">{duration}</span>
         <span id={`${id}-status`} className="text-small">{status}</span>
       </button>
       {onDelete && (
@@ -321,7 +321,7 @@ function FollowList({ follow, live, className, children }: { follow: number; liv
   )
 }
 
-const TITLE = "m-0 text-metric leading-metric font-semibold [overflow-wrap:anywhere]"
+const TITLE = "m-0 text-headline leading-headline font-semibold tracking-[-0.03em] [overflow-wrap:anywhere] phone:text-metric phone:leading-metric"
 /** How many names the line under the title spells out before counting the rest. */
 const NAMES_SHOWN = 3
 
@@ -363,7 +363,7 @@ function MeetingTitle({ meeting, onRenamed }: { meeting: Meeting; onRenamed: () 
           ? <InlineInput label={mm("renameLabel")} value={title} maxLength={MEETING_TITLE_MAX} onCommit={(text) => void commit(text)} onCancel={stop}
               className="m-0 block h-[1lh] w-[min(40rem,80vw)] max-w-full border-0 bg-transparent p-0 text-fg shadow-[0_1px_0_var(--color-accent-text)] outline-none [font:inherit]" />
           : <button type="button" title={mm("rename")} onClick={edit}
-              className="group block cursor-default rounded-tag text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [font:inherit]">
+              className="group block cursor-default rounded-tag text-left [font:inherit]">
               {title}<Pencil size={14} aria-hidden className="ml-2 inline-block text-fg-dim opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100" />
             </button>}
       </h2>
@@ -530,7 +530,7 @@ function RequestDetail({ id, meeting, panelSlot, actionsSlot, onChanged, onRetri
           {showTranscript && (
             <section className="relative flex min-h-0 min-w-0 flex-col gap-4 border-border p-4 not-first:border-t @min-[52rem]:p-6 @min-[52rem]:not-first:border-t-0 @min-[52rem]:not-first:border-l">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                <h3 className="m-0 text-lead leading-lead font-semibold">{mm("transcript")}</h3>
+                <h3 className="m-0 text-title leading-title font-semibold tracking-[-0.02em]">{mm("transcript")}</h3>
                 {segments.length > 0 && (
                   <div className="flex items-center gap-1">
                     <IconButton icon={Search} label={mm("searchTranscript")} aria-pressed={searching} onPress={() => (setSearching(!searching), setQuery(""), setAt(0), setCited(undefined))} />

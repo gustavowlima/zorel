@@ -44,6 +44,12 @@ export const weekdayDate = (at: number, zone = systemZone()): string =>
 /** A month and its year, a calendar's heading: December 2026 / dezembro de 2026. */
 export const monthTitle = (first: Day): string => intl({ timeZone: "UTC", month: "long", year: "numeric" }).format(utcNoon(first))
 
+/** The months a phone's calendar title has room for: December, or Dec – Jan across two. */
+export function monthsTitle(first: Day, last: Day): string {
+  if (parseDay(first)!.month === parseDay(last)!.month) return intl({ timeZone: "UTC", month: "long" }).format(utcNoon(first))
+  return `${monthShort(first)} – ${monthShort(last)}`
+}
+
 const monthShort = (day: Day): string => intl({ timeZone: "UTC", month: "short" }).format(utcNoon(day)).replace(/\.$/, "")
 
 /**
