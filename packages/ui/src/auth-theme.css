@@ -1,3 +1,15 @@
+/* The team above a sign-in form (screens/auth/team.tsx): the eyes look to `--x`/`--y`, blink now and then, and close while a password is typed. */
+.zr-team { display: flex; justify-content: center; gap: 8px; }
+.zr-team > span { transition: translate var(--dur) ease-out; }
+.zr-team > span:nth-child(odd) { translate: 0 5px; }
+.zr-team > span:nth-child(3) { translate: 0 -2px; scale: 1.14; margin-inline: 4px; }
+.zr-team .zr-face-eyes { translate: var(--x, 0px) var(--y, 0px); transition: translate 180ms ease-out, scale 160ms ease; animation: zr-team-blink 6.5s linear infinite; animation-delay: calc(var(--n) * -1.7s); }
+.zr-team[data-shut] .zr-face-eyes { animation: none; scale: 1 0.14; }
+.zr-team[data-in] > span { animation: zr-team-hop 480ms ease calc(var(--n) * 55ms) both; }
+@keyframes zr-team-blink { 0%, 95%, 100% { scale: 1; } 97.5% { scale: 1 0.12; } }
+@keyframes zr-team-hop { 40% { translate: 0 -14px; } }
+html[data-motion="off"] .zr-team *, html[data-motion="off"] .zr-team > span { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .zr-team *, .zr-team > span { animation: none !important; transition: none; } }
 /* Public account forms follow the system scheme, using the existing iPhone light palette. */
 @media (prefers-color-scheme: light) {
   .zr-auth {
@@ -25,5 +37,9 @@
     --color-accent-text: #005db8;
     --color-danger: #b02322;
     --color-success: #186a40;
+    --color-warning: #8a5300;
   }
+  .zr-auth .zr-face { background: color-mix(in srgb, var(--hue) 34%, #fff); }
+  .zr-auth .zr-face > svg { fill: color-mix(in srgb, var(--hue) 45%, #000); }
+  .zr-auth .zr-face path { stroke: color-mix(in srgb, var(--hue) 45%, #000); }
 }

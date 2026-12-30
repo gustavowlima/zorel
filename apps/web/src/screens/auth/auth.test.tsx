@@ -1,5 +1,5 @@
 // The sign-in screens: an empty submit stops with a named message, a refusal lands on its own field, an invitation link
-// fills the code in, and the backdrop's lighting is pure geometry.
+// fills the code in, and whoever signed in here before is asked only for the password.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { AuthScreen } from "."
@@ -18,6 +18,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -99,7 +100,9 @@ test("reset asks for an e-mail only when the account has none, and the meter use
 test("a forgotten password: the way to a code, then the sign-in with the account's own e-mail filled in", async () => {
   vi.stubGlobal("fetch", answer(200, { ok: true, email: "bia@x.test" }))
   const login = render(<AuthScreen kind="login" />)
-  expect((await screen.findByRole("link", { name: "Forgot my password" })).getAttribute("href")).toBe("/reset")
+  fireEvent.click(await screen.findByRole("button", { name: "Forgot my password" }))
+  expect(screen.getByText(/An owner or admin makes one/)).toBeTruthy()
+  expect(screen.getByRole("link", { name: "I have a code" }).getAttribute("href")).toBe("/reset")
   login.unmount()
   vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
   const reset = render(<AuthScreen kind="reset" />)
@@ -116,6 +119,28 @@ test("a forgotten password: the way to a code, then the sign-in with the account
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
   await waitFor(() => expect(location.assign).toHaveBeenCalledWith("/"))
   expect(sessionStorage.length).toBe(0)
+})
+
+test("who signed in here before is greeted and asked only for the password, until they switch", async () => {
+  const post = answer(200, { ok: true, name: "Bia Souza" })
+  vi.stubGlobal("fetch", post)
+  const first = render(<AuthScreen kind="login" />)
+  type("E-mail", "bia@x.test")
+  type("Password", "a-long-enough-password")
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(location.assign).toHaveBeenCalledWith("/"))
+  expect(localStorage.getItem("zorel.last-person")).not.toContain("a-long-enough-password")
+  first.unmount()
+  render(<AuthScreen kind="login" />)
+  expect(screen.getByRole("heading", { name: "Good to see you, Bia" })).toBeTruthy()
+  expect(screen.queryByLabelText("E-mail")).toBeNull()
+  type("Password", "a-long-enough-password")
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(posts(post)).toHaveLength(2))
+  expect(JSON.parse((posts(post)[1] as unknown as [string, { body: string }])[1].body)).toMatchObject({ email: "bia@x.test" })
+  fireEvent.click(screen.getByRole("button", { name: "Switch" }))
+  expect(screen.getByLabelText("E-mail")).toBeTruthy()
+  expect(localStorage.getItem("zorel.last-person")).toBeNull()
 })
 
 test("send: a network failure and an unknown error read as the form's own", async () => {

@@ -3,11 +3,13 @@
 import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
-import { Button, buttonStyles, Card, cx, Field } from "@zorel/ui/auth"
-import { BrandMark } from "../../shell/brand-mark"
+import { Eye, EyeOff } from "@zorel/icons"
+import { Button, buttonStyles, cx, Field, HiveMark, IconButton, PersonAvatar } from "@zorel/ui/auth"
 import { firstRun, send } from "./api"
 import { ERROR_TEXT, FIELD_OF, FORMS, type Kind, MIN_PASSWORD } from "./forms"
+import { keepPerson, lastPerson } from "./last-person"
 import { PasswordStrength } from "./password-strength"
+import { Team } from "./team"
 
 interface Problem {
   field?: string
@@ -16,6 +18,9 @@ interface Problem {
 
 /** The account whose password was just set: kept for the sign-in page that follows, until someone signs in. */
 const RESET_EMAIL = "zorel.reset-email"
+
+/** A link-like action that does not compete with the button; tall enough for a finger on a phone. */
+const QUIET = "text-fg-muted touch:inline-flex touch:min-h-11 touch:items-center"
 
 const initial = (kind: Kind): Record<string, string> => {
   const values = Object.fromEntries(FORMS[kind].fields.map((f) => [f.name, ""]))
@@ -34,7 +39,12 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   const [shown, setShown] = useState(false) // the password in the clear
   const [askEmail, setAskEmail] = useState(false) // a reset for an account that has no e-mail yet
   const [resetEmail] = useState(() => (kind === "login" ? sessionStorage.getItem(RESET_EMAIL) : null))
-  const fields = form.fields.filter((f) => kind !== "reset" || f.name !== "email" || askEmail)
+  const [known, setKnown] = useState(() => (kind === "login" && !resetEmail ? lastPerson() : undefined))
+  const [typing, setTyping] = useState(false) // the cursor is in a password
+  const [caps, setCaps] = useState(false)
+  const [help, setHelp] = useState(false) // how a forgotten password is replaced
+  const [arrived, setArrived] = useState(false)
+  const fields = form.fields.filter((f) => f.name !== "email" || (kind === "reset" ? askEmail : !known))
   const needsLink = kind === "join" && !values.code // a sign-up opens from its invitation link
 
   // A server still waiting for its first owner has nobody to sign in: /login would bounce back, so no link points there.
@@ -42,8 +52,14 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   useEffect(() => {
     firstRun().then(setWaiting)
   }, [])
-  const text = needsLink ? t("auth.join.needLink") : resetEmail ? t("auth.reset.done", { email: resetEmail }) : form.lead && t(form.lead)
+  const text = known ? t("auth.login.backLead") : needsLink ? t("auth.join.needLink") : resetEmail ? t("auth.reset.done", { email: resetEmail }) : form.lead && t(form.lead)
   const links = waiting === undefined ? [] : form.links.filter((l) => !(waiting && l.href === "/login"))
+
+  // At a computer the cursor starts in the first empty field; on a phone that would open the keyboard over the page.
+  useEffect(() => {
+    if (kind !== "login" || !window.matchMedia?.("(pointer: fine)").matches) return
+    document.getElementById(known || resetEmail ? "auth-password" : "auth-email")?.focus()
+  }, [kind, known, resetEmail])
 
   // The field an error is about takes the focus, so the fix is where the cursor is.
   useEffect(() => {
@@ -61,8 +77,14 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     if (empty) return refuse({ field: empty.name, text: t("auth.ui.empty", { field: t(empty.label) }) })
     setBusy(true)
     setProblem(undefined)
-    const result = await send(kind, values)
+    const email = known?.email ?? values.email ?? ""
+    const result = await send(kind, { ...values, ...(known && { email }) })
     if (result.ok) {
+      if (kind !== "reset") {
+        const name = result.name ?? known?.name
+        if (name) keepPerson({ name, email: email.trim() })
+        setArrived(true)
+      }
       if (kind === "reset" && result.email) sessionStorage.setItem(RESET_EMAIL, result.email)
       else sessionStorage.removeItem(RESET_EMAIL)
       return location.assign(kind === "reset" ? "/login" : "/")
@@ -75,19 +97,39 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     refuse({ field: FIELD_OF[result.error], text: t(ERROR_TEXT[result.error], { min: MIN_PASSWORD, max: 128 }) })
   }
 
+  const forget = () => {
+    keepPerson(undefined)
+    setKnown(undefined)
+    setProblem(undefined)
+    setValues((all) => ({ ...all, password: "" }))
+  }
+  const shut = typing && !shown && !!values.password
+
   return (
     <div className="zr-auth zr-screen-canvas h-full overflow-y-auto bg-frame pad-safe text-fg">
-      <main className="grid min-h-full grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
-        <Card className="w-full max-w-sm p-8 phone:p-6">
-        <form noValidate onSubmit={submit} className="flex flex-col gap-8">
-          <header className="flex flex-col items-center gap-3 text-center">
-            <BrandMark className="mb-3 size-14" />
-            <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{t(form.title)}</h1>
-            {text && <p className="m-0 text-body text-pretty text-fg-muted">{text}</p>}
+      <div className="grid min-h-full grid-cols-[minmax(0,1fr)] min-[960px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] min-[960px]:p-2">
+      <main className="grid grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
+        <form noValidate onSubmit={submit} className="flex w-full max-w-80 flex-col gap-7">
+          <header className="flex flex-col items-center gap-2 text-center">
+            <div className="mb-6"><Team shut={shut} arrived={arrived} /></div>
+            <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{known ? t("auth.login.back", { name: known.name.split(" ")[0] ?? known.name }) : t(form.title)}</h1>
+            {text && <p className="m-0 text-body leading-body text-pretty text-fg-muted">{text}</p>}
           </header>
           {problem && !fields.some((f) => f.name === problem.field) && <p role="alert" className="m-0 text-body text-danger">{problem.text}</p>}
           {!needsLink && (
             <div className="flex flex-col gap-5">
+              {known && (
+                <div className="flex items-center gap-3 rounded-item bg-control px-3 py-2.5">
+                  <PersonAvatar name={known.name} size={32} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-body-sm font-medium">{known.name}</div>
+                    <div className="truncate text-small text-fg-muted">{known.email}</div>
+                  </div>
+                  <Button variant="link" className={QUIET} onPress={forget}>{t("auth.login.switch")}</Button>
+                  {/* For the browser's password manager: whose password this is. */}
+                  <input type="email" autoComplete="username" value={known.email} readOnly hidden />
+                </div>
+              )}
               {fields.map((f) => {
                 const secret = f.type === "password"
                 const hintId = f.auto === "new-password" ? `auth-${f.name}-hint` : undefined
@@ -105,13 +147,17 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                       aria-describedby={hintId}
                       error={problem?.field === f.name ? problem.text : undefined}
                       shake={problem?.field === f.name ? refused : undefined}
-                      inputClassName={secret ? "pr-20" : undefined}
+                      inputClassName={secret ? "h-11 bg-canvas pr-12" : "h-11 bg-canvas"}
+                      {...(secret && {
+                        onFocusChange: setTyping,
+                        onKeyDown: (e) => setCaps(e.getModifierState("CapsLock")),
+                        onKeyUp: (e) => setCaps(e.getModifierState("CapsLock"))
+                      })}
                       action={secret && (
-                        <Button variant="ghost" size="xs" className="touch:h-11" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
-                          {shown ? t("auth.ui.hide") : t("auth.ui.show")}
-                        </Button>
+                        <IconButton variant="ghost" icon={shown ? EyeOff : Eye} iconSize={20} label={shown ? t("auth.ui.hide") : t("auth.ui.show")} className="touch:size-11" onPress={() => setShown((s) => !s)} />
                       )}
                     />
+                    {secret && caps && typing && <p role="status" className="m-0 text-small text-warning">{t("auth.ui.caps")}</p>}
                     {hintId && <PasswordStrength password={values[f.name] ?? ""} related={[values.person, values.email]} hintId={hintId} />}
                   </div>
                 )
@@ -125,16 +171,22 @@ export function AuthScreen({ kind }: { kind: Kind }) {
               </Button>
             )}
             <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1", needsLink && "flex-col")}>
-              {links.map((l) => (
-                <Link key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : cx(buttonStyles({ variant: "link" }), "text-fg-muted touch:inline-flex touch:min-h-11 touch:items-center")}>
-                  {t(l.text)}
+              {links.map((l) => kind === "login" && !help ? (
+                <Button key={l.href} variant="link" className={QUIET} onPress={() => setHelp(true)}>{t(l.text)}</Button>
+              ) : (
+                <Link key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : cx(buttonStyles({ variant: "link" }), "order-1", QUIET)}>
+                  {t(kind === "login" ? "auth.login.haveCode" : l.text)}
                 </Link>
               ))}
+              {help && <p role="status" className="m-0 text-center text-small leading-small text-pretty text-fg-muted">{t("auth.reset.lead")}</p>}
             </nav>
           </div>}
         </form>
-        </Card>
       </main>
+      <div className="relative overflow-hidden rounded-sheet border border-border bg-[color-mix(in_srgb,var(--color-accent)_5%,var(--color-bg-frame))] max-[959px]:hidden">
+        <HiveMark className="absolute inset-0" dim={shut} ring={arrived ? 1 : 0} />
+      </div>
+      </div>
     </div>
   )
 }

@@ -84,3 +84,4 @@
 2026-12-07 | folder cards draw FolderArt on a steel-blue kind tint (--kind-folder) | folders were indistinguishable from empty cards
 2026-12-07 | added MenuSearch, MenuFooter, MenuCheckboxItem, MenuRow trailing, MenuList group role, Popover body enum, menuScrollStyles | sheet filter popover bypassed the menu kit
 2026-12-30 | new tokens (charcoal surfaces, Geist, 28/18/15/13 type, cards 12, sheet 16), colour by meaning (amber waits, blue main action, green the step now, red failure), hexagon faces and their code removed | owner approved the new design
+2026-12-30 | sign-in: no card, five fixed agent faces over the form, HiveMark panel from 960px (replaces Hive), last person kept in localStorage (name and e-mail, "Switch" forgets) | user: the redesigned page was lifeless; liked both proposals, so they were joined

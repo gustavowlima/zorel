@@ -144,7 +144,9 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions, id
       a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, used_at) VALUES (?, ?, ?, 'browser', '', 'active', ?, ?)").run(deviceId, personId, name, now, now)
       auditRaw(a.db, { action: "device.created", actorId: personId, target: { type: "device", id: deviceId, name } })
       const session = yield* startSession(a, personId, { expiresAt: new Date(now + WEB_IDLE_MS), userAgent: `${WEB_AGENT}${deviceId}` })
-      return json({ ok: true }, 200, { "set-cookie": `${cookie}=${session.token}; ${attrs}; Max-Age=${WEB_ABSOLUTE_MS / 1000}` })
+      const person = a.db.query("SELECT name FROM auth_users WHERE id = ?").get(personId) as { name: string } | null
+      // The name, for the sign-in page to greet this browser next time.
+      return json({ ok: true, name: person?.name }, 200, { "set-cookie": `${cookie}=${session.token}; ${attrs}; Max-Age=${WEB_ABSOLUTE_MS / 1000}` })
     })
   const endSessions = (personId: string, except?: string) => {
     for (const id of dropSessions(a, personId, except)) live.end({ sessionId: id }, ENDED.expired)

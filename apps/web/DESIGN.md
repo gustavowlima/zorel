@@ -158,6 +158,10 @@ right, without moving the content. Artifacts on desktop and the Settings column 
 **Empty states**: `EmptyState` with a `scene`, a title, one hint, one way out.
 Loading an artifact is one centred ring (`CenterSpinner`), not a skeleton.
 
+**Sign-in pages** have no card. Five agents (`Team`) stand above the form: they look at the pointer and the typing, and close their
+eyes while a password is typed. From 960px a panel shows the mark in honeycomb cells (`HiveMark`), dimmed at the same moment.
+Never show the account's own agents there: nothing of it is public. Whoever signed in before is greeted and asked only for the password.
+
 **Agent faces** (`AgentFace`, `face.ts`): a rounded square tinted with the agent's hue and two eyes.
 The eye shape (bars, round, arches, squares, dashes) comes from the name, so pass `name`.
 Idle is still; `working` looks aside and blinks. Common sizes 16, 20, 28, 32.

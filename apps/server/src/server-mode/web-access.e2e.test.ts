@@ -209,7 +209,7 @@ test("join: no open registration; an invitation, a name, an address and a strong
   expect(await errorOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "owner@x.test-owner" }))).toBe("has_email")
   const owner = await joinWith(code, "Owner", "Owner@X.test") // none of those spent the code
   expect(owner.res.status).toBe(200)
-  expect(await owner.res.json()).toEqual({ ok: true })
+  expect(await owner.res.json()).toEqual({ ok: true, name: "Owner" }) // the page greets them by it next time
   expect(owner.res.headers.get("cache-control")).toBe("no-store")
   expect(owner.set).toContain("HttpOnly")
   expect(owner.set).toContain("SameSite=Strict")
