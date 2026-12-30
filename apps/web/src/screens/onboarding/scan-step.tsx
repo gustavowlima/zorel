@@ -1,30 +1,27 @@
 // Your AIs: what this computer already has, found live. Claude or ChatGPT: signed in, installed and signed out (Sign in), or
 // missing (Install). Gemini (Antigravity) has no sign-in command: it asks for the Google account the first time `agy` runs.
-// Local models (Ollama, LM Studio) are running on this computer. The stage above lights one cell per AI connected.
+// Local models (Ollama, LM Studio) are running on this computer. It comes last: the one step with work in it, once the person knows what it is for.
 import { t } from "@zorel/i18n"
 import { Button, Spinner } from "@zorel/ui"
 import { Check, Copy } from "@zorel/icons"
 import type { ReactNode } from "react"
-import { LogoTile } from "../../components/logo-tile"
+import { type LOGOS, LogoTile } from "../../components/logo-tile"
 import { SignInDialog } from "../settings/sign-in"
 import { m as signInText } from "../settings/sign-in-messages"
 import { providerLabel } from "../usage/rules"
 import { Head } from "./chrome"
 import { m } from "./messages"
 import { ENGINES, engineState, hasAnyAi, isLocal, type Engine } from "./rules"
-import { LOGO } from "./stage"
 import { openUrl, type Ais } from "./use-ais"
 
+/** The shipped logo each AI goes by. */
+const LOGO: Record<Engine, (typeof LOGOS.providers)[number]> = { claude: "claude", codex: "codex", antigravity: "gemini", local: "ollama" }
+
 interface ScanProps {
+  /** The agent the AI is for. */
   name: string
   ais: Ais
   onApiKey: () => void
-}
-
-function titleOf(name: string, { scan, failed }: Ais): string {
-  if (failed || (scan && !hasAnyAi(scan))) return t("firstRun.connectTitle")
-  const key = scan ? "aisTitle" : "scanTitle"
-  return name === "" ? t(`firstRun.${key}Anon`) : t(`firstRun.${key}`, { name })
 }
 
 export function ScanStep({ name, ais, onApiKey }: ScanProps) {
@@ -32,19 +29,19 @@ export function ScanStep({ name, ais, onApiKey }: ScanProps) {
   const account = ais.scan?.accounts.find((a) => a.id === signing?.accountId)
   return (
     <>
-      <Head title={titleOf(name, ais)} lede={m("connectLede")} />
+      <Head title={m(hasAnyAi(ais.scan) ? "aiFound" : "aiTitle", { name })} lede={m("connectLede")} />
       {ais.failed ? (
-        <p className="m-0 text-center text-fg-secondary" role="alert">{m("readFailed")}</p>
+        <p className="m-0 text-fg-secondary" role="alert">{m("readFailed")}</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-card border border-border bg-surface px-5 py-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {ENGINES.map((engine) => <EngineRow key={engine} engine={engine} ais={ais} />)}
         </ul>
       )}
-      <div className="flex justify-center gap-5">
+      <div className="flex gap-5">
         <Button variant="link" className="px-0! text-fg-muted touch:min-h-11" onPress={onApiKey}>{t("firstRun.useKey")}</Button>
         <Button variant="link" className="px-0! text-fg-muted touch:min-h-11" onPress={ais.reload}>{t("firstRun.checkAgain")}</Button>
       </div>
-      {ais.scan && !ais.failed && !hasAnyAi(ais.scan) && <p className="m-0 text-center text-small leading-small text-balance text-fg-muted" role="note">{m("noAi")}</p>}
+      {ais.scan && !ais.failed && !hasAnyAi(ais.scan) && <p className="m-0 text-small leading-small text-pretty text-fg-muted" role="note">{m("noAi", { name })}</p>}
       {signing && account && <SignInDialog name={nameOf(signing.provider)} account={account} onChanged={ais.reload} onClose={ais.closeSignIn} />}
     </>
   )
@@ -55,7 +52,7 @@ const nameOf = (engine: Engine) => (engine === "local" ? t("firstRun.localModels
 function EngineRow({ engine, ais }: { engine: Engine; ais: Ais }) {
   const label = nameOf(engine)
   return (
-    <li data-row className="flex min-h-(--row-h) items-center gap-3 py-2">
+    <li data-row data-on={engineState(engine, ais.scan) === "ready" || undefined} className="flex min-h-14 items-center gap-3 rounded-item border border-border bg-surface px-3 py-2 transition-colors duration-300 data-on:border-accent data-on:bg-accent-soft">
       <LogoTile kind="providers" name={label} ids={[LOGO[engine]]} className="inline-flex size-8 flex-none items-center justify-center rounded-item" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">{label}</div>

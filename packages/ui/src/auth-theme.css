@@ -1,4 +1,4 @@
-/* The sign-in poster: a day of work rising through the "now" line. The same day is drawn twice, planned and done, and `--now` cuts between
+/* The poster of the sign-in and of the first run (its own parts are in onboarding.css): a day of work rising through the "now" line. The same day is drawn twice, planned and done, and `--now` cuts between
    the two, so a task fills in exactly as it crosses the line. Signing in takes the line to the bottom: all done. */
 @property --now { syntax: "<percentage>"; inherits: true; initial-value: 58%; }
 .zr-day { container-type: size; position: relative; overflow: hidden; height: 200px; border-radius: var(--radius-sheet); background: #2767d9; color: #fff; user-select: none; animation: zr-day-in 1.4s cubic-bezier(0.22, 1, 0.36, 1); transition: --now 450ms ease-out; }
@@ -12,10 +12,10 @@
 .zr-day-task:nth-child(even) { flex-grow: 2.4; }
 .zr-day-task > div { display: flex; justify-content: space-between; gap: 8px; }
 .zr-day-task > svg { width: 100%; height: auto; opacity: 0.55; }
-[data-done] > * > * > .zr-day-task { box-shadow: none; background: #fff; color: #0b1a3d; }
-[data-done] > * > * > .zr-day-task > svg { opacity: 1; color: #2767d9; }
-[data-done] > * > * > .zr-day-task[data-tone="ink"] { background: #0b1530; color: #fff; } [data-done] > * > * > .zr-day-task[data-tone="ink"] > svg { color: #8fb9ff; }
-[data-done] > * > * > .zr-day-task[data-tone="sky"] { background: #b9d3ff; }
+.zr-day-layer[data-done] .zr-day-task { box-shadow: none; background: #fff; color: #0b1a3d; }
+.zr-day-layer[data-done] .zr-day-task > svg { opacity: 1; color: #2767d9; }
+.zr-day-layer[data-done] .zr-day-task[data-tone="ink"] { background: #0b1530; color: #fff; } .zr-day-layer[data-done] .zr-day-task[data-tone="ink"] > svg { color: #8fb9ff; }
+.zr-day-layer[data-done] .zr-day-task[data-tone="sky"] { background: #b9d3ff; }
 .zr-day-now { position: absolute; inset: var(--now) 0 auto; height: 2px; margin-top: -1px; background: #ff7a59; }
 .zr-day-now > span { position: absolute; right: 10px; top: 50%; translate: 0 -50%; padding: 3px 9px; border-radius: 99px; background: #ff7a59; color: #0b1530; font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (min-width: 960px) {

@@ -1,48 +1,69 @@
-/* The first run's motion (stage.tsx). Everything moves by transform and opacity; only a tile's two colours ease besides.
-   The stage is the one place in the app allowed past 300ms: a step change is a single movement the person asked for.
-   html[data-motion="off"] already stills it (components.css); the query at the end does it for the system's setting. */
-@keyframes zr-onb-step { from { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * 14px)); } }
-@keyframes zr-onb-leave { to { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * -14px)); } }
-@keyframes zr-onb-gather { from { opacity: 0; transform: scale(0.8); } }
-@keyframes zr-onb-breathe { 50% { opacity: 0.35; } }
-@keyframes zr-onb-face { from { opacity: 0; } }
+/* The first run's poster (stage.tsx), over the shared one (.zr-day in @zorel/ui's auth-theme.css), and the steps' own motion.
+   Everything moves by transform, opacity and the poster's `--now`. html[data-motion="off"] stills it (components.css); the query at
+   the end does it for the system's setting. */
+@keyframes zr-onb-step { from { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * 16px)); } }
+@keyframes zr-onb-leave { to { opacity: 0; transform: translateX(calc(var(--zr-onb-dir, 1) * -16px)); } }
+@keyframes zr-onb-task { from { opacity: 0; transform: translateY(22px); } }
 
-.zr-onb-step { animation: zr-onb-step 560ms var(--ease-out) 80ms backwards; }
-.zr-onb-step[data-leaving] { animation: zr-onb-leave 240ms ease-in forwards; pointer-events: none; }
+.zr-onb-step { animation: zr-onb-step 420ms var(--ease-out) backwards; }
+.zr-onb-step[data-leaving] { animation: zr-onb-leave 160ms ease-in forwards; pointer-events: none; }
 
-/* A short step sits lower, nearer the middle of the window; the column glides there with the drawing. */
-.zr-onb-column { transition: transform 1100ms var(--ease-spring); }
-@media (min-height: 760px) {
-  .zr-onb-column[data-step="hello"] { transform: translateY(9vh); }
-  .zr-onb-column[data-step="ask"], .zr-onb-column[data-step="meet"] { transform: translateY(3vh); }
+.zr-onb-stage { animation: none; transition: --now 1100ms cubic-bezier(0.3, 0.7, 0.2, 1), height 450ms var(--ease-out); }
+.zr-onb-stage[data-step="hello"] { height: 176px; }
+.zr-onb-stage[data-step="meet"] { height: 258px; }
+.zr-onb-pane { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 14px; opacity: 0; transform: translateY(14px); transition: opacity 280ms ease, transform 450ms var(--ease-out); }
+.zr-onb-pane[data-on] { opacity: 1; transform: none; }
+
+.zr-onb-hi { margin: 0; font-size: 42px; line-height: 1; letter-spacing: -0.05em; font-weight: 500; overflow-wrap: anywhere; }
+.zr-onb-hi > span { display: block; opacity: 0.45; transition: opacity 250ms ease; }
+.zr-onb-hi > span[data-named] { opacity: 1; }
+.zr-onb-date { margin: 0; font-size: 13px; line-height: 1.4; }
+.zr-onb-date > b { display: block; font-weight: 600; }
+.zr-onb-date > b::first-letter { text-transform: uppercase; }
+
+.zr-onb-stage .zr-day-layer { flex-direction: column; gap: 8px; padding: 12px; }
+.zr-onb-stage .zr-day-task { flex: 1 1 0; min-height: 0; justify-content: center; padding-block: 0; animation: zr-onb-task 500ms var(--ease-out) backwards; }
+.zr-onb-stage .zr-day-task:nth-child(2) { animation-delay: 70ms; }
+.zr-onb-stage .zr-day-task:nth-child(3) { animation-delay: 140ms; }
+.zr-onb-stage .zr-day-task > svg { display: none; }
+.zr-onb-empty { flex: 1; border: 1.5px dashed rgb(255 255 255 / 32%); border-radius: 12px; }
+
+.zr-onb-card { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 14px; background: #fff; color: #566075; font-size: 13px; line-height: 1.35; }
+.zr-onb-card b { color: #0b1530; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.zr-onb-card .zr-face { zoom: 0.75; background: color-mix(in srgb, var(--hue) 26%, #fff); box-shadow: none; }
+.zr-onb-card .zr-face > svg { fill: color-mix(in srgb, var(--hue) 62%, #0b1530); }
+.zr-onb-card .zr-face path { stroke: color-mix(in srgb, var(--hue) 62%, #0b1530); }
+.zr-onb-rules { margin: 0; padding: 2px 12px; list-style: none; border-radius: 14px; background: rgb(255 255 255 / 13%); font-size: 13px; line-height: 1.25; }
+.zr-onb-rules li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.zr-onb-rules li + li { border-top: 1px solid rgb(255 255 255 / 17%); }
+.zr-onb-rules em { flex: none; padding: 2px 9px; border-radius: 99px; background: rgb(11 21 48 / 55%); font-size: 12px; font-style: normal; font-weight: 600; transition: background-color 300ms ease, color 300ms ease; }
+.zr-onb-rules em[data-alone] { background: #fff; color: #1f58bf; }
+
+@media (min-width: 960px) {
+  .zr-day.zr-onb-stage { height: auto; }
+  .zr-onb-pane { padding: 32px; }
+  .zr-onb-hi { font-size: clamp(64px, 7.4vw, 124px); line-height: 0.96; }
+  .zr-onb-date { font-size: 18px; }
+  .zr-onb-stage .zr-day-layer { gap: 14px; padding: 24px; }
+  .zr-onb-stage .zr-day-task { justify-content: space-between; padding: 22px; font-size: 19px; }
+  .zr-onb-stage .zr-day-task > svg { display: block; width: auto; height: 38%; max-width: 60%; align-self: flex-start; }
+  .zr-onb-empty { border-radius: 16px; }
+  .zr-onb-card { padding: 20px; border-radius: 18px; font-size: 15px; }
+  .zr-onb-card b { font-size: 24px; }
+  .zr-onb-card .zr-face { zoom: 1.1; }
+  .zr-onb-rules { padding: 6px 20px; border-radius: 18px; font-size: 16px; }
+  .zr-onb-rules li { min-height: 52px; }
+  .zr-onb-rules em { padding: 4px 12px; font-size: 13px; }
 }
-
-/* The agent comes forward when it is the subject. */
-.zr-onb-art { transition: transform 1100ms var(--ease-spring); }
-.zr-onb-art[data-step="meet"] { transform: scale(1.3); }
-
-.zr-onb-cell { position: absolute; transition: transform 1100ms var(--ease-spring) calc(var(--i) * 45ms); }
-.zr-onb-in { position: relative; }
-.zr-onb-mark { position: absolute; width: 150px; height: 150px; margin: -75px; opacity: 0; transform: scale(0.6); transition: opacity 320ms ease, transform 1100ms var(--ease-spring); }
-.zr-onb-mark[data-shown] { opacity: 1; transform: none; animation: zr-onb-gather 1100ms var(--ease-spring) 120ms backwards; }
-
-.zr-onb-cell svg { display: block; overflow: visible; }
-.zr-onb-cell svg rect { fill: var(--cell); stroke: var(--line, var(--cell)); transition: fill 600ms ease calc(var(--i) * 45ms), stroke 600ms ease calc(var(--i) * 45ms); }
-.zr-onb-cell[data-tone="on"] { --cell: var(--color-bg-logo-tile); }
-.zr-onb-cell[data-tone="off"], .zr-onb-cell[data-tone="hollow"] { --cell: transparent; --line: var(--color-border-strong); }
-.zr-onb-cell[data-tone="off"] rect, .zr-onb-cell[data-tone="hollow"] rect { stroke-width: 1.5px; }
-.zr-onb-cell[data-tone="gone"] { --cell: transparent; --line: transparent; }
-
-/* A logo is dark ink on its lit cell; before that, a quiet light silhouette of itself. */
-.zr-onb-cell img { position: absolute; inset: 32%; width: 36%; height: 36%; opacity: 0; transition: opacity 500ms ease; }
-.zr-onb-cell[data-tone="off"] img { opacity: 0.3; filter: brightness(0) invert(1); }
-.zr-onb-cell[data-tone="on"] img { opacity: 1; }
-.zr-onb-cell[data-wait] .zr-onb-in { animation: zr-onb-breathe 1.6s ease-in-out infinite; }
-
-/* The face appears over the cell that waited for it. */
-.zr-onb-face { position: absolute; animation: zr-onb-face 500ms ease 200ms backwards; }
-
+/* A phone shows less of the drawing, and a short one little: the question matters more. */
+@media (max-width: 959px) { .zr-onb-rules li:nth-child(4) { display: none; } }
+@media (max-width: 959px) and (max-height: 740px) {
+  .zr-onb-stage[data-step] { height: 132px; }
+  .zr-onb-stage .zr-day-layer { gap: 6px; padding: 8px; }
+  .zr-onb-hi { font-size: 34px; }
+  .zr-onb-rules, .zr-onb-date { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .zr-onb-step, .zr-onb-step[data-leaving], .zr-onb-mark, .zr-onb-face, .zr-onb-cell[data-wait] .zr-onb-in { animation: none; }
-  .zr-onb-column, .zr-onb-art, .zr-onb-mark, .zr-onb-cell, .zr-onb-cell svg rect, .zr-onb-cell img { transition: none; }
+  .zr-onb-step, .zr-onb-step[data-leaving], .zr-onb-stage .zr-day-task { animation: none; }
+  .zr-onb-stage, .zr-onb-pane, .zr-onb-hi > span, .zr-onb-rules em { transition: none; }
 }

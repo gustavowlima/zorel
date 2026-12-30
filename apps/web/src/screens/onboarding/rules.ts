@@ -45,6 +45,10 @@ export type Trust = (typeof TRUSTS)[number]
 /** Day to day on its own is the suggested level. */
 export const DEFAULT_TRUST: Trust = "workspace"
 
+/** What an agent does, from the safest: at each level the first `ALONE` of them happen without asking (engines/policy.ts), the rest wait for the person. */
+export const RULES = ["readFolder", "editFolder", "runCommands", "readOutside", "editOutside", "riskyCommands"] as const
+export const ALONE: Record<Trust, number> = { ask: 1, workspace: 3, full: 6 }
+
 /** A name no agent has yet ("Duda", then "Duda 2"): two alike can't be told apart where one is picked. */
 export function freeName(name: string, taken: readonly string[]): string {
   const used = new Set(taken.map(fold))
@@ -55,13 +59,13 @@ export function freeName(name: string, taken: readonly string[]): string {
 
 // ---------- the steps ----------
 
-export const STEPS = ["hello", "scan", "ask", "meet"] as const
+export const STEPS = ["hello", "ask", "meet", "scan"] as const
 export type Step = (typeof STEPS)[number]
 
 export const nextStep = (step: Step): Step | null => STEPS[STEPS.indexOf(step) + 1] ?? null
 export const prevStep = (step: Step): Step | null => STEPS[STEPS.indexOf(step) - 1] ?? null
 
-/** Whether the step may go on: Scan once this computer was read (no AI is a fine answer, one can be connected later), Ask once the words make an agent (Meet only shows it). */
+/** Whether the step may go on: Ask once the words make an agent (Meet only shows it), Scan once this computer was read (no AI is a fine answer, one can be connected later). */
 export function canAdvance(step: Step, state: { scanned: boolean; template: Template | null }): boolean {
   if (step === "scan") return state.scanned
   if (step === "ask") return state.template !== null
@@ -70,7 +74,7 @@ export function canAdvance(step: Step, state: { scanned: boolean; template: Temp
 
 // ---------- the AIs ----------
 
-/** What the first run offers to think with, in the order of its list and of the stage's cells. */
+/** What the first run offers to think with, in the order of its list. */
 export const ENGINES = ["claude", "codex", "antigravity", "local"] as const
 export type Engine = (typeof ENGINES)[number]
 export type EngineState = "reading" | "missing" | "signedOut" | "signingIn" | "ready" | "terminal"

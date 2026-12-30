@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { locale, t } from "@zorel/i18n"
 import { Check } from "@zorel/icons"
 
@@ -16,6 +16,16 @@ const LANES = [
   [["research", "line", "ink"], ["invoices", "list"], ["slides", "bars", "sky"], ["followup", "list"]]
 ] as const
 
+/** One task of the day, as an outline or done (auth-theme.css paints it by its layer). */
+export function Task({ children, sketch, tone, done }: { children: ReactNode; sketch: keyof typeof SKETCH; tone?: "ink" | "sky" | undefined; done?: boolean | undefined }) {
+  return (
+    <div className="zr-day-task" data-tone={tone}>
+      <div>{children}{done && <Check size={18} className="shrink-0" />}</div>
+      <svg aria-hidden viewBox="0 0 100 36" fill="none" stroke="currentColor" strokeWidth={sketch === "bars" ? 11 : 2.4} strokeLinecap={sketch === "bars" ? "butt" : "round"} strokeLinejoin="round"><path d={SKETCH[sketch]} /></svg>
+    </div>
+  )
+}
+
 function Layer({ done }: { done?: boolean }) {
   return (
     <div className="zr-day-layer" data-done={done || undefined}>
@@ -24,12 +34,7 @@ function Layer({ done }: { done?: boolean }) {
           {/* Twice, so the loop has no seam. */}
           {[0, 1].map((copy) => (
             <div key={copy}>
-              {lane.map(([task, sketch, tone]) => (
-                <div key={task} className="zr-day-task" data-tone={tone}>
-                  <div>{t(`auth.day.${task}`)}{done && <Check size={18} className="shrink-0" />}</div>
-                  <svg aria-hidden viewBox="0 0 100 36" fill="none" stroke="currentColor" strokeWidth={sketch === "bars" ? 11 : 2.4} strokeLinecap={sketch === "bars" ? "butt" : "round"} strokeLinejoin="round"><path d={SKETCH[sketch]} /></svg>
-                </div>
-              ))}
+              {lane.map(([task, sketch, tone]) => <Task key={task} sketch={sketch} tone={tone} done={done}>{t(`auth.day.${task}`)}</Task>)}
             </div>
           ))}
         </div>
@@ -40,19 +45,24 @@ function Layer({ done }: { done?: boolean }) {
 
 const clock = () => new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
 
-/** The poster of the sign-in pages, over the form on a phone and beside it at a computer: a day of work rising through the present. Below
- * the line a task is an outline, above it is done; signing in (`done`) finishes the day. The motion is in auth-theme.css. */
-export function Day({ done }: { done: boolean }) {
+/** The "now" line, with the real time. */
+export function NowLine() {
   const [now, setNow] = useState(clock)
   useEffect(() => {
     const timer = setInterval(() => setNow(clock()), 5000)
     return () => clearInterval(timer)
   }, [])
+  return <div className="zr-day-now"><span>{now}</span></div>
+}
+
+/** The poster of the sign-in pages, over the form on a phone and beside it at a computer: a day of work rising through the present. Below
+ * the line a task is an outline, above it is done; signing in (`done`) finishes the day. The motion is in auth-theme.css. */
+export function Day({ done }: { done: boolean }) {
   return (
     <div className="zr-day" data-done={done || undefined} aria-hidden>
       <Layer />
       <Layer done />
-      <div className="zr-day-now"><span>{now}</span></div>
+      <NowLine />
     </div>
   )
 }

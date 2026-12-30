@@ -12,12 +12,12 @@ export function HelloStep({ name, onName, onUseInvite }: { name: string; onName:
   const takeInvite = () => invite.trim() !== "" && onUseInvite(invite.trim())
   return (
     <>
-      <Head title={t("firstRun.helloTitle")} lede={m("helloLede")} />
+      <Head title={m("helloTitle")} lede={m("helloLede")} />
       {/* biome-ignore lint/a11y/noAutofocus: the step has one field; focusing it on arrival is the point of the screen. */}
       <input className={FIELD} aria-label={t("firstRun.namePlaceholder")} placeholder={t("firstRun.namePlaceholder")} autoComplete="given-name" value={name} onChange={(e) => onName(e.target.value)} autoFocus />
       {/* A browser is already in its server: only the app joins another. */}
       {platform.supports("places") && (
-        <div className="text-center">
+        <div>
           <Button variant="link" className="px-0! text-fg-muted touch:min-h-11" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>
           <Collapse open={inviteOpen}>
             <div className="flex gap-2 pt-3">

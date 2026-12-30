@@ -21,21 +21,25 @@ const start = async () => {
 const main = () => document.getElementById("onboarding-continue") as HTMLButtonElement
 /** Enter on a step: the form it is. (jsdom doesn't submit on a key.) */
 const enter = () => fireEvent.submit(document.querySelector("form")!)
-const toAis = async (name = "") => {
+const toAsk = async (name = "") => {
   await start()
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: name } })
   enter()
-  await waitFor(() => expect(main().disabled).toBe(false))
-}
-const toAsk = async (name = "") => {
-  await toAis(name)
-  enter()
   return screen.findByLabelText("What you want to hand off")
+}
+/** On to the last step, with Duda chosen. */
+const toAis = async (name = "") => {
+  answer(await toAsk(name), "responder meus clientes")
+  enter()
+  await screen.findByRole("heading", { name: "Meet Duda" })
+  enter()
+  await waitFor(() => expect(main().disabled).toBe(false))
 }
 const answer = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   api.accounts.mockResolvedValue([account()])
   api.models.mockResolvedValue([model])
   api.cli.mockResolvedValue([])
@@ -72,32 +76,60 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-test("Enter walks the steps; the third waits for words that make an agent, and Back walks back", async () => {
-  await toAis("Ana")
-  expect(screen.getByRole("heading").textContent).toBe("Nice to meet you, Ana. I found your AIs.")
-  await waitFor(() => expect(document.activeElement).toBe(main()))
-  enter()
-  const wish = await screen.findByLabelText("What you want to hand off")
+test("Enter walks the steps; the second waits for words that make an agent, and Back walks back", async () => {
+  const wish = await toAsk("Ana")
+  expect(screen.getByRole("heading").textContent).toBe("What do you want off your plate, Ana?")
   expect(main().disabled).toBe(true)
   enter()
-  expect(api.createAgent).not.toHaveBeenCalled()
+  expect(screen.getByRole("heading").textContent).toContain("off your plate")
   answer(wish, "responder meus clientes")
   enter()
-  expect(await screen.findByText("This is your agent")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Meet Duda" })).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(main()))
+  enter()
+  expect(await screen.findByRole("heading", { name: "I found an AI for Duda" })).toBeTruthy()
   expect(main().textContent).toBe("Create Duda")
   await waitFor(() => expect(document.activeElement).toBe(main()))
-  fireEvent.click(screen.getByRole("button", { name: "Back" }))
+  expect(api.createAgent).not.toHaveBeenCalled()
+  const back = () => fireEvent.click(screen.getByRole("button", { name: "Back" }))
+  back()
+  await screen.findByRole("heading", { name: "Meet Duda" })
+  back()
   expect((await screen.findByLabelText("What you want to hand off") as HTMLInputElement).value).toBe("responder meus clientes")
-  fireEvent.click(screen.getByRole("button", { name: "Back" }))
-  await screen.findByText("Nice to meet you, Ana. I found your AIs.")
-  fireEvent.click(screen.getByRole("button", { name: "Back" }))
+  back()
   expect((await screen.findByLabelText("Your name") as HTMLInputElement).value).toBe("Ana")
   expect(screen.queryByRole("button", { name: "Back" })).toBeNull()
 })
 
-test("creating the agent lands on Home with it and the person's words in the box", async () => {
-  answer(await toAsk("Ana"), "responder meus clientes")
+test("the poster shows what each level of autonomy does alone", async () => {
+  answer(await toAsk(), "responder meus clientes")
   enter()
+  await screen.findByRole("heading", { name: "Meet Duda" })
+  const alone = () => document.querySelectorAll("[data-alone]").length
+  expect(alone()).toBe(3)
+  fireEvent.click(screen.getByRole("radio", { name: "Asks first" }))
+  expect(alone()).toBe(1)
+  enter()
+  await waitFor(() => expect(main().disabled).toBe(false))
+  enter()
+  await waitFor(() => expect(api.createAgent.mock.calls[0]?.[0]).toMatchObject({ access: "ask" }))
+})
+
+test("the answers wait while the person is away on the providers' page", async () => {
+  await toAis("Ana")
+  fireEvent.click(await screen.findByRole("button", { name: "Use an API key" }))
+  expect(screen.getByTestId("where").textContent).toBe("/settings/providers")
+  cleanup()
+  await start()
+  expect(await screen.findByRole("heading", { name: /Duda/ })).toBeTruthy()
+  expect(sessionStorage.length).toBe(0)
+  await waitFor(() => expect(main().disabled).toBe(false))
+  enter()
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/?agent=a1&draft=responder%20meus%20clientes"))
+})
+
+test("creating the agent lands on Home with it and the person's words in the box", async () => {
+  await toAis("Ana")
   enter()
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/?agent=a1&draft=responder%20meus%20clientes"))
   expect(api.createAgent.mock.calls[0]![0]).toMatchObject({ name: "Duda", access: "workspace", model: "claude-cli/sonnet", instructions: TEMPLATES[0]!.instructions, color: "coral" })
@@ -112,7 +144,9 @@ test("a ready answer writes the field, and the agent's name and colour can chang
   enter()
   answer(screen.getByLabelText("Agent's name"), "Agenda da Ana")
   fireEvent.click(screen.getByRole("radio", { name: "Colour 3" }))
-  expect(main().textContent).toBe("Create Agenda da Ana")
+  enter()
+  await waitFor(() => expect(main().textContent).toBe("Create Agenda da Ana"))
+  await waitFor(() => expect(main().disabled).toBe(false))
   enter()
   await waitFor(() => expect(api.createAgent).toHaveBeenCalled())
   expect(api.createAgent.mock.calls[0]![0]).toMatchObject({ name: "Agenda da Ana", instructions: TEMPLATES[1]!.instructions, color: "rose" })
@@ -120,8 +154,7 @@ test("a ready answer writes the field, and the agent's name and colour can chang
 
 test("a failed creation says so, stays, and can be tried again", async () => {
   api.createAgent.mockRejectedValueOnce(new Error("down"))
-  answer(await toAsk(), "responder meus clientes")
-  enter()
+  await toAis()
   enter()
   expect((await screen.findByRole("alert")).textContent).toBe("Couldn't create the agent. Try again.")
   expect(localStorage.getItem("zorel.firstRunDone")).toBeNull()
@@ -143,18 +176,19 @@ test("with no AI the step says so and still goes on", async () => {
   api.accounts.mockResolvedValue([account({ loggedIn: false })])
   api.models.mockResolvedValue([])
   await toAis()
-  expect(screen.getByRole("heading").textContent).toBe("Connect an AI")
+  expect(screen.getByRole("heading").textContent).toBe("Give Duda an AI")
   expect(screen.getByRole("note").textContent).toContain("can't reply yet")
-  expect(main().textContent).toBe("Connect later")
+  expect(main().textContent).toBe("Create Duda, connect later")
+  expect(document.activeElement).not.toBe(main())
   enter()
-  expect(await screen.findByLabelText("What you want to hand off")).toBeTruthy()
+  await waitFor(() => expect(api.createAgent).toHaveBeenCalled())
 })
 
 test("a computer that can't be read doesn't hold the person", async () => {
   api.accounts.mockRejectedValue(new Error("down"))
   await toAis()
   expect(screen.getByRole("alert").textContent).toContain("Couldn't check this computer")
-  expect(main().textContent).toBe("Connect later")
+  expect(main().textContent).toBe("Create Duda, connect later")
 })
 
 test("the agy command is copied", async () => {
@@ -191,12 +225,6 @@ test("on a server, where the sign-in waits for a code, its window shows what to 
   fireEvent.click(await screen.findByRole("button", { name: "Sign in" }))
   expect(await screen.findByText("ABCD-1234")).toBeTruthy()
   expect(open).not.toHaveBeenCalled()
-})
-
-test("'Use an API key' leads to the providers' settings", async () => {
-  await toAis()
-  fireEvent.click(await screen.findByRole("button", { name: "Use an API key" }))
-  expect(screen.getByTestId("where").textContent).toBe("/settings/providers")
 })
 
 test("a connected Gemini row says Connected once, in its badge, and not again under its name", async () => {

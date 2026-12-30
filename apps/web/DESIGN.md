@@ -216,8 +216,11 @@ two stay and a narrow "+N" lists the others.
 **Usage**: the range's total on one quiet line over the chart, then agents and accounts in rows.
 No giant numbers.
 
-**First run**: one question per screen in a 440px column, with Back, progress and Skip.
-A drawing above builds up with each answer. It is the only motion allowed past 300ms.
+**First run**: the sign-in's two halves. One question per screen, in this order: name, what to hand off, the agent, an AI for it (last,
+because it is the only step with work in it). Skip on top, Back beside the main button, one bar per step below.
+The poster (`Stage`) answers as the person does: it greets them while they type, lists what the agent will do, shows which actions it
+takes alone at the chosen level (`RULES`, true to the engine's policy) and fills in once an AI is connected. Whatever it shows is also in
+the step. It is the only motion allowed past 300ms.
 
 ## 5. Behaviour
 
