@@ -61,7 +61,6 @@ test("every other kind is a titled card (escaped); a card has no parts", () => {
   expect(card.svg).toContain("T &lt;1&gt;")
   expect(card.h).toBe(240)
   expect(render({ ...base, kind: "sheet", bytes: null, target: { kind: "page", id: "x" } })).toBeUndefined()
-  expect(render({ ...base, kind: "table", bytes: new Uint8Array([123]) })!.svg).toContain("TABLE") // a table is a card for now
   expect(render({ ...base, kind: "file", bytes: null, title: "x".repeat(300) })!.svg).toContain("…")
 })
 

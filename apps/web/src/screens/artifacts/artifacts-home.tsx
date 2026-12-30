@@ -2,7 +2,7 @@
 // artifact with its kind filters, as a grid or a list by date. A card opens its artifact in its own route; "Abrir ao lado" (menu, or Cmd/Ctrl-click) opens the side panel instead, whose
 // expand takes it to the route. The data is `useArtifacts`.
 import { type ActionFeedback, ActionToast } from "../toast"
-import { locale, t } from "@zorel/i18n"
+import { t } from "@zorel/i18n"
 import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, SearchField, SidePanel, Banner, IconButton, Page, cx, groupTitleStyles } from "@zorel/ui"
 import { Grid2x2, List, Lock, More, Plus, Share, SortAsc } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
@@ -42,8 +42,8 @@ import { useArtifacts, useDebounced } from "./use-artifacts"
 
 const VIEW_KEY = "zorel.artifacts.view"
 // The kind each New row creates, for its icon colour (Upload is a plain file: neutral).
-const NEW_KIND: Readonly<Record<string, string>> = { "new:document": "document", "new:sheet": "sheet", "new:board": "board", "new:table": "table" }
-const NEW_TITLE: Readonly<Record<EditableKind, "newDoc" | "newSheet" | "newBoard" | "newTable">> = { document: "newDoc", sheet: "newSheet", board: "newBoard", table: "newTable" }
+const NEW_KIND: Readonly<Record<string, string>> = { "new:document": "document", "new:sheet": "sheet", "new:board": "board" }
+const NEW_TITLE: Readonly<Record<EditableKind, "newDoc" | "newSheet" | "newBoard">> = { document: "newDoc", sheet: "newSheet", board: "newBoard" }
 const CREATE_LABEL = { document: "createDocument", sheet: "createSheet", board: "createBoard" } as const
 const OWNER_LABEL:Readonly<Record<OwnerFilter, "ownerAll" | "ownerPeople" | "ownerAgents">> = { all: "ownerAll", people: "ownerPeople", agents: "ownerAgents" }
 const SORT_LABEL: Readonly<Record<Sort, "sortUpdated" | "sortCreated" | "sortTitle" | "sortTitleDesc">> = { updated: "sortUpdated", created: "sortCreated", title: "sortTitle", titleDesc: "sortTitleDesc" }
@@ -131,7 +131,7 @@ export function ArtifactsHome() {
   }, [state.kind])
 
   const create = (kind: EditableKind) =>
-    engine.artifacts.create({ kind, title: shell(NEW_TITLE[kind]), locale: locale(), ...(current && { folderId: current.id }) }).then((a) => openFull(a.id), fail("createFailed"))
+    engine.artifacts.create({ kind, title: shell(NEW_TITLE[kind]), ...(current && { folderId: current.id }) }).then((a) => openFull(a.id), fail("createFailed"))
   const newAction = (id: string) => (id === "new:folder" ? ask({ kind: "new", parentId: current?.id ?? null }) : id === "upload" ? picker.current?.click() : void create(id.slice("new:".length) as EditableKind))
   const itemActions: Record<string, (a: ArtifactMeta) => void> = {
     open: (a) => openFull(a.id),

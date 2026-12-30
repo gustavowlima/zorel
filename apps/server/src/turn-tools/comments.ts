@@ -7,7 +7,6 @@ import { anchorKey, anchorLabel, plainBody } from "@zorel/comment-core"
 import { aliasesOf } from "@zorel/board-core"
 import { parseA1Range } from "@zorel/sheet-core"
 import { readWorkbook } from "@zorel/sheet-core/yjs"
-import { readTable } from "@zorel/table-core/yjs"
 import { Effect, Option, Schema } from "effect"
 import { readBoard } from "../artifacts/kinds/board"
 import type { CommentRefused } from "../artifacts/comments/service"
@@ -23,8 +22,8 @@ export interface CommentsPort {
 }
 
 const MAX = 100
-const artifact = { type: "string", description: "The artifact id (document, board, sheet or table)." }
-const anchorHelp = `Where the comment points: a document {kind:"document", block:<block id>}; a board {kind:"board", element:<alias or id>} or {kind:"board", frame:<alias or id>}, optionally with point:{x,y} (an alias is n1, f2... as zorel_board_read shows). a sheet {kind:"sheet", cell:"B4"} or {kind:"sheet", range:"B4:C6"}, optionally with tab:<tab name> (the first tab by default); a table {kind:"table", record:<record id>}, optionally with field:<field name or id> for one cell of the record. quote: the words you are commenting on, so the thread is understood if its target is later deleted.`
+const artifact = { type: "string", description: "The artifact id (document, board or sheet)." }
+const anchorHelp = `Where the comment points: a document {kind:"document", block:<block id>}; a board {kind:"board", element:<alias or id>} or {kind:"board", frame:<alias or id>}, optionally with point:{x,y} (an alias is n1, f2... as zorel_board_read shows). a sheet {kind:"sheet", cell:"B4"} or {kind:"sheet", range:"B4:C6"}, optionally with tab:<tab name> (the first tab by default). quote: the words you are commenting on, so the thread is understood if its target is later deleted.`
 
 export const COMMENT_TOOLS: ReadonlyArray<ToolDef> = [
   {
@@ -95,22 +94,7 @@ const sheetIds = (ctx: TurnToolCtx, id: string, a: Record<string, unknown>): Eff
   )
 }
 
-/** A table field named by its name becomes its id. Anything else passes unchanged. */
-const tableIds = (ctx: TurnToolCtx, id: string, a: Record<string, unknown>): Effect.Effect<Record<string, unknown>, Refused> =>
-  typeof a.field !== "string" || !ctx.ports.tables
-    ? Effect.succeed(a)
-    : Effect.scoped(
-        ctx.ports.tables.open(ctx, id, "read").pipe(
-          Effect.map((room) => {
-            const fields = readTable(room.doc).fields
-            const f = fields.find((x) => x.id === a.field) ?? fields.find((x) => x.name.toLowerCase() === String(a.field).toLowerCase())
-            return f ? { ...a, field: f.id } : a
-          })
-        )
-      ).pipe(Effect.orElseSucceed(() => a))
-
-/** What the agent said (aliases, A1, names) turned into the ids an anchor holds, by the artifact's kind: a dictionary, never a chain. */
-const IDS: Readonly<Record<string, (ctx: TurnToolCtx, id: string, a: Record<string, unknown>) => Effect.Effect<Record<string, unknown>, Refused>>> = { board: boardIds, sheet: sheetIds, table: tableIds }
+const IDS: Readonly<Record<string, (ctx: TurnToolCtx, id: string, a: Record<string, unknown>) => Effect.Effect<Record<string, unknown>, Refused>>> = { board: boardIds, sheet: sheetIds }
 const withIds = (ctx: TurnToolCtx, id: string, a: Record<string, unknown>) => (typeof a.kind === "string" && Object.hasOwn(IDS, a.kind) ? IDS[a.kind]!(ctx, id, a) : Effect.succeed(a))
 
 const line = (t: Thread, mine: string | undefined): string => {

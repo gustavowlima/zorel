@@ -12,7 +12,7 @@ import { SvgXml } from "react-native-svg"
 import { ArtifactCard, NUMBER } from "./artifact-card"
 import { artifactBase64, artifactPicture, artifactText, getArtifact, listArtifacts } from "./artifacts-api"
 import { m } from "./artifacts-messages"
-import { artifactGroups, MAX_ROWS, shownDrawing, tableRows, type Viewer, viewerOf } from "./artifacts-view"
+import { artifactGroups, MAX_ROWS, shownDrawing, type Viewer, viewerOf } from "./artifacts-view"
 import { PlaceGate } from "./chats"
 import { DrawingBlock } from "./drawing"
 import { Markdown } from "./markdown-view"
@@ -103,10 +103,6 @@ const BODY: Record<Exclude<Viewer, "computer">, (props: Shown) => ReactNode> = {
   markdown: ({ content }) => <Scroll><Markdown text={docMarkdown(content)} /></Scroll>,
   text: ({ content }) => <Scroll><T kind="small" selectable style={styles.mono}>{content}</T></Scroll>,
   sheet: ({ content }) => <Rows rows={sheetPreview(content)?.rows ?? []} />,
-  table: ({ content }) => {
-    const table = tableRows(content)
-    return <Rows head={table?.head} rows={table?.rows ?? []} />
-  },
   board: BoardBody,
   drawing: ({ content }) => <Scroll><DrawingBlock kind={drawingOf(undefined, content) ?? "mermaid"} text={content} code={<T kind="small" tone="secondary" selectable style={styles.mono}>{content}</T>} /></Scroll>,
   image: ({ content }) => <Scroll><Image source={{ uri: content }} resizeMode="contain" style={styles.image} /></Scroll>,
@@ -143,11 +139,11 @@ const letter = (i: number): string => (i < 26 ? "" : letter(Math.floor(i / 26) -
 const CHAR_W = 7.5
 const COL = { min: 64, max: 200 }
 
-// A sheet (lettered columns, numbered rows) or a table (its own columns), as the desktop's editors draw them.
-function Rows({ head, rows }: { head?: ReadonlyArray<string> | undefined; rows: ReadonlyArray<ReadonlyArray<string>> }) {
-  if (rows.length === 0 && !head?.length) return <Empty scene="artifacts" title={m("emptySheet")} />
+// A sheet (lettered columns, numbered rows), as the desktop's editor draws it.
+function Rows({ rows }: { rows: ReadonlyArray<ReadonlyArray<string>> }) {
+  if (rows.length === 0) return <Empty scene="artifacts" title={m("emptySheet")} />
   const shown = rows.slice(0, MAX_ROWS)
-  const names = head ?? Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, i) => letter(i))
+  const names = Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, i) => letter(i))
   const widths = names.map((n, c) => Math.min(COL.max, Math.max(COL.min, Math.max(n.length, ...shown.map((r) => (r[c] ?? "").length)) * CHAR_W + space.l)))
   return (
     <ScrollView contentContainerStyle={styles.table}>

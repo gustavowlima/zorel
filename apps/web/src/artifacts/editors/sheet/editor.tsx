@@ -22,7 +22,8 @@ import { TabsBar } from "./tabs-bar"
 import { useSheet, type Sheet, type Target } from "./use-sheet"
 import "../../shared/palette.css"
 
-export function SheetEditor({ artifact, room, readOnly, onSelection, onMenu, onAsk, chatOpen }: EditorProps) {
+/** `inline`: shown in place inside a document, which has its own dock: the cells, the formula bar and the menus, and tabs only when there are several. */
+export function SheetEditor({ artifact, room, readOnly, onSelection, onMenu, onAsk, chatOpen, inline = false }: EditorProps & { readonly inline?: boolean }) {
   const { publish, ask } = useAskAgent({ onSelection, onAsk })
   const comments = useCommentsHost()
   const canComment = !!comments?.canComment && comments.canAnchor
@@ -35,7 +36,7 @@ export function SheetEditor({ artifact, room, readOnly, onSelection, onMenu, onA
   usePublishSheetPresence(room, sheet)
   const remote = useRemote(room, sheet)
   if (!sheet) return <CenterSpinner label={m("loading")} />
-  return <LoadedSheet sheet={sheet} remote={remote} marks={marks} gridApi={gridApi} comments={comments} readOnly={readOnly} chatOpen={!!chatOpen} onMenu={onMenu} ask={ask} />
+  return <LoadedSheet sheet={sheet} remote={remote} marks={marks} gridApi={gridApi} comments={comments} readOnly={readOnly} chatOpen={!!chatOpen} inline={inline} onMenu={onMenu} ask={ask} />
 }
 
 /** Whether hidden rows or columns touch what a menu of a header works on. */
@@ -52,12 +53,13 @@ interface LoadedProps {
   readonly comments: ReturnType<typeof useCommentsHost>
   readonly readOnly: boolean
   readonly chatOpen: boolean
+  readonly inline: boolean
   readonly onMenu: EditorProps["onMenu"]
   readonly ask: (ctx: ReturnType<Sheet["context"]>) => void
 }
 
 /** The sheet once it is open: the formula bar, the grid with its dock, the tabs and the find bar (Mod+F inside the editor). */
-function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOpen, onMenu, ask }: LoadedProps) {
+function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOpen, inline, onMenu, ask }: LoadedProps) {
   const find = useSheetFind(sheet, gridApi)
   const [root, setRoot] = useState<HTMLElement | null>(null)
   useFindShortcut(root, find.show)
@@ -75,12 +77,12 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
           <FindBar query={find.query} onQuery={find.setQuery} matchCase={find.matchCase} onMatchCase={find.setMatchCase} total={find.total} at={find.at} onStep={find.step} onClose={find.close} replace={readOnly ? undefined : { onOne: find.replaceOne, onAll: find.replaceEvery }} />
         )}
         <Grid sheet={sheet} remote={remote} onMenu={open} marks={marks} onMark={(id) => comments?.openThread(id)} api={gridApi} finds={find.finds} />
-        {readOnly ? <FindOnlyDock onPress={find.show} /> : (
+        {!inline && (readOnly ? <FindOnlyDock onPress={find.show} /> : (
           // A strip of its own: floating over the grid, the dock hid the last rows on screen.
           <div className="relative h-14 flex-none border-t border-border [&>.fdock-slot]:bottom-2"><SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} /></div>
-        )}
+        ))}
       </div>
-      <TabsBar sheet={sheet} onMenu={open} onAdd={() => void ACTIONS["tab-add"]?.(sheet, { kind: "cell" })} />
+      {(!inline || sheet.model.wb.tabOrder.length > 1) && <TabsBar sheet={sheet} onMenu={open} onAdd={() => void ACTIONS["tab-add"]?.(sheet, { kind: "cell" })} />}
       <SheetDialogs sheet={sheet} key={sheet.dialog?.kind} />
     </div>
   )

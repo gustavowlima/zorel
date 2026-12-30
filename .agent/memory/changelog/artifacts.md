@@ -104,3 +104,5 @@
 2026-12-29 | docVersion counts what was deleted (documents, sheets and boards) | deleting left the version as it was, so a write made from before the deletion was let through
 2026-12-29 | board tools: keys and links in one add (500 a batch), hand-drawn corners, loose arrow ends, layers, pill corner, json read, light picture | report of an AI that copied a big whiteboard
 2026-12-29 | board zoomed out: strokes, heads and frame titles scale with the drawing; text as thin lines only under 2.5px | owner: unreadable from afar, pills covered the frames
+2026-12-31 | data tables removed; saved ones become sheets at server start, old versions still read | owner: a table should be a sheet; only document, sheet and board exist
+2026-12-31 | dropdown cells are pills; options without a colour get one by their place in the list (drawn, never saved) | owner: like Claude's sheets

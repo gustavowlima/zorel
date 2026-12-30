@@ -36,7 +36,6 @@
     "@zorel/i18n": "workspace:*",
     "@zorel/icons": "workspace:*",
     "@zorel/sheet-core": "workspace:*",
-    "@zorel/table-core": "workspace:*",
     "@zorel/ui": "workspace:*",
     "motion": "^15.0.3",
     "react": "19.3.1",

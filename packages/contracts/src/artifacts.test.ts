@@ -3,7 +3,6 @@ import { Schema } from "effect"
 import { Api } from "./api"
 import { ArtifactNotFound, ArtifactRef, ArtifactsGroup, ArtifactShare, KIND_OPS, NewArtifact, SelectionContext } from "./artifacts"
 import { DocOp } from "./doc"
-import { TableOp } from "./table"
 import { Awareness } from "./live"
 import { ListChanged } from "./events"
 
@@ -11,19 +10,12 @@ const ok = (schema: Schema.Top, value: unknown) => Schema.is(schema as Schema.Sc
 
 describe("artifacts contracts", () => {
   test("editable kinds are the ones with ops", () => {
-    for (const kind of ["document", "sheet", "board", "table"]) expect(kind in KIND_OPS).toBe(true)
-  })
-  test("table ops validate", () => {
-    expect(ok(TableOp, { op: "addRecord", cells: { Title: "x", Done: true } })).toBe(true)
-    expect(ok(TableOp, { op: "addField", name: "Status", type: "select", options: [{ label: "Todo", color: "red" }] })).toBe(true)
-    expect(ok(TableOp, { op: "addField", name: "Who", type: "person" })).toBe(false)
-    expect(ok(TableOp, { op: "addOption", field: "f", label: "A", color: "chartreuse" })).toBe(false)
-    expect(ok(TableOp, { op: "setView", filter: [{ field: "Status", op: "is", value: "Todo" }], sort: [{ field: "Title", dir: "asc" }] })).toBe(true)
-    expect(ok(TableOp, { op: "setView", filter: [{ field: "Status", op: "like" }] })).toBe(false)
+    for (const kind of ["document", "sheet", "board"]) expect(kind in KIND_OPS).toBe(true)
   })
   test("an agent cannot create a non-editable kind or an empty title", () => {
     expect(ok(NewArtifact, { kind: "document", title: "Plano" })).toBe(true)
     expect(ok(NewArtifact, { kind: "pdf", title: "Plano" })).toBe(false)
+    expect(ok(NewArtifact, { kind: "table", title: "Plano" })).toBe(false) // a table is a sheet
     expect(ok(NewArtifact, { kind: "document", title: " " })).toBe(false)
   })
   test("share levels: rows may not be 'none'", () => {

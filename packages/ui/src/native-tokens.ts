@@ -58,7 +58,6 @@ export const kindColor = {
   "document": "#7fb0ff",
   "sheet": "#5ac890",
   "board": "#b39bff",
-  "table": "#54c7c0",
   "image": "#f08fc0",
   "pdf": "#ff938b",
   "file": "#92929a",

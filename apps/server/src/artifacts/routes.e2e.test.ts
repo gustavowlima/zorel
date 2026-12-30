@@ -111,17 +111,6 @@ test("the group routes: create, get, versions, trash, restore, delete, share", a
   expect([gone.status, ((await gone.json()) as { _tag: string })._tag]).toEqual([404, "artifact.not_found"])
 })
 
-test("a table made with a locale starts with that language's column and view names", async () => {
-  const created = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "table", title: "Tabela", locale: "pt-BR" }) })
-  expect(created.status).toBe(201)
-  const meta = (await created.json()) as { id: string; currentVersion: number }
-  expect(meta.currentVersion).toBe(1)
-  const saved = (await (await api(`/api/artifacts/${meta.id}/bytes`)).json()) as { fields: Array<{ name: string }>; views: Array<{ name: string }> }
-  expect(saved.fields.map((f) => f.name)).toEqual(["Título", "Situação", "Data"])
-  expect(saved.views[0]!.name).toBe("Tabela")
-  expect((await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "table", title: "T", locale: "xx" }) })).status).toBe(400)
-})
-
 test("a csv artifact reads as rows and opens as a new live sheet; other files are refused", async () => {
   const csv = (await (await upload("name,qty\nbolt,3\n", "stock.csv", "text/csv")).json()) as { id: string }
   const rows = (await (await api(`/api/artifacts/${csv.id}/sheet`)).json()) as { tabs: Array<{ rows: string[][] }> }
@@ -224,6 +213,6 @@ test("a picture uploaded for a board belongs to it: out of the library, follows 
   expect(await ids("?owned=1")).toContain(picture.id)
   expect((await api(`/api/artifacts/${board.id}/trash`, { method: "POST" })).status).toBe(200)
   expect(await ids("?owned=1&trashed=1")).toContain(picture.id)
-  const notBoard = (await (await api("/api/artifacts", json("POST", { kind: "table", title: "Tabela" }))).json()) as { id: string }
-  expect((await api(`/api/artifacts/upload?parent=${notBoard.id}`, { method: "POST", body: png, headers: { "x-file-name": "x.png", "content-type": "image/png" } })).status).toBe(404)
+  const loose = (await (await api("/api/artifacts/upload", { method: "POST", body: png, headers: { "x-file-name": "solta.png", "content-type": "image/png" } })).json()) as { id: string }
+  expect((await api(`/api/artifacts/upload?parent=${loose.id}`, { method: "POST", body: png, headers: { "x-file-name": "x.png", "content-type": "image/png" } })).status).toBe(404)
 })

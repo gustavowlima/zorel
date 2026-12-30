@@ -7,7 +7,7 @@ import { groupByDate } from "@zorel/client"
 export const CHIPS = ["folder", "document", "sheet", "board", "image", "pdf", "file"] as const
 export type Chip = (typeof CHIPS)[number]
 /** html and diagram files are files to the person; the rest has a chip of its own. */
-export const CHIP_OF: Readonly<Record<ArtifactKind, Chip>> = { document: "document", sheet: "sheet", board: "board", table: "document", image: "image", pdf: "pdf", html: "file", diagram: "file", file: "file" }
+export const CHIP_OF: Readonly<Record<ArtifactKind, Chip>> = { document: "document", sheet: "sheet", board: "board", image: "image", pdf: "pdf", html: "file", diagram: "file", file: "file" }
 
 /** One line of the listing: an artifact or a folder, ordered and grouped together. */
 export type Entry = { type: "artifact"; artifact: ArtifactMeta } | { type: "folder"; folder: ArtifactFolder }
@@ -34,7 +34,7 @@ const OWNER_TEST: Readonly<Record<OwnerFilter, (f: Facts) => boolean>> = { all: 
 export interface Filters {
   chip: Chip | null
   owner: OwnerFilter
-  /** Only what a document owns (its inline tables). */
+  /** Only what a document owns (its inline sheets). */
   owned?: boolean
 }
 
@@ -62,7 +62,7 @@ export type Row = { type: "heading"; key: DateGroupKey } | { type: "item"; entry
 export const rowsOf = (items: readonly Entry[], now?: number, grouped = true): Row[] =>
   !grouped ? items.map((entry) => ({ type: "item" as const, entry })) : groupByDate(items.map((entry) => ({ entry, updatedAt: entryTime(entry) })), now).flatMap((group) => [{ type: "heading" as const, key: group.key }, ...group.items.map(({ entry }) => ({ type: "item" as const, entry }))])
 
-/** What narrows the list, in the order the chips show: the search text, the type, the owner, the document-tables filter. */
+/** What narrows the list, in the order the chips show: the search text, the type, the owner, the document-sheets filter. */
 export type FilterId = "q" | "chip" | "owner" | "owned"
 export const activeFilters = ({ q, chip, owner, owned }: Filters & { q: string }): FilterId[] =>
   (["q", "chip", "owner", "owned"] as const).filter((id) => ({ q: q.trim() !== "", chip: chip !== null, owner: owner !== "all", owned: owned === true })[id])

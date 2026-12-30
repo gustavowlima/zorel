@@ -1,12 +1,12 @@
-// A document with data table blocks: the table draws inline and editable from the reference, read-only without edit access,
-// a lost source is the shared card, and removing the block unlinks (a non-owner doc) or trashes the table (the owner doc).
+// A document with inline sheet blocks: the sheet draws inline and editable from the reference, read-only without edit access,
+// a lost source is the shared card, and removing the block unlinks (a non-owner doc) or trashes the sheet (the owner doc).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { getSchema } from "@tiptap/core"
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap"
 import type { ArtifactMeta } from "@zorel/client"
 import { createExtensions } from "@zorel/doc-core"
-import { starterTable } from "@zorel/table-core"
-import { writeTable } from "@zorel/table-core/yjs"
+import { createWorkbook } from "@zorel/sheet-core"
+import { writeWorkbook } from "@zorel/sheet-core/yjs"
 import { afterEach, beforeAll, expect, test, vi } from "vitest"
 import { artifactOf } from "../editor-module.contract"
 import { testRooms } from "../test-room"
@@ -32,11 +32,11 @@ beforeAll(() => {
 afterEach(cleanup)
 const schema = getSchema(createExtensions(undefined, { rich: true }))
 const block = (artifact: string) => ({ type: "dataTable", attrs: { ref: { artifact } } })
-const tableMeta = (over: Partial<ArtifactMeta> = {}): ArtifactMeta => ({ ...artifactOf("table"), id: "t1", title: "Plano · tabela", parentId: "art1", ...over })
+const tableMeta = (over: Partial<ArtifactMeta> = {}): ArtifactMeta => ({ ...artifactOf("sheet"), id: "t1", title: "Plano · planilha", parentId: "art1", ...over })
 
 const mount = (content: object[], over: Partial<ArtifactMeta> = {}) => {
-  const [docRoom, tRoom] = testRooms(2)
-  writeTable(tRoom!.doc, starterTable(((n) => () => `f${++n}`)(0), "en"), "seed")
+  const [[docRoom], [tRoom]] = [testRooms(1), testRooms(1)]
+  writeWorkbook(tRoom!.doc, createWorkbook(), "seed")
   tableRoom.room = tRoom
   meta.current = tableMeta(over)
   render(<DocEditor artifact={artifactOf("document")} room={docRoom!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
@@ -45,46 +45,45 @@ const mount = (content: object[], over: Partial<ArtifactMeta> = {}) => {
 }
 const blocks = (room: ReturnType<typeof mount>) => yXmlFragmentToProseMirrorRootNode(room.doc.getXmlFragment("default"), schema).toJSON().content as { type: string }[]
 
-test("the table draws inline with its name, Open as page and New record", async () => {
+test("the sheet draws inline with its name and Open as page", async () => {
   mount([block("t1"), { type: "paragraph" }])
-  expect(await screen.findByDisplayValue("Plano · tabela")).toBeTruthy()
+  expect(await screen.findByDisplayValue("Plano · planilha")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Open as page" })).toBeTruthy()
-  expect((await screen.findAllByRole("button", { name: "New record" })).length).toBeGreaterThan(0)
-  expect(screen.getByRole("grid")).toBeTruthy()
+  expect(await screen.findByRole("grid")).toBeTruthy()
+  expect(screen.queryByRole("tablist")).toBeNull() // one tab: no tabs bar, and the document's dock is the only one
 })
 
-test("without edit access it is read-only: no New record, the name does not rename", async () => {
+test("without edit access it is read-only: the name does not rename", async () => {
   mount([block("t1")], { access: "view" })
-  const title = (await screen.findByDisplayValue("Plano · tabela")) as HTMLInputElement
+  const title = (await screen.findByDisplayValue("Plano · planilha")) as HTMLInputElement
   expect(title.readOnly).toBe(true)
-  expect(screen.queryByRole("button", { name: "New record" })).toBeNull()
 })
 
-test("a table that cannot be read is the shared card of its state, not an error", async () => {
+test("a sheet that cannot be read is the shared card of its state, not an error", async () => {
   mount([block("gone")])
   expect(await screen.findByText("The source was deleted or moved")).toBeTruthy()
   expect(screen.queryByRole("grid")).toBeNull()
 })
 
-test("renaming in place goes to the table's own title", async () => {
+test("renaming in place goes to the sheet's own title", async () => {
   mount([block("t1")])
-  const title = await screen.findByDisplayValue("Plano · tabela")
+  const title = await screen.findByDisplayValue("Plano · planilha")
   fireEvent.change(title, { target: { value: "Clientes" } })
   fireEvent.blur(title)
   await waitFor(() => expect(calls.rename).toHaveBeenCalledWith("t1", "Clientes"))
 })
 
-test("the owner document's Delete table trashes the table and takes the block off; another document only unlinks", async () => {
+test("the owner document's Delete sheet trashes the sheet and takes the block off; another document only unlinks", async () => {
   const room = mount([block("t1"), { type: "paragraph" }])
-  fireEvent.click(await screen.findByRole("button", { name: "Table actions" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete table" }))
-  fireEvent.click(await screen.findByRole("button", { name: "Delete table" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Sheet actions" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete sheet" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Delete sheet" }))
   await waitFor(() => expect(calls.trash).toHaveBeenCalledWith("t1"))
   await waitFor(() => expect(blocks(room).map((b) => b.type)).toEqual(["paragraph"]))
   cleanup()
   calls.trash.mockClear()
   const other = mount([block("t1"), { type: "paragraph" }], { parentId: "somewhere-else" })
-  fireEvent.click(await screen.findByRole("button", { name: "Table actions" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Sheet actions" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from this document" }))
   fireEvent.click(await screen.findByRole("button", { name: "Remove from this document" }))
   await waitFor(() => expect(blocks(other).map((b) => b.type)).toEqual(["paragraph"]))

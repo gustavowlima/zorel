@@ -16,7 +16,6 @@
     "@zorel/i18n": "workspace:*",
     "@zorel/icons": "workspace:*",
     "@zorel/sheet-core": "workspace:*",
-    "@zorel/table-core": "workspace:*",
     "@zorel/ui": "workspace:*",
     "effect": "4.2.1",
     "expo": "58.0.20",

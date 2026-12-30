@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react"
 import { afterEach, expect, test } from "vitest"
-import { Preview, linesOf, rowsOfExcerpt, tableOfExcerpt } from "./previews"
+import { Preview, linesOf, rowsOfExcerpt } from "./previews"
 
 afterEach(cleanup)
 const meta = (kind: string, excerpt: string) => ({ id: "1", kind, excerpt, hasThumb: false, currentVersion: 1 }) as never
@@ -54,25 +54,10 @@ test("an empty artifact draws its kind's blank, and an empty board's lone backgr
   cleanup()
   expect(render(<Preview artifact={meta("sheet", "")} />).container.querySelector(".art-grid-row")).not.toBeNull() // an empty sheet is its grid
   cleanup()
-  for (const kind of ["document", "board", "table", "image", "pdf", "html", "diagram", "file"]) {
+  for (const kind of ["document", "board", "image", "pdf", "html", "diagram", "file"]) {
     expect(render(<Preview artifact={meta(kind, "")} />).container.querySelector("svg[data-part=blank]")).not.toBeNull()
     cleanup()
   }
-})
-
-test("a table card shows its real fields, ticks and coloured options; no records keeps the header over quiet rows", () => {
-  const text = JSON.stringify({ cols: [{ n: "Task", k: "text" }, { n: "State", k: "select" }, { n: "Done", k: "checkbox" }], rows: [["Ship it", ["Doing", "blue"], true]] })
-  const view = render(<Preview artifact={meta("table", text)} />)
-  expect(view.container.textContent).toContain("Task")
-  expect(view.container.querySelector(".art-tag")?.getAttribute("data-color")).toBe("blue")
-  expect(view.container.querySelector(".art-tick[data-on]")).not.toBeNull()
-  const filledRows = view.container.querySelectorAll(".art-table-row").length
-  cleanup()
-  const empty = render(<Preview artifact={meta("table", JSON.stringify({ cols: [{ n: "Task", k: "text" }], rows: [] }))} />)
-  expect(empty.container.textContent).toBe("Task")
-  expect(empty.container.querySelector(".art-tag")).toBeNull()
-  expect(empty.container.querySelectorAll(".art-table-row").length).toBe(filledRows) // one render path
-  expect(tableOfExcerpt("nope")).toBeNull()
 })
 
 test("a sheet card is a lettered grid with numbers to the right, padded to a screenful", () => {

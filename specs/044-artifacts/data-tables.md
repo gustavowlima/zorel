@@ -1,4 +1,10 @@
-# Data tables (proposal)
+# Data tables (removed)
+
+**Removed 2026-12-31 (owner's decision): there are three editable kinds, document, sheet and board.** A sheet already had check boxes,
+dropdown lists, dates, colour rules, filters and sorting, so a second grid only confused people. What is left of this spec: a document
+can own a sheet and show it in place (section 7; the block is still saved as `dataTable`, `"as":"table"`), and `sheet-core/table-file.ts`
+reads the old `zorel-table` versions as workbooks. `apps/server/src/artifacts/tables-to-sheets.ts` turns the saved tables into sheets at start.
+The rest is kept as the record of what was built.
 
 Status: proposal, 2026-12-07. Nothing built yet. Goal: a fourth editable artifact kind, `table`: a database of **records** with typed
 columns (text, select with coloured tags, multi-select, person, date, number, checkbox, link, relation later), several **views** of the

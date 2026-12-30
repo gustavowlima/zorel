@@ -97,14 +97,14 @@ describe("document tools", () => {
     wired.current = { docs: port(3) }
     expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [op] })).isError).toBe(true)
   })
-  test("a data table block: inserted for a table the person may open, listed with its id and title, removed by id", async () => {
-    const refs = { resolve: (_c: TurnToolCtx, rs: ReadonlyArray<{ artifact: string }>) => Effect.succeed(rs.map((ref) => ({ ref, state: "ok", title: "Clients", kind: "table" }))) }
+  test("an inline sheet block: inserted for a sheet the person may open, listed with its id and title, removed by id", async () => {
+    const refs = { resolve: (_c: TurnToolCtx, rs: ReadonlyArray<{ artifact: string }>) => Effect.succeed(rs.map((ref) => ({ ref, state: "ok", title: "Clients", kind: "sheet" }))) }
     wired.current = { docs: port(3), refs: refs as never }
     expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "data_table", table: "t9", after: "s1" }] })).isError).toBe(false)
-    expect(text(await call("zorel_doc_read", { artifact: "x" }))).toContain("data table -> Clients (table) [ok] id t9")
+    expect(text(await call("zorel_doc_read", { artifact: "x" }))).toContain("inline sheet -> Clients (sheet) [ok] id t9")
     expect(new TextDecoder().decode(KIND_ADAPTERS.document.toSnapshot(doc).bytes)).toContain('\\"as\\":\\"table\\"')
     expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "remove_data_table", table: "t9" }] })).isError).toBe(false)
-    expect(text(await call("zorel_doc_read", { artifact: "x" }))).not.toContain("data table ->")
+    expect(text(await call("zorel_doc_read", { artifact: "x" }))).not.toContain("inline sheet ->")
     expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "remove_data_table", table: "t9" }] })).isError).toBe(true) // none left
   })
 })

@@ -118,51 +118,10 @@ function SheetPreview({ text }: { text: string }) {
 
 // biome-ignore-end lint/suspicious/noArrayIndexKey: see the matching start
 
-/** The table excerpt: its real field names and first records (see the server's tableExcerpt); anything else is no preview. */
-type TableCell = string | boolean | [string, string]
-interface TableExcerpt { cols: Array<{ n: string; k: string }>; rows: TableCell[][] }
-export function tableOfExcerpt(text: string): TableExcerpt | null {
-  try {
-    const t: unknown = JSON.parse(text)
-    const ok = typeof t === "object" && t !== null && Array.isArray((t as TableExcerpt).cols) && Array.isArray((t as TableExcerpt).rows)
-    return ok && (t as TableExcerpt).cols.length > 0 ? (t as TableExcerpt) : null
-  } catch {
-    return null
-  }
-}
-
-const TABLE_ROWS = 7
-const CELL_OF: Record<string, (cell: TableCell) => ReactNode> = {
-  checkbox: (cell) => <span className="art-tick" data-on={cell === true || undefined} />,
-  select: (cell) => (Array.isArray(cell) ? <span className="art-tag" data-color={cell[1]}>{cell[0]}</span> : cell)
-}
-
-// biome-ignore-start lint/suspicious/noArrayIndexKey: rows and cells are positional snippets with no ids, never reordered, and drawn aria-hidden.
-function TablePreview({ text }: { text: string }) {
-  const table = tableOfExcerpt(text)
-  if (!table) return null
-  // The same path with or without records: the rows run on as empty ones to a screenful, so an empty table is a filled one without values.
-  const rows = [...table.rows, ...Array.from({ length: Math.max(0, TABLE_ROWS - table.rows.length) }, () => [] as TableCell[])]
-  return (
-    <span className="art-table" aria-hidden>
-      <span className="art-table-row art-table-head">
-        {table.cols.map((c, i) => <span key={i} className="art-table-cell" data-k={c.k}>{c.n}</span>)}
-      </span>
-      {rows.map((row, r) => (
-        <span key={r} className="art-table-row">
-          {table.cols.map((c, i) => <span key={i} className="art-table-cell" data-k={c.k} data-num={c.k === "number" || undefined}>{row[i] === undefined ? null : (CELL_OF[c.k] ?? String)(row[i]!)}</span>)}
-        </span>
-      ))}
-    </span>
-  )
-}
-
 // An image element, never inline markup: a drawing cannot run anything from there.
 function BoardPreview({ text }: { text: string }) {
   return <img className="art-board" alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(text)}`} />
 }
-
-// biome-ignore-end lint/suspicious/noArrayIndexKey: see the matching start
 
 // A board with nothing drawn is the SVG's background rect alone: that is a white square on the dark theme, so it is no preview.
 const EMPTY_BOARD = /^<svg[^>]*>\s*<rect[^>]*\/>\s*<\/svg>$/
@@ -170,7 +129,6 @@ const EMPTY_BOARD = /^<svg[^>]*>\s*<rect[^>]*\/>\s*<\/svg>$/
 const PREVIEWS: Partial<Record<ArtifactKind, (excerpt: string) => ReactNode>> = {
   document: (text) => <DocPreview text={text} />,
   sheet: (text) => <SheetPreview text={text} />,
-  table: (text) => <TablePreview text={text} />,
   board: (text) => (text.startsWith("<svg") && !EMPTY_BOARD.test(text.trim()) ? <BoardPreview text={text} /> : null)
 }
 

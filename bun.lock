@@ -28,7 +28,6 @@
         "@zorel/i18n": "workspace:*",
         "@zorel/icons": "workspace:*",
         "@zorel/sheet-core": "workspace:*",
-        "@zorel/table-core": "workspace:*",
         "@zorel/ui": "workspace:*",
         "effect": "4.2.1",
         "expo": "58.0.20",
@@ -102,7 +101,6 @@
         "@zorel/doc-core": "workspace:*",
         "@zorel/i18n": "workspace:*",
         "@zorel/sheet-core": "workspace:*",
-        "@zorel/table-core": "workspace:*",
         "ajv": "^8.20.0",
         "better-auth": "1.7.14",
         "croner": "10.0.1",
@@ -157,7 +155,6 @@
         "@zorel/i18n": "workspace:*",
         "@zorel/icons": "workspace:*",
         "@zorel/sheet-core": "workspace:*",
-        "@zorel/table-core": "workspace:*",
         "@zorel/ui": "workspace:*",
         "motion": "^15.0.3",
         "react": "19.3.1",
@@ -269,13 +266,6 @@
     },
     "packages/sheet-core": {
       "name": "@zorel/sheet-core",
-      "dependencies": {
-        "@zorel/contracts": "workspace:*",
-        "yjs": "13.6.33",
-      },
-    },
-    "packages/table-core": {
-      "name": "@zorel/table-core",
       "dependencies": {
         "@zorel/contracts": "workspace:*",
         "yjs": "13.6.33",
@@ -1408,8 +1398,6 @@
     "@zorel/server": ["@zorel/server@workspace:apps/server"],
 
     "@zorel/sheet-core": ["@zorel/sheet-core@workspace:packages/sheet-core"],
-
-    "@zorel/table-core": ["@zorel/table-core@workspace:packages/table-core"],
 
     "@zorel/ui": ["@zorel/ui@workspace:packages/ui"],
 

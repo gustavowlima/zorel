@@ -169,7 +169,7 @@ test("clicking a row (the menu's command) removes the typed /query; Escape alone
   expect(shown).toBeNull()
 })
 
-test("Data table sits beside the simple Table: both answer 'tabela', and picking the data table asks the editor for one instead of inserting text cells", async () => {
+test("The sheet sits beside the simple Table, and picking it asks the editor for one instead of inserting text cells", async () => {
   setLocale("pt-BR")
   const dataTable = vi.fn()
   shown = null
@@ -181,10 +181,9 @@ test("Data table sits beside the simple Table: both answer 'tabela', and picking
   made.push(editor)
   editor.commands.focus("end")
   await type(editor, "/tabela")
-  expect(labels()).toEqual(["table", "dataTable"])
-  expect(slashItems("data", {}).map((i) => i.title)).toContain("dataTable")
+  expect(labels()).toEqual(["table"])
   editor.commands.deleteRange({ from: 2, to: editor.state.selection.from })
-  await type(editor, "dados")
+  await type(editor, "planilha")
   expect(labels()).toEqual(["dataTable"])
   key(editor, "Enter")
   expect(dataTable).toHaveBeenCalledOnce()

@@ -2,14 +2,14 @@
 // (made from the excerpt the server keeps), the title, and the kind with its age. In the conversation and in Artifacts.
 import type { ArtifactKind, ArtifactMeta } from "@zorel/contracts/artifacts"
 import { formatAge } from "@zorel/i18n"
-import { Board, DocumentIcon, FileIcon, FileImage, Sheet as SheetIcon, Table as TableIcon, type ZNativeIcon } from "@zorel/icons/native"
+import { Board, DocumentIcon, FileIcon, FileImage, Sheet as SheetIcon, type ZNativeIcon } from "@zorel/icons/native"
 import { router } from "expo-router"
 import type { ReactNode } from "react"
 import { Image, Pressable, StyleSheet, View } from "react-native"
 import { SvgXml } from "react-native-svg"
 import { artifactThumb } from "./artifacts-api"
 import { m } from "./artifacts-messages"
-import { docLines, rowsOfExcerpt, shownDrawing, tableOfExcerpt } from "./artifacts-view"
+import { docLines, rowsOfExcerpt, shownDrawing } from "./artifacts-view"
 import { Face, toneOf } from "./face"
 import { useLink } from "./link"
 import { color, kindColor, radius, space } from "./theme"
@@ -17,7 +17,7 @@ import { styles as ui } from "./ui-styles"
 import { T } from "./ui-text"
 import { useLoad } from "./use-load"
 
-const KIND_ICON: Readonly<Record<ArtifactKind, ZNativeIcon>> = { document: DocumentIcon, sheet: SheetIcon, board: Board, table: TableIcon, image: FileImage, pdf: DocumentIcon, html: DocumentIcon, diagram: Board, file: FileIcon }
+const KIND_ICON: Readonly<Record<ArtifactKind, ZNativeIcon>> = { document: DocumentIcon, sheet: SheetIcon, board: Board, image: FileImage, pdf: DocumentIcon, html: DocumentIcon, diagram: Board, file: FileIcon }
 
 // biome-ignore-start lint/suspicious/noArrayIndexKey: a preview's lines, rows and cells are positional, never reordered.
 function DocPreview({ text }: { text: string }) {
@@ -63,10 +63,6 @@ const SheetPreview = ({ text }: { text: string }) => {
 const PREVIEW: Partial<Record<ArtifactKind, (excerpt: string) => ReactNode>> = {
   document: (text) => (text.trim() ? <DocPreview text={text} /> : null),
   sheet: (text) => <SheetPreview text={text} />,
-  table: (text) => {
-    const table = tableOfExcerpt(text)
-    return table && <GridPreview head={table.head} rows={table.rows} />
-  },
   board: (text) => (shownDrawing(text) ? <SvgXml xml={text} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" /> : null)
 }
 

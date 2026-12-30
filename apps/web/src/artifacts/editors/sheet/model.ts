@@ -4,7 +4,7 @@
 import { locale } from "@zorel/i18n"
 import {
   applyOps, boolToLocal, cellKey, Engine, extendSeries, formatCell, formatValue, isError, LIMITS, parseInput, parseStyle, patchStyle, SheetError, toCanonical, toDisplay, withBorders,
-  ruleStyler, styleId, type BorderKind, type Cell, type Format, type Freeze, type Locale, type Style, type StylePatch, type Tab, type Workbook
+  ruleStyler, styleId, type BorderKind, type Cell, type Format, type Freeze, type Locale, type Style, type StylePatch, type Tab, type Value, type Workbook
 } from "@zorel/sheet-core"
 import { LAYOUT_MAPS, layoutOf } from "@zorel/sheet-core/yjs"
 import * as Y from "yjs"
@@ -15,6 +15,9 @@ type Edges = Parameters<typeof withBorders>[2]
 export interface Rect { readonly r1: number; readonly c1: number; readonly r2: number; readonly c2: number }
 /** What the grid draws for a cell: the text as shown and how to align and colour it. */
 export interface CellView { readonly text: string; readonly kind: "text" | "number" | "error"; /** the style it is drawn with, when it has one: its own and what the rules add */ readonly s?: string; /** a checkbox cell with nothing but a yes or no in it */ readonly checked?: boolean; /** a dropdown cell */ readonly list?: true }
+
+/** The colours options take in turn: the palette without gray, neighbours far apart. */
+const OPTION_COLORS = ["blue", "purple", "teal", "orange", "pink", "green", "yellow", "red"] as const satisfies readonly Style["fc"][]
 
 const inside = (rect: Rect, r: number, c: number) => r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2
 
@@ -104,16 +107,25 @@ export class SheetModel {
     const styler = this.stylerOf(tab)
     if (!cell && !styler) return null
     const v = cell?.f !== undefined ? this.engine.value(tab.id, tab.rows[r]!, tab.cols[c]!) : (cell?.v ?? null)
-    const s = styler ? styler(r, c, cell?.s, v) : cell?.s
-    if (v === null && s === undefined) return null // a fill or a border shows on an empty cell
     const { k } = parseStyle(cell?.s)
+    const list = k?.startsWith("list:") === true
+    const s = list && v !== null ? this.optionLook(tab, r, c, v) : styler ? styler(r, c, cell?.s, v) : cell?.s
+    if (v === null && s === undefined) return null // a fill or a border shows on an empty cell
     return {
       text: v === null ? "" : formatCell(v, cell?.s, this.language()),
       kind: isError(v) ? "error" : typeof v === "number" ? "number" : "text",
       ...(s !== undefined ? { s } : {}),
       ...(k === "check" && (v === null || typeof v === "boolean") ? { checked: v === true } : {}),
-      ...(k?.startsWith("list:") ? { list: true as const } : {})
+      ...(list ? { list: true as const } : {})
     }
+  }
+
+  /** The style a dropdown cell has with this value: its own and the rules', with a colour by the option's place in the list when they give none. */
+  optionLook(tab: Tab, r: number, c: number, value: Value): string | undefined {
+    const own = this.cellAt(tab, r, c)?.s
+    const s = this.stylerOf(tab)?.(r, c, own, value) ?? own
+    const place = parseStyle(s).fc ? -1 : (this.optionsAt(tab, r, c)?.indexOf(String(value)) ?? -1)
+    return place < 0 ? s : patchStyle(s, { fc: OPTION_COLORS[place % OPTION_COLORS.length]! })
   }
 
   private stylerOf(tab: Tab) {

@@ -16,9 +16,9 @@ export const DocOp = Schema.Union([
   Schema.Struct({ op: Schema.Literal("append"), markdown: Markdown, page: Schema.optionalKey(Page) }),
   /** Embeds another artifact (or a part of it) as a block: after the section `after` (default: the end of the page). The reference is checked as the person acting. */
   Schema.Struct({ op: Schema.Literal("embed"), ref: ArtifactRef, after: Schema.optionalKey(Section), page: Schema.optionalKey(Page) }),
-  /** Shows a `table` artifact inline as a data table block (after the section `after`, default the end of the page). Checked as the person acting. */
+  /** Shows a sheet artifact inline as a block (after the section `after`, default the end of the page). Checked as the person acting. */
   Schema.Struct({ op: Schema.Literal("data_table"), table: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)), after: Schema.optionalKey(Section), page: Schema.optionalKey(Page) }),
-  /** Takes a data table block off the page (the table artifact itself stays). */
+  /** Takes that block off the page (the sheet itself stays). */
   Schema.Struct({ op: Schema.Literal("remove_data_table"), table: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)), page: Schema.optionalKey(Page) }),
   Schema.Struct({ op: Schema.Literal("add_page"), title: Title, markdown: Schema.optionalKey(Markdown), after: Schema.optionalKey(Page) }),
   Schema.Struct({ op: Schema.Literal("rename_page"), page: Page, title: Title }),

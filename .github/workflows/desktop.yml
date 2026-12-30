@@ -16,7 +16,6 @@ on:
       - packages/comment-core/**
       - packages/doc-core/**
       - packages/sheet-core/**
-      - packages/table-core/**
       - crates/**
       - Cargo.toml
       - Cargo.lock

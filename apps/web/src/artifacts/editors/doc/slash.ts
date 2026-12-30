@@ -4,7 +4,7 @@
 import { type Editor, Extension, type Range } from "@tiptap/core"
 import { PluginKey } from "@tiptap/pm/state"
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion"
-import { type ZIcon, Mention, Database, ImageIcon, Layers, Info, Link, Table } from "@zorel/icons"
+import { type ZIcon, Mention, ImageIcon, Layers, Info, Link, Sheet, Table } from "@zorel/icons"
 import type { FieldKind } from "@zorel/doc-core"
 import type { ArtifactFacts } from "../../shell/types"
 import { fieldText } from "../../shell/field-text"
@@ -20,7 +20,7 @@ type Group = "text" | "lists" | "insert" | "info"
 
 /** What an item may ask of the editor around it that the text commands cannot do (creating an artifact). */
 export interface SlashActions {
-  /** A new data table owned by this document, shown in place at the caret. */
+  /** A new sheet owned by this document, shown in place at the caret. */
   dataTable(): void
 }
 
@@ -61,8 +61,8 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   fromCommand("rule", "insert"),
   fromCommand("details", "insert"),
   { id: "table", group: "insert", icon: Table, title: "table", run: (editor) => insertTable(editor) },
-  // A new table artifact owned by this document, shown in place and editable; "table" above stays the simple text table.
-  { id: "dataTable", group: "insert", icon: Database, title: "dataTable", run: (_editor, _panel, actions) => actions?.dataTable() },
+  // A new sheet owned by this document, shown in place and editable; "table" above stays the simple text table.
+  { id: "dataTable", group: "insert", icon: Sheet, title: "dataTable", run: (_editor, _panel, actions) => actions?.dataTable() },
   { id: "image", group: "insert", icon: ImageIcon, title: "image", run: (_editor, panel) => panel("image") },
   { id: "embed", group: "insert", icon: Layers, title: "embed", run: (_editor, panel) => panel("embed") },
   // "@" opens the picker of pages and sections (link-picker.ts): the item types it for the person.
@@ -99,9 +99,9 @@ export interface SlashOptions {
   /** The artifact's facts at the time of the insert (a ref read, so the menu never goes stale). */
   facts: () => ArtifactFacts
   view: SlashViewFactory
-  /** Makes a data table for the document and puts its block at the caret. */
+  /** Makes a sheet for the document and puts its block at the caret. */
   dataTable: SlashActions["dataTable"]
-  /** Items an editor without an artifact around it leaves out (image, embed, data table). */
+  /** Items an editor without an artifact around it leaves out (image, embed, sheet). */
   skip?: readonly string[]
 }
 

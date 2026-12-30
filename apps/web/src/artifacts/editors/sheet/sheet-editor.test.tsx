@@ -8,7 +8,6 @@ import { testRooms } from "../test-room"
 import { readWorkbook, writeWidth, writeWorkbook } from "./live-doc"
 import { COL_W, HEAD_H, HEAD_W, ROW_H } from "./layout"
 import { SheetEditor } from "./editor"
-import { workbookOf } from "./diff"
 import SheetModule from "./index"
 import { MenuHost } from "../../shell/menu-host"
 import type { LiveRoom } from "../../shell/types"
@@ -316,7 +315,7 @@ describe("sheet editor", () => {
     render(<Diff from={snap(1, wb)} to={snap(2, next)} />)
     expect(screen.getByText("Sheet1!A1")).toBeTruthy()
     expect(screen.getByText("hi")).toBeTruthy()
-    expect(workbookOf(new TextEncoder().encode("nope"))).toBeNull()
+    expect(SheetModule.roomOfSnapshot?.(new TextEncoder().encode("nope"))).toBeNull()
   })
 
   test("Diff of the first version (no bytes before it) lists what it added, not 'unreadable'", () => {

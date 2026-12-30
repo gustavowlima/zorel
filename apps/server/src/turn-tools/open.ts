@@ -41,14 +41,13 @@ import { preview } from "./preview"
 import { remote } from "./remote"
 import { routines } from "./routines"
 import { SHEET_TOOLS, sheets } from "./sheets"
-import { TABLE_TOOLS, tables } from "./tables"
 import { tasks } from "./tasks"
 import { team } from "./team"
 import { answer } from "./tool-effects"
 import { vault, VAULT_TOOLS } from "./vault"
 import { wait, WAIT_TOOL } from "./wait"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, wait, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, wait, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -140,11 +139,11 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const useless = yield* idleTools(rt, chat, agent, mem)
     for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...(rt.engines.runsCommands?.(row.model) === false ? [] : [WAIT_TOOL]), MEETINGS_TOOL, ...(agent?.builtin === "meetings" ? [OPEN_WORK_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
-    // Artifacts (spec 044): read and edit documents, sheets, boards and tables live, with the agent shown as present.
+    // Artifacts (spec 044): read and edit documents, sheets and boards live, with the agent shown as present.
     // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.
     const focus = row.artifactContext ?? undefined // kept on the turn: a failover attempt or a retry has it too
     for (const t of ARTIFACT_TOOLS) defs.push({ name: t.name, description: focus ? `${t.description} ${focusNote(focus)}` : t.description, inputSchema: t.inputSchema })
-    for (const t of [...DOC_TOOLS, ...SHEET_TOOLS, ...BOARD_TOOLS, ...TABLE_TOOLS, ...COMMENT_TOOLS]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    for (const t of [...DOC_TOOLS, ...SHEET_TOOLS, ...BOARD_TOOLS, ...COMMENT_TOOLS]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     defs.splice(0, defs.length, ...defs.filter((d) => allows(d.name)))
     if (!defs.length) {
       fixed?.update(NO_TOOLS)

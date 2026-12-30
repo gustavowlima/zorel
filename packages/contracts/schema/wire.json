@@ -849,7 +849,6 @@
             "document",
             "sheet",
             "board",
-            "table",
             "image",
             "pdf",
             "html",
@@ -3746,7 +3745,6 @@
             "document",
             "sheet",
             "board",
-            "table",
             "image",
             "pdf",
             "html",
@@ -3916,8 +3914,7 @@
           "enum": [
             "document",
             "sheet",
-            "board",
-            "table"
+            "board"
           ]
         },
         "title": {
@@ -3937,13 +3934,6 @@
         },
         "parentId": {
           "type": "string"
-        },
-        "locale": {
-          "type": "string",
-          "enum": [
-            "en",
-            "pt-BR"
-          ]
         }
       },
       "required": [

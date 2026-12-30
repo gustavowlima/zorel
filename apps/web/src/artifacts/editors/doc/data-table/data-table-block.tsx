@@ -1,10 +1,10 @@
-// A data table inside a document: the table artifact shown IN PLACE and editable (not a preview card). A strip with the
-// table's name (renames in place), "Open as page" and a "..." menu, then the table editor of the artifact in its own live
-// room, with a fixed maximum height (the grid scrolls inside, virtualised). A source that is denied, gone or in the trash is
-// the shared embed card of its own state. Loading is the shared centred spinner in a box of the same size: nothing jumps.
+// A sheet inside a document: the artifact shown IN PLACE and editable (not a preview card). A strip with the sheet's name
+// (renames in place), "Open as page" and a "..." menu, then the sheet editor in its own live room, at a fixed height (the grid
+// scrolls inside, virtualised). A source that is denied, gone or in the trash is the shared embed card of its own state.
+// Loading is the shared centred spinner in a box of the same size: nothing jumps. (The block's saved name is `dataTable`.)
 import type { ArtifactMeta, ArtifactRef } from "@zorel/client"
 import { Button, CenterSpinner, ConfirmDialog, IconButton, Menu, type MenuEntry } from "@zorel/ui"
-import { ExternalLink, Link, Copy, More, Table, Trash, Unlink } from "@zorel/icons"
+import { ExternalLink, Link, Copy, More, Sheet, Trash, Unlink } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../../../engine"
 import { useResource } from "../../../../state/resource"
@@ -12,9 +12,8 @@ import { NoComments } from "../../../comments/use-comments"
 import { EmbedCard, linkOfRef, routeOfRef } from "../../../shared/embed"
 import { MenuHost } from "../../../shell/menu-host"
 import { useAwarenessTick } from "../../awareness-hooks"
-import { TableEditor } from "../../table/editor"
-import { HeaderTools } from "../../../shared/header-tools"
-import { menus } from "../../table/menus"
+import { SheetEditor } from "../../sheet/editor"
+import { menus } from "../../sheet/menus"
 import { m } from "./messages"
 import { useTableRoom } from "./table-room"
 import "../../../shared/palette.css"
@@ -26,9 +25,9 @@ interface Props {
   /** The document that shows the block, and whether the person may change it. */
   readonly docId: string
   readonly editable: boolean
-  /** Takes this block off the document (the table is not touched). */
+  /** Takes this block off the document (the sheet is not touched). */
   onUnlink(): void
-  /** Shows a copy of the table as a block after this one. */
+  /** Shows a copy of the sheet as a block after this one. */
   onDuplicated(id: string): void
 }
 
@@ -64,7 +63,7 @@ function Title({ meta, canRename }: { meta: ArtifactMeta; canRename: boolean }) 
   )
 }
 
-/** A frame the size the table will have, so the box does not move when it loads. */
+/** A frame the size the sheet will have, so the box does not move when it loads. */
 const Loading = () => (
   <DataTableLoading>
     <CenterSpinner label={m("loading")} />
@@ -109,11 +108,11 @@ export default function DataTableBlock({ reference, docId, editable, onUnlink, o
     if (ownerDelete) void engine.artifacts.trash(id).then(onUnlink, fail)
     else onUnlink()
   }
-  // React events cross the node view portal: the document's own context menu must not open over the table's.
+  // React events cross the node view portal: the document's own context menu must not open over the sheet's.
   return (
     <DataTableFrame role="group" aria-label={m("block", { title: meta.title })} data-working={agentWorking || undefined} onContextMenu={(e) => e.stopPropagation()}>
       <div className="box-border flex min-h-[calc(var(--control-h-sm)+var(--inset-card)*2)] items-center gap-2 p-2 pb-0">
-        <Table size={16} aria-hidden className="flex-none text-fg-muted" />
+        <Sheet size={16} aria-hidden className="flex-none text-fg-muted" />
         <Title meta={meta} canRename={canEdit} />
         <Button size="sm" variant="ghost" className="max-[640px]:hidden" onPress={open}>
           <ExternalLink size={14} aria-hidden />
@@ -122,14 +121,12 @@ export default function DataTableBlock({ reference, docId, editable, onUnlink, o
         <Menu trigger={<IconButton icon={More} label={m("more")} />} items={entries} onAction={act} />
       </div>
       {problem && <ErrorStrip className="mt-1 mb-0" onDismiss={() => setProblem(undefined)}>{problem}</ErrorStrip>}
-      <div className="flex min-h-40 max-h-110 flex-col max-[640px]:max-h-90">
+      <div className="mt-2 flex h-90 flex-col border-t border-border max-[640px]:h-80">
         <MenuHost menus={menus} readOnly={readOnly}>
           {(onMenu) => (
-            <HeaderTools.Provider /* its tools stay on the block, not in the document's header */ value={null}>
-              <NoComments>
-                <TableEditor artifact={meta} room={room} readOnly={readOnly} onSelection={noop} onMenu={onMenu} />
-              </NoComments>
-            </HeaderTools.Provider>
+            <NoComments>
+              <SheetEditor inline artifact={meta} room={room} readOnly={readOnly} onSelection={noop} onMenu={onMenu} />
+            </NoComments>
           )}
         </MenuHost>
       </div>

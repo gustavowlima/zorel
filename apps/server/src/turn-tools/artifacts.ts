@@ -25,20 +25,20 @@ export const focusNote = (c: SelectionContext): string =>
 export const ARTIFACT_TOOLS = [
   {
     name: "zorel_artifact_list",
-    description: "List the artifacts you can reach (documents, sheets, boards, tables, files), newest first: id, kind, title, access. Optional q (words in the title) and kind.",
+    description: "List the artifacts you can reach (documents, sheets, boards, files), newest first: id, kind, title, access. Optional q (words in the title) and kind.",
     inputSchema: { properties: { q: { type: "string" }, kind: { type: "string" } } },
     writes: false
   },
   {
     name: "zorel_artifact_read",
-    description: "Read an artifact: its kind, title, version and an outline of its content (capped). Use the kind's own tool (zorel_doc_read, zorel_sheet_read, zorel_board_read, zorel_table_read) for detail.",
+    description: "Read an artifact: its kind, title, version and an outline of its content (capped). Use the kind's own tool (zorel_doc_read, zorel_sheet_read, zorel_board_read) for detail.",
     inputSchema: { properties: { artifact: { type: "string" } }, required: ["artifact"] },
     writes: false
   },
   {
     name: "zorel_artifact_create",
-    description: "Create an empty document, sheet, board or table in this chat, then fill it with that kind's edit tool. Returns its id.",
-    inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board", "table"] }, title: { type: "string" } }, required: ["kind", "title"] },
+    description: "Create an empty document, sheet or board in this chat, then fill it with that kind's edit tool. Returns its id.",
+    inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board"] }, title: { type: "string" } }, required: ["kind", "title"] },
     writes: true
   },
   {
@@ -95,7 +95,7 @@ const said = (s: ArtifactShare) =>
 const line = (m: ArtifactMeta) => `${m.id} | ${m.kind} | ${m.title} | ${m.access}${m.trashedAt ? " | in trash" : ""}`
 
 // ---- handlers ----
-const KINDS = new Set(["document", "sheet", "board", "table"])
+const KINDS = new Set(["document", "sheet", "board"])
 
 const list = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unknown>): ToolEffect =>
   Effect.gen(function* () {
@@ -114,7 +114,7 @@ const create = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkn
   Effect.gen(function* () {
     const kind = str(args.kind, 20)
     const title = str(args.title, 200)
-    if (!KINDS.has(kind) || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet, board or table, and title is required." })
+    if (!KINDS.has(kind) || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet or board, and title is required." })
     const s = yield* ctx.step("Create artifact", "zorel_artifact_create", title)
     yield* markWrite(ctx)
     const made = yield* port.create(ctx, { kind: kind as EditableKind, title }).pipe(Effect.tapError((refused) => ctx.finish(s, "error", refused.message)))

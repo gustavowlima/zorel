@@ -1,4 +1,4 @@
-// Artifacts owned by a document (an inline data table, spec 044 data tables "Inline in docs"): access is inherited from the
+// Artifacts owned by a document (an inline sheet, spec 044 data tables "Inline in docs"): access is inherited from the
 // document in one place (levels.ts), the list hides them, and they follow the document into the trash. Also the migration.
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
@@ -32,9 +32,9 @@ const failure = async <A, E>(e: Effect.Effect<A, E>) => ((await Effect.runPromis
 const share = (id: string, rows: Array<{ id: string; level: "view" | "comment" | "edit" }>) => run(world.writer.setShare(ana, id, { workspace: "none", agents: "none", rows: rows.map((r) => ({ subject: "person" as const, ...r })) }))
 const write = (who: Principal, id: string) => world.writer.writeVersion(who, id, { bytes: new TextEncoder().encode("{}"), contentType: "application/json", author: { type: "person", id: who.id } })
 const doc = (title = "Plano") => run(world.writer.create(ana, { kind: "document", title }))
-const table = (who: Principal, parentId: string, title = "Plano · tabela") => run(world.writer.create(who, { kind: "table", title, parentId }))
+const table = (who: Principal, parentId: string, title = "Plano · planilha") => run(world.writer.create(who, { kind: "sheet", title, parentId }))
 
-test("an owned table is as open as its document: edit follows edit, view follows view, nobody else sees it and nothing leaks", async () => {
+test("an owned sheet is as open as its document: edit follows edit, view follows view, nobody else sees it and nothing leaks", async () => {
   const d = await doc()
   const t = await table(ana, d.id)
   expect(t.parentId).toBe(d.id)
@@ -48,27 +48,27 @@ test("an owned table is as open as its document: edit follows edit, view follows
   expect(await failure(world.reader.get(dora, t.id))).toBe("artifact.not_found") // not shared: the same answer as an id that is not there
   expect(await failure(world.reader.get(dora, "no-such"))).toBe("artifact.not_found")
   await share(d.id, [])
-  expect(await failure(world.reader.get(caio, t.id))).toBe("artifact.not_found") // unsharing the document closes the table too
+  expect(await failure(world.reader.get(caio, t.id))).toBe("artifact.not_found") // unsharing the document closes the sheet too
 })
 
-test("only someone who edits a document can give it a table, and only a table", async () => {
+test("only someone who edits a document can give it a sheet, and only a sheet", async () => {
   const d = await doc()
   await share(d.id, [{ id: "caio", level: "view" }])
-  expect(await failure(world.writer.create(caio, { kind: "table", title: "t", parentId: d.id }))).toBe("artifact.view_only")
-  expect(await failure(world.writer.create(dora, { kind: "table", title: "t", parentId: d.id }))).toBe("artifact.not_found")
+  expect(await failure(world.writer.create(caio, { kind: "sheet", title: "t", parentId: d.id }))).toBe("artifact.view_only")
+  expect(await failure(world.writer.create(dora, { kind: "sheet", title: "t", parentId: d.id }))).toBe("artifact.not_found")
   expect(await failure(world.writer.create(ana, { kind: "board", title: "b", parentId: d.id }))).toBe("artifact.not_found")
   const other = await run(world.writer.create(ana, { kind: "sheet", title: "s" }))
-  expect(await failure(world.writer.create(ana, { kind: "table", title: "t", parentId: other.id }))).toBe("artifact.not_found")
+  expect(await failure(world.writer.create(ana, { kind: "sheet", title: "t", parentId: other.id }))).toBe("artifact.not_found")
 })
 
-test("the list hides owned tables unless asked, a search finds them, and they follow the document into the trash and back", async () => {
+test("the list hides owned sheets unless asked, a search finds them, and they follow the document into the trash and back", async () => {
   const d = await doc("Lista")
-  const t = await table(ana, d.id, "Lista · tabela")
+  const t = await table(ana, d.id, "Lista · planilha")
   const ids = async (f: Parameters<typeof world.reader.list>[1]) => (await run(world.reader.list(ana, f))).map((m) => m.id)
   expect(await ids({})).not.toContain(t.id)
   expect(await ids({})).toContain(d.id)
   expect(await ids({ owned: true })).toContain(t.id)
-  expect(await ids({ q: "Lista · tabela" })).toContain(t.id)
+  expect(await ids({ q: "Lista · planilha" })).toContain(t.id)
   await run(world.writer.trash(ana, d.id))
   expect(await ids({ owned: true, trashed: true })).toContain(t.id)
   await run(world.writer.untrash(ana, d.id))

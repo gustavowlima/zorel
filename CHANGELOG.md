@@ -15,6 +15,10 @@ section is also the release's notes on GitHub.
   everywhere. Under it, one slim bar holds where you are, the tabs and the actions. Lists are
   cards whose titles stay in view, and a project, an agent and a conversation show their details in the same side panel. Panels slide open and closed
   from the same button, keep one width whatever they show, and an agent's task opens inside the panel, with a way back. Labels and buttons no longer get selected like text, and right-click opens Zorel's menus.
+- **Tables are now sheets.** There are three kinds of artifact you edit: documents, sheets and boards. A table you already have becomes a sheet by itself when the
+  server updates, with its lists and their colours, dates, checkboxes, column widths, comments and version history. Inside a document, `/` now adds a sheet you edit in place.
+  A table's saved filter and sorting are not carried over: in a sheet each person sets their own. Agents and connected programs use the sheet tools for all of them.
+- **Dropdown lists show as coloured pills.** Each option gets its own colour, also in the list of options; a conditional formatting rule or the cell's fill sets another.
 - **Choosing an agent looks the same everywhere,** with its face and role, and menus and dialogs share one style.
 - **One size for everything.** Text, buttons and fields follow one scale on every screen, tabs and switches each have one look, and the message box in a conversation
   is the one from Home. Scrollbars show only while you scroll; an edge that fades says there is more.

@@ -27,7 +27,6 @@
     "@zorel/doc-core": "workspace:*",
     "@zorel/i18n": "workspace:*",
     "@zorel/sheet-core": "workspace:*",
-    "@zorel/table-core": "workspace:*",
     "ajv": "^8.20.0",
     "better-auth": "1.7.14",
     "croner": "10.0.1",

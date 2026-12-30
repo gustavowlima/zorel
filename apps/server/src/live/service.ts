@@ -20,7 +20,7 @@ import { LiveIo, makeRooms, type Rooms, type RoomsDeps } from "./rooms"
 
 export class LiveRooms extends Context.Service<LiveRooms, Rooms>()("LiveRooms") {}
 
-const EDITABLE: ReadonlySet<string> = new Set<EditableKind>(["document", "sheet", "board", "table"])
+const EDITABLE: ReadonlySet<string> = new Set<EditableKind>(["document", "sheet", "board"])
 /** A saved version after this much quiet (plan Q6; it was 30 s, now short so embeds of the document follow it closely). */
 export const IDLE_MS = 3_000
 /** Editing that never pauses still gets a version this often. */

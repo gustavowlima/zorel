@@ -32,14 +32,12 @@ interface Props {
   /** Present for the kinds that have comments: the panel's button, with the number of open threads. */
   comments?: { open: boolean; count: number; onToggle: () => void } | undefined
   onMenu: (id: string) => void
-  /** The place for the editor's own tools, before the artifact's actions. */
-  toolsRef?: ((el: HTMLElement | null) => void) | undefined
 }
 
 /** The kinds whose editor has a find bar. */
 const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 
-export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu, toolsRef }: Props) {
+export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
   const phone = usePhone()
   const canShare = artifact.access === "edit"
   const findText = `${findLabel("label")} (${useShortcutLabel()("artifactFind")})`
@@ -58,7 +56,6 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
   )
   const actions = (
     <>
-      <span ref={toolsRef} className="contents" />
       {!phone && SEARCHABLE.has(artifact.kind) && <Tooltip text={findText}><IconButton icon={Search} label={findLabel("label")} onPress={requestFind} /></Tooltip>}
       {participants.length > (phone ? 1 : 0) && (
         <button

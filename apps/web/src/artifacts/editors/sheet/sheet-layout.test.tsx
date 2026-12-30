@@ -210,7 +210,8 @@ describe("what a cell is", () => {
     fireEvent.pointerDown(arrow, { button: 0, ...spot(0, 2) })
     fireEvent.click(arrow)
     fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }))
-    expect(at(0, 2)?.v).toBe("Done")
+    expect(at(0, 2)).toEqual({ v: "Done", s: expect.stringMatching(/^k=list:/) }) // the option's colour is drawn, never written in the cell
+    expect(cell(0, 2).getAttribute("data-fc")).toBe("purple")
     key("Enter")
     fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }))
     expect(at(0, 2)?.v).toBe("Open")

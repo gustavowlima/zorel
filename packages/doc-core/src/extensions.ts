@@ -180,7 +180,7 @@ const DetailsSummary = Node.create({
   renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-details-summary": "", class: "zr-details-summary" }), 0]
 })
 
-/** A block atom holding only a reference (`ref`); the web draws it. `embed` = a card of any artifact; `dataTable` = a `table` artifact shown inline. */
+/** A block atom holding only a reference (`ref`); the web draws it. `embed` = a card of any artifact; `dataTable` = a sheet shown inline. */
 const refBlock = (name: string, marker: string, cls: string, draggable = true) => Node.create({
   name,
   group: "block",

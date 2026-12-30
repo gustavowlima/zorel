@@ -44,6 +44,7 @@ export function Rows({ rows, label, close }: { rows: readonly DockRow[]; label: 
             label={row.label}
             lead={check}
             {...(row.icon ? { icon: row.icon } : {})}
+            {...(row.mark ? { mark: row.mark } : {})}
             {...(row.shortcut ? { shortcut: row.shortcut } : {})}
             {...(row.labelFont ? { labelFont: row.labelFont } : {})}
             checked={row.checked === true}

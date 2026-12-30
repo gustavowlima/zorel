@@ -46,7 +46,7 @@ export const FILE_TOOLS: ReadonlyArray<ToolDef> = [
   }
 ]
 
-const LIVE: ReadonlySet<string> = new Set(["document", "sheet", "board", "table"])
+const LIVE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 type Target = "document" | "sheet" | "file"
 interface Send { readonly kind: "send"; readonly name: string; readonly title: string; readonly target: Target; readonly onto?: { readonly id: string; readonly version: number } }
 interface Get { readonly kind: "get"; readonly artifact: string }

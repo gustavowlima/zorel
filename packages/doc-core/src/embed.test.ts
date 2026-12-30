@@ -30,7 +30,7 @@ describe("embed block", () => {
   })
 })
 
-describe("data table block", () => {
+describe("inline sheet block", () => {
   const table = { artifact: "t1", view: "v1" }
   test("the same comment line marked as a table round-trips as a fixed point and stays distinct from an embed", () => {
     const md = `Intro\n\n${embedComment({ ...table, as: "table" })}\n\n${embedComment(ref)}\n`
@@ -43,6 +43,6 @@ describe("data table block", () => {
   })
   test("a plain reader keeps it as source; svg names it", () => {
     expect(parse(embedComment({ ...table, as: "table" })).blocks[0]!.kind).toBe("raw")
-    expect(docToSvg([{ type: "dataTable", attrs: { ref: table } }], 480).svg).toContain("[data table]")
+    expect(docToSvg([{ type: "dataTable", attrs: { ref: table } }], 480).svg).toContain("[sheet]")
   })
 })

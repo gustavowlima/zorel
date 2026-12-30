@@ -15,26 +15,24 @@ import { BOARD_TOOLS, boards, type RefsPort } from "#server/turn-tools/boards"
 import type { ToolResult, TurnToolCtx, TurnToolModule } from "#server/turn-tools/context"
 import { DOC_TOOLS, docs } from "#server/turn-tools/docs"
 import { SHEET_TOOLS, sheets } from "#server/turn-tools/sheets"
-import { TABLE_TOOLS, tables } from "#server/turn-tools/tables"
 import { answer, type ToolEffect, ToolRefusal } from "#server/turn-tools/tool-effects"
 import { FILE_TOOLS, FILES_PATH, makeFiles } from "./files"
 import { type ActiveProgram, programOf } from "./tokens"
 
 const CREATE: ToolDef = {
   name: "zorel_artifact_create",
-  description: "Create an empty document, sheet or board, then fill it with that kind's edit tool. To turn a file into one, use zorel_file_send. A table lives only inside a document: pass document, then show it there with zorel_doc_edit's data_table. Returns its id.",
-  inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board", "table"] }, title: { type: "string" }, document: { type: "string", description: "Only for a table: the document it belongs to." } }, required: ["kind", "title"] }
+  description: "Create an empty document, sheet or board, then fill it with that kind's edit tool. To turn a file into one, use zorel_file_send. A sheet can live inside a document: pass document, then show it there with zorel_doc_edit's data_table. Returns its id.",
+  inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board"] }, title: { type: "string" }, document: { type: "string", description: "Only for a sheet: the document it belongs to." } }, required: ["kind", "title"] }
 }
 /** The tools that only look; every other one needs a token that may edit. */
-const READS = new Set(["zorel_artifact_list", "zorel_artifact_read", "zorel_doc_read", "zorel_sheet_read", "zorel_board_read", "zorel_board_look", "zorel_table_read", "zorel_file_get"])
+const READS = new Set(["zorel_artifact_list", "zorel_artifact_read", "zorel_doc_read", "zorel_sheet_read", "zorel_board_read", "zorel_board_look", "zorel_file_get"])
 const VERSION = { type: "number", description: "The version the read tool gave you. If the artifact changed since, nothing is written and you get its current state." }
 
 const FAMILIES: ReadonlyArray<{ readonly defs: ReadonlyArray<ToolDef>; readonly module: TurnToolModule }> = [
   { defs: ARTIFACT_TOOLS.filter((t) => READS.has(t.name)), module: artifacts }, // sharing stays in Zorel; creating is ours
   { defs: DOC_TOOLS, module: docs },
   { defs: SHEET_TOOLS, module: sheets },
-  { defs: BOARD_TOOLS, module: boards },
-  { defs: TABLE_TOOLS, module: tables }
+  { defs: BOARD_TOOLS, module: boards }
 ]
 /** An edit of what exists must say the version it read: the person may be working on it too. */
 const strict = (t: ToolDef): ToolDef => {
@@ -59,8 +57,8 @@ export const programRoutes = (d: { readonly store: Repository; readonly reader: 
     Effect.gen(function* () {
       const kind = CREATABLE.find((k) => k === args.kind)
       const [title, document] = [str(args.title, 200).trim(), str(args.document, 100)]
-      if (!kind || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet, board or table, and title is required." })
-      if ((kind === "table") !== (document !== "")) return yield* new ToolRefusal({ message: "A table needs document (the document it belongs to); the other kinds take none." })
+      if (!kind || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet or board, and title is required." })
+      if (document && kind !== "sheet") return yield* new ToolRefusal({ message: "Only a sheet can belong to a document." })
       const made = yield* d.writer.create(p.who, { kind, title, ...(document && { parentId: document }) }).pipe(Effect.mapError(() => new ToolRefusal({ message: "That document was not found, or you may not edit it." })))
       return textResult(`Created ${made.kind} "${made.title}" with id ${made.id}. Read it, then fill it with its edit tool.`)
     })
@@ -113,4 +111,4 @@ export const programRoutes = (d: { readonly store: Repository; readonly reader: 
     }).pipe(Effect.catchTag("ToolRefusal", (e) => Effect.succeed(refused(e))), Effect.orDie))
   ] as const
 }
-const CREATABLE = ["document", "sheet", "board", "table"] as const
+const CREATABLE = ["document", "sheet", "board"] as const

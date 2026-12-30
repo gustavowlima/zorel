@@ -123,7 +123,7 @@ function Tasks({ project, data, statuses }: { project: Project; data: ProjectDat
   )
 }
 
-const KIND_NAME: Record<ArtifactMeta["kind"], Parameters<typeof m>[0]> = { document: "kindDocument", sheet: "kindSheet", board: "kindBoard", table: "kindTable", image: "kindImage", pdf: "kindPdf", html: "kindHtml", diagram: "kindDiagram", file: "kindFile" }
+const KIND_NAME: Record<ArtifactMeta["kind"], Parameters<typeof m>[0]> = { document: "kindDocument", sheet: "kindSheet", board: "kindBoard", image: "kindImage", pdf: "kindPdf", html: "kindHtml", diagram: "kindDiagram", file: "kindFile" }
 
 function Files({ project, agents }: { project: Project; agents: readonly Agent[] }) {
   const navigate = useNavigate()

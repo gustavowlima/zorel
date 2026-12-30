@@ -5,11 +5,11 @@ import { ListChanged, ThreadsChanged } from "./events"
 
 const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(s: S, v: unknown) => Schema.decodeUnknownOption(s)(v)._tag === "Some"
 
-test("an anchor is one of the four kinds, and anything else is refused", () => {
+test("an anchor is one of the three kinds, and anything else is refused", () => {
   expect(decode(Anchor, { kind: "document", v: 1, block: "b1" })).toBe(true)
   expect(decode(Anchor, { kind: "board", v: 1, element: "e1", point: { x: 1, y: 2 } })).toBe(true)
   expect(decode(Anchor, { kind: "sheet", v: 1, tab: "t", row: "r", col: "c" })).toBe(true)
-  expect(decode(Anchor, { kind: "table", v: 1, record: "r" })).toBe(true)
+  expect(decode(Anchor, { kind: "table", v: 1, record: "r" })).toBe(false)
   expect(decode(Anchor, { kind: "board", v: 1, point: { x: Number.POSITIVE_INFINITY, y: 0 } })).toBe(false)
   expect(decode(Anchor, { kind: "map", v: 1 })).toBe(false)
   expect(decode(Anchor, { kind: "board" })).toBe(false)

@@ -18,8 +18,8 @@ test("html and diagram go under the file chip, and the owner filter narrows the 
   expect(ids(filterEntries(E(items), { chip: null, owner: "people" }))).toEqual(["a", "b"])
 })
 
-test("the Document tables filter keeps only what a document owns", () => {
-  const items = [art("a"), art("t", { kind: "table", parentId: "a" }), art("u", { kind: "table" })]
+test("the Document sheets filter keeps only what a document owns", () => {
+  const items = [art("a"), art("t", { kind: "sheet", parentId: "a" }), art("u", { kind: "sheet" })]
   expect(ids(filterEntries(E(items), { chip: null, owner: "all", owned: true }))).toEqual(["t"])
   expect(ids(filterEntries(E(items), { chip: null, owner: "all" }))).toEqual(["a", "t", "u"])
 })
@@ -48,7 +48,7 @@ test("destructive rows come last and are disabled for a viewer", () => {
   }
 })
 
-test("the New menu offers a folder, the three editable kinds, then upload (tables are made inside a document)", () => {
+test("the New menu offers a folder, the three editable kinds, then upload", () => {
   expect(newMenu().flatMap((e) => (e.type === "item" ? [e.id] : []))).toEqual(["new:folder", "new:document", "new:sheet", "new:board", "upload"])
   expect(agentAvatarMenu([{ id: "a1", name: "Rita" }])).toEqual([expect.objectContaining({ id: "agent:a1" })])
 })

@@ -13,7 +13,6 @@ import type { BoardAccess, RefsPort } from "./boards"
 import type { CommentsPort } from "./comments"
 import type { DocsPort } from "./docs"
 import type { SheetHost } from "./sheets"
-import type { TableHost } from "./tables"
 import type { ToolEffect } from "./tool-effects"
 
 export type ToolResult = CallToolResult
@@ -32,7 +31,6 @@ export interface ToolPorts {
   readonly docs?: DocsPort
   readonly sheets?: SheetHost
   readonly boards?: BoardAccess
-  readonly tables?: TableHost
   readonly comments?: CommentsPort
   readonly artifacts?: ArtifactsPort
   /** Resolves references as the person (or agent) acting: the same access check as the web. Absent = embeds unavailable. */

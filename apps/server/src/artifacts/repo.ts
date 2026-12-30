@@ -3,7 +3,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, notExists, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import type { Core } from "../repo/core"
-import { attachments, artifactChats, artifactLinks, artifactRefs, artifacts, artifactShares, artifactVersions } from "../schema"
+import { attachments, artifactChats, artifactLinks, artifactRefs, artifacts, artifactShares, artifactThreads, artifactVersions, liveState, liveUpdates } from "../schema"
 
 export type ArtifactRow = typeof artifacts.$inferSelect
 export type NewArtifactRow = typeof artifacts.$inferInsert
@@ -52,7 +52,7 @@ export const artifactsRepo = ({ db, first }: Core) => ({
         .orderBy(desc(artifacts.updatedAt), sql`rowid desc`)
         .limit(f.limit)
     ),
-  /** The artifacts a document owns (its inline data tables), trashed or not. */
+  /** The artifacts a document owns (its inline sheets), trashed or not. */
   artifactChildren: (parentId: string) => Effect.orDie(db.select().from(artifacts).where(eq(artifacts.parentId, parentId))),
   artifactBySource: (source: ArtifactRow["source"], ref: string, chatId: string | null) =>
     Effect.orDie(
@@ -139,9 +139,28 @@ export const artifactsRepo = ({ db, first }: Core) => ({
     Effect.orDie(db.update(artifactVersions).set({ storage }).where(and(eq(artifactVersions.artifactId, id), eq(artifactVersions.n, n))).pipe(Effect.asVoid)),
   // Excerpt backfill: the own editable artifacts, and a write of the excerpt column alone (updatedAt stays, so the list order does not move).
   ownEditableRows: () =>
-    Effect.orDie(db.select().from(artifacts).where(and(eq(artifacts.source, "own"), isNull(artifacts.trashedAt), inArray(artifacts.kind, ["document", "sheet", "table", "board"])))),
+    Effect.orDie(db.select().from(artifacts).where(and(eq(artifacts.source, "own"), isNull(artifacts.trashedAt), inArray(artifacts.kind, ["document", "sheet", "board"])))),
   setExcerpt: (id: string, excerpt: string) => Effect.orDie(db.update(artifacts).set({ excerpt }).where(eq(artifacts.id, id)).pipe(Effect.asVoid)),
   ownTrashedBefore: (at: number) => Effect.orDie(db.select().from(artifacts).where(and(eq(artifacts.source, "own"), isNotNull(artifacts.trashedAt), lt(artifacts.trashedAt, at)))),
+
+  /** The artifacts still saved as data tables, a kind that no longer exists (tables-to-sheets.ts), in the trash too. */
+  tableRows: () => Effect.orDie(db.select().from(artifacts).where(sql`${artifacts.kind} = 'table'`)),
+  threadAnchors: (artifactId: string) => Effect.orDie(db.select({ id: artifactThreads.id, anchor: artifactThreads.anchor }).from(artifactThreads).where(eq(artifactThreads.artifactId, artifactId))),
+  // All of it or none: a sheet with a table's live state would open empty. updatedAt stays, so the list keeps its order.
+  tableToSheet: (id: string, to: { readonly live?: Uint8Array; readonly excerpt?: string; readonly anchors: ReadonlyArray<{ readonly id: string; readonly anchor: string; readonly anchorKey: string }> }) =>
+    Effect.orDie(
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          yield* tx.update(artifacts).set({ kind: "sheet", ...(to.excerpt !== undefined && { excerpt: to.excerpt }) }).where(eq(artifacts.id, id))
+          if (to.live) {
+            yield* tx.delete(liveUpdates).where(eq(liveUpdates.artifactId, id))
+            const state = Buffer.from(to.live)
+            yield* tx.insert(liveState).values({ artifactId: id, state, updatedAt: Date.now() }).onConflictDoUpdate({ target: liveState.artifactId, set: { state } })
+          }
+          for (const { id: thread, ...set } of to.anchors) yield* tx.update(artifactThreads).set(set).where(eq(artifactThreads.id, thread))
+        })
+      )
+    ),
 
   // Public links: only the hash of the token is stored.
   insertLink: (row: typeof artifactLinks.$inferInsert) => Effect.orDie(db.insert(artifactLinks).values(row).pipe(Effect.asVoid)),

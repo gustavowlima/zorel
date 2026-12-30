@@ -9,12 +9,11 @@ import { DocOp } from "./doc"
 import { Id, Millis } from "./entities"
 import { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden } from "./share"
 import { SheetOp } from "./sheet"
-import { TableOp } from "./table"
 
 export { Awareness, livePath } from "./live"
 export { AccessLevel, ArtifactAccessInvalid, ArtifactShare, ArtifactSharingForbidden, InheritedAccess, ShareRow } from "./share"
 
-export const EDITABLE_KINDS = ["document", "sheet", "board", "table"] as const
+export const EDITABLE_KINDS = ["document", "sheet", "board"] as const
 export const ARTIFACT_KINDS = [...EDITABLE_KINDS, "image", "pdf", "html", "diagram", "file"] as const
 export const EditableKind = Schema.Literals(EDITABLE_KINDS)
 export type EditableKind = typeof EditableKind.Type
@@ -31,7 +30,7 @@ export const ArtifactRef = Schema.Struct({
 export type ArtifactRef = typeof ArtifactRef.Type
 
 /** The ops an agent sends, per editable kind (a lookup, never a chain on the kind). */
-export const KIND_OPS = { document: DocOp, sheet: SheetOp, board: BoardOp, table: TableOp } as const
+export const KIND_OPS = { document: DocOp, sheet: SheetOp, board: BoardOp } as const
 export type KindOp<K extends EditableKind> = (typeof KIND_OPS)[K]["Type"]
 
 // view < comment < edit: a commenter reads and adds comments but changes no content (specs/044-artifacts/comments.md).
@@ -48,7 +47,7 @@ export const ArtifactMeta = Schema.Struct({
   ownerId: Id,
   chatId: Schema.NullOr(Id),
   projectId: Schema.NullOr(Id),
-  /** The document that owns this artifact (an inline data table); absent for every other artifact. */
+  /** The document that owns this artifact (an inline sheet); absent for every other artifact. */
   parentId: Schema.optionalKey(Id),
   /** The folder it is filed in (organisational only); absent at the root. */
   folderId: Schema.optionalKey(Id),
@@ -83,10 +82,8 @@ export const NewArtifact = Schema.Struct({
   projectId: Schema.optionalKey(Id),
   /** The folder to file it in (one the caller sees); the root when absent. */
   folderId: Schema.optionalKey(Id),
-  /** Makes the artifact owned by this document (only a table, only by a document the caller edits); it inherits the document's access. */
-  parentId: Schema.optionalKey(Id),
-  /** The person's language: the words a starter (a table's columns and view) is made of. */
-  locale: Schema.optionalKey(Schema.Literals(["en", "pt-BR"]))
+  /** Makes the artifact owned by this document (only a sheet, only by a document the caller edits); it inherits the document's access. */
+  parentId: Schema.optionalKey(Id)
 }).annotate({ identifier: "NewArtifact" })
 
 export const ArtifactVersion = Schema.Struct({

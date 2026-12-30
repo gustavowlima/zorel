@@ -117,20 +117,6 @@ describe("the panel", () => {
     expect(disabled.disabled).toBe(true)
   })
 
-  test("a thread whose record the view filters out says so and offers to clear the filter, then goes there", async () => {
-    mount(api({ list: vi.fn(async () => [thread()]) }))
-    const reveal = vi.fn()
-    const locate = vi.fn(() => true)
-    host.register({ locate, hidden: () => ({ reveal }) })
-    await screen.findByText("Hidden by the current filter")
-    vi.useFakeTimers({ toFake: ["setTimeout"] })
-    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }))
-    expect(reveal).toHaveBeenCalled()
-    vi.advanceTimersByTime(100)
-    vi.useRealTimers()
-    expect(locate).toHaveBeenCalled()
-  })
-
   test("go to asks the editor's handle to find the thread", async () => {
     mount(api({ list: vi.fn(async () => [thread()]) }))
     const locate = vi.fn(() => true)

@@ -69,7 +69,6 @@ export function ThreadCard({ thread, number, host, find, targets, onShare, unfol
   const quote = ui?.quote(thread.anchor, host.editor())
   // On a board the card itself goes to the place, so the quote is not repeated unless the place is gone.
   const about = orphan || thread.anchor.kind !== "board" ? quote : undefined
-  const hidden = orphan ? undefined : host.editor()?.hidden?.(thread)
   const pending = host.snapshot.pending.has(thread.id)
   const isMine = (c: Comment) => c.author.kind === host.me.kind && c.author.id === host.me.id
   const mayResolve = host.canResolve(thread)
@@ -163,12 +162,6 @@ export function ThreadCard({ thread, number, host, find, targets, onShare, unfol
       onFocus={(e) => { if (e.target === e.currentTarget) host.setActive(thread.id) }}
     >
       {thread.status === "resolved" && <Pill tone="success" className="inline-flex items-center gap-1 self-start"><Check size={12} aria-hidden />{m("resolvedBy")}</Pill>}
-      {hidden && (
-        <div className="flex items-center gap-2 pl-8 text-label leading-label text-fg-muted" role="note">
-          <span>{m("hiddenByFilter")}</span>
-          {hidden.reveal && <Button variant="ghost" size="sm" onPress={() => { hidden.reveal?.(); setTimeout(() => host.goTo(thread), 80) /* the view redraws first */ }}>{m("clearFilter")}</Button>}
-        </div>
-      )}
       <ul className="m-0 flex list-none flex-col gap-3 p-0 group-data-[status=resolved]/thread:text-fg-muted group-data-[pending]/thread:opacity-60">
         {first && row(first, true)}
         {folded > 0 && (

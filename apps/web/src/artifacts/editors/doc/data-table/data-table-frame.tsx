@@ -7,7 +7,7 @@ export function DataTableFrame({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("box-border flex w-full min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-canvas data-[working]:border-accent-line [.ProseMirror-selectednode>&]:outline-2 [.ProseMirror-selectednode>&]:outline-offset-2 [.ProseMirror-selectednode>&]:outline-accent", className)} />
 }
 
-/** The frame before the table loads: the size the table will have, so the box does not move. */
+/** The frame before the sheet loads: the size the sheet will have, so the box does not move. */
 export const DataTableLoading = ({ children }: { children: React.ReactNode }) => (
-  <DataTableFrame className="h-50 items-center justify-center">{children}</DataTableFrame>
+  <DataTableFrame className="h-102 items-center justify-center">{children}</DataTableFrame>
 )

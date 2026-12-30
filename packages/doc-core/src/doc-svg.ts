@@ -92,7 +92,7 @@ const flowOf = (width: number): Flow => {
       case "orderedList": return kids.flatMap((item, i) => flow(item, x + 14, `${i + 1}. `, i === 0 ? gap : 2))
       case "listItem": return kids.flatMap((k, i) => flow(k, x, i === 0 ? prefix : "", i === 0 ? gap : 0))
       case "blockquote": return kids.flatMap((k, i) => flow(k, x + 12, "", i === 0 ? gap : 2))
-      case "dataTable": return text("[data table]", BODY, x, gap, true)
+      case "dataTable": return text("[sheet]", BODY, x, gap, true)
       // A plain titled card: what it points at is named, never drawn (depth 1).
       case "embed": return text(`[embed: ${String((node.attrs?.ref as { target?: { kind?: string } } | null)?.target?.kind ?? "artifact")}]`, BODY, x, gap, true)
       case "table": return kids.flatMap((row, i) => text((row.content ?? []).map(plain).join(" | "), BODY, x, i === 0 ? gap : 2))

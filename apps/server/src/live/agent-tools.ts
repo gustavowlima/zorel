@@ -14,7 +14,6 @@ import type { BoardAccess, RefsPort } from "../turn-tools/boards"
 import type { ArtifactPorts, TurnToolCtx } from "../turn-tools/context"
 import type { DocsPort } from "../turn-tools/docs"
 import type { SheetHost } from "../turn-tools/sheets"
-import type { TableHost } from "../turn-tools/tables"
 import { ToolRefusal } from "../turn-tools/tool-effects"
 import type { AgentSession, LiveDenied, LiveIo, Rooms } from "./rooms"
 
@@ -68,7 +67,7 @@ export const commentsPort = (service: CommentServiceShape): CommentsPort => ({
   setStatus: (ctx, id, thread, status) => service.setStatus(principalOf(ctx), id, thread, status)
 })
 
-export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; writer: ArtifactWriterShape; refs?: RefsPort; comments?: CommentServiceShape }): ArtifactPorts & { docs: DocsPort; sheets: SheetHost; boards: BoardAccess; tables: TableHost } {
+export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; writer: ArtifactWriterShape; refs?: RefsPort; comments?: CommentServiceShape }): ArtifactPorts & { docs: DocsPort; sheets: SheetHost; boards: BoardAccess } {
   const turns = new Map<string, Map<string, Held>>() // turn id -> artifact id -> what the turn holds
   const heldOf = (ctx: TurnToolCtx, artifactId: string) => {
     const mine = turns.get(ctx.row.id) ?? new Map<string, Held>()
@@ -138,7 +137,6 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
     open: (ctx, id, mode) =>
       Effect.map(open(ctx, id, mode), ({ doc, session }) => ({ doc, working: (target, action) => (target === "" && action === "" ? session?.clear() : session?.present(target, action)) }))
   }
-  const tables: TableHost = sheets // the same shape: a live doc and where the agent is working
   const boards: BoardAccess = {
     open: (ctx, id, write) =>
       Effect.gen(function* () {
@@ -171,7 +169,6 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
   return {
     docs,
     sheets,
-    tables,
     boards,
     ...(artifacts && { artifacts }),
     ...(api?.refs && { refs: api.refs }),
