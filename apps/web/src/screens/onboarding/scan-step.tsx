@@ -36,13 +36,13 @@ export function ScanStep({ name, ais, onApiKey }: ScanProps) {
       {ais.failed ? (
         <p className="m-0 text-center text-fg-secondary" role="alert">{m("readFailed")}</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col divide-y divide-border border-y border-border p-0">
+        <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-card border border-border bg-surface px-5 py-0">
           {ENGINES.map((engine) => <EngineRow key={engine} engine={engine} ais={ais} />)}
         </ul>
       )}
       <div className="flex justify-center gap-5">
-        <Button variant="link" className="px-0!" onPress={onApiKey}>{t("firstRun.useKey")}</Button>
-        <Button variant="link" className="px-0!" onPress={ais.reload}>{t("firstRun.checkAgain")}</Button>
+        <Button variant="link" className="px-0! text-fg-muted touch:min-h-11" onPress={onApiKey}>{t("firstRun.useKey")}</Button>
+        <Button variant="link" className="px-0! text-fg-muted touch:min-h-11" onPress={ais.reload}>{t("firstRun.checkAgain")}</Button>
       </div>
       {ais.scan && !ais.failed && !hasAnyAi(ais.scan) && <p className="m-0 text-center text-small leading-small text-balance text-fg-muted" role="note">{m("noAi")}</p>}
       {signing && account && <SignInDialog name={nameOf(signing.provider)} account={account} onChanged={ais.reload} onClose={ais.closeSignIn} />}
@@ -55,7 +55,7 @@ const nameOf = (engine: Engine) => (engine === "local" ? t("firstRun.localModels
 function EngineRow({ engine, ais }: { engine: Engine; ais: Ais }) {
   const label = nameOf(engine)
   return (
-    <li data-row className="flex min-h-14 items-center gap-3 py-2">
+    <li data-row className="flex min-h-(--row-h) items-center gap-3 py-2">
       <LogoTile kind="providers" name={label} ids={[LOGO[engine]]} className="inline-flex size-8 flex-none items-center justify-center rounded-item" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">{label}</div>
@@ -66,7 +66,7 @@ function EngineRow({ engine, ais }: { engine: Engine; ais: Ais }) {
   )
 }
 
-/** The line under the name; connected, it says who is signed in and leaves "Connected" to the badge. */
+/** The line under the name; connected, it says who is signed in and leaves "Connected" to the row's end. */
 function statusOf(engine: Engine, { scan, installing }: Ais): string | null {
   if (engine !== "local" && installing.has(engine)) return t("firstRun.installing")
   const state = engineState(engine, scan)
@@ -79,12 +79,12 @@ function EngineAction({ engine, label, ais }: { engine: Engine; label: string; a
   const { scan, installing, links, copied } = ais
   const state = engineState(engine, scan)
   if (state === "reading" || (engine !== "local" && installing.has(engine))) return <Spinner label={t("common.loading")} />
-  if (state === "ready") return <span className="inline-flex items-center gap-1.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("firstRun.aisConnected")}</span>
+  if (state === "ready") return <span className="text-small text-fg-muted">{t("firstRun.aisConnected")}</span>
   if (engine === "local") return null
-  if (state === "terminal") return <Button size="sm" onPress={() => void ais.copyAgy()}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("firstRun.copied") : t("firstRun.copy")}</Button>
+  if (state === "terminal") return <Button size="sm" className="touch:min-h-11" onPress={() => void ais.copyAgy()}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("firstRun.copied") : t("firstRun.copy")}</Button>
   const account = scan?.accounts.find((a) => a.provider === engine)
-  if (state === "missing") return <Button size="sm" isDisabled={engine !== "antigravity" && !account} onPress={() => void ais.install(engine, label)}>{t("providers.install")}</Button>
+  if (state === "missing") return <Button size="sm" className="touch:min-h-11" isDisabled={engine !== "antigravity" && !account} onPress={() => void ais.install(engine, label)}>{t("providers.install")}</Button>
   const link = links[engine]
-  if (state === "signingIn" && link) return <Button size="sm" onPress={() => openUrl(link)}>{t("accounts.openLogin")}</Button>
-  return <Button size="sm" onPress={() => account && engine !== "antigravity" && void ais.signIn(engine, account.id)}>{state === "signingIn" ? signInText("resume") : t("accounts.signIn")}</Button>
+  if (state === "signingIn" && link) return <Button size="sm" className="touch:min-h-11" onPress={() => openUrl(link)}>{t("accounts.openLogin")}</Button>
+  return <Button size="sm" className="touch:min-h-11" onPress={() => account && engine !== "antigravity" && void ais.signIn(engine, account.id)}>{state === "signingIn" ? signInText("resume") : t("accounts.signIn")}</Button>
 }

@@ -54,9 +54,15 @@ export default function Onboarding() {
   }
   const lights = Object.fromEntries(ENGINES.map((id) => [id, lightOf(id)])) as Record<Engine, Light>
 
+  // Each step starts at its top: on a phone a tall one scrolls, and the next would open where the last one was left.
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    page.current?.scrollTo?.(0, 0)
+  }, [step])
+
   // Where nothing has to be typed, the main button takes the focus as soon as it can be pressed, so Enter goes on there too.
   useEffect(() => {
-    if ((step === "scan" && scanned) || step === "meet") main.current?.focus()
+    if ((step === "scan" && scanned) || step === "meet") main.current?.focus({ preventScroll: true })
   }, [step, scanned])
 
   useEffect(() => {
@@ -124,17 +130,17 @@ export default function Onboarding() {
   }[step]()
 
   return (
-    <div className="zr-screen-canvas fixed inset-0 z-10 flex flex-col overflow-auto bg-frame px-[max(1.5rem,var(--safe-l),var(--safe-r))] pb-(--safe-b)" data-onboarding style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
+    <div ref={page} className="zr-screen-canvas fixed inset-0 z-10 flex flex-col overflow-auto bg-frame px-[max(1.5rem,var(--safe-l),var(--safe-r))] pb-(--safe-b)" data-onboarding style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
       {/* macOS: the window controls sit over this corner, so the row starts under them. */}
       <header className="sticky top-0 z-1 grid flex-none grid-cols-[1fr_auto_1fr] items-center bg-frame pt-[calc(1.25rem+var(--safe-t))] pb-2 [:root[data-titlebar=overlay]_&]:pt-11" data-tauri-drag-region="deep">
-        <span>{target !== "hello" && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => go(prevStep(step))}>{t("firstRun.back")}</Button>}</span>
+        <span>{target !== "hello" && <Button variant="ghost" size="sm" className="touch:min-h-11" isDisabled={busy} onPress={() => go(prevStep(step))}>{t("firstRun.back")}</Button>}</span>
         <Progress at={STEPS.indexOf(target)} />
-        <Button variant="ghost" size="sm" className="justify-self-end" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button>
+        <Button variant="ghost" size="sm" className="justify-self-end touch:min-h-11" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button>
       </header>
       <div className="zr-onb-column flex-none" data-step={target}>
         <Stage step={target} lights={lights} agent={template && { name: agentName, color: HUES[set.hue ?? template.tone] }} busy={busy} />
         <form
-          className="zr-onb-step mx-auto flex w-full max-w-110 flex-none flex-col gap-6 pb-6"
+          className="zr-onb-step mx-auto flex w-full max-w-110 flex-none flex-col gap-8 pb-8"
           key={step}
           data-leaving={target !== step || undefined}
           onSubmit={(e) => {

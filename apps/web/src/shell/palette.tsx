@@ -145,7 +145,7 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
           aria-controls="palette-list"
           aria-activedescendant={flat.length > 0 ? `palette-option-${selected}` : undefined}
           aria-label={t("palette.label")}
-          className="min-w-0 flex-1 p-0 text-fg placeholder:text-fg-muted outline-none"
+          className="min-w-0 flex-1 self-stretch p-0 text-fg placeholder:text-fg-muted outline-none"
           placeholder={t("palette.placeholder")}
           value={typed}
           onChange={(e) => (setTyped(e.target.value), setSelected(0))}

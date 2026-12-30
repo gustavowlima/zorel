@@ -3,7 +3,7 @@
 import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
-import { Button, buttonStyles, Card, cx, Field, Hive } from "@zorel/ui/auth"
+import { Button, buttonStyles, Card, cx, Field } from "@zorel/ui/auth"
 import { BrandMark } from "../../shell/brand-mark"
 import { firstRun, send } from "./api"
 import { ERROR_TEXT, FIELD_OF, FORMS, type Kind, MIN_PASSWORD } from "./forms"
@@ -76,10 +76,9 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   }
 
   return (
-    <div className="zr-auth zr-screen-canvas relative h-full overflow-y-auto bg-frame pad-safe text-fg">
-      <Hive className="absolute inset-0 opacity-50" />
-      <main className="pointer-events-none relative grid min-h-full grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
-        <Card className="pointer-events-auto w-full max-w-sm p-8 phone:p-6">
+    <div className="zr-auth zr-screen-canvas h-full overflow-y-auto bg-frame pad-safe text-fg">
+      <main className="grid min-h-full grid-cols-[minmax(0,1fr)] place-items-center p-6 phone:p-4">
+        <Card className="w-full max-w-sm p-8 phone:p-6">
         <form noValidate onSubmit={submit} className="flex flex-col gap-8">
           <header className="flex flex-col items-center gap-3 text-center">
             <BrandMark className="mb-3 size-14" />
@@ -108,7 +107,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                       shake={problem?.field === f.name ? refused : undefined}
                       inputClassName={secret ? "pr-20" : undefined}
                       action={secret && (
-                        <Button variant="ghost" size="xs" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
+                        <Button variant="ghost" size="xs" className="touch:h-11" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
                           {shown ? t("auth.ui.hide") : t("auth.ui.show")}
                         </Button>
                       )}
@@ -127,7 +126,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
             )}
             <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1", needsLink && "flex-col")}>
               {links.map((l) => (
-                <Link key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : buttonStyles({ variant: "link" })}>
+                <Link key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : cx(buttonStyles({ variant: "link" }), "text-fg-muted touch:inline-flex touch:min-h-11 touch:items-center")}>
                   {t(l.text)}
                 </Link>
               ))}

@@ -41,8 +41,8 @@ function placeOf(cell: (typeof CELLS)[number], step: Step, lights: Record<Engine
   const spare = cell.core ? "core" : "gone"
   if (step === "hello") return { x: cell.mark[0], y: cell.mark[1], scale: 1, tone: cell.tone }
   if (step === "scan") return { x: cell.ring[0], y: cell.ring[1], scale: 1, tone: cell.engine ? LIT[lights[cell.engine]] : spare }
-  // The one cell that stays is as big as the face that is drawn over it (its back hexagon is 47% of its size).
-  return { x: 0, y: 0, scale: cell.core ? (FACE * 0.47) / (C * 0.9) : 0.3, tone: cell.core && !drawn ? "hollow" : "gone" }
+  // The one cell that stays grows to the size of the face drawn over it, so it hides behind it.
+  return { x: 0, y: 0, scale: cell.core ? FACE / BOX : 0.3, tone: cell.core && !drawn ? "hollow" : "gone" }
 }
 
 const HEXAGON = Array.from({ length: 6 }, (_, j) => {

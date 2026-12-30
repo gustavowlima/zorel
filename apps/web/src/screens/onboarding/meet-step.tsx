@@ -20,10 +20,10 @@ export function MeetStep({ template, value, onChange }: { template: Template; va
       <Head title={m("meetTitle")} lede={t(`firstRun.agents.${template.key}.role` as "firstRun.agents.code.role")} />
       <div className="flex flex-col items-center gap-4">
         <input className={cx(FIELD, "placeholder:text-fg! focus:placeholder:text-fg-dim!")} aria-label={m("agentName")} placeholder={template.name} maxLength={40} value={value.name} onChange={(e) => onChange({ name: e.target.value })} />
-        <fieldset className="m-0 flex border-0 p-0">
+        <fieldset className="m-0 flex border-0 p-0 phone:grid phone:grid-cols-4">
           <legend className="sr-only">{m("color")}</legend>
           {HUES.slice(0, 8).map((h, i) => (
-            <label key={h} className="grid size-9 place-items-center rounded-full has-checked:inset-ring-2 has-checked:inset-ring-fg has-focus-visible:bg-control">
+            <label key={h} className="grid size-9 touch:size-11 place-items-center rounded-full has-checked:inset-ring-2 has-checked:inset-ring-fg has-focus-visible:bg-control">
               <input type="radio" name="agent-hue" className="sr-only" aria-label={m("colorOf", { n: i + 1 })} checked={hue === i} onChange={() => onChange({ hue: i })} />
               <span className="size-5 rounded-full" style={{ background: hueColor(h) }} aria-hidden />
             </label>
