@@ -33,13 +33,13 @@ export function Banner({ children, card = false, title, icon, action, actionVari
   return (
     <div role="status" data-tone={tone} className={cx("zr-banner flex flex-none items-center bg-surface phone:flex-wrap", card ? "gap-3 rounded-card border border-border px-5 py-4 phone:px-4" : "gap-2.5 border-b border-border px-4 py-2", className)}>
       <span className={cx("grid flex-none place-items-center", INK[tone])} aria-hidden><Icon size={16} /></span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 phone:basis-48">
+      <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", title ? "phone:basis-48" : "phone:basis-32")}>
         {title && <strong className="text-body-sm font-medium text-fg">{title}</strong>}
         <span className={cx("zr-banner-text text-small text-pretty", title ? "text-fg-muted" : "text-fg-secondary")}>{children}</span>
       </span>
       {(action || onDismiss) && (
         <span className="ml-auto flex flex-none items-center gap-1">
-          {action && <Button variant={actionVariant ?? (card ? "secondary" : "link")} size="sm" onPress={onAction}>{action}</Button>}
+          {action && <Button variant={actionVariant ?? (card ? "secondary" : "link")} size="sm" className={card ? "touch:h-11" : undefined} onPress={onAction}>{action}</Button>}
           {onDismiss && <IconButton icon={Close} label={dismissLabel ?? ""} className="text-fg-muted" onPress={onDismiss} />}
         </span>
       )}

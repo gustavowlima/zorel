@@ -32,12 +32,11 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
     <Dialog title={account.label} isOpen onClose={onClose} size="lg" closeLabel={t("common.close")}>
       <div className="zr-usage-sheet" data-testid="usage-account">
         <div className="zr-usage-sheet-head">
-          <span className="zr-usage-logo zr-usage-logo-lg" aria-hidden>{providerLabel(company(account.provider)).slice(0, 1)}</span>
           <span className="zr-usage-small zr-usage-muted zr-usage-grow">{[account.identity, providerLabel(account.provider)].filter(Boolean).join(" · ")}</span>
         </div>
 
         <div className="zr-usage-block">
-          <div className="zr-usage-label">{t("usage.limits")}</div>
+          <div className="zr-usage-block-title">{t("usage.limits")}</div>
           {account.limitedUntil !== null && <div className="zr-usage-small zr-usage-warn">{t("failover.limitedUntil", { time: time(account.limitedUntil, now) })}</div>}
           {windows.length === 0 && <div className="zr-usage-limit zr-usage-small zr-usage-muted">{t("usage.noReading")}</div>}
           {windows.map((w) => {
@@ -48,7 +47,7 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
                 <span className="zr-usage-limit-name"><span className="zr-usage-medium">{family}</span><span className="zr-usage-small zr-usage-muted">{span}</span></span>
                 <span className="zr-usage-grow"><ProgressMeter kind="limit" used={w.pace.used} crosses={crosses} label={`${family} ${formatPercent(w.pace.used)}`} /></span>
                 <span className={cx("zr-usage-percent", "zr-usage-percent-" + (percentTone(w.pace.used, crosses)))}>{formatPercent(w.pace.used)}</span>
-                <span className="zr-usage-small zr-usage-muted zr-usage-resets">{w.resetsAt !== null ? t("usage.resets", { time: time(w.resetsAt, now) }) : ""}</span>
+                <span className="zr-usage-resets zr-usage-muted">{w.resetsAt !== null ? t("usage.resets", { time: time(w.resetsAt, now) }) : ""}</span>
               </div>
             )
           })}
@@ -56,13 +55,13 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
 
         {chart && (
           <div className="zr-usage-block">
-            <div className="zr-usage-label">{t("usage.historyDay")}</div>
+            <div className="zr-usage-block-title">{t("usage.historyDay")}</div>
             <div className="zr-usage-history"><Chart label={t("usage.historyDay")} labels={chart.labels} series={chart.series} top={100} show={(v) => formatPercent(v / 100)} straight /></div>
           </div>
         )}
 
         <div className="zr-usage-block">
-          <div className="zr-usage-label">{t("usage.thisMonthAccount")}</div>
+          <div className="zr-usage-block-title">{t("usage.thisMonthAccount")}</div>
           <div className="zr-usage-sheet-stats">
             <SheetStat name={t("usage.replies")} value={formatCompact(mine.reduce((sum, r) => sum + r.turns, 0))} />
             <SheetStat name={t("usage.tokens")} value={formatCompact(mine.reduce((sum, r) => sum + tokensOf(r), 0))} />

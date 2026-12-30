@@ -3,7 +3,7 @@ import { cx } from "@zorel/ui"
 
 /** The quiet icon button on a row (copy, details, edit): muted at rest, lit on hover, filled while pressed (`aria-pressed`). */
 export const chatIconButton = cx(
-  "inline-flex h-(--control-h-xs) min-w-(--control-h-xs) cursor-default items-center justify-center rounded-control bg-transparent px-1 text-fg-muted",
+  "inline-flex h-(--control-h-xs) min-w-(--control-h-xs) cursor-default items-center justify-center rounded-control bg-transparent px-1 text-fg-muted touch:size-11",
   "hover:bg-hover hover:text-fg aria-pressed:bg-control aria-pressed:text-fg"
 )
 

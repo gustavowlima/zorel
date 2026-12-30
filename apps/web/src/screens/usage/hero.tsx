@@ -1,8 +1,8 @@
-// The hero card: the total with its range, replies, average time and tokens and one line of context, beside the days as
-// lines by model or by agent (with an agent chosen, its own days by model), today named on the axis. Narrow, they stack.
+// The range in one card: its total, replies, average time and tokens on one quiet line, the days as lines by model or by
+// agent (with an agent chosen, its own days by model), today named on the axis, and one line of context.
 import type { Agent } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, t } from "@zorel/i18n"
-import { Chart, Segmented, cx } from "@zorel/ui"
+import { Card, Chart, Section, Segmented } from "@zorel/ui"
 import { type Lookup, contextLine, daysChart, showMetric, showOrUnpriced, metricValue, type Metric } from "./model"
 import { knownCost, tokensOf, type Range , type UsageRow } from "./rules"
 
@@ -16,13 +16,12 @@ interface HeroProps {
   /** The agent the page is filtered to. */
   agent: Agent | undefined
   lookup: Lookup
-  narrow: boolean
   onSplit: (split: "model" | "agent") => void
 }
 
 const rangeName = (range: Range) => (range === "month" ? t("usage.thisMonth") : t("usage.days", { count: Number(range) }))
 
-export function Hero({ rows, since, now, range, metric, split, agent, lookup, narrow, onSplit }: HeroProps) {
+export function Hero({ rows, since, now, range, metric, split, agent, lookup, onSplit }: HeroProps) {
   const total = rows.reduce((sum, r) => sum + metricValue(metric, r), 0)
   const turns = rows.reduce((sum, r) => sum + r.turns, 0)
   const tokens = rows.reduce((sum, r) => sum + tokensOf(r), 0)
@@ -39,52 +38,42 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, na
   // The cost's hint: a subscription's cost is what the same use would cost by API, not a charge (a native title; the text
   // also describes the number to assistive tech).
   const hint = metric === "cost" ? t("usage.costHint") : undefined
-  const number = (
-    <div className="zr-usage-total" title={hint} aria-description={hint}>
-      {showOrUnpriced(metric, total, known)}
-    </div>
-  )
+  const stats: Array<[string, string]> = [
+    [t("usage.replies"), formatCompact(turns)],
+    [t("usage.avgTime"), formatDuration(duration / Math.max(turns, 1))],
+    metric === "cost" ? [t("usage.tokens"), formatCompact(tokens)] : [t("usage.apiEquivalent"), known === null ? "—" : formatCost(known)]
+  ]
   return (
-    <section className={cx("zr-usage-hero", "zr-card", narrow && "zr-usage-stack")} aria-label={t("usage.totals")}>
-      <div className="zr-usage-summary">
-        <div>
-          <div className="zr-usage-small">{`${rangeName(range)} · ${unit}`}</div>
-          {number}
+    <Section title={rangeName(range)} note={unit}>
+      <Card className="zr-usage-hero" role="group" aria-label={t("usage.totals")}>
+        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+          <div className="zr-usage-total" title={hint} aria-description={hint}>{showOrUnpriced(metric, total, known)}</div>
+          <dl className="m-0 flex flex-wrap gap-x-6 gap-y-1 text-small">
+            {stats.map(([label, value]) => (
+              <div key={label} className="flex gap-1.5"><dt className="text-fg-muted">{label}</dt><dd className="m-0">{value}</dd></div>
+            ))}
+          </dl>
         </div>
-        <div className="zr-usage-stats">
-          <Stat label={t("usage.replies")} value={formatCompact(turns)} />
-          <Stat label={t("usage.avgTime")} value={formatDuration(duration / Math.max(turns, 1))} />
-          {metric === "cost" ? <Stat label={t("usage.tokens")} value={formatCompact(tokens)} /> : <Stat label={t("usage.apiEquivalent")} value={known === null ? "—" : formatCost(known)} />}
+        <div className="zr-usage-plot">
+          <div className="zr-usage-plot-head">
+            <h3 className="zr-usage-chart-title">{title}</h3>
+            {/* With one agent chosen the days are by model alone: there is nothing to split. */}
+            {agent === undefined && (
+              <Segmented
+                label={t("usage.splitBy")}
+                value={split}
+                options={[{ id: "model", label: t("usage.byModel") }, { id: "agent", label: t("usage.byAgent") }]}
+                onChange={(id) => onSplit(id as "model" | "agent")}
+              />
+            )}
+          </div>
+          <div className="zr-usage-chart">
+            <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />
+          </div>
+          {only && <div className="ms-15 flex items-center gap-1.5 text-small text-fg-muted"><span className="zr-usage-dot" style={{ background: only.color }} aria-hidden />{only.name}</div>}
         </div>
-        <p className="zr-usage-small zr-usage-muted">{contextLine(rows, metric, total)}</p>
-      </div>
-      <div className="zr-usage-plot">
-        <div className="zr-usage-plot-head">
-          <h3 className="zr-usage-chart-title">{title}</h3>
-          {/* With one agent chosen the days are by model alone: there is nothing to split. */}
-          {agent === undefined && (
-            <Segmented
-              label={t("usage.splitBy")}
-              value={split}
-              options={[{ id: "model", label: t("usage.byModel") }, { id: "agent", label: t("usage.byAgent") }]}
-              onChange={(id) => onSplit(id as "model" | "agent")}
-            />
-          )}
-        </div>
-        <div className="zr-usage-chart">
-          <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />
-        </div>
-        {only && <div className="ms-15 flex items-center gap-1.5 text-small text-fg-secondary"><span className="zr-usage-dot" style={{ background: only.color }} aria-hidden />{only.name}</div>}
-      </div>
-    </section>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="zr-usage-stat">
-      <div className="zr-usage-label">{label}</div>
-      <div className="zr-usage-stat-value">{value}</div>
-    </div>
+        <p className="zr-usage-small zr-usage-muted m-0">{contextLine(rows, metric, total)}</p>
+      </Card>
+    </Section>
   )
 }

@@ -1,5 +1,6 @@
 // How a routine reads in a line (apps/desktop routines/sheet.rs when_of, mod.rs last_of).
 import { formatAge, formatTime, t } from "@zorel/i18n"
+import { runBroke } from "../../shell/rules"
 import { tk } from "./i18n"
 import type { Routine, Server } from "./data"
 
@@ -11,7 +12,7 @@ export function whenOf(r: Routine, now: number, servers: readonly Server[]): str
   return r.nextRunAt === null ? t("routines.onDemand") : t("routines.next", { when: formatTime(r.nextRunAt, now) })
 }
 
-/** The last run, as the row's hint says it. */
+/** The last run's age and fate, in a few words. */
 export function lastOf(r: Routine, now: number): string | undefined {
   if (r.lastRunAt === null) return undefined
   const key = r.lastStatus === "skipped" || r.lastStatus === "failed" ? r.lastStatus : "started"
@@ -20,3 +21,13 @@ export function lastOf(r: Routine, now: number): string | undefined {
 
 /** A routine's call address: the engine's base and the routine's webhook token. */
 export const hookOf = (base: string, token: string): string => `${base}/api/hooks/${token}`
+
+/** What a routine's latest runs say: the newest one, and how many in a row broke the same way (0 when it didn't break). */
+export function resultOf<R extends { createdAt: number; summary: string; outcome: string | null }>(runs: readonly R[]): { run: R; times: number } | undefined {
+  const done = runs.filter((r) => r.outcome !== null).sort((a, b) => b.createdAt - a.createdAt)
+  const run = done[0]
+  if (!run) return undefined
+  if (!runBroke(run.summary)) return { run, times: 0 }
+  const other = done.findIndex((r) => r.summary !== run.summary)
+  return { run, times: other === -1 ? done.length : other }
+}

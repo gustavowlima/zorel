@@ -8,20 +8,20 @@ import { Check, ChevronDown, ErrorIcon, Copy, Refresh } from "@zorel/icons"
 import { engine } from "../../../engine"
 import { usePhone } from "../../../shell/phone-nav"
 import { toneOf, useChatCtx } from "../chat-context"
-import { Markdown } from "../markdown"
 import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
 import { continues, cutAtAnswers, isPass, placeReceipts, workOf } from "../model/rules"
 import { ending } from "@zorel/ui/reply-ending"
 import type { Message, Step } from "../types"
 import { ArtifactCards } from "./artifact-cards"
-import { AskedCard } from "./asked-card"
 import { LINK, ROW_ACTIONS, RowCard } from "./parts"
 import { BrowserCard } from "./browser-card"
 import { ReplyButton } from "./quote-card"
 import { InfoButton, PassLine } from "./trace-row"
 import { ReplyFrame, Separator } from "./reply-frame"
 import { DecidedCard } from "./request-card"
-import { Activity } from "./steps"
+import { Aside, changesOf, layOut, SavedStep, Work } from "./steps"
+import { spent } from "./work-card"
+import { m } from "../messages"
 import { TaskCard } from "./task-card"
 import { TurnChanges } from "./turn-changes"
 
@@ -101,47 +101,44 @@ export function ReplyRow({ index }: { index: number }) {
   const continued = continues(messages, index)
   const last = index + 1 === messages.length && !ctx.busy
   const work = workOf(message.steps)
-  const thoughts = message.steps.filter((s) => s.tool === "thought")
   // A teammate's report on a task shows as its card, in place of the text.
   const found = report(message.text)
   const pieces = engine.chats.logic.interleave(found ? "" : message.text, work, (s: Step) => (s.at === undefined ? undefined : Math.max(0, s.at)))
-  const groups = pieces.filter((p) => p.kind === "steps").length
   const lastBubble = pieces.findLast((p) => p.kind === "text")?.text // the one the row's buttons sit under
   // A question's answer is in its step (shown as a card in the reply), not repeated as a receipt.
   const receipts = placeReceipts(ctx.chat.receipts.filter((r) => r.approval.turnId === message.turnId && r.approval.kind !== "question"), work)
-  const loose = receipts.loose.length > 0 ? <DecidedCard key="decided" items={receipts.loose.map((receipt) => ({ receipt }))} /> : null
-  const lastSteps = pieces.findLastIndex((p) => p.kind === "steps")
-  let first = true
-  const column = pieces.map((piece, n) => {
-    // biome-ignore lint/suspicious/noArrayIndexKey: pieces come from one message in a fixed order and have no id.
-    if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} bubble />
-    // The steps stay where they were while it worked: open for a reply with a turn (its chip below opens the full trace), folded for an older one.
-    // What the person answered (a question, a request) is its own card, with the answer; the rest of the run stays one fold.
-    const cuts = cutAtAnswers(piece.steps, (s) => `${message.id}-q${message.steps.indexOf(s)}`, receipts.on)
-    const whole = groups === 1 && cuts.filter((c) => c.kind === "steps").length === 1 // one fold for the whole reply: it took what the reply took
-    const parts = cuts.map((part) => {
-      if (part.kind === "decided") return <DecidedCard key={part.items[0]!.receipt.approval.id} items={part.items} />
-      if (part.kind === "asked") return <AskedCard key={part.asked.id} asked={part.asked} agentId={message.agentId} />
-      const all = [...(first ? thoughts : []), ...part.steps]
-      first = false
-      const took = whole ? (message.durationMs ?? undefined) : all.reduce((sum, s) => sum + (s.ms ?? 0), 0)
-      // A group is named by its first step's place in the reply, so a question cut in around it does not make it a new one.
-      const groupKey = `${message.id}-g${message.steps.indexOf(part.steps[0]!)}`
-      return <Activity key={groupKey} groupKey={groupKey} steps={all} took={took} openByDefault={!!message.turnId} />
+  const threadKey = `thread-${message.turnId ?? message.id}`
+  // A thought shows before the action that followed it; one that nothing followed, at the thread's end.
+  const thoughts = new Map(message.steps.flatMap((s, i) => (s.tool === "thought" ? [[s, i] as const] : [])))
+  const thoughtsBefore = (end: number) =>
+    [...thoughts].filter(([, i]) => i < end).map(([s, i]) => {
+      thoughts.delete(s)
+      const words = [s.detail, s.args, s.result].find((w) => w && w.trim() !== "")
+      if (words) return <Aside key={`thought-${i}`}>{words}</Aside>
+      return (s.ms ?? 0) >= 1000 ? <Aside key={`thought-${i}`}>{t("activity.thought", { time: formatDuration(s.ms!) })}</Aside> : null
     })
-    return n === lastSteps ? [...parts, loose] : parts
+  const { thread, body } = layOut({
+    id: message.id,
+    pieces,
+    // A saved step has no id: a question in it is named by its place in the reply.
+    cut: (steps) => cutAtAnswers(steps, (s) => `${message.id}-q${message.steps.indexOf(s)}`, receipts.on),
+    step: (s) => {
+      const n = work.indexOf(s)
+      return [...thoughtsBefore(message.steps.indexOf(s)), <SavedStep key={`${threadKey}-${n}`} stepKey={`${threadKey}-${n}`} step={s} changes={changesOf(s, work, message.changes)} />]
+    },
+    loose: receipts.loose.length > 0 ? <DecidedCard key="decided" items={receipts.loose.map((receipt) => ({ receipt }))} /> : null
   })
+  if (thread.length > 0) thread.push(...thoughtsBefore(message.steps.length))
+  const took = message.durationMs ?? message.steps.reduce((sum, s) => sum + (s.ms ?? 0), 0)
   const tone = toneOf(ctx.agents, message.agentId)
   const model = message.model ? modelName(message.model, ctx.models) : undefined
   const details = detailsOf(message, ctx)
   const time = formatTime(message.at)
   const copied = ctx.copied === message.id
-  const end = ending(message.error, ctx.agents.find((a) => a.id === message.agentId)?.budgetPeriod)
-  const failed = !!end && end.tone !== "warning"
-  const body = (
+  const column = (
     <>
-      {lastSteps < 0 ? loose : null}
-      {column}
+      {thread.length > 0 ? <Work threadKey={threadKey} label={took >= 1000 ? m("worked", { time: spent(took) }) : m("workedOnly")}>{thread}</Work> : null}
+      {body}
       {found ? <TaskCard report={found} /> : null}
       <TurnChanges message={message} />
       <ArtifactCards message={message} />
@@ -150,26 +147,24 @@ export function ReplyRow({ index }: { index: number }) {
     </>
   )
   const tail = (
-    <>
-      <div className={ROW_ACTIONS}>
-        {lastBubble && !found ? <ReplyButton message={{ ...message, text: lastBubble }} /> : null}
-        {message.text ? (
-          <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
-            {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-          </button>
-        ) : null}
-        <InfoButton index={index} details={details} />
-        {continued ? <span className="text-small leading-small text-fg-dim">{time}</span> : null}
-      </div>
-    </>
+    <div className={ROW_ACTIONS}>
+      {lastBubble && !found ? <ReplyButton message={{ ...message, text: lastBubble }} /> : null}
+      {message.text ? (
+        <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
+          {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+        </button>
+      ) : null}
+      <InfoButton index={index} details={details} />
+      {continued ? <span className="text-small leading-small text-fg-muted">{time}</span> : null}
+    </div>
   )
   return (
-    <div className="group/row flex flex-col gap-4" tabIndex={phone ? -1 : undefined}>
+    <div className="group/row relative flex flex-col gap-4" tabIndex={phone ? -1 : undefined}>
       {message.switches.map((sw, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: switches are an append-only list with no id.
         <Separator key={n} text={switchText(sw, ctx.accounts, ctx.models)} />
       ))}
-      <ReplyFrame who={continued ? undefined : { name: agentName(ctx.agents, message.agentId), agentId: message.agentId, color: tone.color, position: tone.position, model }} time={time} column={body} tail={tail} />
+      <ReplyFrame who={continued ? undefined : { name: agentName(ctx.agents, message.agentId), agentId: message.agentId, color: tone.color, position: tone.position, model }} time={time} column={column} tail={tail} />
     </div>
   )
 }

@@ -101,12 +101,23 @@ describe("routines home", () => {
     await waitFor(() => expect(engine.routines.update).toHaveBeenLastCalledWith("r1", { enabled: true }))
   })
 
+  test("a failure that repeats is one red line under Needs attention, with how many times", async () => {
+    engine.routines.list.mockResolvedValue([routine({})])
+    engine.routines.week.mockResolvedValue({ planned: [], runs: [1, 2, 3].map((n) => ({ id: `x${n}`, routineId: "r1", createdAt: Date.now() - n * 1000, outcome: "needs", summary: "The run failed: no network", deliveredAt: null, readAt: null })) })
+    localStorage.setItem("zorel.routines.list", "1")
+    open()
+    expect(await screen.findByRole("heading", { name: "Needs attention" })).toBeTruthy()
+    expect((await screen.findAllByText("Failed: no network")).length).toBeGreaterThan(0)
+    expect(screen.getByText(/3 times in a row/)).toBeTruthy()
+  })
+
   test("Run now starts the run; when the engine refuses, the page says so", async () => {
     engine.routines.list.mockResolvedValue([routine({})])
     engine.routines.run.mockRejectedValue(new Error("no"))
     localStorage.setItem("zorel.routines.list", "1")
     open()
-    fireEvent.click(await screen.findByRole("button", { name: "Run now" }))
+    fireEvent.click(await screen.findByRole("button", { name: /Morning brief.*actions|actions.*Morning brief/i }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Run now" }))
     await waitFor(() => expect(engine.routines.run).toHaveBeenCalledWith("r1"))
     expect(await screen.findByText("Couldn't start the run.")).toBeTruthy()
   })

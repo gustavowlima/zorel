@@ -16,7 +16,7 @@ export function Starter() {
   const [dismissed, setDismissed] = useState(() => read(DISMISSED) === "1")
   if (dismissed) return null
   return (
-    <Surface as="aside" aria-labelledby="routine-starter" className="flex flex-none flex-wrap items-center gap-3 p-4">
+    <Surface as="aside" aria-labelledby="routine-starter" className="flex flex-none flex-wrap items-center gap-3 p-5">
       <div className="flex min-w-60 flex-1 flex-col gap-1">
         <h2 id="routine-starter" className="m-0 text-body font-semibold">{t("routines.starterTitle")}</h2>
         <p className="m-0 text-small text-fg-secondary">{t("routines.starterBody")}</p>

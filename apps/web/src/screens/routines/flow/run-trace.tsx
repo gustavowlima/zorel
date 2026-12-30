@@ -1,24 +1,26 @@
 // One run, step by step (apps/desktop routines/flow/trace.rs): when it started, how long it took, what it cost and the
 // flow version it ran on, then each step with its state, its output and (for a write that may have gone out when Zorel
 // stopped) the person's choice. A run still going is read again every two seconds.
-import { Button, Pill, Skeleton } from "@zorel/ui"
+import { Button, Page, Section, Skeleton, cx } from "@zorel/ui"
 import { formatCost, formatDuration, formatStepDuration, formatTime, t } from "@zorel/i18n"
 import { ShieldAlert } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { engine } from "../../../engine"
 import { Crumbs } from "../../../shell/crumbs"
+import { runBroke } from "../../../shell/rules"
 import { TopBar } from "../../../shell/top-bar"
 import { tk } from "../i18n"
 import { detail, KindTile, title } from "./kinds"
 import { node as nodeOf, type Graph } from "./model"
+import { CODE, Empty, Problem, RoutinePage, Stack, Surface } from "../parts"
 
 const LIVE_MS = 2_000
 const PREVIEW_LINES = 8
 
 type Detail = Awaited<ReturnType<typeof engine.routines.runDetail>>
 type Step = Detail["steps"][number]
-const TONE: Record<Step["state"], "accent" | "success" | "danger" | "neutral" | "warning"> = { running: "accent", done: "success", failed: "danger", skipped: "neutral", waiting: "warning", uncertain: "warning" }
+const TONE: Record<Step["state"], string> = { running: "text-success", done: "text-fg-muted", failed: "text-danger", skipped: "text-fg-muted", waiting: "text-warning", uncertain: "text-warning" }
 
 export function RunTrace() {
   const { id = "", runId = "" } = useParams()
@@ -56,8 +58,8 @@ export function RunTrace() {
       <Button variant="secondary" onPress={() => go(`/routines/${id}`)}>{t("flows.edit")}</Button>
     </TopBar>
   )
-  if (failed && !detailState) return <section className="rt-page">{bar}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
-  if (!detailState) return <section className="rt-page">{bar}<Skeleton rows={4} label={t("common.loading")} /></section>
+  if (failed && !detailState) return <RoutinePage>{bar}<Empty role="alert"><h2>{t("notFound.title")}</h2></Empty></RoutinePage>
+  if (!detailState) return <RoutinePage>{bar}<Skeleton rows={4} label={t("common.loading")} /></RoutinePage>
 
   const { run, steps } = detailState
   const now = Date.now()
@@ -70,60 +72,71 @@ export function RunTrace() {
   const showAll = async (stepId: string) => {
     try { const r = await engine.routines.stepOutput(id, runId, stepId); setFull((f) => ({ ...f, [stepId]: r.text })) } catch (e) { console.error("routines: reading a step's whole output failed", e) }
   }
+  const facts = [
+    [t("flows.run.started"), run.startedAt === null ? t("routines.runs.queued") : formatTime(run.startedAt, now)],
+    [t("flows.run.took"), took === undefined ? undefined : formatDuration(took)],
+    [t("flows.run.cost"), run.cost && run.cost > 0 ? formatCost(run.cost) : undefined],
+    [t("flows.run.version"), run.version != null ? `v${run.version}` : undefined]
+  ] as const
+  const broke = runBroke(run.summary)
   return (
-    <section className="rt-page rt-trace">
+    <>
       {bar}
-      {run.outcome && <div><Pill tone={run.outcome === "needs" ? "warning" : run.outcome === "something" ? "accent" : "neutral"}>{tk(`routines.runs.outcome.${run.outcome}`)}</Pill></div>}
-      <dl className="rt-card rt-facts">
-        <div><dt>{t("flows.run.started")}</dt><dd>{run.startedAt === null ? t("routines.runs.queued") : formatTime(run.startedAt, now)}</dd></div>
-        <div><dt>{t("flows.run.took")}</dt><dd>{took === undefined ? "—" : formatDuration(took)}</dd></div>
-        <div><dt>{t("flows.run.cost")}</dt><dd>{run.cost && run.cost > 0 ? formatCost(run.cost) : "—"}</dd></div>
-        <div><dt>{t("flows.run.version")}</dt><dd>{run.version != null ? `v${run.version}` : "—"}</dd></div>
-      </dl>
-      {run.summary && <p>{run.summary}</p>}
-      <h2 className="rt-heading">{t("flows.run.steps")}</h2>
-      {run.version == null ? <p className="rt-muted">{t("flows.run.noSteps")}</p> : steps.length === 0 ? <p className="rt-muted">{t("flows.run.notYet")}</p> : (
-        <ol className="rt-card rt-plain rt-trace-steps">
-          {steps.map((s, i) => {
-            const n = graph ? nodeOf(graph, s.nodeId) : undefined
-            const name = n ? title(n) : s.nodeId
-            const output = full[s.id] ?? s.output
-            const lines = output.split("\n")
-            const cut = full[s.id] === undefined && (lines.length > PREVIEW_LINES || s.full)
-            const meta = [formatTime(s.startedAt, now), s.endedAt ? formatStepDuration(s.endedAt - s.startedAt) : undefined, s.attempt > 1 ? t("flows.run.tries", { count: s.attempt }) : undefined, s.branch === "yes" || s.branch === "no" ? tk(`flows.branch.${s.branch}`) : undefined].filter(Boolean).join(" · ")
-            return (
-              <li key={s.id} className="rt-trace-step">
-                {n ? <KindTile kind={n.kind} size={28} /> : <span style={{ width: 28 }} />}
-                <div className="rt-stack">
-                  <div className="rt-row-between">
-                    <strong className="rt-trunc">{i > 0 ? `${i} · ${name}` : name}</strong>
-                    <span className="rt-trunc rt-dim rt-small">{meta}</span>
-                    <Pill tone={TONE[s.state]}>{tk(`flows.state.${s.state}`)}</Pill>
-                  </div>
-                  {n && <span className="rt-muted">{detail(n, [])}</span>}
-                  {s.error && s.state !== "uncertain" && <p className="rt-danger">{s.error}</p>}
-                  {s.state === "waiting" && <div><Link className="rt-link" to="/inbox">{t("flows.run.waiting")}</Link></div>}
-                  {s.state === "uncertain" && (
-                    // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to this card; role=group names it
-                    <div className="rt-card rt-stack rt-uncertain" role="group" aria-label={t("flows.uncertain.title")}>
-                      <strong className="font-medium"><ShieldAlert size={16} aria-hidden /> {t("flows.uncertain.title")}</strong>
-                      <p>{resolveFailed ? t("flows.uncertain.failed") : t("flows.uncertain.body")}</p>
-                      <div className="rt-chips">
-                        <Button variant="primary" size="sm" onPress={() => void resolve(s.id, "again")}>{t("flows.uncertain.again")}</Button>
-                        <Button variant="secondary" size="sm" onPress={() => void resolve(s.id, "skip")}>{t("flows.uncertain.skip")}</Button>
-                        <Button size="sm" onPress={() => void resolve(s.id, "stop")}>{t("flows.uncertain.stop")}</Button>
+      <Page className="[--page-max:808px]">
+        <Surface as="section" className="flex flex-col gap-3 p-5 phone:p-4">
+          {run.outcome && !broke && <div className={cx("font-medium", run.outcome === "needs" && "text-warning")}>{tk(`routines.runs.outcome.${run.outcome}`)}</div>}
+          {run.summary && <p className={cx("m-0 wrap-anywhere", broke && "text-danger")}>{broke ? [t(`routines.runs.${broke.how}`), broke.detail].filter(Boolean).join(": ") : run.summary}</p>}
+          <dl className="m-0 flex flex-wrap gap-x-10 gap-y-3 text-small">
+            {facts.map(([name, value]) => value !== undefined && (
+              <div key={name}><dt className="text-fg-muted">{name}</dt><dd className="m-0">{value}</dd></div>
+            ))}
+          </dl>
+        </Surface>
+        <Section title={t("flows.run.steps")}>
+          {run.version == null ? <p className="m-0 text-fg-muted">{t("flows.run.noSteps")}</p> : steps.length === 0 ? <p className="m-0 text-fg-muted">{t("flows.run.notYet")}</p> : (
+            <Surface as="ol" className="m-0 list-none divide-y divide-border px-5 py-0 phone:px-4">
+              {steps.map((s, i) => {
+                const n = graph ? nodeOf(graph, s.nodeId) : undefined
+                const name = n ? title(n) : s.nodeId
+                const output = full[s.id] ?? s.output
+                const lines = output.split("\n")
+                const cut = full[s.id] === undefined && (lines.length > PREVIEW_LINES || s.full)
+                const meta = [formatTime(s.startedAt, now), s.endedAt ? formatStepDuration(s.endedAt - s.startedAt) : undefined, s.attempt > 1 ? t("flows.run.tries", { count: s.attempt }) : undefined, s.branch === "yes" || s.branch === "no" ? tk(`flows.branch.${s.branch}`) : undefined].filter(Boolean).join(" · ")
+                return (
+                  <li key={s.id} className="flex gap-3 py-4">
+                    {n ? <KindTile kind={n.kind} /> : <span className="w-6 flex-none" />}
+                    <Stack className="flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-3">
+                        <strong className="min-w-0 flex-1 truncate font-medium">{i > 0 ? `${i} · ${name}` : name}</strong>
+                        <span className="text-small text-fg-muted">{meta}</span>
+                        <span className={cx("text-small", TONE[s.state])}>{tk(`flows.state.${s.state}`)}</span>
                       </div>
-                    </div>
-                  )}
-                  {output && <pre className="rt-code">{cut ? lines.slice(0, PREVIEW_LINES).join("\n") : output}</pre>}
-                  {cut && <div><Button variant="ghost" size="sm" onPress={() => void showAll(s.id)}>{t("flows.run.showAll")}</Button></div>}
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-      {live && <p className="rt-dim">{t("flows.run.resume", { n: Math.max(0, steps.length - 1) })}</p>}
-    </section>
+                      {n && <span className="text-small text-fg-muted">{detail(n, [])}</span>}
+                      {s.error && s.state !== "uncertain" && <Problem>{s.error}</Problem>}
+                      {s.state === "waiting" && <div><Link className="text-fg-muted underline underline-offset-2 hover:text-fg" to="/inbox">{t("flows.run.waiting")}</Link></div>}
+                      {s.state === "uncertain" && (
+                        // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to this card; role=group names it
+                        <Stack className="rounded-card bg-wait-soft p-3" role="group" aria-label={t("flows.uncertain.title")}>
+                          <strong className="font-medium"><ShieldAlert size={16} aria-hidden /> {t("flows.uncertain.title")}</strong>
+                          <p className="m-0">{resolveFailed ? t("flows.uncertain.failed") : t("flows.uncertain.body")}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="primary" size="sm" onPress={() => void resolve(s.id, "again")}>{t("flows.uncertain.again")}</Button>
+                            <Button variant="secondary" size="sm" onPress={() => void resolve(s.id, "skip")}>{t("flows.uncertain.skip")}</Button>
+                            <Button size="sm" onPress={() => void resolve(s.id, "stop")}>{t("flows.uncertain.stop")}</Button>
+                          </div>
+                        </Stack>
+                      )}
+                      {output && <pre className={CODE}>{cut ? lines.slice(0, PREVIEW_LINES).join("\n") : output}</pre>}
+                      {cut && <div><Button variant="ghost" size="sm" onPress={() => void showAll(s.id)}>{t("flows.run.showAll")}</Button></div>}
+                    </Stack>
+                  </li>
+                )
+              })}
+            </Surface>
+          )}
+        </Section>
+        {live && <p className="m-0 text-small text-fg-muted">{t("flows.run.resume", { n: Math.max(0, steps.length - 1) })}</p>}
+      </Page>
+    </>
   )
 }

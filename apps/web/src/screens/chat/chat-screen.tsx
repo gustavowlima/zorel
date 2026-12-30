@@ -5,7 +5,7 @@ import { excerpt, proposalOf, shownCopies } from "@zorel/client"
 import type { SelectionContext } from "@zorel/client"
 import { locale, t } from "@zorel/i18n"
 import { AgentFace, Button, IconButton, Menu, Presence, SidePanel, cx } from "@zorel/ui"
-import { PanelRight, Search, Close, More, People, Server } from "@zorel/icons"
+import { PanelRight, Search, Close, More, People, Server, ChevronRight } from "@zorel/icons"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -15,7 +15,7 @@ import { isQuestion } from "../../shell/rules"
 import { useShell } from "../../shell/store"
 import { ResumeNotice, Waits, WorkLine } from "./bottom"
 import { ChatProvider, toneOf, type ChatActions, type ChatCtxValue, type Outcome, type SendState } from "./chat-context"
-import { ContextMeter, usedOf, useContextUsage } from "./context-meter"
+import { ContextMeter, useContextUsage } from "./context-meter"
 import { Copies } from "./copies"
 import { CrewDrawer } from "./crew-drawer"
 import { RewindDialog, UndoDialog } from "./dialogs"
@@ -359,16 +359,30 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
     else void (id === "start" ? engine.tasks.start(shown.id) : engine.tasks.close(shown.id, id === "done" ? "done" : null)).catch(report("task"))
   }
 
-  const sheet = (name: "people" | "processes") => (phone ? { isOpen: fromMore === name, onOpenChange: (next: boolean) => setFromMore(next ? name : undefined) } : {})
+  const sheet = (name: "people" | "processes") => (phone || name === "processes" ? { isOpen: fromMore === name, onOpenChange: (next: boolean) => setFromMore(next ? name : undefined) } : {})
   const processButton = panelData ? <ChatProcesses chatId={chatId} agentOf={(id) => toneOf(data.agents, id)} refreshKey={chat.status} onSeeAll={() => navigate("/settings/processes")} onCount={setProcesses} {...sheet("processes")} /> : null
   const peopleButton = panelData ? <MemberPicker chatId={chatId} ctx={panelData} onSession={(id) => setCrew(crew === id ? undefined : id)} {...sheet("people")} /> : null
   const memberNames = memberIds.flatMap((id) => data.agents.find((a) => a.id === id)?.name ?? [])
-  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/"))
+  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/chats"))
   const onMore = (id: string) => {
     if (id === "find") return setFinding(true)
     if (id === "panels") return setPanel((p) => ({ ...p, open: true }))
     setTimeout(() => setFromMore(id as "people" | "processes")) // after the menu has closed and given focus back
   }
+
+  // The request in hand that became several tasks: how far along it is, and the way to its card.
+  const plan = works.filter((w) => !w.ended && w.total > 0).at(-1)
+  const planLine = plan ? m("planAt", { title: plan.title, ready: plan.ready, total: plan.total }) : undefined
+  const showPlan = () => plan && setReveal({ key: workKey(plan.id), nonce: ++nonce.current })
+  const title = record ? chatTitle(record) : t("chat.untitled")
+  const processItem = processes > 0 ? [{ id: "processes", label: t("processes.title"), icon: Server, trailing: processes }] : []
+  /** The "…" of the header. The buttons it stands for stay mounted out of sight: their lists open beside it. */
+  const moreMenu = (items: Parameters<typeof Menu>[0]["items"], hidden: ReactNode) => (
+    <div className="relative phone:order-2!">
+      <div className="sr-only">{hidden}</div>
+      <Menu trigger={<IconButton icon={More} iconSize={20} label={t("mobile.chat.more")} />} items={items} onAction={onMore} />
+    </div>
+  )
 
   if (data.loaded && !record) return <p className={NOTE}>{m("chatMissing")}</p>
 
@@ -378,21 +392,32 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
         <div className="chat-screen relative flex h-full min-h-0" data-embedded={embedded}>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {embedded ? null : (
-              <TopBar title={record ? chatTitle(record) : t("chat.untitled")} {...(phone && { sub: memberNames.length ? new Intl.ListFormat(locale()).format(memberNames) : undefined, back: { label: t("nav.back"), onPress: goBack } })}>
+              <TopBar
+                title={title}
+                {...(phone
+                  ? { sub: [home?.name, memberNames.length ? new Intl.ListFormat(locale()).format(memberNames) : undefined].filter(Boolean).join(" · ") || undefined, back: { label: t("nav.back"), onPress: goBack } }
+                  : {
+                      crumbs: (
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-baseline gap-2.5">
+                            <h1 className="m-0 truncate text-lead leading-5 font-semibold tracking-[-0.01em] text-fg">{title}</h1>
+                            {home ? <span className="max-w-56 flex-none truncate text-small text-fg-muted">{home.name}</span> : null}
+                          </div>
+                          {planLine ? (
+                            <button type="button" className="relative flex max-w-full items-center gap-1 bg-transparent p-0 text-left text-small leading-5 text-fg-muted [font-family:inherit] hover:text-fg touch:after:absolute touch:after:-inset-y-3 touch:after:inset-x-0" onClick={showPlan}>
+                              <span className="truncate">{planLine}</span>
+                              <ChevronRight size={16} aria-hidden className="flex-none" />
+                            </button>
+                          ) : null}
+                        </div>
+                      )
+                    })}
+              >
                 {phone ? (
-                  <div className="relative ml-auto phone:order-2!">
-                    <div className="sr-only">{processButton}{peopleButton}</div>
-                    <Menu
-                      trigger={<IconButton icon={More} iconSize={20} label={t("mobile.chat.more")} />}
-                      items={[
-                        ...(peopleButton ? [{ id: "people", label: m("people"), icon: People }] : []),
-                        { id: "find", label: m("findLabel"), icon: Search },
-                        { id: "panels", label: m("panels"), icon: PanelRight },
-                        ...(processes > 0 ? [{ id: "processes", label: t("processes.title"), icon: Server, trailing: processes }] : [])
-                      ]}
-                      onAction={onMore}
-                    />
-                  </div>
+                  <>
+                    <IconButton icon={Search} iconSize={20} label={m("findLabel")} className="ml-auto phone:order-2!" onPress={() => setFinding(true)} />
+                    {moreMenu([...(peopleButton ? [{ id: "people", label: m("people"), icon: People }] : []), { id: "panels", label: m("panels"), icon: PanelRight }, ...processItem], <>{processButton}{peopleButton}</>)}
+                  </>
                 ) : (
                   <>
                     <PinnedTabs
@@ -403,14 +428,22 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                       onShowShell={(session) => setPanel({ open: true, request: { seq: ++seq.current, kind: "shell", session } })}
                       onClose={() => setPanel({ open: false, request: null })}
                     />
-                    {processButton}
                     {peopleButton}
                     <IconButton icon={Search} label={m("findLabel")} onPress={() => setFinding(true)} />
-                    <IconButton icon={PanelRight} label={t("workspace.openPanel")} onPress={() => setPanel((p) => ({ ...p, open: !p.open }))} />
+                    {/* Nothing to list, no "…": the processes still count while hidden. */}
+                    {processItem.length > 0 ? moreMenu(processItem, processButton) : <div className="hidden">{processButton}</div>}
+                    {/* Open, the panel has its own button to close. */}
+                    {!panel.open && <IconButton icon={PanelRight} label={t("workspace.openPanel")} onPress={() => setPanel((p) => ({ ...p, open: true }))} />}
                   </>
                 )}
               </TopBar>
             )}
+            {phone && planLine && !embedded ? (
+              <button type="button" className="flex min-h-11 flex-none items-center gap-2 border-0 border-b border-solid border-border bg-transparent px-5 text-left text-small text-fg-muted [font-family:inherit] active:bg-hover" onClick={showPlan}>
+                <span className="min-w-0 flex-1 truncate">{planLine}</span>
+                <ChevronRight size={16} aria-hidden className="flex-none" />
+              </button>
+            ) : null}
             {finding ? <FindBar messages={chat.messages} onMatch={(i) => { const id = i === undefined ? undefined : chat.messages[i]?.id; if (id) mark(id) }} onClose={() => (setFinding(false), setMarked(undefined))} /> : null}
             {failure ? <p className={cx(NOTE, TONE.danger)} role="alert">{failure}</p> : null}
             {record?.parentId && !embedded ? (
@@ -444,8 +477,9 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                     onCommand={command}
                     needsAgent={orphaned}
                     onChatChanged={() => void 0}
-                    context={(control) => <ContextMeter usage={usage.usage} reload={usage.reload} onCompact={compact} onNewChat={() => navigate("/")} {...control} />}
-                    contextUsed={usage.usage && usedOf(usage.usage)}
+                    answerer={(data.agents.find((a) => a.name === answers) ?? lead)?.id}
+                    replyStops={chat.lives.length === 1 && chat.pending <= 1}
+                    context={() => <ContextMeter usage={usage.usage} reload={usage.reload} onCompact={compact} onNewChat={() => navigate("/")} />}
                   />
                 </ComposerExtrasProvider>
               ) : null}

@@ -60,6 +60,8 @@ interface Block {
   lane: number
   laneCount: number
   movable: boolean
+  /** The run broke: its line is red, not the amber of a run that waits for the person. */
+  broke?: boolean
 }
 
 interface Drag {
@@ -91,7 +93,7 @@ export function blocksOf(week: Week, routines: readonly Routine[], from: number)
     const r = routine(run.routineId)
     if (!r || !run.outcome) return []
     const broke = runBroke(run.summary)
-    return [{ key: run.id, run: run.id, day: day(run.createdAt), minutes: minutesOf(run.createdAt), title: r.name, meta: broke ? tk(`routines.runs.${broke.how}`) : run.summary || tk(`routines.runs.outcome.${run.outcome}`), look: LOOK_OF[run.outcome], agent: r.agentId, routine: r.id, lane: 0, laneCount: 1, movable: false }]
+    return [{ key: run.id, run: run.id, day: day(run.createdAt), minutes: minutesOf(run.createdAt), title: r.name, meta: broke ? tk(`routines.runs.${broke.how}`) : run.summary || tk(`routines.runs.outcome.${run.outcome}`), look: broke ? "nothing" : LOOK_OF[run.outcome], broke: !!broke, agent: r.agentId, routine: r.id, lane: 0, laneCount: 1, movable: false }]
   })
   const planned = week.planned.flatMap((p, i): Block[] => {
     const r = routine(p.routineId)
@@ -198,9 +200,9 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         <strong className="ms-2 text-lead font-semibold">{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
         {counts.done > 0 && <span className="text-fg-muted phone:hidden">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
         {counts.needs > 0 && <Button variant="ghost" size="sm" onPress={() => go("/inbox")}>{t("routines.sideNeeds", { count: counts.needs })}</Button>}
-        <span className="ms-auto text-body-xs text-fg-muted phone:hidden">
+        <span className="ms-auto text-small text-fg-muted phone:hidden">
           {[t("routines.dayStartsAround", { time: hm(around.dayStart) }), quiet ? t("routines.quietFromTo", { from: hm(quiet.from), to: hm(quiet.to) }) : undefined].filter(Boolean).join(" · ")}{" "}
-          <Link to="/settings" className="no-underline">{t("routines.change")}</Link>
+          <Link to="/settings" className="text-fg-muted underline underline-offset-2 hover:text-fg">{t("routines.change")}</Link>
         </span>
       </div>
       {state.kind === "failed" ? <Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} /> : <>
@@ -212,7 +214,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
               const at = from + d * DAY_MS
               return (
                 <div key={d} style={{ minWidth: dayWidths[d] }} className="flex min-w-0 flex-1 items-center justify-center gap-2 border-s border-border text-fg-muted" aria-current={d === today ? "date" : undefined}>
-                  {weekdayAbbr((weekdayIndex(at) + 1) % 7)} <span className={cx("inline-flex size-5.5 items-center justify-center rounded-full font-semibold text-fg", d === today && "bg-accent text-on-accent")}>{new Date(at).getDate()}</span>
+                  {weekdayAbbr((weekdayIndex(at) + 1) % 7)} <span className={cx("inline-flex size-5.5 items-center justify-center rounded-full font-semibold text-fg", d === today && "bg-fg text-canvas")}>{new Date(at).getDate()}</span>
                 </div>
               )
             })}
@@ -273,18 +275,18 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                         }}
                       >
                         <span className="flex min-w-0 items-center gap-1.5 font-medium"><AgentFace {...agentLook(around.agents, b.agent)} size={14} /><span className="min-w-0 truncate">{b.title}</span></span>
-                        <span className="min-w-0 truncate opacity-80">{meta}</span>
+                        <span className={cx("min-w-0 truncate", b.broke ? "text-danger" : "opacity-80")}>{meta}</span>
                       </button>
                     )
                   })}
-                  {d === today && <i className="pointer-events-none absolute inset-x-0 h-0 border-t-2 border-danger before:absolute before:-top-1.25 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
+                  {d === today && <i className="pointer-events-none absolute inset-x-0 h-0 border-t-2 border-fg-muted before:absolute before:-top-1.25 before:-left-1 before:size-2 before:rounded-full before:bg-fg-muted" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
                 </div>
               )
             })}
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-4 text-fg-muted">
+      <div className="flex flex-wrap items-center gap-4 text-small text-fg-muted">
         <Key><Dot outcome="needs" /> {t("routines.legend.needs")}</Key>
         <Key><Dot outcome="something" /> {t("routines.legend.something")}</Key>
         <Key><Dot outcome="nothing" /> {t("routines.legend.nothing")}</Key>

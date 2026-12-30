@@ -41,7 +41,7 @@ export default function Memory() {
 
   return (
     <MemoryContext.Provider value={data}>
-      <TopBar title={t("memory.title")} {...(phone && inPage && { back: { label: t("pages.pages"), onPress: () => navigate("/memory/pages") } })}>
+      <TopBar title={t("memory.title")} wide={current !== "facts"} {...(phone && inPage && { back: { label: t("pages.pages"), onPress: () => navigate("/memory/pages") } })}>
         {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
         <Segmented role="tabs"

@@ -8,7 +8,6 @@ import { Button, Dialog, EmptyState, Menu, Page, Segmented } from "@zorel/ui"
 import { ChevronDown, Clock, Plus, Trash } from "@zorel/icons"
 import { useMemo, useRef, useState } from "react"
 import { VirtualRows } from "../../components/virtual-rows"
-import { PageControls } from "../../shell/top-bar"
 import { useFactActions } from "./actions"
 import { useMemoryData } from "./data"
 import { FactEditor, FactRow, OriginLine, type FactHandlers } from "./fact-row"
@@ -212,12 +211,11 @@ function FactsSkeleton() {
   )
 }
 
-/** Whose facts are shown, in the top bar: everyone's or yours, and one project's or agent's. The list and the map share it. */
+/** Whose facts are shown, over the list or the map: everyone's or yours, and one project's or agent's. The list and the map share it. */
 export function OwnerControls({ tab, facts, onPick }: { tab: string; facts: readonly Memory[]; onPick: (tab: string) => void }) {
   const onForgotten = tab === "forgotten"
   return (
-    <PageControls>
-      {!onForgotten && tab !== "user" && <OwnerFilter tab={tab} facts={facts} onPick={onPick} />}
+    <div className="mem-owners">
       {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
       <Segmented role="tabs"
         label={t("memory.title")}
@@ -228,7 +226,8 @@ export function OwnerControls({ tab, facts, onPick }: { tab: string; facts: read
         value={tab === "all" || tab === "user" ? tab : onForgotten ? null : "all"}
         onChange={onPick}
       />
-    </PageControls>
+      {!onForgotten && tab !== "user" && <OwnerFilter tab={tab} facts={facts} onPick={onPick} />}
+    </div>
   )
 }
 
@@ -243,7 +242,7 @@ function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memo
   return (
     <Menu
       trigger={
-        <Button variant="secondary" className="mem-owner-filter phone:order-7!" aria-label={t("memory.owners")}>
+        <Button variant="secondary" className="mem-owner-filter" aria-label={t("memory.owners")}>
           {filter ? ownerName(filter, owners) : t("memory.owners")}
           <ChevronDown size={16} aria-hidden />
         </Button>

@@ -13,19 +13,18 @@ describe("agenda", () => {
     expect(statusOf(true, false)).toBe("active")
   })
 
-  test("the agenda puts timed ones by day, then events, on demand and off", () => {
+  test("the list puts what needs attention first, then the active ones soonest first (events, on demand), then the paused", () => {
     const now = todayAt(Date.now(), 6 * 60) // 06:00 today
     const rs = [
       routine("tomorrow", true, now + DAY_MS, false),
       routine("off", false, now + 60_000, false),
       routine("hook", true, null, true),
       routine("soon", true, now + 60_000, false),
-      routine("hand", true, null, false)
+      routine("hand", true, null, false),
+      routine("broken", true, now + DAY_MS, false)
     ]
-    const groups = agenda(rs, now, 9 * 60)
-    expect(groups.map((g) => g.slots.map((s) => s.routine.name))).toEqual([["soon"], ["tomorrow"], ["hook"], ["hand"], ["off"]])
-    expect(groups[2]?.group.kind).toBe("events")
-    expect(groups[4]?.group.kind).toBe("off")
+    const groups = agenda(rs, now, 9 * 60, (r) => r.id === "broken" || r.id === "off")
+    expect(groups.map((g) => [g.group, g.slots.map((s) => s.routine.name)])).toEqual([["attention", ["broken"]], ["active", ["soon", "tomorrow", "hook", "hand"]], ["paused", ["off"]]])
   })
 
   test("when my day starts, the usual start today, or tomorrow once it ran or passed", () => {

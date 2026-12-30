@@ -1,6 +1,6 @@
 // What a routine's controls do, shared by the agenda, the week's sheet and its menu: Run now, on/off with an Undo toast
 // after a pause, delete with its confirm, and where Edit / chat / agent lead.
-import { Button, Dialog, Menu } from "@zorel/ui"
+import { Button, Dialog, IconButton, Menu } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { More } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -105,7 +105,7 @@ export function RoutineMenu({ routine, agent, base, onRun, onHistory, onDelete }
   }
   return (
     <Menu
-      trigger={<Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("routines.actions", { name: routine.name })}><More size={16} aria-hidden /></Button>}
+      trigger={<IconButton icon={More} label={t("routines.actions", { name: routine.name })} />}
       items={items}
       onAction={(id) => act[id]?.()}
     />

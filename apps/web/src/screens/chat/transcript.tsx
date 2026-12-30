@@ -21,9 +21,8 @@ const ESTIMATE_PX = 120
 const DRAW_DISTANCE_PX = 600
 /** How long after the last scroll the place is saved (a flush on leaving covers the rest). */
 const SAVE_MS = 250
-/** The list's padding: the top inset, and the bottom one (+ the row's 10px = the design's 22px panel inset). */
+/** The list's padding: the top inset, and the bottom one. */
 const TOP_PX = 12
-const BOTTOM_PX = 32
 
 const keyOf = (row: Row) => row.key
 const typeOf = (row: Row) => row.kind
@@ -141,6 +140,16 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
     saveTimer.current = setTimeout(flush, SAVE_MS)
   }, [flush, look])
 
+  // The list can come to fit (an estimate replaced by its measure, a card answered) without a scroll: nothing is below then.
+  useEffect(() => {
+    if (!away) return
+    const id = setTimeout(() => {
+      const view = box.current?.querySelector(".chat-scroll")
+      if (view && view.scrollHeight - view.scrollTop - view.clientHeight < NEAR_BOTTOM_PX) setAway(false)
+    }, LOOK_MS)
+    return () => clearTimeout(id)
+  }, [away, rows])
+
   // Put the place back once the rows are here: the row it was at, and the same distance into it. A link to a message wins.
   // The list re-aims while the estimates are replaced by measures; the promise settles when it has landed.
   useLayoutEffect(() => {
@@ -216,10 +225,10 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
         onStartReached={onLoadOlder}
         onFirstVisibleItemChanged={({ index }) => setFirstVisible(index)}
         ListHeaderComponent={<Spacer height={TOP_PX} />}
-        ListFooterComponent={<Spacer height={BOTTOM_PX} />}
-        // On a phone the space is above each row, so a waiting line sits right under its reply.
+        ListFooterComponent={<div className="h-2 phone:h-8" aria-hidden />}
+        // 32px between messages. On a phone the space is above each row, so a waiting line sits right under its reply.
         renderItem={({ item }) => (
-          <div className={cx("mx-auto w-full max-w-(--chat-w) px-6 py-2.5 phone:px-(--page-pad) phone:pb-0", item.kind === "wait" ? "phone:pt-1.5" : "phone:pt-4")}>
+          <div className={cx("mx-auto w-full max-w-(--chat-w) px-6 pb-6 phone:px-(--page-pad) phone:pb-0", item.kind === "wait" ? "pt-0 phone:pt-1.5" : "pt-2 phone:pt-7")}>
             <TimelineRow row={item} loaded={loaded} />
           </div>
         )}
