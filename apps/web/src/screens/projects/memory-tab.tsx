@@ -15,7 +15,7 @@ export function MemoryTab({ project }: { project: Project }) {
   const facts = state.data.filter((f) => f.scope === `project:${project.id}` && f.state === "active" && f.kind === "fact")
   return (
     <Body>
-      <Block title={m("memoryHead")} bar={<Link to="/memory" className={buttonStyles({ variant: "link", size: "sm" })}>{m("memoryOpen")}</Link>}>
+      <Block title={m("memoryHead")} bar={<Link to="/memory" className={buttonStyles({ variant: "ghost", size: "sm" })}>{m("memoryOpen")}</Link>}>
         <Muted>{m("memoryHint")}</Muted>
         {facts.length === 0 ? (
           <EmptyState scene="memory" title={m("memoryEmpty")} />

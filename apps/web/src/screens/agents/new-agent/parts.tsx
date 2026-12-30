@@ -58,7 +58,7 @@ export const pickStyles = (kind: keyof typeof PICK) =>
 export function Group({ title, count, label, children }: { title?: string; count: number; label: string; children: ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-3">
-      {title && <h3 className="m-0 flex items-baseline gap-2 text-body-sm font-semibold text-fg-secondary">{title}<span aria-hidden className="font-medium text-fg-dim tabular-nums">{count}</span></h3>}
+      {title && <h3 className="m-0 flex items-baseline gap-2 text-lead leading-lead font-semibold text-fg">{title}<span aria-hidden className="text-small font-medium text-fg-muted tabular-nums">{count}</span></h3>}
       {children}
     </section>
   )

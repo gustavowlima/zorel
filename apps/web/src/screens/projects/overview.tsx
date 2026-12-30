@@ -1,23 +1,33 @@
-// The Overview tab: the crew's faces, the project's chats, who belongs (team servers), and the project's name, folder and brief.
-import { EngineError } from "@zorel/client"
-import { formatAge, formatCompact, formatCost, t } from "@zorel/i18n"
-import { AgentFace, Button, Field, Note, SettingLink, SettingsCard, cx } from "@zorel/ui"
-import { CommentIcon } from "@zorel/icons"
+// The Overview tab's main column: the project's chats (those that need the person first), the tasks still open, the latest
+// files, and what the project is (instructions, folder, name), read first and edited in place. The side column is side.tsx.
+import { type ArtifactMeta, EngineError } from "@zorel/client"
+import { formatAge, t } from "@zorel/i18n"
+import { AgentFace, Button, Field, Note, SettingLink, SettingsCard, Spinner, buttonStyles, cx } from "@zorel/ui"
 import { useEffect, useState } from "react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
+import { shownOf } from "../../artifacts/shared/shown-title"
 import { engine } from "../../engine"
 import { platform } from "../../platform"
+import { isYours, workChat } from "../../shell/rules"
+import { useShell } from "../../shell/store"
 import { useResource } from "../../state/resource"
-import { People } from "./people"
-import { Block, Body, ErrorText, Muted } from "./parts"
+import { KIND_ICON } from "../artifacts/kind-icons"
+import { BAR_END, Block, Body, ErrorText, Faces, Muted } from "./parts"
 import { m } from "./messages"
-import { folderRefusalKey, groupChats, projectCrew, statusKey, TEAM_SHOWN, untitled, usageOf } from "./rules"
+import { folderRefusalKey, groupChats, statusKey, untitled } from "./rules"
 import type { Agent, Chat, ChatStatus, Project } from "./types"
 import type { ProjectData } from "./use-project-data"
 
-// A chat's live state: its dot and the words next to it (a lookup, not a chain).
-const LIVE_DOT: Record<string, string> = { running: "bg-accent", waiting: "bg-warning", failed: "bg-danger" }
-const LIVE_TEXT: Record<string, string> = { running: "text-accent-text", waiting: "text-warning", failed: "text-danger" }
+/** The chats a first look shows; the rest come on request. */
+const CHATS_SHOWN = 6
+const FILES_SHOWN = 3
+
+const LIVE_TEXT: Record<string, string> = { running: "text-fg-muted", waiting: "text-warning", failed: "text-danger" }
+
+// A row of a card: its hover wash runs from edge to edge of the card, the hairlines stay inset.
+const ROW = "relative isolate flex min-h-(--row-h) w-full items-center gap-4 py-3 before:absolute before:-inset-x-5 before:inset-y-0 before:-z-1 before:bg-hover before:opacity-0 before:transition-opacity before:duration-(--dur-fast) hover:before:opacity-100 has-[>button:active]:before:opacity-100 motion-reduce:before:transition-none phone:before:-inset-x-4"
+/** What opens a row: its hit area covers the whole row. */
+const ROW_MAIN = "flex min-w-0 flex-1 cursor-default items-center gap-4 border-0 bg-transparent p-0 text-left [font:inherit] text-inherit outline-none after:absolute after:inset-0"
 
 const chatTitle = (chat: Chat) => (untitled(chat.title) ? t("chat.untitled") : chat.title)
 
@@ -31,78 +41,121 @@ function statusText(status: ChatStatus, agents: readonly Agent[]): string {
   return t(key, { agent: name(status.agentId) })
 }
 
-export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus>; onSaved: () => void; onMoreAgents: () => void }) {
-  const navigate = useNavigate()
-  const crew = projectCrew(project.id, project.agentIds, data.agents, data.teams).flatMap((id) => data.agents.find((a) => a.id === id) ?? [])
-  const chats = data.chats.filter((c) => c.projectId === project.id && c.parentId === null)
-  const groups = groupChats(chats, statuses)
-  const now = Date.now()
+export function Overview({ project, data, statuses, onSaved }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus>; onSaved: () => void }) {
   return (
     <Body>
-      {crew.length > 0 && (
-        <Block title={t("project.team")}>
-          <Muted>{t("project.teamHint")}</Muted>
-          <div className="flex flex-wrap gap-1.5">
-            {crew.slice(0, TEAM_SHOWN).map((a) => (
-              <button key={a.id} type="button" className="inline-flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-control border-0 bg-control py-0 pr-2.5 pl-1 font-[inherit] text-inherit transition-colors duration-(--dur-fast) hover:bg-control-hover" onClick={() => navigate(`/agents/${a.id}`)}>
-                <AgentFace name={a.name} color={a.color} position={data.agents.indexOf(a)} size={22} />
-                {a.name}
-              </button>
-            ))}
-            {crew.length > TEAM_SHOWN && <Button variant="ghost" size="sm" onPress={onMoreAgents}>{t("project.moreAgents", { count: crew.length - TEAM_SHOWN })}</Button>}
-          </div>
-        </Block>
-      )}
-
-      <Block title={t("project.chats")}>
-        {chats.length === 0 && <SettingsCard><Note>{t("project.noChats")} {m("firstBatch")}</Note></SettingsCard>}
-        {groups.map(({ group, chats: list }) => (
-          <div key={group} className="flex flex-col gap-1.5">
-            {groups.length > 1 && <h3 className="m-0 flex items-center gap-1.5 text-small font-semibold text-fg-secondary">{m(group)} <span className="rounded-tag bg-control px-1.5 text-label tabular-nums">{list.length}</span></h3>}
-            <SettingsCard>
-              {list.map((c) => {
-                const status = statuses[c.id]
-                const live = status && status.state !== "idle" ? status : undefined
-                return (
-                  <SettingLink
-                    key={c.id}
-                    lead={live ? <span className={cx("m-[3px] size-2.5 rounded-full", LIVE_DOT[live.state])} aria-hidden /> : <CommentIcon size={16} aria-hidden />}
-                    title={chatTitle(c)}
-                    end={<span className={cx("max-w-1/2 truncate text-small", live ? LIVE_TEXT[live.state] : "text-fg-muted")}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>}
-                    onPress={() => navigate(`/chat/${c.id}`)}
-                  />
-                )
-              })}
-            </SettingsCard>
-          </div>
-        ))}
-      </Block>
-
-      <Usage project={project} />
-      <People project={project} />
+      <Chats project={project} data={data} statuses={statuses} />
+      <Tasks project={project} data={data} statuses={statuses} />
+      <Files project={project} agents={data.agents} />
       <About project={project} onSaved={onSaved} />
     </Body>
   )
 }
 
-/** The project's use over the last 30 days, from the usage the engine counts; the Usage screen has the rest. */
-function Usage({ project }: { project: Project }) {
+function Chats({ project, data, statuses }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus> }) {
   const navigate = useNavigate()
-  const { state } = useResource(() => engine.usage.days(), ["chats"])
-  if (state.kind !== "ready") return null
-  const use = usageOf(state.data, project.id, Date.now())
-  const figures = use.turns === 0 ? m("usageNone") : [m("usageReplies", { n: use.turns }), m("usageTokens", { n: formatCompact(use.tokens) }), ...(use.cost === null ? [] : [formatCost(use.cost)])].join(" · ")
+  const [all, setAll] = useState(false)
+  const chats = data.chats.filter((c) => c.projectId === project.id && c.parentId === null)
+  const groups = groupChats(chats, statuses)
+  const ordered = groups.flatMap((g) => g.chats)
+  const now = Date.now()
   return (
-    <Block title={m("usageHead")}>
-      <SettingsCard>
-        <SettingLink title={figures} end={<span className="text-small text-fg-muted">{m("usageOpen")}</span>} onPress={() => navigate("/usage")} />
+    <Block title={m("chats")} bar={chats.length > 1 && <span className="text-small text-fg-muted">{m(groups[0]?.group === "needs" ? "needsFirst" : "newestFirst")}</span>}>
+      <SettingsCard className="overflow-hidden">
+        {chats.length === 0 && <Note>{t("project.noChats")} {m("firstBatch")}</Note>}
+        {(all ? ordered : ordered.slice(0, CHATS_SHOWN)).map((c) => {
+          const status = statuses[c.id]
+          const live = status && status.state !== "idle" ? status : undefined
+          const by = data.agents.find((a) => a.id === c.previewAgentId)?.name
+          const preview = c.preview?.replace(/\*\*|`/g, "") // the reply as a line: no bold or code marks
+          const line = live ? statusText(live, data.agents) : preview ? (by ? `${by}: ${preview}` : preview) : ""
+          return (
+            <div key={c.id} className={ROW}>
+              <button type="button" className={ROW_MAIN} onClick={() => navigate(`/chat/${c.id}`)}>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate font-medium">{chatTitle(c)}</span>
+                  {line && <span className={cx("truncate text-small", live ? LIVE_TEXT[live.state] : "text-fg-muted")}>{line}</span>}
+                </span>
+                <Faces ids={c.agentIds ?? []} agents={data.agents} className="phone:hidden" />
+                <span className="w-14 flex-none text-right text-small text-fg-muted">{formatAge(c.lastAt ?? c.createdAt, now)}</span>
+              </button>
+            </div>
+          )
+        })}
+      </SettingsCard>
+      {!all && ordered.length > CHATS_SHOWN && <Button variant="ghost" size="sm" className="self-start" onPress={() => setAll(true)}>{m("showAll", { n: ordered.length })}</Button>}
+    </Block>
+  )
+}
+
+/** The project's open tasks: who has each, where it stands, and the way to what waits on the person. */
+function Tasks({ project, data, statuses }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus> }) {
+  const navigate = useNavigate()
+  const { tasks, approvals } = useShell()
+  const mine = tasks.filter((task) => task.projectId === project.id && task.closed === null)
+  if (mine.length === 0) return null
+  const now = Date.now()
+  return (
+    <Block title={m("tasks")} bar={<Link to="/tasks" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), BAR_END)}>{m("seeTasks")}</Link>}>
+      <SettingsCard className="overflow-hidden">
+        {mine.map((task) => {
+          const chat = workChat(task)
+          const asked = approvals.find((a) => a.chatId === chat)
+          const delivered = isYours(task)
+          const run = statuses[chat]?.state
+          const state = asked || run === "waiting" ? "taskWaiting" : delivered ? "taskDelivered" : run === "running" ? "taskWorking" : run === "failed" ? "taskFailed" : task.taskChatId ? "taskPaused" : "taskPlanned"
+          const agent = data.agents.find((a) => a.id === task.agentId)
+          const tone = state === "taskWaiting" || state === "taskDelivered" ? "text-warning" : state === "taskFailed" ? "text-danger" : undefined
+          return (
+            <div key={task.id} className={ROW}>
+              <button type="button" className={ROW_MAIN} onClick={() => navigate(`/chat/${chat}`)}>
+                <AgentFace name={agent?.name} color={agent?.color} position={agent ? data.agents.indexOf(agent) : 0} size={28} />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate font-medium phone:line-clamp-2 phone:whitespace-normal">{task.title}</span>
+                  <span className="truncate text-small text-fg-muted phone:whitespace-normal">{agent && `${agent.name} · `}<span className={tone}>{m(state)}</span>{` · ${formatAge(task.updatedAt, now)}`}</span>
+                </span>
+              </button>
+              {(asked || delivered) && <Button className="relative flex-none" onPress={() => navigate(`/chat/${asked?.chatId ?? chat}`)}>{m(asked ? "seeRequest" : "seeDelivery")}</Button>}
+              {state === "taskWorking" && <Spinner label={m("taskWorking")} className="flex-none border-t-success!" />}
+            </div>
+          )
+        })}
       </SettingsCard>
     </Block>
   )
 }
 
-/** The project's name, folder and brief: saved when changed; a folder the engine refuses says why. */
+const KIND_NAME: Record<ArtifactMeta["kind"], Parameters<typeof m>[0]> = { document: "kindDocument", sheet: "kindSheet", board: "kindBoard", table: "kindTable", image: "kindImage", pdf: "kindPdf", html: "kindHtml", diagram: "kindDiagram", file: "kindFile" }
+
+function Files({ project, agents }: { project: Project; agents: readonly Agent[] }) {
+  const navigate = useNavigate()
+  const { state } = useResource(async () => engine.artifacts.list({ project: project.id, trashed: false, limit: FILES_SHOWN }), ["artifacts"], `projects.files:${project.id}`)
+  if (state.kind !== "ready" || state.data.length === 0) return null
+  const now = Date.now()
+  return (
+    <Block title={m("files")} bar={<Link to="/artifacts" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), BAR_END)}>{m("seeFiles")}</Link>}>
+      <SettingsCard className="overflow-hidden">
+        {state.data.map((file) => {
+          const Icon = KIND_ICON[file.kind]
+          const by = file.ownerType === "agent" ? agents.find((a) => a.id === file.ownerId)?.name : undefined
+          return (
+            <SettingLink
+              key={file.id}
+              lead={<Icon size={16} aria-hidden style={{ color: `var(--kind-${file.kind}, var(--kind-file))` }} />}
+              title={shownOf(file)}
+              hint={[m(KIND_NAME[file.kind]), by, formatAge(file.updatedAt, now)].filter(Boolean).join(" · ")}
+              onPress={() => navigate(`/artifacts/${file.id}`)}
+            />
+          )
+        })}
+      </SettingsCard>
+    </Block>
+  )
+}
+
+/** The project's instructions, folder and name: read first; editing saves what changed, and a folder the engine refuses says why. */
 function About({ project, onSaved }: { project: Project; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false)
   const [name, setName] = useState(project.name)
   const [path, setPath] = useState(project.path ?? "")
   const [brief, setBrief] = useState(project.brief)
@@ -110,6 +163,8 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
   const [saving, setSaving] = useState(false)
   const { state: followed } = useResource(() => engine.projects.repository(project.id))
   const repository = followed.kind === "ready" ? followed.data.url : null
+  // In a browser the folder is the server's: with a repository to show, it says nothing.
+  const showFolder = !(repository && platform.kind === "web")
   const reset = () => {
     setName(project.name)
     setPath(project.path ?? "")
@@ -118,6 +173,7 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
   }
   // The fields hold this project's data: another project, or one saved elsewhere, fills them again.
   useEffect(reset, [project.id, project.name, project.path, project.brief])
+  useEffect(() => { setEditing(false) }, [project.id])
   const dirty = name.trim() !== project.name || path.trim() !== (project.path ?? "") || brief !== project.brief
 
   const save = async () => {
@@ -127,6 +183,7 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
     try {
       await engine.projects.update(project.id, { name: trimmed, brief, path: path.trim() === "" ? null : path.trim() })
       setError(null)
+      setEditing(false)
       onSaved()
     } catch (failure) {
       const body = failure instanceof EngineError ? failure.body : undefined
@@ -138,28 +195,29 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
     }
   }
 
+  const link = repository && <a className="w-fit text-fg underline decoration-fg-muted underline-offset-2 hover:decoration-fg" href={repository} target="_blank" rel="noreferrer noopener">{repository.replace("https://", "")}</a>
   return (
-    <Block title={t("project.about")}>
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <Field label={t("project.name")} value={name} onChange={setName} />
-        {repository && (
-          <div className="flex flex-col gap-1.5">
-            <span className="zr-field-label">{t("project.follows")}</span>
-            <a className="w-fit text-accent-text hover:underline" href={repository} target="_blank" rel="noreferrer noopener">{repository.replace("https://", "")}</a>
+    <Block title={t("project.about")} bar={!editing && <Button variant="ghost" size="sm" className={BAR_END} onPress={() => setEditing(true)}>{m("edit")}</Button>}>
+      {editing ? (
+        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
+          <Field label={t("project.name")} value={name} onChange={setName} />
+          {showFolder && <Field label={t("workspace.folder")} description={t("workspace.folderHint")} placeholder={t("workspace.folderPlaceholder")} value={path} onChange={setPath} />}
+          <Field label={t("project.brief")} description={t("project.briefHint")} multiline value={brief} onChange={setBrief} />
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex flex-wrap items-center gap-3">
+            {dirty && <Button type="submit" isDisabled={saving || name.trim() === ""}>{t("common.save")}</Button>}
+            <Button variant="ghost" onPress={() => { reset(); setEditing(false) }}>{dirty ? t("common.cancel") : m("done")}</Button>
+            {dirty && <span className="text-small text-fg-muted">{t("project.unsaved")}</span>}
           </div>
-        )}
-        {/* In a browser the folder is the server's: with a repository to show, it says nothing. */}
-        {!(repository && platform.kind === "web") && <Field label={t("workspace.folder")} description={t("workspace.folderHint")} placeholder={t("workspace.folderPlaceholder")} value={path} onChange={setPath} />}
-        <Field label={t("project.brief")} description={t("project.briefHint")} multiline value={brief} onChange={setBrief} />
-        {error && <ErrorText>{error}</ErrorText>}
-        {dirty && (
-          <div className="flex items-center gap-3">
-            <Button variant="primary" size="sm" type="submit" isDisabled={saving || name.trim() === ""}>{t("common.save")}</Button>
-            <Button size="sm" onPress={reset}>{t("common.cancel")}</Button>
-            <span className="text-fg-muted">{t("project.unsaved")}</span>
-          </div>
-        )}
-      </form>
+        </form>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {project.brief.trim() ? <p className="m-0 max-w-[68ch] whitespace-pre-wrap [overflow-wrap:anywhere]">{project.brief}</p> : <Muted>{m("briefEmpty")}</Muted>}
+          <Muted className="text-small">{m("briefRead")}</Muted>
+          {link && <Muted className="text-small">{t("project.follows")}: {link}</Muted>}
+          {showFolder && project.path && <Muted className="text-small [overflow-wrap:anywhere]">{m("folder")}: <span className="font-mono">{project.path}</span></Muted>}
+        </div>
+      )}
     </Block>
   )
 }

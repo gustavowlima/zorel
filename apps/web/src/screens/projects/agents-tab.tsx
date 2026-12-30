@@ -40,7 +40,7 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
     <List.Item key={a.id}>
       <Row>
         <Row.Main onClick={() => navigate(`/agents/${a.id}`)}>
-          <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={28} />
+          <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={36} />
           <Row.Text>
             <Row.Name>{a.name}</Row.Name>
             {a.title && <Row.Line>{a.title}</Row.Line>}
@@ -59,7 +59,7 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
         ) : (
           candidates.length > 0 && <Button variant="secondary" onPress={() => setInviting(true)}>{t("project.addAgent")}</Button>
         )}
-        <NewAgentMenu project={project.id} style="primary" />
+        <NewAgentMenu project={project.id} style="secondary" />
       </>}
     >
       {error && <ErrorText>{t("project.crewFailed")}</ErrorText>}

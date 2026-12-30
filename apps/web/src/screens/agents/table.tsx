@@ -6,15 +6,13 @@ import type { ComponentProps } from "react"
 
 /** The column templates per table, wide to narrow (full class strings: Tailwind reads them as written). */
 const COLUMNS = {
-  agents: "[--cols:minmax(150px,1.2fr)_minmax(130px,1.4fr)_minmax(190px,1.5fr)_minmax(175px,1.3fr)_minmax(120px,1fr)_var(--control-h)] @max-[1000px]:[--cols:minmax(140px,1.3fr)_minmax(90px,1fr)_minmax(150px,1.3fr)_minmax(120px,1fr)_var(--control-h)] @max-[720px]:[--cols:minmax(0,1.4fr)_minmax(0,1fr)_var(--control-h)] phone:[--cols:minmax(0,1fr)_var(--control-h)]!",
-  teams: "[--cols:minmax(190px,1.5fr)_minmax(120px,1fr)_minmax(90px,0.8fr)_minmax(190px,1.3fr)_var(--control-h)] @max-[1000px]:[--cols:minmax(170px,1.6fr)_minmax(90px,1fr)_minmax(110px,1fr)_var(--control-h)] @max-[720px]:[--cols:minmax(0,1.4fr)_minmax(0,1fr)_var(--control-h)]",
-  runs: "[--cols:minmax(180px,1fr)_minmax(200px,2fr)_250px] @max-[720px]:[--cols:minmax(0,1fr)_230px]"
+  runs: "[--cols:minmax(180px,1fr)_minmax(200px,2fr)_250px] @max-[720px]:[--cols:minmax(0,1fr)_230px] phone:[--cols:minmax(0,1fr)_minmax(0,7.5rem)]!"
 } as const
 
-/** Which narrow step hides a cell: "m" from 1000px down, "s" from 720px down, "phone" on a phone. */
-const HIDE = { m: "@max-[1000px]:hidden", s: "@max-[720px]:hidden", phone: "phone:hidden" } as const
+/** Which narrow step hides a cell: "s" from 720px down. */
+const HIDE = { s: "@max-[720px]:hidden" } as const
 
-const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border px-4 phone:px-0 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover"
+const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border px-5 phone:px-4 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover"
 
 // biome-ignore-start lint/a11y/useSemanticElements: a CSS-grid table shared by every list (columns come from a custom property and cells hide at narrow widths); native table elements would not take that layout.
 // biome-ignore-start lint/a11y/useFocusableInteractive: rows and headers are static; the controls inside the cells are what take focus.

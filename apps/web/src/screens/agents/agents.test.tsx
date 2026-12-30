@@ -11,6 +11,7 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
 })
 
 let agents: Agent[] = []
+let live: unknown[] = []
 const calls: Array<[string, ...unknown[]]> = []
 vi.mock("../../engine", () => ({
   engine: {
@@ -28,7 +29,7 @@ vi.mock("../../engine", () => ({
       models: async () => [{ id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscription", available: true, hint: "", name: "Sonnet" }],
       accounts: async () => [],
       preferences: async () => ({ failoverTermsAcceptedAt: null }),
-      statuses: () => () => {},
+      statuses: (on: (s: unknown) => void) => { for (const status of live) on(status); return () => {} },
       update: async (...args: unknown[]) => { calls.push(["update", ...args]); return agents[0] },
       create: async (...args: unknown[]) => { calls.push(["create", ...args]); return { id: "new1" } },
       createTeam: async (...args: unknown[]) => { calls.push(["createTeam", ...args]); return { id: "team1" } },
@@ -50,7 +51,7 @@ import { AgentPage } from "./agent-page"
 
 const at = (path: string, element: React.ReactNode, route = "*") => render(<MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={element} /></Routes></MemoryRouter>)
 
-beforeEach(() => { setLocale("en"); calls.length = 0 })
+beforeEach(() => { setLocale("en"); calls.length = 0; live = [] })
 afterEach(cleanup)
 
 test("the list says where each agent works (spec 041) and keeps the archived ones in their own tab", async () => {
@@ -177,4 +178,16 @@ test("the Teams tab has one primary New team action and no duplicate empty hint"
   expect(await screen.findByRole("dialog")).toBeTruthy()
   expect(screen.getByLabelText("Name")).toBeTruthy()
   expect(screen.getByText("Members")).toBeTruthy()
+})
+
+test("the list groups agents by what they need, and shows the one waiting for you beside it until it is closed", async () => {
+  agents = [agent("Gus"), agent("Pia"), agent("Nia")]
+  live = [{ chatId: "c1", state: "waiting", agentId: "Gus", label: "", unread: false, updatedAt: 0 }, { chatId: "c2", state: "running", agentId: "Pia", label: "Reading", unread: false, updatedAt: 0 }]
+  at("/agents", <AgentsList />)
+  expect(await screen.findByRole("button", { name: "See request" })).toBeTruthy()
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Waiting for you", "Working now", "Available", "Gus"])
+  fireEvent.click(screen.getByRole("button", { name: "Close panel" }))
+  expect(screen.queryByRole("button", { name: "See request" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Nia" }))
+  expect(await screen.findByRole("complementary", { name: "Nia" })).toBeTruthy()
 })

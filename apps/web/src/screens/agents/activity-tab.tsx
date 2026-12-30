@@ -3,7 +3,7 @@
 // Hidden until there are two versions, as the web's. Below it, the agent's routines: one row each (Run now, on or off, its
 // chat) and New routine, which starts one with this agent fixed.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Section, Switch, cx, buttonStyles } from "@zorel/ui"
+import { Button, Dialog, EmptyState, Section, Switch, buttonStyles } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -15,6 +15,7 @@ import { List, Row } from "./rows"
 import { Actions, ErrorText, Hint, MONO, Tag, refusal } from "./ui"
 import type { ChatStatus } from "./data"
 import { WorkSections } from "./work-sections"
+import { scheduleWords } from "../routines/flow/kinds"
 import { Loaded } from "../../components/loaded"
 
 /** What a version changed, in words: the fields by name, "Created" for the first, "No visible change" for none. */
@@ -52,7 +53,7 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
                 {list.map((v, i) => (
                   <List.Item key={v.id}>
                     <Row>
-                      <span className={cx("inline-flex size-7 flex-none items-center justify-center rounded-full bg-control text-small font-medium text-fg-secondary", (i === 0) && "bg-select text-accent-text")}>{v.n}</span>
+                      <span className="inline-flex size-7 flex-none items-center justify-center rounded-full bg-control text-small font-medium text-fg-muted">{v.n}</span>
                       <Row.Text>
                         <Row.Name>{versionWhat(list, i)}</Row.Name>
                         <Row.Line>{`${v.by === "you" ? t("agent.byYou") : names(v.by)} · ${formatAge(v.at, now)}`}</Row.Line>
@@ -76,13 +77,13 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
           <List>
             {mine.map((r) => (
               <List.Item key={r.id}>
-                <Row>
-                  <Row.Text>
+                <Row className="flex-wrap py-3">
+                  <Row.Text className="basis-52">
                     <Row.Name>{r.name}</Row.Name>
-                    <Row.Line>{[r.cron ?? t("routines.onDemand"), r.nextRunAt ? formatTime(r.nextRunAt, now) : null, r.lastRunAt ? t(`routines.last.${r.lastStatus ?? "started"}`) : null].filter(Boolean).join(" · ")}</Row.Line>
+                    <Row.Line>{[r.cron ? (scheduleWords(r.cron) ?? r.cron) : t("routines.onDemand"), r.nextRunAt ? formatTime(r.nextRunAt, now) : null, r.lastRunAt ? t(`routines.last.${r.lastStatus ?? "started"}`, { age: formatAge(r.lastRunAt, now) }) : null].filter(Boolean).join(" · ")}</Row.Line>
                     {r.token && <span className={MONO}>POST /api/hooks/{r.token}</span>}
                   </Row.Text>
-                  <Row.Tail>
+                  <Row.Tail className="max-w-full flex-wrap [&>.zr-switch]:min-w-0">
                     <Link to={`/chat/${r.chatId}`} className={buttonStyles({ variant: "ghost", size: "sm" })}>{t("routines.openChat")}</Link>
                     <Button size="sm" onPress={() => run(r)}>{t("routines.runNow")}</Button>
                     <Switch isSelected={r.enabled} onChange={(on) => void toggle(r, on)}>{t("routines.enabled", { name: r.name })}</Switch>
