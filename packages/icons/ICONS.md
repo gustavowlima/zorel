@@ -94,7 +94,7 @@ Defined in `draw/icons-kinds.ts` and the pipeline; copy by calling the same help
 - **Components are drop-ins for the old library type**: `ZIcon` takes `size`, `className`, `style`, `title`, `aria-label`, `aria-hidden`, `color` (CSS colour), any other SVG attribute; `strokeWidth`, `absoluteStrokeWidth`, `filled` and `fill` are accepted and ignored. Components whose id would shadow a browser global get the suffix `Icon` (`ErrorIcon`, `DocumentIcon`, `ImageIcon`, `FileIcon`, `TextIcon`, `CommentIcon`, `HistoryIcon`).
 - **Mapped, not drawn**: Orbit maps to `agent`. Other old names without a close object were drawn as objects: Box = `package`, Cpu = `chip`, Brain = `brain`, Zap = `bolt`, Home and House = `house`, Send = `send` (arrow up in a rounded square), SquareTerminal = `terminal-window`.
 - **comment-plus is the cut-out variant** (the plus in the bubble's top-right corner, the outline cut around it). The inside-plus candidate is also drawn in the gallery.
-- **Agent icon = hexagon ring with an open hexagon inside**, not a sparkle (owner rule; the small centre ring read as a nut, replaced 2026-12-07).
+- **Agent icon = the agent's face**, a rounded square with two upright eyes, not a sparkle (owner rule; the hexagon went with the old logo, 2026-12-30).
 - **Names are objects, not features** (`document`, `board`, `person`); the old package names are only keys in `scripts/lucide-map.ts`. Merged duplicates (link and link-2, code and code-2, home and house, filter and funnel).
 - Rejected: duo-tone, masks for gaps (ids repeat when inlined), a `strokeWidth` prop (the gaps were drawn for the width in the file), letters inside icons (only the heading levels, where the digit is the concept).
 

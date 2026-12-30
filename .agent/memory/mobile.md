@@ -73,7 +73,7 @@ updated: 2026-12-27
 - chat with nobody to answer (`view.ts nobodyAnswers`): `Empty` + "Adicionar agente" (opens /channel/[id]) replaces the Composer
 
 ## logo in SVG, projects on the phone (2026-11-25)
-- `logo.tsx` draws the mark with react-native-svg (15.16.0, installed with `expo install`) from the same paths as `apps/desktop/assets/logo.svg`. The per-side view borders tapered at the corners, so the arcs were replaced. Pop, half-turn while busy and reduced motion are kept.
+- `logo.tsx` draws the mark with react-native-svg from the same paths as `apps/web/public/brand/logo.svg`, in its own colours; larger eyes under 20 px; `busy` blinks (2026-12-30).
 - `nav.tsx` MarkButton: alone it is a circle (`menuMark`, `size.pill`, centred); with the count it is the pill (`menuButton`, `space.m` left, `space.s` right).
 - Home "Canais" shows 5 rows (`RECENT_ROWS`); a channel with no message says "Sem mensagens ainda" (`mobile.recent.empty`), from ChatRow.
 - Projects: `projectRows` in view.ts (own standalone channels, working count, last touched; tested). `useProjects` in use-load.ts (re-reads on focus). `ProjectLine` in projects.tsx is the one row. Screens: `/projects` (src/projects.tsx), `/project/[id]` (src/project.tsx, app/ re-exports). Home shows up to 3 under "Canais"; Menu › Lugares has "Projetos" after Início.

@@ -160,7 +160,7 @@ const page = (message: string, status: number) =>
     <title>Connection incomplete · Zorel</title>
     <style>
       *{box-sizing:border-box;cursor:default}
-      html{color-scheme:dark;background:#0b0c0e}
+      html{color-scheme:dark;background:#08080a}
       body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:2rem 1.25rem;background:radial-gradient(ellipse 42rem 24rem at 50% 43%,#101b2c,transparent);color:#f3f4f6;font:400 1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
       main{width:min(100%,40rem);margin:auto;text-align:center;overflow-wrap:anywhere}
       svg{display:block;width:min(100%,22rem);height:auto;margin:0 auto 1.25rem}
@@ -169,15 +169,11 @@ const page = (message: string, status: number) =>
       p{max-width:46ch;margin:auto;color:#c4cbd7;text-wrap:pretty}
     </style></head><body><main>
     <svg viewBox="0 0 340 142" aria-hidden="true">
-      <g fill="#191c22" stroke="#39404b" stroke-width="1.5">
+      <g fill="#232327" stroke="#3a3a42" stroke-width="1.5">
         <rect x="18" y="22" width="98" height="98" rx="25"/>
         <rect x="224" y="22" width="98" height="98" rx="25"/>
       </g>
-      <g transform="translate(27 31) scale(.8)">
-        <path fill="#5fb0ff" d="M24 14L35.5 21V34L24 41 12.5 34V21ZM50 14L61.5 21V34L50 41 38.5 34V21ZM76 14L87.5 21V34L76 41 64.5 34V21Z"/>
-        <path fill="#fff" d="M63 37L74.5 43.5V56.5L63 63 51.5 56.5V43.5Z"/>
-        <path fill="#0a84ff" d="M24 59L35.5 66V79L24 86 12.5 79V66ZM50 59L61.5 66V79L50 86 38.5 79V66ZM76 59L87.5 66V79L76 86 64.5 79V66Z"/>
-      </g>
+      <g transform="translate(33 37) scale(.62)"><path fill="#8fb9ff" d="M17 43C12 28 24 8 43 5C57 2 67 10 74 21L43 81C22 90 3 76 5 61C6 53 11 47 17 43Z"/><path fill="#2767d9" d="M20 57C20 34 43 20 70 20H79C96 20 106 33 106 49V55C106 71 96 81 81 84C77 94 66 98 52 98H43C34 98 27 102 23 104C21 105 20 103 20 100V93L21 90V62Z"/><path fill="#090f20" d="M20 61C20 45 32 35 48 35H69C83 35 92 44 92 57V62C92 74 84 81 72 81H48C35 81 26 86 20 94Z"/><g fill="#eee"><rect x="39.5" y="49" width="9" height="18" rx="4.5"/><rect x="62.5" y="49" width="9" height="18" rx="4.5"/></g></g>
       <g fill="none" stroke-linecap="round">
         <path d="M122 71Q138 53 151 65" stroke="#9479f4" stroke-width="5" stroke-dasharray="1 9"/>
         <path d="M189 77Q203 89 218 71" stroke="#479cff" stroke-width="5" stroke-dasharray="1 9"/>
