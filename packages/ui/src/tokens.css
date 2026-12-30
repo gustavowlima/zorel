@@ -151,7 +151,7 @@
   /* A box on a page has one corner, whatever it is called. */
   --radius-block: 12px;
   --radius-card: 12px;
-  --radius-sheet: 12px;
+  --radius-sheet: 16px;
   --radius-dialog: 16px;
   --radius-panel: 16px;
   --radius-row: var(--radius-item); /* a list or navigation row: the same corner everywhere */
@@ -162,7 +162,7 @@
   --inset-card: 8px;
   --page-pad: 32px; /* the side space of every screen's content */
   --page-max: 1168px; /* a page's column with its side space: 1104px of content, centred in the sheet (Page, TopBar) */
-  --chat-w: 980px; /* the conversation's column: wider than Home's, so replies, code and tables breathe */
+  --chat-w: 848px; /* the conversation's column: 800px of text and its side padding */
   --page-w: 760px; /* the reading column: Home (the conversation uses --chat-w). Pages fill the panel (Page in @zorel/ui) */
   --dur-fast: 120ms; /* press, hover */
   --dur: 180ms; /* enter, leave */

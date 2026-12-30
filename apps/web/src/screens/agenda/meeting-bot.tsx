@@ -363,7 +363,7 @@ function MeetingTitle({ meeting, onRenamed }: { meeting: Meeting; onRenamed: () 
           ? <InlineInput label={mm("renameLabel")} value={title} maxLength={MEETING_TITLE_MAX} onCommit={(text) => void commit(text)} onCancel={stop}
               className="m-0 block h-[1lh] w-[min(40rem,80vw)] max-w-full border-0 bg-transparent p-0 text-fg shadow-[0_1px_0_var(--color-accent-text)] outline-none [font:inherit]" />
           : <button type="button" title={mm("rename")} onClick={edit}
-              className="group block cursor-default rounded-tag text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [font:inherit]">
+              className="group block cursor-default rounded-tag text-left [font:inherit]">
               {title}<Pencil size={14} aria-hidden className="ml-2 inline-block text-fg-dim opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100" />
             </button>}
       </h2>

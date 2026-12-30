@@ -52,7 +52,7 @@ const PICK = {
 
 /** The look of a pick in the browse step (a template card, the "Do zero" row): opaque, hover and focus change only tone and border. */
 export const pickStyles = (kind: keyof typeof PICK) =>
-  cx("flex w-full cursor-default rounded-card border bg-surface text-left text-fg transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus", PICK[kind])
+  cx("flex w-full cursor-default rounded-card border bg-surface text-left text-fg transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:bg-raised focus-visible:bg-raised", PICK[kind])
 
 /** A group of the browse step: its title with a count, then its cards. */
 export function Group({ title, count, label, children }: { title?: string; count: number; label: string; children: ReactNode }) {

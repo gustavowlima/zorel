@@ -17,7 +17,7 @@ import { Failed, Loading } from "../../../components/loaded"
 
 const WORKTREE = "flex items-start gap-3 border-b border-border py-4 last:border-b-0"
 // The state word is never alone: its dot takes the same colour.
-const STATE_TONE: Record<string, string> = { stateReady: "text-success", stateWorking: "text-accent-text", stateConflict: "text-danger", stateIdle: "text-fg-muted" }
+const STATE_TONE: Record<string, string> = { stateReady: "text-fg-secondary", stateWorking: "text-success", stateConflict: "text-danger", stateIdle: "text-fg-muted" }
 
 const agentPosition = (ctx: ChatContext, id: string) => Math.max(0, ctx.agents.findIndex((a) => a.id === id))
 

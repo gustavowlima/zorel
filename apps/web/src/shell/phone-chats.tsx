@@ -26,7 +26,7 @@ function ChatMark({ chat, statuses, agents, size = 20 }: { chat: Chat; statuses:
   return (
     <span className="group/mark relative inline-flex min-w-5 flex-none items-center justify-center text-fg-muted" data-state={state}>
       {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={size} working={state === "working"} /> : <CommentIcon size={16} aria-hidden />}
-      {state !== "idle" && <i className={cx("absolute -right-0.75 -bottom-0.75 size-2 rounded-full border-2 border-frame bg-accent", "group-data-[state=waiting]/mark:bg-warning group-data-[state=failed]/mark:bg-danger")} aria-hidden />}
+      {state !== "idle" && <i className={cx("absolute -right-0.75 -bottom-0.75 size-2 rounded-full border-2 border-frame bg-success", "group-data-[state=waiting]/mark:bg-warning group-data-[state=failed]/mark:bg-danger")} aria-hidden />}
     </span>
   )
 }

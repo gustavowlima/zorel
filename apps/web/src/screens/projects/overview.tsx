@@ -47,7 +47,7 @@ export function Overview({ project, data, statuses, onSaved }: { project: Projec
       <Chats project={project} data={data} statuses={statuses} />
       <Tasks project={project} data={data} statuses={statuses} />
       <Files project={project} agents={data.agents} />
-      <About project={project} onSaved={onSaved} />
+      <About key={project.id} project={project} onSaved={onSaved} />
     </Body>
   )
 }
@@ -171,9 +171,8 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
     setBrief(project.brief)
     setError(null)
   }
-  // The fields hold this project's data: another project, or one saved elsewhere, fills them again.
-  useEffect(reset, [project.id, project.name, project.path, project.brief])
-  useEffect(() => { setEditing(false) }, [project.id])
+  // The fields hold what is saved: a change made elsewhere fills them again.
+  useEffect(reset, [project.name, project.path, project.brief])
   const dirty = name.trim() !== project.name || path.trim() !== (project.path ?? "") || brief !== project.brief
 
   const save = async () => {

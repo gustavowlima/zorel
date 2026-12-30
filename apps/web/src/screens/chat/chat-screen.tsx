@@ -49,7 +49,7 @@ import { TONE } from "./ui"
 const none: never[] = []
 const NOTE = "m-0 px-6 py-3 text-fg-muted"
 /** The state line of a task panel, by state (a dictionary: Tailwind needs whole class names). */
-const TASK_STATE_TONE: Record<string, string> = { needs: "text-warning", blocked: "text-danger", yours: "text-accent-text", working: "text-accent-text", waiting: "text-fg-muted", queued: "text-fg-dim", done: "text-success" }
+const TASK_STATE_TONE: Record<string, string> = { needs: "text-warning", blocked: "text-danger", yours: "text-warning", working: "text-success", waiting: "text-fg-muted", queued: "text-fg-dim", done: "text-fg-muted" }
 // The editors are big and only needed once an artifact is opened: their own chunk.
 const ArtifactDialog = lazy(() => import("../../artifacts/shell/artifact-dialog").then((mod) => ({ default: mod.ArtifactDialog })))
 
