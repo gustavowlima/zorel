@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
-  workspaces: { today: async () => ({ from: 1, needs: [], found: [], quiet: 0 }), routines: async () => [], activity: async () => {}, createChat: vi.fn() },
+  workspaces: { today: async () => ({ from: 1, needs: [], found: [], quiet: 0 }), routines: async () => [], activity: async () => {}, createChat: vi.fn(), paused: async () => false },
+  routines: { week: async () => ({ runs: [], planned: [] }) },
   composer: { send: vi.fn(), models: async () => [{ id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscription", available: true, hint: "" }], accounts: async () => [] },
   chats: { memories: async () => [] },
   artifacts: { list: async () => [] },

@@ -8,8 +8,8 @@ export type CardLook = "card" | "list" | "row"
 const LOOKS: Record<CardLook, string> = {
   card: "gap-3 px-6 py-5",
   // What it asks and its buttons stand on the names' column, as in the chat.
-  list: "gap-2.5 rounded-none border-0 bg-transparent px-4 py-3.5 [&>:not(:first-child)]:ml-11 [&>pre]:w-auto phone:[&>:not(:first-child)]:ml-0",
-  row: "min-h-(--row-h) flex-row items-center gap-3 phone:flex-wrap phone:gap-y-2 rounded-none border-0 bg-transparent px-3.5 py-2.5"
+  list: "gap-2.5 rounded-none border-0 bg-transparent px-5 py-4 [&>:not(:first-child)]:ml-11 phone:px-0 [&>pre]:w-auto phone:[&>:not(:first-child)]:ml-0",
+  row: "min-h-(--row-h) flex-row items-center gap-3 phone:flex-wrap phone:gap-y-2 rounded-none border-0 bg-transparent px-5 py-3 phone:px-0"
 }
 
 export function ApCard({ look = "card", className, ...props }: ComponentProps<typeof Card> & { look?: CardLook }) {
@@ -25,13 +25,13 @@ ApCard.Who = function Who({ className, ...props }: ComponentProps<"div">) {
 }
 
 ApCard.Title = function Title({ className, ...props }: ComponentProps<"span">) {
-  return <span {...props} className={cx("truncate font-medium phone:line-clamp-2 phone:whitespace-normal in-data-[look=list]:font-semibold in-data-[look=row]:text-body-sm in-data-[look=row]:leading-small", className)} />
+  return <span {...props} className={cx("truncate font-medium phone:line-clamp-2 phone:whitespace-normal", className)} />
 }
 
 ApCard.Meta = function Meta({ className, ...props }: ComponentProps<"span">) {
-  return <span {...props} className={cx("truncate text-small text-fg-muted in-data-[look=list]:leading-small in-data-[look=row]:text-small-sm in-data-[look=row]:leading-label", className)} />
+  return <span {...props} className={cx("truncate text-small text-fg-muted", className)} />
 }
 
 ApCard.Actions = function Actions({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex items-center gap-2 [&>[data-variant=ghost]:first-child]:-ml-2.5 phone:flex-wrap phone:in-data-[look=row]:pl-10", className)} />
+  return <div {...props} className={cx("flex items-center gap-2 [&>[data-variant=ghost]:first-child]:-ml-2.5 phone:flex-wrap phone:in-data-[look=row]:pl-11", className)} />
 }

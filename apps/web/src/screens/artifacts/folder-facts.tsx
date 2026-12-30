@@ -36,7 +36,6 @@ export function useFolderFacts({ whoOf, onOpen, onMenu, onDropArtifact, onDropFi
       owner: who.name,
       sharedLabel: f.shared ? m("folderShared") : undefined,
       locked: f.access === "none",
-      empty: f.count === 0,
       dropping: over === f.id,
       onOpen: () => onOpen(f),
       onMenu: (x, y) => onMenu(f, x, y),

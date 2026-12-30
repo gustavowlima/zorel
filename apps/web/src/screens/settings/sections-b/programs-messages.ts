@@ -4,7 +4,7 @@ import { defineMessages } from "../../../state/messages"
 export const m = defineMessages({
   en: {
     title: "Integration",
-    lede: "Connect any AI that supports MCP to send, read and edit your artifacts. It can't delete, share or run anything.",
+    lede: "Let an MCP-compatible AI send, read and edit your artifacts. It can't delete, share or run.",
     add: "Create token",
     emptyTitle: "No AI connected",
     write: "Read and edit",
@@ -44,7 +44,7 @@ export const m = defineMessages({
   },
   "pt-BR": {
     title: "Integração",
-    lede: "Conecte qualquer IA compatível com MCP para enviar, ler e editar seus artefatos. Ela não apaga, não compartilha e não executa nada.",
+    lede: "Uma IA com MCP envia, lê e edita seus artefatos. Não apaga, não compartilha, não executa.",
     add: "Criar token",
     emptyTitle: "Nenhuma IA conectada",
     write: "Leitura e edição",

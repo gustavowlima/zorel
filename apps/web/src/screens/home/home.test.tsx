@@ -5,11 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
-  workspaces: { chats: vi.fn(), today: vi.fn(), routines: vi.fn(), activity: vi.fn(), createChat: vi.fn(), setChatAgents: vi.fn(), markRunsRead: vi.fn() },
+  workspaces: { chats: vi.fn(), today: vi.fn(), routines: vi.fn(), activity: vi.fn(), createChat: vi.fn(), setChatAgents: vi.fn(), markRunsRead: vi.fn(), paused: vi.fn(), setPaused: vi.fn() },
   composer: { send: vi.fn(), models: vi.fn(), accounts: vi.fn() },
   chats: { memories: vi.fn() },
   artifacts: { list: vi.fn() },
-  agenda: { list: vi.fn() }
+  agenda: { list: vi.fn() },
+  routines: { week: vi.fn() }
 }))
 vi.mock("../../engine", () => ({ engine }))
 const uploadFile = vi.hoisted(() => vi.fn())
@@ -28,7 +29,7 @@ afterEach(cleanup)
 const quiet = { from: 1, needs: [], found: [], quiet: 0 }
 beforeEach(() => {
   clearResourceCache()
-  for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts, engine.agenda]) for (const fn of Object.values(group)) fn.mockReset()
+  for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts, engine.agenda, engine.routines]) for (const fn of Object.values(group)) fn.mockReset()
   uploadFile.mockReset()
   forgetAll()
   engine.composer.models.mockResolvedValue([{ id: "anthropic/claude", provider: "anthropic", kind: "api", available: true, hint: "" }])
@@ -39,6 +40,8 @@ beforeEach(() => {
   engine.workspaces.today.mockResolvedValue(quiet)
   engine.workspaces.routines.mockResolvedValue([])
   engine.workspaces.activity.mockResolvedValue(undefined)
+  engine.routines.week.mockResolvedValue({ runs: [], planned: [] })
+  engine.workspaces.paused.mockResolvedValue(false)
   engine.workspaces.chats.mockResolvedValue([chat("new", "New", { agentIds: ["a1"] })])
   engine.workspaces.createChat.mockResolvedValue({ id: "new" })
   engine.composer.send.mockResolvedValue({})
@@ -149,9 +152,9 @@ test("what needs you and what works now are sections with their counts", async (
     needsYou: [approval("ap1", { summary: "Open the page" })],
     statuses: new Map([["old", status("old", "running", { agentId: "a1" })]])
   })
-  expect(await screen.findByRole("region", { name: "Needs your review" })).toBeTruthy()
+  expect(await screen.findByRole("region", { name: "Waiting on you" })).toBeTruthy()
   expect(screen.getByText("Open the page")).toBeTruthy()
-  expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull() // all of them are already here
+  expect(screen.getByRole("button", { name: "Open the inbox" })).toBeTruthy()
   expect(screen.getByRole("region", { name: "Working now" })).toBeTruthy()
   expect(screen.getByText("Ana is working")).toBeTruthy()
   // The ideas stay under the sections, as the GPUI Home keeps them.
@@ -160,7 +163,7 @@ test("what needs you and what works now are sections with their counts", async (
 
 test("until the lists arrive the sections show loading, never all clear", () => {
   show({ loaded: false })
-  expect(screen.getByRole("region", { name: "Needs your review" }).querySelector("[aria-busy]")).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Waiting on you" }).querySelector("[aria-busy]")).toBeTruthy()
   expect(screen.queryByText("Nothing pending")).toBeNull()
 })
 
@@ -168,7 +171,7 @@ test("lists that could not be read say so once, with a way to try again, and the
   const reload = vi.fn()
   show({ agents: [], chats: [], loaded: false, failed: "503 Service Unavailable: service unavailable", reload })
   expect(screen.getByLabelText("Message")).toBeTruthy()
-  expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Waiting on you" })).toBeNull()
   expect(screen.getByRole("alert").textContent).not.toContain("503")
   fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   expect(reload).toHaveBeenCalledTimes(1)
@@ -186,7 +189,7 @@ test("a project's new chat has no ideas and no list to pick up from, and its cre
   const p = { ...project("p1", "Atlas"), agentIds: ["a1"] }
   show({ projects: [p] }, "/?project=p1")
   expect(screen.queryByRole("region", { name: "Suggestions" })).toBeNull()
-  expect(screen.queryByRole("region", { name: "Pick up where you left off" })).toBeNull()
+  expect(screen.queryByRole("region", { name: "Continue" })).toBeNull()
   expect(screen.getByText("Ana answers")).toBeTruthy()
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "go" } })
   fireEvent.click(screen.getByRole("button", { name: "Send" }))
@@ -202,7 +205,7 @@ test("tasks, chats and artifacts are one list, the latest first; a task stands f
     tasks: [{ id: "t1", title: "Fix billing", agentId: "a1", chatId: "old", taskChatId: "t-chat", createdAt: now, updatedAt: now }] as never
   })
   await screen.findByRole("button", { name: /^Q4 plan/ })
-  const list = screen.getByRole("region", { name: "Pick up where you left off" })
+  const list = screen.getByRole("region", { name: "Continue" })
   expect([...list.querySelectorAll("button")].map((b) => b.textContent?.match(/Fix billing|Q4 plan|Old|The task's chat/)?.[0])).toEqual(["Fix billing", "Q4 plan", "Old"])
   fireEvent.click(screen.getByRole("button", { name: /^Q4 plan/ }))
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/artifacts/ar1"))
@@ -232,7 +235,7 @@ test("approvals and delivered work precede suggestions and a review opens the ta
     tasks: [task("ready", { title: "Check the budget", taskChatId: "budget" })],
     chats: [chat("budget", "Budget chat")]
   })
-  const review = await screen.findByRole("region", { name: "Needs your review" })
+  const review = await screen.findByRole("region", { name: "Waiting on you" })
   expect(review.compareDocumentPosition(screen.getByRole("region", { name: "Suggestions" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getByRole("button", { name: /Which date.*Answer/ })).toBeTruthy()
   expect(screen.queryByText("Budget chat")).toBeNull()
@@ -248,16 +251,15 @@ test("a pending row opens that request, not just the inbox", async () => {
 
 test("nothing to go back to: the list isn't drawn", async () => {
   show({ chats: [] })
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Pick up where you left off" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Continue" })).toBeNull())
   expect(screen.getByRole("region", { name: "Suggestions" })).toBeTruthy()
 })
 
-test("the greeting follows the hour, and the line under it says who answers", () => {
+test("the greeting follows the hour", () => {
   expect([4, 5, 11, 12, 17, 18].map(greetingAt)).toEqual(["evening", "morning", "morning", "afternoon", "afternoon", "evening"])
   savePersonName("Rui")
   show()
-  expect(screen.getByRole("heading", { name: /^Good \w+, Rui$/ })).toBeTruthy()
-  expect(screen.getByText(/Ana answers\.$/)).toBeTruthy()
+  expect(screen.getByRole("heading", { name: /^Good \w+, Rui\.$/ })).toBeTruthy()
   cleanup()
   savePersonName("")
   show()
@@ -462,7 +464,7 @@ test("partial review failure keeps known checks and offers a retry", async () =>
   show({ retryReviews, reviews: [{ kind: "check", key: "check-run-check", step, at: 1 }] })
   fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   expect(retryReviews).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole("region", { name: "Needs your review" }).querySelector("button")!)
+  fireEvent.click(screen.getByRole("button", { name: /Open the run/ }))
   expect(screen.getByTestId("where").textContent).toBe("/routines/daily/runs/run")
 })
 
@@ -490,4 +492,24 @@ test("an old project link cannot start a personal conversation", () => {
   write("project only")
   expect(screen.getByText(/This project is unavailable/)).toBeTruthy()
   expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
+})
+
+test("the same failure in the brief is one line that says how many times, and opening it reads them all", async () => {
+  const fail = (id: string) => ({ id, routineId: "r1", summary: "The run failed: x", outcome: "something", readAt: null, createdAt: Number(id), version: null })
+  engine.workspaces.routines.mockResolvedValue([{ id: "r1", name: "Check the site", chatId: "old", agentId: "a1", enabled: true, nextRunAt: null }])
+  engine.workspaces.today.mockResolvedValue({ from: 1, needs: [], found: ["1", "2", "3"].map(fail), quiet: 0 })
+  engine.workspaces.markRunsRead.mockResolvedValue({})
+  show()
+  expect(await screen.findByText("failed 3 times")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Check the site/ }))
+  expect(engine.workspaces.markRunsRead).toHaveBeenCalledWith(["1", "2", "3"])
+})
+
+test("who works, who is free, and Pause all", async () => {
+  engine.workspaces.setPaused.mockResolvedValue(undefined)
+  show({ agents: [agent("a1", "Ana"), agent("a2", "Bia")], statuses: new Map([["old", status("old", "running", { agentId: "a1" })]]) })
+  expect(screen.getByText("Bia is free")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Pause all" }))
+  expect(engine.workspaces.setPaused).toHaveBeenCalledWith(true)
+  expect(await screen.findByRole("button", { name: "Resume" })).toBeTruthy()
 })

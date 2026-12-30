@@ -1,9 +1,9 @@
-// Artefatos, the list: search in the header, type chips with Filtros, trash, Novo and upload, the list or grid of date groups,
-// and a card opens its artifact in its own route; "Abrir ao lado" (menu, or Cmd/Ctrl-click) opens the side panel instead, whose
+// Artefatos, the list: search, sort, view and Novo in the header; the last changed artifact leading, the folders, then every
+// artifact with its kind filters, as a grid or a list by date. A card opens its artifact in its own route; "Abrir ao lado" (menu, or Cmd/Ctrl-click) opens the side panel instead, whose
 // expand takes it to the route. The data is `useArtifacts`.
 import { locale, t } from "@zorel/i18n"
-import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, Segmented, SidePanel, Banner, IconButton } from "@zorel/ui"
-import { Filter, Grid2x2, List, Lock, More, Plus, Share, SortAsc, Trash } from "@zorel/icons"
+import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, SearchField, SidePanel, Banner, IconButton, Page, cx } from "@zorel/ui"
+import { Grid2x2, List, Lock, More, Plus, Share, SortAsc } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { ArtifactShell } from "../../artifacts/shell/artifact-shell"
@@ -19,9 +19,12 @@ import { read, write } from "../../platform/local-store"
 import { Crumbs } from "../../shell/crumbs"
 import { usePhone } from "../../shell/phone-nav"
 import { useScreenSearch } from "../../shell/screen-search"
+import { useShortcut } from "../../shell/shortcuts"
 import { ACTIVE_TOOL, TopBar } from "../../shell/top-bar"
 import type { ArtifactFolder, ArtifactMeta, EditableKind, MenuEntry } from "@zorel/client"
-import { ArtifactList, type ViewMode } from "./artifact-list"
+import { ArtifactList, type ArtifactContext, type ViewMode } from "./artifact-list"
+import { LeadCard } from "./lead-card"
+import { KIND_ICON } from "./kind-icons"
 import { ActiveFilters } from "./active-filters"
 import { useFolderDialogs } from "./folder-dialogs"
 import { useFolderFacts } from "./folder-facts"
@@ -53,6 +56,10 @@ const CHIP_LABEL: Readonly<Record<Chip, () => string>> = {
   pdf: () => shell("kind.pdf"),
   file: () => shell("kind.file")
 }
+// The kinds the list offers in sight (folders have their own section), in the plural.
+const KIND_FILTERS = [["document", "kindsDocument"], ["sheet", "kindsSheet"], ["board", "kindsBoard"], ["image", "kindsImage"], ["pdf", "kindsPdf"], ["file", "kindsFile"]] as const
+const KIND_BUTTON = "inline-flex h-9 cursor-default items-center gap-2 rounded-control border-0 bg-transparent px-3 text-body-sm [font-family:inherit] outline-none transition-colors duration-(--dur-fast) hover:bg-hover hover:text-fg active:bg-select touch:h-11 motion-reduce:transition-none"
+const SECTION_TITLE = "m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg"
 type OpenMenu = { x: number; y: number; label: string; entries: MenuEntry[]; on: (id: string) => void }
 
 export function ArtifactsHome() {
@@ -68,7 +75,11 @@ export function ArtifactsHome() {
   const [trashed, setTrashed] = useState(back.current.trashed)
   const [owned, setOwned] = useState(back.current.owned ?? false)
   const main = useRef<HTMLDivElement>(null)
-  const search = useScreenSearch({ label: m("searchLabel"), value: q, onChange: setQ, enabled: !open })
+  // A wide window shows the search field; a phone opens it from an icon.
+  const phone = usePhone()
+  const search = useScreenSearch({ label: m("searchLabel"), value: q, onChange: setQ, enabled: phone && !open })
+  const field = useRef<HTMLInputElement>(null)
+  useShortcut("find", () => field.current?.focus(), { enabled: !phone && !open })
   const [mode, setMode] = useState<ViewMode>(read(VIEW_KEY) === "list" ? "list" : "grid")
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [sharing, setSharing] = useState<ArtifactMeta | null>(null)
@@ -142,8 +153,7 @@ export function ArtifactsHome() {
   const showMenu = (next: OpenMenu) => setMenu(next)
   const filterLabel = (id: FilterId) => ({ q: () => `“${q.trim()}”`, chip: () => (chip ? CHIP_LABEL[chip]() : ""), owner: () => m(OWNER_LABEL[owner]), owned: () => m("ownedTables") })[id]()
   const clearFilter = (id: FilterId) => ({ q: () => setQ(""), chip: () => setChip(null), owner: () => setOwner("all"), owned: () => setOwned(false) })[id]()
-  // The list's tools: buttons of their own on a wide bar, one menu on a phone.
-  const phone = usePhone()
+  // The list's tools: sort and view in sight, filters and trash behind "⋯"; a phone has everything there.
   const filtering = chip !== null || owner !== "all" || owned
   const sorts = SORTS.map((id) => ({ id: `sort:${id}`, label: m(SORT_LABEL[id]), checked: sort === id }))
   const filters = [
@@ -167,6 +177,7 @@ export function ArtifactsHome() {
   // Folders list with the artifacts: the current place's children while browsing; a search, a filter or the Folder chip spans every
   // folder (by name); the trash and the document-tables filter have none.
   const needle = q.trim().toLocaleLowerCase()
+  const kindsShown = !trashed && !missing
   const folderEntries = trashed || owned ? [] : browsing ? childrenOf(tree, current?.id ?? null) : tree.filter((f) => f.name.toLocaleLowerCase().includes(needle))
   const folderFacts = useFolderFacts({
     whoOf: who.find,
@@ -180,14 +191,8 @@ export function ArtifactsHome() {
     <>
       <TopBar title={t("nav.artifacts")} {...(current && { back: { label: t("mobile.chat.back", { place: path?.at(-2)?.name ?? t("nav.artifacts") }), onPress: () => openFolder(current.parentId) } })} crumbs={path && <Crumbs>{crumbsOf(path)}</Crumbs>}>
         {search.button}
-        {phone ? (
-          <Menu
-            trigger={<IconButton className={ACTIVE_TOOL} icon={More} label={t("nav.moreFor", { name: t("nav.artifacts") })} data-active={filtering || trashed || undefined} />}
-            items={[{ type: "section", label: m("sort") }, ...sorts, { type: "section", label: m("filters") }, ...filters, { type: "section", label: m("view") }, ...views, { type: "separator" }, { id: "trash", label: m("trash"), checked: trashed }]}
-            lead="check"
-            onAction={pick}
-          />
-        ) : (
+        {!phone && !open && <SearchField inputRef={field} className="w-65 min-w-0 shrink" label={m("searchLabel")} value={q} onChange={setQ} onKeyDown={(e) => e.key === "Escape" && setQ("")} />}
+        {!phone && (
           <>
             <Menu
               trigger={<IconButton className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
@@ -195,22 +200,15 @@ export function ArtifactsHome() {
               lead="check"
               onAction={pick}
             />
-            <Menu
-              trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={filtering || undefined} />}
-              items={filters}
-              lead="check"
-              onAction={pick}
-            />
-            <Segmented
-              label={m("view")}
-              value={mode}
-              onChange={(id) => pick(`view:${id}`)}
-              iconOnly
-              options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
-            />
-            <IconButton className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => pick("trash")} />
+            <IconButton icon={mode === "grid" ? List : Grid2x2} label={m(mode === "grid" ? "viewList" : "viewGrid")} onPress={() => pick(mode === "grid" ? "view:list" : "view:grid")} />
           </>
         )}
+        <Menu
+          trigger={<IconButton className={ACTIVE_TOOL} icon={More} label={phone ? t("nav.moreFor", { name: t("nav.artifacts") }) : m("filtersAndTrash")} data-active={filtering || trashed || undefined} />}
+          items={[...(phone ? [{ type: "section" as const, label: m("sort") }, ...sorts, { type: "section" as const, label: m("view") }, ...views] : []), { type: "section", label: m("filters") }, ...filters, { type: "separator" }, { id: "trash", label: m("trash"), checked: trashed }]}
+          lead="check"
+          onAction={pick}
+        />
         {current?.canManage && <IconButton icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
         <Menu trigger={<Button variant="primary"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" iconOf={menuIcon} items={newMenu().map((entry) => (entry.type === "item" ? { ...entry, kindId: NEW_KIND[entry.id] } : entry))} onAction={newAction} />
       </TopBar>
@@ -223,32 +221,34 @@ export function ArtifactsHome() {
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a file drop target and a context-menu area; it is not a control (the toolbar and cards inside are). */}
         <div
           ref={main}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto px-(--page-pad) pt-6 pb-4 data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
           data-part="drop-area"
           data-dropping={dragging || undefined}
-          onContextMenu={(e) => { if (e.target === e.currentTarget && !trashed) { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) } }}
+          onContextMenu={(e) => { if ((e.target === e.currentTarget || e.target === e.currentTarget.firstElementChild) && !trashed) { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) } }}
           onDragOver={(e) => { if (hasFiles(e.nativeEvent)) { e.preventDefault(); setDragging(true) } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={(e) => { if (hasFiles(e.nativeEvent)) { const onFolder = e.defaultPrevented; e.preventDefault(); setDragging(false); if (!onFolder) upload([...e.dataTransfer.files]) } }}
         >
-          {search.bar}
-          <ActiveFilters ids={activeFilters({ q: "", chip, owner, owned })} labelOf={filterLabel} onClear={clearFilter} />
-          {uploading.length > 0 && (
-            <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={m("uploadingLabel")}>
-              {uploading.map((u) => (
-                <li key={u.key} className="flex h-14 items-center gap-3 rounded-card bg-surface px-4 text-small" aria-busy="true">
-                  <span className="min-w-0 flex-1 truncate text-fg">{u.name}</span>
-                  <span className="animate-pulse text-fg-muted">{m("uploading")}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {problem && <Banner tone="warning" action={t("common.close")} onAction={() => setProblem(undefined)}>{problem}</Banner>}
-          {missing && <EmptyState scene="artifacts" title={m("folderMissing")} hint={m("folderMissingHint")} action={<Button variant="secondary" size="sm" onPress={() => openFolder(null)}>{m("backToRoot")}</Button>} />}
-          {!missing && folders.state.kind === "failed" && <Failed onRetry={folders.reload} detail={folders.state.message} />}
-          {!missing && folders.state.kind !== "failed" && (state.kind === "loading" || (folderParam !== null && folders.state.kind === "loading")) && <CenterSpinner label={m("loading")} />}
-          {!missing && folders.state.kind !== "failed" && state.kind === "failed" && <Failed onRetry={reload} detail={state.message} />}
-          {!missing && folders.state.kind !== "failed" && state.kind === "ready" && (folderParam === null || folders.state.kind === "ready") && ready(state.data)}
+          <Page className="min-h-full flex-none">
+            {search.bar}
+            <ActiveFilters ids={activeFilters({ q: "", chip: kindsShown && chip !== "folder" ? null : chip, owner, owned })} labelOf={filterLabel} onClear={clearFilter} />
+            {uploading.length > 0 && (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={m("uploadingLabel")}>
+                {uploading.map((u) => (
+                  <li key={u.key} className="flex h-14 items-center gap-3 rounded-card bg-surface px-4 text-small" aria-busy="true">
+                    <span className="min-w-0 flex-1 truncate text-fg">{u.name}</span>
+                    <span className="animate-pulse text-fg-muted">{m("uploading")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {problem && <Banner tone="warning" action={t("common.close")} onAction={() => setProblem(undefined)}>{problem}</Banner>}
+            {missing && <EmptyState scene="artifacts" title={m("folderMissing")} hint={m("folderMissingHint")} action={<Button variant="secondary" size="sm" onPress={() => openFolder(null)}>{m("backToRoot")}</Button>} />}
+            {!missing && folders.state.kind === "failed" && <Failed onRetry={folders.reload} detail={folders.state.message} />}
+            {!missing && folders.state.kind !== "failed" && (state.kind === "loading" || (folderParam !== null && folders.state.kind === "loading")) && <CenterSpinner label={m("loading")} />}
+            {!missing && folders.state.kind !== "failed" && state.kind === "failed" && <Failed onRetry={reload} detail={state.message} />}
+            {!missing && folders.state.kind !== "failed" && state.kind === "ready" && (folderParam === null || folders.state.kind === "ready") && ready(state.data)}
+          </Page>
           {dragging && <p className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-fg-muted" aria-hidden>{m("dropHere")}</p>}
           <p className="sr-only" role="status" aria-live="polite">{dragging ? m("dropHere") : ""}</p>
         </div>
@@ -291,45 +291,82 @@ export function ArtifactsHome() {
 
   function ready(data: readonly ArtifactMeta[]) {
     const shown = sortEntries(filterEntries(entriesOf(data, folderEntries), { chip, owner, owned }), sort)
-    if (shown.length === 0) {
-      const searching = q.trim() !== "" || chip !== null || owner !== "all" || owned
-      const [title, hint] = searching ? [m("noResults"), m("noResultsHint")] : trashed ? [m("emptyTrash"), m("emptyTrashHint")] : current ? [m("emptyFolder"), m("emptyFolderHint")] : [m("empty"), m("emptyHint")]
-      // An empty library or folder offers every way to put something in it, next to the words that explain it.
-      const starters = !searching && !trashed && (
-        <div className="flex flex-wrap justify-center gap-2">
-          {(["document", "sheet", "board"] as const).map((kind) => (
-            <Button key={kind} variant="secondary" size="sm" onPress={() => void create(kind)}>{m(CREATE_LABEL[kind])}</Button>
-          ))}
-          <Button variant="secondary" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button>
-        </div>
-      )
-      return (
-        <EmptyState
-          scene="artifacts"
-          className="my-auto"
-          title={title}
-          hint={hint}
-          action={searching ? <Button variant="secondary" size="sm" onPress={() => { setQ(""); setChip(null); setOwner("all"); setOwned(false) }}>{m("clearFilters")}</Button> : starters}
-        />
-      )
+    const searching = q.trim() !== "" || chip !== null || owner !== "all" || owned
+    // The last change leads the top of the library only; a folder, a search, a filter or the trash is just its list.
+    const lead = browsing && !current && !trashed ? data.reduce<ArtifactMeta | undefined>((last, a) => (!last || a.updatedAt > last.updatedAt ? a : last), undefined) : undefined
+    const folderItems = shown.filter((e) => e.type === "folder")
+    const items = shown.filter((e) => e.type === "artifact" && e.artifact.id !== lead?.id)
+    const context: ArtifactContext = {
+      draggable: !trashed,
+      selectedId: open,
+      whoOf: who.find,
+      placeOf,
+      onOpen: (a, beside) => (trashed ? undefined : beside ? setOpen(a.id) : openFull(a.id)),
+      onMenu: (a, x, y) => showMenu({ x, y, label: shell(trashed ? "menuTrash" : "menuItem"), entries: trashed ? trashItemMenu(a) : listItemMenu(a), on: (id) => itemActions[id]?.(a) })
     }
+    const list = { ...context, folderFacts, mode, onAreaMenu: (x: number, y: number) => !trashed && showMenu({ x, y, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) }
     return (
       <>
-      <ArtifactList
-        folderFacts={folderFacts}
-        draggable={!trashed}
-        items={shown}
-        grouped={sort === "updated"}
-        mode={mode}
-        selectedId={open}
-        whoOf={who.find}
-        placeOf={placeOf}
-        onOpen={(a, beside) => (trashed ? undefined : beside ? setOpen(a.id) : openFull(a.id))}
-        onMenu={(a, x, y) => showMenu({ x, y, label: shell(trashed ? "menuTrash" : "menuItem"), entries: trashed ? trashItemMenu(a) : listItemMenu(a), on: (id) => itemActions[id]?.(a) })}
-        onAreaMenu={(x, y) => !trashed && showMenu({ x, y, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction })}
-      />
-      {hasMore && <Button variant="ghost" size="sm" onPress={loadMore}>{m("loadMore")}</Button>}
+        {lead && <LeadCard artifact={lead} {...context} />}
+        {folderItems.length > 0 && (
+          <section className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className={SECTION_TITLE}>{m("foldersLabel")}</h2>
+              <Button variant="ghost" size="sm" onPress={() => ask({ kind: "new", parentId: current?.id ?? null })}>{m("newFolderTitle")}</Button>
+            </div>
+            <ArtifactList {...list} items={folderItems} grouped={false} label={m("foldersLabel")} />
+          </section>
+        )}
+        {(items.length > 0 || chip !== null) && chip !== "folder" && (
+          <section className="flex flex-col gap-4">
+            <h2 className={SECTION_TITLE}>{m(trashed ? "trash" : q.trim() ? "results" : current ? "inFolder" : "allArtifacts")}</h2>
+            {kindsShown && kindFilters()}
+            {items.length > 0 ? <ArtifactList {...list} items={items} grouped={sort === "updated"} label={m("listLabel")} /> : nothing(searching)}
+            {hasMore && <Button variant="ghost" size="sm" className="self-center" onPress={loadMore}>{m("loadMore")}</Button>}
+          </section>
+        )}
+        {shown.length === 0 && (chip === null || chip === "folder") && nothing(searching)}
       </>
+    )
+  }
+
+  function kindFilters() {
+    return (
+      <fieldset className="m-0 flex min-w-0 flex-wrap gap-1 border-0 p-0" aria-label={m("kindsLabel")}>
+        <button type="button" className={cx(KIND_BUTTON, chip === null ? "bg-control text-fg" : "text-fg-muted")} aria-pressed={chip === null} onClick={() => setChip(null)}>{m("all")}</button>
+        {KIND_FILTERS.map(([id, label]) => {
+          const Icon = KIND_ICON[id]
+          return (
+            <button key={id} type="button" data-kind={id} className={cx(KIND_BUTTON, chip === id ? "bg-control text-fg" : "text-fg-muted")} aria-pressed={chip === id} onClick={() => setChip(id)}>
+              <Icon size={16} strokeWidth={1.6} className="text-(color:--kind)" aria-hidden />
+              {m(label)}
+            </button>
+          )
+        })}
+      </fieldset>
+    )
+  }
+
+  // Nothing to list: what to do about it, by why it is empty.
+  function nothing(searching: boolean) {
+    const [title, hint] = searching ? [m("noResults"), m("noResultsHint")] : trashed ? [m("emptyTrash"), m("emptyTrashHint")] : current ? [m("emptyFolder"), m("emptyFolderHint")] : [m("empty"), m("emptyHint")]
+    // An empty library or folder offers every way to put something in it, next to the words that explain it.
+    const starters = !searching && !trashed && (
+      <div className="flex flex-wrap justify-center gap-2">
+        {(["document", "sheet", "board"] as const).map((kind) => (
+          <Button key={kind} variant="secondary" size="sm" onPress={() => void create(kind)}>{m(CREATE_LABEL[kind])}</Button>
+        ))}
+        <Button variant="secondary" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button>
+      </div>
+    )
+    return (
+      <EmptyState
+        scene="artifacts"
+        className="my-auto"
+        title={title}
+        hint={hint}
+        action={searching ? <Button variant="secondary" size="sm" onPress={() => { setQ(""); setChip(null); setOwner("all"); setOwned(false) }}>{m("clearFilters")}</Button> : starters}
+      />
     )
   }
 }

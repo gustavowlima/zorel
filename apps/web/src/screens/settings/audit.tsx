@@ -3,7 +3,7 @@
 // (one page of 50 and the total); each change opens to everything recorded.
 import { formatTime, t } from "@zorel/i18n"
 import { Button, DatePicker, IconButton, Note, SearchField, Select, SettingsGroup, Collapse, cx , SettingsSkeleton } from "@zorel/ui"
-import { ArrowRight, Check, ChevronRight, Folder, Key, Agent, People, Plug, Shield, Undo, Close } from "@zorel/icons"
+import { ArrowRight, ChevronRight, Folder, Key, Agent, People, Plug, Shield, Undo } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
@@ -94,8 +94,7 @@ function Entries({ data, filtered, page, setPage }: { data: { entries: readonly 
   )
 }
 
-const OUTCOME = { success: Check, denied: Close, failure: Close } as const
-const OUTCOME_TONE = { success: "text-success", denied: "text-warning", failure: "text-danger" } as const
+const OUTCOME_TONE = { success: "text-fg-muted", denied: "text-warning", failure: "text-danger" } as const
 
 /** One line of an entry's details: the field, then what it became. */
 function Detail({ name, children }: { name: string; children: ReactNode }) {
@@ -111,7 +110,6 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
   const [open, setOpen] = useState(false)
   const { glyph } = look(e)
   const Glyph = GLYPHS[glyph]
-  const Outcome = OUTCOME[e.outcome]
   const who =
     e.actor.type === "user"
       ? t("audit.byYou")
@@ -142,7 +140,7 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
           </dl>
         </Collapse>
       </div>
-      <span className={cx("inline-flex min-h-7 flex-none items-center gap-1.5 text-small font-medium", OUTCOME_TONE[e.outcome])} data-outcome={e.outcome}><Outcome size={14} aria-hidden /> <span className={cx(e.outcome === "success" && "phone:sr-only")}>{t(`audit.outcomes.${e.outcome}`)}</span></span>
+      <span className={cx("inline-flex min-h-7 flex-none items-center gap-1.5 text-small", OUTCOME_TONE[e.outcome])} data-outcome={e.outcome}><span className={cx(e.outcome === "success" && "phone:sr-only")}>{t(`audit.outcomes.${e.outcome}`)}</span></span>
       <span className="inline-flex flex-none text-fg-muted [&[data-open]_svg]:rotate-90 [&_svg]:transition-transform [&_svg]:duration-(--dur-fast) motion-reduce:[&_svg]:transition-none" data-open={open || undefined}>
         <IconButton icon={ChevronRight} label={t("audit.details")} aria-expanded={open} aria-controls={id} onPress={() => setOpen(!open)} />
       </span>

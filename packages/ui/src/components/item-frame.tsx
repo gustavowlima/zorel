@@ -1,14 +1,11 @@
-// The frame every Artefatos item shares (an artifact, a folder): the card's outer box, stage, title and foot, the row's columns,
-// and the pointer, menu-key and drop states. ArtifactCard / FolderCard and ArtifactRow / FolderRow only fill the slots, so a folder
-// and a file can never drift apart in size, radius, border, spacing or alignment.
+// What every Artefatos item shares (an artifact, a folder): the row's columns, and the pointer, menu-key and drop states.
+// ArtifactRow / FolderRow only fill the slots, so a folder and a file never drift apart in size, spacing or alignment.
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import { cx } from "../cx"
 
 /** Selected (aria-pressed) and drop-target (data-dropping) look the same: the selection tokens. */
 const STATES = "aria-pressed:bg-select data-[dropping]:bg-select"
 const TITLE = "zr-art-title max-w-full min-w-0 truncate text-body-sm font-medium"
-/** The tinted stage of a card: the item's `--kind` mixed low into the canvas, a hairline of it around. */
-export const KIND_STAGE = "bg-[radial-gradient(120%_90%_at_50%_0%,color-mix(in_srgb,var(--kind)_20%,var(--color-bg-canvas)),color-mix(in_srgb,var(--kind)_9%,var(--color-bg-canvas)))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--kind)_14%,transparent)]"
 
 /** Pointer and keyboard events of an item: open, and the menu at the pointer (or the card's corner for the menu key). */
 export const itemEvents = (onOpen: (event: React.MouseEvent) => void, onMenu?: (x: number, y: number) => void): ButtonHTMLAttributes<HTMLButtonElement> => ({
@@ -26,38 +23,6 @@ export const itemEvents = (onOpen: (event: React.MouseEvent) => void, onMenu?: (
     onMenu(box.left + 16, box.top + 16)
   }
 })
-
-export interface CardFrameProps {
-  /** What the stage draws, and the classes of its background. */
-  stage: ReactNode
-  stageClass: string
-  title: string
-  /** The left of the foot line (icon, words, time). */
-  meta: ReactNode
-  /** A pill or glyph before the avatar. */
-  badge?: ReactNode
-  avatar: ReactNode
-  owner: string
-  /** The hover title of the foot line. */
-  footTitle: string
-  className?: string | undefined
-  button: ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, unknown>
-}
-
-/** A grid card: one button, one tab stop; a 16:10 stage, a one-line title, and a foot with meta, badge and owner. */
-export function CardFrame({ stage, stageClass, title, meta, badge, avatar, owner, footTitle, className, button }: CardFrameProps) {
-  return (
-    <button className={cx("zr-art-card group flex w-full cursor-default flex-col items-start gap-2 rounded-card border border-border bg-surface p-2 text-left text-fg outline-none transition-colors duration-(--dur-fast) [font-family:inherit] hover:bg-hover motion-reduce:transition-none", STATES, className)} {...button}>
-      <span className={cx("zr-art-stage relative isolate aspect-[16/10] w-full overflow-hidden rounded-[calc(var(--radius-card)_-_var(--inset-card))]", stageClass)} aria-hidden>{stage}</span>
-      <span className={cx(TITLE, "px-1")}>{title}</span>
-      <span className="zr-art-foot flex w-full min-w-0 items-center gap-1.5 px-1 pb-0.5 text-label text-fg-dim" title={footTitle}>
-        <span className="zr-art-meta flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap [&>svg]:flex-none">{meta}</span>
-        {badge}
-        <span className="zr-art-owner inline-flex shrink-0" role="img" aria-label={owner}>{avatar}</span>
-      </span>
-    </button>
-  )
-}
 
 export interface RowFrameProps {
   icon: ReactNode
