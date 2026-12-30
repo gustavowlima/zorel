@@ -1,6 +1,6 @@
 /* What utilities cannot say, and what screens still use. Every component in packages/ui is styled with Tailwind utilities in its own .tsx;
    this file keeps (1) the keyframes and animation tokens, the "motion off" variant, the global motion and view-transition rules,
-   (2) the agent face (relative-colour @supports and SVG dash animation), (3) the legacy block below, wrapped in `@layer components`
+   (2) the agent face, (3) the legacy block below, wrapped in `@layer components`
    so a utility always beats it, which still styles classes that screens put on their own elements (delete a rule when its last
    screen uses the component instead), and (4) the memory screen's `.mem-*` rules (unlayered, as they were), for the memory area to move. */
 
@@ -100,30 +100,15 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .diff-del { background: var(--color-diff-del); color: var(--color-danger); border-radius: 3px; text-decoration: line-through; }
 
 
-/* Agent face: three open hexagon rings in a hexagon of the agent's hue (agent-rings.ts draws it; `--hue` colours it). */
-.zr-face { position: relative; display: inline-block; flex: none; line-height: 0; }
-.zr-face > svg { display: block; overflow: visible; }
-.zr-face-back { fill: color-mix(in srgb, var(--hue) 20%, var(--color-bg-canvas)); stroke: color-mix(in srgb, var(--hue) 20%, var(--color-bg-canvas)); transition: fill var(--dur) ease, stroke var(--dur) ease; }
-.zr-face-edge { fill: none; stroke-dasharray: 1 1; stroke-dashoffset: 0; transition: stroke-dashoffset 360ms cubic-bezier(.45, 0, .25, 1) calc(var(--o) * .25s), opacity 200ms ease calc(var(--o) * .25s), stroke var(--dur) ease; }
-/* A closed edge retracts from its start and fades; opening draws it again, outer ring first. */
-.zr-face-edge[data-off] { stroke-dashoffset: 1; opacity: 0; transition-delay: 0s; }
-@media (prefers-reduced-motion: reduce) { .zr-face-back, .zr-face-edge { transition: none; } }
-.zr-face-t0 { stroke: var(--hue); }
-.zr-face-t1 { stroke: color-mix(in srgb, var(--hue) 50%, white); }
-.zr-face-t2 { stroke: color-mix(in srgb, var(--hue) 45%, black); }
-.zr-face-t3 { stroke: color-mix(in srgb, var(--hue) 75%, white); }
-/* Tones by lightness with the hue's own chroma kept (mixing toward black or white greys warm hues like lime, gold and sand into mud;
-   the teal read well, the rest now match it). Engines without relative colours keep the mixes above. */
-@supports (color: oklch(from red l c h)) {
-  .zr-face-back { fill: oklch(from var(--hue) calc(l * .42) calc(c * .5) h); stroke: oklch(from var(--hue) calc(l * .42) calc(c * .5) h); }
-  .zr-face-t1 { stroke: oklch(from var(--hue) calc(l + (1 - l) * .32) calc(c * .85) h); }
-  .zr-face-t2 { stroke: oklch(from var(--hue) calc(l * .68) calc(c * 1.05) h); }
-  .zr-face-t3 { stroke: oklch(from var(--hue) calc(l + (1 - l) * .58) calc(c * .6) h); }
-}
-/* Working: the lines retract and draw again, outer ring first. */
-.zr-face-working .zr-face-edge { stroke-dasharray: 1 1; animation: zr-face-rebuild 4.2s cubic-bezier(.45, 0, .25, 1) infinite; animation-delay: calc(var(--o) * 1s); }
-@keyframes zr-face-rebuild { 0% { stroke-dashoffset: 1; } 28%, 72% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
-@media (prefers-reduced-motion: reduce) { .zr-face-working .zr-face-edge { animation: none; stroke-dasharray: none; } }
+/* Agent face: a rounded square tinted with the agent's hue (`--hue`), a hairline of it inside, and two eyes (face.ts). */
+.zr-face { display: inline-block; flex: none; line-height: 0; border-radius: 30%; background: color-mix(in srgb, var(--hue) 20%, #1a1a1a); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 34%, transparent); transition: background-color var(--dur) ease, box-shadow var(--dur) ease; }
+.zr-face > svg { display: block; fill: color-mix(in srgb, var(--hue) 70%, white); }
+.zr-face path { stroke: color-mix(in srgb, var(--hue) 70%, white); }
+.zr-face-eyes { transform-origin: 12px 12px; }
+/* Working: now and then the eyes look aside and blink. */
+.zr-face-working .zr-face-eyes { animation: zr-face-look 4.2s ease-in-out infinite; }
+@keyframes zr-face-look { 0%, 36%, 68%, 82%, 90%, 100% { transform: none; } 44%, 60% { transform: translateX(1.8px); } 86% { transform: scaleY(0.15); } }
+@media (prefers-reduced-motion: reduce) { .zr-face { transition: none; } .zr-face-working .zr-face-eyes { animation: none; } }
 
 /* ---- Legacy: classes screens still put on their own elements. In the components layer, so utilities beat it. ---- */
 @layer components {
@@ -146,7 +131,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   .zr-input[data-size="sm"] { padding: 0 12px; font-size: var(--text-small); }
   .zr-search-key { flex: none; font: inherit; font-size: var(--text-label); padding: 2px 7px; border-radius: var(--radius-tag); background: var(--color-bg-hover); }
   /* card, spinner */
-  .zr-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 16px; }
+  .zr-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 20px; }
   .zr-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-accent); border-radius: 50%; animation: zr-spin 0.8s linear infinite; }
   @keyframes zr-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .zr-spinner { animation-duration: 3s; } }
@@ -200,7 +185,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   /* skeleton */
   .zr-skel-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
   .zr-skel { display: block; width: var(--w, 100%); background: var(--color-bg-surface); border-radius: var(--radius-card); }
-  .zr-skel-row { height: 56px; }
+  .zr-skel-row { height: var(--row-h); }
   .zr-skel { position: relative; overflow: hidden; }
   .zr-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-shimmer), transparent); transform: translateX(-100%); animation: zr-sweep 1.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .zr-skel::after { animation: none; } }
@@ -214,8 +199,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-head { display: flex; flex-direction: column; gap: 10px; }
 .mem-tabs-row { display: flex; align-items: center; gap: 12px; }
 .mem-owner-filter { margin-left: auto; background: var(--color-bg-hover); color: var(--color-text-secondary); font-weight: 400; }
-.mem-seg { align-self: auto; }
-.mem-count { margin-left: 6px; color: var(--color-text-dim); font-size: var(--text-label); }
 .mem-audience, .mem-meta { font-size: var(--text-small); color: var(--color-text-muted); }
 .mem-audience { padding: 0 4px; margin-top: -4px; }
 .mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

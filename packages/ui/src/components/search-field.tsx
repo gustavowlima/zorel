@@ -31,7 +31,7 @@ export function SearchField({ label, value, onChange, size = "md", fill = false,
   return (
     <label className={cx(searchStyles({ size, fill }), className)} data-size={size} data-fill={fill || undefined}>
       <Search size={16} aria-hidden />
-      <input {...input} ref={inputRef} className="min-w-0 flex-1 border-0 bg-transparent text-body-sm text-fg outline-0 [font-family:inherit] placeholder:text-fg-muted [&::-webkit-search-cancel-button]:hidden" type="search" aria-label={label} placeholder={input.placeholder ?? label} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input {...input} ref={inputRef} className="min-w-0 flex-1 border-0 bg-transparent text-body text-fg outline-0 [font-family:inherit] placeholder:text-fg-muted [&::-webkit-search-cancel-button]:hidden" type="search" aria-label={label} placeholder={input.placeholder ?? label} value={value} onChange={(e) => onChange(e.target.value)} />
       {trailing}
     </label>
   )

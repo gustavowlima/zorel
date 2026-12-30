@@ -1,8 +1,7 @@
 import { Folder, Lock, People } from "@zorel/icons"
 import type { HTMLAttributes, ReactNode } from "react"
 import { cx } from "../cx"
-import { FolderArt } from "./folder-art"
-import { CardFrame, itemEvents, KIND_STAGE, RowFrame } from "./item-frame"
+import { itemEvents, RowFrame } from "./item-frame"
 
 export interface FolderItemProps {
   /** Lets a screen find the folder again (to give it focus). */
@@ -18,9 +17,7 @@ export interface FolderItemProps {
   owner: string
   /** Shared beyond its creator: a quiet people glyph (its words). */
   sharedLabel?: string | undefined
-  /** Nothing inside: the drawing shows an empty folder. */
-  empty?: boolean | undefined
-  /** Seen only because of something inside it: the plate shows a lock. */
+  /** Seen only because of something inside it: the icon is a lock. */
   locked?: boolean | undefined
   /** An artifact is being dragged over it: it will land here. */
   dropping?: boolean | undefined
@@ -40,36 +37,23 @@ const button = ({ id, dropping, onOpen, onMenu, dropProps }: FolderItemProps) =>
   "data-dropping": dropping || undefined
 })
 
-/** A stable small number from the name, so each folder is drawn a little differently. */
-const seedOf = (name: string) => [...name].reduce((n, c) => n + c.charCodeAt(0), 0)
-
 const Shared = ({ label }: { label: string }) => (
   <span className="inline-flex shrink-0 text-fg-dim" title={label} role="img" aria-label={label}><People size={14} strokeWidth={1.6} /></span>
 )
 
-/** A folder in the grid: the same card as an artifact's (CardFrame), its stage the folder drawing. */
+/** A folder in the grid: an icon tile, its name and how much it holds, and who made it. */
 export function FolderCard(item: FolderItemProps) {
-  const meta = (
-    <>
-      <Folder size={12} strokeWidth={1.6} className="text-(color:--kind)" aria-hidden />
-      <span className="zr-art-kind min-w-0 truncate text-fg-muted">{item.kind}</span>
-      <span aria-hidden>·</span>
-      <span className="zr-art-time whitespace-nowrap">{item.time}</span>
-    </>
-  )
+  const Icon = item.locked ? Lock : Folder
   return (
-    <CardFrame
-      stage={<FolderArt state={item.locked ? "restricted" : item.empty ? "empty" : "filled"} seed={seedOf(item.name)} />}
-      stageClass={KIND_STAGE}
-      title={item.name}
-      meta={meta}
-      badge={item.sharedLabel && <Shared label={item.sharedLabel} />}
-      avatar={item.avatar}
-      owner={item.owner}
-      footTitle={item.owner}
-      className={cx("zr-folder zr-folder-card", item.className)}
-      button={button(item)}
-    />
+    <button className={cx("zr-folder zr-folder-card flex w-full min-w-0 cursor-default items-center gap-3.5 rounded-card border border-border bg-surface px-4 py-3.5 text-left text-fg outline-none transition-colors duration-(--dur-fast) [font-family:inherit] hover:bg-hover active:bg-select data-[dropping]:bg-select motion-reduce:transition-none", item.className)} {...button(item)}>
+      <span className="grid size-9 flex-none place-items-center rounded-control bg-control" aria-hidden><Icon size={18} strokeWidth={1.6} /></span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body leading-body font-medium">{item.name}</span>
+        <span className="truncate text-small leading-small text-fg-muted">{item.summary}</span>
+      </span>
+      {item.sharedLabel && <Shared label={item.sharedLabel} />}
+      <span className="inline-flex shrink-0" role="img" aria-label={item.owner}>{item.avatar}</span>
+    </button>
   )
 }
 

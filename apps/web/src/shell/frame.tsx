@@ -96,7 +96,7 @@ export function Frame() {
           {phone && <ServerUpdateBanner />}
           {/* The screen. Settings scrolls its own column, so this must not add a second scrollbar. */}
           <div ref={setOver} className="relative z-20 h-0 flex-none" />
-          <main {...screenScroll} data-chat-canvas={/^\/chat\/[^/]+(?:\/|$)/.test(location.pathname) || undefined} className="zr-screen-canvas min-h-0 flex-1 overflow-auto bg-canvas [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
+          <main {...screenScroll} className="min-h-0 flex-1 overflow-auto bg-canvas [view-transition-name:screen] phone:[view-transition-name:none] has-[.zr-settings]:overflow-clip">
             <PhoneMenuOpener.Provider value={phone ? toggleSidebar : undefined}>
             <SideColumnSlot.Provider value={side}>
             <TopBarSlot.Provider value={slot}>

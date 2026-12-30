@@ -1,11 +1,11 @@
-// An agent's avatar, as the web draws it: three concentric hexagon rings, some edges open, inside a hexagon of the agent's hue
-// (20% over the canvas). The drawing comes from the agent's name (agent-rings in the contracts: the same name always draws the
-// same); the ring tones are tints and shades of the one hue, never white. Working: the edges retract and draw again, outer
-// ring first (still under reduced motion). Waiting on you: an amber dot at the corner. Decorative: the row around it says who.
-import { AGENT_HUES, type Agent, geometry, ringsOf, vertex } from "@zorel/contracts"
-import { useEffect, useMemo, useRef } from "react"
+// An agent's avatar, as the web draws it (@zorel/ui/face): a rounded square tinted with the agent's hue, a hairline of it
+// inside, and two eyes whose shape comes from the name. Working: the eyes look aside and blink (still under reduced motion).
+// Waiting on you: an amber dot at the corner. Decorative: the row around it says who.
+import { AGENT_HUES, type Agent } from "@zorel/contracts"
+import { EYES, eyesOf, faceBox } from "@zorel/ui/face"
+import { useEffect, useRef } from "react"
 import { Animated, Easing, Platform, useColorScheme, View } from "react-native"
-import Svg, { Line, Polygon } from "react-native-svg"
+import Svg, { Path, Rect } from "react-native-svg"
 import { useReducedMotion } from "./motion"
 import { agentHues, color, palette } from "./theme"
 
@@ -34,82 +34,53 @@ export function mix(a: string, pct: number, b: string | Rgb): string {
   return `#${from.map((x, i) => Math.round((x * pct + (to[i] as number) * (100 - pct)) / 100).toString(16).padStart(2, "0")).join("")}`
 }
 
-/** The four ring tones of a hue (the web's zr-face-t0..t3) and the background hexagon's fill. */
-export const tonesOf = (hue: string, canvas: string) => ({
-  rings: [hue, mix(hue, 50, WHITE), mix(hue, 45, BLACK), mix(hue, 75, WHITE)] as const,
-  back: mix(hue, 20, canvas)
-})
-
-const PERIOD = 4200 // ms, one retract-and-draw loop
-const EASE = Easing.bezier(0.45, 0, 0.25, 1)
-const STEPS = 48
-
-// The web's keyframes: the offset goes 1 -> 0 (0..28%), holds at 0 (..72%), then 0 -> -1, in edge lengths.
-const offsetAt = (p: number) => (p < 0.28 ? 1 - EASE(p / 0.28) : p <= 0.72 ? 0 : -EASE((p - 0.72) / 0.28))
-
-/** One edge's dash offset along the shared 0..1 clock: the same keyframes started `delay` (a fraction of the period) late. */
-function offsetRange(delay: number, length: number) {
-  const points = new Map<number, number>()
-  const at = (c: number, p: number) => points.set(c, offsetAt(p % 1) * length)
-  for (let i = 0; i < STEPS; i++) at((delay + i / STEPS) % 1, i / STEPS)
-  at((delay + 1 - 1e-4) % 1, 1 - 1e-4) // the last instant before the line starts over
-  at(0, (1 - delay) % 1)
-  at(1, (1 - delay) % 1)
-  const sorted = [...points].sort((x, y) => x[0] - y[0])
-  return { inputRange: sorted.map(([c]) => c), outputRange: sorted.map(([, v]) => v) }
-}
-
-const AnimatedLine = Animated.createAnimatedComponent(Line)
-
-const hexPoints = (r: number) => Array.from({ length: 6 }, (_, j) => vertex(j, r).join(",")).join(" ")
+const PERIOD = 4200 // ms, one look aside and blink
 
 export function Face({ name, tone, size, state = "idle" }: { name: string; tone: string | 0; size: number; state?: FaceState }) {
   const hue = tone || agentHues[0]
   const scheme = useColorScheme()
-  const canvas = palette[Platform.OS === "ios" && scheme === "light" ? "light" : "dark"].canvas
+  // On the iPhone's light surfaces the tint sits over the canvas and the eyes darken instead of lightening.
+  const light = Platform.OS === "ios" && scheme === "light"
+  const ink = mix(hue, 70, light ? BLACK : WHITE)
   const reduced = useReducedMotion()
   const working = state === "working" && !reduced
   const clock = useRef(new Animated.Value(0)).current
   useEffect(() => {
     if (!working) return
-    const loop = Animated.loop(Animated.timing(clock, { toValue: 1, duration: PERIOD, easing: Easing.linear, useNativeDriver: false }))
+    const loop = Animated.loop(Animated.timing(clock, { toValue: 1, duration: PERIOD, easing: Easing.linear, useNativeDriver: true }))
     loop.start()
     return () => {
       loop.stop()
       clock.setValue(0)
     }
   }, [working, clock])
-  const { radii, width, back, corner } = geometry(size)
-  const tones = useMemo(() => tonesOf(hue, canvas), [hue, canvas])
-  const rings = useMemo(() => ringsOf(name.trim() || "agent"), [name])
-  // Built once per drawing: the animated edges each hold an interpolation of the shared clock.
-  const edges = useMemo(
-    () =>
-      radii.map((r, k) =>
-        (rings[k]?.edges ?? []).map((on, j) => {
-          if (!on) return null
-          const [x1, y1] = vertex(j, r)
-          const [x2, y2] = vertex((j + 1) % 6, r)
-          const line = { x1, y1, x2, y2, stroke: tones.rings[rings[k]?.tone ?? 0] ?? hue, strokeWidth: width, strokeLinecap: "round" as const }
-          // A regular hexagon's side is its radius: the dash is one edge long.
-          return working ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the rings and their edges are a fixed geometry that never reorders
-            <AnimatedLine key={`${k}-${j}`} {...line} strokeDasharray={[r, r]} strokeDashoffset={clock.interpolate(offsetRange((k * 0.35 + j * 0.07) / (PERIOD / 1000), r))} />
-          ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the rings and their edges are a fixed geometry that never reorders
-            <Line key={`${k}-${j}`} {...line} />
-          )
-        })
-      ),
-    [radii, rings, tones, hue, width, working, clock]
-  )
+  const shape = eyesOf(name.trim() || "agent")
+  const eyes = EYES[shape]
+  const box = faceBox(size)
+  const aside = (1.8 / Number(box.split(" ")[2])) * size
+  const line = size < 20 ? 20 / size : 24 / size // one px, in the box's units
+  const inset = size < 20 ? 2 : 0
   const dot = Math.max(10, Math.min(12, Math.round(size * 0.28)))
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}>
-      <Svg viewBox="0 0 100 100" width={size} height={size}>
-        <Polygon points={hexPoints(back)} fill={tones.back} stroke={tones.back} strokeWidth={corner * 2} strokeLinejoin="round" />
-        {edges}
+      <Svg viewBox={box} width={size} height={size}>
+        <Rect x={inset + line / 2} y={inset + line / 2} width={24 - 2 * inset - line} height={24 - 2 * inset - line} rx={(24 - 2 * inset) * 0.3 - line / 2} fill={mix(hue, 20, light ? palette.light.canvas : "#1a1a1a")} stroke={hue} strokeOpacity={0.34} strokeWidth={line} />
       </Svg>
+      <Animated.View
+        style={{
+          position: "absolute",
+          width: size,
+          height: size,
+          transform: [
+            { translateX: clock.interpolate({ inputRange: [0, 0.36, 0.44, 0.6, 0.68, 1], outputRange: [0, 0, aside, aside, 0, 0] }) },
+            { scaleY: clock.interpolate({ inputRange: [0, 0.82, 0.86, 0.9, 1], outputRange: [1, 1, 0.15, 1, 1] }) }
+          ]
+        }}
+      >
+        <Svg viewBox={box} width={size} height={size}>
+          {"path" in eyes ? <Path d={eyes.path} fill="none" stroke={ink} strokeWidth={eyes.stroke} strokeLinecap="round" /> : eyes.rects.map((eye) => <Rect key={eye.x} {...eye} fill={ink} />)}
+        </Svg>
+      </Animated.View>
       {state === "waiting" && <View style={{ position: "absolute", right: -2, top: -2, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color.warning, borderWidth: 2, borderColor: color.canvas }} />}
     </View>
   )

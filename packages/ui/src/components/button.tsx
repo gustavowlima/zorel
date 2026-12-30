@@ -19,14 +19,14 @@ export const buttonStyles = cva(
       variant: {
         primary: "bg-accent text-on-accent data-[hovered]:bg-accent-hover data-[disabled]:opacity-45",
         secondary: "bg-control text-fg data-[hovered]:bg-bg-control-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
-        ghost: "bg-transparent text-fg-secondary data-[hovered]:bg-hover data-[hovered]:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
+        ghost: "bg-transparent text-fg-muted data-[hovered]:bg-hover data-[hovered]:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
         danger: "bg-danger-soft text-danger",
         link: "h-auto bg-transparent p-0 text-small font-normal text-accent-text data-[hovered]:underline"
       },
       size: {
         xs: "h-(--control-h-xs) gap-1.5 px-2.5 text-small",
         sm: "h-(--control-h-sm) px-3",
-        md: "h-(--control-h) px-4",
+        md: "h-(--control-h) px-3.5",
         lg: "h-(--control-h-lg) px-5"
       }
     },

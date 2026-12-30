@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth": "./src/auth.ts",
+    "./face": "./src/face.ts",
     "./model-picker": "./src/model-picker.ts",
     "./memory-map": "./src/memory-map.ts",
     "./reply-ending": "./src/reply-ending.ts",

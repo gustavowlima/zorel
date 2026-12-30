@@ -3,7 +3,7 @@ import { cva } from "class-variance-authority"
 import { cx } from "../cx"
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={cx("zr-card rounded-card border border-border bg-surface p-4 transition-colors duration-(--dur-fast)", className)} />
+  return <div {...props} className={cx("zr-card rounded-card border border-border bg-surface p-5 transition-colors duration-(--dur-fast)", className)} />
 }
 
 /** A screen's content: one centred column (--page-max), the same the top bar's title stands on. `wide` fills the sheet: a board, a

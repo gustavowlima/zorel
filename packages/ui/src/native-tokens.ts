@@ -35,17 +35,17 @@ export const dark = {
 } as const
 
 export const agentHues = [
-  "#9d6bf5",
-  "#14b8a6",
-  "#f0479a",
-  "#aab82c",
-  "#dd96cd",
-  "#eb9a75",
-  "#60bdeb",
-  "#8fb0f8",
-  "#c4b25b",
-  "#99bb9f",
-  "#c6ac8f",
+  "#ab8ffa",
+  "#3ccfb8",
+  "#f56ca4",
+  "#c3cf45",
+  "#e682da",
+  "#f29a70",
+  "#6cb8f6",
+  "#8c93f8",
+  "#d9c05a",
+  "#8fd475",
+  "#d9b48a",
   "#a7b2c1"
 ] as const
 

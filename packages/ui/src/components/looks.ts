@@ -61,18 +61,18 @@ export const fieldHintStyles = "zr-field-hint text-small leading-small text-fg-m
 /** Read by assistive technology only: the label stays in the accessible name. */
 export const visuallyHidden = "zr-visually-hidden absolute -m-px size-px overflow-hidden whitespace-nowrap border-0 p-0 [clip:rect(0_0_0_0)]"
 
-/** Tabs and segmented controls: one lighter grey pill (`SelectionIndicator`) slides to the chosen one. */
-export const segmentTrayStyles = "inline-flex h-(--control-h) items-center gap-0.5 rounded-control bg-hover p-(--segment-inset) inset-ring-1 inset-ring-border"
+/** Tabs and segmented controls: plain words in muted ink, no tray; one grey pill (`SelectionIndicator`) slides to the chosen one. */
+export const segmentTrayStyles = "inline-flex h-(--control-h) items-center gap-1"
 export const segmentStyles = cva(
-  "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-seg text-body leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg-secondary data-[selected]:text-fg motion-reduce:transition-none",
-  { variants: { pad: { tab: "px-3.5", segment: "px-3", icon: "px-2.5" } }, defaultVariants: { pad: "tab" } }
+  "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-control text-body leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg data-[hovered]:not-data-[selected]:bg-hover data-[selected]:text-fg motion-reduce:transition-none",
+  { variants: { pad: { tab: "px-3", segment: "px-3", icon: "px-2.5" } }, defaultVariants: { pad: "tab" } }
 )
 export const selectionIndicatorStyles =
-  "zr-sel absolute inset-0 z-0 rounded-seg bg-control-active transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
+  "zr-sel absolute inset-0 z-0 rounded-control bg-control transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
 export const selectionLabelStyles = "zr-sel-label relative z-1 inline-flex items-center gap-[inherit]"
 
 /** The closed select: a field-style control (the input's fill and border), not a grey button, so it sits with inputs.
- *  `filter` narrows what a page shows: the tray of the tabs and segments it sits beside, fitted to its text.
+ *  `filter` narrows what a page shows: filled like a secondary button, fitted to its text.
  *  It goes after `buttonStyles` in `cx`, so these utilities replace the button's. `toolbar` is quiet like a ToolButton (no fill or border at rest). */
 export const selectTriggerStyles = cva(
   "zr-select-trigger rounded-item max-w-full justify-between gap-2 outline-none transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[pressed]:scale-100 [&_[data-placeholder]]:text-fg-muted [&_.zr-select-hint]:hidden [&_.zr-select-value>span:empty]:hidden [&_.zr-menu-check]:hidden aria-expanded:[&_.zr-select-chevron]:rotate-180",
@@ -80,7 +80,7 @@ export const selectTriggerStyles = cva(
     variants: {
       variant: {
         field: "min-w-40 border border-border-field bg-field font-normal text-fg data-[hovered]:border-border-field-hover aria-expanded:border-border-field-focus data-[focus-visible]:border-border-field-focus",
-        filter: "min-w-0 border-0 bg-hover font-medium text-fg inset-ring-1 inset-ring-border data-[hovered]:bg-control-hover aria-expanded:bg-control-hover data-[focus-visible]:bg-control-hover",
+        filter: "min-w-0 border-0 bg-control font-medium text-fg data-[hovered]:bg-bg-control-hover aria-expanded:bg-bg-control-hover data-[focus-visible]:bg-bg-control-hover",
         toolbar:
           "h-(--control-h-sm) min-w-0 gap-1.5 border-0 bg-transparent pr-1.5 pl-2 text-small text-fg-secondary data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:bg-hover"
       },

@@ -90,17 +90,17 @@
   --color-top-light: rgba(255, 255, 255, 0);
   --color-overlay: rgb(0 0 0 / 50%);
   --color-provider-anthropic: rgba(217, 119, 87, 1);
-  --color-agent-1: rgba(157, 107, 245, 1);
-  --color-agent-2: rgba(20, 184, 166, 1);
-  --color-agent-3: rgba(240, 71, 154, 1);
-  --color-agent-4: rgba(170, 184, 44, 1);
-  --color-agent-5: rgba(221, 150, 205, 1);
-  --color-agent-6: rgba(235, 154, 117, 1);
-  --color-agent-7: rgba(96, 189, 235, 1);
-  --color-agent-8: rgba(143, 176, 248, 1);
-  --color-agent-9: rgba(196, 178, 91, 1);
-  --color-agent-10: rgba(153, 187, 159, 1);
-  --color-agent-11: rgba(198, 172, 143, 1);
+  --color-agent-1: rgba(171, 143, 250, 1);
+  --color-agent-2: rgba(60, 207, 184, 1);
+  --color-agent-3: rgba(245, 108, 164, 1);
+  --color-agent-4: rgba(195, 207, 69, 1);
+  --color-agent-5: rgba(230, 130, 218, 1);
+  --color-agent-6: rgba(242, 154, 112, 1);
+  --color-agent-7: rgba(108, 184, 246, 1);
+  --color-agent-8: rgba(140, 147, 248, 1);
+  --color-agent-9: rgba(217, 192, 90, 1);
+  --color-agent-10: rgba(143, 212, 117, 1);
+  --color-agent-11: rgba(217, 180, 138, 1);
   --color-agent-12: rgba(167, 178, 193, 1);
   /* Geist, served by the app itself (fonts.css); a letter it lacks falls to the system's font. */
   --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
