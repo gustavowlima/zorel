@@ -59,15 +59,12 @@
   --color-brand-blue: #007cf7;
   --color-brand-violet: #795cf6;
   --color-brand-soft: #bcd4ff;
-  --color-brand-glow: rgb(0 124 247 / 14%);
   --color-accent: rgba(39, 103, 217, 1);
-  --color-accent-hover: rgba(31, 88, 191, 1);
   --color-accent-text: #8fb9ff;
   --color-accent-soft: rgb(39 103 217 / 20%);
   --color-accent-faint: rgb(39 103 217 / 10%);
   --color-accent-line: rgb(39 103 217 / 48%);
   --color-success: rgba(90, 200, 144, 1);
-  --color-success-faint: rgba(90, 200, 144, 0.07);
   --color-warning: rgba(233, 168, 76, 1);
   --color-warning-yellow: #dfc35a;
   --color-warning-soft: rgba(233, 168, 76, 0.15); /* the waiting count on Notificações */
@@ -85,9 +82,6 @@
   --color-illus-line-1: #444444;
   --color-illus-line-2: #616161;
   --color-illus-sheet: #bcbcbc;
-  --color-illus-sheet-1: #7f7f7f;
-  --color-illus-sheet-2: #9f9f9f;
-  --color-illus-prong: #b1b1b1;
   --color-dialog: #1c1c1f;
   --color-border-floating: rgb(255 255 255 / 12%);
   --color-border-field-focus: rgb(146 187 255 / 60%);
@@ -96,10 +90,7 @@
   /* A card inside a floating layer (dialog, popover): a step lighter than the layer, as a card on a page is (components.css). */
   --color-float-surface: #28282d;
   --color-float-raised: #323238;
-  --color-highlight: rgba(255, 255, 255, 0);
-  --color-top-light: rgba(255, 255, 255, 0);
   --color-overlay: rgb(0 0 0 / 50%);
-  --color-provider-anthropic: rgba(217, 119, 87, 1);
   --color-agent-1: rgba(171, 143, 250, 1);
   --color-agent-2: rgba(60, 207, 184, 1);
   --color-agent-3: rgba(245, 108, 164, 1);
@@ -148,7 +139,6 @@
   --dialog-w-md: 520px;
   --dialog-w-lg: 640px;
   --nav-h: 36px;
-  --nav-h-tall: 56px;
   --row-h: 68px;
   /* Buttons, fields and tab groups share the same outer curve. */
   --radius-tag: 6px;
@@ -157,7 +147,6 @@
   --radius-inset: calc(var(--radius-menu) - 4px); /* a row that fills a menu's 4px padding: concentric with its corner (outer radius minus the gap) */
   --radius-item: 10px;
   --radius-bubble: 18px; /* your own message in a chat */
-  --radius-tile: 12px; /* a small card in a column: a board's task card, a folded column */
   /* A box on a page has one corner, whatever it is called. */
   --radius-block: 16px;
   --radius-card: 16px;
@@ -187,7 +176,6 @@
   --shadow-solid: 0 1px 2px rgb(0 0 0 / 0.3); /* the solid button */
   --shadow-knob: 0 1px 3px rgb(0 0 0 / 0.4); /* a switch or stepper knob */
   --color-shimmer: rgba(255, 255, 255, 0.045); /* the moving highlight of a skeleton */
-  --color-mix-light: white; /* what the accent text tone mixes toward (accent.ts): light on dark, ink on light */
   /* One colour per artifact kind: identity only (never an action; actions stay on the accent). Each has
      4.5:1 or better against the dark surfaces; the kind's icon and word always travel with it, so colour is never the only cue.
      html reads as a document and a diagram as a board (data-kind aliases in components.css). */

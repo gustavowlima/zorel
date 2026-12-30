@@ -199,11 +199,9 @@ svg.l { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .av.d { color: var(--color-agent-4); }
 .av { width: 20px; height: 20px; flex: none; fill: none; }
 .orbit .av { width: 3em; height: 3em; }
-symbol polygon { fill: oklch(from currentColor calc(l * .42) calc(c * .5) h); stroke: oklch(from currentColor calc(l * .42) calc(c * .5) h); }
-.tone0 { stroke: currentColor; }
-.tone1 { stroke: oklch(from currentColor calc(l + (1 - l) * .32) calc(c * .85) h); }
-.tone2 { stroke: oklch(from currentColor calc(l * .68) calc(c * 1.05) h); }
-.tone3 { stroke: oklch(from currentColor calc(l + (1 - l) * .58) calc(c * .6) h); }
+.face { fill: color-mix(in srgb, currentColor 20%, #1a1a1a); stroke: color-mix(in srgb, currentColor 34%, transparent); }
+.eye { fill: color-mix(in srgb, currentColor 70%, white); }
+.brow { stroke: color-mix(in srgb, currentColor 70%, white); stroke-width: 2.1; stroke-linecap: round; }
 .tasks { display: flex; flex-direction: column; gap: 6px; }
 .task { display: flex; align-items: center; gap: var(--space-2xs); padding: 8px 10px; border-radius: var(--radius-sm); background: var(--color-row); box-shadow: inset 0 0 0 1px var(--color-rim); min-width: 0; }
 .task span:not(.av):not(.st) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -495,45 +493,11 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
   <symbol id="claude" viewBox="0 0 24 24"><path fill="#D97757" d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></symbol>
   <symbol id="codex" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z"/></symbol>
   <symbol id="opencode" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M16 6H8v12h8V6zm4 16H4V2h16v20z"/></symbol>
-  <!-- Static AgentFace variants from packages/contracts/src/agent-rings.ts -->
-  <symbol id="Alice20" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="10">
-    <polygon points="50.0,5.2 88.8,27.6 88.8,72.4 50.0,94.8 11.2,72.4 11.2,27.6" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone3" d="M50.0,14.0L81.2,32.0M18.8,68.0L18.8,32.0"/>
-    <path class="tone0" d="M65.6,41.0L65.6,59.0M65.6,59.0L50.0,68.0"/>
-  </symbol>
-  <symbol id="Caio20" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="10">
-    <polygon points="50.0,5.2 88.8,27.6 88.8,72.4 50.0,94.8 11.2,72.4 11.2,27.6" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone2" d="M50.0,14.0L81.2,32.0M81.2,32.0L81.2,68.0M81.2,68.0L50.0,86.0M18.8,68.0L18.8,32.0M18.8,32.0L50.0,14.0"/>
-    <path class="tone1" d="M50.0,32.0L65.6,41.0M65.6,41.0L65.6,59.0M34.4,59.0L34.4,41.0M34.4,41.0L50.0,32.0"/>
-  </symbol>
-  <symbol id="Clara20" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="10">
-    <polygon points="50.0,5.2 88.8,27.6 88.8,72.4 50.0,94.8 11.2,72.4 11.2,27.6" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone1" d="M50.0,14.0L81.2,32.0M81.2,32.0L81.2,68.0M81.2,68.0L50.0,86.0M50.0,86.0L18.8,68.0"/>
-    <path class="tone3" d="M50.0,32.0L65.6,41.0M65.6,41.0L65.6,59.0M65.6,59.0L50.0,68.0M34.4,59.0L34.4,41.0M34.4,41.0L50.0,32.0"/>
-  </symbol>
-  <symbol id="Marta20" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="10">
-    <polygon points="50.0,5.2 88.8,27.6 88.8,72.4 50.0,94.8 11.2,72.4 11.2,27.6" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone3" d="M50.0,14.0L81.2,32.0M81.2,68.0L50.0,86.0M50.0,86.0L18.8,68.0M18.8,32.0L50.0,14.0"/>
-    <path class="tone0" d="M65.6,41.0L65.6,59.0M65.6,59.0L50.0,68.0"/>
-  </symbol>
-  <symbol id="Alice40" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="6.6">
-    <polygon points="50.0,6.3 87.9,28.1 87.9,71.9 50.0,93.7 12.1,71.9 12.1,28.1" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone3" d="M50.0,12.0L82.9,31.0M17.1,69.0L17.1,31.0"/>
-    <path class="tone0" d="M71.7,37.5L71.7,62.5M71.7,62.5L50.0,75.0"/>
-    <path class="tone2" d="M50.0,38.0L60.4,44.0M60.4,44.0L60.4,56.0M60.4,56.0L50.0,62.0M39.6,56.0L39.6,44.0M39.6,44.0L50.0,38.0"/>
-  </symbol>
-  <symbol id="Caio40" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="6.6">
-    <polygon points="50.0,6.3 87.9,28.1 87.9,71.9 50.0,93.7 12.1,71.9 12.1,28.1" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone2" d="M50.0,12.0L82.9,31.0M82.9,31.0L82.9,69.0M82.9,69.0L50.0,88.0M17.1,69.0L17.1,31.0M17.1,31.0L50.0,12.0"/>
-    <path class="tone1" d="M50.0,25.0L71.7,37.5M71.7,37.5L71.7,62.5M28.3,62.5L28.3,37.5M28.3,37.5L50.0,25.0"/>
-    <path class="tone3" d="M50.0,38.0L60.4,44.0M60.4,44.0L60.4,56.0M50.0,62.0L39.6,56.0M39.6,56.0L39.6,44.0M39.6,44.0L50.0,38.0"/>
-  </symbol>
-  <symbol id="Clara40" viewBox="0 0 100 100" stroke-linecap="round" stroke-width="6.6">
-    <polygon points="50.0,6.3 87.9,28.1 87.9,71.9 50.0,93.7 12.1,71.9 12.1,28.1" stroke-linejoin="round" stroke-width="6"/>
-    <path class="tone1" d="M50.0,12.0L82.9,31.0M82.9,31.0L82.9,69.0M82.9,69.0L50.0,88.0M50.0,88.0L17.1,69.0"/>
-    <path class="tone3" d="M50.0,25.0L71.7,37.5M71.7,37.5L71.7,62.5M71.7,62.5L50.0,75.0M28.3,62.5L28.3,37.5M28.3,37.5L50.0,25.0"/>
-    <path class="tone0" d="M50.0,38.0L60.4,44.0M60.4,44.0L60.4,56.0M50.0,62.0L39.6,56.0M39.6,44.0L50.0,38.0"/>
-  </symbol>
+  <!-- The app's AgentFace, idle (packages/ui/src/face.ts: the eyes come from the name) -->
+  <symbol id="Alice" viewBox="0 0 24 24"><rect class="face" x=".5" y=".5" width="23" height="23" rx="7"/><path class="brow" d="M5.8 13.5a2.9 2.9 0 0 1 5.6 0M12.6 13.5a2.9 2.9 0 0 1 5.6 0"/></symbol>
+  <symbol id="Caio" viewBox="0 0 24 24"><rect class="face" x=".5" y=".5" width="23" height="23" rx="7"/><path class="brow" d="M5.8 13.5a2.9 2.9 0 0 1 5.6 0M12.6 13.5a2.9 2.9 0 0 1 5.6 0"/></symbol>
+  <symbol id="Clara" viewBox="0 0 24 24"><rect class="face" x=".5" y=".5" width="23" height="23" rx="7"/><rect class="eye" x="6.2" y="9.7" width="4.6" height="4.6" rx="2.3"/><rect class="eye" x="13.2" y="9.7" width="4.6" height="4.6" rx="2.3"/></symbol>
+  <symbol id="Marta" viewBox="0 0 24 24"><rect class="face" x=".5" y=".5" width="23" height="23" rx="7"/><rect class="eye" x="5.8" y="10.7" width="5" height="2.6" rx="1.3"/><rect class="eye" x="13.2" y="10.7" width="5" height="2.6" rx="1.3"/></symbol>
 </svg>
 
 <header class="top">
@@ -566,21 +530,21 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
         <svg viewBox="0 0 610 430" role="img" aria-label="Zorel sends a request to Alice for a plan, Caio for a spreadsheet and Clara for a brief.">
           <path class="wire" d="M119 210H150Q180 210 180 180V106Q180 76 210 76H494"/>
           <g transform="translate(289 76)">
-            <g class="agent"><circle class="node" r="39"/><svg x="-29" y="-29" width="58" height="58" class="av l" style="width:58px;height:58px"><use href="#Alice40"/></svg><text y="63">Alice</text></g>
+            <g class="agent"><circle class="node" r="39"/><svg x="-29" y="-29" width="58" height="58" class="av l" style="width:58px;height:58px"><use href="#Alice"/></svg><text y="63">Alice</text></g>
           </g>
           <g transform="translate(520 76)">
             <g class="deliverable"><rect class="node" x="-26" y="-26" width="52" height="52" rx="13"/><path class="file" d="M-10-8l3 3 5-6M2-7h9M-10 5l3 3 5-6M2 6h9"/><text y="53">Plan</text></g>
           </g>
           <path class="wire" d="M119 210H494"/>
           <g transform="translate(289 210)">
-            <g class="agent"><circle class="node" r="39"/><svg x="-29" y="-29" width="58" height="58" class="av c" style="width:58px;height:58px"><use href="#Caio40"/></svg><text y="63">Caio</text></g>
+            <g class="agent"><circle class="node" r="39"/><svg x="-29" y="-29" width="58" height="58" class="av c" style="width:58px;height:58px"><use href="#Caio"/></svg><text y="63">Caio</text></g>
           </g>
           <g transform="translate(520 210)">
             <g class="deliverable"><rect class="node" x="-26" y="-26" width="52" height="52" rx="13"/><path class="file" d="M-11-10h22v20h-22zM-11-3h22M-11 4h22M-3-3v13"/><text y="53">Sheet</text></g>
           </g>
           <path class="wire" d="M119 210H150Q180 210 180 240V314Q180 344 210 344H494"/>
           <g transform="translate(289 344)">
-            <g class="agent"><circle class="node" r="39"/><svg x="-29" y="-29" width="58" height="58" class="av t" style="width:58px;height:58px"><use href="#Clara40"/></svg><text y="63">Clara</text></g>
+            <g class="agent"><circle class="node" r="39"/><svg x="-29" y="-29" width="58" height="58" class="av t" style="width:58px;height:58px"><use href="#Clara"/></svg><text y="63">Clara</text></g>
           </g>
           <g transform="translate(520 344)">
             <g class="deliverable"><rect class="node" x="-26" y="-26" width="52" height="52" rx="13"/><path class="file" d="M-9-12H3l6 6v18H-9zM3-12v6h6M-4-1h8M-4 5h6"/><text y="53">Brief</text></g>
@@ -598,7 +562,6 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <symbol id="l-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
         <symbol id="l-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
-        <symbol id="l-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol>
         <symbol id="l-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/></symbol>
         <symbol id="l-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
         <symbol id="l-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
@@ -621,7 +584,7 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
         <button class="home-row"><svg class="l" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v11h-7v-6h-4v6H3z"/></svg>Home</button>
         <span><svg class="l" viewBox="0 0 24 24"><path d="m2 6 3 3 4-5m3 3h10M2 16l3 3 4-5m3 3h10"/></svg>Tasks</span>
         <span><svg class="l" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Calendar</span>
-        <span><svg class="l" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM12 8l-4 2v4l4 2 4-2v-4"/></svg>Agents</span>
+        <span><svg class="l" viewBox="0 0 24 24"><rect x="3.75" y="3.75" width="16.5" height="16.5" rx="4"/><path d="M8.75 10.25v3.5M15.25 10.25v3.5"/></svg>Agents</span>
         <span><svg class="l"><use href="#l-alarm"/></svg>Routines</span>
         <span><svg class="l"><use href="#l-book"/></svg>Memory</span>
         <span><svg class="l" viewBox="0 0 24 24"><path d="M2 20V4h8l2 4h10v12zM2 11h20"/></svg>Artifacts</span>
@@ -648,9 +611,9 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
           <p>Find a hotel in Lisbon for three nights. Keep the whole trip under €600, including the train and meals.</p>
           <div class="roster">
             <span class="stack">
-              <svg class="av l" aria-label="Alice"><use href="#Alice40"/></svg>
-              <svg class="av c" aria-label="Caio"><use href="#Caio40"/></svg>
-              <svg class="av t" aria-label="Clara"><use href="#Clara40"/></svg>
+              <svg class="av l" aria-label="Alice"><use href="#Alice"/></svg>
+              <svg class="av c" aria-label="Caio"><use href="#Caio"/></svg>
+              <svg class="av t" aria-label="Clara"><use href="#Clara"/></svg>
             </span>Planning
             <span class="model"><svg class="i"><use href="#claude"/></svg>Sonnet</span>
             <button hidden class="send" aria-label="Play the trip planning demo"><svg class="l"><use href="#l-up"/></svg></button>
@@ -661,12 +624,12 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
       </div>
       <div class="main">
         <div class="bar"><b>Planning</b>
-          <span class="r"><span class="act"><svg class="l"><use href="#l-activity"/></svg>3</span><svg class="l"><use href="#l-panel-r"/></svg><span class="stack"><svg class="av l" aria-hidden="true"><use href="#Alice20"/></svg><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg><svg class="av t" aria-hidden="true"><use href="#Clara20"/></svg></span><svg class="l"><use href="#l-more"/></svg></span></div>
+          <span class="r"><span class="act"><svg class="l"><use href="#l-activity"/></svg>3</span><svg class="l"><use href="#l-panel-r"/></svg><span class="stack"><svg class="av l" aria-hidden="true"><use href="#Alice"/></svg><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg><svg class="av t" aria-hidden="true"><use href="#Clara"/></svg></span><svg class="l"><use href="#l-more"/></svg></span></div>
         <div class="feed">
           <p class="you"></p>
-          <div class="msg"><svg class="av l" aria-hidden="true"><use href="#Alice20"/></svg><span class="who">Alice</span><p></p></div>
-          <div class="msg"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg><span class="who">Caio</span><p></p></div>
-          <div class="msg"><svg class="av t" aria-hidden="true"><use href="#Clara20"/></svg><span class="who">Clara</span><p></p></div>
+          <div class="msg"><svg class="av l" aria-hidden="true"><use href="#Alice"/></svg><span class="who">Alice</span><p></p></div>
+          <div class="msg"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg><span class="who">Caio</span><p></p></div>
+          <div class="msg"><svg class="av t" aria-hidden="true"><use href="#Clara"/></svg><span class="who">Clara</span><p></p></div>
           <div class="result"></div>
         </div>
         <div class="dock">
@@ -748,7 +711,7 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
     <div class="grid">
       <article class="card reveal">
         <div class="stage"><div class="hotel">
-      <div class="address"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg> <span>Caio · Browser demo</span></div>
+      <div class="address"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg> <span>Caio · Browser demo</span></div>
       <div class="stay">
         <small>Lisbon, Portugal &nbsp; / &nbsp; 3 nights</small>
         <h3>Casa Azul</h3>
@@ -766,7 +729,7 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
       <article class="card reveal">
         <div class="stage">
           <div class="day">
-            <svg class="av l" aria-hidden="true"><use href="#Alice40"/></svg>
+            <svg class="av l" aria-hidden="true"><use href="#Alice"/></svg>
             <h3>Opening day at the bakery</h3>
             <ol>
               <li><time>07:30</time>A scheduled brief flags a late flour delivery.</li>
@@ -793,16 +756,16 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
           <img src="orbit.webp" width="1320" height="1320" loading="lazy" alt="">
           <svg viewBox="0 0 1600 1600"><path pathLength="300"/></svg>
         </div>
-        <span><svg class="av l" aria-hidden="true"><use href="#Alice40"/></svg>Alice</span><span><svg class="av c" aria-hidden="true"><use href="#Caio40"/></svg>Caio</span><span><svg class="av t" aria-hidden="true"><use href="#Clara40"/></svg>Clara</span>
+        <span><svg class="av l" aria-hidden="true"><use href="#Alice"/></svg>Alice</span><span><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg>Caio</span><span><svg class="av t" aria-hidden="true"><use href="#Clara"/></svg>Clara</span>
       </div>
     </div>
     <div class="grid">
       <article class="card reveal" data-steps="600,1900,2700"><div class="txt"><h3>Model switching.</h3><p>Move between Claude Code, Codex and OpenCode with your context intact.</p></div>
         <div class="stage">
-          <div class="task"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg><span>Caio</span><span class="meter" aria-hidden="true"><i></i></span><span class="swap at2"><span class="st"><svg class="i"><use href="#claude"/></svg> Claude Code</span><span class="st limit">at its limit</span></span></div>
-          <div class="task later at3"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg><span>Caio</span><span class="st" style="margin-left:auto"><svg class="i"><use href="#codex"/></svg> continues on Codex</span></div>
-          <div class="task"><svg class="av t" aria-hidden="true"><use href="#Clara20"/></svg><span>Clara</span><span class="st" style="margin-left:auto"><svg class="i"><use href="#codex"/></svg> Codex</span></div>
-          <div class="task"><svg class="av d" aria-hidden="true"><use href="#Marta20"/></svg><span>Marta</span><span class="st" style="margin-left:auto"><span class="dot"></span>OpenCode</span></div>
+          <div class="task"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg><span>Caio</span><span class="meter" aria-hidden="true"><i></i></span><span class="swap at2"><span class="st"><svg class="i"><use href="#claude"/></svg> Claude Code</span><span class="st limit">at its limit</span></span></div>
+          <div class="task later at3"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg><span>Caio</span><span class="st" style="margin-left:auto"><svg class="i"><use href="#codex"/></svg> continues on Codex</span></div>
+          <div class="task"><svg class="av t" aria-hidden="true"><use href="#Clara"/></svg><span>Clara</span><span class="st" style="margin-left:auto"><svg class="i"><use href="#codex"/></svg> Codex</span></div>
+          <div class="task"><svg class="av d" aria-hidden="true"><use href="#Marta"/></svg><span>Marta</span><span class="st" style="margin-left:auto"><span class="dot"></span>OpenCode</span></div>
         </div></article>
       <article class="card reveal" data-steps="1100,1500,2300"><div class="txt"><h3>Approvals.</h3><p>Choose which actions need your permission for each agent.</p></div>
         <div class="stage"><div class="tray">
@@ -810,12 +773,12 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
           <div class="swap at2"><div class="row"><span class="what"><b>Add a calendar event</b><code>Friday tasting · 4 pm</code></span><span class="ui-btn">Deny</span><span class="ui-btn primary press">Allow</span></div>
             <div class="okline">✓ Allowed <small>· Caio is updating the calendar</small></div></div>
         </div>
-        <p class="reply later at3"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg>Friday’s tasting is on your calendar.</p></div></article>
+        <p class="reply later at3"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg>Friday’s tasting is on your calendar.</p></div></article>
       <article class="card reveal" data-steps="700,1600"><div class="txt"><h3>Memory.</h3><p>Approve personal preferences once and reuse them in future chats.</p></div>
         <div class="stage">
           <p class="bubble">Keep my meeting recaps short. Put deadlines first.</p>
-          <p class="reply later at1"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg>Got it. I'll remember that.</p>
-          <span class="noted later at2">Memory kept for <span class="tag"><svg class="av c" aria-hidden="true"><use href="#Caio20"/></svg>Caio</span></span>
+          <p class="reply later at1"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg>Got it. I'll remember that.</p>
+          <span class="noted later at2">Memory kept for <span class="tag"><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg>Caio</span></span>
         </div></article>
       <article class="card reveal" data-steps="800,1700"><div class="txt"><h3>Routines.</h3><p>Schedule a daily brief with upcoming meetings and open tasks.</p></div>
         <div class="stage"><p class="eyebrow">Monday / 7:30 am</p>
@@ -856,9 +819,9 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
             <div><dt>Budget</dt><dd>€600 for the whole stay</dd></div>
           </dl>
           <ul class="owners" aria-label="Who does what">
-            <li><svg class="av l" aria-hidden="true"><use href="#Alice40"/></svg><div><b>Alice</b><span>Coordinates the request</span></div></li>
-            <li><svg class="av c" aria-hidden="true"><use href="#Caio40"/></svg><div><b>Caio</b><span>Checks hotel pages</span></div></li>
-            <li><svg class="av t" aria-hidden="true"><use href="#Clara40"/></svg><div><b>Clara</b><span>Builds the spreadsheet</span></div></li>
+            <li><svg class="av l" aria-hidden="true"><use href="#Alice"/></svg><div><b>Alice</b><span>Coordinates the request</span></div></li>
+            <li><svg class="av c" aria-hidden="true"><use href="#Caio"/></svg><div><b>Caio</b><span>Checks hotel pages</span></div></li>
+            <li><svg class="av t" aria-hidden="true"><use href="#Clara"/></svg><div><b>Clara</b><span>Builds the spreadsheet</span></div></li>
           </ul>
         </div>
         <div class="trip-panel" id="trip-decision">

@@ -81,7 +81,7 @@ test("an accent sets every accent token and the default puts them back", () => {
   const root = document.createElement("div")
   applyAccent("#7c3aed", root)
   expect(root.style.getPropertyValue("--color-accent")).toBe("#7c3aed")
-  expect(root.style.getPropertyValue("--color-accent-hover")).toContain("86%")
+  expect(root.style.getPropertyValue("--color-accent-text")).toContain("#7c3aed")
   applyAccent("", root)
   expect(root.style.getPropertyValue("--color-accent")).toBe("")
 })

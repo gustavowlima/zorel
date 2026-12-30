@@ -47,7 +47,6 @@ export const ICON_NAMES = [
   "column-left",
   "column-right",
   "comment",
-  "comment-pin",
   "comment-plus",
   "connector",
   "copy",

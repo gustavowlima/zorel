@@ -64,7 +64,6 @@ html[data-motion="off"] :is(.zr-day, .zr-day-lane) { animation: none; transition
     --color-text-muted: #566075;
     --color-text-dim: #667085;
     --color-accent: #2767d9;
-    --color-accent-hover: #1f58bf;
     --color-accent-text: #1f58bf;
     --color-danger: #b02322;
     --color-success: #186a40;
