@@ -34,6 +34,7 @@ export const projects = sqliteTable("projects", {
   teamIds: text("team_ids", { mode: "json" }).$type<ReadonlyArray<string>>().notNull().default([]), // teams whose members join it too
   // On a team server (spec 014): its agents sign in to sites once for everyone in the project, not once per person.
   sharedBrowser: integer("shared_browser", { mode: "boolean" }).notNull().default(false),
+  color: text(), // its folder's: a named hue or "#rrggbb" (contracts AgentColor); null: none
   createdAt: integer("created_at").notNull()
 })
 

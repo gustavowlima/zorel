@@ -4,7 +4,7 @@
 // the invite named, and the claim's answer must be signed by it: the shell does both (the keychain, no browser). The section
 // is the one place in Settings that opens it; the sidebar's place picker opens it too (`AddServerDialog`).
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, SettingsGroup, SettingRow } from "@zorel/ui"
+import { Button, Dialog, Field, SettingsGroup, SettingRow, DialogActions } from "@zorel/ui"
 import { Check, Plus } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
@@ -113,10 +113,8 @@ function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddSer
         {nameNeeded && <Field autoFocus label={t("servers.nameLabel")} placeholder={t("servers.namePlaceholder")} value={name} onChange={setName} />}
         <Muted>{hint}</Muted>
         {problem && <ErrorLine>{problem}</ErrorLine>}
-        <Actions>
+        <DialogActions>
           <Button
-            variant="ghost"
-            size="sm"
             data-testid={byHand ? "add-server-use-invite" : "add-server-by-hand"}
             onPress={() => (setByHand(!byHand), setProblem(undefined))}
           >
@@ -125,7 +123,7 @@ function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddSer
           <span style={{ flex: 1 }} />
           <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" isDisabled={busy || refused} data-testid="add-server-connect">{busy ? t("servers.pairing") : t("servers.connect")}</Button>
-        </Actions>
+        </DialogActions>
       </form>
     </Dialog>
   )

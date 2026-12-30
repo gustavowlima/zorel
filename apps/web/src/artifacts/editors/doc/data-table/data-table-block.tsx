@@ -13,6 +13,7 @@ import { EmbedCard, linkOfRef, routeOfRef } from "../../../shared/embed"
 import { MenuHost } from "../../../shell/menu-host"
 import { useAwarenessTick } from "../../awareness-hooks"
 import { TableEditor } from "../../table/editor"
+import { HeaderTools } from "../../../shared/header-tools"
 import { menus } from "../../table/menus"
 import { m } from "./messages"
 import { useTableRoom } from "./table-room"
@@ -124,9 +125,11 @@ export default function DataTableBlock({ reference, docId, editable, onUnlink, o
       <div className="flex min-h-40 max-h-110 flex-col max-[640px]:max-h-90">
         <MenuHost menus={menus} readOnly={readOnly}>
           {(onMenu) => (
-            <NoComments>
-              <TableEditor artifact={meta} room={room} readOnly={readOnly} onSelection={noop} onMenu={onMenu} />
-            </NoComments>
+            <HeaderTools.Provider /* its tools stay on the block, not in the document's header */ value={null}>
+              <NoComments>
+                <TableEditor artifact={meta} room={room} readOnly={readOnly} onSelection={noop} onMenu={onMenu} />
+              </NoComments>
+            </HeaderTools.Provider>
           )}
         </MenuHost>
       </div>

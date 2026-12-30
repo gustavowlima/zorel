@@ -4,6 +4,7 @@ import { t, type MessageKey } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
 import { useMemo } from "react"
 import { useNavigate, useSearchParams } from "react-router"
+import { catalogGridStyles } from "../../components/catalog"
 import { useOpenNewAgent } from "./new-agent/new-agent-host"
 import { TEMPLATE_PARAM, templateViews } from "./new-agent/browse"
 import { TemplateCard } from "./new-agent/template-card"
@@ -30,11 +31,11 @@ export function Starters() {
   return (
     <section aria-labelledby="agent-starters" className="mx-auto flex w-full max-w-(--page-w) flex-col gap-3">
       <h2 id="agent-starters" className="m-0 text-lead font-semibold">{t("agents.starterTitle")}</h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(var(--spacing)*55)),1fr))] gap-3">
+      <div className={catalogGridStyles}>
         {PICKS.map(([id, example]) => {
           const view = views.find((v) => v.tpl.id === id)
           return view && (
-            <div key={id} className="flex flex-col gap-1.5 [&>button]:flex-1">
+            <div key={id} className="flex flex-col gap-1.5 [&>[data-catalog-card]]:flex-1">
               <TemplateCard view={view} query="" active onOpen={() => pick(id)} />
               <p className="m-0 text-small text-fg-muted">{t(example)}</p>
             </div>

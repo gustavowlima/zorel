@@ -121,6 +121,17 @@ test("edit and delete are the author's own; the last comment takes the thread", 
   expect(await code(w.comments.edit(caio, a, t.id, c1, "late"))).toBe("not_found")
 })
 
+test("a whole conversation goes with its replies, and only whoever started it may delete it", async () => {
+  const a = await make()
+  const t = await run(w.comments.startThread(caio, a, { anchor: el(), body: "first" }))
+  const kept = await run(w.comments.startThread(ana, a, { anchor: el(), body: "stays" }))
+  await run(w.comments.reply(ana, a, t.id, "ok"))
+  expect(await code(w.comments.removeThread(ana, a, t.id))).toBe("forbidden") // not even the owner: they resolve it
+  await run(w.comments.removeThread(caio, a, t.id))
+  expect((await run(w.comments.list(ana, a))).map((x) => x.id)).toEqual([kept.id])
+  expect(await code(w.comments.removeThread(caio, a, t.id))).toBe("not_found")
+})
+
 test("an anchor cannot be invented: per kind validation, a kind that does not match, kinds without comments yet", async () => {
   const board = await make("board")
   const doc = await make("document")

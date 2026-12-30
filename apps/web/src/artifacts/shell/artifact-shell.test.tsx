@@ -4,11 +4,13 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { sameShare, shareError, withRow } from "./share-draft"
 
-const e = vi.hoisted(() => ({ get: vi.fn(), versions: vi.fn(), share: vi.fn(), linksEnabled: vi.fn(), links: vi.fn(), restoreVersion: vi.fn(), rename: vi.fn(), nameVersion: vi.fn(), copyVersion: vi.fn(), revokeLink: vi.fn(), createLink: vi.fn() }))
+const e = vi.hoisted(() => ({ get: vi.fn(), versions: vi.fn(), share: vi.fn(), linksEnabled: vi.fn(), links: vi.fn(), restoreVersion: vi.fn(), rename: vi.fn(), nameVersion: vi.fn(), copyVersion: vi.fn(), revokeLink: vi.fn(), createLink: vi.fn(), setPublicLinks: vi.fn() }))
+const me = vi.hoisted(() => ({ role: "owner" as string | undefined }))
+vi.mock("./team", () => ({ teamOnce: async () => (me.role ? { me: { id: "p1", role: me.role }, name: null, members: [], invitations: [] } : undefined) }))
 vi.mock("../../engine", () => ({
   engine: { folders: { list: async () => [] }, changes: () => () => {}, threadChanges: () => () => {}, comments: { list: async () => [], setOrphaned: async () => ({}) }, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
 }))
-vi.mock("../../platform", () => ({ platform: { call: async () => new ArrayBuffer(0) } }))
+vi.mock("../../platform", () => ({ platform: { call: async (command: string) => (command === "engine_base" ? "https://zorel.example" : new ArrayBuffer(0)) } }))
 
 import { ArtifactShell } from "./artifact-shell"
 import { ShareLinks } from "./share-links"
@@ -62,54 +64,52 @@ test("picking an old version shows the banner and Restore sends that version", a
   const drawer = await screen.findByRole("complementary", { name: "Version history" })
   fireEvent.click(await within(drawer).findByText("Edited by the agent"))
   expect(await screen.findByText(/You are viewing the version from/)).toBeTruthy()
-  fireEvent.click(within(drawer).getByRole("button", { name: "Restore this version" }))
+  fireEvent.click(within(drawer).getByRole("button", { name: "Restore" }))
   // It asks first: nothing is sent until the dialog is confirmed, and Cancel sends nothing.
   const ask = await screen.findByRole("dialog", { name: "Restore this version?" })
   expect(within(ask).getByText(/current content is kept as a version/)).toBeTruthy()
   fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(e.restoreVersion).not.toHaveBeenCalled()
-  fireEvent.click(within(drawer).getByRole("button", { name: "Restore this version" }))
+  fireEvent.click(within(drawer).getByRole("button", { name: "Restore" }))
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Restore" }))
   await waitFor(() => expect(e.restoreVersion).toHaveBeenCalledWith("d1", 2))
   await waitFor(() => expect(screen.queryByText(/You are viewing the version from/)).toBeNull())
 })
 
-test("Restore is off for the current version, says why, and the footer names the version's author and date", async () => {
+test("the current version offers its name and a copy; Restore comes with an old one", async () => {
   show()
   await screen.findByRole("heading", { name: "Plan" })
   fireEvent.click(screen.getByRole("button", { name: "More actions" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }))
   const drawer = await screen.findByRole("complementary", { name: "Version history" })
-  const restore = (await within(drawer).findByRole("button", { name: "Restore this version" })) as HTMLButtonElement
-  expect(restore.disabled).toBe(true)
-  expect(restore.parentElement?.getAttribute("title")).toBe("This is already the current version.")
-  expect(within(drawer).getAllByText("This is already the current version.").length).toBeGreaterThan(0)
+  expect(await within(drawer).findByRole("button", { name: "Duplicate" })).toBeTruthy()
+  expect(within(drawer).queryByRole("button", { name: "Restore" })).toBeNull()
   fireEvent.click(await within(drawer).findByText("Edited by the agent"))
-  expect((await within(drawer).findAllByText(/^Rita · .+ at /)).length).toBeGreaterThan(0)
-  expect((within(drawer).getByRole("button", { name: "Restore this version" }) as HTMLButtonElement).disabled).toBe(false)
+  expect(await within(drawer).findByRole("button", { name: "Restore" })).toBeTruthy()
 })
 
-test("revoking a public link asks first; a new link is copied at once with a warning", async () => {
-  const link = { id: "l1", version: null, expiresAt: null, revokedAt: null, hasPassword: false, uses: 2 }
+test("one switch makes the public link and copies it; turning it off asks first and revokes every one", async () => {
+  me.role = "member"
   e.linksEnabled.mockResolvedValue(true)
-  e.links.mockResolvedValue([link])
+  e.links.mockResolvedValue([])
+  e.createLink.mockResolvedValue({ token: "abc" })
   e.revokeLink.mockResolvedValue(undefined)
-  e.createLink.mockResolvedValue({ id: "l2", path: "/p/abc" })
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
   render(<ShareLinks artifact={meta as never} />)
-  fireEvent.click(await screen.findByRole("button", { name: "Revoke" }))
-  const ask = await screen.findByRole("dialog", { name: "Revoke this link?" })
-  fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }))
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  const on = await screen.findByRole("switch", { name: "Anyone with the link" })
+  e.links.mockResolvedValue([{ id: "l1", version: null, expiresAt: null, revokedAt: null, hasPassword: false, uses: 2 }])
+  fireEvent.click(on)
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://zorel.example/shared#abc"))
+  expect(e.createLink).toHaveBeenCalledWith("d1", {})
+  expect(await screen.findByText(/Latest version · 2 opens/)).toBeTruthy()
+  expect(screen.getByText(/Copy it now/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("switch", { name: "Anyone with the link" }))
+  const ask = await screen.findByRole("dialog", { name: "Stop sharing publicly?" })
   expect(e.revokeLink).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole("button", { name: "Revoke" }))
-  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }))
+  fireEvent.click(within(ask).getByRole("button", { name: "Stop sharing" }))
   await waitFor(() => expect(e.revokeLink).toHaveBeenCalledWith("l1"))
-  fireEvent.click(screen.getByRole("button", { name: "Create link" }))
-  expect(await screen.findByText(/Copy it now/)).toBeTruthy()
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/p/abc")))
 })
 
 test("the name renames in place: Enter saves the trimmed name, Escape cancels, an empty name is refused", async () => {
@@ -143,16 +143,24 @@ test("share rows: a level of none drops the row, a typed engine error becomes a 
   expect(shareError(new Error("boom"))).toBe("Couldn't save the access")
 })
 
-test("link creation shows for a member only while the engine allows public links", async () => {
+test("public links that are off say so: an admin allows them there, a member is told who can; a local engine shows nothing", async () => {
   e.links.mockResolvedValue([])
   e.linksEnabled.mockResolvedValue(false)
-  const off = render(<ShareLinks artifact={meta as never} />)
-  await waitFor(() => expect(e.linksEnabled).toHaveBeenCalled())
-  expect(off.container.querySelector("section")).toBeNull()
-  off.unmount()
-  e.linksEnabled.mockResolvedValue(true)
-  render(<ShareLinks artifact={meta as never} />)
-  expect(await screen.findByRole("region")).toBeTruthy()
+  e.setPublicLinks.mockResolvedValue({})
+  me.role = "member"
+  const member = render(<ShareLinks artifact={meta as never} />)
+  expect(await screen.findByText(/An admin can allow them/)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Allow" })).toBeNull()
+  member.unmount()
+  me.role = "owner"
+  const owner = render(<ShareLinks artifact={meta as never} />)
+  fireEvent.click(await screen.findByRole("button", { name: "Allow" }))
+  await waitFor(() => expect(e.setPublicLinks).toHaveBeenCalledWith(true))
+  owner.unmount()
+  me.role = undefined
+  const local = render(<ShareLinks artifact={meta as never} />)
+  await waitFor(() => expect(e.links).toHaveBeenCalledTimes(4))
+  expect(local.container.querySelector("section")).toBeNull()
 })
 
 const chatItem = async () => {

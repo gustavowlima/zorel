@@ -3,31 +3,31 @@
 // agent's page. The search sits in the top bar; ⋯ exports, archives, restores or deletes (never the last one: every chat
 // needs an agent).
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, Page, Section, Segmented, usePhone } from "@zorel/ui"
+import { Button, EmptyState, ListGroup, Page, Segmented, cx, usePhone, ConfirmDialog } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { AgentRow, statusOf } from "./agent-row"
+import { ROWS } from "./rows"
 import { type ChatStatus, useModelCatalog, useStatuses } from "./data"
 import { Inspector } from "./inspector"
 import { m } from "./messages"
 import { NewAgentMenu } from "./new-agent-menu"
-import { CARD } from "./rows"
 import { isTeammate, matchesQuery, placesOf } from "./rules"
 import { Starters } from "./starters"
 import { TeamsSection } from "./teams-section"
 import { WhereMenu } from "./where-menu"
 import type { Agent } from "./types"
-import { Confirm, ErrorText, Lead, refusal } from "./ui"
+import { ErrorText, Lead, refusal } from "./ui"
 import { Loaded } from "../../components/loaded"
 import { chatTitle } from "../../shell/labels"
 import { useMedia } from "../../shell/phone-nav"
 import { actionOf } from "../../shell/rules"
 import { useScreenSearch } from "../../shell/screen-search"
 import { useShell } from "../../shell/store"
-import { TopBar, TopBarSlot } from "../../shell/top-bar"
+import { TopBar } from "../../shell/top-bar"
 
 type Tab = "agents" | "teams" | "archived"
 const GROUPS = [["waiting", "waitingGroup"], ["running", "workingGroup"], ["free", "availableGroup"]] as const
@@ -147,48 +147,34 @@ export function AgentsList() {
               ) : GROUPS.map(([group, label]) => {
                 const rows = listed.filter((a) => groupOf(statusOf(a, statuses)) === group)
                 return rows.length === 0 ? null : (
-                  <Section key={group} title={m(label)}>
-                    <ul className={CARD}>{rows.map(row)}</ul>
-                  </Section>
+                  <ListGroup key={group} title={m(label)} count={rows.length}>
+                    <ul className={ROWS}>{rows.map(row)}</ul>
+                  </ListGroup>
                 )
               })
             )}
             {tab === "teams" && <TeamsSection teams={teamList} agents={all} projects={projectList} onChanged={teams.reload} newTeam={newTeam} onNewTeamClose={() => setNewTeam(false)} />}
             {tab === "archived" && (
-              <div className="flex flex-col gap-4">
-                <Lead>{t("agents.archivedHint")}</Lead>
-                <ul className={CARD}>{archived.filter((a) => matchesQuery(a, q)).map(row)}</ul>
-              </div>
+              <ListGroup title={t("agents.archived")} count={archived.length} note={t("agents.archivedHint")}>
+                <ul className={ROWS}>{archived.filter((a) => matchesQuery(a, q)).map(row)}</ul>
+              </ListGroup>
             )}
           </>
         )}
       </Loaded>
       {deleting && (
-        <Confirm isOpen title={t("agent.deleteTitle", { name: deleting.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} onClose={() => setDeleting(null)} onConfirm={() => remove(deleting)} />
+        <ConfirmDialog isOpen title={t("agent.deleteTitle", { name: deleting.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} cancel={t("common.cancel")} onCancel={() => setDeleting(null)} onConfirm={() => { setDeleting(null); remove(deleting) }} />
       )}
     </>
   )
 
-  if (phone) {
-    return (
-      <Page className="@container gap-8">
-        {bar}
-        {content}
-      </Page>
-    )
-  }
-  // The bar stands in the list's own column, so the inspector beside it takes the sheet's whole height.
   return (
-    <Page wide className="flex-row! items-start gap-0! p-0!">
-      <div className="flex min-w-0 flex-1 flex-col pb-16">
-        <TopBarSlot.Provider value={undefined}>
-          <div data-tauri-drag-region="deep">{bar}</div>
-        </TopBarSlot.Provider>
-        <div className="mx-auto w-full max-w-(--page-max) px-(--page-pad) pt-2">
-          <div className="@container flex flex-col gap-12">{content}</div>
-        </div>
+    <div className="relative flex h-full min-h-0">
+      {bar}
+      <div className="zr-fade-end min-w-0 flex-1 overflow-y-auto">
+        <Page list className="@container min-h-full">{content}</Page>
       </div>
       {open && <Inspector agent={open} position={all.indexOf(open)} status={statusOf(open, statuses)} chats={chatList} places={placesFor(open)} where={whereOf(open, m("change"))} floating={tight} onClose={() => setPicked(null)} {...actions} />}
-    </Page>
+    </div>
   )
 }

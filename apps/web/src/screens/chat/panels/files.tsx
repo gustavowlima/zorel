@@ -9,7 +9,7 @@ import { engine } from "../../../engine"
 import { ContentView, EDITABLE } from "../../../components/viewers"
 import { chatFileSource } from "./file-source"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, SearchField, Splitter, cx, fullWindowStyles } from "@zorel/ui"
+import { EmptyRow, Button, IconButton, SearchField, Splitter, cx, dropStyles, fullWindowStyles, startDrag } from "@zorel/ui"
 import { ChevronDown, ChevronRight, Close, Collapse, Diff, ExternalLink, FilePlus, Maximize, PanelLeft, Refresh, Save, WrapText } from "@zorel/icons"
 import { Fragment, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
 import { IS_MAC } from "../../../shell/platform"
@@ -23,7 +23,7 @@ import type { EditorMemory } from "./code-editor"
 import { goneWith, movable, type Row } from "./files-tree"
 import { Choice, ContextMenu, TextPrompt, type ContextItem } from "./overlays"
 import type { ChangedTurn } from "./types"
-import { baseName, Empty, FileIcon, parentOf, StatusMark, TAB_CHIP, TabChip, TabLabel, TabStrip, Text, Tool } from "./ui"
+import { baseName, FileIcon, parentOf, StatusMark, TAB_CHIP, TabChip, TabLabel, TabStrip, Text, Tool } from "./ui"
 import { Loading, Failed } from "../../../components/loaded"
 import { useFileTree } from "./use-file-tree"
 import { useOpenDocs, type Doc } from "./use-open-docs"
@@ -74,6 +74,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [reveal, setReveal] = useState<{ path: string; line: number; start: number; end: number } | null>(null)
   const dragged = useRef<string[]>([])
+  const [over, setOver] = useState<string | null>(null) // the folder the dragged files would land in
   const panel = useRef<HTMLDivElement>(null)
   // Coming back to a tab finds the file as it was left; closing the tab forgets it.
   const id = useId()
@@ -296,7 +297,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const bare = !full && open.length === 0
   const treeView = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-3 mb-1 flex h-10 flex-none items-center gap-0.5 rounded-control bg-field pr-1 touch:h-11">
+      <div className={cx("mx-3 mb-1 flex h-(--control-h) flex-none items-center gap-0.5 rounded-control bg-field pr-1 touch:h-11", full && "mt-2")}>
         <SearchField
           fill
           size="sm"
@@ -371,21 +372,23 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                 aria-selected={pick}
                 data-cursor={cursor === row.path || undefined}
                 draggable
-                className="relative flex h-8 cursor-default items-center gap-2 rounded-control pr-2 text-small touch:h-11 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg [[role=tree]:focus-visible_&]:data-[cursor]:outline-1 [[role=tree]:focus-visible_&]:data-[cursor]:outline-border-strong"
+                className={cx(dropStyles, "relative flex h-8 cursor-default items-center gap-2 rounded-control pr-2 text-small touch:h-11 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg [[role=tree]:focus-visible_&]:data-[cursor]:outline-1 [[role=tree]:focus-visible_&]:data-[cursor]:outline-border-strong")}
                 style={{ paddingLeft: 8 + row.depth * TREE_STEP }}
                 onClick={(e) => clickRow(row, e)}
                 onContextMenu={(e) => rowMenu(row, e)}
                 onDragStart={(e) => {
                   dragged.current = pick ? selected : [row.path]
-                  e.dataTransfer.setData("text/plain", dragged.current.join("\n"))
-                  e.dataTransfer.effectAllowed = "move"
+                  startDrag(e, { data: dragged.current.join("\n"), label: dragged.current.length > 1 ? `${row.node.name} +${dragged.current.length - 1}` : row.node.name })
                 }}
-                onDragEnd={() => (dragged.current = [])}
-                onDragOver={(e) => row.folder && dragged.current.length > 0 && (e.preventDefault(), e.stopPropagation())}
+                onDragEnd={() => { dragged.current = []; setOver(null) }}
+                data-drop={over === row.path ? "over" : undefined}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null) }}
+                onDragOver={(e) => { if (row.folder && dragged.current.length > 0) { e.preventDefault(); e.stopPropagation(); setOver(row.path) } }}
                 onDrop={(e) => {
                   if (!row.folder) return
                   e.preventDefault()
                   e.stopPropagation()
+                  setOver(null)
                   moveInto(row.path, dragged.current)
                 }}
               >
@@ -404,6 +407,14 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       )}
     </div>
   )
+
+  // Esc leaves the full window wherever the focus is, but in a field, a menu or a dialog, where it is theirs.
+  useEffect(() => {
+    if (!full) return
+    const leave = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest?.("input, textarea, [role=menu], [role=dialog]") && setFull(false)
+    window.addEventListener("keydown", leave)
+    return () => window.removeEventListener("keydown", leave)
+  }, [full])
 
   // ---------- tabs and the shown file ----------
   const sidebar = full ? (
@@ -440,7 +451,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
 
   return (
     <div className={cx("flex min-h-0 flex-1 flex-col", full && cx(fullWindowStyles, "bg-canvas"))} data-tauri-drag-region={full || undefined} ref={panel}>
-      {!bare && <div className="flex h-10 flex-none items-center gap-1 px-3 touch:h-11">
+      {!bare && <div className={cx("flex flex-none items-center gap-1 px-3 touch:h-11", full ? "h-(--topbar-h) border-b border-border" : "h-8")}>
         {full && <Tool icon={PanelLeft} label={treeHidden ? t("explorer.showTree") : t("explorer.hideTree")} onPress={() => setTreeHidden(!treeHidden)} />}
         <TabStrip label={t("workspace.files")} active={shown}>
         {!full && (
@@ -466,7 +477,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           </TabChip>
         ))}
         </TabStrip>
-        <Tool icon={Maximize} label={full ? t("explorer.exitFull") : t("explorer.full")} onPress={() => setFull(!full)} />
+        {full ? <Button variant="ghost" size="sm" onPress={() => setFull(false)}><Collapse size={16} aria-hidden />{t("explorer.exitFull")}</Button> : <Tool icon={Maximize} label={t("explorer.full")} onPress={() => setFull(true)} />}
       </div>}
       <div className="flex min-h-0 flex-1">
         {full && !treeHidden && sidebar}
@@ -524,7 +535,7 @@ function FileView({ chatId, version, path, doc, saving, dirty, local, changed, r
       <Inset>
       {!editable && <ContentView source={source} />}
       {editable && (!doc || doc.state === "loading") && <Loading />}
-      {editable && doc?.state === "cant" && <Empty title={t("explorer.cantShow")} />}
+      {editable && doc?.state === "cant" && <EmptyRow title={t("explorer.cantShow")} />}
       {editable && ready && <ContentView source={source} text={ready.text} editor={editor} />}
       </Inset>
     </div>

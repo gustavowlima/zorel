@@ -14,9 +14,9 @@ export const usePhone = () => useSyncExternalStore(watch, () => globalThis.match
 
 /** It goes after a popover's own look in `cx`, and replaces its size, corners and motion. Rows inside grow to a finger's size. */
 const sheetStyles = cx(
-  "zr-sheet flex max-h-[85%] w-full min-w-0 max-w-none flex-col overflow-hidden rounded-none rounded-t-panel border-0 border-t border-border-floating bg-float p-0 pb-(--safe-b) shadow-float outline-none",
+  "zr-sheet flex max-h-[85%] w-full min-w-0 max-w-none flex-col overflow-hidden rounded-none rounded-t-panel border-0 border-t border-border-floating bg-float p-0 [--card-pad:0px] pb-(--safe-b) shadow-float outline-none",
   "transition-[translate] duration-(--dur) ease-out motion-reduce:transition-none data-[entering]:animate-sheet-in data-[exiting]:animate-sheet-out",
-  "[&_.zr-menu]:max-h-none [&_.zr-menu]:overflow-visible [&_[role=option]]:min-h-12 [&_.zr-context-sep]:mx-3 [&_.zr-context-section]:px-3",
+  "[&_.zr-menu]:max-h-none [&_.zr-menu]:overflow-visible [&_.zr-menu]:p-0 [&_[role=option]]:min-h-12 [&_.zr-context-sep]:mx-3 [&_.zr-context-section]:px-3",
   "[&_.zr-menu-item]:min-h-12 [&_.zr-menu-item]:gap-3 [&_.zr-menu-item]:px-3 [&_.zr-menu-item]:text-body [&_.zr-menu-item]:leading-body [&_.zr-menu-lead]:size-5 [&_.zr-menu-lead_svg]:size-5"
 )
 

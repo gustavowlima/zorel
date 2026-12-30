@@ -17,7 +17,7 @@ export function MoveDialog({ from, owners, onPick, onClose }: { from: string; ow
     .map((section) => ({ ...section, scopes: shown.filter((scope) => scope.startsWith(section.prefix)) }))
     .filter((section) => section.scopes.length > 0)
   return (
-    <Dialog title={t("memory.moveTo")} isOpen onClose={onClose} size="sm">
+    <Dialog title={t("memory.moveTo")} isOpen onClose={onClose} size="sm" closeLabel={t("common.close")}>
       <SearchField label={t("common.search")} value={query} onChange={setQuery} fill autoFocus />
       <MenuList label={t("memory.moveTo")} role="listbox" className="max-h-80">
         {sections.map((section) => (

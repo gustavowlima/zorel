@@ -6,7 +6,7 @@
 // Drawn as SVG by hand, not with FlowCanvas: that component is a node editor (it has no point selection, no per-point
 // look, no dashed bridges and lays nothing out by force), and this map is read-only with its own layout rules.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, EmptyState, IconButton, Menu, cx, Presence, SidePanel } from "@zorel/ui"
+import { Button, EmptyState, groupTitleStyles, IconButton, Menu, cx, Presence, SidePanel } from "@zorel/ui"
 import { Link, Maximize, Minus, Plus, Unlink, Close } from "@zorel/icons"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router"
@@ -15,7 +15,7 @@ import { useResource } from "../../state/resource"
 import { useMemoryData } from "./data"
 import { OwnerControls } from "./facts-view"
 import { m } from "./messages"
-import { type Body, carryBodies, step, WARM } from "./force"
+import { type Body, carryBodies, labelsThatFit, step, WARM } from "./force"
 import { connectOptions, isFact, scopeLabel } from "./rules"
 import type { MapData, Memory, Point } from "./types"
 
@@ -30,7 +30,9 @@ export function MapView({ tab, onTab }: { tab: string; onTab: (tab: string) => v
   const scope = tab === "all" || tab === "forgotten" ? "" : tab
   return (
     <div className="mem-map-page">
-      <OwnerControls tab={tab === "forgotten" ? "all" : tab} facts={facts} onPick={onTab} />
+      <div className="flex-none px-(--page-pad)">
+        <OwnerControls tab={tab === "forgotten" ? "all" : tab} facts={facts} onPick={onTab} />
+      </div>
       {/* Remade per owner: the map is read for the owner the tab picks. */}
       <MapLoaded key={scope} scope={scope} />
     </div>
@@ -128,6 +130,16 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
     return { x: (b.x - view.x) * view.k + r.width / 2, y: (b.y - view.y) * view.k + r.height / 2 }
   }
   const at = list.map(place)
+  const visible = data.points.map((_, i) => i).filter((i) => shown[i])
+  // The lit links say what they are where there is room left between the names.
+  const relations = data.links.flatMap((l) => {
+    const a = index.get(l.a)
+    const b = index.get(l.b)
+    if (a === undefined || b === undefined || l.rel === "" || view.k <= 0.8 || !shown[a] || !shown[b] || !near?.has(a) || !near.has(b)) return []
+    return [{ x: (at[a]!.x + at[b]!.x) / 2, y: (at[a]!.y + at[b]!.y) / 2 - 8, text: l.rel, rank: -1 }]
+  })
+  const fits = labelsThatFit([...visible.map((i) => ({ x: at[i]!.x, y: at[i]!.y + radius(i) + 14, text: data.points[i]!.name, rank: degree(i) + (data.points[i]!.type === "project" ? 1000 : 0), always: near?.has(i) ?? false })), ...relations])
+  const named = new Set(visible.filter((_, n) => fits.has(n)))
   const hit = (cx: number, cy: number) => {
     const r = size()
     return at.findIndex((p, i) => shown[i] && Math.hypot(p.x - (cx - r.left), p.y - (cy - r.top)) < 14)
@@ -219,14 +231,10 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
             return (
               <g key={`${link.a}-${link.b}-${link.rel}`}>
                 <line className={cx("mem-link-line", bridge && "mem-bridge")} x1={at[a]!.x} y1={at[a]!.y} x2={at[b]!.x} y2={at[b]!.y} strokeDasharray={bridge ? "5 4" : undefined} opacity={lit ? 0.6 : near ? 0.06 : bridge ? 0.45 : 0.18} />
-                {lit && link.rel !== "" && view.k > 0.8 && (
-                  <text className="mem-rel" x={(at[a]!.x + at[b]!.x) / 2} y={(at[a]!.y + at[b]!.y) / 2 - 8} textAnchor="middle">
-                    {link.rel}
-                  </text>
-                )}
               </g>
             )
           })}
+          {relations.map((r, n) => fits.has(visible.length + n) && <text key={`${r.x}-${r.y}`} className="mem-rel" x={r.x} y={r.y} textAnchor="middle">{r.text}</text>)}
           {data.points.map((p, i) => {
             if (!shown[i]) return null
             const c = COLOR[p.type]
@@ -253,10 +261,10 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
                 {selected === p.id && <circle cx={at[i]!.x} cy={at[i]!.y} r={rr + 3} fill="none" stroke="var(--color-text)" strokeWidth={2} />}
                 {/* A point of another owner's map is a hollow ring. */}
                 <circle cx={at[i]!.x} cy={at[i]!.y} r={rr} fill={far(p) ? "none" : c} stroke={c} strokeWidth={far(p) ? 2 : 0} />
-                <text className={cx("mem-point-name", (p.type === "project") && "mem-strong")} x={at[i]!.x} y={at[i]!.y + rr + 14} textAnchor="middle">
+                <text className={cx("mem-point-name transition-opacity duration-(--dur) motion-reduce:transition-none", p.type === "project" && "mem-strong")} opacity={named.has(i) ? 1 : 0} x={at[i]!.x} y={at[i]!.y + rr + 14} textAnchor="middle">
                   {p.name}
                 </text>
-                {far(p) && (
+                {far(p) && named.has(i) && (
                   <text className="mem-point-scope" x={at[i]!.x} y={at[i]!.y + rr + 27} textAnchor="middle">
                     {scopeLabel(p.scope, owners)}
                   </text>
@@ -319,13 +327,12 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
           <div className="mem-kind-label" style={{ color: COLOR[point.type] }}>
             {t(`memory.kind.${point.type}`)}
           </div>
-          <h2 className="mem-title">{point.name}</h2>
+          <h2 className="m-0 text-title leading-title font-semibold wrap-anywhere">{point.name}</h2>
         </div>
         <IconButton icon={Close} label={t("common.close")} onPress={onClose} />
       </div>
-      <h3 className="mem-label">{t("memory.knows")}</h3>
-      <div className="mem-card">
-        {known.length === 0 && <div className="mem-pad" />}
+      <h3 className={groupTitleStyles}>{t("memory.knows")}</h3>
+      <div className="mem-card empty:hidden">
         {known.map((f) => (
           <div key={f.id} className="mem-fact" data-testid={`map-fact-${f.id}`}>
             <div>{f.text}</div>
@@ -336,9 +343,8 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
       <Button variant="ghost" size="sm" onPress={onOpenList}>
         {t("memory.openList")}
       </Button>
-      <h3 className="mem-label">{t("memory.linkedTo", { count: mine.length })}</h3>
-      <div className="mem-card">
-        {linked.length === 0 && <div className="mem-pad" />}
+      <h3 className={cx(groupTitleStyles, "mt-2")}>{t("memory.linkedTo", { count: mine.length })}</h3>
+      <div className="mem-card empty:hidden">
         {linked.map(({ point: o, detail }) => (
           <button key={o.id} type="button" className="mem-linked" onClick={() => onSelect(o.id)}>
             <span className="mem-dot" style={{ background: COLOR[o.type] }} aria-hidden />

@@ -2,7 +2,7 @@
 // waiting on you first), and its sessions: every run it made, newest first, each with its project and chat, how it ended,
 // when, how long, its steps, errors and tokens; a run opens its chat on its reply.
 import { formatAge, formatCompact, formatDuration, t } from "@zorel/i18n"
-import { EmptyState, Section, Spinner, cx } from "@zorel/ui"
+import { EmptyRow, Section, Spinner, cx } from "@zorel/ui"
 import { Stop, ErrorIcon } from "@zorel/icons"
 import { Link } from "react-router"
 import { engine } from "../../engine"
@@ -85,7 +85,7 @@ export function WorkSections({ agent, statuses }: { agent: Agent; statuses: read
         <Loaded resource={runs.state} reload={runs.reload}>
           {(list) =>
             list.length === 0 ? (
-              <EmptyState compact scene="chat" title={t("agent.work.noSessions")} />
+              <EmptyRow title={t("agent.work.noSessions")} />
             ) : (
               <Table columns="runs" label={t("agent.work.sessions")}>
                 <Table.Head>

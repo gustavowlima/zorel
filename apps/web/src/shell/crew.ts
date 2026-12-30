@@ -38,7 +38,7 @@ export function modelFor(agents: readonly Agent[], ids: readonly string[]): stri
   return (agents.find((a) => a.id === ids[0]) ?? callable(agents, null)[0])?.model
 }
 
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
 /** How a message names an agent or a team: its name without accents, lowercased, runs of other characters as "-". */
 export const handleOf = (name: string) => fold(name).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "")

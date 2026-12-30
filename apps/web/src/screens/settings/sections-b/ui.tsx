@@ -2,7 +2,7 @@
 // same); what is here is only what they leave out: a back button, a status mark, a confirm hook, a failure's words. The look of the
 // rest is utilities (tokens only).
 import { t } from "@zorel/i18n"
-import { ConfirmDialog, cx } from "@zorel/ui"
+import { ConfirmDialog, cx, groupTitleStyles } from "@zorel/ui"
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react"
 
 export { BackButton } from "@zorel/ui"
@@ -30,7 +30,7 @@ export function Muted({ className, ...props }: ComponentProps<"span">) {
 }
 
 /** The small heading above a group of rows: the same one as on Home and the other settings. */
-export const GROUP_TITLE = "m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg"
+export const GROUP_TITLE = groupTitleStyles
 
 /** A titled group: a quiet heading (with something at its end) over whatever the caller lays out. */
 export function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
@@ -50,9 +50,9 @@ export function Dot({ color }: { color: string }) {
   return <span className="size-2 flex-none rounded-full" style={{ background: color }} aria-hidden />
 }
 
-/** A paragraph that introduces a section. First in its page it belongs to the title: 8px under it, not a section's gap (Column's 48px). */
+/** A paragraph that introduces a section. First in its page it sits close to what follows. */
 export function Lede({ className, ...props }: ComponentProps<"p">) {
-  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted first:-mt-10 phone:first:mt-0", className)} />
+  return <p {...props} className={cx("m-0 max-w-135 text-body-xs leading-small text-fg-muted not-phone:first:-mb-4", className)} />
 }
 
 /** The words of a refusal or failure next to the control that caused it. */
@@ -78,7 +78,7 @@ export function Badge({ className, ...props }: ComponentProps<"span">) {
 
 /** A bordered panel for a block of content (a skill's text, the stats). */
 export function Panel({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("rounded-block border border-border bg-surface p-4", className)} />
+  return <div {...props} className={cx("rounded-block border border-border bg-surface px-5 py-4 phone:px-4", className)} />
 }
 
 /** A button that reads as a link in running text. */

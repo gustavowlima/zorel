@@ -34,7 +34,7 @@ export interface MessageBoxHandle {
 export interface MessageBoxProps {
   /** The hint shown while the box is empty (a chat names who answers: "Reply to Ana…"). */
   placeholder: string
-  /** Home's box: two lines high at rest and a larger type. */
+  /** Home's box: taller at rest. */
   large?: boolean
   /** What each menu offers here (the chat's people, skills, commands). */
   sources?: (trigger: Trigger) => MenuOption[]
@@ -77,8 +77,8 @@ function MarkView({ mark }: { mark: MenuOption["mark"] }) {
     A touch screen's fields are 16px (styles.css): the mirror too, or the caret leaves the letters. */
 const BOX_LAYER = "col-start-1 row-start-1 m-0 min-w-0 border-0 p-0 [font:inherit] leading-[inherit] tracking-[inherit] [overflow-wrap:anywhere] whitespace-pre-wrap"
 const FILE_CHIP = "flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-control pr-1 pl-2.5 text-small text-fg-secondary"
-/** + and Send: 36px beside the text, 44px under a finger. */
-const SIDE = "size-9 min-w-0 flex-none touch:size-11"
+/** + and Send: 32px, 44px under a finger. */
+const SIDE = "size-8 min-w-0 flex-none touch:size-11"
 const PICTURE = "relative size-14 overflow-hidden rounded-item border border-border bg-control"
 
 interface Pending {
@@ -282,7 +282,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     { id: "attach", label: t("composer.more.attach") },
     { id: "call", label: t("composer.more.call") },
     ...(hasSkills ? [{ id: "skill", label: t("composer.more.skill") }] : []),
-    ...extra.map((o) => ({ id: `more:${o.id}`, label: o.label }))
+    ...extra.map((o) => ({ id: `more:${o.id}`, label: o.label, ...(o.mark.kind === "icon" && { icon: ICONS[o.mark.icon] }) }))
   ]
   const onMore = (id: string) => {
     if (id === "attach") return picker.current?.click()
@@ -343,8 +343,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
-          "relative flex flex-col rounded-sheet border border-border",
-          large ? "bg-surface" : "bg-raised p-2.5",
+          "relative flex flex-col rounded-sheet border border-border bg-surface",
           showDrop && "inset-ring inset-ring-accent-line"
         )}
         data-testid="composer-box"
@@ -354,8 +353,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
         onDrop={onDrop}
       >
-        {/* The large box has two layers: what you say, and under it where it goes and who does it. */}
-        <div className={large ? "-m-px flex flex-col rounded-[inherit] border border-border bg-raised p-3" : "contents"}>
+        {/* Two layers: what you say, and under it where it goes and who does it. */}
+        <div className="-m-px flex flex-col rounded-[inherit] border border-border bg-raised p-3">
         {above}
         {bar ? <div className="flex flex-wrap items-center gap-2 pb-2">{bar}</div> : null}
         {files.length > 0 && (
@@ -377,7 +376,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         <Menu trigger={<IconButton icon={Plus} iconSize={20} label={t("composer.more.label")} className={cx(SIDE, "text-fg-muted")} />} items={entries} onAction={onMore} />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a tap on the padding goes to its field, which the keyboard reaches itself. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
-        <div onClick={focus} className={cx("grid min-w-0 flex-1 px-1.5 touch:text-[length:max(16px,var(--type,16px))]", large ? "order-first min-h-16 basis-full content-start pt-2 text-lead leading-lead" : "basis-40 py-[calc((var(--control-h)-1lh)/2)] text-body leading-body touch:py-[calc((var(--control-h-lg)-1lh)/2)]")}>
+        <div onClick={focus} className={cx("grid min-w-0 flex-1 px-1.5 touch:text-[length:max(16px,var(--type,16px))]", "content-start text-lead leading-lead", large ? "order-first min-h-16 basis-full pt-2" : "not-phone:order-first not-phone:basis-full not-phone:pt-1 not-phone:pb-2 phone:basis-40 phone:py-[calc((var(--control-h-lg)-1lh)/2)] phone:text-body phone:leading-body")}>
           <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}
@@ -404,15 +403,13 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             }}
           />
         </div>
-        {/* One group, so a narrow box wraps them together; on a phone the tools take a line of their own, under the rest. */}
-        <div className={cx("ml-auto flex items-end gap-1 phone:contents", large && "flex-1")}>
-          {tools && !large ? <div className="flex min-h-(--control-h) min-w-0 items-center gap-1 phone:order-last phone:basis-full">{tools}</div> : null}
-          {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className={cx(SIDE, "text-fg-muted [&_svg]:fill-current", large && "ml-auto")} onPress={onStop} />}
-          <IconButton icon={ArrowUp} iconSize={20} label={queueing ? t("composer.queue") : t("composer.send")} className={cx(SIDE, !canSend && "bg-control", large && !onStop && "ml-auto")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
+                <div className={cx("ml-auto flex flex-1 items-end gap-1", !large && "phone:contents")}>
+          {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className={cx(SIDE, "ml-auto text-fg-muted [&_svg]:fill-current")} onPress={onStop} />}
+          <IconButton icon={ArrowUp} iconSize={20} label={queueing ? t("composer.queue") : t("composer.send")} className={cx(SIDE, !canSend && "bg-control", !onStop && "ml-auto")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
         </div>
         </div>
         </div>
-        {tools && large && <div className="flex min-w-0 items-center px-2 py-1.5">{tools}</div>}
+        {tools && <div className="flex min-w-0 items-center gap-1 px-2 py-1.5">{tools}</div>}
         <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => {
           attach([...(event.target.files ?? [])])
           event.target.value = ""

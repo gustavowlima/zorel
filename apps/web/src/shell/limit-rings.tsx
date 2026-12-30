@@ -29,7 +29,7 @@ export function LimitRings({ provider, limits, className }: { provider: string; 
   const size = 1.6 * (46 - Math.max(limits.length - 1, 1) * STEP - 5)
   return (
     <svg viewBox="0 0 100 100" className={cx("fill-none", className)} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" aria-hidden>
-      {logo && <image href={publicUrl("brand/providers/" + logo + ".svg")} x={50 - size / 2} y={50 - size / 2} width={size} height={size} className={BLACK.has(logo) ? "brightness-0 invert" : undefined} />}
+      {logo && <image href={publicUrl(`brand/providers/${logo}.svg`)} x={50 - size / 2} y={50 - size / 2} width={size} height={size} className={BLACK.has(logo) ? "brightness-0 invert" : undefined} />}
       {limits.length === 0 && <circle cx={50} cy={50} r={46} className="stroke-border-strong" />}
       {limits.map((limit, ring) => {
         const at = { cx: 50, cy: 50, r: 46 - ring * STEP, transform: "rotate(-90 50 50)" } // from the top, clockwise
@@ -40,7 +40,7 @@ export function LimitRings({ provider, limits, className }: { provider: string; 
               <circle
                 {...at}
                 pathLength={100}
-                strokeDasharray={limit.left + " 100"}
+                strokeDasharray={`${limit.left} 100`}
                 style={{ "--left": limit.left } as React.CSSProperties}
                 className={cx("stroke-current transition-[stroke-dashoffset,stroke-dasharray] duration-700 ease-out motion-reduce:transition-none starting:[stroke-dashoffset:var(--left)]", colorOf(limit))}
               />

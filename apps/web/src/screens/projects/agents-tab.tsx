@@ -2,16 +2,16 @@
 // stays on the Agents screen; "New agent" makes one and puts it here). At most 8 can be added; the list holds only ids
 // that still name a teammate.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, IconButton, Menu } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Menu, ListGroup, EmptyRow } from "@zorel/ui"
 import { More } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { InviteAgentsDialog } from "../agents/invite-agents"
 import { NewAgentMenu } from "../agents/new-agent-menu"
-import { List, Row } from "../agents/rows"
+import { ROWS, Row } from "../agents/rows"
 import { m } from "./messages"
-import { Block, ErrorText } from "./parts"
+import { ErrorText, FLUSH } from "./parts"
 import { addable, liveAddedIds, PROJECT_AGENTS_MAX, withoutProjectAgent } from "./rules"
 import type { Agent, Project } from "./types"
 import type { ProjectData } from "./use-project-data"
@@ -37,7 +37,7 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
     }
   }
   const row = (a: Agent) => (
-    <List.Item key={a.id}>
+    <li key={a.id}>
       <Row>
         <Row.Main onClick={() => navigate(`/agents/${a.id}`)}>
           <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={36} />
@@ -48,25 +48,26 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
         </Row.Main>
         <Menu trigger={<IconButton icon={More} label={t("agents.actions", { name: a.name })} />} items={[{ id: "remove", label: t("project.removeAgent"), danger: true }]} onAction={() => void save(withoutProjectAgent(addedIds, a.id))} />
       </Row>
-    </List.Item>
+    </li>
   )
   return (
-    <Block
+    <ListGroup
       title={t("project.ownAgents")}
-      bar={<>
+      count={added.length}
+      action={<>
         {full ? (
           <span className="text-fg-muted">{m("addFull", { max: PROJECT_AGENTS_MAX })}</span>
         ) : (
-          candidates.length > 0 && <Button variant="secondary" onPress={() => setInviting(true)}>{t("project.addAgent")}</Button>
+          candidates.length > 0 && <Button variant="secondary" size="sm" onPress={() => setInviting(true)}>{t("project.addAgent")}</Button>
         )}
-        <NewAgentMenu project={project.id} style="secondary" />
+        <NewAgentMenu project={project.id} style="secondary" size="sm" />
       </>}
     >
       {error && <ErrorText>{t("project.crewFailed")}</ErrorText>}
       {added.length === 0 ? (
-        <EmptyState scene="agents" title={t("project.ownAgentsEmpty")} hint={t("project.ownAgentsHint")} />
+        <EmptyRow className={FLUSH} title={t("project.ownAgentsEmpty")} hint={t("project.ownAgentsHint")} />
       ) : (
-        <List>{added.map(row)}</List>
+        <ul className={ROWS}>{added.map(row)}</ul>
       )}
       {inviting && (
         <InviteAgentsDialog
@@ -81,6 +82,6 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
           onClose={() => setInviting(false)}
         />
       )}
-    </Block>
+    </ListGroup>
   )
 }

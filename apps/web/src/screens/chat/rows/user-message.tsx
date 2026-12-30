@@ -57,7 +57,7 @@ export function UserMessage({ message }: { message: Message }) {
         <Markdown text={text} />
       </div>
       <Attachments attachments={message.attachments} />
-      <div className={cx(ROW_ACTIONS, "right-0 left-auto justify-end")}>
+      <div className={cx(ROW_ACTIONS, "-right-1 left-auto justify-end")}>
         <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
         <ReplyButton message={message} />
         <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>

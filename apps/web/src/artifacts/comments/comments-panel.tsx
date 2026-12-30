@@ -4,7 +4,7 @@
 import type { ArtifactShare, Thread } from "@zorel/client"
 import { filterThreads, orderThreads, type ThreadOrder } from "@zorel/comment-core"
 import { Filter } from "@zorel/icons"
-import { Button, CenterSpinner, Drawer, EmptyState, FloatingPanel, IconButton, Menu, SearchField } from "@zorel/ui"
+import { Button, CenterSpinner, Drawer, EmptyRow, FloatingPanel, IconButton, Menu, SearchField } from "@zorel/ui"
 import { useEffect, useMemo, useState } from "react"
 import type { Who } from "../shell/use-who"
 import { anchorUi } from "./anchor-ui"
@@ -17,6 +17,8 @@ import { Quote } from "./quote"
 
 type View = "open" | "resolved" | "mine"
 /** What each view asks of the store's own filter (mine reads every status). */
+/** The title and its bar as tall and as quiet as the tabs of the chat's side panel. */
+const HEAD = "[&_.zr-drawer-head]:min-h-10 [&_.zr-drawer-head]:py-0 [&_.zr-drawer-title]:text-small [&_.zr-drawer-title]:font-medium phone:[&_.zr-drawer-head]:py-1.5"
 /** A loading, failed or empty panel: some air around its single child. */
 const STATE = "px-4 py-6"
 
@@ -68,16 +70,16 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
     if (snapshot.state === "failed") {
       return (
         <div className={STATE} role="alert">
-          <EmptyState scene="offline" compact title={m("loadFailed")} action={<Button size="sm" onPress={() => void store.refresh()}>{m("retry")}</Button>} />
+          <EmptyRow title={m("loadFailed")} action={<Button size="sm" onPress={() => void store.refresh()}>{m("retry")}</Button>} />
         </div>
       )
     }
     if (shown.length === 0 && !host.draft) {
       const hint = emptyHint && !host.canComment ? m("emptyHintReadOnly") : emptyHint ? m(emptyHint === "emptyHint" && host.artifact.kind === "board" ? "emptyHintBoard" : emptyHint) : undefined
-      return <div className={STATE}><EmptyState scene="inbox" compact title={m(emptyTitle)} {...(hint ? { hint } : {})} /></div>
+      return <div className={STATE}><EmptyRow title={m(emptyTitle)} {...(hint ? { hint } : {})} /></div>
     }
     return (
-      <ul className="m-0 flex list-none flex-col divide-y divide-border border-b border-border p-0">
+      <ul className="m-0 flex list-none flex-col gap-1 p-2">
         {shown.map((thread) => (
           <li key={thread.id}><ThreadCard thread={thread} number={numbers.get(thread.id)} host={host} find={find} targets={targets} onShare={onShare} unfolded={query.trim() !== ""} /></li>
         ))}
@@ -86,21 +88,24 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
   }
 
   return (
-    <Drawer title={m("panel")} label={m("panel")} closeLabel={m("close")} resizeLabel={m("resize")} onClose={host.closePanel} width={360}>
-      <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2 sticky top-0 z-10">
-        <SearchField className="min-w-0 flex-1" fill size="sm" label={m("searchLabel")} value={query} onChange={setQuery} />
-        <Menu
-          trigger={<IconButton icon={Filter} className="flex-none data-[active]:bg-accent-soft data-[active]:text-accent" label={m("filter")} data-active={view !== "open" || order !== "recent" || undefined} />}
-          items={[
-            { id: "view:open", label: `${m("filterOpen")} · ${snapshot.counts.open}`, checked: view === "open" },
-            { id: "view:resolved", label: `${m("filterResolved")} · ${snapshot.counts.resolved}`, checked: view === "resolved" },
-            { id: "view:mine", label: `${m("filterMine")} · ${mine.length}`, checked: view === "mine" },
-            ...(ui ? [{ type: "separator" as const }, { id: "order:recent", label: m("orderTime"), checked: order !== "position" }, { id: "order:position", label: m("orderPosition"), checked: order === "position" }] : [])
-          ]}
-          lead="check"
-          onAction={(id) => (id.startsWith("view:") ? setView(id.slice(5) as View) : setOrder(id.slice(6) as ThreadOrder))}
-        />
-      </div>
+    <Drawer title={m("panel")} label={m("panel")} closeLabel={m("close")} resizeLabel={m("resize")} onClose={host.closePanel} width={360} className={HEAD}>
+      {/* nothing said yet: nothing to search or filter */}
+      {snapshot.all.length > 0 && (
+        <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2 sticky top-0 z-10">
+          <SearchField className="min-w-0 flex-1" fill size="sm" label={m("searchLabel")} value={query} onChange={setQuery} />
+          <Menu
+            trigger={<IconButton icon={Filter} className="flex-none data-[active]:bg-accent-soft data-[active]:text-accent" label={m("filter")} data-active={view !== "open" || order !== "recent" || undefined} />}
+            items={[
+              { id: "view:open", label: `${m("filterOpen")} · ${snapshot.counts.open}`, checked: view === "open" },
+              { id: "view:resolved", label: `${m("filterResolved")} · ${snapshot.counts.resolved}`, checked: view === "resolved" },
+              { id: "view:mine", label: `${m("filterMine")} · ${mine.length}`, checked: view === "mine" },
+              ...(ui ? [{ type: "separator" as const }, { id: "order:recent", label: m("orderTime"), checked: order !== "position" }, { id: "order:position", label: m("orderPosition"), checked: order === "position" }] : [])
+            ]}
+            lead="check"
+            onAction={(id) => (id.startsWith("view:") ? setView(id.slice(5) as View) : setOrder(id.slice(6) as ThreadOrder))}
+          />
+        </div>
+      )}
       {body()}
     </Drawer>
   )

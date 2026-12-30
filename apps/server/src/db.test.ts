@@ -112,6 +112,17 @@ test("memories: another owner's notes about themselves never reach this one; key
     })
   ))
 
+test("a project's folder has a colour, and none again", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const p = yield* r.createProject({ name: "P", brief: "" })
+      yield* r.updateProject(p.id, { color: "coral" })
+      expect((yield* r.projects())[0]?.color).toBe("coral")
+      expect((yield* r.updateProject(p.id, { name: "Q" }))?.color).toBe("coral")
+      expect((yield* r.updateProject(p.id, { color: null }))?.color).toBeNull()
+    })
+  ))
+
 test("chats: members in order, and cascade when the project is deleted", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
@@ -262,7 +273,7 @@ test("messagesWindow: the n messages before a time, oldest first, never before t
     })
   ))
 
-test("searchMessages: case-insensitive words, newest first, % and _ are literal", () =>
+test("searchMessages: words in any case or accent, newest first, wildcards are literal", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
       const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
@@ -273,6 +284,9 @@ test("searchMessages: case-insensitive words, newest first, % and _ are literal"
       expect((yield* r.searchMessages("DEPLOY")).map((m) => m.text)).toEqual(["the deploy failed with 100% errors", "Deploy on Vercel"])
       expect((yield* r.searchMessages("100%")).length).toBe(1)
       expect(yield* r.searchMessages("_")).toEqual([])
+      yield* add("Ateliê da Ana [1*]")
+      for (const q of ["atelie", "ATELIÊ", "[1*]"]) expect((yield* r.searchMessages(q)).length).toBe(1)
+      expect(yield* r.searchMessages("a?e")).toEqual([])
     })
   ))
 

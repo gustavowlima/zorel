@@ -53,7 +53,7 @@ export function AgentRow({ agent, position, status, doing, quiet, models, where,
   const model = modelLabel(agent.model, models)
   const main = (
     <>
-      <AgentFace name={agent.name} color={agent.color} position={position} size={36} working={status?.state === "running"} />
+      <AgentFace name={agent.name} color={agent.color} position={position} size={32} working={status?.state === "running"} />
       <Row.Text className="gap-0">
         <Row.Name>{agent.name}</Row.Name>
         <Row.Line>{role}</Row.Line>
@@ -65,7 +65,7 @@ export function AgentRow({ agent, position, status, doing, quiet, models, where,
     <li
       data-selected={selected || undefined}
       className={cx(
-        "relative flex min-h-18 items-center gap-4 px-5 py-2 transition-colors duration-(--dur-fast) hover:bg-hover data-[selected]:bg-hover phone:px-4",
+        "relative flex min-h-(--row-h) items-center gap-4 px-5 py-2 transition-colors duration-(--dur-fast) hover:bg-hover data-[selected]:bg-hover phone:px-4",
         waiting && "before:absolute before:top-4 before:bottom-4 before:left-0 before:w-0.5 before:rounded-r-full before:bg-warning"
       )}
     >

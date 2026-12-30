@@ -47,8 +47,6 @@ export const MIN_WIDTH = 360
 /** What the conversation keeps beside the panel: room for a reply and the message box. */
 const CHAT_MIN = 420
 export const DEFAULT_WIDTH = 460
-/** The share of the screen the panel takes for the browser until the person drags it. */
-export const BROWSER_SHARE = 0.55
 
 /** A panel width after an arrow key: one step wider (left) or narrower (right), within the limits. */
 export const keyedWidth = (width: number, step: number, min: number, max: number) => Math.min(Math.max(width + step, min), Math.max(max, min))

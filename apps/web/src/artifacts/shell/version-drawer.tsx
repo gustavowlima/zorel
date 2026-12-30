@@ -1,7 +1,8 @@
 // The history drawer of an artifact: the shared drawer with one row per saved version and the actions on the selected one.
 // The selected old version's diff against the one before it is in the drawer's diff slot (editable kinds).
 import type { ArtifactMeta, ArtifactVersion } from "@zorel/client"
-import { formatDate, formatTime, t } from "@zorel/i18n"
+import { t } from "@zorel/i18n"
+import { Copy, Pencil } from "@zorel/icons"
 import { Button, ConfirmDialog, PromptDialog, VersionHistoryDrawer } from "@zorel/ui"
 import { useMemo, useState } from "react"
 import { engine } from "../../engine"
@@ -36,9 +37,6 @@ export function VersionDrawer({ artifact, versions, selected, whoOf, onSelect, o
   const canEdit = artifact.access === "edit"
   const run = (work: () => Promise<unknown>, done: () => void) => work().then(done, (e: Error) => setError(e.message))
   const chosen = versions.find((v) => v.n === n)
-  // Why Restore is off, said in words (the button's title and a line under it), not left to guess.
-  const whyNot = !canEdit ? m("restoreWhyView") : n === newest ? m("restoreWhyCurrent") : undefined
-  const author = chosen && whoOf(chosen.authorType, chosen.authorId).name
 
   return (
     <>
@@ -54,20 +52,16 @@ export function VersionDrawer({ artifact, versions, selected, whoOf, onSelect, o
         namedLabel={m("named")}
         onClose={onClose}
         diff={selected !== null && isEditable(artifact.kind) ? <VersionDiff key={`${artifact.id}:${selected}`} artifact={artifact} versions={versions} n={selected} /> : undefined}
-        footer={
-          <div className="flex flex-wrap items-center gap-2">
+        footer={canEdit && (
+          <div className="flex w-full flex-col gap-2">
             {error && <ShareError>{error}</ShareError>}
-            {chosen && <p className="m-0 w-full text-small text-fg-muted">{m("versionMeta", { author: author ?? "", date: formatDate(chosen.createdAt), time: formatTime(chosen.createdAt) })}</p>}
-            <span title={whyNot} className="inline-flex">
-              <Button variant="primary" size="sm" isDisabled={whyNot !== undefined} aria-describedby={whyNot ? "restore-why" : undefined} onPress={() => setRestoring(true)}>
-                {m("restore")}
-              </Button>
-            </span>
-            {whyNot && <p id="restore-why" className="m-0 w-full text-small text-fg-dim">{whyNot}</p>}
-            <Button size="sm" isDisabled={!canEdit} onPress={() => setNaming(true)}>{m("nameVersion")}</Button>
-            <Button size="sm" isDisabled={!canEdit} onPress={() => run(() => openCopy(n), onDone)}>{m("makeCopy")}</Button>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="sm" className="-ml-2.5" onPress={() => setNaming(true)}><Pencil size={16} aria-hidden />{m("nameShort")}</Button>
+              <Button variant="ghost" size="sm" onPress={() => run(() => openCopy(n), onDone)}><Copy size={16} aria-hidden />{m("copyShort")}</Button>
+              {n !== newest && <Button variant="primary" size="sm" className="ml-auto" onPress={() => setRestoring(true)}>{m("restoreConfirm")}</Button>}
+            </div>
           </div>
-        }
+        )}
       />
       <ConfirmDialog
         isOpen={restoring}

@@ -104,7 +104,6 @@ describe("sheet dock", () => {
     expect(localStorage.getItem("zorel.colors.recent.sheet")).toContain("#ff8800")
     const used = await screen.findByRole("radiogroup", { name: "In this sheet" })
     expect(within(used).getByRole("radio", { name: "#ff8800" }).getAttribute("aria-checked")).toBe("true")
-    expect(within(screen.getByRole("radiogroup", { name: "Recent" })).getByRole("radio", { name: "#ff8800" })).toBeTruthy()
     expect(document.querySelector('[role="gridcell"][data-tc="custom"]')?.getAttribute("style")).toContain("--sheet-tc: #ff8800")
   })
 

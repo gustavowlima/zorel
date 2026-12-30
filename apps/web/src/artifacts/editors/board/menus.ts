@@ -73,4 +73,11 @@ export const background = ({ readOnly, target }: MenuCtx): MenuEntry[] => [
   item("fit", m("fitAll"), false, { shortcut: keys("Mod+0") })
 ]
 
-export const menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>> = { element, background }
+/** A comment's pin: its thread, not the board. Traits: "resolved", and what this person may do, "resolve" and "delete". */
+const pin = ({ target }: MenuCtx): MenuEntry[] => [
+  item("pin-open", m("pinOpen")),
+  item(traits(target).has("resolved") ? "pin-reopen" : "pin-resolve", m(traits(target).has("resolved") ? "pinReopen" : "pinResolve"), !traits(target).has("resolve")),
+  ...(traits(target).has("delete") ? [SEPARATOR, item("pin-delete", m("pinDelete"), false, { danger: true, shortcut: "⌫" })] : [])
+]
+
+export const menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>> = { element, background, pin }

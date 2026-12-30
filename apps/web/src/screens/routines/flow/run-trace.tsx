@@ -1,9 +1,9 @@
 // One run, step by step (apps/desktop routines/flow/trace.rs): when it started, how long it took, what it cost and the
 // flow version it ran on, then each step with its state, its output and (for a write that may have gone out when Zorel
 // stopped) the person's choice. A run still going is read again every two seconds.
-import { Button, Page, Section, Skeleton, cx } from "@zorel/ui"
+import { Button, ListGroup, Page, Skeleton, StatStrip, cx } from "@zorel/ui"
 import { formatCost, formatDuration, formatStepDuration, formatTime, t } from "@zorel/i18n"
-import { ShieldAlert } from "@zorel/icons"
+import { Check, Clock, Close, Minus, ShieldAlert, Warning, type ZIcon } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { engine } from "../../../engine"
@@ -11,16 +11,37 @@ import { Crumbs } from "../../../shell/crumbs"
 import { runBroke } from "../../../shell/rules"
 import { TopBar } from "../../../shell/top-bar"
 import { tk } from "../i18n"
-import { detail, KindTile, title } from "./kinds"
+import { detail, kindIcon, title } from "./kinds"
 import { node as nodeOf, type Graph } from "./model"
-import { CODE, Empty, Problem, RoutinePage, Stack, Surface } from "../parts"
+import { CODE, Empty, RoutinePage, Stack, Surface } from "../parts"
 
 const LIVE_MS = 2_000
 const PREVIEW_LINES = 8
 
 type Detail = Awaited<ReturnType<typeof engine.routines.runDetail>>
 type Step = Detail["steps"][number]
-const TONE: Record<Step["state"], string> = { running: "text-success", done: "text-fg-muted", failed: "text-danger", skipped: "text-fg-muted", waiting: "text-warning", uncertain: "text-warning" }
+/** How a step went, as its circle on the path (undefined: it runs now, a live dot) and the tone of its word. */
+const MARK: Record<Step["state"], { icon?: ZIcon; circle: string; word: string }> = {
+  running: { circle: "bg-success-soft text-success", word: "text-success" },
+  done: { icon: Check, circle: "bg-success-soft text-success", word: "sr-only" },
+  failed: { icon: Close, circle: "bg-danger-soft text-danger", word: "text-danger" },
+  skipped: { icon: Minus, circle: "bg-control text-fg-muted", word: "text-fg-muted" },
+  waiting: { icon: Clock, circle: "bg-wait-soft text-warning", word: "text-warning" },
+  uncertain: { icon: Warning, circle: "bg-wait-soft text-warning", word: "text-warning" }
+}
+
+/** The circle of a step and the line down to the next one, green once the step is done. */
+function StepMark({ state, last }: { state: Step["state"]; last: boolean }) {
+  const { icon: Icon, circle } = MARK[state]
+  return (
+    <div aria-hidden data-state={state} className="flex flex-none flex-col items-center gap-1.5">
+      <span className={cx("grid size-8 flex-none place-items-center rounded-full", circle)}>
+        {Icon ? <Icon size={16} /> : <span className="size-2 rounded-full bg-success motion-safe:animate-[chat-pulse_1.6s_ease-in-out_infinite]" />}
+      </span>
+      {!last && <span className={cx("w-0.5 flex-1 rounded-full", state === "done" ? "bg-success/40" : "bg-border-strong")} />}
+    </div>
+  )
+}
 
 export function RunTrace() {
   const { id = "", runId = "" } = useParams()
@@ -82,37 +103,37 @@ export function RunTrace() {
   return (
     <>
       {bar}
-      <Page className="[--page-max:808px]">
-        <Surface as="section" className="flex flex-col gap-3 p-5 phone:p-4">
+      <Page list className="select-text">
+        <StatStrip label={t("flows.run.title")} items={facts.flatMap(([label, value]) => (value === undefined ? [] : [{ label, value }]))} />
+        {(run.summary || (run.outcome && !broke)) && <Surface as="section" className="flex flex-col gap-2 p-5 phone:p-4">
           {run.outcome && !broke && <div className={cx("font-medium", run.outcome === "needs" && "text-warning")}>{tk(`routines.runs.outcome.${run.outcome}`)}</div>}
           {run.summary && <p className={cx("m-0 wrap-anywhere", broke && "text-danger")}>{broke ? [t(`routines.runs.${broke.how}`), broke.detail].filter(Boolean).join(": ") : run.summary}</p>}
-          <dl className="m-0 flex flex-wrap gap-x-10 gap-y-3 text-small">
-            {facts.map(([name, value]) => value !== undefined && (
-              <div key={name}><dt className="text-fg-muted">{name}</dt><dd className="m-0">{value}</dd></div>
-            ))}
-          </dl>
-        </Surface>
-        <Section title={t("flows.run.steps")}>
-          {run.version == null ? <p className="m-0 text-fg-muted">{t("flows.run.noSteps")}</p> : steps.length === 0 ? <p className="m-0 text-fg-muted">{t("flows.run.notYet")}</p> : (
-            <Surface as="ol" className="m-0 list-none divide-y divide-border px-5 py-0 phone:px-4">
+        </Surface>}
+        <ListGroup title={t("flows.run.steps")} count={run.version == null ? undefined : steps.length}>
+          {run.version == null ? <p className="m-0 px-5 py-4 text-fg-muted phone:px-0">{t("flows.run.noSteps")}</p> : steps.length === 0 ? <p className="m-0 px-5 py-4 text-fg-muted phone:px-0">{t("flows.run.notYet")}</p> : (
+            <ol className="m-0 list-none px-5 py-5 phone:px-0 phone:py-1">
               {steps.map((s, i) => {
                 const n = graph ? nodeOf(graph, s.nodeId) : undefined
                 const name = n ? title(n) : s.nodeId
+                const Kind = n && kindIcon(n.kind)
                 const output = full[s.id] ?? s.output
                 const lines = output.split("\n")
                 const cut = full[s.id] === undefined && (lines.length > PREVIEW_LINES || s.full)
                 const meta = [formatTime(s.startedAt, now), s.endedAt ? formatStepDuration(s.endedAt - s.startedAt) : undefined, s.attempt > 1 ? t("flows.run.tries", { count: s.attempt }) : undefined, s.branch === "yes" || s.branch === "no" ? tk(`flows.branch.${s.branch}`) : undefined].filter(Boolean).join(" · ")
                 return (
-                  <li key={s.id} className="flex gap-3 py-4">
-                    {n ? <KindTile kind={n.kind} /> : <span className="w-6 flex-none" />}
-                    <Stack className="flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-3">
-                        <strong className="min-w-0 flex-1 truncate font-medium">{i > 0 ? `${i} · ${name}` : name}</strong>
-                        <span className="text-small text-fg-muted">{meta}</span>
-                        <span className={cx("text-small", TONE[s.state])}>{tk(`flows.state.${s.state}`)}</span>
+                  <li key={s.id} className="flex gap-4 phone:gap-3">
+                    <StepMark state={s.state} last={i === steps.length - 1} />
+                    <Stack className={cx("min-w-0 flex-1 pt-1.5", i < steps.length - 1 && "pb-7")}>
+                      <div className="flex flex-wrap items-center gap-x-3">
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <strong className="truncate font-medium">{name}</strong>
+                          {Kind && <Kind size={16} className="flex-none text-fg-dim" aria-hidden />}
+                        </span>
+                        <span className="text-small text-fg-muted tabular-nums">{meta}</span>
+                        <span className={cx("text-small font-medium", MARK[s.state].word)}>{tk(`flows.state.${s.state}`)}</span>
                       </div>
                       {n && <span className="text-small text-fg-muted">{detail(n, [])}</span>}
-                      {s.error && s.state !== "uncertain" && <Problem>{s.error}</Problem>}
+                      {s.error && s.state !== "uncertain" && <p role="alert" className="m-0 rounded-item bg-danger-soft px-3 py-2 text-small text-danger wrap-anywhere">{s.error}</p>}
                       {s.state === "waiting" && <div><Link className="text-fg-muted underline underline-offset-2 hover:text-fg" to="/inbox">{t("flows.run.waiting")}</Link></div>}
                       {s.state === "uncertain" && (
                         // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to this card; role=group names it
@@ -132,9 +153,9 @@ export function RunTrace() {
                   </li>
                 )
               })}
-            </Surface>
+            </ol>
           )}
-        </Section>
+        </ListGroup>
         {live && <p className="m-0 text-small text-fg-muted">{t("flows.run.resume", { n: Math.max(0, steps.length - 1) })}</p>}
       </Page>
     </>

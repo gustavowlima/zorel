@@ -6,10 +6,10 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div {...props} className={cx("zr-card rounded-card border border-border bg-surface p-5 transition-colors duration-(--dur-fast)", className)} />
 }
 
-/** A screen's content: one centred column (--page-max), the same the top bar's title stands on. `wide` fills the sheet: a board, a
- * calendar, a map (its TopBar takes `wide` too). Every page starts here so titles and content line up on all of them. */
-export function Page({ className, wide, ...props }: ComponentProps<"section"> & { wide?: boolean }) {
-  return <section {...props} className={cx("zr-page flex w-full flex-col gap-12 px-(--page-pad) pt-2 pb-16 phone:gap-8 phone:pb-8", !wide && "mx-auto max-w-(--page-max)", className)} />
+/** A screen's content. It fills the window and starts on the same edge as the bar's title. `list`: the screen is a list, a column of cards
+ * (ListGroup, List). `form`: something to fill in, in a column of a comfortable width. */
+export function Page({ className, list, form, ...props }: ComponentProps<"section"> & { list?: boolean; form?: boolean }) {
+  return <section {...props} className={cx("zr-page mx-auto flex w-full max-w-(--page-max) flex-col gap-8 px-(--page-pad) pt-5 pb-10 phone:pt-2 phone:pb-8", list && "gap-4 [--page-max:848px] phone:gap-8", form && "[--page-max:784px]", className)} />
 }
 
 const pillStyles = cva("zr-pill inline-flex h-5.5 items-center rounded-full px-2.5 text-label font-medium", {

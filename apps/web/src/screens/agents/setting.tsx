@@ -1,11 +1,7 @@
-// Settings on the agent page: SettingList (a card, a hairline between its rows) of Setting rows, each with Setting.Text
+// Settings on the agent page: the Setting rows of a SettingsCard, each with Setting.Text
 // (Setting.Title over Setting.Hint) on the left and its control after it. Notice is a titled line inside such a card.
 import { cx } from "@zorel/ui"
 import type { ComponentProps } from "react"
-
-export function SettingList({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col divide-y divide-border rounded-card border border-border bg-surface px-5 phone:px-4", className)} />
-}
 
 /** `stack`: the control sits under the text. */
 export function Setting({ stack, className, ...props }: ComponentProps<"div"> & { stack?: boolean }) {

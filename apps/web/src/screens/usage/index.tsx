@@ -1,8 +1,8 @@
 // Usage (ARCHITECTURE §10.2): what the agents consumed, from Zorel's own records; ported from the GPUI client's
 // screens/usage.rs (the owner's approved prototype, 2026-11-17). The strip holds the agent, the metric (cost or tokens) and
-// the range (this month, 7 or 30 days; a select when the page is narrow). The page, top to bottom: the subscriptions (what
-// is left and until when), the range (total and days as lines), by agent, by model beside by project, the most expensive
-// replies. Subscriptions show the API equivalent, not a charge.
+// the range (this month, 7 or 30 days; a select when the page is narrow). The page, top to bottom: the range in four figures
+// against the period before, its days as lines, the subscriptions (what is left and until when), by agent, by model, by
+// project, the most expensive replies. Subscriptions show the API equivalent, not a charge.
 import { t } from "@zorel/i18n"
 import { Button, Card, Page, Segmented, Select, Skeleton, cx, usePhone } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -14,15 +14,16 @@ import { AccountSheet } from "./account-sheet"
 import { UsageEmpty } from "./empty"
 import { loadUsage, rangeLabel, useNarrow } from "./load"
 import { Hero, type Split } from "./hero"
-import { agentOf, type Lookup, type Metric, type TopTurn } from "./model"
+import { agentOf, lookupOf, type Metric } from "./model"
 import { ByAgent, ByModel, ByProject, Subscriptions, TopTurns } from "./sections"
-import { dayOf, RANGES, scoped, startOf, type Range , type UsageRow } from "./rules"
+import { dayOf, previous, RANGES, scoped, startOf, type Range } from "./rules"
 import "./usage.css"
+import { agentOptions } from "../../components/agent-options"
 
 export default function Usage() {
   const [metric, setMetric] = useState<Metric>("cost")
   const [range, setRange] = useState<Range>("month")
-  const [split, setSplit] = useState<Split>("total")
+  const [split, setSplit] = useState<Split>("model")
   // Only this agent's replies (its page opens Usage this way); null: every agent.
   const [agentId, setAgentId] = useState<string | null>(null)
   const [reading, setReading] = useState<string[]>([])
@@ -81,7 +82,7 @@ export default function Usage() {
     const { data } = state
     const now = Date.now()
     const since = startOf(range, now)
-    const lookup: Lookup = { agents: data.agents, models: data.models, projects: data.projects }
+    const lookup = lookupOf(data, scoped(data.rows, since, null))
     const rows = scoped(data.rows, since, agentId)
     const turns = rows.reduce((sum, r) => sum + r.turns, 0)
     const subscriptions = <Subscriptions accounts={data.accounts} now={now} onOpen={setSheet} onManage={() => manage()} />
@@ -90,7 +91,7 @@ export default function Usage() {
     strip = (
       <div className="zr-usage-strip">
         {/* A phone has no room for the three: the agent is picked by a tap in "By agent" below. */}
-        {(!phone || agentId !== null) && <Select variant="filter" label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...withReplies.map((a) => ({ id: a.id, label: a.name }))]} />}
+        {(!phone || agentId !== null) && <Select variant="filter" label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...agentOptions(withReplies, data.agents)]} />}
         <Segmented label={t("usage.metric")} value={metric} onChange={(id) => setMetric(id as Metric)} options={[{ id: "cost", label: t("usage.metricCost") }, { id: "tokens", label: t("usage.metricTokens") }]} />
         {/* Narrow, the range is a select: three tabs beside the agent overflow the strip. */}
         {narrow ? (
@@ -110,13 +111,11 @@ export default function Usage() {
           </>
         ) : (
           <>
+            <Hero rows={rows} before={previous(data.rows, range, now, agentId)} since={since} now={now} range={range} metric={metric} split={split} agent={agentId === null ? undefined : agentOf(data.agents, agentId)} lookup={lookup} onSplit={(next) => { setSplit(next); setAgentId(null) }} />
             {subscriptions}
-            <Hero rows={rows} since={since} now={now} range={range} metric={metric} split={split} agent={agentId === null ? undefined : agentOf(data.agents, agentId)} lookup={lookup} onSplit={(next) => { setSplit(next); setAgentId(null) }} />
             <ByAgent rows={rows} all={data.rows} metric={metric} now={now} lookup={lookup} chosen={agentId} onPick={setAgentId} />
-            <div className="zr-usage-pair">
-              <ByModel rows={rows} metric={metric} lookup={lookup} />
-              <ByProject rows={rows} metric={metric} lookup={lookup} />
-            </div>
+            <ByModel rows={rows} metric={metric} lookup={lookup} narrow={narrow} />
+            <ByProject rows={rows} metric={metric} lookup={lookup} narrow={narrow} />
             <TopTurns turns={data.top} now={now} narrow={narrow} lookup={lookup} onOpen={(id) => navigate(`/chat/${id}`)} />
           </>
         )}
@@ -137,7 +136,7 @@ export default function Usage() {
   }
 
   return (
-    <Page ref={page} className={cx("zr-usage", narrow && "zr-usage-narrow")} aria-label={t("usage.title")}>
+    <Page list ref={page} className={cx("zr-usage", narrow && "zr-usage-narrow")} aria-label={t("usage.title")}>
       {/* Title and strip in the top bar, as in the design (which drops the subtitle). */}
       <TopBar title={t("usage.title")}>{strip}</TopBar>
       {body}

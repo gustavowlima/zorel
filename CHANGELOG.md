@@ -9,13 +9,43 @@ section is also the release's notes on GitHub.
 ### Changed
 
 - **Zorel has a new design.** Everything is still there, with more room and less noise: a slim bar of icons instead of the wide sidebar,
-  your projects and channels in a column you can fold away, one main thing leading each screen, and lists in clear cards. Agents have new
-  square faces, and colour now means something: amber waits for you, green is working, red failed.
+  your projects and channels in a column you can fold away, one main thing leading each screen, and clear lists. Agents have new
+  square faces, and colour now means something: amber waits for you, green is working or done, red failed.
+- **Every screen now works like a window of a desktop app.** A fixed header has back and forward, the search, your notices and your workspace, the same
+  everywhere. Under it, one slim bar holds where you are, the tabs and the actions. Lists are
+  cards whose titles stay in view, and a project, an agent and a conversation show their details in the same side panel. Panels slide open and closed
+  from the same button, keep one width whatever they show, and an agent's task opens inside the panel, with a way back. Labels and buttons no longer get selected like text, and right-click opens Zorel's menus.
+- **Choosing an agent looks the same everywhere,** with its face and role, and menus and dialogs share one style.
+- **One size for everything.** Text, buttons and fields follow one scale on every screen, tabs and switches each have one look, and the message box in a conversation
+  is the one from Home. Scrollbars show only while you scroll; an edge that fades says there is more.
+- **Replies are easier to read.** Titles stand out from the text, tables have clean rows with numbers lined up, and tables, code, drawings, changed files and
+  the browser share one frame and one width. The buttons under a message line up with its text.
+- **A request split in parts says more in less space.** Its card is narrower and shows who is working, the time so far and about how much is left. Open it for
+  each step, who has it and how long it took.
+- **An agent's steps read like a list of what it did:** a check or a cross on each, plain words instead of tool names, what it was about and the time.
+- **Notifications open under the bell,** over what you are doing, and their page is one press away.
+- **The task board has clear lanes** with an icon and a count, and each card shows its state, who has it and what is proven. A task opens in a window of its own,
+  with its conversation on one side and its details on the other.
+- **Projects and channels are easy to tell apart** in the sidebar: a folder for a project, # for a channel. Rest on an @name in a conversation to see who that agent is.
+- **Home's right column is clearer:** who is available, your day and what happened since the last summary are cards like the ones beside them.
+- **Usage is redrawn:** the period's numbers in one line, one chart, then agents and accounts. Rest on its icon to see how much of each account's limit is used.
+- **The catalogs of agents and connectors are easier to browse,** by kind and with a page for each. Adding a connector of your own asks where it runs and how you
+  sign in, in plain words, and a pasted .env fills the variables.
+- **Routines show their path as steps,** and each run is a line of steps with a check, a cross or the error where it stopped.
+- **Memory's pages and map are redrawn,** and names on the map no longer cover each other.
+- **A meeting reads like a conversation:** notes and tasks first, then the transcript in bubbles you can select and copy.
+- **On a board, what you select gets a straight box** with a handle on each corner, whatever its shape.
+- **Sharing, version history, comments and embedding follow one design,** and colours are picked the same way in documents, sheets and boards.
+- **Inviting someone to the team** is a button at the top, and the invite shows each link with its own Copy.
+- **Zorel Notes must be signed in to Google before it joins your meetings.** Members' own bots still join as guests.
+- **A search for a word finds it with or without accents** in conversations.
+- **The Agenda and Routines calendars fill the window,** and the task board scrolls without bars.
 - **In a conversation, an agent's work sits inside its reply.** One line says what it is doing now, or how long it worked, and opens to
   every step. When an agent needs your permission, it asks right there. The panel beside the conversation starts with the steps and the results.
 - **On a phone, Zorel has tabs at the bottom:** Home, Chats, Tasks, Agents and More.
 - **Zorel has a new logo:** an agent in a speech bubble, with its team behind it. It replaces the old marks everywhere: the icon, the opening screen,
-  the page shown without a connection, the pages that finish connecting an account, and inside the phone app.
+  the page shown without a connection, the pages that finish connecting an account, and inside the phone app. While Zorel opens,
+  the team steps out from behind the agent, which looks around, over a line of time.
 - **A new sign-in.** A day of work moves beside the form, and signing in completes it. Zorel remembers who signed in
   on that browser and asks only for the password, says when Caps Lock is on, and explains a forgotten password right there.
 - **New first steps.** Pick what to hand off with a tap, and the page shows what your agent will do and what it may do without asking.
@@ -41,13 +71,20 @@ section is also the release's notes on GitHub.
 ### Added
 
 - **Search in Tasks and in Agenda,** by title.
+- **Public links for artifacts,** on a team's server: anyone who can reach the server opens a read-only page, with an expiry or a password if you want. An admin allows them first.
+- **Delete a whole thread of comments** you started, from its menu or with the Delete key.
+- **Drag an artifact onto a folder,** or use "Move to…".
+- **A colour for each project's folder.** Pick it in the project's "⋯" menu in the sidebar; everyone sees it, on the phone too.
 
 ### Fixed
 
+- **A restart of the server no longer empties the screen:** titles and lists stay while it comes back.
+- **When an agent's program is not installed,** the reply says so and how to fix it.
 - **Back finds a page where you left it** instead of at its top, on the computer too.
 - **Copying from one board to another keeps everything.** A pasted picture now belongs to the board it was pasted in, so it stays when the
   first board is deleted and everyone who sees the second one sees it. Lines you routed by hand land with their shapes, a pasted group is
   a group of its own, and what you paste in an empty board is shown whole. Moving and duplicating keep hand-routed lines in place too.
+- **The sidebar no longer opens with empty lists.** While your projects and channels load it shows their shape, then all of them at once.
 - **Routines no longer runs past the edge of a phone's screen,** and an agent's name can be read inside your own message.
 
 ## [0.8.15] - 2026-12-29

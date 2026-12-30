@@ -28,7 +28,7 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
             ...(n.kind !== "trigger" ? [{ id: "in", type: "target", side: "top" }] : []),
             ...(splits(n.kind) ? [{ id: "yes", type: "source", side: "bottom", at: 0.3 }, { id: "no", type: "source", side: "bottom", at: 0.7 }] : n.kind !== "end" ? [{ id: "out", type: "source", side: "bottom" }] : [])
           ],
-          kind: n.kind,
+          node: n,
           title: title(n),
           detail: detail(n, ed.servers),
           flagged: issue?.node === n.id ? issue.message : undefined
@@ -54,10 +54,10 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         fitKey={ed.routineId ?? "new"}
         controls={{ zoomIn: t("flows.canvas.zoomIn"), zoomOut: t("flows.canvas.zoomOut"), fit: t("flows.canvas.fit"), map: t("flows.canvas.minimap"), arrange: { label: t("flows.canvas.arrange"), onPress: () => ed.edit((x) => layout(x)) } }}
         renderNode={(n) => {
-          const d = n.data as { kind: Graph["nodes"][number]["kind"]; title: string; detail: string; flagged?: string }
+          const d = n.data as { node: Graph["nodes"][number]; title: string; detail: string; flagged?: string }
           return (
             <Surface className={cx("flex w-70 items-center gap-3 px-4 py-3", d.flagged && "border-warning")}>
-              <KindTile kind={d.kind} />
+              <KindTile node={d.node} />
               <Lines>
                 <button type="button" className="min-w-0 cursor-default truncate border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" onClick={() => ed.setOpen(n.id)} onKeyDown={(e) => e.key === "Enter" && ed.setOpen(n.id)}>{d.title}</button>
                 <Lines.Sub className={cx(d.flagged && "text-warning")}>{d.flagged ?? d.detail}</Lines.Sub>

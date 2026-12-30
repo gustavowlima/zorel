@@ -44,7 +44,10 @@ const make = (initial: Thread[] = []) => {
     },
     reopen: async () => thread("x"),
     edit: async () => thread("x"),
-    remove: async () => {}
+    remove: async () => {},
+    removeThread: async (_a, id) => {
+      state.threads = state.threads.filter((x) => x.id !== id)
+    }
   }
   let push: ((c: ThreadsChanged) => void) | undefined
   let stops = 0
@@ -197,5 +200,15 @@ test("move shows the pin at the new place at once, keeps the engine's version, a
   state.fail = true
   await expect(h.move("a", { kind: "board", v: 1, element: "z" })).rejects.toThrow()
   expect(h.getSnapshot().all[0]!.anchor).toEqual(to) // taken back to the last one
+  off()
+})
+
+test("a deleted thread leaves the list at once", async () => {
+  const { store } = make([thread("a"), thread("b")])
+  const h = store.open("a1")
+  const off = h.subscribe(() => {})
+  await tick()
+  await h.removeThread("a")
+  expect(h.getSnapshot().all.map((t) => t.id)).toEqual(["b"])
   off()
 })

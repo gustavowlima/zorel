@@ -16,7 +16,7 @@ export interface SelectOption {
   icon?: ZIcon
   /** A small mark before the label, in the list and in the closed select (an agent's face). It takes the first column: the check goes to the end of the row. */
   mark?: ReactNode
-  /** A muted second line, in the list only: what tells two options apart (an agent's role). */
+  /** Muted, after the label, in the list only: what tells two options apart (an agent's role). */
   hint?: string | undefined
   /** The heading the option sits under; options of a group come together, in the order they are given. */
   group?: string
@@ -56,9 +56,9 @@ export function Select({ label, options, value, onChange, placeholder, size = "m
       {({ isSelected }) => (
         <>
           {marked ? <span className="grid size-5 flex-none place-items-center">{option.mark}</span> : lead === "icon" && <MenuLead icon={option.icon} />}
-          <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]">
-            {option.label}
-            {option.hint && <span className="zr-select-hint block truncate text-label leading-label text-fg-muted">{option.hint}</span>}
+          <span className={cx("zr-menu-label min-w-0 flex-1", option.hint ? "flex items-baseline gap-2" : "[overflow-wrap:anywhere]")}>
+            {option.hint ? <span className="flex-none truncate [.zr-menu_&]:max-w-2/3">{option.label}</span> : option.label}
+            {option.hint && <span className="zr-select-hint max-w-56 min-w-0 truncate text-label leading-label text-fg-muted">{option.hint}</span>}
           </span>
           {isSelected && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
         </>

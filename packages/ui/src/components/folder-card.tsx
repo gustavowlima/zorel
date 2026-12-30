@@ -1,6 +1,7 @@
 import { Folder, Lock, People } from "@zorel/icons"
 import type { HTMLAttributes, ReactNode } from "react"
 import { cx } from "../cx"
+import { type DropState, dropStyles } from "./drag"
 import { itemEvents, RowFrame } from "./item-frame"
 
 export interface FolderItemProps {
@@ -19,8 +20,8 @@ export interface FolderItemProps {
   sharedLabel?: string | undefined
   /** Seen only because of something inside it: the icon is a lock. */
   locked?: boolean | undefined
-  /** An artifact is being dragged over it: it will land here. */
-  dropping?: boolean | undefined
+  /** An artifact is being dragged: it can land here, or will if let go now. */
+  drop?: DropState
   onOpen: () => void
   /** Right-click or the keyboard menu key: where the pointer was. */
   onMenu?: (x: number, y: number) => void
@@ -29,12 +30,12 @@ export interface FolderItemProps {
   className?: string
 }
 
-const button = ({ id, dropping, onOpen, onMenu, dropProps }: FolderItemProps) => ({
+const button = ({ id, drop, onOpen, onMenu, dropProps }: FolderItemProps) => ({
   ...dropProps,
   ...itemEvents(() => onOpen(), onMenu),
   "data-folder": id,
   "data-kind": "folder",
-  "data-dropping": dropping || undefined
+  "data-drop": drop
 })
 
 const Shared = ({ label }: { label: string }) => (
@@ -45,7 +46,7 @@ const Shared = ({ label }: { label: string }) => (
 export function FolderCard(item: FolderItemProps) {
   const Icon = item.locked ? Lock : Folder
   return (
-    <button className={cx("zr-folder zr-folder-card flex w-full min-w-0 cursor-default items-center gap-3.5 rounded-card border border-border bg-surface px-4 py-3.5 text-left text-fg outline-none transition-colors duration-(--dur-fast) [font-family:inherit] hover:bg-hover active:bg-select data-[dropping]:bg-select motion-reduce:transition-none", item.className)} {...button(item)}>
+    <button className={cx("zr-folder zr-folder-card flex w-full min-w-0 cursor-default items-center gap-3.5 rounded-card border border-border bg-surface px-4 py-3.5 text-left text-fg outline-none transition-colors duration-(--dur-fast) [font-family:inherit] hover:bg-hover active:bg-select motion-reduce:transition-none", dropStyles, item.className)} {...button(item)}>
       <span className="grid size-9 flex-none place-items-center rounded-control bg-control" aria-hidden><Icon size={18} strokeWidth={1.6} /></span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body leading-body font-medium">{item.name}</span>

@@ -70,6 +70,14 @@ test.each(["placement", "ghost"] as const)("the %s preview is drawn by the real 
   drawOverlay(rec, { background: "default", elements: [] }, emptyOverlay(), { zoom: 1, panX: 0, panY: 0 }, { w: 400, h: 300 }, 1, palette)
 })
 
+test("a selected shape gets a straight box, whatever its shape", () => {
+  const boxes: unknown[][] = []
+  const rec = new Proxy({ measureText: () => ({ width: 7 }), strokeRect: (...a: unknown[]) => void boxes.push(a) } as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (() => {}) }) as unknown as CanvasRenderingContext2D
+  const el = { id: "d", type: "rect" as const, shape: "diamond" as const, x: 10, y: 20, w: 160, h: 100, rotation: 0, frameId: null, style: { color: "blue" }, text: "" }
+  drawOverlay(rec, { background: "default", elements: [el] }, { ...emptyOverlay(), selection: new Set(["d"]) }, { zoom: 1, panX: 0, panY: 0 }, { w: 400, h: 300 }, 1, palette)
+  expect(boxes).toEqual([[9.25, 19.25, 161.5, 101.5]])
+})
+
 test("zoomed out, lines shrink with the board down to a hairline; at 100% and above they keep their minimum", () => {
   expect(stroke(1, 1, 1.25)).toBe(1.25)
   expect(stroke(3, 2, 1.25)).toBe(2)

@@ -4,27 +4,31 @@
 // it would clash; owners join or discard an agent's copy, others read it).
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Section, SearchField, cx } from "@zorel/ui"
+import { AgentFace, Button, EmptyRow, IconButton, Menu, PersonAvatar, SearchField, SideGroup, cx, sideRowStyles } from "@zorel/ui"
 import { Folder, Branch, More, Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useResource } from "../../../state/resource"
 import { useAction } from "./action"
-import { type ChatContext, initials } from "./context"
+import { useChatCtx } from "../chat-context"
+import type { ChatContext } from "./context"
 import { Choice } from "./overlays"
 import { baseOf, isAgents, matches, owns, withMember, withRole, worktreeState, type Person } from "./rules"
-import { Actions, Delta, Empty, Initials, MONO, PanelBody, PRESS_ROW, Rows, STATIC_ROW, Text } from "./ui"
+import { Actions, Delta, MONO, PanelBody, Rows, Text } from "./ui"
 import { Failed, Loading } from "../../../components/loaded"
 
 const WORKTREE = "flex items-start gap-3 border-b border-border py-4 last:border-b-0"
 // The state word is never alone: its dot takes the same colour.
 const STATE_TONE: Record<string, string> = { stateReady: "text-fg-secondary", stateWorking: "text-success", stateConflict: "text-danger", stateIdle: "text-fg-muted" }
 
+const personPosition = (ctx: ChatContext, id: string) => Math.max(0, ctx.people.findIndex((p) => p.id === id))
 const agentPosition = (ctx: ChatContext, id: string) => Math.max(0, ctx.agents.findIndex((a) => a.id === id))
 
 // ---------- Members ----------
 export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: ChatContext; onChanged: () => void }) {
   const action = useAction()
   const [query, setQuery] = useState("")
+  const [adding, setAdding] = useState(false)
+  const { actions } = useChatCtx()
   const chat = ctx.chat
   if (!chat) return null
   const owner = owns(chat, ctx.me)
@@ -37,45 +41,40 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
     onChanged()
   }
   const candidates = ctx.people.filter((p) => !members.some((m) => m.personId === p.id) && p.id !== ctx.me && matches(query, p.name)).slice(0, 6)
-  const projectName = (id: string | null) => ctx.projects.find((p) => p.id === id)?.name
   return (
-    <PanelBody>
-      <div className="flex items-baseline gap-2">
-        <h2 className="m-0 text-title font-semibold tracking-[-0.02em]">{t("channel.panel.title")}</h2>
-        <Text as="span">
-          {t("channel.panel.people", { count: members.length })} · {t("channel.panel.agents", { count: agents.length })}
-        </Text>
-      </div>
-      {owner && (
-        <Section title={t("channel.panel.addPerson")}>
-          <SearchField fill label={t("channel.searchPeople")} value={query} onChange={setQuery} />
-          <Text>{t("channel.panel.addHint")}</Text>
-          {candidates.length > 0 && (
-            <Rows>
-              {candidates.map((p) => (
-                <li key={p.id}>
-                  <button type="button" className={PRESS_ROW} onClick={() => void set(withMember(members, p.id, true))}>
-                    <Initials>{initials(p.name)}</Initials>
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    <Plus size={16} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </Rows>
-          )}
-        </Section>
-      )}
-      <Section title={t("channel.panel.peopleHeading")}>
+    <PanelBody padded={false}>
+      <SideGroup
+        title={t("channel.panel.peopleHeading")}
+        count={members.length}
+        action={owner && <IconButton icon={Plus} size="sm" label={t("channel.panel.addPerson")} aria-expanded={adding} onPress={() => (setAdding((on) => !on), setQuery(""))} />}
+      >
+        {adding && (
+          <div className="flex flex-col gap-1 pb-2">
+            <SearchField fill autoFocus size="sm" label={t("channel.searchPeople")} value={query} onChange={setQuery} onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
+            {candidates.length > 0 ? (
+              <Rows>
+                {candidates.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" className={sideRowStyles.press} onClick={() => void set(withMember(members, p.id, true))}>
+                      <PersonAvatar name={p.name} position={personPosition(ctx, p.id)} size={24} />
+                      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      <Plus size={16} aria-hidden className="text-fg-muted" />
+                    </button>
+                  </li>
+                ))}
+              </Rows>
+            ) : <Text className="py-1 text-small">{t("channel.panel.addHint")}</Text>}
+          </div>
+        )}
         <Rows>
           {members.map((m) => {
             const mine = m.personId === ctx.me
             const name = mine ? t("channel.panel.you") : nameOf(m.personId)
             return (
-              <li key={m.personId} className={STATIC_ROW}>
-                <Initials>{initials(nameOf(m.personId))}</Initials>
+              <li key={m.personId} className={sideRowStyles.still}>
+                <PersonAvatar name={nameOf(m.personId)} position={personPosition(ctx, m.personId)} size={24} />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                <Text as="span">{m.role === "owner" ? t("channel.panel.owner") : t("channel.panel.member")}</Text>
-                <span className="flex w-8 justify-end">
+                <Text as="span" className="text-small">{m.role === "owner" ? t("channel.panel.owner") : t("channel.panel.member")}</Text>
                   {owner && !mine && (
                     <Menu
                       trigger={<IconButton icon={More} label={t("channel.panel.more", { name })} />}
@@ -93,23 +92,26 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
                       }
                     />
                   )}
-                </span>
               </li>
             )
           })}
         </Rows>
-      </Section>
-      <Section title={t("channel.panel.agentsHeading")}>
+      </SideGroup>
+      <SideGroup title={t("channel.panel.agentsHeading")} count={agents.length}>
         <Rows>
           {agents.map((a) => (
-            <li key={a.id} className={STATIC_ROW}>
-              <AgentFace name={a.name} color={a.color} position={agentPosition(ctx, a.id)} size={24} />
-              <span className="min-w-0 flex-1 truncate">{a.name}</span>
+            <li key={a.id}>
+              <button type="button" className={sideRowStyles.press} onClick={() => actions.openAgent(a.id)}>
+                <AgentFace name={a.name} color={a.color} position={agentPosition(ctx, a.id)} size={24} />
+                <span className="max-w-3/5 flex-none truncate">{a.name}</span>
+                {a.title && <Text as="span" className="ml-auto min-w-0 truncate text-small">{a.title}</Text>}
+              </button>
             </li>
           ))}
         </Rows>
-      </Section>
-      <Text>{t("channel.panel.note")}</Text>
+      </SideGroup>
+      <div className="flex flex-col items-start gap-3 px-4 py-3">
+      <Text className="text-small">{t("channel.panel.note")}</Text>
       {ctx.me && !owner && members.some((m) => m.personId === ctx.me) && (
         // A member leaves: the list minus only themself, the one change the engine lets them make.
         <Button variant="danger" size="sm" onPress={() => void set(members.filter((m) => m.personId !== ctx.me))}>
@@ -121,6 +123,7 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
           {action.error}
         </Text>
       )}
+      </div>
     </PanelBody>
   )
 }
@@ -163,7 +166,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
   }
   const working = (agentId: string | null) => workingAgentId !== null && workingAgentId === agentId
   const ready = worktrees.filter((w) => isAgents(w) && worktreeState(w, working(w.agentId)) === "stateReady").length
-  if (worktrees.length === 0) return <Empty title={t("worktrees.empty")} hint={t("worktrees.emptyHint")} />
+  if (worktrees.length === 0) return <div className="p-3"><EmptyRow title={t("worktrees.empty")} hint={t("worktrees.emptyHint")} /></div>
   return (
     <PanelBody>
       <Text>

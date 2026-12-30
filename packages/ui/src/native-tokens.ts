@@ -40,18 +40,18 @@ export const dark = {
 } as const
 
 export const agentHues = [
-  "#ab8ffa",
-  "#3ccfb8",
-  "#f56ca4",
-  "#c3cf45",
-  "#e682da",
-  "#f29a70",
-  "#6cb8f6",
-  "#8c93f8",
-  "#d9c05a",
-  "#8fd475",
-  "#d9b48a",
-  "#a7b2c1"
+  "#b691f5",
+  "#47d0bd",
+  "#f67399",
+  "#b4d361",
+  "#df8bdc",
+  "#f8926a",
+  "#62bff8",
+  "#7e97f8",
+  "#e9be57",
+  "#6fd087",
+  "#d2b08f",
+  "#a3afc0"
 ] as const
 
 export const kindColor = {
@@ -89,9 +89,9 @@ export const drawn = {
   "--color-warning": "#e9a84c",
   "--color-danger": "#ff7f8a",
   "--color-series-1": "#5b94dc",
-  "--color-series-2": "#d67854",
-  "--color-series-3": "#48aa84",
-  "--color-series-4": "#cc9e48",
+  "--color-series-2": "#d9784c",
+  "--color-series-3": "#2fa88c",
+  "--color-series-4": "#c2933c",
   "--color-series-5": "#d26e94",
   "--color-series-6": "#96a654",
   "--color-series-7": "#988fde"

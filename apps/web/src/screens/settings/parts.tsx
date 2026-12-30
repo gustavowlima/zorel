@@ -1,5 +1,7 @@
-import { cx } from "@zorel/ui"
-import type { ComponentProps } from "react"
+import { Check, Copy } from "@zorel/icons"
+import { t } from "@zorel/i18n"
+import { Button, cx } from "@zorel/ui"
+import { type ComponentProps, useEffect, useState } from "react"
 
 /** Logs a refused or failed call (never swallowed silently): `.catch(logFailure("what"))`. */
 export const logFailure = (what: string) => (error: unknown) => console.error(what, error)
@@ -31,7 +33,24 @@ export function Hint({ tone, className, ...props }: ComponentProps<"div"> & { to
   return <div {...props} data-tone={tone} className={cx("max-w-[64ch] text-balance text-small leading-small text-fg-muted", tone === "warning" && "text-warning", className)} />
 }
 
-/** A card of rows with a hairline between them (a SettingsGroup's card, for a list that is not a group). */
-export function RowCard({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col rounded-block border border-border bg-surface px-4 [&>*+*]:border-t [&>*+*]:border-border", className)} />
+const COPIED_MS = 1600
+
+/** Copies, and says so for a moment. No clipboard (a server opened without https): `onFailed`, and the text on screen is still there to select. */
+export function CopyButton({ text, label, variant = "ghost", onFailed, ...props }: { text: string; label: string; variant?: "ghost" | "primary"; onFailed?: () => void; "aria-label"?: string; "data-testid"?: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+    } catch (error) {
+      logFailure("copy")(error)
+      onFailed?.()
+    }
+  }
+  return <Button {...props} variant={variant} size="sm" onPress={() => void copy()}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("common.copied") : label}</Button>
 }

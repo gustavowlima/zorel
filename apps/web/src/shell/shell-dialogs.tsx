@@ -1,6 +1,6 @@
 // The sidebar's dialogs: rename a chat, add a project (GPUI chat_actions.rs and sidebar_actions.rs).
 import { t } from "@zorel/i18n"
-import { Button, Collapse, ConfirmDialog, cx, Dialog, Field, IconButton, Note, Skeleton } from "@zorel/ui"
+import { Button, Collapse, ConfirmDialog, cx, Dialog, Field, IconButton, Note, PromptDialog, Skeleton } from "@zorel/ui"
 import { ArrowUp, ChevronRight, FolderOpen, House } from "@zorel/icons"
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
@@ -16,25 +16,12 @@ export function cleanTitle(raw: string): string | undefined {
 }
 
 export function RenameChatDialog({ chatId, title, onClose, onDone }: { chatId: string; title: string; onClose: () => void; onDone: () => void }) {
-  const [value, setValue] = useState(title)
   const [error, setError] = useState<string>()
-  const clean = cleanTitle(value)
-  const save = () => {
-    if (!clean) return
-    engine.workspaces.renameChat(chatId, clean).then(onDone, (e: Error) => setError(e.message))
+  const save = (value: string) => {
+    const clean = cleanTitle(value)
+    if (clean) engine.workspaces.renameChat(chatId, clean).then(onDone, (e: Error) => setError(e.message))
   }
-  return (
-    <Dialog title={t("chat.renameTitle")} isOpen onClose={onClose} size="sm">
-      <DialogForm onSubmit={(e) => (e.preventDefault(), save())}>
-        <Field label={t("common.rename")} value={value} onChange={setValue} autoFocus />
-        {error && <Note tone="danger">{error}</Note>}
-        <div className="zr-dialog-actions">
-          <Button onPress={onClose}>{t("common.cancel")}</Button>
-          <Button variant="primary" type="submit" isDisabled={!clean}>{t("common.save")}</Button>
-        </div>
-      </DialogForm>
-    </Dialog>
-  )
+  return <PromptDialog title={t("chat.renameTitle")} label={t("channel.name")} initial={title} confirm={t("common.save")} cancel={t("common.cancel")} {...(error !== undefined && { error })} isOpen onSubmit={save} onCancel={onClose} />
 }
 
 /** Asks, then deletes a chat; `onDelete` runs with the answer (the screen leaves a chat that is open). */
@@ -101,7 +88,7 @@ function FolderBrowser({ start, onPick }: { start?: string; onPick: (dir: string
         <span className="min-w-0 flex-1 truncate text-fg-secondary">{listing.dir}</span>
         <Button size="sm" variant="secondary" onPress={() => onPick(listing.dir)}>{t("project.useFolder")}</Button>
       </div>
-      <ul className="m-0 max-h-55 list-none overflow-y-auto rounded-card border border-border bg-surface p-1" aria-label={listing.dir}>
+      <ul className="m-0 max-h-55 list-none overflow-y-auto rounded-block border border-border bg-surface p-(--inset-card)" aria-label={listing.dir}>
         {listing.folders.length === 0 && <li><Note>{t("project.noFolders")}</Note></li>}
         {listing.folders.map((f) => (
           <li key={f.path}>
@@ -206,7 +193,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
         <DialogForm.Group>
           <Field label={t("project.repository")} placeholder={github?.git === "ready" ? t("project.repositorySearch") : t("project.repositoryPlaceholder")} value={repo} onChange={pickRepo} />
           {found.length > 0 && (
-            <ul className="m-0 max-h-44 list-none overflow-y-auto rounded-card border border-border bg-surface p-1" aria-label={t("project.repositories")}>
+            <ul className="m-0 max-h-44 list-none overflow-y-auto rounded-block border border-border bg-surface p-(--inset-card)" aria-label={t("project.repositories")}>
               {found.map((r) => (
                 <li key={r.url}>
                   <Button variant="ghost" className="w-full justify-start" onPress={() => pickRepo(r.url)}>

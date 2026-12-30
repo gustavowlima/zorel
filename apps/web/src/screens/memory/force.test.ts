@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { type Body, carryBodies, REST_LENGTH, seedBody, step, WARM } from "./force"
+import { type Body, carryBodies, labelsThatFit, REST_LENGTH, seedBody, step, WARM } from "./force"
 
 const settle = (bodies: Body[], links: Array<[number, number]>) => {
   const shown = bodies.map(() => true)
@@ -48,4 +48,10 @@ describe("the map's forces", () => {
     expect(next[0]).toEqual({ x: 7, y: 8, vx: 0, vy: 0 })
     expect(next[1]).toEqual(seedBody(1))
   })
+})
+
+test("names that would cover each other: the one that matters most stays, the ones in focus always do", () => {
+  const at = (x: number, rank: number, always = false) => ({ x, y: 0, text: "Billing", rank, always })
+  expect([...labelsThatFit([at(0, 1), at(20, 5), at(200, 0)])].sort()).toEqual([1, 2])
+  expect([...labelsThatFit([at(0, 1, true), at(20, 5), at(10, 0, true)])].sort()).toEqual([0, 2])
 })

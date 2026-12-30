@@ -17,9 +17,9 @@
   --color-bg-glass: #08080a;
   --color-bg-canvas: #0f0f11;
   --color-series-1: rgba(91, 148, 220, 1);
-  --color-series-2: rgba(214, 120, 84, 1);
-  --color-series-3: rgba(72, 170, 132, 1);
-  --color-series-4: rgba(204, 158, 72, 1);
+  --color-series-2: rgba(217, 120, 76, 1);
+  --color-series-3: rgba(47, 168, 140, 1);
+  --color-series-4: rgba(194, 147, 60, 1);
   --color-series-5: rgba(210, 110, 148, 1);
   --color-series-6: rgba(150, 166, 84, 1);
   --color-series-7: rgba(152, 143, 222, 1);
@@ -49,8 +49,8 @@
   --color-past: #b9b9c6;
   --color-now: #ff7a59;
   --color-next: #a78bfa;
-  --color-tray: transparent; /* a segmented control: its tray (only the light theme needs one) and the chosen part */
-  --color-thumb: rgb(255 255 255 / 10%);
+  --color-tray: rgb(255 255 255 / 5%); /* a segmented control: its tray and the chosen part */
+  --color-thumb: rgb(255 255 255 / 12%);
   --color-select: rgb(255 255 255 / 8%); /* what is open or chosen in a list, a menu or a tab group: twice a hover, and never a border */
   --color-text: #ededf0;
   --color-text-secondary: #cbcbd0;
@@ -91,18 +91,18 @@
   --color-float-surface: #28282d;
   --color-float-raised: #323238;
   --color-overlay: rgb(0 0 0 / 50%);
-  --color-agent-1: rgba(171, 143, 250, 1);
-  --color-agent-2: rgba(60, 207, 184, 1);
-  --color-agent-3: rgba(245, 108, 164, 1);
-  --color-agent-4: rgba(195, 207, 69, 1);
-  --color-agent-5: rgba(230, 130, 218, 1);
-  --color-agent-6: rgba(242, 154, 112, 1);
-  --color-agent-7: rgba(108, 184, 246, 1);
-  --color-agent-8: rgba(140, 147, 248, 1);
-  --color-agent-9: rgba(217, 192, 90, 1);
-  --color-agent-10: rgba(143, 212, 117, 1);
-  --color-agent-11: rgba(217, 180, 138, 1);
-  --color-agent-12: rgba(167, 178, 193, 1);
+  --color-agent-1: rgba(182, 145, 245, 1);
+  --color-agent-2: rgba(71, 208, 189, 1);
+  --color-agent-3: rgba(246, 115, 153, 1);
+  --color-agent-4: rgba(180, 211, 97, 1);
+  --color-agent-5: rgba(223, 139, 220, 1);
+  --color-agent-6: rgba(248, 146, 106, 1);
+  --color-agent-7: rgba(98, 191, 248, 1);
+  --color-agent-8: rgba(126, 151, 248, 1);
+  --color-agent-9: rgba(233, 190, 87, 1);
+  --color-agent-10: rgba(111, 208, 135, 1);
+  --color-agent-11: rgba(210, 176, 143, 1);
+  --color-agent-12: rgba(163, 175, 192, 1);
   /* Geist, served by the app itself (fonts.css); a letter it lacks falls to the system's font. */
   --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -129,8 +129,7 @@
   --control-h-sm: 30px; /* sm: toolbars and inline rows */
   --control-h-xs: 26px;
   --control-h-lg: 44px;
-  --topbar-h: 56px; /* the bar of a page inside a place: Back, the title and its actions */
-  --place-bar-h: 104px; /* the bar of a place: its large title sits lower, with room around it */
+  --topbar-h: 44px; /* a screen's bar, as tall as the app's header: where you are, its tabs, its tools */
   --field-h: var(--control-h); /* a field is as tall as a button, so a field and its button share a baseline */
   --menu-row-h: 34px; /* a menu or listbox row */
   --dialog-pad-y: 20px;
@@ -139,7 +138,7 @@
   --dialog-w-md: 520px;
   --dialog-w-lg: 640px;
   --nav-h: 36px;
-  --row-h: 68px;
+  --row-h: 56px;
   /* Buttons, fields and tab groups share the same outer curve. */
   --radius-tag: 6px;
   --radius-menu: 14px;
@@ -159,8 +158,8 @@
   --segment-inset: 3px;
   --radius-seg: calc(var(--radius-control) - var(--segment-inset));
   --inset-card: 8px;
-  --page-pad: 32px; /* the side space of every screen's content */
-  --page-max: 1168px; /* a page's column with its side space: 1104px of content, centred in the sheet (Page, TopBar) */
+  --page-pad: 20px; /* the side space of every screen: the bar, the content and the rows start on this one edge */
+  --page-max: none; /* a screen fills the window; one that is read or filled in sets its column */
   --chat-w: 848px; /* the conversation's column: 800px of text and its side padding */
   --page-w: 760px; /* the reading column: Home (the conversation uses --chat-w). Pages fill the panel (Page in @zorel/ui) */
   --dur-fast: 120ms; /* press, hover */

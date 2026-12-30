@@ -158,7 +158,7 @@ test("the panel opens on the steps, with the words the chat has: without a folde
   panels.gitStatus.mockRejectedValue(new Error("no folder"))
   render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} />, { wrapper: inChat })
   expect((await screen.findByRole("tab", { name: "Steps" })).getAttribute("aria-selected")).toBe("true")
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Steps", "Results", "Browser"])
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Steps", "Artifacts", "Browser"])
 })
 
 test("a git folder with a team server offers every tab, and Members opens", async () => {
@@ -170,7 +170,7 @@ test("a git folder with a team server offers every tab, and Members opens", asyn
   panels.gitStatus.mockResolvedValue(git())
   panels.worktrees.mockResolvedValue([])
   render(<Panels chatId="c1" turns={[]} onAddToChat={() => {}} onClose={() => {}} request={{ seq: 1, kind: "tab", tab: "members" }} />, { wrapper: inChat })
-  await screen.findByText("Add a person")
+  fireEvent.click(await screen.findByRole("button", { name: "Add a person" }))
   expect(screen.getByText("Rui")).toBeTruthy() // a candidate to add
   expect((await screen.findByRole("tab", { name: "Members" })).getAttribute("aria-selected")).toBe("true")
 })

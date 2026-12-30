@@ -1,7 +1,7 @@
 // Settings › Devices (a team server only): the computers and phones that sign in, and "connect another computer". Apart from
 // Team (the people): nobody has a password, a person is their devices, each with its own key.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, IconButton, Menu, Note, SettingRow, SettingsGroup, usePhone } from "@zorel/ui"
+import { Button, Dialog, Field, IconButton, Menu, Note, SettingRow, SettingsGroup, usePhone, DialogActions } from "@zorel/ui"
 import { Check, Close, Laptop, Plus, Smartphone } from "@zorel/icons"
 import { useEffect, useMemo, useState } from "react"
 import { engine } from "../../../engine"
@@ -14,7 +14,7 @@ import { CodeDialog, type Shown } from "./code-dialog"
 import { NewDeviceDialog, pairedHint } from "./phone"
 import { deviceHint, deviceName } from "./rules/team"
 import { shell } from "./shell"
-import { Actions, Column, Lede, Muted, Status, useConfirm } from "./ui"
+import { Column, Muted, Status, useConfirm } from "./ui"
 
 export default function Devices() {
   const phone = usePhone()
@@ -59,7 +59,6 @@ export default function Devices() {
   }
   return (
     <Column>
-      <Lede>{t("people.devicesHint")}</Lede>
       <PageControls>
           {phone ? (
             <Menu
@@ -86,7 +85,7 @@ export default function Devices() {
           const now = Date.now()
           return (
             <>
-              <SettingsGroup>
+              <SettingsGroup title={t("settings.devices")} hint={t("people.devicesHint")}>
                 {devices.devices.map((d) => {
                   const here = d.id === thisDevice
                   const name = deviceName(d.name)
@@ -180,10 +179,10 @@ function PasswordGate({ onClose, onConfirmed }: { onClose: () => void; onConfirm
         <Muted className="block">{t("people.confirmBody")}</Muted>
         <Field autoFocus type="password" label={t("auth.field.password")} value={typed} onChange={setTyped} />
         {error && <p role="alert" className="m-0 text-small text-danger">{error}</p>}
-        <Actions className="justify-end">
-          <Button size="sm" onPress={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" size="sm" isDisabled={typed === "" || busy} data-testid="pair-password-go">{t("people.confirmGo")}</Button>
-        </Actions>
+        <DialogActions>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="primary" isDisabled={typed === "" || busy} data-testid="pair-password-go">{t("people.confirmGo")}</Button>
+        </DialogActions>
       </form>
     </Dialog>
   )

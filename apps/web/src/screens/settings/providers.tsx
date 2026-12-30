@@ -116,7 +116,6 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
   return (
     <SetStack>
       <div className="flex items-center gap-3">
-        {!phone && <BackButton label={t("settings.providers")} onPress={() => navigate("/settings/providers")} />}
         <ProviderMark provider={provider} size="lg" />
         <div>
           <div className="flex flex-wrap items-center gap-2.5">

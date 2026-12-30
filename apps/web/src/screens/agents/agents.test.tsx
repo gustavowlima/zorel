@@ -71,7 +71,7 @@ test("Where it works adds the agent to a channel from the list", async () => {
   agents = [agent("Gus"), agent("Nia")]
   at("/agents", <AgentsList />)
   fireEvent.click(await screen.findByRole("button", { name: "Where Nia works: Nowhere yet" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "# Ideas" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Ideas" }))
   await waitFor(() => expect(calls).toContainEqual(["setTeam", "c2", ["Nia"]]))
   fireEvent.click(await screen.findByRole("button", { name: "Where Gus works: 1 channel" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Atlas" }))
@@ -185,7 +185,7 @@ test("the list groups agents by what they need, and shows the one waiting for yo
   live = [{ chatId: "c1", state: "waiting", agentId: "Gus", label: "", unread: false, updatedAt: 0 }, { chatId: "c2", state: "running", agentId: "Pia", label: "Reading", unread: false, updatedAt: 0 }]
   at("/agents", <AgentsList />)
   expect(await screen.findByRole("button", { name: "See request" })).toBeTruthy()
-  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Waiting for you", "Working now", "Available", "Gus"])
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(0, 4)).toEqual(["Waiting for you", "Working now", "Available", "Gus"])
   fireEvent.click(screen.getByRole("button", { name: "Close panel" }))
   expect(screen.queryByRole("button", { name: "See request" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Nia" }))

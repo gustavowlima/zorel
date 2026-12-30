@@ -20,10 +20,13 @@ export function Loading({ label = t("common.loading"), children, compact = false
   )
 }
 
+/** The engine's reason worth showing under a failure (not a bare HTTP status line or a transport's own words). */
+export const reasonOf = (detail: string | undefined) => (detail && !isStatusLine(detail) && !isUnavailable(detail) ? detail : undefined)
+
 /** The read failed: the offline scene, what happened (`text`), a quiet `detail`
  * (the engine's reason; a bare HTTP status line or a transport's own words are left out), and a way to ask again. */
 export function Failed({ onRetry, text = t("common.loadFailed"), detail }: { onRetry?: () => void; text?: string; detail?: string }) {
-  const reason = detail && !isStatusLine(detail) && !isUnavailable(detail) ? detail : undefined
+  const reason = reasonOf(detail)
   return (
     <div className="zr-load-failed" role="alert">
       <EmptyState

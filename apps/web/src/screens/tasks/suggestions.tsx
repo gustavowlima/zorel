@@ -1,12 +1,12 @@
 // "Based on your activity": one row per suggestion (a calendar mark for a meeting's, the title, where it came from and
 // why), Hide and Start. Shown in the Suggestions tab. A suggestion past its expiry is hidden on render; no timer.
 import { t } from "@zorel/i18n"
-import { Button } from "@zorel/ui"
+import { Button, ListGroup, listRowsStyles } from "@zorel/ui"
 import { Calendar } from "@zorel/icons"
 import { LogoTile } from "../../components/logo-tile"
 import { clock } from "../agenda/format"
 import { CALENDAR_KINDS, minutesLeft, suggestionExpired } from "./rules"
-import { CARD, Group, ROW, ROW_MAIN, RowText } from "./task-row"
+import { ROW, ROW_MAIN, RowText } from "./task-row"
 import type { Suggestion } from "./types"
 
 /** A suggestion's source, where the face would be. */
@@ -35,8 +35,8 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
   const live = suggestions.filter((s) => !suggestionExpired(s, now))
   if (live.length === 0) return null
   return (
-    <Group title={t("tasks.suggestions")} count={live.length} note={t("tasks.suggestionsNote")}>
-      <ul className={CARD}>
+    <ListGroup title={t("tasks.suggestions")} count={live.length} note={t("tasks.suggestionsNote")}>
+      <ul className={listRowsStyles}>
         {live.map((s) => (
           <li key={s.id} className={ROW} data-testid={`suggestion-${s.id}`}>
             <span className={ROW_MAIN}>
@@ -63,6 +63,6 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
           {t("tasks.suggestFailed")}
         </p>
       )}
-    </Group>
+    </ListGroup>
   )
 }

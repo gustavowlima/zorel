@@ -23,5 +23,5 @@ export function Presence({ show, keep = false, children }: { show: boolean; keep
   }, [show, mounted])
   const gone = !show && !mounted
   if (gone && !(keep && shown.current)) return null
-  return <div hidden={gone} className={gone ? "hidden" : show ? "contents" : "zr-leaving contents"}>{last.current}</div>
+  return <div hidden={gone} className={gone ? "hidden" : show ? "contents" : "zr-leaving contents"}>{gone ? children : last.current}</div>
 }

@@ -1,9 +1,11 @@
 // Chooses what to embed: an artifact of the person (searched), then optionally a part of it (a page or a section of a document),
-// or a pasted link. Gives back an `ArtifactRef`: "live" by default (Keep updated is on), "card" (frozen) when it is turned off. The caller stores it.
+// or a link pasted in the same field. Gives back an `ArtifactRef`: "live" by default (Keep updated is on), "card" (frozen) when it is turned off. The caller stores it.
 import type { ArtifactKind, ArtifactMeta, ArtifactRef } from "@zorel/client"
-import { Button, CenterSpinner, Dialog, EmptyState, Field, MenuList, MenuRow, SearchField, Select, Switch } from "@zorel/ui"
+import { Button, CenterSpinner, Dialog, DialogActions, EmptyRow, MenuList, MenuRow, SearchField, SelectField, SettingRow, SettingsCard, Switch } from "@zorel/ui"
 import { FileIcon } from "@zorel/icons"
+import { formatAge } from "@zorel/i18n"
 import { useEffect, useMemo, useState } from "react"
+import { FadeScroll } from "../../../components/fade-scroll"
 import { KIND_ICON } from "../../../screens/artifacts/kind-icons"
 import { useArtifacts, useDebounced } from "../../../screens/artifacts/use-artifacts"
 import { artifactBytes } from "../../shell/bytes"
@@ -36,42 +38,45 @@ function useTargets(artifact: ArtifactMeta | null): TargetOption[] {
   return options
 }
 
+/** An address typed in the search field is a link, not a name. */
+const isLink = (text: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(text.trim())
+
 export function EmbedPicker({ isOpen, onClose, onPick, exclude }: EmbedPickerProps) {
   const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<ArtifactMeta | null>(null)
   const [targetId, setTargetId] = useState(WHOLE_TARGET)
-  const [link, setLink] = useState("")
   const [live, setLive] = useState(true)
-  const { state } = useArtifacts(useDebounced(query), false)
+  const { state } = useArtifacts(useDebounced(isLink(query) ? "" : query), false)
   const options = useTargets(picked)
-  const pasted = link.trim() ? refOfLink(link, live ? "live" : "card") : null
   const mode = live ? "live" : "card"
+  const linked = isLink(query)
+  const pasted = linked ? refOfLink(query, mode) : null
   const chosen = options.find((o) => o.id === targetId)?.target
-  const result: ArtifactRef | null = pasted ?? (picked ? { artifact: picked.id, ...(chosen && { target: chosen }), mode } : null)
+  const result: ArtifactRef | null = linked ? pasted : (picked ? { artifact: picked.id, ...(chosen && { target: chosen }), mode } : null)
   const items = useMemo(() => (state.kind === "ready" ? state.data.filter((a) => a.id !== exclude) : []), [state, exclude])
 
   const done = () => result && (onPick(result), onClose())
   return (
     <Dialog title={m("pickerTitle")} isOpen={isOpen} onClose={onClose} size="md">
-      <div className="flex flex-col gap-3">
-        <SearchField label={m("search")} value={query} onChange={setQuery} size="sm" fill />
-        <div className="max-h-55 rounded-block bg-field p-(--inset-card) overflow-y-auto">
-          {state.kind === "loading" && <CenterSpinner label={m("loadingList")} />}
-          <MenuList label={m("search")} role="listbox">
-            {items.map((a) => (
-              <MenuRow key={a.id} role="option" icon={KIND_ICON[a.kind as ArtifactKind] ?? FileIcon} kindId={a.kind} label={a.title || m("untitled")}
-                active={picked?.id === a.id} onPress={() => (setPicked(a), setTargetId(WHOLE_TARGET))} />
-            ))}
-          </MenuList>
-        </div>
-        {state.kind === "ready" && items.length === 0 && <EmptyState compact scene="artifacts" title={m("noResults")} />}
-        {options.length > 1 && <Select label={m("whatPart")} size="sm" options={options.map((o) => ({ id: o.id, label: o.label }))} value={targetId} onChange={setTargetId} />}
-        <Field label={m("pasteLink")} description={m("pasteHint")} size="sm" value={link} onChange={setLink} error={link.trim() && !pasted ? m("badLink") : undefined} />
-        <Switch isSelected={live} onChange={setLive}>{m("keepUpdated")}</Switch>
-        <div className="flex justify-end gap-2">
-          <Button size="sm" onPress={onClose}>{m("cancel")}</Button>
-          <Button variant="primary" size="sm" isDisabled={!result} onPress={done}>{m("embed")}</Button>
-        </div>
+      <div className="flex flex-col gap-4">
+        <SearchField label={m("search")} value={query} onChange={setQuery} fill autoFocus />
+        {linked ? <EmptyRow title={pasted ? m("goodLink") : m("badLink")} /> : state.kind === "ready" && items.length === 0 ? <EmptyRow title={m("noResults")} /> : (
+          <FadeScroll className="max-h-64 rounded-block border border-border bg-surface p-(--inset-card)">
+            {state.kind === "loading" && <CenterSpinner label={m("loadingList")} />}
+            <MenuList label={m("search")} role="listbox">
+              {items.map((a) => (
+                <MenuRow key={a.id} role="option" icon={KIND_ICON[a.kind as ArtifactKind] ?? FileIcon} kindId={a.kind} label={a.title || m("untitled")} trailing={formatAge(a.updatedAt)} checked={picked?.id === a.id}
+                  active={picked?.id === a.id} onPress={() => (setPicked(a), setTargetId(WHOLE_TARGET))} />
+              ))}
+            </MenuList>
+          </FadeScroll>
+        )}
+        {!linked && options.length > 1 && <SelectField label={m("whatPart")} options={options.map((o) => ({ id: o.id, label: o.label }))} value={targetId} onChange={setTargetId} />}
+        <SettingsCard><SettingRow title={m("keepUpdated")} hint={m("keepUpdatedHint")} control={<Switch aria-label={m("keepUpdated")} isSelected={live} onChange={setLive}>{""}</Switch>} /></SettingsCard>
+        <DialogActions>
+          <Button onPress={onClose}>{m("cancel")}</Button>
+          <Button variant="primary" isDisabled={!result} onPress={done}>{m("embed")}</Button>
+        </DialogActions>
       </div>
     </Dialog>
   )

@@ -3,7 +3,7 @@
 import { engine } from "../../../engine"
 import { t, formatAge } from "@zorel/i18n"
 import { Virtualizer } from "@pierre/diffs/react"
-import { Button, Select, cx } from "@zorel/ui"
+import { Button, EmptyRow, Select, cx } from "@zorel/ui"
 import { ChevronDown, ChevronRight, Branch } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import type { Resource } from "../../../state/resource"
@@ -11,8 +11,8 @@ import { m } from "../messages"
 import { DiffView } from "./diff-view"
 import { baseOf, FOLDER, isAgents, keepsTurn } from "./rules"
 import type { ChangedTurn, FileDiff, Worktree } from "./types"
-import { Delta, Empty, MONO, PRESS_ROW, Rows, StatusMark, STILL, Text } from "./ui"
-import { Failed, Loading } from "../../../components/loaded"
+import { Delta, MONO, PRESS_ROW, Rows, StatusMark, STILL, Text } from "./ui"
+import { Loading, reasonOf } from "../../../components/loaded"
 
 export interface ChangesFocus {
   turn: string
@@ -83,7 +83,11 @@ export function ChangesTab({ turns, focus, onFocus, worktrees, uncommitted, gitB
     return (
       <>
         {picker}
-        {open.kind === "loading" ? <Loading /> : open.kind === "failed" ? <Failed detail={open.message} /> : <Empty title={t("workspace.noChanges")} hint={m("changesHint")} />}
+        {open.kind === "loading" ? <Loading /> : (
+          <div className="p-3">
+            {open.kind === "failed" ? <EmptyRow title={t("common.loadFailed")} hint={reasonOf(open.message)} /> : <EmptyRow title={t("workspace.noChanges")} hint={m("changesHint")} />}
+          </div>
+        )}
       </>
     )
   }
@@ -123,7 +127,7 @@ const DeltaOf = ({ changes }: { changes: ChangedTurn["changes"] }) => <Delta add
 function Group({ title, mark, open, onToggle, children }: { title: string; mark: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <section className="border-b border-border last:border-b-0">
-      <Button className={cx(STILL, "h-auto w-full justify-start gap-2.5 rounded-none bg-transparent px-6 py-3 text-left text-body leading-body font-medium text-fg data-[hovered]:bg-hover phone:px-4 touch:min-h-11")} aria-expanded={open} onPress={onToggle}>
+      <Button variant="ghost" className={cx(STILL, "h-auto w-full justify-start gap-2.5 rounded-none bg-transparent px-6 py-3 text-left text-body leading-body font-medium text-fg data-[hovered]:bg-hover phone:px-4 touch:min-h-11")} aria-expanded={open} onPress={onToggle}>
         {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
         <span className="min-w-0 flex-1">{title}</span>
         {mark}
@@ -143,6 +147,7 @@ interface FilesProps {
 
 function TurnFiles({ turn, ...rest }: { turn: ChangedTurn } & FilesProps) {
   const [diffs, setDiffs] = useState<Diffs>({ kind: "loading" })
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
     setDiffs({ kind: "loading" })
@@ -156,12 +161,12 @@ function TurnFiles({ turn, ...rest }: { turn: ChangedTurn } & FilesProps) {
     return () => {
       live = false
     }
-  }, [turn.turnId])
-  return <Files changes={turn.changes} diffs={diffs} {...rest} />
+  }, [turn.turnId, attempt])
+  return <Files changes={turn.changes} diffs={diffs} onRetry={() => setAttempt((n) => n + 1)} {...rest} />
 }
 
 /** The changed files and their diffs. Past MANY files the list scrolls on its own and a diff shows for the file pressed. */
-function Files({ changes, diffs, path, onPath, onAddToChat }: { changes: ChangedTurn["changes"]; diffs: Diffs } & FilesProps) {
+function Files({ changes, diffs, path, onPath, onAddToChat, onRetry }: { changes: ChangedTurn["changes"]; diffs: Diffs; onRetry?: () => void } & FilesProps) {
   const many = changes.length > MANY
   return (
     <div>
@@ -170,7 +175,7 @@ function Files({ changes, diffs, path, onPath, onAddToChat }: { changes: Changed
           const selected = path === change.path
           return (
             <li key={change.path}>
-              <Button className={cx(PRESS_ROW, STILL, "h-auto justify-start font-normal touch:min-h-11")} aria-pressed={selected} data-selected={selected || undefined} onPress={() => onPath(selected ? null : change.path)}>
+              <Button variant="ghost" className={cx(PRESS_ROW, STILL, "h-auto justify-start font-normal touch:min-h-11")} aria-pressed={selected} data-selected={selected || undefined} onPress={() => onPath(selected ? null : change.path)}>
                 <StatusMark status={change.status} />
                 <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{change.path}</span>
                 <Delta added={change.added} removed={change.removed} />
@@ -185,7 +190,11 @@ function Files({ changes, diffs, path, onPath, onAddToChat }: { changes: Changed
           <span>{t("workspace.loadingDiff")}</span>
         </div>
       )}
-      {diffs.kind === "failed" && <Failed detail={t("common.loadFailedHint")} />}
+      {diffs.kind === "failed" && (
+        <div className="px-3 pb-3" role="alert">
+          <EmptyRow title={t("common.loadFailed")} action={<Button size="sm" onPress={onRetry}>{t("common.retry")}</Button>} />
+        </div>
+      )}
       {diffs.kind === "ready" &&
         diffs.files
           .filter((file) => (path === null ? !many : file.path === path))

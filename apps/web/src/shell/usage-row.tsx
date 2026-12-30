@@ -73,8 +73,11 @@ interface Plan {
   limits: Limit[]
 }
 
+/** An account's limits as they are shown: by plan, in words. */
+export const plansAt = (windows: LimitWindow[], now: number): Plan[] => plansOf(windows).map(([family, of]) => ({ family, limits: of.map((w) => limitOf(w, family, now)) }))
+
 /** What the rings stand for, in words: the account, then a line per limit in its ring's colour. */
-function Detail({ account, plans }: { account: ProviderAccount; plans: Plan[] }) {
+export function Detail({ account, plans }: { account: ProviderAccount; plans: Plan[] }) {
   return (
     <div className="flex flex-col gap-2.5 p-1.5">
       <p className="m-0 max-w-72 truncate text-small font-medium text-fg">{nameOf(account)}</p>
@@ -99,8 +102,7 @@ function Detail({ account, plans }: { account: ProviderAccount; plans: Plan[] })
 const nameOf = (account: ProviderAccount) => [account.label, account.identity].filter(Boolean).join(" · ")
 
 function Account({ row: { account, windows, worst }, onHover, onPress }: { row: AccountRow; onHover: () => void; onPress: () => void }) {
-  const now = Date.now()
-  const plans = plansOf(windows).map(([family, of]): Plan => ({ family, limits: of.map((w) => limitOf(w, family, now)) }))
+  const plans = plansAt(windows, Date.now())
   // An AI that counts families of models apart shows the one closest to its limit.
   const shown = plans.find((p) => p.limits.some((l) => l.id === worst?.id)) ?? plans[0]
   const said = plans.flatMap((p) => p.limits.map((l) => [p.family, l.label, m("left", { left: l.left })].filter(Boolean).join(" ")))
@@ -128,10 +130,10 @@ export function useUsageRows() {
     if (some) void read(rows.map((r) => r.account.id))
   }, [some])
 
-  return { rows, read }
+  return { rows, read, ready: accounts.state.kind !== "loading" }
 }
 
-export function UsageRow({ rows, read, onOpen }: ReturnType<typeof useUsageRows> & { onOpen: () => void }) {
+export function UsageRow({ rows, read, onOpen }: Pick<ReturnType<typeof useUsageRows>, "rows" | "read"> & { onOpen: () => void }) {
   const hives = rows.map((row) => <Account key={row.account.id} row={row} onHover={() => void read([row.account.id])} onPress={onOpen} />)
   return <ScrollRow labels={{ back: m("back"), forward: m("forward") }} className="w-full flex-none mb-2 [&_.zr-scrollrow-inner]:gap-1">{hives}</ScrollRow>
 }

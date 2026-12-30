@@ -22,6 +22,8 @@ export const commentsApi = (client: Client) => {
     edit: (artifact: string, thread: string, comment: string, body: string) => client.patch(one(artifact, thread, `/comments/${encodeURIComponent(comment)}`), { body }, Thread),
     /** Only the author's own. The last comment of a thread takes the thread with it. */
     remove: (artifact: string, thread: string, comment: string) => client.remove(one(artifact, thread, `/comments/${encodeURIComponent(comment)}`)),
+    /** The whole conversation, for whoever started it. */
+    removeThread: (artifact: string, thread: string) => client.remove(one(artifact, thread)),
     resolve: (artifact: string, thread: string) => client.post(one(artifact, thread, "/resolve"), {}, Thread),
     reopen: (artifact: string, thread: string) => client.post(one(artifact, thread, "/reopen"), {}, Thread),
     /** Drags a board pin: the author or an editor moves it to a new board anchor. */

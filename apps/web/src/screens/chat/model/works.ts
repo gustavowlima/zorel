@@ -44,10 +44,34 @@ const isReview = (task: Task) => task.kind === "review"
 export const isDone = (task: Task) => task.closed === "done" || (task.closed === null && task.outcome === "done")
 
 /** How much of a part is proven, 0 to 1: its subtasks, else what counts as done; whole only when it is ready. */
-function shareOf({ task, state, subs }: Part): number {
+export function shareOf({ task, state, subs }: Part): number {
   if (state === "ready") return 1
   const [done, all] = subs.length ? [subs.filter(isDone).length, subs.length] : [(task.checks ?? []).filter((c) => c.proof).length, task.checks?.length ?? 0]
   return all ? done / all : 0
+}
+
+/** What the count and the bar are made of: not a review, not a dropped part. */
+export const counts = (part: Part) => !isReview(part.task) && part.state !== "dropped"
+
+/** Somebody, or a command they left running, is on it now. */
+export const isMoving = (part: Part) => part.state === "working" || (!!part.wait && part.wait.until == null)
+
+/** How long a part that is ready took; undefined for a review, or while its end isn't known. */
+export const tookOf = ({ task, state }: Part) => (state === "ready" && !isReview(task) && task.closedAt ? task.closedAt - task.createdAt : undefined)
+
+/** As steps: what is ready, what somebody is on, then what comes next, each in the order it was given. */
+export const inSteps = (parts: readonly Part[]): Part[] => {
+  const rank = (p: Part) => (p.state === "ready" ? 0 : isMoving(p) || p.approval ? 1 : 2)
+  return parts.toSorted((a, b) => rank(a) - rank(b))
+}
+
+const MINUTE = 60_000
+/** About how long is left at the pace so far, to the 5 minutes once it is 10 or more. Nothing before a tenth is done, or while nobody is on it: it would be a guess. */
+export function leftOf({ percent, parts, startedAt }: Pick<Work, "percent" | "parts" | "startedAt">, now: number): number | undefined {
+  if (percent < 10 || percent >= 100 || !parts.some(isMoving)) return undefined
+  const left = ((now - startedAt) * (100 - percent)) / percent
+  const step = left >= 10 * MINUTE ? 5 * MINUTE : MINUTE
+  return Math.max(MINUTE, Math.round(left / step) * step)
 }
 
 function partStateOf(task: Task, approval: Approval | undefined, approvals: readonly Approval[], statuses: Readonly<Record<string, ChatStatus>>, running: readonly Wait[]): PartState {
@@ -94,7 +118,7 @@ export function worksOf({ chatId, tasks, messages, approvals, statuses, running 
     // The split ends with the reply that began it; what is given after that is new.
     const split = messages.find((x) => x.role === "assistant" && x.agentId === first.byAgentId && x.at >= first.createdAt)?.at ?? Number.POSITIVE_INFINITY
     const parts = given.map((task) => partOf(task, { tasks, approvals, statuses, running }, split))
-    const counted = parts.filter((p) => !isReview(p.task) && p.state !== "dropped")
+    const counted = parts.filter(counts)
     const ready = counted.filter((p) => p.state === "ready").length
     const reviewing = parts.some((p) => isReview(p.task) && ["queued", "working", "waiting", "needs"].includes(p.state))
     const asked = messages.find((x) => x.id === id)

@@ -27,6 +27,12 @@ async function open() {
     return
   }
 
+  if (location.pathname === "/shared") {
+    const { renderShared } = await import("./start-shared")
+    renderShared(root)
+    return
+  }
+
   // The browser can reach the sign-in page before fetching the workspace's modules.
   if (!("__TAURI_INTERNALS__" in window)) {
     const session = await fetch("/api/web/session", {

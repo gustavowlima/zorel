@@ -12,7 +12,7 @@ import { useResource } from "../../../state/resource"
 import { MONO } from "../parts"
 import { m } from "./programs-messages"
 import { shell } from "./shell"
-import { Column, ErrorLine, FieldBlock, Lede, useConfirm } from "./ui"
+import { Column, ErrorLine, FieldBlock, useConfirm } from "./ui"
 
 const WEEKS_8 = 56 * 86_400_000
 const usedWords = (at: number | null, now: number) => (at === null ? m("never") : now - at < 60_000 ? m("usedNow") : now - at < WEEKS_8 ? m("used", { age: formatAge(at, now) }) : m("usedOn", { date: formatDate(at) }))
@@ -52,20 +52,19 @@ export default function Programs() {
     <Column>
       <Loaded resource={list.state} reload={list.reload}>
         {(programs) => {
-          if (programs.length === 0) return <EmptyState compact scene="settings" title={m("emptyTitle")} hint={m("lede")} action={add} />
+          if (programs.length === 0) return <EmptyState scene="settings" title={m("emptyTitle")} hint={m("lede")} action={add} />
           const now = Date.now()
           return (
             <>
-              <Lede>{m("lede")}</Lede>
               <PageControls>{add}</PageControls>
-              <SettingsGroup>
+              <SettingsGroup title={m("title")} hint={m("lede")}>
                 {programs.map((p) => (
                   <SettingRow
                     key={p.id}
                     title={p.name}
                     hint={hintOf(p, now)}
                     tone={p.expiresAt !== null && p.expiresAt <= now ? "warning" : undefined}
-                    control={<Button variant="danger" size="sm" aria-label={m("revokeName", { name: p.name })} onPress={() => revoke(p)}>{m("revoke")}</Button>}
+                    control={<Button size="sm" aria-label={m("revokeName", { name: p.name })} onPress={() => revoke(p)}>{m("revoke")}</Button>}
                   />
                 ))}
               </SettingsGroup>

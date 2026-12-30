@@ -2,7 +2,7 @@
 // dialog of an existing folder. Both reuse the artifact's share editor and dialog frame.
 import type { ArtifactFolder, ArtifactShare } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, Dialog, DialogActions, DialogForm, Field, Select } from "@zorel/ui"
+import { Button, Dialog, DialogActions, DialogForm, Field, SelectField } from "@zorel/ui"
 import { Lock, Person } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
@@ -28,7 +28,7 @@ export function NewFolderDialog({ error, onSubmit, onCancel }: NewProps) {
     <Dialog title={m("newFolderTitle")} isOpen onClose={onCancel} size="md">
       <DialogForm onSubmit={(event) => { event.preventDefault(); if (name.trim()) onSubmit(name.trim(), mode === "specific" ? draft : undefined) }}>
         <Field label={m("folderNameLabel")} value={name} onChange={setName} autoFocus validationBehavior="aria" {...(error !== undefined && { error })} />
-        <Select
+        <SelectField
           label={m("permLabel")}
           options={[{ id: "private", label: m("permPrivate"), icon: Lock }, { id: "specific", label: m("permSpecific"), icon: Person }]}
           value={mode}

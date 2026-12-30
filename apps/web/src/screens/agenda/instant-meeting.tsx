@@ -1,10 +1,11 @@
 import { t } from "@zorel/i18n"
 import { ArrowUpRight, Check, Close, Copy } from "@zorel/icons"
-import { Button, Dialog, Field, IconButton, Spinner } from "@zorel/ui"
+import { Button, Dialog, DialogActions, Field, IconButton, Spinner } from "@zorel/ui"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { refusalMessage } from "./api"
 import { openExternal } from "./external"
+import { useGoogleConnect } from "./google"
 import { m } from "./messages"
 
 type Conference = Awaited<ReturnType<typeof engine.agenda.startMeetingNow>>
@@ -18,6 +19,7 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [noCalendar, setNoCalendar] = useState(false)
   const id = result?.item.id
   const awaitingLink = result?.status === "pending"
 
@@ -56,8 +58,12 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
       if (!open) return
       setResult(meeting)
       onCreated()
-    }).catch((error: unknown) => {
-      if (open) setErrorMessage(refusalMessage(error) ?? m("instantFailed"))
+    }).catch(async (error: unknown) => {
+      // with no calendar there is nothing to retry: the way out is to connect one
+      const account = await engine.agenda.google().catch(() => null)
+      if (!open) return
+      setNoCalendar(account?.connected === false)
+      setErrorMessage(refusalMessage(error) ?? m("instantFailed"))
     }).finally(() => {
       if (open) setBusy(false)
     })
@@ -81,6 +87,16 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
     }
   }
 
+  const again = () => {
+    creation.current = null
+    setBusy(true)
+    setNoCalendar(false)
+    setErrorMessage(null)
+    setAttempt((n) => n + 1)
+  }
+  const google = useGoogleConnect(again)
+  const signIn = google.state.kind === "ready" ? google.state.open : undefined
+
   const link = result?.status === "ready" ? result.item.link : undefined
   const close = () => { if (!busy) onClose() }
   return (
@@ -96,7 +112,7 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
           {link ? (
             <>
               <Field label={m("meetLink")} value={link} isReadOnly />
-              <div className="flex flex-wrap justify-end gap-2">
+              <DialogActions>
                 <Button aria-label={t(copied ? "common.copied" : "common.copy")} onPress={() => void copyLink(link)}>
                   {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
                   <span className="grid" aria-hidden>
@@ -105,7 +121,7 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
                   </span>
                 </Button>
                 <Button variant="primary" onPress={() => void openExternal(link)}><ArrowUpRight size={16} aria-hidden />{m("openMeet")}</Button>
-              </div>
+              </DialogActions>
               <span className="sr-only" role="status">{copied && t("common.copied")}</span>
             </>
           ) : awaitingLink && !errorMessage ? (
@@ -113,7 +129,7 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
           ) : !awaitingLink && (
             <p className="m-0 text-small text-fg-muted" role="status">{m("meetLinkFailed")}</p>
           )}
-          {awaitingLink && errorMessage && <Button size="sm" className="justify-self-start" onPress={() => {
+          {awaitingLink && errorMessage && <Button className="justify-self-start" onPress={() => {
             setErrorMessage(null)
             setRetry((n) => n + 1)
           }}>{m("checkMeetLink")}</Button>}
@@ -121,19 +137,24 @@ export function InstantMeeting({ onClose, onCreated }: { onClose: () => void; on
         </div>
       ) : (
         <div className="grid gap-3">
-          {errorMessage ? (
+          {noCalendar ? (
+            <>
+              <p className="m-0 text-small text-fg-muted" role="status">{google.state.kind === "failed" ? google.state.message : google.busy ? m("waitingGoogle") : m("instantNoCalendar")}</p>
+              <DialogActions>
+                <Button variant="primary" isDisabled={google.busy && !signIn} onPress={signIn ?? (() => void google.start())}>{signIn ? m("googleOpenBrowser") : t("agenda.connect")}</Button>
+              </DialogActions>
+            </>
+          ) : errorMessage ? (
             <>
               <p className="m-0 text-small text-danger" role="alert">{errorMessage}</p>
-              <Button variant="primary" className="justify-self-end" onPress={() => {
-                creation.current = null
-                setBusy(true)
-                setErrorMessage(null)
-                setAttempt((n) => n + 1)
-              }}>{t("common.retry")}</Button>
+              <DialogActions>
+                <Button variant="primary" onPress={again}>{t("common.retry")}</Button>
+              </DialogActions>
             </>
           ) : <p className="m-0 flex items-center gap-2 text-small text-fg-muted" role="status"><Spinner className="shrink-0" label={m("creatingInstant")} />{m("creatingInstant")}</p>}
         </div>
       )}
+      {google.dialog}
     </Dialog>
   )
 }

@@ -7,7 +7,7 @@ function Root({ className, ...props }: ComponentProps<"form">) {
 }
 
 function Group({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col gap-2", className)} />
+  return <div {...props} className={cx("flex flex-col gap-1.5", className)} />
 }
 
 /** A field beside a button: the first child takes the width. */

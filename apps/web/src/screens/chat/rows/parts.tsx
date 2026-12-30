@@ -19,11 +19,16 @@ export const MONO = "font-mono"
 /** The copy and info actions of a row: hidden until the pointer or the keyboard is on it (`group/row` on the row, which is
  *  `relative`). They hang in the row's bottom padding (transcript.tsx), so unseen they don't open a gap between messages.
  *  A phone reserves no room for them: a tap focuses the message and opens the line. */
-export const ROW_ACTIONS = "absolute top-full left-0 flex h-6 items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 focus-within:opacity-100 motion-reduce:transition-none phone:static phone:h-0 phone:overflow-hidden phone:group-hover/row:h-auto phone:focus-within:h-auto phone:group-focus-within/row:h-auto phone:group-focus-within/row:opacity-100"
+export const ROW_ACTIONS = "absolute top-full -left-1 mt-1 flex h-6 items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 focus-within:opacity-100 motion-reduce:transition-none phone:static phone:mt-0 phone:h-0 phone:overflow-hidden phone:group-hover/row:h-auto phone:focus-within:h-auto phone:group-focus-within/row:h-auto phone:group-focus-within/row:opacity-100"
 
-/** The bordered rounded box cards under a reply share; `surface` fills it. */
-export function RowCard({ as: Tag = "div", surface = false, className, ...props }: { as?: "div" | "section"; surface?: boolean } & ComponentProps<"div">) {
-  return <Tag {...props} className={cx("rounded-card border border-border", surface && "bg-surface", className)} />
+/** The one frame of everything a reply holds that is not prose: a table, code, a drawing, what it changed, a task. It takes the whole column. */
+export const FRAME = "overflow-hidden rounded-card border border-border bg-surface"
+/** A line inside a frame: its icon, what it is, its actions at the end. */
+export const FRAME_LINE = "flex min-h-11 items-center gap-2.5 py-1 pr-1.5 pl-5 touch:min-h-13 phone:pl-4"
+
+/** The bordered rounded box cards under a reply share, filled, in the size of the interface (the prose is one step larger). Its sides are 20px, 16 on a phone. */
+export function RowCard({ as: Tag = "div", surface = true, className, ...props }: { as?: "div" | "section"; surface?: boolean } & ComponentProps<"div">) {
+  return <Tag {...props} className={cx("rounded-card border border-border text-body-sm leading-5", surface && "bg-surface", className)} />
 }
 
 /** A round status dot, in the colour of the text around it unless `className` gives another. */

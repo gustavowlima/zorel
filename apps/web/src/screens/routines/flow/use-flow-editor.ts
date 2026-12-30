@@ -32,6 +32,8 @@ export const outside = (g: Graph): boolean => ["watch", "message", "webhook"].in
 
 interface EditorOpts {
   id: string | undefined
+  /** A new routine opens on what the agent should do. */
+  openFirst: boolean
   /** A new routine: from an agent's page, or an empty slot on the week (weekday as cron counts it, minutes after midnight). */
   agent?: string
   slot?: { day: number; minutes: number }
@@ -41,7 +43,7 @@ interface EditorOpts {
   agents: readonly Agent[]
 }
 
-export function useFlowEditor({ id, agent: fixedAgent, slot, starter, routines, agents }: EditorOpts) {
+export function useFlowEditor({ id, openFirst, agent: fixedAgent, slot, starter, routines, agents }: EditorOpts) {
   const isNew = id === undefined
   const [kept, setKept] = useState(keep.load)
   const [graph, setGraph] = useState<Graph | null>(null)
@@ -101,7 +103,7 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, starter, routines, 
       setVersion(null)
       setRestored(!!keptOk)
       // The one thing it can't do without: what the agent should do. The trigger says itself in its own line.
-      setOpen((keptOk?.steps ?? start).nodes.find((n) => n.kind === "agent")?.id ?? null)
+      if (openFirst) setOpen((keptOk?.steps ?? start).nodes.find((n) => n.kind === "agent")?.id ?? null)
       return
     }
     const routine = routines.find((r) => r.id === id)

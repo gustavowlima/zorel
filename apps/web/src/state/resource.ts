@@ -60,7 +60,9 @@ function remember(key: string, data: unknown) {
 
 /** The engine (or the proxy in front of it) is not answering for now: still starting, restarting, or the socket dropped.
  * The desktop shell and the browser word it differently. */
-export const isUnavailable = (message: string): boolean => /^50[234] |^service unavailable$|^lost the connection to the engine$/i.test(message)
+export const isUnavailable = (message: string): boolean => /^50[234] |^service unavailable$|^lost the connection to the engine$|^failed to fetch$|^load failed$|^networkerror/i.test(message)
+
+const outOfReach = (error: unknown) => error instanceof Error && isUnavailable(error.message)
 
 /** What the engine's own `retry-after` asks for while it starts. */
 const RETRY_MS = 1000
@@ -70,7 +72,7 @@ async function patient<T>(load: () => Promise<T>): Promise<T> {
   try {
     return await load()
   } catch (error) {
-    if (!(error instanceof Error && isUnavailable(error.message))) throw error
+    if (!outOfReach(error)) throw error
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
     return load()
   }
@@ -91,7 +93,7 @@ function read<T>(load: () => Promise<T>, key: string | undefined, reusePending: 
     (error: unknown) => {
       if (pending.get(key) === request) {
         pending.delete(key)
-        cache.delete(key)
+        if (!outOfReach(error)) cache.delete(key)
       }
       throw error
     }
@@ -121,7 +123,9 @@ export function useResource<T>(load: () => Promise<T>, lists: readonly ListName[
         if (version.current === request) setResult({ key: cacheKey, state: { kind: "ready", data, reloading: false } })
       },
       (error: unknown) => {
-        if (version.current === request) setResult({ key: cacheKey, state: { kind: "failed", message: error instanceof Error ? error.message : String(error) } })
+        if (version.current !== request) return
+        // Out of reach, what is on screen is still the best answer: it stays until the engine is back (`reloadLists`).
+        setResult(({ state }) => ({ key: cacheKey, state: state.kind === "ready" && outOfReach(error) ? { ...state, reloading: false } : { kind: "failed", message: error instanceof Error ? error.message : String(error) } }))
       }
     )
   }, [cacheKey])

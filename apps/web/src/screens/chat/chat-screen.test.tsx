@@ -393,7 +393,7 @@ test("Edit from here goes back to the message through the engine and drops it an
   expect(screen.queryByText("Hello there")).toBeNull()
 })
 
-test("a task handed from this chat is a quiet row between the messages, and opens the task beside it", async () => {
+test("a task handed from this chat is a quiet row between the messages, and opens the task over the chat", async () => {
   ctl.answers["/api/chats"] = [chat, taskChat]
   await open()
   await push(snapshot([message("m1", { text: "Before it", at: 1000 }), message("m2", { text: "After it", at: 2000 })]))
@@ -405,17 +405,27 @@ test("a task handed from this chat is a quiet row between the messages, and open
   expect(order(screen.getByText("Before it"), row)).toBeTruthy()
   expect(order(row, screen.getByText("After it"))).toBeTruthy()
   fireEvent.click(row)
-  expect(await screen.findByRole("complementary", { name: "Task: Rex: Write the tests" })).toBeTruthy()
+  const session = await screen.findByRole("dialog", { name: "Rex: Write the tests" })
+  expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull() // two conversations are never side by side
+  fireEvent.click(within(session).getByRole("button", { name: "Close the task" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  // The side panel open under it stays as it was.
+  fireEvent.click(await screen.findByRole("button", { name: "Open the side panel" }))
+  expect(await screen.findByRole("tab", { name: "Steps" })).toBeTruthy()
+  fireEvent.click(row)
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close the task" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(screen.getByRole("tab", { name: "Steps" })).toBeTruthy()
 })
 
-test("the task drawer shows the task's state under its title", async () => {
+test("the task's dialog shows its state beside its title", async () => {
   const done = { id: "k1", chatId: "c1", taskChatId: "t1", agentId: "a2", byAgentId: "a1", title: "Write the tests", closed: null, outcome: "done", projectId: null, chatTitle: "Checkout", createdAt: 1500, updatedAt: 1600, closedAt: null }
   ctl.answers["/api/chats"] = [chat, taskChat]
   ctl.answers["/api/tasks?open=1"] = [done]
   await open()
   await push(snapshot([message("m1", { at: 1000 })]))
   fireEvent.click(await screen.findByRole("button", { name: "Task: Write the tests" }))
-  const panel = await screen.findByRole("complementary", { name: "Task: Rex: Write the tests" })
+  const panel = await screen.findByRole("dialog", { name: "Rex: Write the tests" })
   await waitFor(() => expect(panel.querySelector("[role=status]")?.textContent).toBe("Your turn"))
 })
 
@@ -520,6 +530,8 @@ test("a request that became two parts is one card: how far along, a line each, a
   const card = await openRequest([part("A", { outcome: "done" }), part("B")], [], [...split, reportOf("A")])
   expect(within(card).getByRole("progressbar", { name: "Progress" }).getAttribute("aria-valuenow")).toBe("50")
   expect(within(card).getByText("1 of 2 tasks ready")).toBeTruthy()
+  expect(within(card).queryAllByRole("listitem")).toHaveLength(0) // folded until it is opened
+  fireEvent.click(within(card).getByRole("button", { name: /1 of 2 tasks ready/ }))
   expect(within(card).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Part ARexReady", "Part BRexIn line"])
   expect(screen.queryByRole("button", { name: "Task: Part A" })).toBeNull()
   expect(screen.queryByText("Two posts, ready")).toBeNull()
@@ -551,11 +563,12 @@ test("a permission a part asks for is reviewed in the same dialog", async () => 
   await waitFor(() => expect(ctl.rpcs.findLast(([tag]) => tag === "decide")).toEqual(["decide", { approvalId: "q7", outcome: "denied", actionHash: "h9" }]))
 })
 
-test("a part opens beside the chat with what came of it and its subtasks", async () => {
+test("a part opens over the chat with what came of it and its subtasks", async () => {
   const sub = part("S", { chatId: "chat-A", taskChatId: null, byAgentId: "a2", title: "Pictures" })
   const card = await openRequest([part("A", { outcome: "done" }), part("B"), sub], [], [...split, reportOf("A")])
+  fireEvent.click(within(card).getByRole("button", { name: /1 of 2 tasks ready/ }))
   fireEvent.click(within(card).getByRole("button", { name: /^Part A/ }))
-  const panel = await screen.findByRole("complementary", { name: "Task: Part A" })
+  const panel = await screen.findByRole("dialog", { name: "Part A" })
   expect(within(within(panel).getByRole("region", { name: "Result" })).getByText("Two posts, ready")).toBeTruthy()
   expect(within(panel).getByRole("region", { name: "Subtasks" }).textContent).toContain("Pictures")
 })
@@ -672,8 +685,9 @@ test("out of sight, the last command left running is the line over the box, and 
 test("a part whose agent waits for a time says until when, with no time counter", async () => {
   ctl.answers["/api/waits"] = [later("t1", { chatId: "chat-A", agentId: "a2", until: PAST })]
   const card = await openRequest([part("A"), part("B")])
-  await waitFor(() => expect(within(card).getAllByRole("listitem")[0]!.textContent).toMatch(/^Part ARexWaits until Mar 4 at 02:30\sPM$/))
-  expect(card.textContent).not.toContain("under way")
+  fireEvent.click(within(card).getByRole("button", { name: /0 of 2 tasks ready/ }))
+  await waitFor(() => expect(within(card).getAllByRole("listitem")[0]!.textContent).toMatch(/^Part ARex·Waits until Mar 4 at 02:30\sPMWaiting$/))
+  expect(card.textContent).not.toContain("working")
 })
 
 test("a part whose agent left a command running says what it waits for; in its drawer the output has a way back", async () => {
@@ -682,14 +696,16 @@ test("a part whose agent left a command running says what it waits for; in its d
   ctl.answers["/api/chats/chat-A/waits"] = [suite]
   ctl.answers["/api/chats/chat-A/waits/w1/output"] = printed("12 pass")
   const card = await openRequest([part("A"), part("B")])
-  await waitFor(() => expect(within(card).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Part ARexWaits for: test suite,\u00a06m", "Part BRexIn line"]))
+  fireEvent.click(within(card).getByRole("button", { name: /0 of 2 tasks ready/ }))
+  await waitFor(() => expect(within(card).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Part ARex·Waits for: test suite,\u00a06mWaiting", "Part BRexIn line"]))
+  expect(within(card).getByText("Rex is working")).toBeTruthy()
   fireEvent.click(within(card).getByRole("button", { name: /^Part A/ }))
-  const task = await screen.findByRole("complementary", { name: "Task: Part A" })
+  const task = await screen.findByRole("dialog", { name: "Part A" })
   fireEvent.click(await within(task).findByRole("button", { name: /^Test suite/ }))
   const panel = await screen.findByRole("complementary", { name: "Output: Test suite" })
   expect(await within(panel).findByText("12 pass")).toBeTruthy()
   fireEvent.click(within(panel).getByRole("button", { name: "Back to the task" }))
-  expect(await screen.findByRole("complementary", { name: "Task: Part A" })).toBeTruthy()
+  expect(within(screen.getByRole("dialog", { name: "Part A" })).queryByRole("complementary", { name: "Output: Test suite" })).toBeNull()
 })
 
 test("on a phone search is in the header, “…” reaches people and panels, and the model is in the box", async () => {

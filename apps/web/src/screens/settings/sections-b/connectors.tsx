@@ -6,7 +6,7 @@
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
 import { Button, EmptyState, Menu, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { Check, Plus } from "@zorel/icons"
+import { Check, Plug, Plus } from "@zorel/icons"
 import { useCallback, useState } from "react"
 import { useSearchParams } from "react-router"
 import { engine } from "../../../engine"
@@ -20,12 +20,12 @@ import { ConnectedService, RenameDialog } from "./connector-accounts"
 import { about, Marketplace } from "./connector-marketplace"
 import { m } from "./connector-messages"
 import { ScopePill, useConnectorScope } from "./connector-scope"
-import { CustomDialog, CustomRow, KeysDialog, Mark, TokenDialog } from "./connector-dialogs"
+import { CONTROL_LINE, CustomDialog, CustomRow, KeysDialog, Mark, TokenDialog } from "./connector-dialogs"
 import { useGoogleConnector } from "./google-accounts"
 import { isAdmin } from "./rules/team"
 import { shell } from "./shell"
 import type { McpServer } from "./types"
-import { Actions, Column, Group, Lede, failureText, Status, useConfirm } from "./ui"
+import { Actions, Column, Group, failureText, Status, useConfirm } from "./ui"
 
 export default function Connectors() {
   const servers = useResource(engine.settingsB.servers)
@@ -141,13 +141,12 @@ export default function Connectors() {
 
   return (
     <Column>
-      <Lede>{t("connectors.intro")}</Lede>
       {servers.state.kind !== "loading" && (picker || !nothing) && (
         <PageControls>
           {picker}
           {!nothing && (
             <>
-              <Button onPress={() => setAdding(true)} data-testid="mcp-add-custom"><Plus size={16} aria-hidden />{m("addCustom")}</Button>
+              <Button onPress={() => setAdding(true)} data-testid="mcp-add-custom"><Plug size={16} aria-hidden /><span className="phone:sr-only">{m("addCustom")}</span></Button>
               <Button variant="primary" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
             </>
           )}
@@ -161,18 +160,18 @@ export default function Connectors() {
           const connected = CATALOG.map((c) => ({ c, shown: accountsOf(list, c).filter((s) => scope.shows(s)) })).filter(({ shown }) => shown.length > 0)
             .sort((a, b) => Number(a.shown[0]!.ownerId === null) - Number(b.shown[0]!.ownerId === null))
           const googleName = t("agenda.google")
-          // A service with accounts stays in the store: it takes one more. One that has none to tell apart leaves it.
-          const available = [...(google.connected ? [] : [googleEntry(googleName)]), ...CATALOG.filter((c) => c.auth !== "none" || !connected.some((x) => x.c.id === c.id))]
-          const taken = new Set(CATALOG.filter((c) => c.auth !== "none" && accountsOf(list, c).length > 0).map((c) => c.id))
+          const unfinished = new Set(connected.filter(({ shown }) => shown.every((s) => rowState(s, sign, waiting) !== "connected")).map((x) => x.c.id))
+          const taken = new Set([...(google.connected ? [GOOGLE_ID] : []), ...CATALOG.filter((c) => accountsOf(list, c).length > 0).map((c) => c.id)])
           const showGoogle = google.connected && scope.shows({ ownerId: scope.me?.id ?? "me" }) // the agenda sign-in is the person's own
           const total = connected.length + (showGoogle ? 1 : 0)
           return (
             <>
               {total > 0 && (
-              <SettingsGroup title={`${t("connectors.groupConnected")} · ${total}`}>
+              <SettingsGroup title={`${t("connectors.groupConnected")} · ${total}`} hint={t("connectors.intro")}>
                   {showGoogle && (
                     <div data-testid={`conn-${GOOGLE_ID}`}>
                       <SettingRow
+                        className={CONTROL_LINE}
                         lead={<Mark name={googleName} id={GOOGLE_ID} />}
                         title={googleName}
                         hint={google.email ?? about(GOOGLE_ID)}
@@ -210,13 +209,13 @@ export default function Connectors() {
                   ))}
                 </SettingsGroup>
               )}
-              {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={m("empty")} action={nothing && (
+              {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={t("connectors.intro")} action={nothing && (
                 <Actions className="mt-2.5 justify-center">
                   <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
                   <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
                 </Actions>
               )} />}
-              {(browsing || askedApp) && <Marketplace key={askedApp} available={available} connected={taken} {...(askedApp ? { openId: askedApp } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
+              {(browsing || askedApp) && <Marketplace key={askedApp} entries={[googleEntry(googleName), ...CATALOG]} connected={taken} unfinished={unfinished} {...(askedApp ? { openId: askedApp } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
             </>
           )
         }}

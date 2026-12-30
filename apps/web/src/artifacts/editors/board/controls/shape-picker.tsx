@@ -1,5 +1,4 @@
-// The shapes entry of the options bar: one button (the current kind) that opens a floating panel with a search field over a grid
-// of every kind. Picking a kind writes it to the host and closes the panel.
+// The shapes entry of the options bar: one button (the current kind) that opens a floating panel with every kind. Picking a kind writes it to the host and closes the panel.
 import type { ShapeKind } from "@zorel/board-core"
 import { FloatingPanel, ToolButton } from "@zorel/ui"
 import { ChevronDown } from "@zorel/icons"

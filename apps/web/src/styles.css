@@ -30,12 +30,31 @@
    --type is the body: 16px, or what the system says (iOS below; Android scales 1rem), up to 22px. The spacing stays in px. */
 @media (max-width: 760px) {
   :root {
-    --spacing: 4px; --page-pad: 16px; --dialog-pad-x: 16px; --topbar-h: 56px;
+    --spacing: 4px; --page-pad: 16px; --dialog-pad-x: 16px; --topbar-h: 56px; --row-h: 68px;
     --type: clamp(16px, 1rem, 22px);
     --text-label: calc(var(--type) * 0.8125); --text-small: calc(var(--type) * 0.875); --text-small-sm: var(--text-small); --text-body: var(--type); --text-body-sm: var(--type); --text-body-xs: var(--text-small);
     --text-lead: calc(var(--type) * 1.0625); --text-title: calc(var(--type) * 1.25);
     --leading-label: calc(var(--type) * 1.125); --leading-small: calc(var(--type) * 1.25); --leading-body: calc(var(--type) * 1.4375); --leading-lead: calc(var(--type) * 1.5); --leading-title: calc(var(--type) * 1.5);
   }
+}
+/* At a desk the app has one scale: 14 for names, fields, tabs and buttons, 13 for everything beside them, 12 for counts and hours, 15 for the
+   bar's title and for what is read (a conversation, a note), 16 for a dialog's title, 18 for the one number or question of a view.
+   And one set of heights: 32, 28 in bars and rows, 24 inside a row. The larger steps are for a phone, the sign-in and the first run. */
+@media (min-width: 761px) {
+  :root {
+    --text-body: 14px; --leading-body: 20px; --text-body-sm: 13px; --text-lead: 15px; --leading-lead: 22px; --text-title: 16px; --leading-title: 22px;
+    --text-metric: 18px; --leading-metric: 25px; --text-headline: 18px; --leading-headline: 25px;
+  }
+  .chat-scroll, .mem-prose { --text-body: 15px; --leading-body: 22px; }
+  .doc-editor { --text-lead: 16px; --leading-lead: 24px; }
+  .zr-auth {
+    --text-body: 15px; --leading-body: 22px; --text-body-sm: 14px; --text-lead: 16px; --leading-lead: 24px; --text-title: 18px; --leading-title: 25px;
+    --text-metric: 22px; --leading-metric: 28px; --text-headline: 28px; --leading-headline: 34px; font-size: var(--text-body); line-height: var(--leading-body);
+  }
+}
+@media (min-width: 761px) and (pointer: fine) {
+  :root { --control-h: 32px; --control-h-sm: 28px; --control-h-xs: 24px; }
+  .zr-auth { --control-h: 36px; --control-h-sm: 30px; --control-h-xs: 26px; }
 }
 /* iOS only (-webkit-touch-callout): the root takes the text size of Settings, 17px unless the person changed it. */
 @supports (-webkit-touch-callout: none) and (font: -apple-system-body) {
@@ -54,11 +73,29 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /
 *::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
 *::-webkit-scrollbar-button { display: none; }
-*::-webkit-scrollbar-thumb { background: var(--color-scrollbar); border-radius: 999px; }
-*:hover::-webkit-scrollbar-thumb { background: var(--color-scrollbar-hover); }
+:is(.zr-menu, .zr-menu-list)::-webkit-scrollbar-track { margin-block: 10px; } /* clear of the card's round corners */
+/* As on a desktop, a bar shows only while its area scrolls (platform/scrolling.ts marks it) or under the pointer. */
+*::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+[data-scrolling]::-webkit-scrollbar-thumb { background: var(--color-scrollbar); }
+*::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:active { background: var(--color-scrollbar-hover); }
 @supports not selector(::-webkit-scrollbar) {
-  * { scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; } /* scrollbar-color does not inherit: every element needs its own */
-  *:hover { scrollbar-color: var(--color-scrollbar-hover) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: transparent transparent; } /* scrollbar-color does not inherit: every element needs its own */
+  [data-scrolling] { scrollbar-color: var(--color-scrollbar-hover) transparent; }
+}
+/* What says there is more instead: the end of a screen or a panel fades until it is reached. A browser without scroll timelines shows no fade. */
+@property --fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes zr-fade-end { 0%, 90% { --fade: 40px; } 100% { --fade: 0px; } }
+@keyframes zr-fade-over { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@supports (animation-timeline: scroll(self)) {
+  @media (min-width: 761px) {
+    .zr-fade-end { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent); animation: zr-fade-end linear both !important; animation-duration: auto !important; animation-timeline: scroll(self) !important; }
+    /* The screen's own area: drawn over it, since a mask would also cut off what leaves it (a file or the browser over the whole window). */
+    .zr-fade-over::after {
+      content: ""; position: sticky; bottom: 0; z-index: 1; display: block; height: 40px; margin-top: -40px; pointer-events: none; opacity: 0;
+      background: linear-gradient(to top, var(--color-bg-canvas), transparent);
+      animation: zr-fade-over linear both !important; animation-duration: auto !important; animation-timeline: scroll(nearest) !important;
+    }
+  }
 }
 
 body {
@@ -71,6 +108,13 @@ body {
 /* In the base layer: an unlayered rule would beat every utility (text-fg on a link) */
 /* A desktop app: links that go somewhere in the app (rows, nav, buttons) keep the arrow; only a link out of the app (the chat's markdown, target=_blank) shows the hand. */
 @layer base { a { color: var(--color-accent-text); cursor: default; } a[target="_blank"] { cursor: pointer; } }
+/* The app's own words (titles, rows, labels, buttons) are not text to select, and a link or an icon is not something to drag out.
+   What people write, read or copy is: fields, editors, code, errors, and any part marked `select-text` (a conversation, a document). */
+@layer base {
+  body { -webkit-user-select: none; user-select: none; }
+  :is(input, textarea, [contenteditable="true"], pre, code, .font-mono, .mem-fact-text, .mem-prose, [role="alert"]) { -webkit-user-select: text; user-select: text; }
+  :is(a, img):not([draggable="true"], .select-text *) { -webkit-user-drag: none; }
+}
 /* No focus ring anywhere (owner decision, 2026-12-06): this keeps the browser's default ring from coming back. */
 :focus-visible { outline: none; }
 /* A brand logo on its light tile (components/logo-tile.tsx); `span.` outranks the screens' own tile backgrounds. */

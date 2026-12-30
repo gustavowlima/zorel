@@ -54,6 +54,7 @@ export const commentRoutes = (comments: CommentServiceShape) => {
     add("POST", `${T}/:t/comments`, (who, { id, t }) => withBody(Reply, (b) => Effect.map(comments.reply(who, id, t, b.body), ok))),
     add("PATCH", `${T}/:t/comments/:c`, (who, { id, t, c }) => withBody(Reply, (b) => Effect.map(comments.edit(who, id, t, c, b.body), ok))),
     add("DELETE", `${T}/:t/comments/:c`, (who, { id, t, c }) => Effect.map(comments.remove(who, id, t, c), (thread) => ok({ thread }))),
+    add("DELETE", `${T}/:t`, (who, { id, t }) => Effect.map(comments.removeThread(who, id, t), () => ok({}))),
     add("POST", `${T}/:t/resolve`, (who, { id, t }) => Effect.map(comments.setStatus(who, id, t, "resolved"), ok)),
     add("POST", `${T}/:t/reopen`, (who, { id, t }) => Effect.map(comments.setStatus(who, id, t, "open"), ok)),
     add("PUT", `${T}/:t/anchor`, (who, { id, t }) => withBody(Move, (b) => Effect.map(comments.move(who, id, t, b.anchor), ok))),

@@ -1,31 +1,27 @@
 // The chat's side panel (apps/desktop/src/screens/chat/side.rs), beside the conversation: a row of plain words for its tabs
-// (what does not fit is behind "⋯"), a left edge that drags (or takes the arrow keys) to change its width, 360 to what
-// leaves the conversation its room, kept on this computer, and the open tab's body. The browser takes more of the window
-// (with a width of its own) and folds the projects column. Right-click a tab, or use "⋯", to pin it to the chat's title row
+// (what does not fit is behind "⋯") and the open tab's body; dock.tsx holds its place and width. Right-click a tab, or use "⋯", to pin it to the chat's title row
 // (<PinnedTabs>). The chat-core screen renders <Panels> beside the transcript while the panel is open (inside the chat's
 // context, which Steps and Results read), <ChatProcesses> and <MemberPicker> in its header and <PinnedTabs> in its title row.
 //
 // Opened tabs stay mounted (hidden) while the chat is open, so a shell, a browser or an unsaved file survives a switch.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, SidePanel, Splitter, cx, usePhone } from "@zorel/ui"
+import { Button, IconButton, Menu, cx, usePhone } from "@zorel/ui"
 import { Diff, Branch, PullRequest, Folder, Globe, Layers, ListCheck, More, PanelRight, Pin, TerminalWindow, People, type ZIcon } from "@zorel/icons"
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { read, write } from "../../../platform/local-store"
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { useResource } from "../../../state/resource"
-import { useMedia } from "../../../shell/phone-nav"
-import { useRoomForScreen } from "../../../shell/side-column"
 import { BrowserPanel } from "../../browser/browser-panel"
 import type { ChangesFocus } from "./changes"
 import { MembersTab, WorktreesTab } from "./channel"
 import { useChatContext, useGitStatus, useProjectFiles } from "./context"
+import { DockWidth } from "./dock"
 import { FilesTab } from "./files"
 import { GitTab } from "./git"
 import { dropShellPin, toggleSidePin, setSideTabs, sidePinned, updateMemory, useMemory } from "./memory"
 import { m } from "./messages"
 import { ContextMenu } from "./overlays"
-import { ResultsTab, StepsTab } from "./steps"
-import { ALL_TABS, BROWSER_SHARE, DEFAULT_WIDTH, MIN_WIDTH, offered, sideMax, tabRow, type Tab } from "./tabs"
+import { ArtifactsTab, StepsTab } from "./steps"
+import { ALL_TABS, offered, tabRow, type Tab } from "./tabs"
 import { TerminalsTab } from "./terminals"
 import type { ChangedTurn } from "./types"
 import { Failed, Loading } from "../../../components/loaded"
@@ -42,7 +38,7 @@ const ChangesTab = lazy(() => loadChanges().then((module) => ({ default: module.
 const ICONS: Record<Tab, ZIcon> = { steps: ListCheck, results: Layers, changes: Diff, git: PullRequest, files: Folder, browser: Globe, terminal: TerminalWindow, worktrees: Branch, members: People }
 const LABELS: Record<Tab, () => string> = {
   steps: () => m("steps"),
-  results: () => m("results"),
+  results: () => m("artifacts"),
   changes: () => m("changes"),
   git: () => t("git.pullRequest"),
   files: () => t("workspace.files"),
@@ -51,30 +47,6 @@ const LABELS: Record<Tab, () => string> = {
   worktrees: () => t("worktrees.tab"),
   members: () => t("channel.panel.title")
 }
-const WIDTH_KEY = "zorel.sidePanelWidth"
-const BROWSER_WIDTH_KEY = "zorel.sidePanelBrowserWidth"
-
-function storedWidth(key: string): number | null {
-  const width = Number(read(key))
-  return width >= MIN_WIDTH ? width : null
-}
-
-/** Whether the panel is on screen (a closed one stays mounted but hidden, Presence keep, and must give back what it took) and the width it shares with the conversation. */
-function useOnScreen() {
-  const [box, setBox] = useState<{ shown: boolean; room: number | undefined }>({ shown: true, room: undefined })
-  const watch = useCallback((node: HTMLElement | null) => {
-    if (!node || typeof ResizeObserver === "undefined") return
-    // Past the Presence wrapper, which draws no box of its own.
-    let row = node.parentElement
-    while (row && getComputedStyle(row).display === "contents") row = row.parentElement
-    const observer = new ResizeObserver(() => setBox((was) => ({ shown: node.offsetWidth > 0, room: row?.clientWidth || was.room })))
-    observer.observe(node)
-    if (row) observer.observe(row)
-    return () => observer.disconnect()
-  }, [])
-  return [box, watch] as const
-}
-
 /** What the chat asks of the panel from outside (each ask carries a new `seq`). */
 export type PanelRequest =
   | { seq: number; kind: "tab"; tab: Tab }
@@ -99,11 +71,9 @@ interface PanelsProps {
   /** A browser opened only to show an agent's full screen: leaving it closes the panel again. */
   onBrowserFullExit?: () => void
   request?: PanelRequest | null
-  /** The width the window gives panel and conversation together (default: the window's). */
-  room?: number
 }
 
-export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onClose, onBrowserFullExit, request, room }: PanelsProps) {
+export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onClose, onBrowserFullExit, request }: PanelsProps) {
   const ctx = useChatContext(chatId)
   const memory = useMemory()
   // The chat finds the tabs it was left with.
@@ -111,8 +81,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
   const [tabs, setTabs] = useState<Tab[]>(left?.open ?? ["steps"])
   const [current, setCurrent] = useState<Tab>(left?.current ?? "steps")
   useEffect(() => updateMemory((w) => setSideTabs(w, chatId, { open: tabs, current })), [chatId, tabs, current])
-  const [width, setWidth] = useState(() => storedWidth(WIDTH_KEY) ?? DEFAULT_WIDTH)
-  const [browserWidth, setBrowserWidth] = useState(() => storedWidth(BROWSER_WIDTH_KEY))
+  const wide = useContext(DockWidth)
   const [focus, setFocus] = useState<ChangesFocus | null>(null)
   const [only, setOnly] = useState<string | null>(null)
   const [newBranch, setNewBranch] = useState<boolean | null>(null)
@@ -133,14 +102,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
   useEffect(() => void Promise.all([loadChanges(), import("./code-editor")]).catch(() => {}), [])
   const gitState = git.state.kind === "ready" ? git.state.data : undefined
   const at = { folder: folder !== null, repo: gitState?.repo ?? false, edited: turns.length > 0, team: data?.team ?? false }
-  const [box, watch] = useOnScreen()
-  const space = room ?? box.room ?? window.innerWidth
-  const max = sideMax(space)
-  const browsing = current === "browser"
-  const wide = Math.min(Math.max(browsing ? (browserWidth ?? Math.round(space * BROWSER_SHARE)) : width, MIN_WIDTH), max)
   const phone = usePhone()
-  const roomy = useMedia("(min-width: 1000px)")
-  useRoomForScreen(browsing && box.shown && roomy && !phone)
 
   const open = useCallback((tab: Tab) => {
     setTabs((all) => (all.includes(tab) ? all : [...all, tab]))
@@ -182,7 +144,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
 
   const bodyOf = (tab: Tab) => {
     if (tab === "steps") return <StepsTab turns={turns} onShowChanges={showChanges} />
-    if (tab === "results") return <ResultsTab turns={turns} onShowChanges={showChanges} />
+    if (tab === "results") return <ArtifactsTab />
     if (ctx.state.kind === "failed") return <Failed detail={t("common.loadFailedHint")} onRetry={ctx.reload} />
     if (!data) return <Loading />
     switch (tab) {
@@ -236,17 +198,8 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
   const pinned = sidePinned(memory, current)
   const togglePin = (tab: Tab) => updateMemory((w) => toggleSidePin(w, tab))
   return (
-    <SidePanel ref={watch} className="m-2 ml-0 h-auto! min-w-0 rounded-card border-l-0 phone:m-0 phone:rounded-none" style={{ width: wide }} aria-label={t("workspace.panel")}>
-      <Splitter
-        label={t("workspace.resizePanel")}
-        edge="left"
-        value={wide}
-        min={MIN_WIDTH}
-        max={max}
-        onChange={browsing ? setBrowserWidth : setWidth}
-        onCommit={(value) => write(browsing ? BROWSER_WIDTH_KEY : WIDTH_KEY, String(value))}
-      />
-      <header className="flex flex-none items-center gap-1 px-3 pt-3 pb-2 phone:px-2">
+    <>
+      <header className="flex h-10 flex-none items-center gap-1 border-b border-border pr-1.5 pl-2 phone:h-auto phone:px-2 phone:py-1.5">
         <TabStrip label={t("workspace.panel")} active={current} className="[&_.zr-scrollrow-inner]:gap-0!">
           {known &&
             words.map((tab) => (
@@ -255,7 +208,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
                 type="button"
                 role="tab"
                 aria-selected={tab === current}
-                className="relative h-8.5 flex-none cursor-default bg-transparent px-2 text-small font-medium text-fg-muted [font-family:inherit] hover:text-fg aria-selected:text-fg aria-selected:after:absolute aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:h-0.5 aria-selected:after:rounded-full aria-selected:after:bg-now phone:px-3 phone:aria-selected:after:inset-x-3 touch:h-11"
+                className="relative h-10 flex-none cursor-default bg-transparent px-2 text-small font-medium text-fg-muted [font-family:inherit] hover:text-fg aria-selected:text-fg aria-selected:after:absolute aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:h-0.5 aria-selected:after:rounded-full aria-selected:after:bg-now phone:px-3 phone:aria-selected:after:inset-x-3 touch:h-11"
                 onClick={() => open(tab)}
                 onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, tab }))}
               >
@@ -274,11 +227,11 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
             onAction={(id: string) => (id === "pin" ? togglePin(current) : open(id as Tab))}
           />
         )}
-        <IconButton className="touch:size-11" icon={PanelRight} label={t("workspace.closePanel")} onPress={onClose} />
+        {phone && <IconButton className="touch:size-11" icon={PanelRight} label={t("workspace.closePanel")} onPress={onClose} />}
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {tabs.map((tab) => (
-          <div key={tab} className={cx("min-h-0 flex-1 [&[hidden]]:hidden", tab === "changes" || tab === "files" || tab === "terminal" || tab === "browser" ? "flex flex-col overflow-hidden" : "overflow-y-auto")} hidden={tab !== current}>
+          <div key={tab} className={cx("min-h-0 flex-1 [&[hidden]]:hidden", tab === "changes" || tab === "files" || tab === "terminal" || tab === "browser" ? "flex flex-col overflow-hidden pt-2" : "overflow-y-auto")} hidden={tab !== current}>
             {bodyOf(tab)}
           </div>
         ))}
@@ -292,7 +245,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
           items={[{ id: "pin", label: sidePinned(memory, menu.tab) ? t("workspace.unpin") : t("workspace.pin"), run: () => togglePin(menu.tab) }]}
         />
       )}
-    </SidePanel>
+    </>
   )
 }
 

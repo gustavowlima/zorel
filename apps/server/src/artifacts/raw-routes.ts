@@ -47,11 +47,11 @@ export const artifactUpload = (writer: ArtifactWriterShape) =>
 )
 
 /** The response for opened bytes: Range, ETag and the safe headers. Shared by the member route and the public link route. */
-export const sendOpened = (file: Opened, req: HttpServerRequest.HttpServerRequest) =>
+export const sendOpened = (file: Opened, req: HttpServerRequest.HttpServerRequest, more: Readonly<Record<string, string>> = {}) =>
   Effect.gen(function* () {
     const shown = INLINE_TYPES.has(file.contentType)
     const headers: Record<string, string> = {
-      ...SAFE_HEADERS, "content-type": file.contentType, etag: file.etag, "accept-ranges": "bytes",
+      ...SAFE_HEADERS, ...more, "content-type": file.contentType, etag: file.etag, "accept-ranges": "bytes",
       "content-disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`
     }
     if (req.headers["if-none-match"] === file.etag) return HttpServerResponse.fromWeb(new Response(null, { status: 304, headers }))

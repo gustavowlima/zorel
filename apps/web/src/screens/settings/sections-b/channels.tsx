@@ -9,7 +9,8 @@ import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import { Loaded } from "../../../components/loaded"
 import { MONO } from "../parts"
-import { BADGE, Column, Lede, useConfirm } from "./ui"
+import { BADGE, Column, useConfirm } from "./ui"
+import { agentOptions } from "../../../components/agent-options"
 
 export default function Channels() {
   const status = useResource(engine.settingsB.telegram)
@@ -37,7 +38,7 @@ export default function Channels() {
           const teammates = (agents.state.kind === "ready" ? agents.state.data : []).filter(isTeammate) // picking one puts it in Telegram (spec 041)
           return (
             <>
-              <SettingsGroup title={t("channels.telegram")}>
+              <SettingsGroup title={t("channels.telegram")} hint={t("channels.telegramIntro")}>
                 {s.fromEnv ? (
                   <SettingRow title={t("channels.tokenFromEnv")} hint="TELEGRAM_BOT_TOKEN" />
                 ) : s.tokenSet ? (
@@ -105,11 +106,10 @@ export default function Channels() {
                   <SettingRow
                     title={t("channels.agent")}
                     hint={s.chosen ? t("channels.agentHint") : t("channels.agentDefault")}
-                    control={<Select label={t("channels.agent")} options={teammates.map((a) => ({ id: a.id, label: a.name }))} value={s.agentId} onChange={(id) => void change(() => engine.settingsB.setTelegramAgent(id))} />}
+                    control={<Select label={t("channels.agent")} options={agentOptions(teammates)} value={s.agentId} onChange={(id) => void change(() => engine.settingsB.setTelegramAgent(id))} />}
                   />
                 )}
               </SettingsGroup>
-              <Lede>{t("channels.telegramIntro")}</Lede>
               {failed && <Note tone="danger">{t("channels.saveFailed")}</Note>}
             </>
           )

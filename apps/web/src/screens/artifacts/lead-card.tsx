@@ -30,10 +30,10 @@ export function LeadCard({ artifact: a, selectedId, whoOf, placeOf, onOpen, onMe
     >
       <span className="flex min-w-0 flex-col items-start justify-center px-9 py-8 phone:px-4 phone:py-5">
         <span className="flex items-center gap-2 text-small leading-small text-fg-muted">
-          <Kind size={16} strokeWidth={1.6} className="text-(color:--kind)" aria-hidden />
+          <Kind size={16} strokeWidth={1.6} className="text-(color:--kind)" aria-hidden data-drag-icon="" />
           {shell(`kind.${a.kind}` as "kind.document")}
         </span>
-        <span className="mt-2.5 line-clamp-2 text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{shownOf(a)}</span>
+        <span className="mt-2.5 line-clamp-2 text-headline leading-headline font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{shownOf(a)}</span>
         <span className="zr-art-foot mt-5 mb-6 flex max-w-full min-w-0 items-center gap-2.5 text-small leading-small" title={`${who.name} · ${place ?? m("noPlace")}`}>
           <span className="inline-flex flex-none" aria-hidden>{faceOf(a, who, 24)}</span>
           <span className="min-w-0 truncate">

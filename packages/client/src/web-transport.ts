@@ -99,7 +99,9 @@ export function createWebTransport(options: WebTransportOptions = {}): WebTransp
     const response = await raw(method, path, { body: sends ? JSON.stringify(body) : undefined, headers: sends ? { "content-type": "application/json" } : undefined })
     const text = await response.text()
     // A failure is the engine's JSON body as text (or its status line), as `engine_request` answers.
-    if (!response.ok) throw new Error(text || `${response.status} ${response.statusText}`)
+    // A proxy in front of an engine that is out of reach answers in its own words or a page of HTML: only the status says it.
+    const proxy = response.status >= 502 && response.status <= 504 && !text.startsWith("{")
+    if (!response.ok) throw new Error((!proxy && text) || `${response.status} ${response.statusText}`)
     return text === "" ? null : (JSON.parse(text) as unknown)
   }
 

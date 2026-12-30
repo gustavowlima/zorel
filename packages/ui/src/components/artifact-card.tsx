@@ -50,7 +50,7 @@ export function ArtifactCard(item: ArtifactItemProps) {
         <span className="zr-art-paper block h-full overflow-hidden rounded-t-item border border-b-0 border-border bg-raised shadow-paper transition-transform duration-(--dur-fast) ease-out group-hover:-translate-y-0.5 motion-reduce:transition-none [&>*]:size-full">{preview}</span>
       </span>
       <span className="zr-art-foot flex w-full min-w-0 items-center gap-3 px-4 py-3.5" title={`${owner} · ${place}`}>
-        <Kind size={16} strokeWidth={1.6} className="flex-none text-(color:--kind)" aria-hidden />
+        <Kind size={16} strokeWidth={1.6} className="flex-none text-(color:--kind)" aria-hidden data-drag-icon="" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="zr-art-title truncate text-body leading-body font-medium">{title}</span>
           <span className="zr-art-meta truncate text-small leading-small text-fg-muted">{kind} · {time}</span>
@@ -65,5 +65,5 @@ export function ArtifactCard(item: ArtifactItemProps) {
 /** A list row with the same facts, no thumbnail. */
 export function ArtifactRow(item: ArtifactItemProps) {
   const { title, kind, kindIcon: Kind, avatar, owner, place, time, pill } = item
-  return <RowFrame icon={<Kind size={20} strokeWidth={1.6} />} title={title} facts={[kind, place]} avatar={avatar} owner={owner} time={time} badge={pill && <Pill>{pill}</Pill>} className={item.className} button={button(item)} />
+  return <RowFrame icon={<Kind size={20} strokeWidth={1.6} data-drag-icon="" />} title={title} facts={[kind, place]} avatar={avatar} owner={owner} time={time} badge={pill && <Pill>{pill}</Pill>} className={item.className} button={button(item)} />
 }

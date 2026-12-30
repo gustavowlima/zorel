@@ -1,6 +1,6 @@
-// Small pieces the agents screens share: text atoms, tags and chips, a status dot, a confirm dialog and the engine's words for a refusal. Local on purpose (extract to @zorel/ui at the second screen that needs one).
+// Small pieces the agents screens share: text atoms, tags and chips, a status dot and the engine's words for a refusal. Local on purpose (extract to @zorel/ui at the second screen that needs one).
 import { t } from "@zorel/i18n"
-import { Button, Dialog, cx } from "@zorel/ui"
+import { cx } from "@zorel/ui"
 import type { ComponentProps, ReactNode } from "react"
 import { engine } from "../../engine"
 import "./agents.css"
@@ -18,11 +18,6 @@ export function Hint({ as: As = "p", className, ...props }: { as?: "p" | "span" 
 /** What the engine refused, read out as an alert. */
 export function ErrorText({ className, ...props }: ComponentProps<"p">) {
   return <p {...props} className={cx("m-0 text-small text-danger", className)} />
-}
-
-/** The buttons at the end of a dialog or a card. */
-export function Actions({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-wrap justify-end gap-2", className)} />
 }
 
 /** Mono text: a route, an id. */
@@ -60,19 +55,6 @@ export function Chips({ as: As = "div", className, ...props }: { as?: "div" | "o
 /** A chip that ends in a remove button. */
 export function Chip({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-full bg-control pr-1 pl-3 text-small font-medium text-fg-secondary">{children}</span>
-}
-
-/** A destructive or irreversible step, confirmed once. */
-export function Confirm({ title, body, action, isOpen, onClose, onConfirm }: { title: string; body: string; action: string; isOpen: boolean; onClose: () => void; onConfirm: () => void }) {
-  return (
-    <Dialog title={title} isOpen={isOpen} onClose={onClose}>
-      <Hint>{body}</Hint>
-      <Actions>
-        <Button onPress={onClose}>{t("common.cancel")}</Button>
-        <Button variant="danger" onPress={() => { onClose(); onConfirm() }}>{action}</Button>
-      </Actions>
-    </Dialog>
-  )
 }
 
 /** The engine's own words for a refusal, else the fallback. */

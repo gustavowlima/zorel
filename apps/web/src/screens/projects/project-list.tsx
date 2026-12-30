@@ -1,14 +1,13 @@
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, Page, SettingLink, SettingsCard, Skeleton } from "@zorel/ui"
-import { Plus } from "@zorel/icons"
+import { Button, EmptyState, Page, SettingLink, SettingsCard, Skeleton, hueColor } from "@zorel/ui"
+import { Folder, Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { platform } from "../../platform"
 import { paths } from "../../shell/navigation"
 import { NewProjectDialog } from "../../shell/shell-dialogs"
 import { TopBar } from "../../shell/top-bar"
-import { m } from "./messages"
-import { Faces, Failed, Muted } from "./parts"
+import { Faces, Failed } from "./parts"
 import { projectCrew } from "./rules"
 import type { Project } from "./types"
 import { type ProjectData, useProjectData } from "./use-project-data"
@@ -31,14 +30,13 @@ export function ProjectList() {
     navigate(paths.project(id))
   }
   return (
-    <Page className="gap-4!" aria-label={t("nav.projects")}>
+    <Page list aria-label={t("nav.projects")}>
       <TopBar title={t("nav.projects")}>
         <Button variant="primary" onPress={() => setAdding(true)}>
           <Plus size={16} aria-hidden />
           {t("nav.newProject")}
         </Button>
       </TopBar>
-      {state.kind === "ready" && state.data.projects.length > 0 && <Muted>{m("projectsSub")}</Muted>}
       {state.kind === "loading" && <Skeleton rows={3} label={t("common.loading")} />}
       {state.kind === "failed" && (
         <Failed>
@@ -59,7 +57,7 @@ export function ProjectList() {
       {adding && <NewProjectDialog onClose={() => setAdding(false)} onCreated={created} />}
       {state.kind === "ready" && state.data.projects.length > 0 && (
         <SettingsCard className="overflow-hidden">
-          {state.data.projects.map((p) => <SettingLink key={p.id} title={p.name} hint={inside(p, state.data)} end={<Faces ids={crewIds(p, state.data)} agents={state.data.agents} max={4} />} onPress={() => navigate(paths.project(p.id))} />)}
+          {state.data.projects.map((p) => <SettingLink key={p.id} lead={<Folder size={18} aria-hidden style={p.color ? { color: hueColor(p.color) } : undefined} />} title={p.name} hint={inside(p, state.data)} end={<Faces ids={crewIds(p, state.data)} agents={state.data.agents} max={4} />} onPress={() => navigate(paths.project(p.id))} />)}
         </SettingsCard>
       )}
     </Page>

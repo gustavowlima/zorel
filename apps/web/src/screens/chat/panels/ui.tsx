@@ -9,7 +9,7 @@ import type { FileStatus } from "./types"
 
 export const MONO = "font-mono"
 
-const TONES = { muted: "text-body text-fg-muted", error: "text-small text-danger", ok: "text-small text-success", warn: "text-small text-warning" } as const
+const TONES = { muted: "text-body-sm text-fg-muted", error: "text-small text-danger", ok: "text-small text-success", warn: "text-small text-warning" } as const
 
 /** A line of text in one of the panel tones (muted note, error, success, warning); `as` picks the element. */
 export function Text({ tone = "muted", as: Tag = "p", className, children, ...rest }: { tone?: keyof typeof TONES; as?: "p" | "span" | "div"; className?: string; children?: ReactNode; role?: string }) {
@@ -22,7 +22,7 @@ export function Text({ tone = "muted", as: Tag = "p", className, children, ...re
 
 /** A vertical stack of sections with the panel's own padding. */
 export function PanelBody({ children, padded = true }: { children: ReactNode; padded?: boolean }) {
-  return <div className={cx("flex flex-col gap-8", padded && "px-6 py-4 phone:px-4")}>{children}</div>
+  return <div className={cx("flex flex-col", padded && "gap-6 px-4 py-4")}>{children}</div>
 }
 
 /** A right-aligned row of buttons (`start` aligns them to the left). */
@@ -39,7 +39,7 @@ export function Rows({ children, className, ...rest }: { children: ReactNode; cl
   )
 }
 
-const ROW = "flex w-full min-h-(--control-h) items-center gap-2 rounded-row px-2 py-1 text-left text-body text-fg-secondary"
+const ROW = "flex w-full min-h-(--control-h) items-center gap-2 rounded-row px-2 py-1 text-left text-body-sm text-fg-secondary"
 /** A row that does not press (an `li` of a list). */
 export const STATIC_ROW = ROW
 /** A row that presses: hover and the selected state (`data-selected`) tint it. Works on a React Aria Button and on a plain button. */
@@ -122,15 +122,6 @@ export function StatusMark({ status }: { status: FileStatus }) {
     <span className={cx("inline-block w-3.5 flex-none text-center text-small font-semibold", className)} role="img" aria-label={name()}>
       {letter}
     </span>
-  )
-}
-
-export function Empty({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-1 px-6 py-8 text-center">
-      <p className="m-0 text-body font-medium text-fg">{title}</p>
-      {hint && <p className="m-0 max-w-80 text-small text-fg-muted">{hint}</p>}
-    </div>
   )
 }
 

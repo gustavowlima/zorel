@@ -75,7 +75,7 @@ export function useFolderDialogs(folders: readonly ArtifactFolder[], problem: (t
   return {
     ask: (next: FolderRequest) => { setError(undefined); setRequest(next) },
     /** Files an artifact without a dialog (a drag onto a folder): a refusal is the screen's banner, a widening move asks first. */
-    moveArtifact: (a: Pick<ArtifactMeta, "id" | "title">, folderId: string | null) => run((confirm) => engine.artifacts.move(a.id, folderId, confirm), a.title, (e) => problem(sentence(e))),
+    moveArtifact: (a: Pick<ArtifactMeta, "id" | "title">, folderId: string | null, done?: () => void) => run((confirm) => engine.artifacts.move(a.id, folderId, confirm).then(done), a.title, (e) => problem(sentence(e))),
     dialog: view ?? null
   }
 }

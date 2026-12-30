@@ -14,15 +14,25 @@ interface Prefs {
   pinned: string[]
   /** Places, chats and projects out of the way, behind "Show more". */
   hidden: string[]
+  /** Which defaults `hidden` was saved over (1: before Usage, Settings and the pause were in it). */
+  hiddenFrom: number
   personName: string
   /** The server version whose notice was dismissed. */
   dismissedServerVersion: string
 }
 
 const KEY = "zorel.prefs"
-const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], pinned: [], hidden: ["nav-routines", "nav-memory", "nav-artifacts"], personName: "", dismissedServerVersion: "" }
+const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], pinned: [], hidden: ["nav-routines", "nav-memory", "nav-settings", "nav-pause"], hiddenFrom: 2, personName: "", dismissedServerVersion: "" }
 
-const read = (): Prefs => ({ ...DEFAULTS, ...readJson<Partial<Prefs>>(KEY, {}) })
+const OLD_HIDDEN = ["nav-routines", "nav-memory", "nav-artifacts"]
+function read(): Prefs {
+  const saved = readJson<Partial<Prefs>>(KEY, {})
+  if (!saved.hidden || saved.hiddenFrom) return { ...DEFAULTS, ...saved }
+  // Whoever never chose their places gets the new ones; a choice stays, and only what is new to the list waits in More.
+  const places = saved.hidden.filter((id) => id.startsWith("nav-"))
+  const chose = places.length !== OLD_HIDDEN.length || !OLD_HIDDEN.every((id) => places.includes(id))
+  return { ...DEFAULTS, ...saved, hidden: [...saved.hidden.filter((id) => chose || id !== "nav-artifacts"), "nav-settings", "nav-pause"], hiddenFrom: DEFAULTS.hiddenFrom }
+}
 
 let current = read()
 const listeners = new Set<() => void>()

@@ -82,7 +82,7 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
           if (!(payload.teamIds ?? []).every((id) => teams.some((t) => t.id === id && (t.projectId === null || t.projectId === params.id)))) return yield* notFound()
           yield* folderChoice(payload, before?.path)
           const after = yield* Effect.flatMap(withPath(payload), (p) => found(store.updateProject(params.id, p)))
-          if (before) yield* audit.record(Actions.projectUpdated, { target: after, ...changed(before, after, ["name", "brief", "path", "agentIds", "teamIds", "sharedBrowser"]) })
+          if (before) yield* audit.record(Actions.projectUpdated, { target: after, ...changed(before, after, ["name", "brief", "path", "agentIds", "teamIds", "sharedBrowser", "color"]) })
           return after
         })
       )

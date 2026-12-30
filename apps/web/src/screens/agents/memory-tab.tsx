@@ -63,8 +63,8 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
   }
 
   const skillButton = (act: SkillAct, c: (agents: string[]) => SkillChange) => {
-    if (act.kind === "edit") return <Button variant="ghost" size="sm" onPress={() => navigate("/settings")}>{t("agent.skillsTab.edit")}</Button>
-    return <Button variant="ghost" size="sm" onPress={() => void change(c(act.agents))}>{act.kind === "use" ? t("agent.skillsTab.use") : t("agent.skillsTab.stop")}</Button>
+    if (act.kind === "edit") return <Button size="sm" onPress={() => navigate("/settings")}>{t("agent.skillsTab.edit")}</Button>
+    return <Button size="sm" onPress={() => void change(c(act.agents))}>{act.kind === "use" ? t("agent.skillsTab.use") : t("agent.skillsTab.stop")}</Button>
   }
   const skillRow = (key: string, title: string, hint: string, ids: readonly string[], act: SkillAct, c: (agents: string[]) => SkillChange) => {
     const by = usedByText(ids, team)
@@ -137,7 +137,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
             <List>
               {ownSkills.map((m) => (
                 <List.Item key={m.id} id={`skill-row-${m.id}`}>
-                  <SkillRow action={<Button variant="ghost" size="sm" onPress={() => void engine.agents.patchMemory(m.id, { state: "forgotten" }).then(memories.reload, (e: unknown) => setError(refusal(e, t("agent.skillsTab.errorBody"))))}>{t("agent.skillsTab.remove")}</Button>}>
+                  <SkillRow action={<Button size="sm" onPress={() => void engine.agents.patchMemory(m.id, { state: "forgotten" }).then(memories.reload, (e: unknown) => setError(refusal(e, t("agent.skillsTab.errorBody"))))}>{t("agent.skillsTab.remove")}</Button>}>
                     <SkillTitle title={m.title} /><Row.Line>{firstLine(m.text)}</Row.Line>
                   </SkillRow>
                 </List.Item>
@@ -180,7 +180,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
 /** A skill's row: its lines on the left, its one action on the right. */
 function SkillRow({ action, children }: { action: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
+    <div className="flex min-h-(--row-h) items-center gap-4 px-5 py-3 phone:px-4">
       <Row.Text className="gap-0">{children}</Row.Text>
       {action}
     </div>

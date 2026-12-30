@@ -26,7 +26,7 @@ function runWords(run: Run, now: number): { title: string; meta: string } {
   return { title, meta }
 }
 
-const RUN = "flex w-full items-center gap-3 rounded-row border-0 bg-transparent px-3 py-2.5 text-start text-inherit [font:inherit]"
+const RUN = "flex w-full items-center gap-3 border-0 bg-transparent px-5 py-2.5 phone:px-4 text-start text-inherit [font:inherit]"
 
 /** `onOpen`: what pressing it does (its steps, or the reply in its chat); none for a row that only tells. */
 export function RunRow({ run, now, onOpen }: { run: Run; now: number; onOpen?: () => void }) {

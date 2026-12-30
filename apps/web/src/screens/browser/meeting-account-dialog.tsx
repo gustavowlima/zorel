@@ -8,6 +8,7 @@ import { BrowserPanel } from "./browser-panel"
 export const meetingAccountText = defineMessages({
   en: {
     connected: "Zorel Notes connected to Google.",
+    required: "Zorel Notes only joins meetings after you sign it in to Google.",
     authenticate: "Authenticate Zorel Notes",
     reauthenticate: "Sign in again",
     reauthenticateNotes: "Reauthenticate Zorel Notes",
@@ -30,6 +31,7 @@ export const meetingAccountText = defineMessages({
   },
   "pt-BR": {
     connected: "Zorel Notes conectado ao Google.",
+    required: "O Zorel Notes só entra em reuniões depois de autenticado no Google.",
     authenticate: "Autenticar Zorel Notes",
     reauthenticate: "Autenticar novamente",
     reauthenticateNotes: "Reautenticar Zorel Notes",

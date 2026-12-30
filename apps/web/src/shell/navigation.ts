@@ -1,7 +1,7 @@
 // Where each thing lives in the app's routes (routes.tsx is the source of screens). The GPUI app navigates with a Route
 // enum; the page navigates with paths, built only here.
 import type { MessageKey } from "@zorel/i18n"
-import { Clock, Brain, Calendar, CommentIcon, Folder, House, ListCheck, Agent, Layers, type ZIcon } from "@zorel/icons"
+import { Clock, Brain, Calendar, Chart, CommentIcon, Folder, Gear, House, ListCheck, Agent, Layers, type ZIcon } from "@zorel/icons"
 
 export const paths = {
   home: (projectId?: string | null) => (projectId ? `/?project=${encodeURIComponent(projectId)}` : "/"),
@@ -24,29 +24,37 @@ export interface Place {
   path: string
   /** It lives beside the column of projects and channels. */
   lists?: boolean
+  /** The place that holds it on a computer, where it has no icon of its own (on a phone it is in More). */
+  inside?: string
+  /** It looks after the app, not the work: after the others in More. */
+  tool?: boolean
 }
 
 /** The rail's places, in their default order: the rows, their look and the open-place mark all read this. */
 export const PLACES: readonly Place[] = [
   { id: "nav-home", label: "nav.homeScreen", icon: House, path: "" },
   { id: "nav-chats", label: "nav.chats", icon: CommentIcon, path: "chat", lists: true },
-  { id: "nav-projects", label: "nav.projects", icon: Folder, path: "projects", lists: true },
+  { id: "nav-projects", label: "nav.projects", icon: Folder, path: "projects", inside: "nav-chats" },
   { id: "nav-tasks", label: "nav.tasks", icon: ListCheck, path: "tasks" },
   { id: "nav-agenda", label: "nav.agenda", icon: Calendar, path: "agenda" },
   { id: "nav-agents", label: "nav.agents", icon: Agent, path: "agents" },
   { id: "nav-routines", label: "nav.routines", icon: Clock, path: "routines" },
   { id: "nav-memory", label: "nav.memory", icon: Brain, path: "memory" },
-  { id: "nav-artifacts", label: "nav.artifacts", icon: Layers, path: "artifacts" }
+  { id: "nav-artifacts", label: "nav.artifacts", icon: Layers, path: "artifacts" },
+  { id: "nav-usage", label: "nav.usage", icon: Chart, path: "usage", tool: true },
+  { id: "nav-settings", label: "nav.settings", icon: Gear, path: "settings", tool: true }
 ]
 
 /**
  * The place a location belongs to, for the open-place mark: a project's new chat (home with a project) is a chat; each
- * place stays current on its inner pages (building an agent keeps Agents current).
+ * place stays current on its inner pages (building an agent keeps Agents current). Projects live in the column beside the chats:
+ * going from a project to one of its chats and back stays in one place.
  */
 export function placeOf(pathname: string, search: string): string | undefined {
   const first = pathname.split("/")[1] ?? ""
   if (first === "" && new URLSearchParams(search).has("project")) return "nav-chats"
-  return PLACES.find((p) => p.path === first)?.id
+  const place = PLACES.find((p) => p.path === first)
+  return place?.inside ?? place?.id
 }
 
 /** The chat a location shows, if any. */

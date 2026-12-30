@@ -3,12 +3,12 @@
 // would write) and Remove, asked first. The engine's list holds every server, so this project's are picked out here.
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, EmptyState, Segmented, SettingRow, SettingsCard, Skeleton, Switch, cx } from "@zorel/ui"
+import { Button, ConfirmDialog, Segmented, SettingRow, SettingsCard, Skeleton, Switch, cx, ListGroup, EmptyRow } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { ConnectorDialog } from "./connector-dialog"
-import { Block, ErrorText, Failed, Muted } from "./parts"
+import { ErrorText, FLUSH, Failed, Muted } from "./parts"
 import { address, hiddenInReadMode, MODES, type Mode } from "./rules"
 import type { McpServer, Project, ToolInfo } from "./types"
 
@@ -81,15 +81,14 @@ export function ToolsTab({ project }: { project: Project }) {
   const mine = list.filter((s) => s.projectId === project.id)
   const add = <Button variant="secondary" size="sm" onPress={() => setAdding(true)}><Plus size={16} aria-hidden />{t("mcp.add")}</Button>
   return (
-    <Block title={t("settings.mcp")} bar={mine.length > 0 && add}>
-      <Muted>{t("mcp.projectIntro")}</Muted>
+    <ListGroup title={t("settings.mcp")} count={mine.length} note={t("mcp.projectIntro")} action={mine.length > 0 && add}>
       {error && <ErrorText>{error}</ErrorText>}
       {mine.length === 0 ? (
         <div data-testid="project-tools-empty">
-          <EmptyState scene="settings" title={t("mcp.empty")} hint={t("mcp.emptyHint")} action={add} />
+          <EmptyRow className={FLUSH} title={t("mcp.empty")} hint={t("mcp.emptyHint")} action={add} />
         </div>
       ) : (
-        <SettingsCard>
+        <SettingsCard className={FLUSH}>
           {mine.map((s) => (
             <div key={s.id} className="flex flex-col gap-2 pb-3" data-testid={`project-tool-${s.id}`}>
               <SettingRow
@@ -124,7 +123,7 @@ export function ToolsTab({ project }: { project: Project }) {
           if (gone) void run(() => engine.projects.removeConnector(gone.id), t("mcp.removeFailed", { name: gone.name }))
         }}
       />
-    </Block>
+    </ListGroup>
   )
 }
 

@@ -1,7 +1,7 @@
-// Home's right column: who works now, the day on a line, and the brief since the last one. No boxes.
+// Home's right column: who works now, the day on a line, and the brief since the last one. Each is a card of rows, as in the work beside it.
 import { formatTime, t } from "@zorel/i18n"
 import { AgentFace, Button, Spinner, cx } from "@zorel/ui"
-import { ChevronRight, Clock, ErrorIcon } from "@zorel/icons"
+import { Check, Clock, ErrorIcon } from "@zorel/icons"
 import { Fragment, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { Loading } from "../../components/loaded"
@@ -14,30 +14,24 @@ import { usePaused } from "../../shell/sidebar-foot"
 import { useShell } from "../../shell/store"
 import type { Agent, Chat, Routine, Today } from "../../shell/types"
 import { m } from "./messages"
-import { Section, SIDE_ROW, TitleLink } from "./section"
+import { CARD, Section, SIDE_ROW, TitleLink } from "./section"
 import { foldRepeats, timelineOf, type Moment } from "./today"
 
-/** "Téo and Luna are free", with the rest counted past two. */
-function freeLine(names: readonly string[]): string {
-  const [first, second] = names
-  if (!first) return ""
-  if (!second) return m("freeOne", { name: first })
-  return names.length === 2 ? m("freeTwo", { first, second }) : m("freeMore", { first, second, count: names.length - 2 })
-}
+const FACES = 5
 
 export function Working({ loading, chats, agents }: { loading: boolean; chats: readonly Chat[]; /** Who could be called here. */ agents: readonly Agent[] }) {
   const shell = useShell()
   const navigate = useNavigate()
   const { paused, toggle } = usePaused()
-  if (loading) return <Section side title={t("home.workingNow")}><Loading compact /></Section>
+  if (loading) return <Section title={t("home.workingNow")}><Loading compact /></Section>
   const lead = (c: Chat) => shell.statuses.get(c.id)?.agentId ?? c.agentIds[0]
   const busy = new Set([...shell.statuses.values()].filter((s) => s.state === "running").flatMap((s) => [s.agentId ?? shell.chats.find((c) => c.id === s.chatId)?.agentIds[0]]))
-  const free = agents.filter((a) => !busy.has(a.id)).map((a) => a.name)
+  const free = agents.filter((a) => !busy.has(a.id))
   if (chats.length === 0 && free.length === 0 && !paused) return null
   return (
-    <Section side title={t("home.workingNow")} aside={<TitleLink onPress={toggle}>{paused ? t("pause.resume") : m("pauseAll")}</TitleLink>}>
-      <div className="flex flex-col gap-1">
-        {paused && <p className="m-0 text-small text-warning">{m("paused")}</p>}
+    <Section title={t("home.workingNow")} aside={(chats.length > 0 || paused) && <TitleLink onPress={toggle}>{paused ? t("pause.resume") : m("pauseAll")}</TitleLink>}>
+      <div className={CARD}>
+        {paused && <p className="m-0 px-5 py-3 text-small text-warning phone:px-0">{m("paused")}</p>}
         {chats.map((c) => {
           const index = shell.agents.findIndex((a) => a.id === lead(c))
           const agent = shell.agents[index]
@@ -53,7 +47,14 @@ export function Working({ loading, chats, agents }: { loading: boolean; chats: r
             </button>
           )
         })}
-        {free.length > 0 && <p className="m-0 mt-1 text-small text-fg-muted">{freeLine(free)}</p>}
+        {free.length > 0 && (
+          <button type="button" className={cx(SIDE_ROW, "text-small text-fg-muted")} onClick={() => navigate("/agents")}>
+            <span className="flex flex-none gap-1" aria-hidden>
+              {free.slice(0, FACES).map((a) => <AgentFace key={a.id} name={a.name} color={a.color} position={shell.agents.indexOf(a)} size={24} />)}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{free.length === 1 ? m("freeOne", { name: free[0]!.name }) : m("freeMany", { count: free.length })}</span>
+          </button>
+        )}
       </div>
     </Section>
   )
@@ -75,11 +76,11 @@ export function useTimeline(routines: readonly Routine[]): Moment[] {
   )
 }
 
-const DOT: Record<Moment["state"], string> = {
-  done: "bg-fg-dim",
-  failed: "bg-danger",
-  running: "bg-success",
-  next: "inset-ring-[1.5px] inset-ring-next"
+/** How a moment stands, at the row's end: only what failed or goes on now is marked, and what is done is ticked. */
+function Mark({ state, label }: { state: Moment["state"]; label: string | undefined }) {
+  if (state === "failed") return <ErrorIcon size={16} aria-hidden className="shrink-0 text-danger" />
+  if (state === "running") return <Spinner label={label ?? ""} className="shrink-0 border-t-success!" />
+  return state === "done" ? <Check size={16} aria-hidden className="shrink-0 text-fg-dim" /> : null
 }
 
 export function Day({ moments }: { moments: readonly Moment[] }) {
@@ -92,15 +93,16 @@ export function Day({ moments }: { moments: readonly Moment[] }) {
   }, [])
   if (moments.length === 0) return null
   const passed = moments.filter((x) => x.at <= now).length
+  /** Where the day is now: in place of the hairline between what passed and what comes. */
   const line = (
-    <div className="-mt-1.5 mb-2 flex h-5 items-center gap-3" aria-current="time">
-      <span className="w-10 flex-none text-small font-semibold tabular-nums">{formatTime(now)}</span>
-      <span aria-hidden className="relative h-px flex-1 bg-now before:absolute before:-top-0.75 before:left-0 before:size-1.75 before:rounded-full before:bg-now" />
+    <div className="flex h-5 items-center gap-3 px-5 after:hidden! last:mb-3 phone:px-0" aria-current="time">
+      <span className="w-10 flex-none text-small font-semibold text-now tabular-nums">{formatTime(now)}</span>
+      <span aria-hidden className="h-px flex-1 bg-now" />
     </div>
   )
   return (
-    <Section side title={m("today")} aside={<TitleLink onPress={() => navigate("/agenda")}>{t("nav.agenda")}</TitleLink>}>
-      <div className="flex flex-col">
+    <Section title={m("today")} aside={<TitleLink onPress={() => navigate("/agenda")}>{t("nav.agenda")}</TitleLink>}>
+      <div className={CARD}>
         {moments.map((x, i) => {
           const agent = x.agentId ? agentName(agents, x.agentId) : undefined
           const said = x.state === "running" ? m("running") : x.state === "done" && x.endedAt ? m("doneAt", { time: formatTime(x.endedAt) }) : undefined
@@ -108,19 +110,15 @@ export function Day({ moments }: { moments: readonly Moment[] }) {
           return (
             <Fragment key={x.key}>
               {i === passed && line}
-              <button type="button" onClick={() => navigate(x.routineId ? `/routines/${x.routineId}` : "/agenda")} className="group grid min-h-14.5 w-full cursor-default grid-cols-[40px_7px_minmax(0,1fr)] items-start gap-x-3 border-0 bg-transparent p-0 text-left text-inherit [font:inherit]">
-                <span className="text-small leading-body text-fg-muted tabular-nums">{formatTime(x.at)}</span>
-                <span className="relative self-stretch">
-                  <span aria-hidden className={cx("mt-2 block size-1.75 rounded-full", DOT[x.state])} />
-                  {i < moments.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-0.75 w-px bg-border" />}
-                </span>
-                <span className="flex min-w-0 flex-col rounded-control pb-2 transition-colors duration-(--dur-fast) group-hover:bg-hover group-active:bg-select">
-                  <span className="line-clamp-2">{x.title}</span>
-                  <span className="text-small text-fg-muted">
-                    {[x.kind === "meeting" ? t("nav.agenda") : m("routine"), x.kind === "meeting" ? m("you") : agent, said].filter(Boolean).join(" · ")}
-                    {failed && <> · <span className="text-danger">{failed}</span></>}
+              <button type="button" onClick={() => navigate(x.routineId ? `/routines/${x.routineId}` : "/agenda")} className={cx(SIDE_ROW, i === passed && "after:hidden!")}>
+                <span className="w-10 flex-none self-start pt-px text-small leading-body text-fg-muted tabular-nums">{formatTime(x.at)}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={cx("truncate font-medium", i < passed && "text-fg-secondary")}>{x.title}</span>
+                  <span className="truncate text-small text-fg-muted">
+                    {[x.kind === "meeting" ? t("nav.agenda") : m("routine"), x.kind === "meeting" ? m("you") : agent, failed ?? said].filter(Boolean).join(" · ")}
                   </span>
                 </span>
+                <Mark state={failed ? "failed" : x.state} label={said} />
               </button>
             </Fragment>
           )
@@ -135,7 +133,7 @@ export function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "lo
   const navigate = useNavigate()
   if (shown === "failed") {
     return (
-      <Section side title={t("home.today")}>
+      <Section title={t("home.today")}>
         <div role="alert" className="flex items-center gap-3 text-small text-fg">
           <ErrorIcon size={16} aria-hidden className="shrink-0 text-warning" />
           <span className="flex-1">{t("home.todayFailed")}</span>
@@ -144,16 +142,15 @@ export function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "lo
       </Section>
     )
   }
-  if (shown === "loading" || !today) return <Section side title={t("home.today")}><Loading compact /></Section>
+  if (shown === "loading" || !today) return <Section title={t("home.today")}><Loading compact /></Section>
   const open = (runs: Today["needs"], latest: Today["needs"][number], routine: Routine) => {
     const unread = runs.filter(unreadDot).map((r) => r.id)
     if (unread.length > 0) engine.workspaces.markRunsRead(unread).then(onRetry, (e: unknown) => console.warn("today/read: the run didn't stay read", e))
     navigate(opensRunPage(latest) ? `/routines/${routine.id}/runs/${latest.id}` : paths.chat(routine.chatId))
   }
-  const chevron = <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />
   return (
-    <Section side title={t("home.today")} aside={formatTime(today.from)}>
-      <div className="flex flex-col gap-1">
+    <Section title={t("home.today")} aside={formatTime(today.from)}>
+      <div className={CARD}>
         {foldRepeats([...today.needs, ...today.found]).map(({ run, runs }) => {
           const routine = routines.find((r) => r.id === run.routineId)
           const tones = runs.map(unreadDot)
@@ -163,20 +160,18 @@ export function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "lo
           const said = runs.length === 1 ? one : broke?.how === "failed" ? m("failedTimes", { count: runs.length }) : m("times", { said: one, count: runs.length })
           return (
             <button key={run.id} type="button" className={SIDE_ROW} onClick={routine ? () => open(runs, run, routine) : undefined} disabled={!routine}>
-              {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only together with role="img" (an unread dot); otherwise the dot is aria-hidden. */}
-              <i className={cx("size-1.75 shrink-0 rounded-full", dot === "waiting" ? "bg-warning" : dot === "muted" ? "bg-accent-text" : "bg-fg-dim")} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
               <span className="flex min-w-0 flex-1 flex-col">
                 {routine && <span className="truncate font-medium">{routine.name}</span>}
-                <span className={cx("line-clamp-2 text-small", broke ? "text-danger" : "text-fg-muted")}>{said}</span>
+                <span className="line-clamp-2 text-small text-fg-muted first-letter:uppercase">{said}</span>
               </span>
-              {chevron}
+              {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only together with role="img" (an unread dot); otherwise the dot is aria-hidden. */}
+              <i className={cx("size-1.75 shrink-0 rounded-full", !dot ? "hidden" : broke?.how === "failed" ? "bg-danger" : dot === "waiting" ? "bg-warning" : "bg-accent-text")} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
             </button>
           )
         })}
         {today.quiet > 0 && (
           <button type="button" className={cx(SIDE_ROW, "text-small text-fg-muted")} onClick={() => navigate("/routines")}>
             <span className="min-w-0 flex-1">{t("today.quiet", { count: today.quiet })}</span>
-            {chevron}
           </button>
         )}
         {nextRun && (

@@ -36,7 +36,7 @@ import {
   type ZIcon
 } from "@zorel/icons"
 import { type ReactNode, useState } from "react"
-import { ColorPicker, loadRecents, NONE, saveRecent } from "../../../shared/color-picker"
+import { ColorPicker, NONE } from "../../../shared/color-picker"
 import { DockMenu } from "../../../shared/dock-menu"
 import type { DockRow } from "../../../shared/dock-types"
 import { m } from "../messages"
@@ -131,28 +131,13 @@ function MenuView({ id, host }: { id: MenuControlId; host: ControlHost }) {
 const NONE_TYPES: ReadonlySet<string> = new Set(["rect", "ellipse", "diamond"])
 const KIND = "board"
 
-/** The panel under a colour trigger: palette and tints, then what this board uses and what the person used lately, then a custom colour. */
-export function ColorPanel({ palette = true, none = false, auto = false, used, recents }: { palette?: boolean; none?: boolean; auto?: boolean; used: readonly string[]; recents: readonly string[] }) {
-  const hasMore = used.length > 0 || recents.length > 0
-  return (
-    <ColorPicker.Panel>
-      <ColorPicker.Palette label={m("pickerPalette")} rows={palette ? paletteRows(none, auto) : [TINTS.map(([, hex]) => hex)]} rainbow={palette} />
-      {hasMore && <ColorPicker.Divider />}
-      <ColorPicker.Section label={m("pickerUsed")} colors={used} />
-      <ColorPicker.Section label={m("pickerRecent")} colors={recents} />
-      <ColorPicker.Custom always={!palette} />
-    </ColorPicker.Panel>
-  )
+/** The panel under a colour trigger. `palette` false: the palette ids are already in sight, so only their tints lead it. */
+export function ColorPanel({ palette = true, none = false, auto = false, used }: { palette?: boolean; none?: boolean; auto?: boolean; used: readonly string[] }) {
+  return <ColorPicker.StandardPanel rows={palette ? paletteRows(none, auto) : [TINTS.map(([, hex]) => hex)]} rainbow={palette} used={used} usedLabel={m("pickerUsed")} />
 }
 
 const labels = { color: "pickerColor", custom: "pickerCustom", hex: "pickerHex", invalid: "pickerInvalid", mixed: "pickerMixed" } as const
 export const pickerLabels = () => ({ color: m(labels.color), custom: m(labels.custom), hex: m(labels.hex), invalid: m(labels.invalid), mixed: m(labels.mixed) })
-
-/** The recents of this kind and the setter that remembers a custom colour (the list comes back at once). */
-export const useRecents = (): [string[], (hex: string) => void] => {
-  const [list, setList] = useState(() => loadRecents(KIND))
-  return [list, (hex) => setList(saveRecent(KIND, hex))]
-}
 
 /** Free text has no fill to be read on: its colour is the text colour. Every other element keeps `textColor`, with "auto" (readable on the fill). */
 const textField = (host: ControlHost): "color" | "textColor" => (host.type === "text" ? "color" : "textColor")
@@ -160,14 +145,13 @@ const TEXT_AUTO = "auto"
 const textCss = (value: string): string => (value === TEXT_AUTO ? cssOf("line")("default") : cssOf("line")(value))
 const textName = (value: string): string => (value === TEXT_AUTO ? m("textAuto") : nameOf(value))
 
-/** The text colour: the same picker, palette, "used here" and recents; the first swatch is "auto" unless the colour is the element's own. */
+/** The text colour: the same picker, palette and "used here"; the first swatch is "auto" unless the colour is the element's own. */
 function TextColorView({ host }: { host: ControlHost }) {
-  const [recents, remember] = useRecents()
   const field = textField(host)
   return (
-    <ColorPicker value={String(host.get(field))} onChange={(v) => host.set({ [field]: v })} onCustom={remember} nameOf={textName} cssOf={textCss} labels={{ ...pickerLabels(), color: m("barTextColor") }}>
+    <ColorPicker kind={KIND} value={String(host.get(field))} onChange={(v) => host.set({ [field]: v })} nameOf={textName} cssOf={textCss} labels={{ ...pickerLabels(), color: m("barTextColor") }}>
       <ColorPicker.Trigger />
-      <ColorPanel auto={field === "textColor"} used={host.used} recents={recents} />
+      <ColorPanel auto={field === "textColor"} used={host.used} />
     </ColorPicker>
   )
 }
@@ -181,26 +165,24 @@ export const colorPatch = (host: ControlHost, value: string) => {
 }
 
 function ColorView({ host }: { host: ControlHost }) {
-  const [recents, remember] = useRecents()
   return (
-    <ColorPicker value={colorValue(host)} onChange={(v) => host.set(colorPatch(host, v))} onCustom={remember} nameOf={nameOf} cssOf={cssOf(roleOf(host.type))} labels={pickerLabels()}>
+    <ColorPicker kind={KIND} value={colorValue(host)} onChange={(v) => host.set(colorPatch(host, v))} nameOf={nameOf} cssOf={cssOf(roleOf(host.type))} labels={pickerLabels()}>
       <ColorPicker.Trigger />
-      <ColorPanel none={NONE_TYPES.has(host.type)} used={host.used} recents={recents} />
+      <ColorPanel none={NONE_TYPES.has(host.type)} used={host.used} />
     </ColorPicker>
   )
 }
 
 /** Round swatches in a row (the tool-options bar): the palette ids, "no fill" when the tool has one, then the rainbow that opens the rest. */
 function SwatchesView({ host }: { host: ControlHost }) {
-  const [recents, remember] = useRecents()
   const none = NONE_TYPES.has(host.type)
   return (
-    <ColorPicker value={colorValue(host)} onChange={(v) => host.set(colorPatch(host, v))} onCustom={remember} nameOf={nameOf} cssOf={cssOf(roleOf(host.type))} labels={pickerLabels()}>
+    <ColorPicker kind={KIND} value={colorValue(host)} onChange={(v) => host.set(colorPatch(host, v))} nameOf={nameOf} cssOf={cssOf(roleOf(host.type))} labels={pickerLabels()}>
       <ColorPicker.Inline>
         <ColorPicker.Palette label={m("pickerPalette")} rows={[paletteRows(none)[0]!]} rainbow={false} />
         <ColorPicker.Trigger rainbow label={m("pickerCustom")} />
       </ColorPicker.Inline>
-      <ColorPanel palette={false} used={host.used} recents={recents} />
+      <ColorPanel palette={false} used={host.used} />
     </ColorPicker>
   )
 }

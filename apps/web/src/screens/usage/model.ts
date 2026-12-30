@@ -29,7 +29,14 @@ export interface Lookup {
   agents: readonly Agent[]
   models: readonly ModelInfo[]
   projects: readonly Project[]
+  /** Every model of the range, the most used first: a model's place gives it one colour in every chart, whatever the filter. */
+  modelOrder: readonly string[]
 }
+
+export const lookupOf = (data: Pick<Lookup, "agents" | "models" | "projects">, rows: readonly UsageRow[]): Lookup => ({
+  agents: data.agents, models: data.models, projects: data.projects,
+  modelOrder: ranked(groupBy(rows, (r) => [r.model, r.model], tokensOf)).map((g) => g.key)
+})
 
 /** The metric of a reply: its known cost (an unknown price counts as nothing in a sum), or its tokens. */
 export const metricValue = (metric: Metric, row: UsageRow): number => (metric === "cost" ? (row.cost ?? 0) : tokensOf(row))
@@ -39,8 +46,19 @@ export const showMetric = (metric: Metric, value: number): string => (metric ===
 /** A value, or "—" when it is cost and nothing in it has a known price (an unknown price is never $0). */
 export const showOrUnpriced = (metric: Metric, value: number, known: number | null): string => (metric === "cost" && known === null ? "—" : showMetric(metric, value))
 
+/** How much a figure moved since the period before ("+12%"); undefined with nothing to compare, or too little to mean anything. */
+export function change(now: number, before: number): string | undefined {
+  if (!(before > 0)) return undefined
+  const share = now / before - 1
+  if (share > 9.99) return undefined // from next to nothing: the percent says nothing
+  return `${share > 0 ? "+" : share < 0 ? "−" : ""}${formatPercent(Math.abs(share))}`
+}
+
 /** The seven chart series colours, in order. */
 export const seriesColor = (n: number): string => `var(--color-series-${(n % 7) + 1})`
+
+// shortcut: from the eighth model on a colour comes back; the legend and the table still name each one.
+export const modelColor = (lookup: Lookup, model: string): string => seriesColor(Math.max(0, lookup.modelOrder.indexOf(model)))
 
 export const agentOf = (agents: readonly Agent[], id: string | null): Agent | undefined => (id === null ? undefined : agents.find((a) => a.id === id))
 
@@ -62,10 +80,10 @@ function stackKey(row: UsageRow, byModel: boolean, lookup: Lookup): [string, str
   return [row.agentId ?? "", agentLabel(lookup.agents, row.agentId)]
 }
 
-/** The day chart's lines: (key, name, colour) of the biggest few by the metric. By agent, each in its hue; by model, the series colours in rank order. */
+/** The day chart's lines: (key, name, colour) of the biggest few by the metric. By agent, each in its hue; by model, each in its own. */
 export function stacks(rows: readonly UsageRow[], byModel: boolean, metric: Metric, lookup: Lookup): Array<{ key: string; name: string; color: string }> {
   const groups = ranked(groupBy(rows, (r) => stackKey(r, byModel, lookup), (r) => metricValue(metric, r)))
-  return groups.slice(0, LINES).map((g, n) => ({ key: g.key, name: g.label, color: byModel ? seriesColor(n) : agentColor(lookup.agents, g.key === "" ? null : g.key) }))
+  return groups.slice(0, LINES).map((g) => ({ key: g.key, name: g.label, color: byModel ? modelColor(lookup, g.key) : agentColor(lookup.agents, g.key === "" ? null : g.key) }))
 }
 
 interface DaysChart {

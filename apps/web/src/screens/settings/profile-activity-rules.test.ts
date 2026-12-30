@@ -12,9 +12,9 @@ test("the map starts on a Sunday: the days before the first one are empty slots"
   expect(grid.weeks[0]!.map((c) => c?.day)).toEqual([undefined, monday, monday + DAY, undefined, undefined, undefined, undefined])
 })
 
-test("daily colours each day against the busiest one; an idle day stays empty", () => {
-  const grid = activityGrid(run([0, 10, 100]), "daily")
-  expect(grid.weeks[0]!.slice(0, 3).map((c) => c?.level)).toEqual([0, 1, 4])
+test("daily colours each day by its place among the used ones, so one very busy day does not fade the others", () => {
+  const grid = activityGrid(run([0, 10, 20, 30, 9_000]), "daily")
+  expect(grid.weeks[0]!.slice(0, 5).map((c) => c?.level)).toEqual([0, 1, 2, 3, 4])
 })
 
 test("weekly gives a whole week one colour, relative to the busiest week", () => {

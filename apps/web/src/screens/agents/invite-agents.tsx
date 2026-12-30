@@ -65,7 +65,7 @@ export function InviteAgentsDialog({ agents, candidates, room, note, onInvite, o
         <CheckList
           label={m("title")}
           className="max-h-80"
-          options={shown.map((a) => ({ id: a.id, name: a.name, ...(a.title && { hint: a.title }), lead: <AgentFace name={a.name} color={a.color} position={agents.findIndex((x) => x.id === a.id)} size={32} /> }))}
+          options={shown.map((a) => ({ id: a.id, name: a.name, ...(a.title && { hint: a.title }), lead: <AgentFace name={a.name} color={a.color} position={agents.findIndex((x) => x.id === a.id)} size={28} /> }))}
           value={picked}
           onChange={(next) => next.length <= room && (setPicked(next), setProblem(undefined))}
         />

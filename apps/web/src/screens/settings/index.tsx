@@ -3,15 +3,15 @@
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
 import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Search, Shield, Laptop, Gear, Smartphone, Sun, People, Person, Package, Terminal } from "@zorel/icons"
-import { type ComponentType, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
-import { cx, IconButton, SearchField } from "@zorel/ui"
+import { cx, IconButton, SearchField, groupTitleStyles, SettingsCard } from "@zorel/ui"
 import { platform } from "../../platform"
 import { useScreenSearch } from "../../shell/screen-search"
 import { usePhone } from "../../shell/phone-nav"
 import { useShortcut } from "../../shell/shortcuts"
 import { SideColumn } from "../../shell/side-column"
-import { PageControlsSlot, TopBar } from "../../shell/top-bar"
+import { TopBar } from "../../shell/top-bar"
 import { defineMessages } from "../../state/messages"
 import { applySavedAccent } from "./accent"
 import { providerPage } from "./provider-data"
@@ -97,7 +97,7 @@ export default function Settings() {
   const [team, setTeam] = useState<boolean>()
   const onTeam = team === true
   const body = useRef<HTMLDivElement>(null)
-  const { pathname } = useLocation()
+  const { pathname, search: address } = useLocation()
   // On a phone the list and the section are two pages: /settings is the list, and a section has a way back to it.
   const phone = usePhone()
   const inSection = /^\/settings\/./.test(pathname)
@@ -165,13 +165,12 @@ export default function Settings() {
     if (f.anchor) setReveal({ anchor: f.anchor, key: Date.now() })
   }
 
-  // A section's own controls stand at the end of its title; on a phone, in the top bar.
-  const frameControls = useContext(PageControlsSlot)
-  const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const controls = useMemo(() => ({ slot, setSlot, over: null }), [slot])
   const section = pathname.split("/")[2]
   const current = sections.find((s) => s.id === section)
   const detail = section === "providers" && providerPage(pathname.split("/")[3] ?? "") !== null
+  // A provider's page or an open skill: the bar goes back to its section.
+  const inner = detail || (section === "skills" && address !== "")
+  const up = { label: detail ? t("settings.providers") : inner ? t("settings.skills") : t("settings.title"), onPress: () => navigate(inner ? `/settings/${section}` : "/settings") }
 
   const countOf = (id: string) => (searching ? count(found, id) : 0)
   const groups = SECTION_GROUPS.map((g) => ({ id: g.id, items: g.sections.flatMap((id) => sections.filter((s) => s.id === id && !s.hidden)) })).filter((g) => g.items.length > 0)
@@ -192,15 +191,17 @@ export default function Settings() {
     <div className="zr-settings flex h-full min-h-0">
       {phone ? (
         <>
-          {/* A provider's page goes back to the providers, the rest to the list. */}
-          <TopBar title={current?.name || t("settings.title")} {...(inSection && { back: { label: detail ? t("settings.providers") : t("settings.title"), onPress: () => navigate(detail ? "/settings/providers" : "/settings") } })}>
+          {/* A page inside a section goes back to it, a section to the list. */}
+          <TopBar title={current?.name || t("settings.title")} {...(inSection && { back: up })}>
             {search.button}
           </TopBar>
-          <nav data-away={inSection || searching || undefined} className="w-full flex-none overflow-y-auto px-2 py-3 data-[away]:hidden [&_a]:gap-3.5 [&_a]:text-body" aria-label={t("settings.sections")}>
+          <nav data-away={inSection || searching || undefined} className="zr-fade-end w-full flex-none overflow-y-auto px-2 py-3 data-[away]:hidden [&_a]:gap-3.5 [&_a]:text-body" aria-label={t("settings.sections")}>
             {links}
           </nav>
         </>
       ) : (
+        <>
+        {(searching || current) && <TopBar title={searching ? t("settings.title") : current!.name} {...(inner && !searching && { back: up })} />}
         <SideColumn>
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <div className="flex flex-none items-center gap-2 pt-1 pb-2 pl-2.5">
@@ -211,20 +212,14 @@ export default function Settings() {
               <SearchField inputRef={field} fill size="sm" className="mb-2 flex-none" label={t("settings.find.placeholder")} value={query} onChange={change} {...combobox}
                 onKeyDown={(e) => (e.key === "Escape" ? closeFind() : onKeyDown(e))} />
             )}
-            <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2" aria-label={t("settings.sections")}>{links}</nav>
+            <nav className="zr-fade-end flex min-h-0 flex-1 flex-col overflow-y-auto pb-2" aria-label={t("settings.sections")}>{links}</nav>
           </div>
         </SideColumn>
+        </>
       )}
-      <div data-away={!inSection && !searching || undefined} className="min-w-0 flex-1 overflow-y-auto phone:data-[away]:hidden" ref={body}>
-        <div className={cx("mx-auto flex w-full flex-col gap-12 px-(--page-pad) pt-9 pb-16 phone:gap-8 phone:pt-3 phone:pb-8", WIDE.has(section ?? "") && !searching ? "max-w-266" : "max-w-186")}>
+      <div data-away={!inSection && !searching || undefined} className="zr-fade-end min-w-0 flex-1 overflow-y-auto phone:data-[away]:hidden" ref={body}>
+        <div className={cx("mx-auto flex w-full flex-col gap-9 px-(--page-pad) pt-6 pb-12 phone:gap-8 phone:pt-3 phone:pb-8", WIDE.has(section ?? "") && !searching ? "max-w-266" : "max-w-186")}>
           {search.bar}
-          {!phone && !detail && (searching || current) && (
-            <header className="-mb-1 flex min-h-10 flex-wrap items-center gap-x-4 gap-y-3" data-tauri-drag-region="deep">
-              <h1 className="m-0 min-w-0 flex-1 text-headline leading-headline font-semibold tracking-[-0.03em] text-fg">{searching ? t("settings.title") : current?.name}</h1>
-              {!searching && <div ref={setSlot} className="flex flex-wrap items-center justify-end gap-2" />}
-            </header>
-          )}
-          <PageControlsSlot.Provider value={phone ? frameControls : controls}>
             {searching ? (
               <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
             ) : (
@@ -233,7 +228,6 @@ export default function Settings() {
                 <Route path=":section/*" element={<SectionView sections={sections} ready={team !== undefined} />} />
               </Routes>
             )}
-          </PageControlsSlot.Provider>
         </div>
       </div>
     </div>
@@ -261,17 +255,19 @@ function Results({ found, query, lit, sections, onLit, onOpen }: { found: Found[
     <SetStack id="settings-found" role="listbox" aria-label={t("settings.title")}>
       {groups.map((g) => (
         <section key={g.section} className="flex flex-col gap-2">
-          <header><h2 className="m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg">{sections.find((s) => s.id === g.section)?.name ?? g.section}</h2></header>
+          <header><h2 className={groupTitleStyles}>{sections.find((s) => s.id === g.section)?.name ?? g.section}</h2></header>
+          <SettingsCard className="overflow-hidden">
           {g.items.map(({ f, ix }) => {
             const line = f.inHint ? snippet(f.hint, f.inHint, HINT_LEAD) : { text: f.hint, range: null }
             return (
               // biome-ignore lint/a11y/useKeyWithClickEvents: the search field owns the keyboard (arrows move the highlight, Enter opens it); the option itself is never focused
-              <div key={ix} role="option" aria-selected={ix === lit} tabIndex={-1} className={cx("flex cursor-default flex-col gap-0.5 rounded-inset px-3 py-2.5", (ix === lit) && "bg-control")} onMouseMove={() => ix !== lit && onLit(ix)} onClick={() => onOpen(f)}>
+              <div key={ix} role="option" aria-selected={ix === lit} tabIndex={-1} className={cx("relative isolate flex cursor-default flex-col gap-0.5 py-3", (ix === lit) && "before:absolute before:-inset-x-5 before:inset-y-0 before:-z-1 before:bg-hover phone:before:-inset-x-4")} onMouseMove={() => ix !== lit && onLit(ix)} onClick={() => onOpen(f)}>
                 <div className="font-medium"><Marked text={f.title} range={f.inTitle} /></div>
                 {line.text && <Hint><Marked text={line.text} range={line.range} /></Hint>}
               </div>
             )
           })}
+          </SettingsCard>
         </section>
       ))}
     </SetStack>

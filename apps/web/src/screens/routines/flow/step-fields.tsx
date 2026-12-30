@@ -1,17 +1,19 @@
-// A step's own settings, by kind (apps/desktop routines/flow/fields.rs): a name, then what the kind needs. The trigger
+// A step's own settings, by kind (apps/desktop routines/flow/fields.rs): what the kind needs, then a name for it. The trigger
 // says what starts the routine; a tool step picks a connector's tool and fills its inputs; the agent gets what to do; a
 // check, a condition and an "Ask me" decide which way it goes. Test now tries a step alone.
 import { Button, DatePicker, Field, Switch, TimeField, SelectField } from "@zorel/ui"
+import { Radio, RadioGroup } from "react-aria-components"
 import { t } from "@zorel/i18n"
 import { Trash } from "@zorel/icons"
 import { useState } from "react"
 import type { Routine } from "../data"
 import { weekdayAbbr, weekdayName } from "../../agenda/format"
 import { tk } from "../i18n"
+import { m } from "../messages"
 import { oncePassed, weekly, weeklyCron } from "../week"
 import { CODE, Chip, Fields, Problem, Stack, Surface } from "../parts"
 import { ArgsForm } from "./args-form"
-import { ON, title } from "./kinds"
+import { ON, startIcon, title } from "./kinds"
 import { earlierValues, refOf, text, type Graph, type Node } from "./model"
 import { Hint, needOf, ToolPicker } from "./tool-picker"
 import { TestButton, TestResult } from "./test-result"
@@ -19,6 +21,8 @@ import type { FlowEditorState } from "./use-flow-editor"
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
+/** What each start does, in a sentence (a schedule says its own, with its days and time). */
+const SUMMARY: Record<string, string> = { manual: "hand", dayStart: "dayStart", webhook: "script", watch: "arrives", message: "arrives" }
 /** A watch reads at most this many other channels (the contract's RoutineWatch.more). */
 const MORE_MAX = 9
 const num = (v: unknown, fallback: string) => (typeof v === "number" ? String(v) : fallback)
@@ -43,8 +47,8 @@ export function StepFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Nod
   return (
     <Fields>
       <p className="m-0 text-small text-fg-muted">{tk(`flows.kindHint.${n.kind}`)}</p>
-      <Text label={t("flows.panel.label")} value={label} placeholder={title({ ...n, label: undefined })} onChange={(v) => ed.edit((x) => ({ ...x, nodes: x.nodes.map((m) => { if (m.id !== n.id) return m; const { label: _l, ...rest } = m; return v.trim() ? { ...rest, label: v } : rest }) }))} />
       {own[n.kind]}
+      <Text label={m("stepName")} value={label} placeholder={title({ ...n, label: undefined })} onChange={(v) => ed.edit((x) => ({ ...x, nodes: x.nodes.map((node) => { if (node.id !== n.id) return node; const { label: _l, ...rest } = node; return v.trim() ? { ...rest, label: v } : rest }) }))} />
     </Fields>
   )
 }
@@ -123,35 +127,40 @@ function ScheduleFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
       </>
     )
   }
-  const { days, h, m } = parsed
-  const time = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`
-  const write = (d: number[], hh = h, mm = m) => ed.set(n.id, "cron", weeklyCron(d, hh, mm))
+  const { days, h, m: min } = parsed
+  const time = `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`
+  const write = (d: number[], hh = h, mm = min) => ed.set(n.id, "cron", weeklyCron(d, hh, mm))
   // A schedule left empty starts on weekdays at 9:00, written down at once.
   if (cron.trim() === "") queueMicrotask(() => write(days))
+  const which = days.length === 7 ? t("newRoutine.everyDayLower") : days.join() === WEEKDAYS.join() ? t("newRoutine.weekdaysLower") : [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(weekdayAbbr).join(", ")
   return (
     <>
-      <Stack>
-        <span className="zr-field-label">{t("newRoutine.days")}</span>
-        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newRoutine.days")}>
-          {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-            const on = days.includes(d)
-            return (
-              <Chip key={d} className="w-(--control-h) px-0" aria-pressed={on} aria-label={weekdayName(d)} onClick={() => { const next = on ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b); if (next.length > 0) write(next) }}>
-                {weekdayAbbr(d).charAt(0).toUpperCase()}
-              </Chip>
-            )
-          })}
-          <Button variant="ghost" size="sm" onPress={() => write(WEEKDAYS)}>{t("newRoutine.weekdays")}</Button>
-          <Button variant="ghost" size="sm" onPress={() => write(EVERY_DAY)}>{t("newRoutine.everyDay")}</Button>
-        </div>
-      </Stack>
-      <TimeField label={t("flows.panel.time")} value={time} onChange={(v) => { const [hh, mm] = v.split(":"); write(days, Number(hh), Number(mm)) }} />
-      <div><Button variant="ghost" size="sm" onPress={() => setRaw(true)}>{t("flows.panel.cron")}</Button></div>
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+        <Stack>
+          <span className="zr-field-label">{t("newRoutine.days")}</span>
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("newRoutine.days")}>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+              const on = days.includes(d)
+              return (
+                <Chip key={d} className="h-(--control-h) w-(--control-h) px-0" aria-pressed={on} aria-label={weekdayName(d)} onClick={() => { const next = on ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b); if (next.length > 0) write(next) }}>
+                  {weekdayAbbr(d).charAt(0).toUpperCase()}
+                </Chip>
+              )
+            })}
+            <Button variant="ghost" size="sm" onPress={() => write(WEEKDAYS)}>{t("newRoutine.weekdays")}</Button>
+            <Button variant="ghost" size="sm" onPress={() => write(EVERY_DAY)}>{t("newRoutine.everyDay")}</Button>
+          </div>
+        </Stack>
+        <TimeField label={t("flows.panel.time")} value={time} onChange={(v) => { const [hh, mm] = v.split(":"); write(days, Number(hh), Number(mm)) }} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <Hint>{t("newRoutine.summary.weekly", { days: which, time })}</Hint>
+        <Button variant="ghost" size="sm" className="-mx-2.5" onPress={() => setRaw(true)}>{m("asCron")}</Button>
+      </div>
     </>
   )
 }
-
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 
@@ -162,14 +171,18 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   const testable = ["schedule", "once", "monthly", "watch", "message"].includes(on)
   return (
     <>
-      <SelectField
-        label={t("flows.panel.when")}
-        description={["manual", "dayStart", "webhook"].includes(on) ? tk(`flows.triggerHint.${on}`) : undefined}
-        options={ON.map((o) => ({ id: o, label: tk(`flows.trigger.${o}`) }))}
-        value={on}
-        // A new start keeps nothing of the old one.
-        onChange={(v) => ed.config(n.id, (c) => { for (const k of Object.keys(c)) delete c[k]; c.on = v })}
-      />
+      {/* A new start keeps nothing of the old one. */}
+      <RadioGroup aria-label={t("flows.panel.when")} value={on} onChange={(v) => ed.config(n.id, (c) => { for (const k of Object.keys(c)) delete c[k]; c.on = v })} className="grid grid-cols-2 gap-1.5 phone:grid-cols-1">
+        {ON.map((o) => {
+          const Icon = startIcon(o)
+          return (
+            <Radio key={o} value={o} className="flex min-h-10 cursor-default items-center gap-2.5 rounded-control bg-control/50 px-3 py-1.5 text-body-sm font-medium text-fg-secondary outline-none transition-colors duration-(--dur-fast) data-[focus-visible]:bg-control data-[hovered]:bg-control data-[selected]:bg-accent-soft data-[selected]:text-accent-text motion-reduce:transition-none touch:min-h-11">
+              <Icon size={16} aria-hidden className="flex-none" />{tk(`flows.trigger.${o}`)}
+            </Radio>
+          )
+        })}
+      </RadioGroup>
+      {SUMMARY[on] && <Hint>{tk(`newRoutine.summary.${SUMMARY[on]}`)}</Hint>}
       {on === "schedule" && <ScheduleFields ed={ed} n={n} />}
       {on === "once" && (
         <>
@@ -180,8 +193,9 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
       )}
       {on === "monthly" && (
         <>
-            <SelectField label={t("flows.panel.day")} description={t("flows.panel.dayHint")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
+          <SelectField label={t("flows.panel.day")} description={t("flows.panel.dayHint")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
           <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
+          {typeof n.config.day === "number" && text(n, "time") !== "" && <Hint>{t("newRoutine.summary.monthly", { day: n.config.day, time: text(n, "time") })}</Hint>}
         </>
       )}
       {(on === "watch" || on === "message") && <WatchFields ed={ed} n={n} />}
@@ -190,7 +204,7 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
       )}
       {testable && (
         <>
-          <TestButton label={t("flows.panel.testTrigger")} running={ed.tests[n.id]?.kind === "running"} onPress={() => void ed.test(n.id, true)} />
+          <TestButton label={["schedule", "once", "monthly"].includes(on) ? m("nextRuns") : t("flows.panel.testTrigger")} running={ed.tests[n.id]?.kind === "running"} onPress={() => void ed.test(n.id, true)} />
           <TestResult result={ed.tests[n.id]} />
         </>
       )}

@@ -11,7 +11,7 @@ const L_MIN = 0.66
 const L_MAX = 0.8
 const C_MAX = 0.16
 const L_FAMILY = 0.76
-const C_FAMILY = 0.11
+const C_FAMILY = 0.14
 /** How many hues an agent's place picks from before anyone chooses. */
 const DERIVED = 6
 
@@ -77,8 +77,18 @@ export function fit(rgb: Rgb): Rgb {
   }
 }
 
-/** `n` colours round the hue circle at the family's lightness and chroma, red first. */
-export const strip = (n: number): Rgb[] => Array.from({ length: n }, (_, i) => fit(inGamut(L_FAMILY, C_FAMILY, (360 * i) / n)))
+/** Where each named hue sits on the circle, in degrees (its token in tokens.css); the two quiet ones have hardly any. */
+const DEGREES: Record<(typeof HUES)[number], number> = { rose: 4, coral: 42, gold: 86, lime: 122, sage: 150, aqua: 182, sky: 238, iris: 271, lavender: 300, orchid: 328, sand: 66, slate: 256 }
+/** The named hues as a person looks for one: round the circle, then the two quiet ones. */
+export const HUES_IN_ORDER = Object.keys(DEGREES) as (typeof HUES)[number][]
+
+/** The family's colour at a place on the hue circle. */
+export const ofDegree = (degree: number): Rgb => fit(inGamut(L_FAMILY, C_FAMILY, degree))
+/** The place on the hue circle of a stored colour. */
+export const degreeOf = (value: string | null | undefined): number => {
+  const hue = value ? parseHue(value) : undefined
+  return hue === undefined ? 0 : hue.kind === "named" ? DEGREES[HUES[hue.index]!] : Math.round(oklch(hue.rgb)[2]) % 360
+}
 
 /** A stored colour: a key, or `#rrggbb` (any case), fitted. Undefined for anything else (and for a blank). */
 export function parseHue(value: string): Hue | undefined {

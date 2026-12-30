@@ -2,7 +2,7 @@
 // The kinds are told apart by their icon, in quiet ink; only an "Ask me" (the one step that waits for you) is amber.
 import { t } from "@zorel/i18n"
 import { cx } from "@zorel/ui"
-import { Stop, Filter, CommentIcon, ShieldCheck, Split, Wrench, Bolt, type ZIcon } from "@zorel/icons"
+import { Bolt, Calendar, CalendarClock, Code, CommentIcon, Eye, Filter, Hand, Repeat, ShieldCheck, Split, Stop, Sun, Wrench, type ZIcon } from "@zorel/icons"
 import { weekdayAbbr } from "../../agenda/format"
 import { tk } from "../i18n"
 import type { Kind, Node } from "./model"
@@ -13,13 +13,14 @@ const ICON: Record<Kind, ZIcon> = { trigger: Bolt, tool: Wrench, agent: CommentI
 
 export const kindIcon = (kind: Kind): ZIcon => ICON[kind]
 
-export function KindTile({ kind }: { kind: Kind }) {
-  const Icon = ICON[kind]
-  return (
-    <span aria-hidden className={cx("inline-flex w-6 flex-none justify-center", kind === "approval" ? "text-warning" : "text-fg-muted")}>
-      <Icon size={18} />
-    </span>
-  )
+const START: Record<string, ZIcon> = { manual: Hand, schedule: CalendarClock, once: Calendar, monthly: Repeat, dayStart: Sun, watch: Eye, message: CommentIcon, webhook: Code }
+
+/** The icon of what starts a routine. */
+export const startIcon = (on: string): ZIcon => START[on] ?? Bolt
+
+export function KindTile({ node: n }: { node: Node }) {
+  const Icon = n.kind === "trigger" ? startIcon(text(n, "on")) : ICON[n.kind]
+  return <span aria-hidden className={cx("grid size-8 flex-none place-items-center rounded-item bg-control", n.kind === "approval" ? "text-warning" : "text-fg-secondary")}><Icon size={16} /></span>
 }
 
 /** What starts a routine, in the trigger's menu's order. */

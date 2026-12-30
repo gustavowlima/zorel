@@ -14,12 +14,13 @@ export interface ActivityGrid {
 const weekday = (day: number): number => new Date(day).getUTCDay()
 const month = (day: number): number => new Date(day).getUTCMonth()
 
-const levelOf = (value: number, max: number): ActivityCell["level"] =>
-  value <= 0 || max <= 0 ? 0 : (Math.min(4, Math.max(1, Math.ceil((value / max) * 4))) as ActivityCell["level"])
+/** The quarter of the used days a value falls in (`used` in rising order): against the peak, one very busy day would leave all the others faint. */
+const levelOf = (value: number, used: readonly number[]): ActivityCell["level"] =>
+  value <= 0 ? 0 : (Math.ceil(((used.findLastIndex((v) => v <= value) + 1) / used.length) * 4) as ActivityCell["level"])
 
 /**
  * The map of consecutive UTC days (the last is today). Daily colours each day by its tokens; weekly colours a whole week by
- * its total; cumulative colours each day by everything used up to it. Colours are relative to the strongest square.
+ * its total; cumulative colours each day by everything used up to it. The colours split what was used in four equal parts.
  */
 export function activityGrid(days: readonly ActivityDay[], mode: ActivityMode): ActivityGrid {
   if (days.length === 0) return { weeks: [], months: [] }
@@ -37,8 +38,8 @@ export function activityGrid(days: readonly ActivityDay[], mode: ActivityMode): 
       return { day: d.day, value: mode === "daily" ? d.tokens : mode === "weekly" ? weekTotal : running }
     })
   })
-  const max = Math.max(0, ...values.flat().map((c) => c?.value ?? 0))
-  const weeks = values.map((column) => column.map((c) => (c ? { ...c, level: levelOf(c.value, max) } : null)))
+  const used = values.flat().flatMap((c) => (c && c.value > 0 ? [c.value] : [])).sort((a, b) => a - b)
+  const weeks = values.map((column) => column.map((c) => (c ? { ...c, level: levelOf(c.value, used) } : null)))
 
   const months: ActivityGrid["months"] = []
   let seen = -1

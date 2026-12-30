@@ -1,20 +1,19 @@
-// The Overview tab's main column: the project's chats (those that need the person first), the tasks still open, the latest
-// files, and what the project is (instructions, folder, name), read first and edited in place. The side column is side.tsx.
-import { type ArtifactMeta, EngineError } from "@zorel/client"
+// The Overview tab: the project's chats (those that need the person first), the tasks still open and the latest files. What the
+// project is, who belongs and its use are on the Details tab (details.tsx).
+import type { ArtifactMeta } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, Field, Note, SettingLink, SettingsCard, Spinner, buttonStyles, cx, iconTileStyles } from "@zorel/ui"
-import { useEffect, useState } from "react"
+import { AgentFace, Button, ListGroup, Note, SettingLink, SettingsCard, Spinner, buttonStyles, cx, iconTileStyles } from "@zorel/ui"
+import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { shownOf } from "../../artifacts/shared/shown-title"
 import { engine } from "../../engine"
-import { platform } from "../../platform"
 import { isYours, workChat } from "../../shell/rules"
 import { useShell } from "../../shell/store"
 import { useResource } from "../../state/resource"
 import { KIND_ICON } from "../artifacts/kind-icons"
-import { BAR_END, Block, Body, ErrorText, Faces, Muted } from "./parts"
+import { BAR_END, FLUSH, Faces } from "./parts"
 import { m } from "./messages"
-import { folderRefusalKey, groupChats, statusKey, untitled } from "./rules"
+import { groupChats, statusKey, untitled } from "./rules"
 import type { Agent, Chat, ChatStatus, Project } from "./types"
 import type { ProjectData } from "./use-project-data"
 
@@ -41,14 +40,13 @@ function statusText(status: ChatStatus, agents: readonly Agent[]): string {
   return t(key, { agent: name(status.agentId) })
 }
 
-export function Overview({ project, data, statuses, onSaved }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus>; onSaved: () => void }) {
+export function Overview({ project, data, statuses }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus> }) {
   return (
-    <Body>
+    <>
       <Chats project={project} data={data} statuses={statuses} />
       <Tasks project={project} data={data} statuses={statuses} />
       <Files project={project} agents={data.agents} />
-      <About key={project.id} project={project} onSaved={onSaved} />
-    </Body>
+    </>
   )
 }
 
@@ -60,8 +58,8 @@ function Chats({ project, data, statuses }: { project: Project; data: ProjectDat
   const ordered = groups.flatMap((g) => g.chats)
   const now = Date.now()
   return (
-    <Block title={m("chats")} bar={chats.length > 1 && <span className="text-small text-fg-muted">{m(groups[0]?.group === "needs" ? "needsFirst" : "newestFirst")}</span>}>
-      <SettingsCard className="overflow-hidden">
+    <ListGroup title={m("chats")} count={chats.length} note={chats.length > 1 && m(groups[0]?.group === "needs" ? "needsFirst" : "newestFirst")}>
+      <SettingsCard className={FLUSH}>
         {chats.length === 0 && <Note>{t("project.noChats")} {m("firstBatch")}</Note>}
         {(all ? ordered : ordered.slice(0, CHATS_SHOWN)).map((c) => {
           const status = statuses[c.id]
@@ -83,8 +81,8 @@ function Chats({ project, data, statuses }: { project: Project; data: ProjectDat
           )
         })}
       </SettingsCard>
-      {!all && ordered.length > CHATS_SHOWN && <Button variant="ghost" size="sm" className="self-start" onPress={() => setAll(true)}>{m("showAll", { n: ordered.length })}</Button>}
-    </Block>
+      {!all && ordered.length > CHATS_SHOWN && <Button variant="ghost" size="sm" className="m-2 self-start" onPress={() => setAll(true)}>{m("showAll", { n: ordered.length })}</Button>}
+    </ListGroup>
   )
 }
 
@@ -96,8 +94,8 @@ function Tasks({ project, data, statuses }: { project: Project; data: ProjectDat
   if (mine.length === 0) return null
   const now = Date.now()
   return (
-    <Block title={m("tasks")} bar={<Link to="/tasks" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), BAR_END)}>{m("seeTasks")}</Link>}>
-      <SettingsCard className="overflow-hidden">
+    <ListGroup title={m("tasks")} count={mine.length} action={<Link to="/tasks" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), BAR_END)}>{m("seeTasks")}</Link>}>
+      <SettingsCard className={FLUSH}>
         {mine.map((task) => {
           const chat = workChat(task)
           const asked = approvals.find((a) => a.chatId === chat)
@@ -121,7 +119,7 @@ function Tasks({ project, data, statuses }: { project: Project; data: ProjectDat
           )
         })}
       </SettingsCard>
-    </Block>
+    </ListGroup>
   )
 }
 
@@ -133,8 +131,8 @@ function Files({ project, agents }: { project: Project; agents: readonly Agent[]
   if (state.kind !== "ready" || state.data.length === 0) return null
   const now = Date.now()
   return (
-    <Block title={m("files")} bar={<Link to="/artifacts" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), BAR_END)}>{m("seeFiles")}</Link>}>
-      <SettingsCard className="overflow-hidden">
+    <ListGroup title={m("files")} action={<Link to="/artifacts" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), BAR_END)}>{m("seeFiles")}</Link>}>
+      <SettingsCard className={FLUSH}>
         {state.data.map((file) => {
           const Icon = KIND_ICON[file.kind]
           const by = file.ownerType === "agent" ? agents.find((a) => a.id === file.ownerId)?.name : undefined
@@ -149,74 +147,6 @@ function Files({ project, agents }: { project: Project; agents: readonly Agent[]
           )
         })}
       </SettingsCard>
-    </Block>
-  )
-}
-
-/** The project's instructions, folder and name: read first; editing saves what changed, and a folder the engine refuses says why. */
-function About({ project, onSaved }: { project: Project; onSaved: () => void }) {
-  const [editing, setEditing] = useState(false)
-  const [name, setName] = useState(project.name)
-  const [path, setPath] = useState(project.path ?? "")
-  const [brief, setBrief] = useState(project.brief)
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const { state: followed } = useResource(() => engine.projects.repository(project.id))
-  const repository = followed.kind === "ready" ? followed.data.url : null
-  // In a browser the folder is the server's: with a repository to show, it says nothing.
-  const showFolder = !(repository && platform.kind === "web")
-  const reset = () => {
-    setName(project.name)
-    setPath(project.path ?? "")
-    setBrief(project.brief)
-    setError(null)
-  }
-  // The fields hold what is saved: a change made elsewhere fills them again.
-  useEffect(reset, [project.name, project.path, project.brief])
-  const dirty = name.trim() !== project.name || path.trim() !== (project.path ?? "") || brief !== project.brief
-
-  const save = async () => {
-    const trimmed = name.trim()
-    if (trimmed === "" || saving) return
-    setSaving(true)
-    try {
-      await engine.projects.update(project.id, { name: trimmed, brief, path: path.trim() === "" ? null : path.trim() })
-      setError(null)
-      setEditing(false)
-      onSaved()
-    } catch (failure) {
-      const body = failure instanceof EngineError ? failure.body : undefined
-      const key = folderRefusalKey(body)
-      const message = typeof body === "object" && body !== null ? (body as { message?: unknown }).message : undefined
-      setError(key ? t(key) : typeof message === "string" ? message : t("knowledge.saveFailed"))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const link = repository && <a className="w-fit text-fg underline decoration-fg-muted underline-offset-2 hover:decoration-fg" href={repository} target="_blank" rel="noreferrer noopener">{repository.replace("https://", "")}</a>
-  return (
-    <Block title={t("project.about")} bar={!editing && <Button variant="ghost" size="sm" className={BAR_END} onPress={() => setEditing(true)}>{m("edit")}</Button>}>
-      {editing ? (
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
-          <Field label={t("project.name")} value={name} onChange={setName} />
-          {showFolder && <Field label={t("workspace.folder")} description={t("workspace.folderHint")} placeholder={t("workspace.folderPlaceholder")} value={path} onChange={setPath} />}
-          <Field label={t("project.brief")} description={t("project.briefHint")} multiline value={brief} onChange={setBrief} />
-          {error && <ErrorText>{error}</ErrorText>}
-          <div className="flex flex-wrap items-center gap-3">
-            {dirty && <Button type="submit" isDisabled={saving || name.trim() === ""}>{t("common.save")}</Button>}
-            <Button variant="ghost" onPress={() => { reset(); setEditing(false) }}>{dirty ? t("common.cancel") : m("done")}</Button>
-            {dirty && <span className="text-small text-fg-muted">{t("project.unsaved")}</span>}
-          </div>
-        </form>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {project.brief.trim() ? <p className="m-0 max-w-[68ch] whitespace-pre-wrap [overflow-wrap:anywhere]">{project.brief}</p> : <Muted>{m("briefEmpty")}</Muted>}
-          <Muted className="text-small">{m("briefRead")}</Muted>
-          {link && <Muted className="text-small">{t("project.follows")}: {link}</Muted>}
-          {showFolder && project.path && <Muted className="text-small [overflow-wrap:anywhere]">{m("folder")}: <span className="font-mono">{project.path}</span></Muted>}
-        </div>
-      )}
-    </Block>
+    </ListGroup>
   )
 }

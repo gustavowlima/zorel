@@ -9,6 +9,7 @@ import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { paths } from "../../shell/navigation"
 import { useResource } from "../../state/resource"
+import { HeaderTools } from "../shared/header-tools"
 import { ArtifactBody, isEditable } from "./artifact-body"
 import { downloadArtifact, downloadSheet } from "./bytes"
 import { ExportDialog } from "./export-dialog"
@@ -52,6 +53,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   const versions = useResource(() => engine.artifacts.versions(artifact.id), ["artifacts"])
   const share = useResource(() => engine.artifacts.share(artifact.id), ["artifacts"])
   const [history, setHistory] = useState(false)
+  const [tools, setTools] = useState<HTMLElement | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
   const [sharing, setSharing] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -79,16 +81,12 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   const hasDock = isEditable(artifact.kind) && artifact.access === "edit"
   const agentsHere = here.filter((p) => p.kind === "agent")
 
-  // Beside the list the frame is narrow: the history and the chat open over the editor, one at a time.
-  const panel = mode === "panel"
+  // One side panel at a time: comments, history and chat side by side squeeze the content away.
   const closeHistory = () => { setHistory(false); setViewing(null) }
-  const openHistory = () => { setHistory(true); if (panel) { setChat(false); comments?.closePanel() } }
-  const openChat = (on: boolean) => { setChat(on); if (on && panel) { closeHistory(); comments?.closePanel() } }
-  const toggleComments = () => {
-    if (!comments) return
-    if (!comments.panelOpen && panel) { closeHistory(); setChat(false) }
-    comments.togglePanel()
-  }
+  const openHistory = () => { setHistory(true); setChat(false); comments?.closePanel() }
+  const openChat = (on: boolean) => { setChat(on); if (on) { closeHistory(); comments?.closePanel() } }
+  // Comments also open from the content (a pin, a marked passage), so the others close on the panel itself.
+  useEffect(() => { if (comments?.panelOpen) { closeHistory(); setChat(false) } }, [comments?.panelOpen])
   const run = (work: Promise<unknown>) => void work.catch((e: unknown) => console.error("artifact action:", e))
   // The tab the sheet editor shows, from the selection it reports ("Tab!A1:B2"); it outlives a selection the chat lets go.
   const openTab = useRef<string>(undefined)
@@ -114,6 +112,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   return (
     <section className="ash group/ash relative flex h-full min-h-0 min-w-0 flex-col" data-mode={mode} aria-label={artifact.title}>
       <ShellHeader
+        toolsRef={setTools}
         artifact={artifact}
         mode={mode}
         participants={participants}
@@ -124,7 +123,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         onAvatars={(x, y) => agentsHere.length > 0 && setMenu({ x, y })}
         onChat={hasDock ? undefined : () => openChat(!chat)}
         chatOpen={chat}
-        comments={comments ? { open: comments.panelOpen, count: comments.snapshot.counts.open, onToggle: toggleComments } : undefined}
+        comments={comments ? { open: comments.panelOpen, count: comments.snapshot.counts.open, onToggle: comments.togglePanel } : undefined}
         onMenu={act}
       />
       {shown && (
@@ -133,8 +132,10 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         </Banner>
       )}
       <div className="@container/editor relative flex min-h-0 min-w-0 flex-1 overflow-x-clip">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-          <ArtifactBody artifact={artifact} facts={facts} focus={focus} versions={list} viewing={viewing} onSelection={setSelection} onAsk={(mode) => openChat(mode === "open" ? true : !chat)} chatOpen={chat} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto select-text">
+          <HeaderTools.Provider value={tools}>
+            <ArtifactBody artifact={artifact} facts={facts} focus={focus} versions={list} viewing={viewing} onSelection={setSelection} onAsk={(mode) => openChat(mode === "open" ? true : !chat)} chatOpen={chat} />
+          </HeaderTools.Provider>
         </div>
         {comments?.draft && (
           <DraftBox

@@ -23,6 +23,7 @@ import { useRevealed } from "../use-revealed"
 import { ReplyFrame } from "./reply-frame"
 import { DecidedCard, isYesNo, RequestCard } from "./request-card"
 import { Aside, layOut, LiveStep, Work } from "./steps"
+import { stepName } from "../model/step-names"
 import { spent } from "./work-card"
 
 /** A clock that moves once a second while a turn runs (the elapsed time), and not at all otherwise. */
@@ -79,7 +80,7 @@ export function LiveReply({ turnId }: { turnId: string }) {
   const current = [...steps].reverse().find((s) => s.status === "running" || s.status === "waiting")
   const waiting = mine.length > 0 || current?.status === "waiting"
   const idle = text === "" && steps.length === 0
-  const doing = current && (agentStep(current) ?? (current.title === "Run a command" ? m("stepRun") : current.title))
+  const doing = current && (agentStep(current) ?? stepName(current).words)
   const label = live.paused ? t("activity.paused") : waiting
     ? t("approval.waitsFor", { agent: name })
     : doing ? doing

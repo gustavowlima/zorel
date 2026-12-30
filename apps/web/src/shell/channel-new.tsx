@@ -1,7 +1,7 @@
 // New channel (GPUI channel_new.rs): a name, a project, who answers and, on a team server, who takes part. It creates the
 // chat, names it and opens it.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, PersonAvatar, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
+import { AgentFace, Button, PersonAvatar, CheckList, Dialog, Field, Note, Segmented, SelectField } from "@zorel/ui"
 import { useState } from "react"
 import { useOpenNewAgent } from "../screens/agents/new-agent/new-agent-host"
 import { engine } from "../engine"
@@ -88,16 +88,13 @@ export function ChannelNewDialog({
     <Dialog title={t("channel.new")} isOpen onClose={onClose} size="md">
       <DialogForm onSubmit={(e) => (e.preventDefault(), create())}>
         <Field label={t("channel.name")} value={name} onChange={setName} autoFocus />
-        <DialogForm.Group>
-          <span className="zr-field-label">{t("channel.project")}</span>
-          <Select
-            label={t("channel.project")}
-            value={project ?? NONE}
-            onChange={(id) => (setProject(id === NONE ? null : id), setChosen(undefined))} // another place, another suggestion
-            options={[{ id: NONE, label: t("channel.projectNone") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]}
-          />
-          <p className="zr-field-hint">{t(project ? "channel.projectHint" : "channel.noProjectHint")}</p>
-        </DialogForm.Group>
+        <SelectField
+          label={t("channel.project")}
+          description={t(project ? "channel.projectHint" : "channel.noProjectHint")}
+          value={project ?? NONE}
+          onChange={(id) => (setProject(id === NONE ? null : id), setChosen(undefined))} // another place, another suggestion
+          options={[{ id: NONE, label: t("channel.projectNone") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]}
+        />
         <DialogForm.Group>
           <DialogForm.Head>
             <span className="zr-field-label">{t("channel.agents")}</span>
@@ -113,7 +110,7 @@ export function ChannelNewDialog({
             <>
               <CheckList
                 label={t("channel.agents")}
-                options={available.map((a) => ({ id: a.id, name: a.name, ...(a.title && { hint: a.title }), lead: <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={24} /> }))}
+                options={available.map((a) => ({ id: a.id, name: a.name, ...(a.title && { hint: a.title }), lead: <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={28} /> }))}
                 value={on}
                 // A channel holds eight agents: the ninth is not taken.
                 onChange={(next) => next.length <= CHAT_MEMBERS_MAX && setChosen(next)}
@@ -142,7 +139,7 @@ export function ChannelNewDialog({
                   <span className="zr-field-hint">{t("channel.chosen", { count: picked.length })}</span>
                 </DialogForm.Head>
                 <Field label={t("channel.searchPeople")} placeholder={t("channel.searchPeople")} value={search} onChange={setSearch} />
-                <CheckList label={t("channel.people")} options={others.map((p) => ({ ...p, lead: <PersonAvatar name={p.name} size={24} /> }))} value={picked} onChange={setPicked} />
+                <CheckList label={t("channel.people")} options={others.map((p) => ({ ...p, lead: <PersonAvatar name={p.name} size={28} /> }))} value={picked} onChange={setPicked} />
               </>
             )}
           </DialogForm.Group>

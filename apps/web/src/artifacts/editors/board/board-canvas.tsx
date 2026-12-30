@@ -77,12 +77,25 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
       onOpenPin: (id) => host$.current?.openThread(id),
       onMovePin: (id, anchor) => host$.current?.movePin(id, anchor),
       canMovePin: (id) => host$.current?.canMove(id) ?? false,
+      onDeletePin: (id) => host$.current?.askDelete(id),
       onOrphans: (gone) => host$.current?.orphans(gone),
       artifactId: latest.current.artifact.id,
       itemLink: (id) => `${location.origin}${location.pathname}#/artifacts/${latest.current.artifact.id}?item=${id}`,
       onSelection: (ids, board) => latest.current.onSelection(selectionContext(latest.current.artifact, board, ids))
     })
+    const PIN_ACTIONS: Readonly<Record<string, (id: string) => void>> = {
+      "pin-open": (id) => c.openPin(id),
+      "pin-resolve": (id) => void host$.current?.store.resolve(id).catch(() => {}), // the store already took it back
+      "pin-reopen": (id) => void host$.current?.store.reopen(id).catch(() => {}),
+      "pin-delete": (id) => host$.current?.askDelete(id)
+    }
     const detach = attachInput(el, c, {
+      onPinMenu: (at, id) => {
+        const thread = host$.current?.snapshot.all.find((x) => x.id === id)
+        if (!thread) return
+        const may = [thread.status === "resolved" && "resolved", host$.current?.canResolve(thread) && "resolve", host$.current?.canDelete(thread) && "delete"].filter(Boolean)
+        latest.current.onMenu({ ...at, menu: "pin", target: ["pin", ...may].join("+"), label: m("menuPin"), onAction: (action) => PIN_ACTIONS[action]?.(id), onClose: () => host.current?.focus() })
+      },
       onMenu: (at, target, world) =>
         latest.current.onMenu({
           ...at, menu: target, target: [target, ...menuTraits(c, target)].join("+"), label: m(target === "element" ? "menuElement" : "menuBackground"),

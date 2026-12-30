@@ -20,7 +20,7 @@ export function ReplyFrame({ who, time, state = "idle", column, tail, end }: { w
     <div className="flex gap-3.5 phone:gap-3" data-face={state}>
       {/* A reply that goes on from the one above keeps the face's place empty, so its words stay in the column. */}
       <span className="w-7 flex-none">{who ? <AgentFace name={who.name} color={who.color} position={who.position} size={28} working={state === "working"} /> : null}</span>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         {who ? (
           <div className="mb-0.5 flex items-center gap-2">
             <AgentHover agentId={who.agentId}>
@@ -32,7 +32,7 @@ export function ReplyFrame({ who, time, state = "idle", column, tail, end }: { w
             {end ? <span className="-my-1 ml-auto flex-none">{end}</span> : null}
           </div>
         ) : null}
-        <div className="flex min-w-0 flex-col gap-2 text-body leading-lead text-fg">{column}</div>
+        <div className="flex min-w-0 flex-col gap-3 text-body leading-lead text-fg">{column}</div>
         {tail}
       </div>
     </div>

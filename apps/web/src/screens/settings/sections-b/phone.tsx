@@ -5,7 +5,7 @@
 // phone: while it shows, the devices are read every 3 s and a new one means the phone got in. Without an address a
 // phone reaches, the dialog says what is missing.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Dialog, Field, SettingsGroup, Note, SettingRow, cx , SkeletonRows } from "@zorel/ui"
+import { Button, Dialog, Field, SettingsGroup, Note, SettingRow, cx, SkeletonRows, DialogActions } from "@zorel/ui"
 import { Check, Laptop, Plus, Smartphone } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../../../engine"
@@ -111,7 +111,7 @@ export default function Phone() {
                 ) : (
                   <>
                     <Status tone="ok" icon={<Check size={16} aria-hidden />}>{t("settings.phone.status")}</Status>
-                    <Button variant="danger" size="sm" aria-label={t("phone.disconnectName", { name: d.name })} onPress={() => revoke(d)}>
+                    <Button size="sm" aria-label={t("phone.disconnectName", { name: d.name })} onPress={() => revoke(d)}>
                       {t("phone.disconnect")}
                     </Button>
                   </>
@@ -216,10 +216,10 @@ export function NewDeviceDialog({ here, local, known, pairWith, onClose, onJoine
           }}
         >
           <Field autoFocus label={t("phone.nameLabel")} description={t("phone.nameHint")} placeholder={t("phone.namePlaceholder")} value={name} onChange={setName} />
-          <Actions className="mt-4 justify-end">
+          <DialogActions className="mt-4">
             <Button onPress={onClose}>{t("common.cancel")}</Button>
             <Button type="submit" variant="primary">{t("phone.next")}</Button>
-          </Actions>
+          </DialogActions>
         </form>
       )
     }
@@ -234,9 +234,9 @@ export function NewDeviceDialog({ here, local, known, pairWith, onClose, onJoine
         )}
         {pairing.kind === "loading" && <div className="size-35 rounded-card bg-control" role="status" aria-label={t("phone.loading")} />}
         {pairing.kind === "ready" && <PairingCard answer={pairing.answer} now={now} typing={typing} onType={() => setTyping(true)} onNew={() => void pair()} />}
-        <Actions className="justify-end">
+        <DialogActions>
           <Button onPress={onClose}>{t("common.cancel")}</Button>
-        </Actions>
+        </DialogActions>
       </>
     )
   }

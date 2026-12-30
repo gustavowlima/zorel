@@ -96,8 +96,9 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
       // Another person's live call is not theirs to read, so it is a conflict until recipients exist.
       const live = yield* store.liveMeetingByKey(keyHash)
       if (live) return live.personId === me.id ? viewOf(live) : yield* new MeetingStartConflict({ reason: "already_active" })
-      const savedAccount = me.role === "owner" ? secrets.get(MEETING_ACCOUNT_KEY) : undefined
-      if (savedAccount && !savedMeetingCookies(savedAccount)) {
+      // No bot goes out before Zorel Notes is signed in: Google Meet refuses most guests. A member's bot still never carries that session (`useSavedAccount`).
+      const savedAccount = secrets.get(MEETING_ACCOUNT_KEY)
+      if (!savedAccount || !savedMeetingCookies(savedAccount)) {
         return yield* new MeetingStartConflict({ reason: "signin_required" })
       }
       const row = yield* store.addMeeting({ personId: me.id, agentId: payload.agentId ?? null, title: payload.title ?? "", urlSealed: seal(k, payload.url.trim()).toString("base64"), keyHash })

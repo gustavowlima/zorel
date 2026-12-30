@@ -3,7 +3,7 @@
 // a choice adds it there or takes it out (a full one, 8 agents, can't take more).
 import { t } from "@zorel/i18n"
 import { Menu, cx } from "@zorel/ui"
-import { ChevronDown } from "@zorel/icons"
+import { ChevronDown, Folder, Hash } from "@zorel/icons"
 import { useState } from "react"
 import { Button as AriaButton } from "react-aria-components"
 import { engine } from "../../engine"
@@ -43,8 +43,10 @@ export function WhereMenu({ agent, places, channels, projects, onFailed, label }
   const inChannel = (c: Chat) => places.channels.some((x) => x.id === c.id)
   const inProject = (p: Project) => places.projects.some((x) => x.id === p.id)
   const items = [
-    ...channels.map((c) => ({ id: `chat:${c.id}`, label: `# ${short(chatTitle(c))}`, checked: inChannel(c), disabled: busy || (!inChannel(c) && toggled(c.agentIds, agent.id) === null) })),
-    ...projects.map((p) => ({ id: `project:${p.id}`, label: short(p.name), checked: inProject(p), disabled: busy || (!inProject(p) && toggled(p.agentIds, agent.id) === null) }))
+    ...(channels.length > 0 ? [{ type: "section" as const, label: t("nav.channels") }] : []),
+    ...channels.map((c) => ({ id: `chat:${c.id}`, label: short(chatTitle(c)), icon: Hash, checked: inChannel(c), disabled: busy || (!inChannel(c) && toggled(c.agentIds, agent.id) === null) })),
+    ...(projects.length > 0 ? [{ type: "section" as const, label: t("nav.projects") }] : []),
+    ...projects.map((p) => ({ id: `project:${p.id}`, label: short(p.name), icon: Folder, checked: inProject(p), disabled: busy || (!inProject(p) && toggled(p.agentIds, agent.id) === null) }))
   ]
   // The lists reload when the engine says chats or projects changed.
   const toggle = async (key: string) => {
@@ -73,6 +75,7 @@ export function WhereMenu({ agent, places, channels, projects, onFailed, label }
         </AriaButton>
       }
       items={items.length > 0 ? items : [{ id: "none", label: t("agents.whereNone"), disabled: true }]}
+      lead="icon"
       onAction={(key) => void toggle(key)}
     />
   )

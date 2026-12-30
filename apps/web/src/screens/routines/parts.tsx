@@ -1,6 +1,6 @@
 // The small pieces the routines screens share: a page, a stack of fields, a labelled select, the heading, a problem line,
 // a toggle chip and the outcome dot. Each is one look written once; screens place them.
-import { cx, Select } from "@zorel/ui"
+import { cx } from "@zorel/ui"
 import type { ComponentProps, ElementType } from "react"
 
 /** A routines page: fills the panel, scrolls inside. The editor and the run trace start from it too. */
@@ -43,7 +43,7 @@ export function Chip({ className, ...props }: ComponentProps<"button">) {
       type="button"
       {...props}
       className={cx(
-        "h-(--control-h-sm) rounded-full border border-border-strong bg-field px-3 text-fg-secondary [font:inherit] aria-pressed:border-accent-line aria-pressed:bg-accent-soft aria-pressed:text-accent-text",
+        "inline-flex h-(--control-h-sm) cursor-default items-center justify-center gap-1.5 rounded-control-sm border-0 bg-control px-3 text-body-sm font-medium text-fg-secondary transition-colors duration-(--dur-fast) [font-family:inherit] hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text motion-reduce:transition-none touch:min-h-11",
         className
       )}
     />

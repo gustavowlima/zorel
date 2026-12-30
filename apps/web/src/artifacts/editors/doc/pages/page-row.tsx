@@ -1,7 +1,7 @@
 // One page in the list: its name (a button that opens it, or the in-place rename field), the row's "…" button on hover, and
 // drag to reorder. A reader gets the name and the "…" (copy link) only.
 import type { PageEntry } from "@zorel/doc-core";
-import { InlineInput, Tooltip, cx } from "@zorel/ui";
+import { InlineInput, Tooltip, cx, startDrag } from "@zorel/ui";
 import { ChevronRight, DocumentIcon, More } from "@zorel/icons";
 import type { ReactNode } from "react";
 import { Button as AriaButton } from "react-aria-components";
@@ -67,8 +67,7 @@ export function PageRow({
         data-drop={dropMark ?? undefined}
         draggable={canEdit && !renaming}
         onDragStart={(event) => {
-          event.dataTransfer.setData("text/plain", page.id)
-          event.dataTransfer.effectAllowed = "move"
+          startDrag(event, { data: page.id, label: pageLabel(page) })
           onDragStart()
         }}
         onDragOver={(event) => {
@@ -113,7 +112,7 @@ export function PageRow({
             aria-current={active ? "page" : undefined}
             onClick={onOpen}
           >
-            <DocumentIcon size={16} aria-hidden className={ICON} />
+            <DocumentIcon size={16} aria-hidden data-drag-icon="" className={ICON} />
             <span
               className="min-w-0 truncate data-[untitled]:text-fg-muted"
               data-untitled={page.title === "" || undefined}

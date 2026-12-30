@@ -11,12 +11,12 @@ const q = (params: Record<string, string | null>) => {
 }
 export const newAgentPath = (project: string | null, team: string | null = null) => `/agents/new${q({ project, team })}`
 
-export function NewAgentMenu({ project, style, label = t("nav.newAgent") }: { project: string | null; style: "primary" | "secondary" | "compact"; label?: string }) {
+export function NewAgentMenu({ project, style, label = t("nav.newAgent"), size }: { project: string | null; style: "primary" | "secondary" | "compact"; label?: string; size?: "sm" }) {
   const open = useOpenNewAgent()
   const press = () => open(project ? { kind: "project", id: project } : null)
   return style === "compact" ? (
     <IconButton icon={Plus} label={label} variant="secondary" onPress={press} />
   ) : (
-    <Button variant={style} onPress={press}><Plus size={16} aria-hidden />{label}</Button>
+    <Button variant={style} {...(size && { size })} onPress={press}><Plus size={16} aria-hidden />{label}</Button>
   )
 }

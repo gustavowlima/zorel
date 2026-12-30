@@ -1,8 +1,9 @@
 // Artefatos, the list: search, sort, view and Novo in the header; the last changed artifact leading, the folders, then every
 // artifact with its kind filters, as a grid or a list by date. A card opens its artifact in its own route; "Abrir ao lado" (menu, or Cmd/Ctrl-click) opens the side panel instead, whose
 // expand takes it to the route. The data is `useArtifacts`.
+import { type ActionFeedback, ActionToast } from "../toast"
 import { locale, t } from "@zorel/i18n"
-import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, SearchField, SidePanel, Banner, IconButton, Page, cx } from "@zorel/ui"
+import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, Presence, SearchField, SidePanel, Banner, IconButton, Page, cx, groupTitleStyles } from "@zorel/ui"
 import { Grid2x2, List, Lock, More, Plus, Share, SortAsc } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -28,7 +29,7 @@ import { KIND_ICON } from "./kind-icons"
 import { ActiveFilters } from "./active-filters"
 import { useFolderDialogs } from "./folder-dialogs"
 import { useFolderFacts } from "./folder-facts"
-import { childrenOf, isFileDrag, pathOf, showsFolders } from "./folder-rules"
+import { ARTIFACT_DRAG, childrenOf, isArtifactDrag, isFileDrag, pathOf, showsFolders } from "./folder-rules"
 import { useFolders } from "./use-folders"
 import { recall, remember } from "./list-memory"
 import { usePlaces } from "./use-places"
@@ -58,8 +59,8 @@ const CHIP_LABEL: Readonly<Record<Chip, () => string>> = {
 }
 // The kinds the list offers in sight (folders have their own section), in the plural.
 const KIND_FILTERS = [["document", "kindsDocument"], ["sheet", "kindsSheet"], ["board", "kindsBoard"], ["image", "kindsImage"], ["pdf", "kindsPdf"], ["file", "kindsFile"]] as const
-const KIND_BUTTON = "inline-flex h-9 cursor-default items-center gap-2 rounded-control border-0 bg-transparent px-3 text-body-sm [font-family:inherit] outline-none transition-colors duration-(--dur-fast) hover:bg-hover hover:text-fg active:bg-select touch:h-11 motion-reduce:transition-none"
-const SECTION_TITLE = "m-0 text-title leading-title font-semibold tracking-[-0.02em] text-fg"
+const KIND_BUTTON = "inline-flex h-7.5 cursor-default items-center gap-1.5 rounded-control-sm border-0 bg-transparent px-2.5 text-small [font-family:inherit] outline-none transition-colors duration-(--dur-fast) hover:bg-hover hover:text-fg active:bg-select touch:h-11 motion-reduce:transition-none"
+const SECTION_TITLE = groupTitleStyles
 type OpenMenu = { x: number; y: number; label: string; entries: MenuEntry[]; on: (id: string) => void }
 
 export function ArtifactsHome() {
@@ -149,7 +150,25 @@ export function ArtifactsHome() {
     share: (f) => ask({ kind: "share", folder: f }),
     delete: (f) => ask({ kind: "delete", folder: f })
   }
-  const dropArtifact = (f: ArtifactFolder, id: string) => moveArtifact({ id, title: (state.kind === "ready" ? state.data : []).find((a) => a.id === id)?.title ?? "" }, f.id)
+  // An artifact is being dragged (`moving`): it lands in a folder or, inside one, on a step of the breadcrumb. The move can be undone.
+  const [moving, setMoving] = useState(false)
+  const [overCrumb, setOverCrumb] = useState<string | null>()
+  const [moved, setMoved] = useState<ActionFeedback>()
+  const dropArtifact = (to: Pick<ArtifactFolder, "id" | "name"> | null, id: string) => {
+    setMoving(false)
+    setOverCrumb(undefined)
+    const a = (state.kind === "ready" ? state.data : []).find((each) => each.id === id)
+    if (!a || (a.folderId ?? null) === (to?.id ?? null)) return
+    moveArtifact(a, to?.id ?? null, () => setMoved({ message: m("movedTo", { place: to?.name ?? t("nav.artifacts") }), action: { label: m("undo"), onPress: () => moveArtifact(a, a.folderId ?? null) } }))
+  }
+  const crumbDrop = (to: ArtifactFolder | null) => (to === null || to.access === "edit") && {
+    dropProps: {
+      "data-drop": overCrumb === (to?.id ?? null) ? "over" as const : moving ? "ready" as const : undefined,
+      onDragOver: (e: React.DragEvent) => { if (isArtifactDrag(e.dataTransfer.types)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOverCrumb(to?.id ?? null) } },
+      onDragLeave: () => setOverCrumb(undefined),
+      onDrop: (e: React.DragEvent) => { e.preventDefault(); const id = e.dataTransfer.getData(ARTIFACT_DRAG); if (id) dropArtifact(to, id) }
+    }
+  }
   const showMenu = (next: OpenMenu) => setMenu(next)
   const filterLabel = (id: FilterId) => ({ q: () => `“${q.trim()}”`, chip: () => (chip ? CHIP_LABEL[chip]() : ""), owner: () => m(OWNER_LABEL[owner]), owned: () => m("ownedTables") })[id]()
   const clearFilter = (id: FilterId) => ({ q: () => setQ(""), chip: () => setChip(null), owner: () => setOwner("all"), owned: () => setOwned(false) })[id]()
@@ -181,12 +200,15 @@ export function ArtifactsHome() {
   const folderEntries = trashed || owned ? [] : browsing ? childrenOf(tree, current?.id ?? null) : tree.filter((f) => f.name.toLocaleLowerCase().includes(needle))
   const folderFacts = useFolderFacts({
     whoOf: who.find,
+    moving,
     onOpen: (f) => openFolder(f.id),
     onDropArtifact: dropArtifact,
     onDropFiles: (f, files) => upload(files, f.id),
     onMenu: (f, x, y) => showMenu({ x, y, label: shell("menuFolder"), entries: folderMenu(f), on: (id) => folderActions[id]?.(f) })
   })
 
+  // What letting go now would do; an artifact with no folder in sight and none above it has nowhere to land.
+  const hint = dragging ? m("dropHere") : moving && (current || folderEntries.some((f) => f.access === "edit")) ? m("dropOnFolder") : ""
   return (
     <>
       <TopBar title={t("nav.artifacts")} {...(current && { back: { label: t("mobile.chat.back", { place: path?.at(-2)?.name ?? t("nav.artifacts") }), onPress: () => openFolder(current.parentId) } })} crumbs={path && <Crumbs>{crumbsOf(path)}</Crumbs>}>
@@ -217,6 +239,8 @@ export function ArtifactsHome() {
         event.target.value = ""
         upload(files)
       }} />
+      {hint && <p aria-hidden className="pointer-events-none absolute bottom-6 left-1/2 z-10 m-0 -translate-x-1/2 rounded-control border border-border-floating bg-float px-3.5 py-2 text-small whitespace-nowrap text-fg-secondary shadow-float">{hint}</p>}
+      {moved && <ActionToast feedback={moved} onClose={() => setMoved(undefined)} />}
       <div className="flex h-full min-h-0 min-w-0 flex-1">
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a file drop target and a context-menu area; it is not a control (the toolbar and cards inside are). */}
         <div
@@ -225,6 +249,8 @@ export function ArtifactsHome() {
           data-part="drop-area"
           data-dropping={dragging || undefined}
           onContextMenu={(e) => { if ((e.target === e.currentTarget || e.target === e.currentTarget.firstElementChild) && !trashed) { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) } }}
+          onDragStart={(e) => setMoving(isArtifactDrag(e.dataTransfer.types))}
+          onDragEnd={() => setMoving(false)}
           onDragOver={(e) => { if (hasFiles(e.nativeEvent)) { e.preventDefault(); setDragging(true) } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={(e) => { if (hasFiles(e.nativeEvent)) { const onFolder = e.defaultPrevented; e.preventDefault(); setDragging(false); if (!onFolder) upload([...e.dataTransfer.files]) } }}
@@ -249,8 +275,7 @@ export function ArtifactsHome() {
             {!missing && folders.state.kind !== "failed" && state.kind === "failed" && <Failed onRetry={reload} detail={state.message} />}
             {!missing && folders.state.kind !== "failed" && state.kind === "ready" && (folderParam === null || folders.state.kind === "ready") && ready(state.data)}
           </Page>
-          {dragging && <p className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-fg-muted" aria-hidden>{m("dropHere")}</p>}
-          <p className="sr-only" role="status" aria-live="polite">{dragging ? m("dropHere") : ""}</p>
+          <p className="sr-only" role="status" aria-live="polite">{hint}</p>
         </div>
         <Presence show={open !== null}>{open && (
           <SidePanel className="min-w-90 basis-[min(--spacing(140),55%)]" aria-label={shell("open")}>
@@ -282,8 +307,8 @@ export function ArtifactsHome() {
   function crumbsOf(path: readonly ArtifactFolder[]) {
     return (
       <>
-        <Crumbs.Link onPress={() => openFolder(null)}>{t("nav.artifacts")}</Crumbs.Link>
-        {path.slice(0, -1).map((f) => <Crumbs.Link key={f.id} onPress={() => openFolder(f.id)}>{lockOf(f)}{f.name}</Crumbs.Link>)}
+        <Crumbs.Link onPress={() => openFolder(null)} {...crumbDrop(null)}>{t("nav.artifacts")}</Crumbs.Link>
+        {path.slice(0, -1).map((f) => <Crumbs.Link key={f.id} onPress={() => openFolder(f.id)} {...crumbDrop(f)}>{lockOf(f)}{f.name}</Crumbs.Link>)}
         <Crumbs.Current>{lockOf(path.at(-1)!)}{path.at(-1)!.name}</Crumbs.Current>
       </>
     )
@@ -292,8 +317,8 @@ export function ArtifactsHome() {
   function ready(data: readonly ArtifactMeta[]) {
     const shown = sortEntries(filterEntries(entriesOf(data, folderEntries), { chip, owner, owned }), sort)
     const searching = q.trim() !== "" || chip !== null || owner !== "all" || owned
-    // The last change leads the top of the library only; a folder, a search, a filter or the trash is just its list.
-    const lead = browsing && !current && !trashed ? data.reduce<ArtifactMeta | undefined>((last, a) => (!last || a.updatedAt > last.updatedAt ? a : last), undefined) : undefined
+    // On a phone the last change leads the top of the library; a folder, a search, a filter or the trash is just its list. A wider window shows files as a file window does.
+    const lead = phone && browsing && !current && !trashed ? data.reduce<ArtifactMeta | undefined>((last, a) => (!last || a.updatedAt > last.updatedAt ? a : last), undefined) : undefined
     const folderItems = shown.filter((e) => e.type === "folder")
     const items = shown.filter((e) => e.type === "artifact" && e.artifact.id !== lead?.id)
     const context: ArtifactContext = {
@@ -307,6 +332,7 @@ export function ArtifactsHome() {
     const list = { ...context, folderFacts, mode, onAreaMenu: (x: number, y: number) => !trashed && showMenu({ x, y, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) }
     return (
       <>
+        {!phone && kindsShown && kindFilters()}
         {lead && <LeadCard artifact={lead} {...context} />}
         {folderItems.length > 0 && (
           <section className="flex flex-col gap-4">
@@ -319,8 +345,8 @@ export function ArtifactsHome() {
         )}
         {(items.length > 0 || chip !== null) && chip !== "folder" && (
           <section className="flex flex-col gap-4">
-            <h2 className={SECTION_TITLE}>{m(trashed ? "trash" : q.trim() ? "results" : current ? "inFolder" : "allArtifacts")}</h2>
-            {kindsShown && kindFilters()}
+            <h2 className={cx(SECTION_TITLE, kindsShown && "not-phone:sr-only")}>{m(trashed ? "trash" : q.trim() ? "results" : current ? "inFolder" : "allArtifacts")}</h2>
+            {phone && kindsShown && kindFilters()}
             {items.length > 0 ? <ArtifactList {...list} items={items} grouped={sort === "updated"} label={m("listLabel")} /> : nothing(searching)}
             {hasMore && <Button variant="ghost" size="sm" className="self-center" onPress={loadMore}>{m("loadMore")}</Button>}
           </section>
@@ -332,7 +358,7 @@ export function ArtifactsHome() {
 
   function kindFilters() {
     return (
-      <fieldset className="m-0 flex min-w-0 flex-wrap gap-1 border-0 p-0" aria-label={m("kindsLabel")}>
+      <fieldset className="m-0 flex min-w-0 flex-wrap gap-1 border-0 p-0 not-phone:sticky not-phone:top-0 not-phone:z-2 not-phone:-mx-(--page-pad) not-phone:-mt-5 not-phone:-mb-3 not-phone:border-b not-phone:border-border not-phone:bg-canvas not-phone:px-3 not-phone:py-1.5" aria-label={m("kindsLabel")}>
         <button type="button" className={cx(KIND_BUTTON, chip === null ? "bg-control text-fg" : "text-fg-muted")} aria-pressed={chip === null} onClick={() => setChip(null)}>{m("all")}</button>
         {KIND_FILTERS.map(([id, label]) => {
           const Icon = KIND_ICON[id]

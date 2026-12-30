@@ -10,7 +10,7 @@ import { readBoard, writeBoard } from "./scene-sync"
 test("one mouse-wheel notch with Ctrl zooms a step, not 2.7x; a small pinch delta stays small", () => {
   const zoomBy = vi.fn()
   const host = document.createElement("div")
-  attachInput(host, { zoomBy, panBy: vi.fn(), setPlacement: vi.fn(), setInteracting: vi.fn() } as unknown as BoardController, { onMenu: vi.fn() })
+  attachInput(host, { zoomBy, panBy: vi.fn(), setPlacement: vi.fn(), setInteracting: vi.fn() } as unknown as BoardController, { onMenu: vi.fn(), onPinMenu: vi.fn() })
   host.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true }))
   host.dispatchEvent(new WheelEvent("wheel", { deltaY: -3, ctrlKey: true, cancelable: true }))
   const [notch, pinch] = zoomBy.mock.calls.map(([f]) => f as number)
@@ -32,7 +32,7 @@ const setup = () => {
   Object.defineProperty(host, "clientHeight", { value: 600 })
   Object.assign(host, { setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false, focus() {} })
   const c = new BoardController({ room, readOnly: false, host, renderer, onUi() {}, onSelection() {} })
-  attachInput(host, c, { onMenu() {} })
+  attachInput(host, c, { onMenu() {}, onPinMenu() {} })
   // Coordinates are the board's; the view may have been fitted, so they go through the viewport.
   const fire = (type: string, x: number, y: number) => {
     const v = c.viewport

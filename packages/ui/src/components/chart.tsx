@@ -1,9 +1,9 @@
-// Several lines over the same columns (Usage's days by model or agent, a subscription's windows): dashed gridlines with
+// Several lines over the same columns (Usage's days by model or agent, a subscription's windows): hairline gridlines with
 // their values on the left, the columns' labels below, a line and a soft area per series (smooth and monotone, so it never
 // swings past its points), the last point marked. The chart is a slider: a Tab stop whose arrows, Home and End move a
 // readout (a guide, a dot on every line and a tooltip), which the pointer moves too. The readout glides between columns and
 // fades by transform and opacity only, and not at all under reduced motion. Ported from the GPUI client's ui/chart.rs.
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { cx } from "../cx"
 import { columnX, keyColumn, linePath, monotonePath, nearestColumn, ticks, valueBetween, type Point } from "./chart-rules"
 
@@ -96,6 +96,7 @@ export function Chart({ label, labels, series, top, show, mark, total, forecast,
   const columns = labels.length
   const last = Math.max(columns - 1, 0)
   const safeTop = top > 0 ? top : 1
+  const wash = useId()
   const plotRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [hovered, setHovered] = useState<number | null>(null)
@@ -186,9 +187,9 @@ export function Chart({ label, labels, series, top, show, mark, total, forecast,
         >
           {w > 0 && h > 0 && (
             <svg className="zr-chart-svg absolute inset-0 overflow-visible" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
-              {[0, 0.5, 1].map((t) => <line key={t} className="zr-chart-grid stroke-border stroke-1 [stroke-dasharray:4_4]" x1={0} x2={w} y1={t * h} y2={t * h} />)}
+              {[0, 0.5, 1].map((t) => <line key={t} className="zr-chart-grid stroke-border stroke-1" x1={0} x2={w} y1={t * h} y2={t * h} />)}
               {forecast && <Timeline points={points(series[0]?.values ?? [])} low={points([...new Array<number>(forecast.from).fill(0), ...forecast.low]).slice(forecast.from)} high={points([...new Array<number>(forecast.from).fill(0), ...forecast.high]).slice(forecast.from)} from={forecast.from} h={h} />}
-              {!forecast && series.map((s) => {
+              {!forecast && series.map((s, n) => {
                 const pts = points(s.values)
                 if (pts.length === 0) return null
                 const trace = straight ? linePath(pts) : monotonePath(pts)
@@ -196,7 +197,8 @@ export function Chart({ label, labels, series, top, show, mark, total, forecast,
                 const lastPoint = pts[pts.length - 1]!
                 return (
                   <g key={s.name}>
-                    <path d={`${trace} L${lastPoint.x} ${h} L${first.x} ${h}Z`} fill={s.color} fillOpacity={0.08} stroke="none" />
+                    <linearGradient id={`${wash}${n}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity={0.22} /><stop offset="1" stopColor={s.color} stopOpacity={0} /></linearGradient>
+                    <path d={`${trace} L${lastPoint.x} ${h} L${first.x} ${h}Z`} fill={`url(#${wash}${n})`} stroke="none" />
                     <path d={trace} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                   </g>
                 )

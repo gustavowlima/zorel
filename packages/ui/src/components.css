@@ -27,6 +27,11 @@
 @custom-variant motion-off (&:where(html[data-motion="off"] *));
 /* `phone:` a window as narrow as a phone's: one column, full-screen panels. `touch:` a finger instead of a pointer, at any width. */
 @custom-variant phone (@media (max-width: 760px));
+/* A phone, or a panel as narrow as one (`data-narrow`). */
+@custom-variant narrow {
+  @media (max-width: 760px) { @slot; }
+  [data-narrow] & { @slot; }
+}
 @custom-variant touch (@media (pointer: coarse));
 /* The notch, the rounded corners and the home indicator (only a touch screen has them); --safe-b is 0 while the keyboard covers
    the indicator (apps/web shell/phone-nav.tsx). --dialog-room: the tallest a dialog gets, its overlay's margins and those taken out. */
@@ -54,6 +59,8 @@
 @keyframes zr-drawer-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-nav-in { from { transform: translateX(100%); } }
 @keyframes zr-nav-under { to { transform: translateX(-24%); opacity: 0.6; } }
+@keyframes zr-beside-in { from { opacity: 0; margin-right: calc(var(--beside) * -1); } }
+@keyframes zr-beside-out { to { opacity: 0; margin-right: calc(var(--beside) * -1); } }
 @keyframes zr-drawer-out { to { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-rail-in { from { opacity: 0; transform: translate(6px, -50%); } }
 @keyframes zr-glide { 35% { scale: 1.1 0.94; } } /* what slides to a new place stretches on the way */
@@ -75,6 +82,14 @@
 }
 
 .zr-leaving .zr-drawer { animation: zr-drawer-out var(--dur) ease-in forwards; pointer-events: none; }
+/* A panel with its own room: what is beside it gives or takes the width as it moves (`--beside`: its width and margin). */
+@media (width > 760px) and (prefers-reduced-motion: no-preference) {
+  .zr-drawer.zr-beside { animation: zr-beside-in var(--dur) var(--ease-out); }
+  .zr-leaving .zr-drawer.zr-beside { animation: zr-beside-out var(--dur) ease-in forwards; }
+}
+/* One region beside the conversation: a panel opened in it takes its place whole, with its width and its edge. */
+.zr-dock > .zr-drawer { position: relative !important; width: 100% !important; min-width: 0; min-height: 0; flex: 1; padding: 0; border-left: 0; box-shadow: none; animation: none !important; }
+.zr-dock > .zr-drawer > .zr-splitter { display: none; }
 /* Global motion rules. Reduced motion drops every React Aria enter and exit; "motion off" zeroes durations (the spinners keep turning). */
 @media (prefers-reduced-motion: reduce) { [data-entering], [data-exiting] { animation: none; } }
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }
@@ -132,8 +147,8 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 @layer components {
   /* field */
   .zr-field { display: flex; flex-direction: column; gap: 6px; }
-  .zr-field-label { font-size: var(--text-small); line-height: var(--leading-small); font-weight: 500; color: var(--color-text-secondary); }
-  .zr-field-hint { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-muted); }
+  .zr-field-label { margin: 0; font-size: var(--text-small); line-height: var(--leading-small); font-weight: 500; color: var(--color-text); }
+  .zr-field-hint { margin: 0; font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-muted); }
   .zr-field-error { font-size: var(--text-small); color: var(--color-danger); }
   .zr-input {
     height: var(--field-h); padding: 0 12px; border: 1px solid var(--color-border-field); border-radius: var(--radius-control);
@@ -158,7 +173,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
   .zr-modal, .zr-popover { --color-bg-surface: var(--color-float-surface); --color-bg-raised: var(--color-float-raised); }
   /* popover and menu */
   .zr-popover { background: var(--color-bg-float); border: 1px solid var(--color-border-floating); border-radius: var(--radius-menu); padding: 6px; min-width: 180px; box-shadow: var(--shadow-float); }
-  .zr-menu { outline: none; max-height: var(--menu-max-h); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; scrollbar-gutter: auto; }
+  .zr-menu { outline: none; max-height: var(--menu-max-h); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
   .zr-menu-item { display: flex; align-items: center; gap: 8px; min-height: var(--menu-row-h); padding: 4px 8px; font-size: var(--text-small); line-height: var(--leading-small); border-radius: var(--radius-inset); outline: none; color: var(--color-text); cursor: default; user-select: none; }
   .zr-menu-label { flex: 1; min-width: 0; }
   .zr-menu-item[data-focused], .zr-menu-item[data-hovered] { background: var(--color-bg-hover); }
@@ -209,13 +224,10 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 /* ---- The memory screen's rules, unlayered as they were (the memory area moves them to its own css). ---- */
 .mem { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mem-body { flex: 1; min-height: 0; overflow: auto; }
-.mem-page { gap: 48px; }
 @media (max-width: 760px) { .mem-page { gap: 32px; } }
 .mem-head { display: flex; flex-direction: column; gap: 16px; }
-.mem-owners { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .mem-owner-filter { font-weight: 400; }
-.mem-audience, .mem-meta { font-size: var(--text-small); color: var(--color-text-muted); }
-.mem-audience { margin-top: -4px; }
+.mem-meta { font-size: var(--text-small); color: var(--color-text-muted); }
 .mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mem-strong { font-weight: 500; color: var(--color-text); }
 .mem-grow { flex: 1; min-width: 0; }
@@ -228,18 +240,11 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-review { padding: 20px; gap: 12px; border-color: var(--color-warning); }
 .mem-review > * + * { border-top: 0; }
 .mem-review-head, .mem-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.mem-row-top { align-items: flex-start; }
-.mem-row-top > .mem-grow { flex-basis: 240px; }
 .mem-teach-wrap > .mem-meta { padding-top: 8px; }
 .mem-teach { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 20px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); color: var(--color-text-muted); font-size: var(--text-body); }
 .mem-teach-input::placeholder { color: var(--color-text-muted); }
 .mem-teach:focus-within { border-color: var(--color-border-field-focus); }
 .mem-teach-input { flex: 1; min-width: 0; height: var(--control-h-sm); background: transparent; border: 0; outline: 0; color: var(--color-text); font: inherit; }
-.mem-group { display: flex; flex-direction: column; gap: 16px; }
-.mem-group-title { display: flex; align-items: baseline; gap: 8px; }
-@media (max-width: 760px) { .mem-group-title { flex-wrap: wrap; row-gap: 0; } }
-.mem-group-title h2 { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; letter-spacing: -0.02em; }
-.mem-group-title .zr-button { margin-left: auto; height: auto; padding: 0; background: none; color: var(--color-text-muted); font-weight: 400; }
 .mem-fact { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: var(--row-h); padding: 14px 16px 14px 20px; transition: background 150ms ease; }
 @media (prefers-reduced-motion: reduce) { .mem-fact { transition: none; } }
 @media (hover: hover) and (pointer: fine) { .mem-fact:hover { background: var(--color-bg-hover); } }
@@ -269,16 +274,12 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-foot-link { align-self: flex-start; gap: 6px; padding: 2px 4px; height: auto; color: var(--color-text-muted); font-weight: 400; }
 .mem-receipt { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 520px; padding: 8px 8px 8px 16px; background: var(--color-bg-float); border: 1px solid var(--color-border-floating); border-radius: var(--radius-card); box-shadow: var(--shadow-float); }
 .mem-receipt-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
-.mem-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .mem-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mem-pad { padding: 16px; }
-.mem-title { margin: 0; font-size: var(--text-headline); line-height: var(--leading-headline); font-weight: 600; letter-spacing: -0.03em; }
-.mem-label { font-size: var(--text-small); font-weight: 500; color: var(--color-text-secondary); margin: 0 0 6px; }
-.mem-mono, .mem-file { font-family: var(--font-mono); font-size: var(--text-small); color: var(--color-text-dim); }
 .mem-pages { display: flex; height: 100%; min-height: 0; }
-.mem-pages-list { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 16px 12px; border-right: 1px solid var(--color-border); overflow: auto; }
+.mem-pages-list { width: 280px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 16px 12px; border-right: 1px solid var(--color-border); overflow: auto; }
 .mem-page-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.mem-page-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-row); color: var(--color-text); text-decoration: none; }
+.mem-page-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius-item); color: var(--color-text); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .mem-page-row:hover { background: var(--color-bg-hover); } }
 .mem-page-row[aria-current="page"] { background: var(--color-select); }
 .mem-page-title { display: flex; align-items: center; gap: 6px; font-weight: 500; }
@@ -290,11 +291,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 }
 .mem-pages-main > .mem-empty-main, .mem-map-page > .mem-empty-main { flex: 1; height: 100%; } /* the empty page is centred in the whole pane, not in 320px at the top */
 .mem-column { gap: 24px; max-width: calc(760px + 2 * var(--page-pad)); padding-top: 24px; }
-.mem-versions { border-top: 1px solid var(--color-border); padding-top: 20px; }
 .mem-column .mem-editor:not(:has(.mem-toolbar)) .mem-prose { padding: 0; min-height: 0; }
-.mem-versions h2 { margin: 0 0 8px; font-size: var(--text-lead); font-weight: 600; letter-spacing: -0.02em; }
-.mem-versions ul { list-style: none; margin: 0; padding: 0; }
-.mem-version { display: flex; align-items: center; gap: 12px; padding: 8px 12px; color: var(--color-text-secondary); }
 .mem-editor { display: flex; flex-direction: column; border: 0; }
 .mem-editor:has(.mem-toolbar) { border: 1px solid var(--color-border); border-radius: var(--radius-block); background: var(--color-bg-field); }
 .mem-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; border-bottom: 1px solid var(--color-border); }
@@ -345,7 +342,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-prose .zr-img-handle { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-bg-canvas); cursor: nwse-resize; display: none; touch-action: none; }
 .mem-prose[contenteditable="true"] .zr-img-wrap:hover .zr-img-handle, .mem-prose[contenteditable="true"] .zr-img-wrap.ProseMirror-selectednode .zr-img-handle { display: block; }
 .mem-verbatim { background: var(--color-bg-control); border-radius: var(--radius-tag); padding: 0 4px; color: var(--color-text-secondary); }
-.mem-map-page > .mem-owners { padding: 0 var(--page-pad) 8px; }
 .mem-map-page, .mem-map-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mem-map-body { flex-direction: row; flex: 1; }
 .mem-map-ground { position: relative; flex: 1; min-width: 0; overflow: hidden; }

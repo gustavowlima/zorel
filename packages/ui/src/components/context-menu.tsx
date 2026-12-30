@@ -69,7 +69,7 @@ export function ContextMenu({ at, placement = "bottom-start", entries: given, ic
   }, [active])
   const navigate = useListNavigation({ labels: items.map((item) => (item.disabled ? null : item.label)), active, onActive: setActive })
   const menu = (
-    <MenuList className="flex-none gap-x-3 overflow-visible data-[compact]:block data-[compact]:[--menu-row-h:var(--control-h-xs)] data-[compact]:[&_.zr-context-sep]:my-0.5 [&>li]:break-inside-avoid [&_kbd]:whitespace-nowrap" label={label} listRef={list} onKeyDown={navigate}>
+    <MenuList className="flex-none gap-x-3 overflow-visible [--card-pad:0px] data-[compact]:block data-[compact]:[--menu-row-h:var(--control-h-xs)] data-[compact]:[&_.zr-context-sep]:my-0.5 [&>li]:break-inside-avoid [&_kbd]:whitespace-nowrap" label={label} listRef={list} onKeyDown={navigate}>
       {entries.map((entry, i) =>
         entry.type === "separator" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: separators have no id; their place in the entries is their identity

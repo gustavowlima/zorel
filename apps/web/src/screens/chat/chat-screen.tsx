@@ -4,8 +4,8 @@
 import { excerpt, proposalOf, shownCopies } from "@zorel/client"
 import type { SelectionContext } from "@zorel/client"
 import { locale, t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Presence, SidePanel, cx } from "@zorel/ui"
-import { PanelRight, Search, Close, More, People, Server, ChevronRight } from "@zorel/icons"
+import { AgentFace, Button, Dialog, DialogHeader, IconButton, Menu, Presence, SidePanel, cx } from "@zorel/ui"
+import { PanelRight, Search, Close, More, People, Server, ChevronLeft, ChevronRight, Maximize } from "@zorel/icons"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -27,11 +27,12 @@ import { foreignAuthor } from "./people"
 import { followUpName, handoffsOf, turnMarks, waitsOnCard, wantedRows, workKey, type Row } from "./model/rules"
 import { foldable, foldedOf, partOf, resultOf, worksOf } from "./model/works"
 import { AnswerButton, AnswerDialog } from "./rows/answer-dialog"
-import { PartState } from "./rows/work-card"
+import { PartPill, PartState } from "./rows/work-card"
 import { stateOf, workChat } from "../tasks/rules"
 import { TaskDrawer } from "../tasks/task-drawer"
 import { useResource } from "../../state/resource"
 import { Composer, ComposerExtrasProvider, type ComposerHandle } from "./composer"
+import { Dock } from "./panels/dock"
 import { ChatProcesses, MemberPicker, Panels, PinnedTabs, useChatContext, useGitStatus, type ChangedTurn, type PanelRequest } from "./panels"
 import { projectCrew } from "../../shell/crew"
 import { useShortcut } from "../../shell/shortcuts"
@@ -53,8 +54,12 @@ const TASK_STATE_TONE: Record<string, string> = { needs: "text-warning", blocked
 // The editors are big and only needed once an artifact is opened: their own chunk.
 const ArtifactDialog = lazy(() => import("../../artifacts/shell/artifact-dialog").then((mod) => ({ default: mod.ArtifactDialog })))
 
-/** Over the chat when there is no room beside it (the same as a task's). */
-const BESIDE = "@max-[56rem]:absolute @max-[56rem]:inset-y-0 @max-[56rem]:right-0 @max-[56rem]:z-5 @max-[56rem]:shadow-float"
+/** What was opened from the chat, in the place of the side panel's tabs: a task (by its id or its own chat's; on a desk it is a dialog over the chat), a command's output, an agent's session. */
+interface Guest {
+  kind: "task" | "wait" | "crew"
+  id: string
+}
+const CLOSED = { open: false, request: null }
 const NO_IDS: ReadonlySet<string> = new Set()
 const MARK_MS = 2400
 const COPIED_MS = 1200
@@ -109,13 +114,10 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
   const [undoErrors, setUndoErrors] = useState<Readonly<Record<string, string>>>({})
   const [drafts, setDrafts] = useState<Readonly<Record<string, QuestionDraft>>>({})
   const [trace, setTrace] = useState<string>()
-  // The task open beside the chat, by its id or its own chat's, or the command (one takes the other's place); the request being answered; the cards out of sight.
-  const [task, setTask] = useState<string>()
-  const [waitOpen, setWaitOpen] = useState<string>()
+  // The request being answered; the cards out of sight.
   const [answering, setAnswering] = useState<string>()
   const [hiddenWorks, setHiddenWorks] = useState<ReadonlySet<string>>(NO_IDS)
   const [stopping, setStopping] = useState<ReadonlySet<string>>(NO_IDS)
-  const [crew, setCrew] = useState<string>()
   const [rewinding, setRewinding] = useState<{ id: string; at: number }>()
   const [undoing, setUndoing] = useState<string>()
   const [artifactOpen, setArtifactOpen] = useState<string>()
@@ -123,7 +125,18 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
   // Or one only an admin may make.
   const [refused, setRefused] = useState<"chat.approvalGone" | "agent.perm.adminsOnly">()
   const [finding, setFinding] = useState(false)
-  const [panel, setPanel] = useState<{ open: boolean; request: PanelRequest | null }>({ open: false, request: null })
+  // The region beside the chat: its tabs (`open`), or what was opened from the chat in their place (`guest`).
+  const [panel, setPanel] = useState<{ open: boolean; request: PanelRequest | null; guest?: Guest | undefined }>(CLOSED)
+  const guestId = (kind: Guest["kind"]) => (panel.guest?.kind === kind ? panel.guest.id : undefined)
+  const [task, waitOpen, crew] = [guestId("task"), guestId("wait"), guestId("crew")]
+  const showGuest = useCallback((kind: Guest["kind"], id: string) => setPanel((p) => ({ ...p, guest: { kind, id } })), [])
+  /** Asked again from the same place, it closes. */
+  const toggleGuest = useCallback((kind: Guest["kind"], id: string) => setPanel((p) => ({ ...p, guest: p.guest?.kind === kind && p.guest.id === id ? undefined : { kind, id } })), [])
+  const closeSide = () => setPanel(CLOSED)
+  const tabsSeen = useRef(false) // the tabs mount the first time they show, and stay
+  const taskOver = !phone && task !== undefined // two conversations side by side leave no room for either
+  const guest = taskOver ? undefined : panel.guest // what is in the region itself
+  if (panel.open && !guest) tabsSeen.current = true
   const composer = useRef<ComposerHandle>(null)
   const panelsData = useChatContext(chatId).state
   useGitStatus(chatId, panelsData.kind === "ready" && !embedded ? panelsData.data.folder : null) // asked ahead for the side panel
@@ -211,16 +224,14 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
     else if (engine.chats.isAdminsOnly(error)) setRefused("agent.perm.adminsOnly")
     else console.error("decide", error)
   }, [])
-  const openTask = useCallback((id: string) => (onOpenTask ? onOpenTask(id) : (setTask(id), setWaitOpen(undefined))), [onOpenTask])
+  const openTask = useCallback((id: string) => (onOpenTask ? onOpenTask(id) : showGuest("task", id)), [onOpenTask, showGuest])
   const openPart = useCallback((id: string) => {
     const part = onOpenTask && requestTasks.find((x) => x.id === id)
-    part ? onOpenTask(workChat(part)) : (setTask(id), setWaitOpen(undefined))
-  }, [onOpenTask, requestTasks])
+    part ? onOpenTask(workChat(part)) : showGuest("task", id)
+  }, [onOpenTask, requestTasks, showGuest])
   const openWait = useCallback((id: string) => {
-    if (onOpenWait) return onOpenWait(id)
-    setTask(undefined)
-    setWaitOpen((now) => (now === id ? undefined : id))
-  }, [onOpenWait])
+    onOpenWait ? onOpenWait(id) : toggleGuest("wait", id)
+  }, [onOpenWait, toggleGuest])
   // The one way a card is decided. A card is decided once: Enter twice must not send a second answer, which the engine would refuse as gone.
   const sent = useRef(new Set<string>())
   const decide = useCallback((id: string, outcome: Outcome, reason?: string) => {
@@ -361,20 +372,20 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
 
   const sheet = (name: "people" | "processes") => (phone || name === "processes" ? { isOpen: fromMore === name, onOpenChange: (next: boolean) => setFromMore(next ? name : undefined) } : {})
   const processButton = panelData ? <ChatProcesses chatId={chatId} agentOf={(id) => toneOf(data.agents, id)} refreshKey={chat.status} onSeeAll={() => navigate("/settings/processes")} onCount={setProcesses} {...sheet("processes")} /> : null
-  const peopleButton = panelData ? <MemberPicker chatId={chatId} ctx={panelData} onSession={(id) => setCrew(crew === id ? undefined : id)} {...sheet("people")} /> : null
+  const peopleButton = panelData ? <MemberPicker chatId={chatId} ctx={panelData} onSession={(id) => toggleGuest("crew", id)} {...sheet("people")} /> : null
   const memberNames = memberIds.flatMap((id) => data.agents.find((a) => a.id === id)?.name ?? [])
   const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/chats"))
   const onMore = (id: string) => {
     if (id === "find") return setFinding(true)
-    if (id === "panels") return setPanel((p) => ({ ...p, open: true }))
+    if (id === "panels") return setPanel((p) => ({ open: true, request: p.request }))
     setTimeout(() => setFromMore(id as "people" | "processes")) // after the menu has closed and given focus back
   }
 
   // The request in hand that became several tasks: how far along it is, and the way to its card.
   const plan = works.filter((w) => !w.ended && w.total > 0).at(-1)
-  const planLine = plan ? m("planAt", { title: plan.title, ready: plan.ready, total: plan.total }) : undefined
+  const planCount = plan ? m("planCount", { ready: plan.ready, total: plan.total }) : undefined
   const showPlan = () => plan && setReveal({ key: workKey(plan.id), nonce: ++nonce.current })
-  const title = record ? chatTitle(record) : t("chat.untitled")
+  const title = record ? chatTitle(record) : data.loaded ? t("chat.untitled") : ""
   const processItem = processes > 0 ? [{ id: "processes", label: t("processes.title"), icon: Server, trailing: processes }] : []
   /** The "…" of the header. The buttons it stands for stay mounted out of sight: their lists open beside it. */
   const moreMenu = (items: Parameters<typeof Menu>[0]["items"], hidden: ReactNode) => (
@@ -386,10 +397,36 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
 
   if (data.loaded && !record) return <p className={NOTE}>{m("chatMissing")}</p>
 
+  const beside = panel.open || guest !== undefined
+  const toTabs = () => setPanel((p) => ({ ...p, guest: undefined }))
+  /** From what took the tabs' place, back to them. */
+  const back = panel.open ? <IconButton icon={ChevronLeft} label={t("nav.back")} className="-ml-2" onPress={toTabs} /> : undefined
+  const taskView = part ? (
+    <TaskDrawer
+      key={part.task.id}
+      task={part.task}
+      state={stateOf(part.task, allApprovals, statuses, running)}
+      crew={{ agents: data.agents, statuses, running }}
+      subs={part.subs}
+      result={result ? (
+        <div className="flex flex-col gap-1.5 text-body-sm wrap-anywhere">
+          <Markdown text={result.text} />
+          {result.evidence ? <p className="m-0 text-small text-fg-muted">{result.evidence}</p> : null}
+        </div>
+      ) : null}
+      mark={part.approval ? <AnswerButton approval={part.approval} about={part.task.title} onPress={() => setAnswering(part.approval!.id)} /> : <span className="flex min-w-0 flex-col items-end gap-1 text-small text-fg-muted" role={part.wait ? undefined : "status"}><PartPill part={part} />{part.wait ? <PartState part={part} /> : null}</span>}
+      onAction={(_task, id) => act(id)}
+      onOpen={openTask}
+      lead={back}
+      dialog={!phone}
+      onClose={phone ? closeSide : toTabs}
+    />
+  ) : task ? <TaskPanel key={task} id={task} lead={back} dialog={!phone} onClose={phone ? closeSide : toTabs} /> : null
+
   return (
     <ChatProvider value={value}>
       <MarkdownProvider value={env}>
-        <div className="chat-screen relative flex h-full min-h-0" data-embedded={embedded}>
+        <div className="chat-screen relative flex h-full min-h-0 overflow-x-clip" data-embedded={embedded}>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {embedded ? null : (
               <TopBar
@@ -398,16 +435,17 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                   ? { sub: [home?.name, memberNames.length ? new Intl.ListFormat(locale()).format(memberNames) : undefined].filter(Boolean).join(" · ") || undefined, back: { label: t("nav.back"), onPress: goBack } }
                   : {
                       crumbs: (
-                        <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-4">
                           <div className="flex min-w-0 items-baseline gap-2.5">
                             <h1 className="m-0 truncate text-lead leading-5 font-semibold tracking-[-0.01em] text-fg">{title}</h1>
                             {home ? <span className="max-w-56 flex-none truncate text-small text-fg-muted">{home.name}</span> : null}
                           </div>
-                          {planLine ? (
-                            <button type="button" className="relative flex max-w-full items-center gap-1 bg-transparent p-0 text-left text-small leading-5 text-fg-muted [font-family:inherit] hover:text-fg touch:after:absolute touch:after:-inset-y-3 touch:after:inset-x-0" onClick={showPlan}>
-                              <span className="truncate">{planLine}</span>
+                          {plan ? (
+                            <Button size="sm" variant="ghost" className="max-w-96 min-w-22 shrink-[4] text-fg-muted" aria-label={`${plan.title} · ${planCount}`} onPress={showPlan}>
+                              <span className="truncate @max-[720px]/topbar:hidden">{plan.title}</span>
+                              <span className="flex-none tabular-nums">{planCount}</span>
                               <ChevronRight size={16} aria-hidden className="flex-none" />
-                            </button>
+                            </Button>
                           ) : null}
                         </div>
                       )
@@ -423,24 +461,25 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                     <PinnedTabs
                       chatId={chatId}
                       edited={turns.length > 0}
-                      panelOpen={panel.open}
+                      panelOpen={panel.open && !guest}
                       onOpenTab={(tab) => setPanel({ open: true, request: { seq: ++seq.current, kind: "tab", tab } })}
                       onShowShell={(session) => setPanel({ open: true, request: { seq: ++seq.current, kind: "shell", session } })}
-                      onClose={() => setPanel({ open: false, request: null })}
+                      onClose={closeSide}
                     />
                     {peopleButton}
                     <IconButton icon={Search} label={m("findLabel")} onPress={() => setFinding(true)} />
                     {/* Nothing to list, no "…": the processes still count while hidden. */}
                     {processItem.length > 0 ? moreMenu(processItem, processButton) : <div className="hidden">{processButton}</div>}
-                    {/* Open, the panel has its own button to close. */}
-                    {!panel.open && <IconButton icon={PanelRight} label={t("workspace.openPanel")} onPress={() => setPanel((p) => ({ ...p, open: true }))} />}
+                    {/* One place to open and to close: only on a phone, where the panel covers this bar, does it have its own. */}
+                    <IconButton icon={PanelRight} label={t(beside ? "workspace.closePanel" : "workspace.openPanel")} aria-expanded={beside} onPress={() => (beside ? closeSide() : setPanel({ open: true, request: null }))} />
                   </>
                 )}
               </TopBar>
             )}
-            {phone && planLine && !embedded ? (
+            {phone && plan && !embedded ? (
               <button type="button" className="flex min-h-11 flex-none items-center gap-2 border-0 border-b border-solid border-border bg-transparent px-5 text-left text-small text-fg-muted [font-family:inherit] active:bg-hover" onClick={showPlan}>
-                <span className="min-w-0 flex-1 truncate">{planLine}</span>
+                <span className="min-w-0 truncate">{plan.title}</span>
+                <span className="mr-auto flex-none tabular-nums">{planCount}</span>
                 <ChevronRight size={16} aria-hidden className="flex-none" />
               </button>
             ) : null}
@@ -485,44 +524,39 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
               ) : null}
             </div>
           </div>
-          {embedded ? null : <Presence show={panel.open} keep><Panels chatId={chatId} turns={turns} workingAgentId={chat.lives[0]?.agentId ?? null} onAddToChat={(text) => composer.current?.append(text)} onClose={() => setPanel({ open: false, request: null })} request={panel.request} /></Presence>}
-          <Presence show={task !== undefined && !embedded}>
-            {part ? (
-              <TaskDrawer
-                key={part.task.id}
-                task={part.task}
-                state={stateOf(part.task, allApprovals, statuses, running)}
-                crew={{ agents: data.agents, statuses, running }}
-                subs={part.subs}
-                result={result ? (
-                  <div className="flex flex-col gap-1.5 text-body-sm wrap-anywhere">
-                    <Markdown text={result.text} />
-                    {result.evidence ? <p className="m-0 text-small text-fg-muted">{result.evidence}</p> : null}
+          {embedded ? (
+            <Presence show={waitOpen !== undefined}>
+              {waitOpen && <WaitDrawer key={waitOpen} chatId={chatId} id={waitOpen} agents={data.agents} onClose={closeSide} className="absolute inset-0 z-5 min-w-full" />}
+            </Presence>
+          ) : (
+            <Presence show={beside} keep>
+              <Dock>
+                {tabsSeen.current ? (
+                  <div className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden" hidden={guest !== undefined}>
+                    <Panels chatId={chatId} turns={turns} workingAgentId={chat.lives[0]?.agentId ?? null} onAddToChat={(text) => composer.current?.append(text)} onClose={closeSide} request={panel.request} />
                   </div>
                 ) : null}
-                mark={part.approval ? <AnswerButton approval={part.approval} about={part.task.title} onPress={() => setAnswering(part.approval!.id)} /> : <span className="flex max-w-3/5 min-w-0 text-small text-fg-muted" role={part.wait ? undefined : "status"}><PartState part={part} /></span>}
-                onAction={(_task, id) => act(id)}
-                onOpen={openTask}
-                onClose={() => setTask(undefined)}
-              />
-            ) : task ? <TaskPanel id={task} onClose={() => setTask(undefined)} /> : null}
-          </Presence>
-          <Presence show={waitOpen !== undefined}>
-            {waitOpen && <WaitDrawer key={waitOpen} chatId={chatId} id={waitOpen} agents={data.agents} onClose={() => setWaitOpen(undefined)} className={embedded ? "absolute inset-0 z-5 min-w-full" : BESIDE} />}
-          </Presence>
-          <Presence show={crew !== undefined && !embedded}>
-            {crew && <CrewDrawer
-              agentId={crew}
-              now={Date.now()}
-              onClose={() => setCrew(undefined)}
-              onLead={() => {
-                const a = data.agents.find((x) => x.id === crew)
-                if (a) setTeam([crew, ...memberIds.filter((id) => id !== crew)], a.model)
-              }}
-              onRemove={() => (setTeam(memberIds.filter((id) => id !== crew)), setCrew(undefined))}
-            />}
-          </Presence>
+                {taskOver ? null : taskView}
+                {waitOpen ? <WaitDrawer key={waitOpen} chatId={chatId} id={waitOpen} agents={data.agents} lead={back} onClose={closeSide} /> : null}
+                {crew ? (
+                  <CrewDrawer
+                    key={crew}
+                    agentId={crew}
+                    now={Date.now()}
+                    lead={back}
+                    onClose={closeSide}
+                    onLead={() => {
+                      const a = data.agents.find((x) => x.id === crew)
+                      if (a) setTeam([crew, ...memberIds.filter((id) => id !== crew)], a.model)
+                    }}
+                    onRemove={() => (setTeam(memberIds.filter((id) => id !== crew)), toTabs())}
+                  />
+                ) : null}
+              </Dock>
+            </Presence>
+          )}
         </div>
+        {taskOver ? taskView : null}
         {artifactOpen ? (
           <Suspense fallback={null}>
             <ArtifactDialog key={artifactOpen} id={artifactOpen} onClose={() => setArtifactOpen(undefined)} />
@@ -551,27 +585,40 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
   )
 }
 
-/** A task a teammate was given from this chat, open beside it: who does it and its title, Open full screen, close; its conversation under. */
-function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) {
+/** A task a teammate was given from this chat that isn't on the board: who does it and its title, Open full screen, close; its conversation under. */
+function TaskPanel({ id, lead, dialog, onClose }: { id: string; lead: ReactNode; dialog: boolean; onClose: () => void }) {
   const navigate = useNavigate()
   const data = useChatData()
   const record = data.chats.find((c) => c.id === id)
   const tone = toneOf(data.agents, record?.agentIds[0])
   const state = useTaskState(id)
+  const title = record ? chatTitle(record) : ""
+  const name = t("task.panel", { title })
+  const face = <AgentFace name={tone.name} color={tone.color} position={tone.position} size={24} />
+  const word = state ? <span className={cx("block truncate text-small leading-small", TASK_STATE_TONE[state])} role="status">{t(`tasks.state.${state}`)}</span> : null
+  const full = <IconButton icon={Maximize} label={t("task.openFull")} onPress={() => navigate(`/chat/${id}`)} />
+  const work = <div className="min-h-0 flex-1"><ChatScreen key={id} chatId={id} embedded /></div>
+  if (dialog) {
+    return (
+      <Dialog title={title} isOpen onClose={onClose} width={760} contentClassName="h-[min(46rem,var(--dialog-room))] gap-0 p-0"
+        header={(heading) => <div className="flex-none border-b border-border py-3 pr-3 pl-5"><DialogHeader title={heading} lead={face} actions={<>{word}{full}</>} closeLabel={t("task.close")} onClose={onClose} /></div>}>
+        {work}
+      </Dialog>
+    )
+  }
   return (
-    <SidePanel className="w-120 bg-canvas" aria-label={t("task.panel", { title: record ? chatTitle(record) : "" })}>
-      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <AgentFace name={tone.name} color={tone.color} position={tone.position} size={22} />
+    <SidePanel className="bg-canvas" aria-label={name}>
+      <header className="flex min-h-(--topbar-h) flex-none items-center gap-2.5 border-b border-border py-1 pr-3 pl-4">
+        {lead}
+        {face}
         <div className="min-w-0 flex-1">
-          <strong className="block truncate">{record ? chatTitle(record) : ""}</strong>
-          {state ? <span className={cx("block truncate text-small", TASK_STATE_TONE[state])} role="status">{t(`tasks.state.${state}`)}</span> : null}
+          <strong className="block truncate text-body leading-body font-semibold">{title}</strong>
+          {word}
         </div>
-        <Button variant="ghost" size="sm" onPress={() => navigate(`/chat/${id}`)}>{t("task.openFull")}</Button>
+        {full}
         <IconButton icon={Close} label={t("task.close")} onPress={onClose} />
       </header>
-      <div className="min-h-0 flex-1">
-        <ChatScreen key={id} chatId={id} embedded />
-      </div>
+      {work}
     </SidePanel>
   )
 }

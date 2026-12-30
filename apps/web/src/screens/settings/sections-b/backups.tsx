@@ -4,7 +4,7 @@
 // yet; the list holds 8 at most. Two subscriptions of one provider in the chain show the terms notice, and the save waits
 // until it is accepted. It saves as it changes. The editor is exported for the agent page's own list.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, IconButton, SortableList, SettingsGroup } from "@zorel/ui"
+import { Button, Dialog, IconButton, SortableList, SettingsGroup, DialogActions } from "@zorel/ui"
 import { ErrorIcon, Plus, Close } from "@zorel/icons"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
@@ -82,7 +82,7 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
         ) : <Muted className="min-w-0 flex-1">{list.map((r) => modelName(r.target.model, models)).join(" → ")}</Muted>}
         <Actions>
           {full && <Muted>{t("failover.max", { max: MAX_BACKUPS })}</Muted>}
-          <Button onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
+          <Button size="sm" onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
         </Actions>
       </Actions>
       {pending && (
@@ -115,9 +115,9 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
               )}
             </SortableList>
           )}
-          <Actions>
-            <Button size="sm" isDisabled={full} onPress={add} data-testid="failover-manage-add"><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
-          </Actions>
+          <DialogActions>
+            <Button isDisabled={full} onPress={add} data-testid="failover-manage-add"><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
+          </DialogActions>
         </Dialog>
       )}
     </FieldBlock>

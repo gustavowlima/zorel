@@ -1,6 +1,6 @@
 import { formatNumber, locale, t, type MessageKey } from "@zorel/i18n"
-import { Segmented } from "@zorel/ui"
-import { useState } from "react"
+import { Segmented, SettingsGroup } from "@zorel/ui"
+import { type ReactNode, useState } from "react"
 import { dayMonthUtc } from "../usage/format"
 import { ACTIVITY_MODES, activityGrid, type ActivityCell, type ActivityDay, type ActivityMode } from "./profile-activity-rules"
 
@@ -15,8 +15,8 @@ const MODE_HINT: Record<ActivityMode, MessageKey> = {
   cumulative: "settings.profile.hintCumulative"
 }
 
-// Level 0 is the empty square; the rest step up in silver, the colour of what has happened.
-const LEVEL = ["bg-control", "bg-past/25", "bg-past/50", "bg-past/75", "bg-past"] as const
+// Level 0 is the empty square; the rest are one hue, stepping up.
+const LEVEL = ["bg-control", "bg-series-1/30", "bg-series-1/50", "bg-series-1/75", "bg-series-1"] as const
 
 const monthName = (day: number): string => new Intl.DateTimeFormat(locale(), { month: "short", timeZone: "UTC" }).format(day)
 
@@ -31,21 +31,18 @@ function Square({ cell }: { cell: ActivityCell | null }) {
   )
 }
 
-/** The map of a year of days, weeks as columns, with the mode switch (daily, weekly, cumulative) above it. */
-export function ProfileActivity({ days }: { days: readonly ActivityDay[] }) {
+/** The map of a year of days, weeks as columns, with the mode switch (daily, weekly, cumulative) above it and `children` under it. */
+export function ProfileActivity({ days, children }: { days: readonly ActivityDay[]; children?: ReactNode }) {
   const [mode, setMode] = useState<ActivityMode>("daily")
   const { weeks, months } = activityGrid(days, mode)
   const columns = { gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 className="m-0 text-lead leading-lead font-semibold">{t("settings.profile.activity")}</h3>
-        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop, not an ARIA role. */}
-        <Segmented role="tabs" label={t("settings.profile.activityMode")} value={mode} onChange={(id) => setMode(id as ActivityMode)}
-          options={ACTIVITY_MODES.map((id) => ({ id, label: t(MODE_LABEL[id]) }))} />
-      </div>
-      <div className="rounded-block border border-border bg-surface p-4">
+    <SettingsGroup title={t("settings.profile.activity")} action={
+      <Segmented label={t("settings.profile.activityMode")} value={mode} onChange={(id) => setMode(id as ActivityMode)}
+        options={ACTIVITY_MODES.map((id) => ({ id, label: t(MODE_LABEL[id]) }))} />
+    }>
+      <div className="py-5">
         <div role="img" aria-label={`${t("settings.profile.activity")}: ${t(MODE_LABEL[mode])}`} className="flex flex-col gap-1.5">
           <div className="grid" style={columns} aria-hidden>
             {months.map(({ week, day }) => (
@@ -66,6 +63,7 @@ export function ProfileActivity({ days }: { days: readonly ActivityDay[] }) {
           </span>
         </div>
       </div>
-    </div>
+      {children}
+    </SettingsGroup>
   )
 }

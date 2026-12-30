@@ -8,15 +8,16 @@ export const fullWindowStyles = "fixed inset-0 z-60 [:root[data-titlebar=overlay
 
 /** The floating card: popovers, menus, the context menu. `data-entering` / `data-exiting` come from React Aria; reduced motion is the global rule in components.css. */
 export const popoverStyles =
-  "zr-popover min-w-45 rounded-menu border border-border-floating bg-float p-1.5 shadow-float data-[entering]:origin-[var(--trigger-anchor-point,top)] data-[entering]:animate-pop-in data-[exiting]:animate-pop-out"
+  "zr-popover min-w-45 text-small leading-small phone:text-body phone:leading-body rounded-menu border border-border-floating bg-float p-(--card-pad) shadow-float [--card-pad:6px] data-[entering]:origin-[var(--trigger-anchor-point,top)] data-[entering]:animate-pop-in data-[exiting]:animate-pop-out"
 
-export const menuPopoverStyles = cx(popoverStyles, "max-w-[calc(100vw-1rem)] p-1")
+/** The card has no padding of its own: the list inside does, so its scrollbar runs along the card's edge and rows are cut by the border. */
+export const menuPopoverStyles = cx(popoverStyles, "flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0")
 
 /** The list inside a popover (React Aria's Menu / ListBox). */
-export const menuStyles = "zr-menu flex max-h-(--menu-max-h) flex-col gap-0.5 overflow-y-auto outline-none [scrollbar-color:var(--color-border-strong)_transparent] [scrollbar-gutter:auto] [scrollbar-width:thin]"
+export const menuStyles = "zr-menu flex max-h-(--menu-max-h) min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1 outline-none"
 
-/** The scroll look of any list inside a floating card (thin scrollbar in the border colour). */
-export const menuScrollStyles = "overflow-y-auto [scrollbar-color:var(--color-border-strong)_transparent] [scrollbar-gutter:auto] [scrollbar-width:thin]"
+/** A list that scrolls inside a floating card: it takes the card's padding (`--card-pad`) as its own, so the scrollbar sits on the card's edge. */
+export const menuScrollStyles = "-mr-(--card-pad,0px) overflow-y-auto overscroll-contain pr-(--card-pad,0px) first:-mt-(--card-pad,0px) first:pt-(--card-pad,0px) last:-mb-(--card-pad,0px) last:pb-(--card-pad,0px)"
 
 /** The small tile an icon sits on at the start of a list row; `data-kind` gives it an artifact kind's colour. */
 export const iconTileStyles = "grid size-8 flex-none place-items-center rounded-control-sm bg-control text-fg-muted data-[kind]:text-(color:--kind)"
@@ -66,16 +67,16 @@ export const fieldHintStyles = "zr-field-hint text-small leading-small text-fg-m
 /** Read by assistive technology only: the label stays in the accessible name. */
 export const visuallyHidden = "zr-visually-hidden absolute -m-px size-px overflow-hidden whitespace-nowrap border-0 p-0 [clip:rect(0_0_0_0)]"
 
-/** A choice between values (`Segmented`): words, with the chosen one on a raised pill that slides (a tray behind them in the light theme). */
+/** A choice between values (`Segmented`): words, in one tray, with the chosen one on a raised pill that slides. */
 export const segmentTrayStyles = "inline-flex h-(--control-h) items-center rounded-control bg-tray p-(--segment-inset)"
-export const segmentStyles = cva(
-  "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-seg text-body-sm leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg data-[focus-visible]:text-fg data-[selected]:text-fg motion-reduce:transition-none",
-  { variants: { pad: { segment: "px-3", icon: "px-2" } }, defaultVariants: { pad: "segment" } }
-)
+export const segmentStyles =
+  "relative inline-flex h-full cursor-default items-center whitespace-nowrap rounded-seg px-3 text-body-sm leading-none font-medium text-fg-muted outline-none transition-colors duration-150 data-[hovered]:text-fg data-[focus-visible]:text-fg data-[selected]:text-fg motion-reduce:transition-none"
 export const segmentThumbStyles =
   "zr-sel absolute inset-0 z-0 animate-glide rounded-seg bg-thumb shadow-raised motion-reduce:animate-none transition-[translate,width,height] duration-(--dur) ease-out motion-reduce:transition-none"
 
 /** Tabs (`Tabs`, `Segmented role="tabs"`) change what the page shows: words on the page, a line sliding under the open one. */
+/** A group's title: interface size, not a heading of an article. */
+export const groupTitleStyles = "m-0 text-body-sm leading-(--leading-small) font-semibold text-fg phone:text-title phone:leading-title phone:tracking-[-0.02em]"
 export const tabListStyles = "inline-flex h-(--control-h) items-center gap-5"
 export const tabStyles =
   "zr-tab relative inline-flex h-full cursor-default items-center whitespace-nowrap text-body leading-none font-medium text-fg-muted outline-none transition-colors duration-150 after:absolute after:inset-y-0 after:-inset-x-2.5 data-[hovered]:text-fg data-[focus-visible]:text-fg data-[selected]:text-fg motion-reduce:transition-none"

@@ -6,3 +6,4 @@
 2026-12-17 | spec 049: meeting-owned notes, promote to Artefatos (M17), two-column meeting page | owner chose it
 2026-12-17 | spec 049: M18 in-call answers (V1.1, narrow), M19 meetings list and search | owner asked after comparing with another note-taker's feature list
 2026-12-17 | spec 049: meeting events go to the central signals log; future-compatibility note for a Zorel-wide assistant | owner clarified the assistant is Zorel-wide, not Meet-only
+2026-12-31 | a bot starts only when Zorel Notes is signed in (meetings/routes.ts); only the owner's bot uses that session, members' bots still join as guests | owner's decision: guests are refused

@@ -24,5 +24,5 @@ export function NotifyInvite() {
     write(KEY, "1")
     setAsking(false)
   }
-  return <Banner card icon={Bell} title={m("title")} action={t("firstRun.permAllow")} onAction={() => void allow()} dismissLabel={t("suggest.skip")} onDismiss={dismiss}>{m("ask")}</Banner>
+  return <Banner card className="not-phone:my-3" icon={Bell} title={m("title")} action={t("firstRun.permAllow")} onAction={() => void allow()} dismissLabel={t("suggest.skip")} onDismiss={dismiss}>{m("ask")}</Banner>
 }

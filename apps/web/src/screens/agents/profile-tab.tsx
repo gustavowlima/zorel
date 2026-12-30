@@ -63,10 +63,18 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
   const [periodError, setPeriodError] = useState<string | null>(null)
   const periodOptions = BUDGET_PERIODS.map((p) => ({ id: p, label: t(PERIOD_LABEL[p]) }))
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
-  const color = agent ? agent.color : draft.color
+  // Shown as it is picked: the list comes back with it a moment later.
+  const [picked, setPicked] = useState<string>()
+  const saved = agent?.color
+  useEffect(() => setPicked((p) => (p === saved ? undefined : p)), [saved])
+  const color = agent ? (picked ?? saved) : draft.color
   const pickColor = (key: string) => {
     if (!agent) return set({ color: key })
-    engine.agents.update(agent.id, { color: key }).then(() => setColorError(null), (e: unknown) => setColorError(refusal(e, t("agent.saveFailed"))))
+    setPicked(key)
+    engine.agents.update(agent.id, { color: key }).then(() => setColorError(null), (e: unknown) => {
+      setPicked(undefined)
+      setColorError(refusal(e, t("agent.saveFailed")))
+    })
   }
   const model = (
     <ModelField

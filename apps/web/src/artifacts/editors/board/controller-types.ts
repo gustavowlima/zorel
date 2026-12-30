@@ -46,6 +46,8 @@ export interface Options {
   canMovePin?(threadId: string): boolean
   /** A pin was clicked: the UI opens that thread. */
   onOpenPin?(threadId: string): void
+  /** Delete was pressed with a pin open and nothing selected: the UI asks before the thread goes. */
+  onDeletePin?(threadId: string): void
   /** The threads whose element or frame is gone from the board, each time that set changes (the comments host tells the engine). */
   onOrphans?(gone: ReadonlySet<string>): void
 }

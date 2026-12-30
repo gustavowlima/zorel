@@ -43,8 +43,8 @@ test("outside a frame the TopBar renders in place", () => {
 })
 
 // Tauri's drag script reads the nearest marked ancestor: a bare mark counts only for clicks on that very element, and the
-// screen's bar covers the strip whole. "deep" takes the title and the empty space too (drag, and double-click to zoom).
-test("the title and the empty space of the bar belong to the window's drag region", async () => {
-  const frame = (await import("./frame.tsx?raw")).default as string
-  expect(frame.match(/data-tauri-drag-region(="\w+")?/g)).toEqual(['data-tauri-drag-region="deep"'])
+// header's groups cover most of it. "deep" takes the space between its buttons too (drag, and double-click to zoom).
+test("the empty space of the app header belongs to the window's drag region", async () => {
+  const header = (await import("./app-header.tsx?raw")).default as string
+  expect(header.match(/data-tauri-drag-region(="\w+")?/g)).toEqual(['data-tauri-drag-region="deep"'])
 })

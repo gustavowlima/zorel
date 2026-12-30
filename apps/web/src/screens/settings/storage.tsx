@@ -2,7 +2,7 @@
 // bar split into parts, its legend under it), by project, the largest chats, and what can be cleaned up safely; then moving
 // the workspace to another computer (export one file; import replaces this workspace at the next start, the current one
 // kept as a backup); last, resetting Zorel (reset.tsx). Measured on open and on demand; cleanups ask first.
-import { formatAge, formatBytes, formatPercent, t, type MessageKey } from "@zorel/i18n"
+import { formatAge, formatBytes, t, type MessageKey } from "@zorel/i18n"
 import { Button, ConfirmDialog, ProgressMeter, Note, SettingRow, SettingsGroup , SettingsSkeleton } from "@zorel/ui"
 import { Folder, CommentIcon, Refresh } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
@@ -54,6 +54,7 @@ export default function Storage() {
   const now = Date.now()
   const measured = [measuring ? t("storage.measuring") : t("storage.measured", { age: formatAge(report.measuredAt, now) }), report.free !== null ? t("storage.free", { size: formatBytes(report.free) }) : null].filter(Boolean).join(" · ")
   const freeable = freeableOf(report)
+  const largestProject = Math.max(1, ...report.projects.map((p) => p.bytes))
   const largest = Math.max(1, report.chats[0]?.bytes ?? 1)
 
   const clean = async (id: "backups" | "orphans") => {
@@ -96,13 +97,12 @@ export default function Storage() {
     <SetStack>
       {failed && <Note tone="danger">{failed}</Note>}
       <SettingsGroup title={t("storage.onThisComputer")}>
-        <SettingRow title={<span className="text-title font-semibold tabular-nums">{formatBytes(report.total)}</span>} hint={measured}
+        <SettingRow title={<span className="text-metric leading-metric font-semibold tracking-[-0.02em]">{formatBytes(report.total)}</span>} hint={measured}
           control={<Button variant="secondary" size="sm" isDisabled={measuring} onPress={measure}><Refresh size={16} aria-hidden />{t("storage.measure")}</Button>} />
         {parts.length > 0 && (
-          <div className="flex flex-col gap-3 py-3">
-            <div className="flex h-3 gap-0.5 overflow-hidden rounded-tag" role="img" aria-label={t("storage.onThisComputer")}>
-              {parts.map((p) => <span key={p.id} className="basis-0" style={{ flexGrow: p.bytes, background: colourOf(p.id) }} />)}
-            </div>
+          <div className="flex flex-col gap-4 py-4">
+            {/* A part too small to see is in the list under the bar. */}
+            <ProgressMeter kind="stacked" className="h-2 flex-none" label={t("storage.onThisComputer")} parts={parts.filter((p) => shareOf(p.bytes, report.total) >= 0.005).map((p) => ({ share: shareOf(p.bytes, report.total), color: colourOf(p.id) }))} />
             <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-1.5 p-0">
               {parts.map((p) => (
                 <li key={p.id} className="flex items-center gap-2 text-body-xs text-fg-secondary">
@@ -119,7 +119,7 @@ export default function Storage() {
         <SettingsGroup title={t("storage.projects")} hint={t("storage.projectsHint")}>
           {report.projects.map((p) => (
             <SettingRow key={p.id} lead={p.id ? <Folder size={16} aria-hidden /> : <CommentIcon size={16} aria-hidden />} title={p.name} hint={t("storage.chatsIn", { count: p.chats })}
-              control={p.bytes === 0 ? <span className="text-small text-fg-muted">{formatBytes(0)}</span> : <ShareRow share={shareOf(p.bytes, report.total)} label={p.name} note={`${formatBytes(p.bytes)} · ${formatPercent(shareOf(p.bytes, report.total))}`} />} />
+              control={p.bytes === 0 ? <span className="text-small text-fg-muted">{formatBytes(0)}</span> : <ShareRow share={p.bytes / largestProject} label={p.name} note={formatBytes(p.bytes)} />} />
           ))}
         </SettingsGroup>
       )}
@@ -141,7 +141,7 @@ export default function Storage() {
             const name = t(`storage.cleanups.${c.id}`)
             return (
               <SettingRow key={c.id} title={`${name} · ${formatBytes(c.bytes)}`} hint={t(`storage.cleanups.${c.id}Hint`)}
-                control={<Button variant="danger" size="sm" onPress={() => setCleaning(c.id)}>{t(`storage.cleanups.${c.id}Action`)}</Button>} />
+                control={<Button size="sm" onPress={() => setCleaning(c.id)}>{t(`storage.cleanups.${c.id}Action`)}</Button>} />
             )
           })}
         </SettingsGroup>

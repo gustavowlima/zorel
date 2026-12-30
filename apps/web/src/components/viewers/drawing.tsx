@@ -45,8 +45,8 @@ export function DrawingBlock({ kind, text, copied, onCopy, code }: { kind: Drawi
   const title = useMemo(() => (svg && svgTitle(svg)) || m(LOOKS[kind].title), [svg, kind])
   const source = useMemo(() => svg && svgSource(`${title.replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || kind}.svg`, svg, kind === "svg"), [svg, title, kind])
   return (
-    <div className="w-full overflow-hidden rounded-block border border-border bg-code">
-      <div className="flex min-h-(--control-h) flex-wrap items-center gap-1 border-b border-border py-1 pr-1.5 pl-3 phone:pl-1.5 phone:[&>.zr-segmented]:mr-auto text-small text-fg-muted">
+    <div className="w-full overflow-hidden rounded-card border border-border bg-surface">
+      <div className="flex min-h-9 flex-wrap items-center gap-1 border-b border-border py-1 pr-1.5 pl-3.5 phone:pl-1.5 phone:[&>.zr-segmented]:mr-auto text-small text-fg-muted">
         <span className="mr-auto phone:sr-only">{LOOKS[kind].name}</span>
         {source && <Segmented label={m("drawingView")} value={view} onChange={setView} options={[{ id: "preview", label: m("drawingPreview") }, { id: "code", label: m("drawingCode") }]} />}
         <IconButton icon={copied ? Check : Copy} label={copied ? t("common.copied") : t("common.copy")} onPress={onCopy} />

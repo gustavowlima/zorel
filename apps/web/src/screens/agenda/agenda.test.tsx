@@ -697,10 +697,23 @@ test("sending with an expired Zorel Notes session asks for reauthentication", as
   fireEvent.change(form.getByLabelText("Google Meet link"), { target: { value: "https://meet.google.com/abc-defg-hij" } })
   e.meetingSettings.mockResolvedValue({ enabled: true, canEdit: true, accountConfigured: false, accountNeedsSignIn: true })
   fireEvent.click(form.getByRole("button", { name: "Send Zorel Notes" }))
-  expect(await form.findByText("Reauthenticate Zorel Notes in Agenda before sending it again.")).toBeTruthy()
+  // The sign-in opens at once, over what was being sent.
+  const dialog = within(await screen.findByRole("dialog", { name: "Authenticate Zorel Notes" }))
+  expect(form.getByText(/has to be signed in to Google/)).toBeTruthy()
   expect(screen.queryByText("Request sent.")).toBeNull()
-  fireEvent.click(form.getByRole("button", { name: "Close" }))
-  expect(await screen.findByRole("button", { name: "Reauthenticate Zorel Notes" })).toBeTruthy()
+  fireEvent.click(dialog.getByRole("button", { name: "Save simulated session" }))
+  expect(await screen.findByRole("dialog", { name: "Meeting bot" })).toBeTruthy()
+})
+
+test("with nobody signed in, sending Zorel Notes starts by the sign-in, then asks for the link", async () => {
+  e.meetingSettings.mockResolvedValue({ enabled: true, canEdit: true, accountConfigured: false })
+  show()
+  expect(await screen.findByText("Zorel Notes only joins meetings after you sign it in to Google.")).toBeTruthy()
+  fireEvent.click(await screen.findByRole("button", { name: "New meeting" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Send Zorel Notes" }))
+  expect(screen.queryByRole("dialog", { name: "Meeting bot" })).toBeNull()
+  fireEvent.click(within(await screen.findByRole("dialog", { name: "Authenticate Zorel Notes" })).getByRole("button", { name: "Save simulated session" }))
+  expect(await screen.findByRole("dialog", { name: "Meeting bot" })).toBeTruthy()
 })
 
 test("the meeting detail explains a Meet refusal and stops showing circular progress", async () => {
@@ -762,12 +775,12 @@ test("meeting history keeps its layout during the first load and uses the last r
   expect(screen.getByRole("heading", { name: "In progress" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Recent meetings" })).toBeTruthy()
   expect(screen.queryByText("No requests in progress.")).toBeNull()
-  expect(screen.getByRole("button", { name: "Back to calendar" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Agenda" })).toBeTruthy()
   await waitFor(() => expect(e.meetingList).toHaveBeenCalledTimes(1))
   finishLoad([waiting])
   expect(await screen.findByText("Weekly sync")).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: "Back to calendar" }))
+  fireEvent.click(screen.getByRole("button", { name: "Agenda" }))
   expect(await screen.findByTestId("agenda-block-m1")).toBeTruthy()
   e.meetingList.mockReturnValueOnce(new Promise(() => {}))
   fireEvent.click(screen.getByRole("button", { name: "Meeting history" }))
@@ -783,6 +796,7 @@ test("history hides the empty active group and searches meeting titles without a
   fireEvent.click(await screen.findByRole("button", { name: "Meeting history" }))
   await screen.findByRole("button", { name: "Daily" })
   expect(screen.queryByRole("heading", { name: "In progress" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Search meetings" }))
   fireEvent.change(screen.getByRole("searchbox", { name: "Search meetings" }), { target: { value: "revisao" } })
   expect(screen.getByRole("button", { name: "Revisão" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Daily" })).toBeNull()
@@ -807,7 +821,7 @@ test("meeting details find transcript phrases and save Markdown after reviewing 
   e.saveNotes.mockImplementation(async (_id: string, value: { markdown: string }) => ({ markdown: value.markdown }))
   show("/agenda?requests=call")
   await screen.findByText("Original notes.")
-  expect(screen.getAllByText("Lia")).toHaveLength(1)
+  expect(screen.getAllByText("Lia")).toHaveLength(2) // who was there, and one turn for what was said in a row
   expect(screen.getByText("Unknown speaker")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Search transcript" }))
   fireEvent.change(screen.getByRole("searchbox", { name: "Search transcript" }), { target: { value: "revisao" } })
@@ -853,7 +867,7 @@ test("a citation shows when it was said, and pressing it marks that speech in th
     const notes = await screen.findByLabelText("Edit Markdown")
     await waitFor(() => expect(notes.querySelector("[data-time]")?.getAttribute("data-time")).toBe("27:29 +1"))
     expect(notes.querySelectorAll("[data-time]")).toHaveLength(1) // a line that is not there has no time to show
-    expect(screen.getByText("with Lia, Caio")).toBeTruthy()
+    expect(screen.getByText("Lia, Caio")).toBeTruthy()
     expect(screen.getByText(/^45/)).toBeTruthy()
     // a search would hide what was cited: it closes
     fireEvent.click(screen.getByRole("button", { name: "Search transcript" }))
@@ -908,7 +922,7 @@ test("a meeting is renamed from its title, once, and a refusal puts the old name
   await waitFor(() => expect(e.meetingRename).toHaveBeenCalledWith("call", "Launch"))
   expect(e.meetingRename).toHaveBeenCalledTimes(1)
   await rename("Launch", "Other")
-  expect((await screen.findByText("Couldn't rename the meeting. Try again.")).getAttribute("role")).toBe("alert")
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn't rename the meeting. Try again.")
   expect(screen.queryByRole("button", { name: "Other" })).toBeNull()
 })
 
@@ -974,7 +988,7 @@ test("a run that failed says so and lets the person try again", async () => {
   expect(screen.getByRole("button", { name: "Write notes" })).toBeTruthy()
 })
 
-test("the Actions drawer lists the points of a meeting and dismisses one", async () => {
+test("the Actions tab lists the points of a meeting and dismisses one", async () => {
   const call = { id: "call", state: "ended", title: "Daily", failure: null, createdAt: noon() }
   const items = [
     { id: "i1", meetingId: "call", kind: "action", text: "Send the deck", owner: "Bia", due: null, segments: [0], status: "open" },
@@ -985,7 +999,7 @@ test("the Actions drawer lists the points of a meeting and dismisses one", async
   e.setItemsStatus.mockResolvedValue({ meeting: call, notesMarkdown: "Notes.", items: [{ ...items[0], status: "dismissed" }, items[1]], segments: [] })
   show("/agenda?requests=call")
   await screen.findByText("Notes.")
-  fireEvent.click(screen.getByRole("button", { name: /^Actions/ }))
+  fireEvent.click(screen.getByRole("tab", { name: /^Actions/ }))
   expect(await screen.findByText("Send the deck")).toBeTruthy()
   expect(screen.queryByText("Ship on Friday")).toBeNull() // decisions stay in the notes
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }))
@@ -1003,4 +1017,16 @@ test("a finished meeting is deleted from the history only after the dialog confi
   expect(e.removeRecord).not.toHaveBeenCalled()
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }))
   await waitFor(() => expect(e.removeRecord).toHaveBeenCalledWith("call"))
+})
+
+test("Start now with no calendar connected offers to connect instead of retrying", async () => {
+  e.startNow.mockRejectedValue({ body: { message: "Google Calendar isn't connected." } })
+  e.google.mockResolvedValue({ connected: false })
+  show("/agenda?requests=")
+  fireEvent.click(await screen.findByRole("button", { name: "New meeting" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Start now" }))
+  const dialog = await screen.findByRole("dialog", { name: "Start now" })
+  expect(await within(dialog).findByRole("button", { name: "Connect" })).toBeTruthy()
+  expect(within(dialog).queryByRole("button", { name: "Try again" })).toBeNull()
+  expect(within(dialog).queryByText("Google Calendar isn't connected.")).toBeNull()
 })

@@ -32,6 +32,7 @@ export interface CommentApi {
   move(artifact: string, thread: string, anchor: Anchor): Promise<Thread>
   edit(artifact: string, thread: string, comment: string, body: string): Promise<Thread>
   remove(artifact: string, thread: string, comment: string): Promise<void>
+  removeThread(artifact: string, thread: string): Promise<void>
 }
 export type PushThreads = (onChanged: (change: ThreadsChanged) => void) => () => void
 export interface CommentStoreOptions { readonly coalesceMs?: number; readonly retryMs?: number }
@@ -197,6 +198,7 @@ export function createCommentStore(api: CommentApi, push?: PushThreads, options:
         move: (threadId: string, anchor: Anchor) =>
           optimistic(entry(), { id: `move-${threadId}-${++tmp}`, apply: (all) => all.map((t) => (t.id === threadId ? { ...t, anchor } : t)) }, () => api.move(artifact, threadId, anchor)),
         edit: (threadId: string, commentId: string, body: string) => api.edit(artifact, threadId, commentId, body).then((t) => (act(artifact, (e) => (e.server = upsert(e.server, t))), t)),
+        removeThread: (threadId: string) => api.removeThread(artifact, threadId).then(() => fetchNow(artifact)),
         remove: (threadId: string, commentId: string) => api.remove(artifact, threadId, commentId).then(() => fetchNow(artifact))
       }
     }

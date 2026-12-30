@@ -196,7 +196,7 @@ test("Connectors: a list that failed offers Try again; Playwright connects as a 
   await waitFor(() => expect(called("testServer")).toEqual([["s9"]]))
 })
 
-test("Connectors: the catalog is on the page by category, folds past six rows, and a search shows every match", async () => {
+test("Connectors: the catalog is on the page by category, folds its tail into one card, and a search shows every match", async () => {
   fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
   fake.answer.google = { configured: false, connected: false, email: null }
   fake.answer.servers = []
@@ -204,7 +204,7 @@ test("Connectors: the catalog is on the page by category, folds past six rows, a
   click(await screen.findByTestId("conn-explore"))
   expect(await screen.findByRole("region", { name: "Development" })).toBeTruthy()
   expect(screen.getByTestId("conn-add-github")).toBeTruthy()
-  expect(screen.queryByTestId("conn-add-playwright")).toBeNull() // the seventh of seven: behind See all
+  expect(screen.queryByTestId("conn-add-playwright")).toBeNull() // the seventh of seven: behind the last card
   click(screen.getByTestId("conn-all-dev"))
   expect(screen.getByTestId("conn-add-playwright")).toBeTruthy()
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "linear" } })
@@ -220,6 +220,7 @@ test("Connectors: a row opens the connector's page with prompts and how it conne
   fake.answer.testServer = { tools: [], error: null }
   view(<Connectors />)
   click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-all-dev"))
   click(await screen.findByTestId("conn-open-context7"))
   const page = await screen.findByTestId("conn-page-context7")
   expect(within(page).getByText("What is the current API for virtualized lists in this framework?")).toBeTruthy()
@@ -261,6 +262,26 @@ test("Connectors: what an agent asked for opens ready: an address in the custom 
   expect(screen.queryByTestId("mcp-create")).toBeNull()
 })
 
+test("Connectors: a custom one refuses half an address, and a pasted .env fills a row per line", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.addServer = { id: "s1" }
+  fake.answer.testServer = { tools: [], error: null }
+  render(<MemoryRouter initialEntries={[paths.connect("docs")]}><Connectors /></MemoryRouter>)
+  fireEvent.change(await screen.findByLabelText("Address"), { target: { value: "docs.test/mcp" } })
+  click(screen.getByTestId("mcp-create"))
+  expect(await screen.findByText(/starting with https/)).toBeTruthy()
+  expect(called("addServer")).toEqual([])
+  fireEvent.change(screen.getByLabelText("Address"), { target: { value: "https://docs.test/mcp" } })
+  click(screen.getByRole("radio", { name: "Key" }))
+  expect(((await screen.findByLabelText("Name 1")) as HTMLInputElement).value).toBe("Authorization")
+  fireEvent.paste(screen.getByLabelText("Name 1"), { clipboardData: { getData: () => "# keys\nA=1\nB=x=y\n" } })
+  expect((screen.getByLabelText("Value 2") as HTMLInputElement).value).toBe("x=y")
+  click(screen.getByTestId("mcp-create"))
+  await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ url: "https://docs.test/mcp", env: { A: "1", B: "x=y" } }))
+})
+
 test("Connectors: a sign-in that fails to start says so", async () => {
   fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
   fake.answer.google = { configured: false, connected: false, email: null }
@@ -295,8 +316,9 @@ test("Team: an admin changes roles and invites; a member sees only the people", 
   fake.answer.invite = { code: "ABCD-EFGH-JKMN", link: "zorel://pair?x" }
   view(<Team />)
   expect(await screen.findByText("Bia (you)")).toBeTruthy()
-  expect(screen.getByTestId("code-ana")).toBeTruthy()
-  expect(screen.queryByTestId("code-me")).toBeNull() // not myself
+  expect(screen.getByRole("button", { name: "Actions for Ana" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Actions for Bia" })).toBeNull() // not myself
+  click(screen.getByTestId("invite-open"))
   const make = screen.getByTestId("invite-make") as HTMLButtonElement
   expect(make.disabled).toBe(true) // no e-mail yet
   fireEvent.change(screen.getByLabelText("Their e-mail"), { target: { value: "bia@x" } })
@@ -305,11 +327,13 @@ test("Team: an admin changes roles and invites; a member sees only the people", 
   click(make)
   expect(await screen.findByText("ABCD-EFGH-JKMN")).toBeTruthy()
   expect(called("invite")).toEqual([["member", "Dan@X.test"]])
+  expect(screen.getByRole("dialog", { name: "Invite for Dan@X.test" })).toBeTruthy()
+  expect(screen.getByText("zorel://pair?x")).toBeTruthy()
   cleanup()
   fake.answer.team = { me: { id: "ana", role: "member" }, name: null, members, invitations: [] }
   view(<Team />)
   await screen.findByText("Bia")
-  expect(screen.queryByTestId("invite-make")).toBeNull()
+  expect(screen.queryByTestId("invite-open")).toBeNull()
 })
 
 test("Channels: the bot's key is saved without staying on screen, and pairing shows the command to send", async () => {
@@ -500,7 +524,13 @@ test("Connectors: a connected service takes another account, from its menu or th
   expect(called("connectServer")).toEqual([]) // the first account's key stays
 
   click(await screen.findByTestId("conn-explore"))
-  expect((await screen.findByTestId("conn-add-github")).textContent).toContain("Add account")
+  expect((await screen.findByTestId("conn-add-github")).getAttribute("aria-label")).toBe("Add a GitHub account")
+  click(screen.getByRole("radio", { name: "Connected" })) // the filter: only what is connected
+  expect(screen.getByTestId("conn-open-github")).toBeTruthy()
+  expect(screen.queryByTestId("conn-open-linear")).toBeNull()
+  click(screen.getByRole("radio", { name: "Available" }))
+  expect(screen.queryByTestId("conn-open-github")).toBeNull()
+  expect(screen.getByTestId("conn-open-linear")).toBeTruthy()
 })
 
 test("Connectors: several accounts are one group; each is tested, renamed and reconnected on its own", async () => {

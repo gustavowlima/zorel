@@ -9,15 +9,9 @@
 .zr-usage-semibold { font-weight: 600; }
 .zr-usage-grow { flex: 1; min-width: 0; }
 
-.zr-usage-pair { display: flex; flex-wrap: wrap; gap: 48px 40px; }
-.zr-usage-half { flex: 1 1 320px; min-width: 0; }
 
-.zr-usage-hero { display: flex; flex-direction: column; gap: 20px; }
-.zr-usage-total { font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; font-variant-numeric: tabular-nums; }
-.zr-usage-plot { display: flex; flex-direction: column; min-width: 0; gap: 12px; }
-.zr-usage-plot-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.zr-usage-chart-title { margin: 0; min-width: 0; font-size: var(--text-small); font-weight: 500; color: var(--color-text-muted); }
-.zr-usage-chart { height: 280px; }
+.zr-usage-plot { display: flex; flex-direction: column; min-width: 0; gap: 16px; padding: 24px 20px 20px; }
+.zr-usage-chart { height: 300px; }
 
 /* A list in a card: 20px at the sides, a hairline between rows. */
 .zr-usage-list { display: flex; flex-direction: column; padding: 0 20px; }
@@ -38,14 +32,13 @@
 .zr-usage-narrow .zr-usage-agent > .zr-pmeter { flex: none; }
 .zr-usage-nobody { width: 32px; height: 32px; border-radius: 50%; background: var(--color-bg-control); flex: none; }
 
-.zr-usage-provider-name { padding-top: 16px; font-size: var(--text-small); color: var(--color-text-muted); }
 .zr-usage-account { display: flex; align-items: center; gap: 20px; width: calc(100% + 40px); margin-inline: -20px; min-height: var(--row-h); padding: 12px 20px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; transition: background 150ms ease; }
 @media (hover: hover) and (pointer: fine) { .zr-usage-account:hover { background: var(--color-bg-hover); } }
 .zr-usage-account:active { background: var(--color-bg-hover); }
-.zr-usage-account-name { display: flex; flex-direction: column; min-width: 0; flex: none; width: 200px; }
+.zr-usage-account-name { display: flex; flex-direction: column; min-width: 0; flex: none; width: 168px; }
 .zr-usage-account-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zr-usage-windows { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
-.zr-usage-window { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 6rem 14rem; align-items: center; gap: 4px 16px; font-size: var(--text-small); line-height: var(--leading-small); }
+.zr-usage-window { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 5rem 12rem; align-items: center; gap: 4px 16px; font-size: var(--text-small); line-height: var(--leading-small); }
 .zr-usage-window-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); }
 .zr-usage-left { text-align: right; white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
 .zr-usage-resets { min-width: 0; text-align: right; font-size: var(--text-small); line-height: var(--leading-small); }
@@ -63,14 +56,7 @@
 .zr-usage-narrow .zr-usage-window-bar { grid-column: 1 / -1; order: 1; }
 .zr-usage-narrow .zr-usage-resets { grid-column: 1 / -1; order: 2; text-align: left; }
 
-.zr-usage-model, .zr-usage-project { display: flex; align-items: center; gap: 10px; padding: 14px 0; }
 .zr-usage-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.zr-usage-model-name { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; }
-.zr-usage-model-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zr-usage-value { width: 112px; flex: none; text-align: right; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-.zr-usage-share { width: 48px; flex: none; text-align: right; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
-.zr-usage-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zr-usage-project-bar { width: 112px; flex: none; }
 
 .zr-usage-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .zr-usage-table th { padding: 16px 10px 8px; border-bottom: 1px solid var(--color-border); text-align: left; font-size: var(--text-label); font-weight: 400; color: var(--color-text-muted); }
@@ -78,13 +64,20 @@
 .zr-usage-table tr > :first-child { padding-left: 0; }
 .zr-usage-table tr > :last-child { padding-right: 0; }
 .zr-usage-table tbody tr:last-child td { border-bottom: 0; }
+.zr-usage-col-name { width: 34%; max-width: 0; }
+.zr-usage-col-share { min-width: 144px; }
+.zr-usage-narrow .zr-usage-col-share { min-width: 96px; }
 .zr-usage-table .zr-usage-num { text-align: right; white-space: nowrap; }
 .zr-usage-col-reply { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) { .zr-usage-turn:hover { background: var(--color-bg-hover); } }
+@media (hover: hover) and (pointer: fine) {
+  .zr-usage-turn:hover { background: var(--color-bg-hover); }
+  .zr-usage-turn:hover > :first-child { box-shadow: -20px 0 0 var(--color-bg-hover); }
+  .zr-usage-turn:hover > :last-child { box-shadow: 20px 0 0 var(--color-bg-hover); }
+}
 .zr-usage-turn-link { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-tag); cursor: default; }
 .zr-usage-agent-cell { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
 
-.zr-usage-loading { display: flex; flex-direction: column; gap: 48px; }
+.zr-usage-loading { display: flex; flex-direction: column; gap: 16px; }
 .zr-usage-skeleton { min-height: 280px; display: flex; align-items: stretch; }
 .zr-usage-skeleton .zr-skel { flex: 1; height: auto; }
 .zr-usage-skeleton-tall { min-height: 340px; }
@@ -103,11 +96,7 @@
 .zr-usage-sheet-stat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .zr-usage-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-/* An agent's Usage tab: the page's blocks, 48px apart, the strip at the end of its own line. */
-.zr-usage-agent-tab { display: flex; flex-direction: column; gap: 48px; min-width: 0; }
+/* An agent's Usage tab: the page's blocks, 16px apart, the strip at the end of its own line. */
+.zr-usage-agent-tab { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .zr-usage-strip-end { justify-content: flex-end; }
 .zr-usage-table td { white-space: nowrap; }
-.zr-usage-narrow .zr-usage-value, .zr-usage-agent-tab .zr-usage-value { width: auto; }
-.zr-usage-narrow .zr-usage-model-name { flex-direction: column; gap: 0; }
-.zr-usage-model-name > span:first-child { white-space: nowrap; }
-.zr-usage-narrow .zr-usage-project-bar { width: 72px; }

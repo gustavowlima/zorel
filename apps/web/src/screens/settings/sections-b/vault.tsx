@@ -65,7 +65,7 @@ export default function Vault() {
           const unavailable = block && <VaultUnavailable block={block} team={team} recheck={status.reload} hasLogins={all.length > 0} />
           if (open) return <>{unavailable}<Login key={open.id} item={open} team={team} passwordLocked={!!block} onBack={() => setOpenId(null)} onChanged={items.reload} /></>
           if (unavailable && all.length === 0) return unavailable
-          if (all.length === 0) return <EmptyState compact scene="settings" title={t("vault.emptyTitle")} hint={t("vault.emptyHint")} action={add} />
+          if (all.length === 0) return <EmptyState scene="settings" title={t("vault.emptyTitle")} hint={t("vault.emptyHint")} action={add} />
           return (
             <>
               {unavailable ?? (

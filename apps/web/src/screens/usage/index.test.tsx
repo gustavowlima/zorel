@@ -40,9 +40,10 @@ test("the page shows the total, the agents, the subscription and the top reply, 
   expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
   await screen.findByRole("button", { name: "Ana" })
   expect(screen.getByRole("button", { name: "Bia" })).toBeTruthy()
-  expect(screen.getByRole("slider", { name: /next 7 days at this pace/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole("radio", { name: "Model" }))
+  expect(screen.getByText("Most used model").nextSibling?.textContent).toBe("Sonnet")
   expect(screen.getByRole("slider", { name: /per day, by model/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole("radio", { name: "Total" }))
+  expect(screen.getByRole("slider", { name: /next 7 days at this pace/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Work" })).toBeTruthy()
   expect(screen.getByRole("button", { name: /^Ideas · / })).toBeTruthy()
   await waitFor(() => expect(usage.readLimits).toHaveBeenCalledWith("work", false))
@@ -74,9 +75,9 @@ test("the hint speaks of limits only when an agent has one, and a single line on
 test("the metric switch moves cost to tokens", async () => {
   await page()
   await screen.findByRole("button", { name: "Ana" })
-  expect(screen.getByText("API estimate · USD", { exact: false })).toBeTruthy()
+  expect(screen.getByRole("slider", { name: /^Cost per day/ })).toBeTruthy()
   fireEvent.click(screen.getByRole("radio", { name: "Tokens" }))
-  expect(screen.getByText("tokens in + out", { exact: false })).toBeTruthy()
+  expect(screen.getByRole("slider", { name: /^Tokens per day/ })).toBeTruthy()
 })
 
 test("an account's line opens its sheet with each window, Read again and Manage", async () => {

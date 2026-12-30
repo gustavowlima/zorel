@@ -4,15 +4,17 @@
 // view) and the facts in groups, each with where it came from and what can be done with it. What leaves the list leaves
 // a receipt with Undo.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Menu, Page, Segmented } from "@zorel/ui"
+import { Button, Dialog, DialogActions, EmptyState, ListGroup, Menu, Page, Segmented, usePhone } from "@zorel/ui"
+import { PageControls } from "../../shell/top-bar"
 import { ChevronDown, Clock, Plus, Trash } from "@zorel/icons"
 import { useMemo, useRef, useState } from "react"
 import { VirtualRows } from "../../components/virtual-rows"
+import { ROWS } from "../agents/rows"
 import { useFactActions } from "./actions"
 import { useMemoryData } from "./data"
 import { FactEditor, FactRow, OriginLine, type FactHandlers } from "./fact-row"
 import { m } from "./messages"
-import { audience, buildGroups, isFact, isStale, kept, ownerFilter, ownerName, ownersOf, STALE_DAYS, teachHint, teachScope } from "./rules"
+import { buildGroups, isFact, isStale, kept, ownerFilter, ownerName, ownersOf, STALE_DAYS, teachHint, teachScope, whoSees } from "./rules"
 import type { Memory } from "./types"
 
 /** A fact row's height before it is measured. */
@@ -28,6 +30,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Memory | null>(null)
   const now = Date.now()
+  const phone = usePhone()
 
   const facts = useMemo(() => memories.filter(isFact), [memories])
   const groups = useMemo(() => buildGroups(facts, tab, query, now, owners), [facts, tab, query, now, owners])
@@ -70,12 +73,9 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
   })()
 
   return (
-    <Page className="mem-page">
+    <Page list className="mem-page">
       <div className="mem-head">
         <OwnerControls tab={tab} facts={facts} onPick={openTab} />
-        <div className="mem-audience" id="memory-audience">
-          {audience(tab, owners)}
-        </div>
         {stale.length > 0 && !reviewing && !onForgotten && (
           <div className="mem-card mem-strip-warn">
             <span className="mem-warn-icon">
@@ -128,36 +128,40 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
       )}
 
       {groups.map((group) => (
-        <section key={group.key} className="mem-group" aria-label={group.title} data-testid={`group-${group.key}`}>
-          <div className="mem-group-title">
-            <h2>{group.title}</h2>
-            {group.hint && <span className="mem-meta">· {group.hint}</span>}
-            {group.more && (
-              <Button variant="ghost" size="sm" onPress={() => openTab(group.more!.scope)}>
+        <div key={group.key} data-testid={`group-${group.key}`}>
+          <ListGroup
+            title={group.title}
+            note={group.hint}
+            action={group.more && (
+              <Button variant="ghost" size="sm" className="-mr-3 text-small font-normal text-fg-muted touch:h-11" onPress={() => openTab(group.more!.scope)}>
                 {t("memory.seeAll", { count: group.more.count })}
               </Button>
             )}
-          </div>
-          {/* A long group (the forgotten, one owner's) mounts only the rows in view. */}
-          <VirtualRows
-            className="mem-card"
-            items={group.facts}
-            getKey={(fact) => fact.id}
-            estimate={FACT_ROW_PX}
-            render={(fact) => (
-              <FactRow
-                fact={fact}
-                memories={memories}
-                owners={owners}
-                now={now}
-                showScope={onForgotten}
-                editing={editing === fact.id && reviewing?.id !== fact.id}
-                failed={actions.failed?.id === fact.id ? actions.failed.note : null}
-                {...handlers}
-              />
-            )}
-          />
-        </section>
+          >
+            {/* The strip has no room for the hint on a phone. */}
+            {phone && group.hint && <p className="mem-meta m-0">{group.hint}</p>}
+            {/* A long group (the forgotten, one owner's) mounts only the rows in view. */}
+            <VirtualRows
+              list
+              className={ROWS}
+              items={group.facts}
+              getKey={(fact) => fact.id}
+              estimate={FACT_ROW_PX}
+              render={(fact) => (
+                <FactRow
+                  fact={fact}
+                  memories={memories}
+                  owners={owners}
+                  now={now}
+                  showScope={onForgotten}
+                  editing={editing === fact.id && reviewing?.id !== fact.id}
+                  failed={actions.failed?.id === fact.id ? actions.failed.note : null}
+                  {...handlers}
+                />
+              )}
+            />
+          </ListGroup>
+        </div>
       ))}
 
       {onForgotten && groups.length > 0 && <p className="mem-meta mem-foot">{t("memory.forgottenHint")}</p>}
@@ -181,7 +185,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
 
       <Dialog title={t("memory.deleteTitle")} isOpen={deleting !== null} onClose={() => setDeleting(null)}>
         <p className="mem-meta">{t("memory.deleteBody")}</p>
-        <div className="mem-dialog-actions">
+        <DialogActions>
           <Button onPress={() => setDeleting(null)}>
             {t("common.cancel")}
           </Button>
@@ -195,7 +199,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
           >
             {t("memory.deleteForGood")}
           </Button>
-        </div>
+        </DialogActions>
       </Dialog>
     </Page>
   )
@@ -214,8 +218,9 @@ function FactsSkeleton() {
 /** Whose facts are shown, over the list or the map: everyone's or yours, and one project's or agent's. The list and the map share it. */
 export function OwnerControls({ tab, facts, onPick }: { tab: string; facts: readonly Memory[]; onPick: (tab: string) => void }) {
   const onForgotten = tab === "forgotten"
-  return (
-    <div className="mem-owners">
+  const phone = usePhone()
+  const controls = (
+    <>
       <Segmented
         label={t("memory.title")}
         options={[
@@ -226,8 +231,10 @@ export function OwnerControls({ tab, facts, onPick }: { tab: string; facts: read
         onChange={onPick}
       />
       {!onForgotten && tab !== "user" && <OwnerFilter tab={tab} facts={facts} onPick={onPick} />}
-    </div>
+    </>
   )
+  // A phone's bar has no room for them: they stand over the list.
+  return phone ? <div className="flex flex-wrap items-center justify-between gap-2">{controls}</div> : <PageControls>{controls}</PageControls>
 }
 
 /** The owner filter (on All): a menu of All, then Projects and Agents with each owner that holds facts and its count. */
@@ -333,7 +340,10 @@ function Teach({ tab, onTeach, firstUse }: { tab: string; onTeach: (scope: strin
           {t("memory.teachAction")}
         </Button>
       </form>
-      <div className="mem-meta">{m("savedTo", { owner: ownerName(teachScope(tab), owners) })}</div>
+      <div className="mem-meta" id="memory-audience">
+        <span>{m("savedTo", { owner: ownerName(teachScope(tab), owners) })}</span>
+        <span>{whoSees(teachScope(tab), owners)}</span>
+      </div>
       {/* Only fills the field, and only an empty one: saving is still the person's Teach. */}
       {firstUse && text === "" && (
         <Button

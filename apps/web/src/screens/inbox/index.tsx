@@ -1,12 +1,12 @@
-// Notifications (GPUI screens/inbox.rs): on top what waits on the person ("Waiting on you": approval and question
+// Notifications (GPUI screens/inbox.rs), a panel under the bell (app-header.tsx) and a page: on top what waits on the person ("Waiting on you": approval and question
 // cards, the Check cards and the tasks in Your turn, the longest wait first: it leads, with the view's one blue button); below, the last week by day (tasks closed, requests that expired,
 // what stopped and went on), today's with an unread dot and "Mark all as read" (this session only). All / Unread filter the history. Deciding here is the same
 // as deciding in the chat.
 // Like the GPUI inbox, a long list builds only the rows in view (the waiting cards and the history; short ones render plainly).
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, Note, Page, Segmented, Skeleton, cx } from "@zorel/ui"
-import { ShieldAlert } from "@zorel/icons"
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { AgentFace, Button, EmptyState, IconButton, ListGroup, Note, Page, Segmented, Skeleton, cx } from "@zorel/ui"
+import { Maximize, ShieldAlert } from "@zorel/icons"
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { Failed } from "../../components/loaded"
@@ -25,22 +25,28 @@ import { history, type Past, startOfDay } from "./history"
 import { NotifyInvite } from "./notify-invite"
 import { TopBar } from "../../shell/top-bar"
 import { ApCard } from "./approval-parts"
-import { ROW_LIST } from "../row-list"
+import { defineMessages } from "../../state/messages"
+import { ROWS } from "../agents/rows"
+
+const m = defineMessages({ en: { openPage: "Open the page" }, "pt-BR": { openPage: "Abrir página" } })
 
 type Filter = "all" | "pending" | "unread"
 
-/** Rows split by a hairline inside the card's padding; on a phone they sit on the page. */
-const RULE = "relative before:absolute before:top-0 before:right-5 before:left-5 before:z-1 before:h-px before:bg-border first:before:hidden data-[index='0']:before:hidden phone:before:inset-x-0"
 /** The request that leads: a lighter ground and an amber edge. */
-const LEAD = "relative bg-raised before:absolute before:top-4.5 before:bottom-4.5 before:left-0 before:w-0.5 before:rounded-r-full before:bg-warning phone:rounded-card phone:px-3"
+const LEAD = "relative bg-raised before:absolute before:top-4.5 before:bottom-4.5 before:left-0 before:w-0.5 before:rounded-r-full before:bg-warning"
 
 /** A card's height before it is measured. */
 const CARD_PX = 120
 const PAST_PX = 68
 
-export default function Inbox() {
+/** `onLeave`: this is the panel under the bell, which closes when something in it is opened; without it, the page. */
+export default function Inbox({ onLeave }: { onLeave?: () => void }) {
   const shell = useShell()
-  const navigate = useNavigate()
+  const go = useNavigate()
+  const navigate = (to: string) => {
+    onLeave?.()
+    go(to)
+  }
   const [filter, setFilter] = useState<Filter>("all")
   const [readBefore, setReadBefore] = useState(0)
   const [problem, setProblem] = useState<string>()
@@ -92,9 +98,11 @@ export default function Inbox() {
 
   const empty = cards.length === 0 && past.length === 0
   return (
-    <Page className="min-h-full" aria-label={t("notifications.title")}>
+    <Page list data-narrow={onLeave ? "" : undefined} className={cx("min-h-full", onLeave && "gap-0 pt-0 pb-0 [&>:first-child]:sticky [&>:first-child]:top-0 [&>:first-child]:z-2 [&>:first-child]:flex-none [&>:first-child]:-mx-(--page-pad) [&>:first-child]:bg-float")} aria-label={t("notifications.title")}>
       <TopBar title={t("notifications.title")}>
+        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
         <Segmented
+          role="tabs"
           label={t("notifications.title")}
           value={filter}
           onChange={(id) => setFilter(id as Filter)}
@@ -104,6 +112,7 @@ export default function Inbox() {
             { id: "unread", label: t("notifications.tabs.unread") }
           ]}
         />
+        {onLeave && <IconButton icon={Maximize} size="sm" label={m("openPage")} className="ml-auto" onPress={() => navigate(paths.inbox)} />}
       </TopBar>
       <NotifyInvite />
       {shell.failed && <Failed onRetry={shell.reload} detail={shell.failed} />}
@@ -115,11 +124,11 @@ export default function Inbox() {
         <EmptyState className="my-auto" scene="inbox" title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
       )}
       {cards.length > 0 && (
-        <Group title={t("notifications.waiting")} count={cards.length} note={t("notifications.waitingNote")}>
+        <ListGroup flat={!!onLeave} title={t("notifications.waiting")} count={cards.length} note={t("notifications.waitingNote")}>
           <VirtualRows
+            list
             items={cards}
-            className={ROW_LIST}
-            rowClassName={RULE}
+            className={ROWS}
             getKey={(c) => c.key}
             estimate={CARD_PX}
             reveal={shell.loaded && targetIndex >= 0 ? targetIndex : undefined}
@@ -140,14 +149,14 @@ export default function Inbox() {
               return first ? <div className={LEAD}>{row}</div> : row
             }}
           />
-        </Group>
+        </ListGroup>
       )}
       {groupByDay(past, Date.now()).map(({ day, entries }) => (
-        <Group key={day} title={day} action={entries.some((p) => p.unread) && <Button variant="ghost" size="sm" className="-mr-3 text-small font-normal text-fg-muted touch:h-11" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}>
-          <VirtualRows list className={ROW_LIST} rowClassName={RULE} items={entries} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
-        </Group>
+        <ListGroup key={day} flat={!!onLeave} title={day} action={entries.some((p) => p.unread) && <Button variant="ghost" size="sm" className="-mr-3 text-small font-normal text-fg-muted touch:h-11" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}>
+          <VirtualRows list className={ROWS} items={entries} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
+        </ListGroup>
       ))}
-      {shell.loaded && !shell.retryReviews && !shell.reviewsLoading && !empty && <p className="m-0 text-center text-small text-fg-muted">{t("inbox.thatsAll")}</p>}
+      {shell.loaded && !shell.retryReviews && !shell.reviewsLoading && !empty && <p className="m-0 py-6 text-center text-small text-fg-muted">{t("inbox.thatsAll")}</p>}
     </Page>
   )
 }
@@ -179,21 +188,6 @@ function Gone() {
     <div ref={box} tabIndex={-1} role="status">
       <Note>{t("chat.approvalGone")}</Note>
     </div>
-  )
-}
-
-function Group({ title, count, note, action, children }: { title: string; count?: number; note?: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4" aria-label={title}>
-      <div className="flex min-h-6 items-center gap-2">
-        <h2 className="m-0 flex-none text-title leading-title font-semibold tracking-[-0.02em] text-fg">{title}</h2>
-        {count !== undefined && <span className="text-small text-fg-muted tabular-nums">{count}</span>}
-        {note && <span className="truncate text-small text-fg-muted phone:hidden">· {note}</span>}
-        <span className="flex-1" />
-        {action}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -246,8 +240,8 @@ function YoursCard({ task, lead, onReview, onDone }: { task: Task; lead: boolean
         </ApCard.Who>
       </ApCard.Head>
       <ApCard.Actions>
-        <Button variant="ghost" size="sm" className={cx(ACTION, "font-normal text-fg-muted")} onPress={onDone}>{t("tasks.markDone")}</Button>
-        <Button variant={lead ? "primary" : "secondary"} size="sm" className={cx(ACTION, "min-w-24 phone:-order-1")} onPress={onReview}>{t("tasks.review")}</Button>
+        <Button size="sm" className={ACTION} onPress={onDone}>{t("tasks.markDone")}</Button>
+        <Button variant={lead ? "primary" : "secondary"} size="sm" className={cx(ACTION, "min-w-24 narrow:-order-1")} onPress={onReview}>{t("tasks.review")}</Button>
       </ApCard.Actions>
     </ApCard>
   )
@@ -258,7 +252,7 @@ function PastRow({ past, unread, onOpen }: { past: Past; unread: boolean; onOpen
   const index = agents.findIndex((a) => a.id === past.agentId)
   return (
     <>
-      <button type="button" data-unread={unread || undefined} onClick={onOpen} className="group flex min-h-(--row-h) w-full cursor-default items-center gap-3.5 border-0 bg-transparent px-5 py-3 text-left text-inherit [font:inherit] transition-colors duration-(--dur-fast) hover:bg-hover active:bg-select phone:px-0">
+      <button type="button" data-unread={unread || undefined} onClick={onOpen} className="group flex min-h-(--row-h) w-full cursor-default items-center gap-3.5 border-0 bg-transparent px-5 py-3 text-left text-inherit [font:inherit] transition-colors duration-(--dur-fast) hover:bg-hover active:bg-select phone:px-4">
         <AgentFace name={agentName(agents, past.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
         <span className="flex min-w-0 flex-1 flex-col">
           <ApCard.Title className="text-fg-muted group-data-[unread]:text-fg">{past.needsYou ? <ShieldAlert size={14} aria-hidden className="mr-1.5 inline align-[-2px] text-warning" /> : null}{past.title}</ApCard.Title>

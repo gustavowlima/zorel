@@ -4,7 +4,8 @@
 // agent sessions (Close) and connections (Disconnect), each with its use.
 // Left out: the workspaces' engines group (spec 023), which needs the shell's workspace list.
 import { formatBytes, formatPercent, formatAge, t } from "@zorel/i18n"
-import { Button, Chart, EmptyState, SettingsGroup, cx } from "@zorel/ui"
+import { Button, Chart, EmptyRow, ListGroup, ProgressMeter, SettingsGroup, StatStrip, cx } from "@zorel/ui"
+import { Chip, Gauge, Layers } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -15,7 +16,7 @@ import { Loaded } from "../../../components/loaded"
 import { clock } from "./format"
 import { daySamples, HISTORY_EVERY_MS, LIST_EVERY_MS, PART_SERIES, processLines, usageSplit, type LineAction, type OpenTarget, type ProcessLine, webLink } from "./rules/processes"
 import { shell } from "./shell"
-import { Actions, Column, Dot, Group, Muted, Panel, RowHint, RowTitle } from "./ui"
+import { Column, Dot, Group, Muted, Panel, RowHint } from "./ui"
 import type { ChatStatus, ProcessList, UsageSample } from "./types"
 
 /** Calls `reload` every `ms` while mounted. */
@@ -85,7 +86,7 @@ export default function Processes() {
               <Day list={l} samples={history.state.kind === "ready" ? history.state.data : []} />
               <Split usage={l.usage} />
               {lines.length === 0 ? (
-                <EmptyState compact scene="terminal" title={t("processes.empty")} hint={t("processes.emptyHint")} />
+                <EmptyRow title={t("processes.empty")} hint={t("processes.emptyHint")} />
               ) : (
                 <SettingsGroup title={`${t("processes.usage.runningNow")} · ${lines.length}`}>
                   {lines.map((line) => (
@@ -127,20 +128,13 @@ function Line({ line, onOpen, onAct }: { line: ProcessLine; onOpen: (t: OpenTarg
 
 /** On top, "Now": one card of three figures (memory, CPU, how many processes run) and the live mark. */
 function Now({ usage, running }: { usage: ProcessList["usage"]; running: number }) {
-  const stat = (label: string, value: string, hint: string) => (
-    <div className="flex flex-1 flex-col">
-      <Muted className="text-body-xs">{label}</Muted>
-      <span className="text-metric leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums phone:text-title">{value}</span>
-      <Muted className="text-body-xs">{hint}</Muted>
-    </div>
-  )
   return (
     <Group title={t("processes.usage.nowTitle")} aside={<span className="inline-flex items-center gap-1.5 text-small text-success"><Dot color="var(--color-success)" />{t("processes.usage.live")}</span>}>
-      <Panel className="flex px-4.5 py-3.5 [&>*+*]:border-l [&>*+*]:border-border [&>*]:pr-4 [&>*+*]:pl-5 phone:px-3 phone:[&>*]:pr-2 phone:[&>*+*]:pl-2.5">
-        {stat(t("processes.usage.memory"), formatBytes(usage.memory), t("processes.usage.ofMemory", { total: formatBytes(usage.totalMemory) }))}
-        {stat(t("processes.usage.cpu"), `${Math.round(usage.cpu)}%`, t("processes.usage.cores", { count: usage.cores }))}
-        {stat(t("processes.usage.processes"), String(running), t("processes.usage.processesHint"))}
-      </Panel>
+      <StatStrip label={t("processes.usage.nowTitle")} items={[
+        { label: t("processes.usage.memory"), icon: Chip, value: formatBytes(usage.memory), note: t("processes.usage.ofMemory", { total: formatBytes(usage.totalMemory) }) },
+        { label: t("processes.usage.cpu"), icon: Gauge, value: `${Math.round(usage.cpu)}%`, note: t("processes.usage.cores", { count: usage.cores }) },
+        { label: t("processes.usage.processes"), icon: Layers, value: running, note: t("processes.usage.processesHint") }
+      ]} />
     </Group>
   )
 }
@@ -150,39 +144,33 @@ function Day({ list, samples }: { list: ProcessList; samples: readonly UsageSamp
   const { points, peak, top } = daySamples(samples, list.usage, Date.now())
   const labels = points.map((p, i) => (i + 1 === points.length ? t("processes.usage.now") : clock(p.at)))
   return (
-    <Panel className="flex flex-col gap-3">
-      <Actions className="justify-between">
-        <span><RowTitle>{t("processes.usage.dayTitle")}</RowTitle>{" "}<Muted>{t("processes.usage.dayEvery")}</Muted></span>
-        <Muted>{t("processes.usage.peak", { value: formatBytes(peak) })}</Muted>
-      </Actions>
+    <ListGroup title={t("processes.usage.dayTitle")} note={t("processes.usage.dayEvery")} action={<Muted>{t("processes.usage.peak", { value: formatBytes(peak) })}</Muted>}>
+      <div className="flex flex-col gap-3 px-5 pt-6 pb-4 phone:px-0">
       <Chart
         label={t("processes.usage.dayTitle")}
         labels={labels}
-        series={[{ name: t("processes.usage.memory"), color: "var(--color-series-7)", values: points.map((p) => (p.memory / top) * 100), tips: points.map((p) => formatBytes(p.memory)) }]}
+        series={[{ name: t("processes.usage.memory"), color: "var(--color-series-1)", values: points.map((p) => (p.memory / top) * 100), tips: points.map((p) => formatBytes(p.memory)) }]}
         top={100}
-        className="h-32"
+        className="h-48"
         show={() => ""}
       />
       {samples.length < 2 && <Muted>{t("processes.usage.dayEmpty")}</Muted>}
-    </Panel>
+      </div>
+    </ListGroup>
   )
 }
 
 /** Where Zorel's memory goes: one bar split by part in its colour, and a legend with each part's share. */
 function Split({ usage }: { usage: ProcessList["usage"] }) {
   const split = usageSplit(usage)
-  if (!split) return null
-  const several = split.parts.length > 1 // one part is the whole: a full bar says nothing
+  // One part is the whole: the memory above already says it.
+  if (!split || split.parts.length < 2) return null
   const color = (id: keyof typeof PART_SERIES) => `var(--color-series-${PART_SERIES[id]})`
   return (
     <Group title={t("processes.usage.split")}>
       <Panel className="flex flex-col gap-3">
-        {several && (
-          <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={split.parts.map((p) => `${t(`processes.usage.parts.${p.id}` as const)} ${formatPercent(p.share)}`).join(", ")}>
-            {split.parts.map((p) => <span key={p.id} style={{ flexBasis: `${p.share * 100}%`, background: color(p.id) }} />)}
-          </div>
-        )}
-        <div className={cx("grid gap-x-6 gap-y-2", several && "grid-cols-2 max-[640px]:grid-cols-1")}>
+        <ProgressMeter kind="stacked" className="h-2 flex-none" label={split.parts.map((p) => `${t(`processes.usage.parts.${p.id}` as const)} ${formatPercent(p.share)}`).join(", ")} parts={split.parts.map((p) => ({ share: p.share, color: color(p.id) }))} />
+        <div className="grid grid-cols-2 gap-x-6 gap-y-2 max-[640px]:grid-cols-1">
           {split.parts.map((p) => (
             <span key={p.id} className="flex items-center gap-2 text-fg-secondary">
               <Dot color={color(p.id)} />

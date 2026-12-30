@@ -27,6 +27,8 @@ export interface CommentServiceShape {
   edit(who: Principal, artifact: string, thread: string, comment: string, body: unknown): Effect.Effect<Thread, CommentRefused>
   /** The thread after, or null when that was its last comment and the thread went with it. */
   remove(who: Principal, artifact: string, thread: string, comment: string): Effect.Effect<Thread | null, CommentRefused>
+  /** The whole conversation, replies included: only whoever started it (anyone else who may edit resolves it). */
+  removeThread(who: Principal, artifact: string, thread: string): Effect.Effect<void, CommentRefused>
   setStatus(who: Principal, artifact: string, thread: string, status: ThreadStatus): Effect.Effect<Thread, CommentRefused>
   /** Drags a board pin to a new place: the author or an editor; board threads only. */
   move(who: Principal, artifact: string, thread: string, anchor: Anchor): Effect.Effect<Thread, CommentRefused>
@@ -175,6 +177,16 @@ export const makeCommentService = (store: Store["Service"], reader: Context.Serv
         const threadGone = yield* store.deleteComment(c)
         yield* publish(artifact, thread, t.rev + 1)
         return threadGone ? null : yield* viewOf(thread)
+      }),
+
+    removeThread: (who, artifact, thread) =>
+      Effect.gen(function* () {
+        yield* reach(who, artifact, "comment")
+        const t = yield* threadOf(artifact, thread)
+        if (t.authorType !== who.type || t.authorId !== who.id) return yield* refuse("forbidden", "Only whoever started the thread can delete it.")
+        yield* limited(who)
+        yield* store.deleteThread(thread)
+        yield* publish(artifact, thread, t.rev + 1)
       }),
 
     setStatus: (who, artifact, thread, status) =>

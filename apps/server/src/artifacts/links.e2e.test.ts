@@ -128,3 +128,30 @@ test("wrong passwords are counted per link: past the limit even the right one wa
   expect(await guess("hunter22")).toBe(429)
   expect(await guess("wrong-again")).toBe(429)
 })
+
+test("a link carries what the page needs, and opens the artifact's own pictures and no one else's", async () => {
+  await api("/api/artifact-storage/public-links", json("PUT", { enabled: true }))
+  const board = (await (await api("/api/artifacts", json("POST", { kind: "board", title: "Mapa da loja" }))).json()) as { id: string }
+  const picture = async (query: string) =>
+    ((await (await api(`/api/artifacts/upload${query}`, { method: "POST", body: "png", headers: { "x-file-name": "foto.png", "content-type": "image/png" } })).json()) as { id: string }).id
+  const [own, other] = [await picture(`?parent=${board.id}`), await picture("")]
+  const { path, link } = (await (await api(`/api/artifacts/${board.id}/links`, json("POST", { password: "hunter22" }))).json()) as { path: string; link: { id: string } }
+  const get = (rest: string, password?: string) => fetch(`${base}${path}${rest}`, { headers: password ? { "x-zorel-link-password": password } : {} })
+  const shown = (await (await api(`/api/artifacts/${other}/links`, json("POST", {}))).json()) as { path: string }
+  const page = await fetch(`${base}${shown.path}`)
+  expect([page.status, page.headers.get("x-zorel-kind"), decodeURIComponent(page.headers.get("x-zorel-title") ?? "")]).toEqual([200, "image", "foto.png"])
+  expect(await (await get(`/parts/${own}`, "hunter22")).text()).toBe("png")
+  expect([(await get(`/parts/${own}`)).status, (await get(`/parts/${other}`, "hunter22")).status, (await get(`/parts/${board.id}`, "hunter22")).status]).toEqual([401, 404, 404])
+  // Asking what the link needs, with no password, is not a wrong guess.
+  for (let i = 0; i < 12; i++) expect((await get("")).status).toBe(401)
+  expect((await get(`/parts/${own}`, "hunter22")).status).toBe(200)
+  await api(`/api/artifact-links/${link.id}`, { method: "DELETE" })
+  expect((await get(`/parts/${own}`, "hunter22")).status).toBe(404)
+})
+
+test("a table file's rows open through its link", async () => {
+  const id = ((await (await api("/api/artifacts/upload", { method: "POST", body: "a,b\n1,2\n", headers: { "x-file-name": "fretes.csv", "content-type": "text/csv" } })).json()) as { id: string }).id
+  const { path } = (await (await api(`/api/artifacts/${id}/links`, json("POST", {}))).json()) as { path: string }
+  expect(JSON.stringify(await (await fetch(`${base}${path}/sheet`)).json())).toContain('"1","2"')
+  expect(((await (await api(`/api/artifacts/${id}/links`)).json()) as Array<{ uses: number }>)[0]!.uses).toBe(0)
+})

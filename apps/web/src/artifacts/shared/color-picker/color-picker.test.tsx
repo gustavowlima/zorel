@@ -1,16 +1,17 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeAll, expect, test, vi } from "vitest"
 import { ColorPicker, type PickerLabels } from "./index"
+import { loadRecents } from "./recents"
 
 beforeAll(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }))
-afterEach(cleanup)
+afterEach(() => { cleanup(); localStorage.clear() })
 
 const labels: PickerLabels = { color: "Color", custom: "Custom color", hex: "Hex color", invalid: "Use #rrggbb", mixed: "Mixed" }
 const NAMES: Record<string, string> = { red: "Red", blue: "Blue", pink: "Pink", "#aabbcc": "#aabbcc" }
 
-const sample = (over: { value?: string; onChange?: (v: string) => void; onCustom?: (h: string) => void } = {}) =>
+const sample = (over: { value?: string; onChange?: (v: string) => void } = {}) =>
   render(
-    <ColorPicker value={over.value ?? "blue"} onChange={over.onChange ?? vi.fn()} onCustom={over.onCustom ?? vi.fn()} nameOf={(v) => NAMES[v] ?? v} cssOf={(v) => (v.startsWith("#") ? v : "tomato")} labels={labels}>
+    <ColorPicker kind="test" value={over.value ?? "blue"} onChange={over.onChange ?? vi.fn()} nameOf={(v) => NAMES[v] ?? v} cssOf={(v) => (v.startsWith("#") ? v : "tomato")} labels={labels}>
       <ColorPicker.Trigger />
       <ColorPicker.Panel>
         <ColorPicker.Palette label="Palette" rows={[["red", "blue", "pink"], ["#fdd", "#ddf"]]} />
@@ -66,8 +67,8 @@ test("Escape closes the panel", () => {
 })
 
 test("custom colour: only a valid hex is applied and remembered", () => {
-  const onChange = vi.fn(), onCustom = vi.fn()
-  sample({ onChange, onCustom })
+  const onChange = vi.fn()
+  sample({ onChange })
   open()
   fireEvent.click(screen.getByRole("radio", { name: "Custom color" }))
   const field = screen.getByRole("textbox", { name: "Hex color" })
@@ -78,5 +79,28 @@ test("custom colour: only a valid hex is applied and remembered", () => {
   fireEvent.change(field, { target: { value: "ABCDEF" } })
   fireEvent.keyDown(field, { key: "Enter" })
   expect(onChange).toHaveBeenCalledWith("#abcdef")
-  expect(onCustom).toHaveBeenCalledWith("#abcdef")
+  expect(loadRecents("test")[0]).toBe("#abcdef")
+})
+
+test("opening the custom colour and leaving it changes nothing", () => {
+  const onChange = vi.fn()
+  sample({ onChange })
+  open()
+  fireEvent.click(screen.getByRole("radio", { name: "Custom color" }))
+  fireEvent.blur(screen.getByRole("textbox", { name: "Hex color" }))
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test("the document's colours lead with the last used; a custom one of another document stands apart", () => {
+  localStorage.setItem("zorel.colors.recent.test", JSON.stringify(["blue", "#123456"]))
+  render(
+    <ColorPicker kind="test" value="red" onChange={vi.fn()} nameOf={(v) => NAMES[v] ?? v} cssOf={(v) => v} labels={labels}>
+      <ColorPicker.Trigger />
+      <ColorPicker.StandardPanel rows={[["red", "pink"]]} used={["red", "blue"]} usedLabel="In this document" />
+    </ColorPicker>
+  )
+  open()
+  const names = (group: string) => within(screen.getByRole("radiogroup", { name: group })).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))
+  expect(names("In this document")).toEqual(["Blue", "Red"])
+  expect(names("Recent")).toEqual(["#123456"])
 })

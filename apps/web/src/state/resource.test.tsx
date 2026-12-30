@@ -49,6 +49,26 @@ test.each(["503 Service Unavailable: service unavailable", "service unavailable"
   }
 })
 
+test("an engine out of reach leaves what was on screen; a refusal takes it away", async () => {
+  vi.useFakeTimers()
+  try {
+    let answer: () => Promise<string> = async () => "chats"
+    const { result } = renderHook(() => useResource(() => answer(), [], "kept"))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    answer = async () => Promise.reject(new Error("502 Bad Gateway"))
+    act(() => result.current.reload())
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(result.current.state).toEqual({ kind: "ready", data: "chats", reloading: false })
+    expect(renderHook(() => useResource(() => answer(), [], "kept")).result.current.state.kind).toBe("ready") // another screen too
+    answer = async () => Promise.reject(new Error('{"_tag":"Forbidden"}'))
+    act(() => result.current.reload())
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(result.current.state.kind).toBe("failed")
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("an engine that stays down fails after that one retry, and a refusal is never asked again", async () => {
   vi.useFakeTimers()
   try {

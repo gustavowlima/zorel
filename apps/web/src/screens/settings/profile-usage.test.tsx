@@ -1,9 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render as mount, screen } from "@testing-library/react"
 import type { WebProfile } from "@zorel/client"
+import type { ReactElement } from "react"
+import { MemoryRouter } from "react-router"
 import { afterEach, expect, test } from "vitest"
 import { ProfileUsage } from "./profile-usage"
 
 afterEach(cleanup)
+const render = (ui: ReactElement) => mount(ui, { wrapper: MemoryRouter })
 
 const DAY = 86_400_000
 const start = Date.UTC(2026, 0, 1)
@@ -13,23 +16,22 @@ const usage = (tokens: number[]): WebProfile["usage"] => ({
   peakTokens: Math.max(0, ...tokens), longestTurnMs: 1_549_000, longestStreak: 3, currentStreak: 1, activeDays: tokens.filter(Boolean).length
 })
 
-test("the profile shows its five totals and the activity map switches view", () => {
+test("the profile shows its totals and the activity map switches view", () => {
   render(<ProfileUsage usage={usage([0, 2_000_000, 500_000, 0, 1_000_000])} />)
-  const totals = within(screen.getByLabelText("Your usage"))
-  expect(totals.getByText("Longest task").nextSibling?.textContent).toBe("25m 49s")
-  expect(totals.getByText("Longest streak").nextSibling?.textContent).toBe("3 days")
-  expect(totals.getByText("Current streak").nextSibling?.textContent).toBe("1 day")
+  expect(screen.getByText("Longest task").nextSibling?.textContent).toBe("25m 49s")
+  expect(screen.getByText("Longest streak").nextSibling?.textContent).toBe("3 days")
+  expect(screen.getByText("Current streak").nextSibling?.textContent).toBe("1 day")
 
   expect(screen.getByRole("img", { name: "Token activity: Daily" })).toBeTruthy()
-  expect(screen.getByRole("tab", { name: "Daily" }).getAttribute("aria-selected")).toBe("true")
-  fireEvent.click(screen.getByRole("tab", { name: "Cumulative" }))
+  expect(screen.getByRole("radio", { name: "Daily" }).getAttribute("aria-checked")).toBe("true")
+  fireEvent.click(screen.getByRole("radio", { name: "Cumulative" }))
   expect(screen.getByRole("img", { name: "Token activity: Cumulative" })).toBeTruthy()
   expect(screen.getByText("Everything used up to each day.")).toBeTruthy()
 })
 
 test("with no recorded use the map gives way to a note", () => {
   render(<ProfileUsage usage={usage([0, 0, 0])} />)
-  expect(screen.queryByRole("tab", { name: "Daily" })).toBeNull()
+  expect(screen.queryByRole("radio", { name: "Daily" })).toBeNull()
   expect(screen.getByText(/appear here/)).toBeTruthy()
 })
 

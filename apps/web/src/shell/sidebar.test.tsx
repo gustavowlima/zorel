@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
-import { MemoryRouter, useLocation } from "react-router"
+import { useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
   workspaces: { renameChat: vi.fn(), removeChat: vi.fn(), removeProject: vi.fn(), reorderChats: vi.fn(), reorderProjects: vi.fn(), createChannel: vi.fn(), createProject: vi.fn(), repositories: vi.fn(async () => ({ git: "ready", repositories: [] })), folders: vi.fn(), paused: vi.fn(), setPaused: vi.fn() },
+  projects: { update: vi.fn() },
   usage: { accounts: vi.fn(), readLimits: vi.fn() },
   settings: { serverVersion: vi.fn(async () => ({ current: null, latest: null, behind: false })) }
 }))
@@ -13,6 +14,7 @@ vi.mock("../engine", () => ({ engine }))
 
 import { type Platform, setPlatform } from "../platform"
 import { resetPrefs, updatePrefs } from "./prefs"
+import { AppHeader } from "./app-header"
 import { Rail } from "./rail"
 import { Sidebar } from "./sidebar"
 import { ShortcutsProvider } from "./shortcuts"
@@ -42,26 +44,41 @@ const data = (over: Partial<ShellData> = {}): Partial<ShellData> => ({
   ...over
 })
 const onFold = vi.fn()
+const onPalette = vi.fn()
 const onPause = vi.fn()
 const show = (d: Partial<ShellData> = data(), at = "/chat/none") =>
   render(
     <ShortcutsProvider defaultOptions={{ platform: "mac" }}>
       <Shell data={d} at={at}>
-        <Rail pause={{ paused: false, toggle: onPause }} onPalette={() => {}} lists={{ open: true, toggle: onFold }} />
-        <Sidebar onFold={onFold} />
+        <AppHeader onPalette={onPalette} column={{ open: true, toggle: onFold }} />
+        <Rail pause={{ paused: false, toggle: onPause }} lists={{ open: true, toggle: onFold }} />
+        <Sidebar />
         <Where />
       </Shell>
     </ShortcutsProvider>
   )
 
-test("the places open their screens by icon, and Notifications is the bell at the foot", () => {
+test("the places open their screens by icon, and the header has the search, the column and the bell", async () => {
   show(data({ pending: 3 }))
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  expect(within(nav).getAllByRole("treeitem").map((i) => i.getAttribute("aria-label"))).toEqual(["Search or go to…", "Home", "Chats", "Projects", "Tasks", "Agenda", "Agents", "More"])
+  expect(within(nav).getAllByRole("treeitem").map((i) => i.getAttribute("aria-label"))).toEqual(["Home", "Chats", "Tasks", "Agenda", "Agents", "Artifacts", "Usage", "More"])
   fireEvent.click(within(nav).getByRole("treeitem", { name: "Agenda" }))
   expect(screen.getByTestId("where").textContent).toBe("/agenda")
   fireEvent.click(screen.getByRole("button", { name: "Notifications, 3" }))
+  expect(screen.getByRole("dialog", { name: "Notifications" })).toBeTruthy() // over the screen one is on
+  expect(screen.getByTestId("where").textContent).toBe("/agenda")
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Notifications" }), { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  fireEvent.click(screen.getByRole("button", { name: "Notifications, 3" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Open the page" }))
   expect(screen.getByTestId("where").textContent).toBe("/inbox")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  fireEvent.click(screen.getByRole("button", { name: "Search or go to…" }))
+  expect(onPalette).toHaveBeenCalledOnce()
+  onFold.mockClear()
+  fireEvent.click(screen.getByRole("button", { name: /Show or hide the chats sidebar/ }))
+  expect(onFold).toHaveBeenCalledOnce()
+  onFold.mockClear()
 })
 
 test("Chats goes back to the chat last open, else to the one whose turn it is; pressed again, it folds the lists", () => {
@@ -77,6 +94,18 @@ test("Chats goes back to the chat last open, else to the one whose turn it is; p
   expect(onFold).not.toHaveBeenCalled()
   go("Chats")
   expect(onFold).toHaveBeenCalledOnce()
+})
+
+test("the Usage icon shows each account and what is left of its limits under the pointer", async () => {
+  engine.usage.readLimits.mockResolvedValue(undefined)
+  engine.usage.accounts.mockResolvedValue([{ id: "a", provider: "claude", kind: "subscription", label: "Claude Max", identity: null, loggedIn: true, limitedUntil: null, usage: { readAt: 1, windows: [{ id: "five_hour", usedPercent: 62, resetsAt: null }] } }])
+  show()
+  const usage = within(screen.getByRole("tree", { name: "Navigation" })).getByRole("treeitem", { name: "Usage" })
+  fireEvent.pointerEnter(usage, { pointerType: "mouse" })
+  expect(await screen.findByText("Claude Max")).toBeTruthy()
+  expect(screen.getByText("38% left")).toBeTruthy()
+  fireEvent.pointerLeave(usage)
+  expect(screen.queryByText("Claude Max")).toBeNull()
 })
 
 test("the open place is marked, and Tab stops once on the places", () => {
@@ -149,11 +178,12 @@ test("a channel has a lock only where others are shared", () => {
   expect([lock(/Mine/), lock(/Ours/)]).toEqual([true, false])
 })
 
-test("in Projects a press on a project opens its page, and the open one is marked", () => {
-  show(data(), "/projects")
+test("a press on a project opens its page from any screen, and the open one is marked and unfolded", () => {
+  show(data(), "/chat/none")
   fireEvent.click(screen.getByRole("treeitem", { name: /Atlas/ }))
   expect(screen.getByTestId("where").textContent).toBe("/projects/p1")
   expect(screen.getByRole("treeitem", { name: /Atlas/ }).dataset.active).toBe("true")
+  expect(screen.getByText("In project")).toBeTruthy()
 })
 
 test("the project of the open chat folds too, and stands for the chat while folded", () => {
@@ -162,11 +192,11 @@ test("the project of the open chat folds too, and stands for the chat while fold
   const row = () => screen.getByRole("treeitem", { name: /Atlas/ })
   expect(screen.getByText("In project")).toBeTruthy()
   expect(row().dataset.active).toBeUndefined()
-  fireEvent.click(row())
+  fireEvent.click(screen.getByRole("button", { name: "Hide the chats of Atlas" }))
   expect(screen.queryByText("In project")).toBeNull()
   expect(row().getAttribute("aria-expanded")).toBe("false")
   expect(row().dataset.active).toBe("true")
-  fireEvent.click(row())
+  fireEvent.click(screen.getByRole("button", { name: "Show the chats of Atlas" }))
   expect(screen.getByText("In project")).toBeTruthy()
 })
 
@@ -193,6 +223,8 @@ test("it says there is nothing only when the lists really came empty", () => {
   const empty = () => screen.queryAllByText("No channels yet").length
   show(data({ ...none, loaded: false }))
   expect(empty()).toBe(0)
+  expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy() // the shape of the lists, not their titles alone
+  expect(screen.queryByText("Channels")).toBeNull()
   expect(screen.queryByRole("alert")).toBeNull()
   cleanup()
   const reload = vi.fn()
@@ -223,7 +255,7 @@ test("Rename trims the name and sends it", async () => {
   show()
   fireEvent.click(screen.getByRole("button", { name: "More actions for Old plan" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-  const field = await screen.findByLabelText("Rename")
+  const field = await screen.findByLabelText("Name")
   fireEvent.change(field, { target: { value: "  Better plan  " } })
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(engine.workspaces.renameChat).toHaveBeenCalledWith("old", "Better plan"))
@@ -258,6 +290,22 @@ test("a project menu: overview, new chat in it, delete after asking", async () =
   fireEvent.click(await screen.findByRole("menuitem", { name: "Delete project" }))
   fireEvent.click(await screen.findByRole("button", { name: "Delete project" }))
   await waitFor(() => expect(engine.workspaces.removeProject).toHaveBeenCalledWith("p1"))
+})
+
+test("a project's folder takes a colour, and gives it back when it was not saved", async () => {
+  show(data({ projects: [{ ...project("p1", "Atlas"), color: "coral" }] }))
+  const row = screen.getByRole("treeitem", { name: /Atlas/ })
+  expect(row.querySelector("svg")?.style.color).toBe("var(--color-agent-6)")
+  engine.projects.update.mockReset().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("down"))
+  fireEvent.click(screen.getByRole("button", { name: "More actions for Atlas" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Folder colour" }))
+  const dialog = await screen.findByRole("dialog", { name: "Folder colour of Atlas" })
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Sky" }))
+  expect(engine.projects.update).toHaveBeenCalledWith("p1", { color: "sky" })
+  fireEvent.click(within(dialog).getByRole("radio", { name: "No colour" }))
+  expect(engine.projects.update).toHaveBeenLastCalledWith("p1", { color: null })
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("not saved")
+  expect((within(dialog).getByRole("radio", { name: "Coral" }) as HTMLInputElement).checked).toBe(true)
 })
 
 // jsdom has no layout: each row of the list gets a place, 20px tall, in the order it is drawn.
@@ -299,7 +347,7 @@ test("a press that barely moves is a click; over its own place, or with Escape, 
   expect(tasks.dataset.lifted).toBeUndefined()
   fireEvent.pointerUp(window)
   drag(tasks, middle(tasks) + 8, middle(tasks))
-  expect(slot()!.style.top).toBe("60px")
+  expect(slot()!.style.top).toBe("40px")
   fireEvent.pointerUp(window)
   drag(tasks, 500, middle(tasks))
   expect(slot()).toBeTruthy()
@@ -319,13 +367,13 @@ test("a place dragged to a new spot is remembered on this computer", () => {
   expect(JSON.parse(localStorage.getItem("zorel.prefs")!).places[0]).toBe("nav-agents")
 })
 
-test("the last places wait in More, with usage, settings and the pause; it is marked while one of them is open", async () => {
+test("the last places wait in More, with settings and the pause; it is marked while one of them is open", async () => {
   show()
   const nav = screen.getByRole("tree", { name: "Navigation" })
   const more = () => within(nav).getByRole("treeitem", { name: "More", hidden: true })
   fireEvent.click(more())
   const panel = await screen.findByRole("dialog", { name: "More" })
-  expect(within(panel).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Routines", "Memory", "Artifacts", "Usage", "Settings", "Pause all agents", "Customize sidebar"])
+  expect(within(panel).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Routines", "Memory", "Settings", "Pause all agents", "Customize sidebar"])
   expect(document.activeElement?.textContent).toBe("Routines")
   fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
   fireEvent.click(within(panel).getByRole("menuitem", { name: "Memory" }))
@@ -338,14 +386,30 @@ test("the last places wait in More, with usage, settings and the pause; it is ma
 })
 
 test("Customize sidebar chooses the places that stay", async () => {
+  onPause.mockClear()
   show()
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.getAttribute("aria-label")).slice(1)
+  const names = () => within(nav).getAllByRole("treeitem", { hidden: true }).map((i) => i.getAttribute("aria-label"))
   fireEvent.click(within(nav).getByRole("treeitem", { name: "More" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Customize sidebar" }))
   fireEvent.click(screen.getByRole("checkbox", { name: "Tasks", checked: true }))
-  for (const name of ["Memory", "Artifacts"]) fireEvent.click(screen.getByRole("checkbox", { name, checked: false }))
-  expect(names()).toEqual(["Home", "Chats", "Projects", "Agenda", "Agents", "Memory", "Artifacts", "More"])
+  for (const name of ["Memory", "Pause all agents"]) fireEvent.click(screen.getByRole("checkbox", { name, checked: false }))
+  expect(names()).toEqual(["Home", "Chats", "Agenda", "Agents", "Memory", "Artifacts", "Usage", "Pause all agents", "More"])
+  fireEvent.click(within(nav).getByRole("treeitem", { name: "Pause all agents", hidden: true }))
+  expect(onPause).toHaveBeenCalledOnce()
+})
+
+test("whoever never chose their places gets the new ones; a choice stays", () => {
+  const shown = (hidden: string[]) => {
+    localStorage.setItem("zorel.prefs", JSON.stringify({ hidden }))
+    resetPrefs()
+    show()
+    const names = within(screen.getByRole("tree", { name: "Navigation" })).getAllByRole("treeitem").map((i) => i.getAttribute("aria-label"))
+    cleanup()
+    return names
+  }
+  expect(shown(["nav-routines", "nav-memory", "nav-artifacts", "c1"])).toEqual(["Home", "Chats", "Tasks", "Agenda", "Agents", "Artifacts", "Usage", "More"])
+  expect(shown(["nav-memory", "nav-artifacts"])).toEqual(["Home", "Chats", "Tasks", "Agenda", "Agents", "Routines", "Usage", "More"])
 })
 
 test("a pinned channel comes first; a hidden one waits behind Show more unless it needs you", async () => {
