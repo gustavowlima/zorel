@@ -19,7 +19,7 @@ import { useShell } from "../../shell/store"
 import type { Approval, Task, UncertainStep } from "../../shell/types"
 import type { MeetingPending } from "@zorel/client"
 import { mm } from "../agenda/meeting-bot-messages"
-import { ApprovalCard } from "./approval-card"
+import { WaitingCard } from "./approval-card"
 import { groupByDay } from "../settings/audit-rules"
 import { history, type Past, startOfDay } from "./history"
 import { NotifyInvite } from "./notify-invite"
@@ -141,7 +141,7 @@ export default function Inbox({ onLeave }: { onLeave?: () => void }) {
                   <YoursCard task={c.task} lead={first} onReview={() => openChat(workChat(c.task))} onDone={() => engine.approvals.closeTask(c.task.id).then(() => {}, (e: Error) => setProblem(e.message))} />
                 ) : c.kind === "card" ? (
                   <Target approval={c.approval} selected={c.key === target} done={focused}>
-                    <ApprovalCard approval={c.approval} onDecide={decide} onOpenChat={openChat} focus={first} list />
+                    <WaitingCard approval={c.approval} onDecide={decide} onOpenChat={openChat} focus={first} />
                   </Target>
                 ) : (
                   <CheckCard step={c.step} lead={first} routine={routines.state.kind === "ready" ? routines.state.data.find((r) => r.id === c.step.routineId)?.name : undefined} onOpen={() => navigate(`/routines/${c.step.routineId}/runs/${c.step.runId}`)} />
@@ -195,7 +195,7 @@ const ACTION = "phone:h-11"
 
 function CheckCard({ step, routine, lead, onOpen }: { step: UncertainStep; routine?: string; lead: boolean; onOpen: () => void }) {
   return (
-    <ApCard look="row">
+    <ApCard>
       <ApCard.Head>
         <ShieldAlert size={20} aria-hidden className="mx-1.5 shrink-0 text-warning" />
         <ApCard.Who>
@@ -213,7 +213,7 @@ function CheckCard({ step, routine, lead, onOpen }: { step: UncertainStep; routi
 /** A finished meeting whose actions and questions still wait for the person to accept or dismiss them. */
 function MeetingCard({ meeting, lead, onOpen }: { meeting: MeetingPending; lead: boolean; onOpen: () => void }) {
   return (
-    <ApCard look="row">
+    <ApCard>
       <ApCard.Head>
         <ApCard.Who>
           <ApCard.Title>{meeting.title || mm("meetingDetails")}</ApCard.Title>
@@ -231,7 +231,7 @@ function YoursCard({ task, lead, onReview, onDone }: { task: Task; lead: boolean
   const { agents } = useShell()
   const index = agents.findIndex((a) => a.id === task.agentId)
   return (
-    <ApCard look="row">
+    <ApCard>
       <ApCard.Head>
         <AgentFace name={agentName(agents, task.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={32} />
         <ApCard.Who>

@@ -23,7 +23,7 @@ export const ROW_ACTIONS = "absolute top-full -left-1 mt-1 flex h-6 items-center
 
 /** The one frame of everything a reply holds that is not prose: a table, code, a drawing, what it changed, a task. It takes the whole column. */
 export const FRAME = "overflow-hidden rounded-card border border-border bg-surface"
-/** The cards under a reply (what it made, the browser it used), side by side in one width. */
+/** The cards under a reply (what it made), side by side in one width. */
 export const CARDS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3 empty:hidden"
 /** A line inside a frame: its icon, what it is, its actions at the end. */
 export const FRAME_LINE = "flex min-h-11 items-center gap-2.5 py-1 pr-1.5 pl-5 touch:min-h-13 phone:pl-4"

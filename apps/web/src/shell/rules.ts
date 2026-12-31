@@ -77,6 +77,29 @@ export function requestText(a: Pick<Approval, "kind" | "args" | "summary">): str
   }
 }
 
+/** How what a request holds is read: a command or an address as code, a change as its lines, an object as its fields, the rest as text. */
+export type RequestBody = { look: "code" | "diff" | "text"; text: string } | { look: "fields"; fields: ReadonlyArray<readonly [name: string, value: string]> }
+
+const fieldsOf = (text: string): [string, string][] | undefined => {
+  try {
+    const value: unknown = JSON.parse(text)
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+    return Object.entries(value).map(([name, v]) => [name, typeof v === "string" ? v : JSON.stringify(v, null, 2)])
+  } catch {
+    return undefined // plain text, or cut by the server (too long)
+  }
+}
+
+/** What a card shows between its title and its buttons; undefined when the title says it all. */
+export function requestBody(a: Approval): RequestBody | undefined {
+  if (!a.args && !a.title) return undefined // its summary is the title
+  const text = requestText(a)
+  if (a.kind === "edit" && text !== a.args) return { look: "diff", text }
+  const fields = fieldsOf(text)
+  if (fields) return fields.length > 0 ? { look: "fields", fields } : undefined
+  return text.trim() ? { look: a.kind === "command" || a.kind === "network" || a.kind === "edit" || a.cwd ? "code" : "text", text } : undefined
+}
+
 /** A decided card's short title: a proposal as "New agent: Rex" or "Changes to Rex", else the summary, else the tool. */
 export function receiptTitle(a: Approval): string {
   const p = a.proposal

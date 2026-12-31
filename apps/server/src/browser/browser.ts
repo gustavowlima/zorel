@@ -610,6 +610,8 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
     /** Agent tools pass here first: a person holding the browser blocks them. */
     guard: (chatId: string) =>
       Effect.suspend(() => (chat(chatId).userControl ? Effect.fail(new BrowserError({ message: "A person has control of the browser right now. Wait for them to hand it back, then read the page again." })) : Effect.void)),
+    /** Where an agent's cursor is on its page now; undefined while a person holds the browser. */
+    lastAct: (chatId: string) => (chat(chatId).userControl ? undefined : chat(chatId).lastAct),
     setNextDialog: (chatId: string, accept: boolean, text?: string) => {
       chat(chatId).nextDialog = { accept, text }
     },
@@ -737,8 +739,9 @@ export const driveBrowserPage = Effect.fnUntraced(function* (page: Page, f: Pane
   }
 })
 
-// GET /api/browser/picture?chat=…&owner=… : one browser's picture now (JPEG), for the browser card in a reply; 204
-// when that browser has no tab. Behind the same session check as the rest of /api.
+// GET /api/browser/picture?chat=…&owner=… : one browser now, for the browser card in a reply: its picture (JPEG in
+// base64), its address and what an agent does there (BrowserAct), read together so the cursor stands on the page it points
+// at; 204 when that browser has no tab. Behind the same session check as the rest of /api.
 export const BrowserPicture = HttpRouter.add(
   "GET",
   "/api/browser/picture",
@@ -759,7 +762,9 @@ export const BrowserPicture = HttpRouter.add(
     if (b.hiddenFrom(chatId, me)) return HttpServerResponse.empty({ status: 204 })
     const shot = (yield* b.previews(chatId, CARD_SCALE))[owner]
     if (!shot) return HttpServerResponse.empty({ status: 204 })
-    return HttpServerResponse.uint8Array(Buffer.from(shot, "base64"), { contentType: "image/jpeg", headers: { "cache-control": "no-store" } })
+    const mine = (yield* b.tabs(chatId)).filter((tab) => tab.owner === owner)
+    const url = (mine.find((tab) => tab.active) ?? mine.at(-1))?.url
+    return HttpServerResponse.jsonUnsafe({ picture: shot, url, act: b.lastAct(chatId) }, { headers: { "cache-control": "no-store" } })
   })
 )
 const CARD_SCALE = 0.6 // a reply's browser card is about half the page's width

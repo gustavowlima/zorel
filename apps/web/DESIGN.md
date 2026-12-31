@@ -241,8 +241,11 @@ People are circles with initials (`PersonAvatar`), so people and agents never lo
 - **A request in parts** (`rows/work-card.tsx`): a card up to 520px. Closed: title, how many are ready, a bar with a piece per part, who is
   working, the time so far and about how much is left (from the pace, no tokens). Open: the parts as steps, ready first. What waits for you is always in sight.
 - Resting on an agent's face, name or `@mention` opens its card: role, where it works now, what it does, model, limits, memory.
-- A request that waits is a card with a thin amber ring inside the reply: Allow (blue), Deny,
-  Always allow. Once answered it is one quiet line. Questions use the same frame.
+- **A request that waits** is one frame whatever is asked (`inbox/request-frame.tsx`), in the reply (a card with a thin amber ring), in the dialog over
+  the chat and in Notifications: its kind's icon on amber, what it wants, what it holds in a box, what a yes does, then Ask for a change at the left, Deny and the action's
+  own verb at the right (Always allow is in that button's menu). The title, what a yes does and the verb are the server's words, never the agent's. Once answered it is one quiet line.
+- **The browser an agent uses** (`rows/browser-card.tsx`) is a small window up to 440px: who and which model, the address, the page with the agent's cursor in its colour
+  (`browser/agent-cursor.tsx`, also in the panel), and its last action, which opens to all of them. An older reply keeps one line.
 - Text of a live reply is revealed over a few frames (at once with reduced motion).
 - Row actions (copy, info) show on hover or focus.
 - **Composer**: one raised box: attach, text, tools, Stop, Send. On Home it has two layers: what you say, and a darker

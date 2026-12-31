@@ -1,6 +1,6 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import { approvalTitle, around, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestText, runBroke, searchesMessages, unreadDot, reviewItems } from "./rules"
+import { approvalTitle, around, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestBody, requestText, runBroke, searchesMessages, unreadDot, reviewItems } from "./rules"
 import { approval as makeApproval, task as makeTask } from "./test-support"
 
 setLocale("en")
@@ -100,6 +100,17 @@ test("what a request does reads whole: a command as it is, an edit as its lines,
   expect(requestText({ kind: "edit", args: JSON.stringify({ file_path: "/a.ts", old_string: "one", new_string: "two\nthree" }), summary: "Edit a.ts" })).toBe("/a.ts\n- one\n+ two\n+ three")
   expect(requestText({ kind: "edit", args: JSON.stringify({ file_path: "/b.ts", content: "new" }), summary: "Write b.ts" })).toBe("/b.ts\n+ new")
   expect(requestText({ kind: "edit", args: '{"file_path": "/a.ts", "ol\n\n[9 more characters not shown]', summary: "x" })).toContain("more characters not shown")
+})
+
+test("what a card shows is read by its shape: code, a change, fields, text, or nothing", () => {
+  const body = (over: Record<string, unknown>) => requestBody({ kind: "tool", args: "", summary: "Do it", cwd: null, title: { key: "approval.titles.tool" }, ...over } as never)
+  expect(body({ kind: "command", args: "git push" })).toEqual({ look: "code", text: "git push" })
+  expect(body({ kind: "edit", args: JSON.stringify({ file_path: "/a.ts", old_string: "one", new_string: "two" }) })).toEqual({ look: "diff", text: "/a.ts\n- one\n+ two" })
+  expect(body({ kind: "edit", args: JSON.stringify({ files: ["a.ts"], reason: null }) })).toEqual({ look: "fields", fields: [["files", '[\n  "a.ts"\n]'], ["reason", "null"]] })
+  expect(body({ args: '{"to":"ana@example.com","body":"Hi\\nthere"}' })).toEqual({ look: "fields", fields: [["to", "ana@example.com"], ["body", "Hi\nthere"]] })
+  expect(body({ args: '{"to":"ana\n[9 more characters not shown]' })).toMatchObject({ look: "text", text: expect.stringContaining("more characters") })
+  expect(body({ args: "{}" })).toBeUndefined()
+  expect(body({ title: undefined })).toBeUndefined()
 })
 
 test("a broken run is told in the interface's words, its details apart", () => {

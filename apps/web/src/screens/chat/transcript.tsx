@@ -236,7 +236,8 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
         )}
       />
       <ScrollRail className="phone:hidden" items={marked.map((x) => x.mark)} activeId={active} label={m("railLabel")} onSelect={(id) => goTo(id, "start")} />
-      <span className="absolute right-6 bottom-3 flex items-center gap-2">
+      {/* At the end of the chat a request out of sight is above: the notice stands there, off the last card's buttons. */}
+      <span className={cx("absolute right-6 flex items-center gap-2 phone:right-(--page-pad)", away ? "bottom-3" : "top-3")}>
         {next ? (
           <Button variant="secondary" size="sm" className={FLOATING} onPress={() => goTo(next.key, next.atEnd ? "end" : "center")}>
             <AgentFace {...next.face} size={18} />

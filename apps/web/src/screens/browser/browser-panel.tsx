@@ -5,12 +5,13 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action) and who holds it, a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, IconButton, Menu, Pill, Spinner, cx, fullWindowStyles } from "@zorel/ui"
-import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, More, Plus, RotateRight, Close } from "@zorel/icons"
+import { AgentFace, Button, EmptyState, IconButton, Menu, Spinner, cx, fullWindowStyles } from "@zorel/ui"
+import { ArrowLeft, ArrowRight, Globe, Maximize, Collapse, More, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { TabChip, TabLabel, TabStrip } from "../chat/panels/ui"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
+import { AgentCursor } from "./agent-cursor"
 import { TakeOver } from "./take-over"
 import { m as text } from "./messages"
 
@@ -410,10 +411,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
               onError={signingIn ? () => connection.current?.send({ t: "meeting_frame_rendered" }) : undefined} />}
             {masked && <div className="absolute inset-0 flex items-center justify-center bg-canvas text-fg-muted">{t("browser.masked")}</div>}
             {act && !held && act.x !== undefined && act.y !== undefined && (
-              <div className="pointer-events-none absolute flex items-start gap-0.5" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
-                <Cursor size={20} aria-hidden />
-                <Pill>{agentName(act.agentId)}</Pill>
-              </div>
+              <AgentCursor name={agentName(act.agentId)} color={doer?.color} position={doer?.position ?? 0} x={act.x} y={act.y} />
             )}
             {inHand && !signingIn && <div className="pointer-events-none absolute inset-0 rounded-card inset-ring-2 inset-ring-accent" aria-hidden />}
           </div>

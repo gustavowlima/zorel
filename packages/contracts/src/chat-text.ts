@@ -143,6 +143,31 @@ const pageOf = (result: string) => {
   return url ? { title: title === "(untitled)" ? undefined : title, url } : undefined
 }
 
+/** What one line of a result says was done, and on what: `Clicked "Buy".`, `Typed in "E-mail".`, `Opened Shop — https://…`. */
+const SAID: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Opened (.*) — https?:\S+$/, "navigate"], [/^Clicked(?: "(.*?)")?\./, "click"], [/^Typed(?: in "(.*?)")?(?:\.| and)/, "type"], [/^Pressed (\S+)\./, "press"],
+  [/^Hovered(?: "(.*?)")?\./, "hover"], [/^Selected (.*)\.$/, "select"], [/^Scrolled/, "scroll"], [/^"(.*)" is on the page/, "wait"], [/^Waited (.*)\.$/, "wait"]
+]
+const saidIn = (line: string): { did: string; about: string } | undefined => {
+  for (const [form, did] of SAID) {
+    const found = form.exec(line)
+    if (found) return { did, about: found[1] === "(untitled)" ? "" : (found[1] ?? "") }
+  }
+  return undefined
+}
+
+/** Everything the reply did in the browser, in order (`did`: a key of `browser.card.did`); a call of many steps gives one each. */
+export function browserActions(steps: ReadonlyArray<Pick<Step, "tool" | "result"> & { status: string }>): ReadonlyArray<{ did: string; about: string; status: string }> {
+  return steps.filter((s) => s.tool.startsWith("browser_") && s.tool !== "browser_tabs").flatMap((s) => {
+    if (s.tool === "browser_run") {
+      const each = [...s.result.matchAll(/^\d+\. (.*)$/gm)].flatMap(([, line]) => saidIn(line!) ?? [])
+      if (each.length > 0) return each.map((one) => ({ ...one, status: s.status }))
+    }
+    const line = s.result.split("\n", 1)[0]!
+    return [{ did: didOf(s.tool), about: saidIn(line)?.about ?? (didOf(s.tool) === "read" ? pageOf(line)?.title ?? "" : ""), status: s.status }]
+  })
+}
+
 /** Its last action (a key of `browser.card.did`) and the page it ended on, when a step says it; undefined: no page in this reply. */
 export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args" | "result">>): { did: string; title: string | undefined; host: string | undefined } | undefined {
   // The tabs themselves (listed, changed, closed) are no page: only one opened at an address counts.

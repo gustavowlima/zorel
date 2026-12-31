@@ -59,7 +59,8 @@ export { kindOfFile, type ContentKind } from "@zorel/contracts/content-kind"
 export { type Invite, parseInvite } from "@zorel/contracts/invite"
 export { STEP_CUT } from "@zorel/contracts/steps"
 /** What a message's text and steps carry that is drawn as more than text (the phone reads the same). */
-export { artifactsOf, browserUse, type Copy, excerpt, isFrom, proposalOf, type Quote, readQuote, type Report, report, shownCopies, taskLinkOf, withQuote } from "@zorel/contracts/chat-text"
+export type { BrowserAct } from "@zorel/contracts/browser"
+export { artifactsOf, browserActions, browserUse, type Copy, excerpt, isFrom, proposalOf, type Quote, readQuote, type Report, report, shownCopies, taskLinkOf, withQuote } from "@zorel/contracts/chat-text"
 export { SHEET_LIMITS, type SheetPreview } from "@zorel/contracts/files"
 
 /** Spec 045: the live room of an artifact (a Yjs document and its awareness over one binary socket). */

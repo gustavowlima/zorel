@@ -2963,3 +2963,27 @@ test("load: 10 agents, a burst of 20 messages and a restart in the middle; the n
   }))
   rmSync(dir, { recursive: true, force: true })
 }, 60_000)
+
+test("a refusal with words: the agent that asked hears them, in its reply or as its next turn; a plain one says nothing", () => {
+  const steered: Array<[string, string]> = []
+  const started: string[] = []
+  return runWith(":memory:", Steering(steered, started), Effect.gen(function* () {
+    const { store, runtime, chat, lee, bee } = yield* steerSetup
+    yield* leeBusy(chat.id)
+    const turn = (yield* store.activeTurns(chat.id))[0]!
+    const card = (agentId: string) => store.addApproval({ chatId: chat.id, turnId: turn.id, stepId: null, agentId, kind: "command", tool: "Bash", summary: "ls", args: "ls", cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000 })
+    const asked = yield* card(lee.id)
+    yield* runtime.decide(asked.id, "denied", "only the src folder")
+    expect(steered).toEqual([["lee", "only the src folder"]])
+    expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ role: "user", text: "only the src folder" })
+    // Bee has no reply running: it gets a turn of its own.
+    yield* runtime.decide((yield* card(bee.id)).id, "denied", "use staging")
+    yield* waitFor(() => Effect.sync(() => started.includes("bee")))
+    const said = (yield* store.messages(chat.id)).length
+    yield* runtime.decide((yield* card(lee.id)).id, "denied")
+    expect(steered).toHaveLength(1)
+    expect((yield* store.messages(chat.id)).filter((x) => x.role === "user").map((x) => x.text)).toEqual(["@lee slow", "only the src folder", "use staging"])
+    expect(said).toBeGreaterThan(0)
+    yield* runtime.interrupt(chat.id)
+  }))
+})
