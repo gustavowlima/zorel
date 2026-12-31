@@ -1,4 +1,4 @@
-// The sheet's dock as Dock groups: the everyday tools (history | text | align | colours | borders | number | functions), the rows
+// The sheet's dock as Dock groups: the everyday tools (text | align | colours | borders | number | functions), the rows
 // of the "…" menu (every other tool), and what each one does (ACTIONS, the same table as the keyboard and the context menus). A new tool is a line here.
 import { Dock } from "../../../shared/dock"
 import type { DockRow } from "../../../shared/dock-types"
@@ -27,12 +27,10 @@ import {
   PanelLeft,
   PanelRight,
   PanelTop,
-  Redo,
   Sigma,
   Rectangle,
   Strikethrough,
   Underline,
-  Undo,
   WrapText,
   type ZIcon
 } from "@zorel/icons"
@@ -109,15 +107,11 @@ function ColorTool({ sheet, id, icon, field }: { sheet: Sheet; id: "textColor" |
 }
 
 export function sheetGroups(sheet: Sheet): ReactElement[] {
-  const { style, model, readOnly } = sheet
+  const { style, readOnly } = sheet
   const align = ALIGNS.find((a) => a.al === style.al) ?? ALIGNS[0]
   const format: Format = style.f ?? "general"
   const formatName = m(FORMATS.find(([f]) => f === format)![1])
   return [
-    <Dock.Group key="history" id="history" foldRank={3}>
-      <Dock.Button id="undo" icon={Undo} label={m("undo")} shortcut={keys("Mod+Z")} disabled={readOnly || !model.canUndo()} onPress={model.undo} />
-      <Dock.Button id="redo" icon={Redo} label={m("redo")} shortcut={keys("Mod+Shift+Z")} disabled={readOnly || !model.canRedo()} onPress={model.redo} />
-    </Dock.Group>,
     <Dock.Group key="text" id="text">{FLAGS.map((f) => button(sheet, f.id, f.icon, m(f.label), { pressed: style[f.flag] === true }))}</Dock.Group>,
     <Dock.Group key="align" id="align" foldRank={2}>
       <Dock.Menu icon={align.icon} label={m("align")} disabled={readOnly} rows={[...ALIGNS.map((a) => row(sheet, a.id, m(a.label), { icon: a.icon, checked: style.al === a.al })), { type: "separator" }, ...VALIGNS.map((a) => row(sheet, a.id, m(a.label), { icon: a.icon, checked: style.va === a.va }))]} />

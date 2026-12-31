@@ -198,6 +198,7 @@ from row to row. `Menu` and `ContextMenu` share entries; destructive rows go las
 all filled. The X is only for a dialog with nothing to decide. Two or three ways to do it are a `Segmented` with one line under it saying what the chosen one means. A change that cannot be undone asks first (`ConfirmDialog`), never `window.confirm`.
 
 **Several people or agents** are picked in a `CheckList`. **What to hand over** (an invite, a device's code) is `CodeDialog`: one line per thing, each with its own Copy, the best one first.
+**Editor bars**: the header has undo, redo and find, in the same place for documents, sheets and boards; the dock below has only the tools that edit, each one once, with everything that adds something under one **Insert** menu. On a phone undo and redo lead the dock. One icon, one meaning: the agent's face asks the agent, a bubble is a comment.
 **Dropdown cells** in a sheet: a full-width pill (`PILL_LOOK`) with the arrow inside. Its colour is the rule's or the cell's fill, else the option's place in the list; the cell stays plain.
 **Colours**: one `ColorPicker` for documents, sheets, boards and tags: the swatches, the ones in use, then any colour. `ColorPick` with `Swatch` where only the app's hues apply
 (a project's folder, an agent). A choice shows at once and is saved behind it.

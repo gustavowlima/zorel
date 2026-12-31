@@ -5,6 +5,7 @@ import { createWorkbook, parseStyle } from "@zorel/sheet-core"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { artifactOf } from "../editor-module.contract"
 import { testRooms } from "../test-room"
+import { HistoryButtons } from "../../shared/history"
 import { SheetEditor } from "./editor"
 import { HEAD_H, HEAD_W, COL_W, ROW_H } from "./layout"
 import { readWorkbook, writeCells, writeWorkbook } from "./live-doc"
@@ -24,7 +25,7 @@ const mount = () => {
   const tab = wb.tabs[wb.tabOrder[0]!]!
   writeCells(room.doc, tab.id, [1, 2, 3].map((n, i): [string, { v: number }] => [`${tab.rows[i]}:${tab.cols[0]}`, { v: n * 10 }]))
   const onAsk = vi.fn()
-  render(<SheetEditor artifact={artifactOf("sheet")} room={room} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} onAsk={onAsk} />)
+  render(<><HistoryButtons /><SheetEditor artifact={artifactOf("sheet")} room={room} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} onAsk={onAsk} /></>)
   const styleOf = (r: number, c: number) => parseStyle(readWorkbook(room.doc).tabs[tab.id]!.cells[`${tab.rows[r]}:${tab.cols[c]}`]?.s)
   return { room, tab, onAsk, styleOf }
 }
@@ -40,8 +41,7 @@ describe("sheet dock", () => {
     await screen.findByRole("grid")
     const bar = screen.getByRole("toolbar", { name: "Formatting" })
     const names = within(bar).getAllByRole("button").map((b) => b.getAttribute("aria-label"))
-    expect(names.slice(0, 11)).toEqual(["Undo", "Redo", "Bold", "Italic", "Alignment", "Text color", "Fill color", "Borders", "Number format", "Functions", names[10]])
-    expect(names.slice(11)).toEqual(["More", "Ask the agent"])
+    expect(names).toEqual(["Bold", "Italic", "Alignment", "Text color", "Fill color", "Borders", "Number format", "Functions", "More", "Ask the agent"])
     fireEvent.click(tool("More"))
     const menu = await screen.findByRole("menu", { name: "More" })
     for (const n of [/Underline/, /Strikethrough/, /Wrap text/, /Fewer decimals/, /More decimals/, /Comment/, /Sort data A to Z/, /Freeze up to row 1/]) expect(within(menu).getByRole("menuitem", { name: n })).toBeTruthy()

@@ -18,6 +18,7 @@ section is also the release's notes on GitHub.
 - **Tables are now sheets.** There are three kinds of artifact you edit: documents, sheets and boards. A table you already have becomes a sheet by itself when the
   server updates, with its lists and their colours, dates, checkboxes, column widths, comments and version history. Inside a document, `/` now adds a sheet you edit in place.
   A table's saved filter and sorting are not carried over: in a sheet each person sets their own. Agents and connected programs use the sheet tools for all of them.
+- **Simpler toolbars in documents, sheets and boards.** Undo, redo and search sit at the top, in the same place in all three; the bar below keeps only editing tools, with one Insert menu. On a board, a click on the zoom level goes to 100%.
 - **Dropdown lists show as coloured pills.** Each option gets its own colour, also in the list of options; a conditional formatting rule or the cell's fill sets another.
 - **Choosing an agent looks the same everywhere,** with its face and role, and menus and dialogs share one style.
 - **One size for everything.** Text, buttons and fields follow one scale on every screen, tabs and switches each have one look, and the message box in a conversation

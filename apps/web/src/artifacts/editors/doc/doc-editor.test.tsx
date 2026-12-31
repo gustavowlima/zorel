@@ -10,6 +10,7 @@ import { caretAwareness, hueToHex, inkOn } from "./awareness"
 import { menus } from "./menus"
 import { sectionAt, selectionContext } from "./selection-context"
 import { DocEditor } from "./doc-editor"
+import { HistoryButtons } from "../../shared/history"
 import { safeHref } from "./panels"
 import DocModule from "./index"
 
@@ -42,20 +43,21 @@ describe("document editor", () => {
     write(a!.doc, [para("Hello from A")])
     await waitFor(() => expect(screen.getAllByText("Hello from A")).toHaveLength(2))
   })
-  test("read-only text is not editable and its only tool is Find", () => {
+  test("read-only text is not editable and has no tools", () => {
     const [room] = testRooms(1)
     render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly onSelection={vi.fn()} onMenu={vi.fn()} />)
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Find"])
+    expect(screen.queryAllByRole("button")).toEqual([])
     expect(screen.getByRole("textbox").getAttribute("contenteditable")).toBe("false")
   })
-  test("editable: the dock offers undo and redo, disabled while there is no history; read-only has a dock with Find alone", () => {
+  test("editable: undo and redo are offered, disabled while there is no history; read-only has neither them nor a dock", () => {
     const [room] = testRooms(1)
-    render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
+    render(<><HistoryButtons /><DocEditor artifact={artifactOf("document")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} /></>)
     expect(screen.getByRole("toolbar", { name: /document tools|ferramentas do documento/i })).toBeTruthy()
-    expect((screen.getByRole("button", { name: /^undo$|^voltar$/i }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole("button", { name: /^undo$/i }) as HTMLButtonElement).disabled).toBe(true)
     cleanup()
-    render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly onSelection={vi.fn()} onMenu={vi.fn()} />)
-    expect(within(screen.getByRole("toolbar")).getAllByRole("button")).toHaveLength(1)
+    render(<><HistoryButtons /><DocEditor artifact={artifactOf("document")} room={room!} readOnly onSelection={vi.fn()} onMenu={vi.fn()} /></>)
+    expect(screen.queryByRole("toolbar")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
   })
   test("module registers an Editor, menus and Diff", () => {
     expect(DocModule.Editor).toBe(DocEditor)
@@ -142,10 +144,11 @@ describe("caret label ink and the dock counter", () => {
     expect(inkOn("#1a1a80")).toBe("light")
     expect(inkOn("var(--color-accent)")).toBe("light")
   })
-  test("the dock shows the document's word count", async () => {
+  test("the … menu says the document's word count", async () => {
     const [room] = testRooms(1)
     render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
     write(room!.doc, [para("one two three")])
-    await waitFor(() => expect(document.querySelector("[data-part=word-count]")?.textContent).toMatch(/3 words/))
+    fireEvent.click(await screen.findByRole("button", { name: "More options" }))
+    expect(await screen.findByText(/3 words/)).toBeTruthy()
   })
 })

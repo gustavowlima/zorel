@@ -1,7 +1,7 @@
 // The board on screen: a host element for the two canvases, the tool row, the text overlay and the context-menu request. It wires a
 // controller to the renderer and the input, and keeps React out of the render loop (React only sees the UI state).
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
-import { Banner, FloatingPanel } from "@zorel/ui"
+import { Banner, FloatingPanel, usePhone } from "@zorel/ui"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Point } from "@zorel/board-core"
 import type { EditorProps, LiveRoom } from "../../shell/types"
@@ -24,6 +24,7 @@ import { loadPrefs } from "./tool-options/prefs"
 import { TOOL_CONTROLS, ToolOptionsFor } from "./tool-options/tool-options"
 import { attachInput } from "./input"
 import { MENU_ACTIONS } from "./menu-actions"
+import { usePublishHistory } from "../../shared/history"
 import { menuTraits } from "./menus"
 import { m } from "./messages"
 import { selectionContext } from "./selection-context"
@@ -39,6 +40,9 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
   const [controller, setController] = useState<BoardController | null>(null)
   const [showMap, setShowMap] = useState(true)
   const [ui, setUi] = useState<UiState>(initial)
+  const phone = usePhone()
+  const history = controller && !readOnly ? { canUndo: ui.canUndo, canRedo: ui.canRedo, undo: () => controller.undo(), redo: () => controller.redo() } : null
+  usePublishHistory(history)
   const [problem, setProblem] = useState<"imageRefused" | "imageFailed" | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [embedPicking, setEmbedPicking] = useState(false)
@@ -173,7 +177,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
           role="application"
           aria-label={m("canvas")}
         />
-        {controller && <BoardToolbar onFind={() => setFind((f) => ({ ...f, open: true }))} onTool={(tool: Tool) => { if (ui.editing) (document.activeElement as HTMLElement | null)?.blur() /* the dock keeps focus in the field: end the edit first */; controller.setTool(tool); setOptionsOpen(!!TOOL_CONTROLS[tool]) }} chatOpen={chatOpen} onAsk={onAsk} ui={ui} controller={controller} readOnly={readOnly} onInsertImage={() => { pickAt.current = null; picker.current?.click() }} onInsertEmbed={() => { embedAt.current = null; setEmbedPicking(true) }} />}
+        {controller && <BoardToolbar history={phone ? history : null} onTool={(tool: Tool) => { if (ui.editing) (document.activeElement as HTMLElement | null)?.blur() /* the dock keeps focus in the field: end the edit first */; controller.setTool(tool); setOptionsOpen(!!TOOL_CONTROLS[tool]) }} chatOpen={chatOpen} onAsk={onAsk} ui={ui} controller={controller} readOnly={readOnly} onInsertImage={() => { pickAt.current = null; picker.current?.click() }} onInsertEmbed={() => { embedAt.current = null; setEmbedPicking(true) }} />}
         {controller && optionsOpen && <ToolOptionsFor controller={controller} ui={ui} />}
         {controller && <SelectionControls controller={controller} ui={ui} />}
         {controller && <BoardZoom showMap={showMap} onToggleMap={() => setShowMap((shown) => !shown)} ui={ui} controller={controller} />}

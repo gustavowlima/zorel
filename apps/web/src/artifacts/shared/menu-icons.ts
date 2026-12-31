@@ -2,6 +2,7 @@
 // list, the doc, the sheet and the board). An id with a ":" falls back to the part before it (`color:red` -> `color`).
 // No AI icons; a row with no entry gets the neutral dot of the shared menu.
 import {
+  Agent,
   DistributeH,
   SortAsc,
   SortDesc,
@@ -79,7 +80,7 @@ const ROWS: Readonly<Record<string, ZIcon>> = {
   find: Search, open: ExternalLink, side: PanelRight, share: Share, download: Download, trash: Trash, restore: Undo, delete: Trash, history: HistoryIcon, copy: Copy,
   "as-sheet": Table, "new:document": KIND_ICON.document, "new:sheet": KIND_ICON.sheet, "new:board": KIND_ICON.board, upload: Upload, agent: Person, "new:folder": Folder, move: ArrowRight,
   // all editors
-  chat: CommentIcon, ask: CommentIcon, "ask-agent": CommentIcon, cut: Scissors, paste: Paste, clear: Eraser, edit: Pencil, duplicate: Copy, new: Plus,
+  chat: CommentIcon, ask: Agent, "ask-agent": Agent, cut: Scissors, paste: Paste, clear: Eraser, edit: Pencil, duplicate: Copy, new: Plus,
   // the document
   rename: Pencil, link: Link, pageLink: Link, wrapDetails: Collapse, pages: PanelLeft,
   editLink: Link, openLink: ExternalLink, removeLink: Unlink, imageAlt: Pencil, imageRemove: Trash, table: Table, image: ImageIcon, wide: DistributeH,

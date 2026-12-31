@@ -1,6 +1,6 @@
 // The sheet editor (spec 044 W6): fills the shell's body edge to edge. The formula bar, the grid with the floating dock over its bottom edge, and the tabs.
 // All state lives in `useSheet`; this file only joins the parts and renders the context menu from the `menus` table.
-import { CenterSpinner } from "@zorel/ui"
+import { CenterSpinner, usePhone } from "@zorel/ui"
 import { ErrorStrip } from "../chrome"
 import { useCallback, useRef, useState, type RefObject } from "react"
 import { useCommentsHost } from "../../comments/use-comments"
@@ -8,7 +8,8 @@ import { useAskAgent } from "../../shared/use-ask-agent"
 import type { EditorProps } from "../../shell/types"
 import { ACTIONS, aim } from "./actions"
 import { SheetDock } from "./dock/sheet-dock"
-import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
+import { FindBar, useFindShortcut } from "../../shared/find/find-bar"
+import { usePublishHistory } from "../../shared/history"
 import { SheetDialogs } from "./dialogs"
 import { hiddenAround } from "./axis"
 import { FormulaBar } from "./formula-bar"
@@ -63,6 +64,10 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
   const find = useSheetFind(sheet, gridApi)
   const [root, setRoot] = useState<HTMLElement | null>(null)
   useFindShortcut(root, find.show)
+  const phone = usePhone()
+  const { model } = sheet
+  const history = readOnly || inline ? null : { canUndo: model.canUndo(), canRedo: model.canRedo(), undo: model.undo, redo: model.redo }
+  usePublishHistory(history)
   const latest = useRef(sheet) // a menu acts on the selection there is when a row is chosen: opening it may have just changed it
   latest.current = sheet
   const nameOf = (t: Target) => (t.kind === "column" ? colName(t.c) : t.kind === "row" ? String(t.r + 1) : t.kind === "tab" ? (sheet.model.wb.tabs[t.id]?.name ?? "") : A1(t.at ?? sheet.sel.focus)) + (sheet.canComment ? "+comment" : "") + (hiddenAt(sheet, t) ? "+hidden" : "") + (sheet.tab.freeze ? "+frozen" : "")
@@ -77,10 +82,10 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
           <FindBar query={find.query} onQuery={find.setQuery} matchCase={find.matchCase} onMatchCase={find.setMatchCase} total={find.total} at={find.at} onStep={find.step} onClose={find.close} replace={readOnly ? undefined : { onOne: find.replaceOne, onAll: find.replaceEvery }} />
         )}
         <Grid sheet={sheet} remote={remote} onMenu={open} marks={marks} onMark={(id) => comments?.openThread(id)} api={gridApi} finds={find.finds} />
-        {!inline && (readOnly ? <FindOnlyDock onPress={find.show} /> : (
+        {!inline && !readOnly && (
           // A strip of its own: floating over the grid, the dock hid the last rows on screen.
-          <div className="relative h-14 flex-none border-t border-border [&>.fdock-slot]:bottom-2"><SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} /></div>
-        ))}
+          <div className="relative h-14 flex-none border-t border-border [&>.fdock-slot]:bottom-2"><SheetDock sheet={sheet} history={phone ? history : null} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} /></div>
+        )}
       </div>
       {(!inline || sheet.model.wb.tabOrder.length > 1) && <TabsBar sheet={sheet} onMenu={open} onAdd={() => void ACTIONS["tab-add"]?.(sheet, { kind: "cell" })} />}
       <SheetDialogs sheet={sheet} key={sheet.dialog?.kind} />

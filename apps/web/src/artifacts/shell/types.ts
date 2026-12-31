@@ -68,7 +68,6 @@ export interface EditorProps {
   readonly readOnly: boolean
   /** What "Pedir ao agente" and the chat panel send to the turn. */
   onSelection(ctx: SelectionContext | null): void
-  /** The editor offers undo and redo to the shell (null: none, e.g. read-only). */
   /** The person chose "ask the agent" in an editor's own control (a floating bar): the shell opens the Conversa panel. */
   onAsk?: ((mode: "open" | "toggle") => void) | undefined
   /** The Conversa panel is open (the "Pedir ao agente" buttons show pressed). */

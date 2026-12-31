@@ -106,3 +106,4 @@
 2026-12-29 | board zoomed out: strokes, heads and frame titles scale with the drawing; text as thin lines only under 2.5px | owner: unreadable from afar, pills covered the frames
 2026-12-31 | data tables removed; saved ones become sheets at server start, old versions still read | owner: a table should be a sheet; only document, sheet and board exist
 2026-12-31 | dropdown cells are pills; options without a colour get one by their place in the list (drawn, never saved) | owner: like Claude's sheets
+2026-12-31 | editor bars: undo/redo/find only in the header (shared/history.tsx), one Insert menu per dock (doc: the "/" items), word count only in the "…" | owner: redundant tools, two search buttons

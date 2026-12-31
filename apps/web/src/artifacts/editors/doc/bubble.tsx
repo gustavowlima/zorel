@@ -1,5 +1,5 @@
 // The floating bar over a text selection (same COMMANDS table as the dock and the slash menu): ask the agent, the block
-// type, the four marks, a link, and "…" with everything else. What each part offers is data (BLOCK_TYPES, MARKS, the entries
+// type, the four marks, a link, and "…" (the counts, clearing the format, the page width). What each part offers is data (BLOCK_TYPES, MARKS, the entries
 // of `moreEntries`); nothing is decided by a chain of conditions on an id.
 import type { Editor } from "@tiptap/core"
 import { useEditorState } from "@tiptap/react"
@@ -11,7 +11,6 @@ import { COMMANDS, type CommandId } from "./commands"
 import { ColorTool } from "./color-tools"
 import { BlockTypeSelect } from "./block-type-select"
 import { MoreButton } from "./more-menu"
-import type { ArtifactFacts } from "../../shell/types"
 import { m } from "./messages"
 import { keys } from "../../shared/shortcut"
 import { COMMENT_CHORD, commentLabel } from "./comment-bubble"
@@ -23,7 +22,6 @@ export const MARKS: readonly CommandId[] = ["bold", "italic", "underline", "stri
 
 interface Props {
   editor: Editor
-  facts: () => ArtifactFacts
   wide: boolean
   onWide: () => void
   onPanel: (panel: Panel) => void
@@ -36,7 +34,7 @@ interface Props {
 /** Focus may sit in a popover (a select's list, the "…" menu) that the bar opened: the bar stays. */
 const inPopover = () => !!document.activeElement?.closest(".zr-popover, [role=listbox], [role=menu]")
 
-export function SelectionBubble({ editor, facts, wide, onWide, onPanel, onAsk, chatOpen, onComment }: Props) {
+export function SelectionBubble({ editor, wide, onWide, onPanel, onAsk, chatOpen, onComment }: Props) {
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -72,7 +70,7 @@ export function SelectionBubble({ editor, facts, wide, onWide, onPanel, onAsk, c
               <ToolSeparator />
               <ToolButton icon={Link} label={m("link")} pressed={state.link} onPress={() => onPanel("link")} />
               <ToolSeparator />
-              <MoreButton editor={editor} facts={facts} wide={wide} onPanel={onPanel} onWide={onWide} />
+              <MoreButton editor={editor} wide={wide} onWide={onWide} />
             </>
           )}
         </Toolbar>

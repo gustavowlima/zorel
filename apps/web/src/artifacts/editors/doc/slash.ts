@@ -58,13 +58,13 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   fromCommand("tasks", "lists"),
   fromCommand("quote", "insert"),
   fromCommand("codeBlock", "insert"),
-  fromCommand("rule", "insert"),
-  fromCommand("details", "insert"),
+  { id: "image", group: "insert", icon: ImageIcon, title: "image", run: (_editor, panel) => panel("image") },
   { id: "table", group: "insert", icon: Table, title: "table", run: (editor) => insertTable(editor) },
   // A new sheet owned by this document, shown in place and editable; "table" above stays the simple text table.
   { id: "dataTable", group: "insert", icon: Sheet, title: "dataTable", run: (_editor, _panel, actions) => actions?.dataTable() },
-  { id: "image", group: "insert", icon: ImageIcon, title: "image", run: (_editor, panel) => panel("image") },
   { id: "embed", group: "insert", icon: Layers, title: "embed", run: (_editor, panel) => panel("embed") },
+  fromCommand("rule", "insert"),
+  fromCommand("details", "insert"),
   // "@" opens the picker of pages and sections (link-picker.ts): the item types it for the person.
   { id: "pageLink", group: "insert", icon: Mention, title: "pageLink", shortcut: "@", run: (editor) => void editor.chain().focus().insertContent("@").run() },
   { id: "link", group: "insert", icon: Link, title: "link", shortcut: keys("Mod+K"), run: (_editor, panel) => panel("link") },

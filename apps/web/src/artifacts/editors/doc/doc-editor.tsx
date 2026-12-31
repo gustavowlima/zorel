@@ -49,7 +49,8 @@ import { usePages } from "./pages/use-pages"
 import { BlockHandles } from "./blocks"
 import { DocDock } from "./dock"
 import { DocFind, findState, replaceCurrent, replaceEvery, setFind, stepFind } from "./find"
-import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
+import { usePublishHistory } from "../../shared/history"
+import { FindBar, useFindShortcut } from "../../shared/find/find-bar"
 import { type Panel, PanelForms, safeHref } from "./panels"
 import { usePhone } from "../../../shell/phone-nav"
 import type { EditorProps } from "../../shell/types"
@@ -130,6 +131,7 @@ export function DocEditor(props: EditorProps) {
   const pagesRef = useRef(pages)
   pagesRef.current = pages
   const goRef = useRef<(ref: Ref) => void>(() => {})
+  const [insertSheet] = useState(() => () => void (editorRef.current && insertDataTable(editorRef.current, propsRef.current.artifact).catch((e: unknown) => console.warn("data table was not created", e))))
   const extensions = useMemo(() => {
     const base = [...baseExtensions(fields.current, artifact.id), DocFind, docPlaceholder(), CommentMarks.configure({ source: markSource })]
     if (!room) return base
@@ -137,7 +139,7 @@ export function DocEditor(props: EditorProps) {
     return [
       ...base,
       EmbedPaste.configure({ artifactId: artifact.id }),
-      SlashCommand.configure({ panel: setPanel, facts: () => propsRef.current.facts ?? {}, view: createSlashView, dataTable: () => void (editorRef.current && insertDataTable(editorRef.current, propsRef.current.artifact).catch((e: unknown) => console.warn("data table was not created", e))) }),
+      SlashCommand.configure({ panel: setPanel, facts: () => propsRef.current.facts ?? {}, view: createSlashView, dataTable: insertSheet }),
       InternalLinks.configure({ artifactId: artifact.id, exists: (ref) => targetExists(doc, readPages(doc), ref), go: (ref) => goRef.current(ref) }),
       LinkPicker.configure({ targets: () => linkTargets(artifact.id, readPages(doc), (id) => headingsOfPage(doc, id)), view: createPickerView }),
       Collaboration.configure({ document: doc, field }),
@@ -205,6 +207,9 @@ export function DocEditor(props: EditorProps) {
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   useFindShortcut(root, () => setFinding(true))
   const found = useEditorState({ editor, selector: ({ editor: current }) => (current ? { total: findState(current.state).matches.length, at: findState(current.state).at } : { total: 0, at: 0 }) })
+  const past = useEditorState({ editor, selector: ({ editor: current }) => ({ canUndo: !!current?.can().undo?.(), canRedo: !!current?.can().redo?.() }) })
+  const history = editor && past && editable ? { ...past, undo: () => void editor.chain().focus().undo().run(), redo: () => void editor.chain().focus().redo().run() } : null
+  usePublishHistory(history)
   const pagesOpen = usePagesOpen()
   const phone = usePhone()
   const headings = useHeadings(editor)
@@ -318,10 +323,9 @@ export function DocEditor(props: EditorProps) {
         {editable && panel === "link" && room && <LinkDialog editor={editor} targets={() => linkTargets(artifact.id, readPages(room.doc), (id) => headingsOfPage(room.doc, id))} onClose={() => setPanel(null)} />}
         {editable && panel === "embed" && <EmbedPicker isOpen onClose={() => setPanel(null)} exclude={artifact.id} onPick={(ref) => (setPanel(null), void editor.chain().focus().insertContent({ type: "embed", attrs: { ref } }).run())} />}
         {editable && <BlockHandles editor={editor} />}
-        {editable && <SelectionBubble editor={editor} facts={factsNow} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} onComment={comments?.canComment ? () => comments.startDraft() : undefined} />}
+        {editable && <SelectionBubble editor={editor} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} onComment={comments?.canComment ? () => comments.startDraft() : undefined} />}
         {!editable && comments?.canComment && <CommentBubble editor={editor} onComment={() => comments.startDraft()} />}
-        {!editable && room && <FindOnlyDock onPress={() => setFinding(true)} />}
-        {editable && <DocDock onFind={() => setFinding(true)} editor={editor} facts={factsNow} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} />}
+        {editable && <DocDock history={phone ? history : null} actions={{ dataTable: insertSheet }} editor={editor} facts={factsNow} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} />}
       </div>
       {nav && pagesOpen && (
         <aside className="doc-pages-side box-border w-65 flex-none overflow-y-auto border-l border-border px-2 py-3 phone:fixed phone:inset-0 phone:z-40 phone:w-auto phone:border-l-0 phone:bg-canvas phone:pt-[calc(0.75rem+var(--safe-t))] phone:pb-[calc(0.75rem+var(--safe-b))]" aria-label={m("pagesList")}>
