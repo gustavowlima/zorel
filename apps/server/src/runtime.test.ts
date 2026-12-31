@@ -766,6 +766,67 @@ test("Stop with no turn named stops the reply but keeps your message already sen
     expect(c.events.filter((e) => e._tag === "interrupted")).toHaveLength(1) // only the running reply was stopped
   })))
 
+// Stop on what the person sees at work although no engine runs yet: it never starts, and a message behind it still does.
+test("Stop reaches a reply that is still opening; your next message runs", async () => {
+  const slow = <A,>(work: Effect.Effect<A>) => Effect.andThen(Effect.sleep("150 millis"), work)
+  const openings: ReadonlyArray<readonly [string, string | null, StorePatch]> = [
+    ["queued", null, (s) => ({ startTurn: (id, tree) => slow(s.startTurn(id, tree)) })], // its checkpoint
+    ["running", "", (s) => ({ agentTokensSince: (id, since) => slow(s.agentTokensSince(id, since)) })] // its budget
+  ]
+  for (const [state, text, patch] of openings)
+    for (const named of [false, true])
+      await runWith(":memory:", Echo, Effect.gen(function* () {
+        const [store, runtime] = [yield* Store, yield* Runtime]
+        const a = yield* plainAgent(store)
+        yield* store.updateAgent(a.id, { tokenBudget: 1_000_000 })
+        const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+        const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "one", text: "one" })
+        yield* waitFor(() => Effect.map(store.turnRow(turnId), (t) => t?.state === state))
+        yield* runtime.send({ chatId: chat.id, clientId: "two", text: "two" })
+        yield* Effect.sleep("40 millis")
+        yield* runtime.interrupt(chat.id, named ? turnId : undefined)
+        yield* waitFor(() => Effect.map(store.messages(chat.id), (m) => m.some((x) => x.text === "echo: two")))
+        const messages = yield* store.messages(chat.id)
+        expect([(yield* store.turnRow(turnId))!.state, messages.some((m) => m.text === "echo: one")]).toEqual(["interrupted", false])
+        expect(messages.find((m) => m.turnId === turnId)?.text ?? null).toBe(text) // nothing begun: no empty reply
+      }), patch)
+})
+test("Stop on a chat waiting for a free slot takes it out of the line: nothing of it runs when the slot frees", async () => {
+  for (const named of [false, true])
+    await runWith(":memory:", Hanging, Effect.gen(function* () {
+      const [store, runtime] = [yield* Store, yield* Runtime]
+      const chatOf = Effect.gen(function* () { return yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" }) })
+      const [a, b, c] = [yield* chatOf, yield* chatOf, yield* chatOf]
+      yield* runtime.setMaxRunning(1)
+      const say = (chatId: string) => Effect.map(runtime.send({ chatId, clientId: crypto.randomUUID(), text: "hi" }), (r) => r.turnId)
+      const state = (id: string) => Effect.map(store.turnRow(id), (t) => t?.state)
+      const first = yield* say(a.id)
+      yield* waitFor(() => Effect.map(state(first), (s) => s === "running"))
+      const [second, third] = [yield* say(b.id), yield* say(c.id)]
+      yield* Effect.sleep("40 millis")
+      expect(runtime.busy(b.id)).toBe(true)
+      yield* runtime.interrupt(b.id, named ? second : undefined)
+      expect([yield* state(second), runtime.busy(b.id)]).toEqual(["interrupted", false])
+      yield* runtime.interrupt(a.id)
+      yield* waitFor(() => Effect.map(state(third), (s) => s === "running")) // the next in line, not the stopped one
+      yield* runtime.interrupt(c.id)
+      expect(yield* store.messages(b.id)).toHaveLength(1)
+    }))
+})
+test("Stop while an @team call's teammate is being picked: nobody answers, and the chat is at rest at once", () => {
+  const Picking = Layer.succeed(Engines, { run: (t) => (t.messages.at(-1)!.text.startsWith("You route a message") ? Stream.never : Stream.make<EngineEvent[]>({ type: "text", delta: "on it" }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })) })
+  return runWith(":memory:", Picking, Effect.gen(function* () {
+    const [store, runtime] = [yield* Store, yield* Runtime]
+    const [a, b] = [yield* plainAgent(store), yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })]
+    const chat = yield* store.createChat({ projectId: null, agentIds: [a.id, b.id], model: "x/y" })
+    yield* store.createTeam({ name: "Squad", projectId: null, agentIds: [a.id, b.id] })
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "team", text: "@squad go" })
+    yield* waitFor(() => Effect.sync(() => runtime.busy(chat.id)))
+    yield* runtime.interrupt(chat.id)
+    yield* waitFor(() => Effect.sync(() => !runtime.busy(chat.id)))
+    expect([(yield* store.turnRow(turnId))!.state, (yield* store.messages(chat.id)).length]).toEqual(["interrupted", 1])
+  }))
+})
 test("steering with images: the message waits as the next turn; the running turn is not stopped", () =>
   runWith(":memory:", Steerable, Effect.gen(function* () {
     const store = yield* Store

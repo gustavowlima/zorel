@@ -93,6 +93,16 @@ test("the person gets the question when the asker's turn is stopped, running or 
     }))
 })
 
+test("a task stopped while it waits for a free slot tells the agent that gave it", () =>
+  runWith(asking(() => ""), Effect.gen(function* () {
+    const { store, runtime, chat, taskChat } = yield* world()
+    yield* runtime.setMaxRunning(1)
+    yield* runtime.send({ chatId: chat.id, clientId: "a", text: "go" }) // "go" writes on for a moment, holding the one slot
+    yield* until(() => Effect.map(taskChat, (id) => id !== "" && runtime.busy(id)))
+    yield* runtime.interrupt(yield* taskChat)
+    yield* until(() => Effect.map(texts(store, chat.id), (m) => m.some((t) => t.includes("ended without an answer")) && m.at(-1) === "ok"))
+  })))
+
 test("a queued asker's turn dropped by Stop sends the question to the person", () =>
   runWith(asking(() => "8080"), Effect.gen(function* () {
     const { store, runtime, chat, lead, helper, card } = yield* world()
