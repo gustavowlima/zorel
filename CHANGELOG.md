@@ -6,6 +6,16 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Security
+
+- **On a team server, only an admin can add a connector that runs a program.** A member's own connector of that kind stops working: ask an admin to add it for the team.
+- **A connector that gets a new address or program asks for the keys again,** so a saved key only goes where it was given. The activity log no longer keeps an address's token.
+- **A routine uses its creator's accounts,** also when it runs in a conversation of someone else.
+- **Telegram: each connected account gets only what belongs to its person,** and answers only their requests. On a team server, connect Telegram again after updating.
+- **Only an admin lends an agent a folder of the server,** and only inside the folders the server allows.
+- **Text from outside keeps an agent on its narrow access** when you try a reply again, give it access or connect a service.
+- **A browser that is signed out stops getting notifications,** and someone you stop sharing with loses the open document at once.
+
 ### Changed
 
 - **Zorel has a new design.** Everything is still there, with more room and less noise: a slim bar of icons instead of the wide sidebar,
@@ -98,6 +108,14 @@ section is also the release's notes on GitHub.
 
 ### Fixed
 
+- **A routine that stopped to ask you something delivers its result** when it ends, on every channel you chose.
+- **Saving a document fails out loud:** when the disk or the database refuses a version, Zorel tries again instead of counting it as saved.
+- **A big sheet with a lot of formatting no longer stops the server** while it saves.
+- **TODAY and NOW show the real date** in what is saved and exported, and a CSV from Excel in Portuguese opens with its columns and numbers right.
+- **Saying yes to a request never writes over what changed while it waited:** the agent looks again first.
+- **Deleting a conversation keeps its copy of the project when it has files of yours git ignores,** like a .env.
+- **Stop also stops a reply that had not started,** a stopped reply counts what it spent, and a task handed to a teammate is not lost in a restart.
+- **Search finds words with or without accents in every alphabet,** and other people's conversations no longer push yours out of the results.
 - **A restart of the server no longer empties the screen:** titles and lists stay while it comes back.
 - **When an agent's program is not installed,** the reply says so and how to fix it.
 - **Back finds a page where you left it** instead of at its top, on the computer too.
