@@ -331,3 +331,4 @@
 2026-12-31 | projects.color (migration project_color); message search ignores case and accents (GLOB scan); public link parts: /api/public/artifacts/:token/sheet and /parts/:id (only what the artifact owns), kind and title headers; DELETE a comment thread; no meeting bot before Zorel Notes is signed in | new design needs; Meet refuses most guests
 2026-12-31 | the panel's `drag` frame (down, move, up; let go when control ends) and the agents' browser in the language of the person's app (preference `language:--<person>`, sent with /api/activity) | a slider could not be solved by hand; sites came in English
 2026-12-31 | /api/models: a subscription whose accounts are all signed out is not available (accounts.ts answerable) | the program alone counted, so lists offered models that could only fail
+2026-12-31 | a memory an agent keeps in a turn announces listsChanged("memories") | the chat showed it only when opened again

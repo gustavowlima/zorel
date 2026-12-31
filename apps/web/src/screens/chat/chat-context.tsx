@@ -48,8 +48,6 @@ export interface ChatActions {
   draft: (approvalId: string, draft: QuestionDraft) => void
   /** An agent's proposal of new agents: Create (approved, with what "Edit first" changed: one override per agent) or Discard (denied). */
   decideProposal: (approve: boolean, overrides?: ReadonlyArray<Record<string, unknown>>) => void
-  /** Moves a memory the chat's line shows to another owner (`user`, `project:<id>`, `agent:<id>`). */
-  moveMemory: (id: string, scope: string) => void
   toggle: (key: string) => void
   copy: (id: string, text: string) => void
   /** The message box answers this message: its first words go quoted with what is sent. */

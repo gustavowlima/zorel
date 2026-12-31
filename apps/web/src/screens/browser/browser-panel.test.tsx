@@ -79,6 +79,6 @@ test("the control is one button: take it, then hand it back; Take over on a repl
   expect(wire.sent).toEqual([{ t: "take" }, { t: "take" }])
   told({ t: "state", tabs, userControl: true })
   expect(screen.queryByRole("button", { name: "Take control" })).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "Hand back control" }))
+  fireEvent.click(screen.getByRole("button", { name: "Hand back" }))
   expect(wire.sent.at(-1)).toEqual({ t: "release" })
 })

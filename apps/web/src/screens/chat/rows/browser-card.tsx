@@ -1,13 +1,14 @@
 // The page an agent opened in a turn, beside the cards of what the reply made: its title and site, and a picture of it from
-// edge to edge. The picture opens that agent's browser to watch; Take over opens it in the person's control.
+// edge to edge. It opens that agent's browser to watch; Take over opens it in the person's control.
 // The picture is the browser as it is now, so only the newest reply that used it shows one: it moves while the agent works
 // and stays as last seen once the page closes.
 import { browserUse } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, cx } from "@zorel/ui"
+import { cx } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { BARE } from "./parts"
-import { Globe, Maximize } from "@zorel/icons"
+import { Globe } from "@zorel/icons"
+import { TakeOver } from "../../browser/take-over"
 import { platform } from "../../../platform"
 import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
@@ -63,26 +64,22 @@ export function BrowserCard({ agentId, steps, messageId }: { agentId: string | n
   const browser = t("browser.card.title", { name: agentName(ctx.agents, agentId) })
   const title = used.title ?? used.host ?? browser
   return (
-    <section className={cx(picture ? "h-full" : "self-start", "flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface")} aria-label={`${browser}: ${title}`}>
-      <div className="flex min-h-13 flex-none items-center gap-2.5 py-2 pr-2 pl-3.5">
+    <section className={cx(picture ? "h-full" : "self-start", "relative flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface transition-colors duration-(--dur-fast) hover:bg-hover")} aria-label={`${browser}: ${title}`}>
+      <div className="flex min-h-13 flex-none items-center gap-2.5 px-3.5 py-2">
         <Globe size={16} className="flex-none text-fg-muted" aria-hidden />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-body-sm leading-5 font-medium text-fg" title={title}>{title}</span>
           {used.title && used.host && <span className="truncate text-small leading-small text-fg-muted">{used.host}</span>}
         </span>
-        <Button size="sm" className="flex-none touch:h-11" onPress={() => ctx.actions.openBrowser(owner, true)}>
-          {m("takeOver")}
-        </Button>
       </div>
       {picture && (
-        <button type="button" className={cx(BARE, "group/page relative block aspect-16/10 w-full flex-auto border-0 border-t border-solid border-border")} aria-label={`${t("common.open")}: ${title}`} onClick={() => ctx.actions.openBrowser(owner, false)}>
+        <div className="relative aspect-16/10 w-full flex-auto border-t border-border">
           <img src={picture} alt={t("browser.card.picture")} className="absolute inset-0 size-full object-cover object-left-top" />
-          <span className="absolute inset-0 m-auto flex h-8 w-fit items-center gap-1.5 rounded-full bg-canvas px-3 text-small font-medium text-fg opacity-0 transition-opacity duration-(--dur-fast) group-hover/page:opacity-100 motion-reduce:transition-none" aria-hidden>
-            <Maximize size={14} />
-            {t("common.open")}
-          </span>
-        </button>
+        </div>
       )}
+      {/* The whole card opens the browser to watch; Take over is above it. */}
+      <button type="button" className={cx(BARE, "absolute inset-0")} aria-label={`${t("common.open")}: ${title}`} onClick={() => ctx.actions.openBrowser(owner, false)} />
+      {picture && <TakeOver label={m("takeOver")} onPress={() => ctx.actions.openBrowser(owner, true)} />}
     </section>
   )
 }

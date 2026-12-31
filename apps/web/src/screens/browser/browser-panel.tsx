@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { TabChip, TabLabel, TabStrip } from "../chat/panels/ui"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
+import { TakeOver } from "./take-over"
 import { m as text } from "./messages"
 
 const IDLE_MS = 3000
@@ -273,7 +274,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const noPage = own.length === 0 || activeTab?.url === BLANK
   const opening = starting !== null || (noPage && activeTab?.loading === true)
   const doing = act ? t(doingKey(act.tool) as MessageKey, { name: agentName(act.agentId) }) + (act.target ? ` “${act.target}”` : "") : null
-  // Under the page: at the left who is there and what they do, at the right who has the control.
+  // Under the page: at the left who is there and what they do, at the right who else has the control. The person's own is on the page (a blue edge) and in the bar.
   const doer = act && agentColor?.(act.agentId)
   const activity = act ? (
     <>
@@ -281,14 +282,8 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       <span className="min-w-0 truncate text-body text-fg">{doing}</span>
     </>
   ) : null
-  const control = held && yours ? (
-    <Button size="sm" className="touch:h-11" onPress={() => send({ t: "release" })}>{t("browser.handBack")}</Button>
-  ) : held ? text("otherHolds") : !mayControl ? text("watchOnly") : own.length > 0 ? (
-    <Button size="sm" className="touch:h-11" onPress={() => send({ t: "take" })}>
-      <Cursor size={16} aria-hidden />
-      {text("take")}
-    </Button>
-  ) : null
+  const inHand = held && yours
+  const control = held && !yours ? text("otherHolds") : !mayControl ? text("watchOnly") : null
 
   const expanded = meetingAccount?.expanded ?? full
   const expand = meetingAccount?.onExpand ?? (() => (full ? leaveFull() : setFull(true)))
@@ -339,6 +334,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           onChange={(e) => setAddress(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && address.trim() !== "" && send({ t: "nav", url: address.trim() })}
         />
+        {inHand && own.length > 0 && <Button size="sm" className="mx-1 flex-none touch:h-11" onPress={() => send({ t: "release" })}>{t("browser.handBack")}</Button>}
         {expandButton}
         {owners.length > 1 && (
           <Menu trigger={<IconButton className={TOOL} icon={More} label={t("common.more")} />} items={[{ id: "all", label: t("browser.allBrowsers"), icon: Globe }]} onAction={() => setCards(true)} />
@@ -361,10 +357,10 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         ) : noPage ? (
           <EmptyState scene="browser" compact className="m-auto" title={t("browser.empty")} hint={t("browser.emptyHint")} />
         ) : (
+          <div className={cx("relative", signingIn ? "w-[min(100%,160cqh)]" : "w-full self-start")}>
           <div
             ref={page}
-            className={cx("relative aspect-[16/10] cursor-default touch-pan-y touch-pinch-zoom overflow-hidden bg-code outline-none",
-              signingIn ? "w-[min(100%,160cqh)]" : "w-full self-start rounded-card")}
+            className={cx("relative aspect-[16/10] w-full cursor-default touch-pan-y touch-pinch-zoom overflow-hidden bg-code outline-none", !signingIn && "rounded-card")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"
@@ -419,6 +415,9 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
                 <Pill>{agentName(act.agentId)}</Pill>
               </div>
             )}
+            {inHand && !signingIn && <div className="pointer-events-none absolute inset-0 rounded-card inset-ring-2 inset-ring-accent" aria-hidden />}
+          </div>
+          {!signingIn && !held && mayControl && <TakeOver label={text("take")} onPress={() => send({ t: "take" })} />}
           </div>
         )}
       </div>

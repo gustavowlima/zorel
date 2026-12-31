@@ -288,7 +288,6 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
           .decide(proposal.id, approve ? "approved" : "denied", approve && overrides ? { overrides } : {})
           .catch((error: unknown) => (onDecideFailed(error), setDeciding(false)))
       },
-      moveMemory: (id, scope) => void engine.chats.moveMemory(id, scope).catch(report("move memory")),
       toggle,
       copy,
       reply: (message) => replyTo.current(message),

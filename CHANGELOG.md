@@ -37,6 +37,8 @@ section is also the release's notes on GitHub.
 - **The catalogs of agents and connectors are easier to browse,** by kind and with a page for each. Adding a connector of your own asks where it runs and how you
   sign in, in plain words, and a pasted .env fills the variables.
 - **Routines show their path as steps,** and each run is a line of steps with a check, a cross or the error where it stopped.
+- **See what an agent does in its browser.** A small card in the conversation shows the page, live while it works. Take over from the card or the panel; the page has a blue edge while it is yours, and Hand back returns it.
+- **What an agent keeps in memory shows at once,** as a quiet line under its reply with Undo. Press it to read it whole, edit it or move it.
 - **Memory's pages and map are redrawn,** and names on the map no longer cover each other.
 - **A meeting reads like a conversation:** notes and tasks first, then the transcript in bubbles you can select and copy.
 - **On a board, what you select gets a straight box** with a handle on each corner, whatever its shape.

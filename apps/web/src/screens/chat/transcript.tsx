@@ -230,7 +230,7 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
         ListFooterComponent={<div className="h-2 phone:h-8" aria-hidden />}
         // 32px between messages. On a phone the space is above each row, so a waiting line sits right under its reply.
         renderItem={({ item }) => (
-          <div className={cx("mx-auto w-full max-w-(--chat-w) px-6 pb-8 select-text phone:px-(--page-pad) phone:pb-0", item.kind === "wait" ? "pt-0 phone:pt-1.5" : "pt-2 phone:pt-7")}>
+          <div className={cx("mx-auto w-full max-w-(--chat-w) px-6 pb-8 select-text phone:px-(--page-pad) phone:pb-0", item.kind === "wait" || item.kind === "memory" ? "pt-0 phone:pt-1.5" : "pt-2 phone:pt-7")}>
             <TimelineRow row={item} loaded={loaded} />
           </div>
         )}

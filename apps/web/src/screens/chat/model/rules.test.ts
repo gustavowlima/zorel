@@ -71,6 +71,9 @@ describe("rows", () => {
     const memory = (id: string, agentId: string | null) => ({ id, agentId, chatId: "c", kind: "fact", origin: "auto", state: "active", createdAt: 5 }) as never
     const rows = wantedRows({ ...base, memories: [memory("x", null), memory("y", "a")], chat: chat([msg("a", "a", "t", null, 1, 1, [])]) })
     expect(rows.map((r) => r.key)).toEqual(["a", "memory-y"])
+    // Kept by the reply being written: under it, not between the question and it.
+    const live = { ...chat([msg("a", "a", "t", null, 1, 1, [])]), lives: [{ turnId: "t1", agentId: "a" }] as never }
+    expect(wantedRows({ ...base, memories: [memory("y", "a")], chat: live }).map((r) => r.key)).toEqual(["a", "t1", "memory-y"])
   })
   it.each([
     { name: "between the messages by its creation time", at: [1500], keys: ["a", "handoff-t1", "b"] },
