@@ -349,3 +349,7 @@
 2026-12-31 | recover reports a task whose reply was cut with nothing left to resume | audit: whoever gave it waited forever
 2026-12-31 | the direct API engine gets attached text files and is told about images it can't see (withFiles, imagesNotShown) | audit: they were dropped silently
 2026-12-31 | addUserMessage sets the chat's speaker, so Send now and a no with words speak for their author, as send does | in a shared channel they used the last writer's accounts
+2026-12-31 | live rooms: each room is re-checked on its own and store or writer defects become LiveIo (live/service.ts io), so a room that breaks doesn't end the re-check and a failed cut stays dirty | audit: removed access kept editing, and an unsaved version counted as saved
+2026-12-31 | sheet-core positionOf indexes rows and columns once (snapshot, diff, export, ops); SUMIF flattens once | audit: saving a big styled sheet froze the server for seconds
+2026-12-31 | removeWorktree keeps a worktree with git-ignored files of its own (holdsOwn: not a rebuilt name, not identical in the main folder) | audit: deleting a chat deleted its .env
+2026-12-31 | sheet engine's now defaults to the moment it is made (UTC, as in the page); csv separator comes from the header line, and a ; file reads 1.234,56 as a number; parseCsv removed | audit: TODAY was 1970 and Excel in Portuguese opened wrong
