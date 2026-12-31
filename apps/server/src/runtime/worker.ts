@@ -303,6 +303,7 @@ export const makeWorker = (rt: RuntimeCore) =>
     // partial text. Never repeats an uncertain side effect. A resumed turn starts through the worker like any queued one
     // (pause and limits apply). Run once every part is in place (it chains and starts workers).
     const recover = Effect.gen(function* () {
+      const cut: string[] = [] // chats whose reply ended here, newest first: a task's before the one that gave it
       for (const row of yield* store.turnsIn("running")) {
         const saved = yield* store.stepRowsOf(row.id)
         if (resumable(row.resumes, saved)) {
@@ -315,6 +316,7 @@ export const makeWorker = (rt: RuntimeCore) =>
         const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.serverRestarted, steps: [], turnId: row.id, outside: row.outside, roundOf: row.roundOf, inputTokens: 0, outputTokens: 0 })
         yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.serverRestarted, messageId: message.id })
         yield* rt.failed(row, { reason: "restarted" })
+        cut.unshift(row.chatId)
         // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
         if (row.roundOf) yield* rt.chain(row, undefined)
       }
@@ -322,6 +324,8 @@ export const makeWorker = (rt: RuntimeCore) =>
       yield* rt.dropLostQuestions(true)
       for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
       yield* rt.recoverWaits // before any turn starts: one that goes on may leave a new command, which isn't one that was cut
+      // A task cut with nothing left to go on: whoever gave it hears it ended. Not while a task of its own is still to come back to it.
+      for (const chatId of new Set(cut)) if (!(yield* store.openTasks({ chatId })).length) yield* rt.reportTask(chatId, undefined)
       for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
       // Learning no longer waits for review: proposals left from before are kept now. And what the person said that no
       // learning read before the app closed gets its quiet learning (the timers lived in memory).
