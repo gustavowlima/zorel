@@ -15,7 +15,7 @@ import { ENDED, OpenSockets } from "#server/server-mode/live-sessions"
 import { Actor, People } from "#server/access/access"
 import { Actions, Audit, changed } from "#server/access/audit"
 import { Runtime } from "../runtime"
-import { notFound, projectOk, seen, validAgents } from "./route-helpers"
+import { notFound, projectOk, seen, validAgents, visibleChats } from "./route-helpers"
 import { Pricing } from "#server/accounts/pricing"
 import { Workspace } from "#server/workspace/workspace"
 import { Terminals } from "#server/workspace/terminals"
@@ -127,9 +127,7 @@ const ChatCore = Effect.gen(function* () {
     ,
     search: ({ query }) =>
       Effect.gen(function* () {
-        const v = yield* seen
-        const access = new Map((yield* store.chatAccessAll()).map((c) => [c.id, c]))
-        const rows = (yield* store.searchMessages(query.q.trim())).filter((m) => { const c = access.get(m.chatId); return !!c && v.chat(c) })
+        const rows = yield* store.searchMessages(query.q.trim(), yield* visibleChats)
         return rows.map((m) => ({ chatId: m.chatId, messageId: m.id, at: m.at, snippet: snippet(m.text, query.q.trim()) }))
       })
     ,
