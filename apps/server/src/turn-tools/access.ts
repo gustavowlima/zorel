@@ -50,7 +50,7 @@ const accessCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, 
   yield* finish(s, "ok", change.label)
   // A turn's tools are fixed when it starts (the engine lists them once), so the access lands in a turn of its
   // own: queued now, it starts as soon as this one ends, without the person writing again.
-  yield* queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth })
+  yield* queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth, outside: row.outside, personId: row.personId })
   // The sites reach a Claude Code session's sandbox; where there is none they change nothing, and the agent is told so.
   const note = change.sites && sitesNote(change.access, splitModel(row.model).provider, canSandbox())
   return textResult(`Granted: ${change.label}. ${note ? `${note} ` : ""}Zorel starts your next turn as soon as this one ends, with the access in place: end this turn now with one short line, then continue the task there.`)
