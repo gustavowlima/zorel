@@ -73,3 +73,17 @@ test("a webhook's reply cut by a restart is retried at the level it had; one kep
     expect((yield* store.turnsIn("completed"))[1]!.personId).toBe("bia")
   }), db)
 })
+
+test("Send now, and a no with words, speak for whoever wrote them, not for the last person who did", () =>
+  runWith(scripted((t) => (t.last === "web" ? t.call("zorel_request_access", { what: "web", reason: "look it up" }) : "ok")), Effect.gen(function* () {
+    const { store, runtime, agent, chat } = yield* world
+    yield* store.updateAgent(agent.id, { permissions: { ...agent.permissions!, web: false } })
+    const done = (n: number) => until(() => Effect.map(ended(store), (t) => t.length === n))
+    yield* runtime.send({ chatId: chat.id, clientId: "1", text: "hi" }, { personId: "ana" })
+    yield* done(1)
+    yield* runtime.steer(chat.id, "web", undefined, "bia")
+    yield* until(() => Effect.map(store.openApprovals(), (a) => a.length > 0))
+    yield* runtime.decide((yield* store.openApprovals())[0]!.id, "denied", "use the files", undefined, undefined, "rui")
+    yield* done(3)
+    expect((yield* ended(store)).map((t) => t.personId).sort()).toEqual(["ana", "bia", "rui"])
+  })))

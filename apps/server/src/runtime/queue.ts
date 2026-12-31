@@ -44,6 +44,7 @@ export const makeQueue = (rt: RuntimeCore) => {
 
   const addUserMessage = (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside = false, authorPersonId: string | null = null) =>
     Effect.gen(function* () {
+      if (authorPersonId) speaker.set(chatId, authorPersonId) // the turns this message starts speak for them
       const message = yield* store.addMessage({ chatId, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, attachmentIds, outside, authorPersonId })
       yield* rt.publish(chatId, ev("message", { message }))
       return message.id
