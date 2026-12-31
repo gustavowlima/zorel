@@ -85,6 +85,8 @@ section is also the release's notes on GitHub.
 
 ### Added
 
+- **Speak instead of typing.** The message box has a microphone: say it, and your words come as text for you to read before sending. The first time, it offers
+  the voice model to download. The audio is turned into text on the machine where Zorel runs and is not kept.
 - **Agents can make interactive pages:** a simulator, a calculator, a chart to explore. The page runs right under the reply, opens over the conversation, and keeps
   its versions like any artifact. Html files you upload run too. A page is shut off from Zorel and from the internet, and a link in it asks before opening.
   Pages run in the browser and in the phone app; the desktop app still shows them without their moving parts.

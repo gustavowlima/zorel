@@ -36,9 +36,12 @@ export interface MenuProps {
   lead?: "icon" | "check"
   /** The icon of a row by its id, before the table of common actions. */
   iconOf?: (id: string) => ZIcon | undefined
+  /** Only for a menu that must decide before it opens; otherwise it opens by itself. */
+  isOpen?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProps) {
+export function Menu({ trigger, items, onAction, lead: asked, iconOf, ...state }: MenuProps) {
   const icon = (item: MenuEntry) => item.icon ?? iconOf?.(item.id) ?? actionIcon(item.id)
   const rows = items.filter(isRow)
   const lead = asked ?? (rows.some(icon) && rows.every((row) => row.checked === undefined) ? "icon" : undefined)
@@ -55,7 +58,7 @@ export function Menu({ trigger, items, onAction, lead: asked, iconOf }: MenuProp
     </MenuItem>
   )
   return (
-    <MenuTrigger>
+    <MenuTrigger {...state}>
       {trigger}
       <PopoverOrSheet className={menuPopoverStyles} placement="bottom end" offset={4}>
         <AriaMenu className={menuStyles} onAction={(key) => onAction(String(key))}>

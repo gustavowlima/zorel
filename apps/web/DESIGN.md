@@ -194,6 +194,7 @@ A menu is grey at rest: only the row under the pointer and the chosen one are in
 from row to row. `Menu` and `ContextMenu` share entries; destructive rows go last.
 
 **The message box** (`MessageBox`) is the same on Home and in a conversation: what you say on top, and under it who answers, where and with which model.
+The microphone (`Dictate`) sits beside Send; while it listens, discard, the level, the time and a check take their place, in ink, never red.
 
 **Choosing an agent** uses `agentOptions` (`components/agent-options.tsx`) in a `Select`: face, name, role, the same everywhere.
 

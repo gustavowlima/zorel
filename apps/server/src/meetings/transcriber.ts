@@ -21,9 +21,25 @@ interface Sherpa {
 
 export type Transcribe = (samples: Float32Array) => Effect.Effect<string, CallFailed>
 
+const IDLE_MS = 10 * 60_000 // a model takes 0.5 to 3 GB of memory: one nobody used this long is let go, and the next use loads it again
+
+const shared = new Map<string, ReturnType<typeof localTranscriber>>()
+/** One recognizer per model for the whole server: a meeting and a dictation use the same one. */
+export function sharedTranscriber(directory: string, id: LocalSpeechModelId) {
+  const known = shared.get(directory) ?? localTranscriber(directory, id)
+  shared.set(directory, known)
+  return known
+}
+
 // Load once on demand. Packaged servers load the native module from the bundle beside the binary.
 export function localTranscriber(directory: string | undefined, id: LocalSpeechModelId) {
   let loaded: Promise<Recognizer> | undefined
+  let idle: ReturnType<typeof setTimeout> | undefined
+  const used = () => {
+    clearTimeout(idle)
+    idle = setTimeout(() => (loaded = undefined), IDLE_MS)
+    idle.unref?.()
+  }
   return Effect.tryPromise({
     try: async () => {
       if (!directory) throw Error("Meeting model directory missing")
@@ -47,6 +63,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
         })
       }
       try {
+        used()
         return await loaded
       } catch (error) {
         loaded = undefined
@@ -56,6 +73,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
     catch: () => new CallFailed({ reason: "model_unavailable" })
   }).pipe(Effect.map((recognizer): Transcribe => (samples) => Effect.tryPromise({
     try: async () => {
+      used()
       const stream = recognizer.createStream()
       // Whisper's default cap (6 tokens/s) cuts off ordinary speech, worse in Portuguese; the 224-token context still bounds it.
       if (speechModelKind(id) === "whisper") stream.setOption("max_tokens_per_second", "20")
@@ -65,7 +83,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
     catch: (error) => error
   }).pipe(
     // The segment only says it failed; this is the one place the cause is still known.
-    Effect.tapError((error) => Effect.logWarning("meeting transcription failed", { model: id, seconds: samples.length / SAMPLE_RATE, error: String(error) })),
+    Effect.tapError((error) => Effect.logWarning("transcription failed", { model: id, seconds: samples.length / SAMPLE_RATE, error: String(error) })),
     Effect.mapError(() => new CallFailed({ reason: "media_unreachable" }))
   )))
 }

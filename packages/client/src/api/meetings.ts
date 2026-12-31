@@ -1,4 +1,4 @@
-import { MeetingNotesRevisionFailed, Meeting, MeetingDetail, MeetingNotes, type MeetingNotesUpdate, type MeetingNotesRevision, MeetingSettings, OpenRouterAudioModel, type MeetingSpeechModelId, MeetingBrowserCheck, MeetingPending, type NewMeetingCall } from "@zorel/contracts"
+import { Dictation, DictationText, MeetingNotesRevisionFailed, Meeting, MeetingDetail, MeetingNotes, type MeetingNotesUpdate, type MeetingNotesRevision, MeetingSettings, OpenRouterAudioModel, type MeetingSpeechModelId, MeetingBrowserCheck, MeetingPending, type NewMeetingCall } from "@zorel/contracts"
 import { Schema } from "effect"
 import { EngineError, type Client } from "../client"
 
@@ -22,6 +22,8 @@ export const meetingsApi = (client: Client) => ({
   openRouterAudioModels: () => client.get("/api/settings/meetings/openrouter-models", Schema.Array(OpenRouterAudioModel)),
   downloadSpeechModel: (id: MeetingSpeechModelId) => client.post(`/api/settings/meetings/models/${id}`, {}, MeetingSettings),
   removeSpeechModel: (id: MeetingSpeechModelId) => client.remove(`/api/settings/meetings/models/${id}`),
+  dictation: () => client.get("/api/dictation", Dictation),
+  dictate: (audio: string) => client.post("/api/dictation", { audio }, DictationText),
   checkBrowser: () => client.post("/api/settings/meetings/browser", {}, MeetingBrowserCheck),
   list: () => client.get("/api/meetings", Schema.Array(Meeting)),
   start: (input: NewMeetingCall) => client.post("/api/meetings", input, Meeting),

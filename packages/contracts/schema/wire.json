@@ -14688,6 +14688,61 @@
     "MeetingsDownloadSpeechModelSuccess": {
       "$ref": "#/$defs/MeetingSettings"
     },
+    "Dictation": {
+      "type": "object",
+      "properties": {
+        "ready": {
+          "type": "boolean"
+        },
+        "canDownload": {
+          "type": "boolean"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeetingSpeechModel"
+          }
+        }
+      },
+      "required": [
+        "ready",
+        "canDownload",
+        "models"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsDictationSuccess": {
+      "$ref": "#/$defs/Dictation"
+    },
+    "DictationText": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "MeetingsDictateSuccess": {
+      "$ref": "#/$defs/DictationText"
+    },
+    "MeetingsDictatePayload": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 13013334
+        }
+      },
+      "required": [
+        "audio"
+      ],
+      "additionalProperties": true
+    },
     "MeetingBrowserCheck": {
       "type": "object",
       "properties": {

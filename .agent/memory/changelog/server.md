@@ -334,3 +334,4 @@
 2026-12-31 | a memory an agent keeps in a turn announces listsChanged("memories") | the chat showed it only when opened again
 2026-12-31 | decide: a no with words on a call reaches the agent that asked, steered into its reply or as its next turn, saved as the person's message (approvals.ts hear) | the words were stored and the agent never got them
 2026-12-31 | browser tools say what they acted on by its name (Clicked "Buy".), browser_run a line per step; GET /api/browser/picture answers JSON {picture, url, act} | the chat's card lists the actions and draws the cursor on the picture it belongs to
+2026-12-31 | GET/POST /api/dictation (meetings/dictation.ts): meetings' local speech models only, one recognizer shared with meetings (sharedTranscriber), loaded when the microphone is pressed, unloaded after 10 idle minutes | dictation; about 0.6 GB stays free when nobody speaks

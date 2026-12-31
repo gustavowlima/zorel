@@ -2393,3 +2393,12 @@ test("meeting speech and summary models are chosen and deleted in settings", asy
     await put({ speechModel: "parakeet-v3", summaryModel: null })
   }
 })
+
+test("dictation without a speech model says so and offers the ones that run here", async () => {
+  const state = await (await fetch(`${base}/api/dictation`)).json()
+  expect(state).toMatchObject({ ready: false, canDownload: true })
+  expect(state.models.map((m: { id: string }) => m.id)).not.toContain("openrouter")
+  const say = (audio: string) => fetch(`${base}/api/dictation`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ audio }) })
+  expect((await say("AAAA")).status).toBe(409)
+  expect((await say("")).status).toBe(400)
+})

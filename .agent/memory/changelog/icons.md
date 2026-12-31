@@ -4,3 +4,4 @@
 2026-12-07 | one 24 drawing scaled to size (live 3.25..20.75), 20/16 drawings and drawingFor removed; centre stays exact in tie/circles; house, list-check, agent, brain, folder-open redrawn | owner found the 16 px icons heavy and off-centre, wanted the thin outline look
 2026-12-07 | full-box squares drawn at 0.9 via c.optical; pause = two full-height lines | owner saw panel-left too big and pause too small beside search
 2026-12-07 | board tools redrawn (move, shapes, connector added; frame, embed, cursor, undo, redo redrawn); small glyphs scaled optically; chart/quote/house fixed; note fold ends on the diagonal | owner: toolbar icons not representative, some icons smaller than the rest
+2026-12-31 | mic drawn | dictation; ownPath reads no arcs (A): use box/open/line
