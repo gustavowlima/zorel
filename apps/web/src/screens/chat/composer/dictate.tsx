@@ -34,6 +34,7 @@ export function Dictate({ className, onText, onNote, onActive }: DictateProps) {
   const [started, setStarted] = useState(0)
   const recording = useRef<Recording>(undefined)
   const gone = useRef(false)
+  const asking = useRef(false)
   const loading = speech?.models.find((model) => model.downloading)
 
   useEffect(() => {
@@ -96,6 +97,8 @@ export function Dictate({ className, onText, onNote, onActive }: DictateProps) {
       void engine.meetings.dictation().catch(() => undefined) // the server loads the model meanwhile
       return listen()
     }
+    if (asking.current) return // a second press before the answer would open a second microphone
+    asking.current = true
     try {
       const now = await engine.meetings.dictation()
       if (gone.current) return
@@ -105,6 +108,8 @@ export function Dictate({ className, onText, onNote, onActive }: DictateProps) {
       else onNote(m("voice.askAdmin"))
     } catch {
       if (!gone.current) onNote(t("common.loadFailed"))
+    } finally {
+      asking.current = false
     }
   }
 

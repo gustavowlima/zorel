@@ -49,6 +49,14 @@ test("Escape discards the recording, and leaving the screen closes the microphon
   expect(recording.cancel).toHaveBeenCalledTimes(2)
 })
 
+test("two quick presses open one microphone", async () => {
+  show()
+  fireEvent.click(mic())
+  fireEvent.click(mic())
+  await screen.findByRole("button", { name: "Write what I said" })
+  expect(voice.startRecording).toHaveBeenCalledTimes(1)
+})
+
 test("nothing heard and a blocked microphone are said under the box", async () => {
   meetings.dictate.mockResolvedValue({ text: "" })
   show()
