@@ -183,8 +183,8 @@ const finish = (routine: RoutineRow, run: RunRow, end: { outcome: RoutineOutcome
   Effect.gen(function* () {
     const store = yield* Store
     const r = forRun(routine, run)
-    const done = yield* store.updateRun(run.id, { state: "done", outcome: end.outcome, summary: end.summary, report: end.report.slice(0, REPORT_MAX), messageId: end.messageId ?? null, cost: end.cost ?? null, endedAt: Date.now() })
-    if (done && !done.deliveredAt && !done.held) yield* deliver(r, done)
+    const done = yield* store.updateRun(run.id, { state: "done", outcome: end.outcome, summary: end.summary, report: end.report.slice(0, REPORT_MAX), messageId: end.messageId ?? null, cost: end.cost ?? null, endedAt: Date.now(), held: false, deliveredAt: null }) // told while it waited: that was the question, this is the result
+    if (done) yield* deliver(r, done)
     yield* dispatch(r.id)
   })
 
@@ -261,6 +261,7 @@ const deliver = (routine: RoutineRow, run: RunRow) =>
       if (note) notes.push(note)
     }
     yield* store.updateRun(run.id, { deliveredAt: Date.now(), deliveryNote: notes.join(", ") || null })
+    if (run.state !== "done") return // it waits for the person: only they are told
     // Connectors (spec 013) on their own: a post may wait for the person's OK, and the run's end doesn't wait for it.
     for (const [i] of (r.delivery.connectors ?? []).entries()) yield* spawn(deliverToConnector(r, run, i))
   })
@@ -314,7 +315,7 @@ const onFinished = (t: FinishedTurn) =>
   })
 
 // A routine's chat waits for the person (an approval, a question): the run needs them now, not when it ends.
-const onWaiting = (chatId: string, label: string) =>
+export const onWaiting = (chatId: string, label: string) =>
   Effect.gen(function* () {
     const store = yield* Store
     // Its own chat, or the picked or new chat a run is going on in.

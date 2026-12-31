@@ -1395,8 +1395,7 @@ test("routines (spec 012): a run that waits for approval needs you before it end
   await api((c) => c.agents.update({ params: { id: r.agentId }, payload: { permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
   await api((c) => c.routines.update({ params: { id: r.id }, payload: { prompt: "tool:docs2__delete_page" } }))
   const got = await noticesWhile(() => listening(r.chatId, () => api((c) => c.routines.run({ params: { id: r.id } }))), doneRuns(r.id, 1))
-  expect(got[0]?.outcome).toBe("needs") // told while it waited
-  expect(got).toHaveLength(1) // and not again when it ended
+  expect(got.map((n) => n.outcome)).toEqual(["needs", "something"]) // told while it waited, then its result
   await api((c) => c.tools.remove({ params: { id: server.id } }))
 }, 20_000)
 

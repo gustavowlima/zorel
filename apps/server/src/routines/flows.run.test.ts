@@ -16,7 +16,7 @@ import { Actor } from "#server/access/access"
 import { flowTiming, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow, testTrigger } from "./flows"
 import { RoutineFibers } from "./routine-fibers"
 import { createReminder } from "./reminders"
-import { resolveStep, runRoutine, tick, watches } from "./routines"
+import { onWaiting, resolveStep, runRoutine, tick, watches } from "./routines"
 import { Runtime, type RunStepApproval, type RuntimeService } from "#server/runtime"
 import { createRoutineFor, freshItems } from "./schedule"
 import { Secrets } from "#server/secrets"
@@ -364,6 +364,27 @@ test("a routine that runs in someone else's channel keeps its creator's accounts
   const step = (await stepsOf(run.id)).find((s) => s.nodeId === "post")!
   await go(withStore((s) => s.addApproval({ chatId: elsewhere.id, turnId: null, runStepId: step.id, stepId: null, agentId: agent.id, kind: "tool", tool: "post_message", summary: "", args: "", cwd: null, alwaysKey: null, expiresAt: Date.now() + 1000, actionHash: null })))
   expect((await go(withStore((s) => s.openApprovals(elsewhere.id)))).map((a) => a.personId)).toEqual(["ana"])
+})
+
+test("a run that stopped to ask tells the person then, and sends its result only at the end", async () => {
+  const r = await routineWith(chain(trigger(), post({ channel: "C1", text: "hi" }), think))
+  const page = await go(withStore((s) => s.savePage({ scope: "user", title: "Result", body: "before" }, "me")))
+  await go(withStore((s) => s.updateRoutine(r.id, { delivery: { channels: ["notify", "page"], pageId: page.id, connectors: [{ serverId: server.id, tool: "post_message", args: { channel: "C9" }, textField: "text" }] } })))
+  const { run, step } = await go(withStore((s) => Effect.gen(function* () {
+    const run = yield* s.addRun({ routineId: r.id, trigger: "now", state: "running", version: 1 })
+    yield* s.updateRunStep((yield* s.addRunStep({ runId: run.id, nodeId: "t" })).id, { state: "done" })
+    const step = yield* s.addRunStep({ runId: run.id, nodeId: "post" })
+    yield* s.updateRunStep(step.id, { state: "uncertain" })
+    return { run, step }
+  })))
+  await go(onWaiting(r.chatId, "Which list?"))
+  await Bun.sleep(30)
+  const waiting = (await go(withStore((s) => s.routineRun(run.id))))!
+  expect([waiting.outcome, waiting.deliveredAt !== null, calls]).toEqual(["needs", true, []])
+  await go(resolveStep(run.id, step.id, "skip")) // the person answers: it goes on
+  await waitFor(async () => calls.length > 0)
+  expect(calls.map((c) => c.args)).toEqual([{ channel: "C9", text: "Two new items." }])
+  expect((await go(withStore((s) => s.page(page.id))))!.body).toBe("Two new items.")
 })
 
 test("a condition takes its path; when the small model can't answer, the default one", async () => {
