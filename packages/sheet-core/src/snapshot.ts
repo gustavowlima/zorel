@@ -5,7 +5,7 @@ import { Engine } from "./formula/engine"
 import { usedRange } from "./outline"
 import { parseStyle, styleId } from "./style"
 import { cellKey, isError, LIMITS, SheetError, type CellValue, type Workbook } from "./types"
-import { makeTab, randomId, checkLimits, type IdGen } from "./workbook"
+import { makeTab, positionOf, randomId, checkLimits, type IdGen } from "./workbook"
 
 /** Rows of values -> a workbook (formulas are gone: a snapshot holds values). */
 export function fromSnapshot(snap: SheetSnapshot, o: { idGen?: IdGen } = {}): Workbook {
@@ -56,7 +56,7 @@ export function toSnapshot(wb: Workbook, engine: Engine = new Engine(wb)): Sheet
       for (const [k, cell] of Object.entries(tab.cells)) {
         if (cell.s === undefined) continue
         const [rowId, colId] = k.split(":") as [string, string]
-        const [r, c] = [tab.rows.indexOf(rowId), tab.cols.indexOf(colId)]
+        const [r, c] = [positionOf(tab.rows, rowId), positionOf(tab.cols, colId)]
         if (r >= 0 && c >= 0) styles[`${r},${c}`] = cell.s
       }
       return { name: tab.name, rows, ...(Object.keys(styles).length ? { styles } : {}) }

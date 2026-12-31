@@ -1,6 +1,6 @@
 // Read-side summaries: the outline an agent reads first and the cell diff of two workbooks (version Diff, agent summary).
 import type { Engine } from "./formula/engine"
-import { a1Of } from "./workbook"
+import { a1Of, positionOf } from "./workbook"
 import { cellKey, isError, type Cell, type Tab, type Workbook } from "./types"
 
 export type TabOutline = { name: string; rows: number; cols: number; cells: number; /** cells that carry a style (bold, colour, format...) */ styled: number; used: string | null; header: string[] }
@@ -51,7 +51,7 @@ export function diffWorkbooks(a: Workbook, b: Workbook): WorkbookDiff {
     if (ta.name !== tb.name) out.tabsRenamed.push({ from: ta.name, to: tb.name })
     const where = (tab: Tab, k: string) => {
       const [rowId, colId] = k.split(":") as [string, string]
-      const [r, c] = [tab.rows.indexOf(rowId), tab.cols.indexOf(colId)]
+      const [r, c] = [positionOf(tab.rows, rowId), positionOf(tab.cols, colId)]
       return r < 0 || c < 0 ? undefined : a1Of(r, c)
     }
     for (const k of new Set([...Object.keys(ta.cells), ...Object.keys(tb.cells)])) {

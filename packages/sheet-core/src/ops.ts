@@ -10,7 +10,7 @@ import { areaOf, keepEnds, kindOfCondition } from "./rules"
 import { patchStyle, styleId, withBorders, type Style, type StylePatch } from "./style"
 import { cellKey, isError, LIMITS, SheetError, type Cell, type Axis, type ErrorCode, type Rule, type Tab, type Workbook } from "./types"
 import { CONDITIONS } from "./view"
-import { a1Of, checkLimits, findTab, makeTab, parseA1Range, randomId, toCanonical, uniqueIds, type IdGen } from "./workbook"
+import { a1Of, checkLimits, findTab, makeTab, parseA1Range, positionOf, randomId, toCanonical, uniqueIds, type IdGen } from "./workbook"
 
 export type OpsOptions = { idGen?: IdGen; seed?: string; now?: number }
 export type OpsResult = { workbook: Workbook; errors: { cell: string; error: ErrorCode }[] }
@@ -285,7 +285,7 @@ export function applyOps(source: Workbook, ops: readonly SheetOp[], o: OpsOption
   for (const { tab, row, col } of ctx.written) {
     if (!wb.tabs[tab.id] || tab.cells[cellKey(row, col)]?.f === undefined) continue
     const v = engine.value(tab.id, row, col)
-    const r = tab.rows.indexOf(row), c = tab.cols.indexOf(col)
+    const r = positionOf(tab.rows, row), c = positionOf(tab.cols, col)
     if (isError(v) && r >= 0 && c >= 0) errors.push({ cell: `${tab.name}!${a1Of(r, c)}`, error: v.error })
   }
   return { workbook: wb, errors }
