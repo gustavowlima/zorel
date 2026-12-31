@@ -45,6 +45,10 @@ section is also the release's notes on GitHub.
 - **Zorel Notes must be signed in to Google before it joins your meetings.** Members' own bots still join as guests.
 - **On a phone the conversation takes most of the screen.** The header and the message box are slimmer, replies use the full width, and who answers and
   the model show when you tap the box. On an iPhone text is a little smaller and still follows the size you chose in the system.
+- **In a conversation the agent's face sits beside its name,** and the reply uses the full width, in line with the message box.
+- **A reply that fails because its AI is signed out says so,** with a button to connect the account. Use another model opens the same model picker as the message box.
+- **When you take over an agent's browser you can now drag:** sliders, maps, selecting text. On a phone, drag sideways, or in the phone app hold a point and
+  choose Drag from here. Sites also open in the language you use Zorel in.
 - **A search for a word finds it with or without accents** in conversations.
 - **The Agenda and Routines calendars fill the window,** and the task board scrolls without bars.
 - **In a conversation, an agent's work sits inside its reply.** One line says what it is doing now, or how long it worked, and opens to

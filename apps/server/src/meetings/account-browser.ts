@@ -146,6 +146,7 @@ export const MeetingAccountBrowser = HttpRouter.add("GET", "/api/settings/meetin
       if (frame.t === "key" && !signInKey.test(frame.key)) return
       switch (frame.t) {
         case "click":
+        case "drag":
         case "wheel":
         case "key":
         case "text":

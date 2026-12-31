@@ -12,6 +12,7 @@ import { redact } from "#server/lib/observability"
 import type { Runtime } from "../runtime"
 import type { RoutineFibers } from "#server/routines/routine-fibers"
 import { resolveStep, runRoutine } from "#server/routines/routines"
+import { languageKey, profileOf as browserProfile } from "#server/browser/browser"
 import { deliveryConnectorsOk, flowOk, testToolStep, testTrigger } from "#server/routines/flows"
 import { nextScheduled, plannedRuns, todayOf } from "#server/routines/routine-runs"
 import { briefFrom, noteActivity, noteZone, personZone, profileOf } from "#server/routines/time-profile"
@@ -156,7 +157,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         })
       )
       .handle("todayRead", ({ payload }) => store.readRoutineRuns(payload.runIds))
-      .handle("activity", ({ payload }) => Effect.flatMap(Actor, (me) => noteZone(store, me.id, payload.timeZone)).pipe(Effect.andThen(noteActivity(store)), Effect.asVoid))
+      .handle("activity", ({ payload }) => Effect.flatMap(Actor, (me) => Effect.andThen(noteZone(store, me.id, payload.timeZone), payload.language ? store.setPreference(languageKey(browserProfile(undefined, me.id)), payload.language) : Effect.void)).pipe(Effect.andThen(noteActivity(store)), Effect.asVoid))
       // ---------- flows (spec 013) ----------
       .handle("flow", ({ params }) =>
         Effect.gen(function* () {

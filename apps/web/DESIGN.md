@@ -149,8 +149,7 @@ Focus shows as the hover wash, or a field's brighter edge. Keyboard use still ha
 - Side panels cover the screen. Tabs that do not fit scroll and fade at the edge.
 - Targets at least 44px. No sideways scroll of the page at 360px.
 - Keep clear of the notch and home bar (`pad-safe`). The tabs hide while the keyboard is up.
-- A chat gives the screen to the conversation: a header of one short bar (the open request is its count, beside the search), replies the
-  full width with the face in the name line, and a message box of one line. Who answers and the model show while the box is in use. The
+- A chat gives the screen to the conversation: a header of one short bar (the open request is its count, beside the search), and a message box of one line. Who answers and the model show while the box is in use. The
   thread fades under the header and over the box.
 - What is missing before anyone can answer (`SetupNotice`) is a line inside the message box, on every size, never a card of its own.
 - A new screen slides in from the right and Back slides it away. Back keeps the scroll position.
@@ -233,7 +232,7 @@ Idle is still; `working` looks aside and blinks. Common sizes 16, 20, 28, 32.
 People are circles with initials (`PersonAvatar`), so people and agents never look alike.
 
 **Conversation** (`screens/chat`):
-- Your message is a bubble on the right. A reply is face, name, then text, with no bubble.
+- Your message is a bubble on the right. A reply has the face, the name and the time on one line, then the text under them at the full width, with no bubble.
 - The work is folded inside the reply: one line ("Worked for 2 min", or what it does now).
   Opened, it is a thread beside a thin line: short remarks and actions.
   On the line, each action has its mark: a check, a red cross, a pause, a clock when it waits, a pulsing green dot for the current one.

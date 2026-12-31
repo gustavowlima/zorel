@@ -15,6 +15,9 @@ import { m as text } from "./messages"
 
 const IDLE_MS = 3000
 const PREVIEW_MS = 4000
+/** A press that moves this far is a drag, not a click; its moves go out at most this often. */
+const DRAG_PX = 4
+const DRAG_MS = 30
 const YOU = "you"
 
 const BLANK = "about:blank"
@@ -98,6 +101,8 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const [starting, setStarting] = useState<"now" | "slow" | null>(null)
   const typing = useRef(false)
   const page = useRef<HTMLDivElement>(null)
+  const press = useRef<{ x: number; y: number; sent: number } | null>(null)
+  const dragged = useRef(false) // the click the window makes after a drag isn't one
   const latest = useRef({ tabs, mayControl, cards })
   latest.current = { tabs, mayControl, cards }
 
@@ -228,6 +233,10 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
     return { x: clamp((event.clientX - box.left) / Math.max(box.width, 1)), y: clamp((event.clientY - box.top) / Math.max(box.height, 1)) }
   }
+  const endPress = (event: { clientX: number; clientY: number }) => {
+    if (press.current && dragged.current) send({ t: "drag", do: "up", ...at(event) })
+    press.current = null
+  }
   const newTab = () => send(isYours(shownOwner) ? { t: "newtab" } : { t: "newtab", owner: shownOwner })
 
   // ---------- cards ----------
@@ -346,17 +355,38 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         ) : (
           <div
             ref={page}
-            className={cx("relative aspect-[16/10] cursor-default overflow-hidden bg-code outline-none",
+            className={cx("relative aspect-[16/10] cursor-default touch-pan-y touch-pinch-zoom overflow-hidden bg-code outline-none",
               signingIn ? "w-[min(100%,160cqh)]" : "w-full self-start rounded-card")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"
             aria-label={t("browser.page", { title: activeTab?.title ?? "" })}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               e.currentTarget.focus()
-              send({ t: "click", ...at(e), button: e.button === 2 ? "right" : "left", clicks: e.detail === 2 ? 2 : 1 })
+              dragged.current = false
+              if (e.button !== 0 || !e.isPrimary) return
+              e.currentTarget.setPointerCapture(e.pointerId)
+              press.current = { x: e.clientX, y: e.clientY, sent: 0 }
             }}
-            onContextMenu={(e) => e.preventDefault()}
+            // A finger drags sideways only: up and down it scrolls the panel (touch-action).
+            onPointerMove={(e) => {
+              const from = press.current
+              if (!from || (!dragged.current && Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_PX)) return
+              if (!dragged.current) send({ t: "drag", do: "down", ...at({ clientX: from.x, clientY: from.y }) })
+              dragged.current = true
+              if (e.timeStamp - from.sent < DRAG_MS) return
+              from.sent = e.timeStamp
+              send({ t: "drag", do: "move", ...at(e) })
+            }}
+            onPointerUp={endPress}
+            onPointerCancel={endPress}
+            onClick={(e) => {
+              if (!dragged.current) send({ t: "click", ...at(e), button: "left", clicks: e.detail === 2 ? 2 : 1 })
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              send({ t: "click", ...at(e), button: "right", clicks: 1 })
+            }}
             onWheel={(e) => send({ t: "wheel", ...at(e), dx: e.deltaX, dy: e.deltaY })}
             onPaste={(e) => {
               e.preventDefault()

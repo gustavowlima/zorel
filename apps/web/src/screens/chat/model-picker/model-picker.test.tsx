@@ -250,3 +250,13 @@ test("older models wait under Other models, open when one of them is the choice"
   open()
   expect(screen.getByRole("option", { name: /Opus 5\.5/, selected: true })).toBeTruthy()
 })
+
+test("with words of its own the button is an action, and it opens on who can answer, not on the one that failed", () => {
+  const onChange = vi.fn()
+  const accounts = [account("home", { loggedIn: false }), account("codex-default", { provider: "codex", isDefault: true })]
+  const models = [model("claude-cli/sonnet", { available: false }), model("codex-cli/gpt-6.2-sol", { name: "GPT-6.2-Sol" })]
+  render(<ModelPickerView label="Use another model" value={{ model: "claude-cli/sonnet", accountId: null, effort: null, pinned: true }} onChange={onChange} models={models} accounts={accounts} showEffort={false} />)
+  fireEvent.click(screen.getByRole("button", { name: "Use another model" }))
+  fireEvent.click(screen.getByRole("option", { name: /GPT-6\.2-Sol/ }))
+  expect(onChange).toHaveBeenCalledWith({ model: "codex-cli/gpt-6.2-sol", accountId: null, effort: null, pinned: true })
+})

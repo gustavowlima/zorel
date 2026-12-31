@@ -1086,7 +1086,8 @@ test("zorel_routines create: \"every day at 7\" is 7 where the person is, not wh
   expect([made.timezone, clock(made.nextRunAt, "America/Sao_Paulo")]).toEqual(["America/Sao_Paulo", "07:00"])
   // The person opens the app somewhere else: what is saved keeps its zone, also turned off and on; a new time is in the new one.
   const update = (payload: { enabled?: boolean; cron?: string }) => api((c) => c.routines.update({ params: { id: made.id }, payload }))
-  await api((c) => c.routines.activity({ payload: { timeZone: "Asia/Tokyo" } }))
+  await api((c) => c.routines.activity({ payload: { timeZone: "Asia/Tokyo", language: "pt-BR" } }))
+  expect(await Effect.runPromise(db.preference("language:"))).toBe("pt-BR") // the agents' browser opens sites in it
   await update({ enabled: false })
   expect(clock((await update({ enabled: true, cron: "0 7 * * *" })).nextRunAt, "America/Sao_Paulo")).toBe("07:00")
   const moved = await update({ cron: "0 8 * * *" })

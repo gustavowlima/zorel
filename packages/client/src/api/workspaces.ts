@@ -91,5 +91,5 @@ export const workspacesApi = (client: Client) => ({
   today: () => client.get("/api/today", Today),
   markRunsRead: (runIds: readonly string[]) => client.post("/api/today/read", { runIds }, Schema.Unknown).then(() => undefined),
   /** The person is here (their day starts at their first activity). */
-  activity: () => client.post("/api/activity", { timeZone: ownZone() }, Schema.Unknown).then(() => undefined)
+  activity: (language: "en" | "pt-BR") => client.post("/api/activity", { timeZone: ownZone(), language }, Schema.Unknown).then(() => undefined)
 })

@@ -19,7 +19,7 @@ import { installedApps } from "#server/computer/installed-apps"
 import { checkFolder, Computers } from "#server/computer/computer"
 import { isZorel } from "#server/computer/desktop-apps"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "#server/telegram/telegram"
-import { Accounts } from "#server/accounts/accounts"
+import { Accounts, answerable } from "#server/accounts/accounts"
 import { Actor } from "#server/access/access"
 import { Actions, Audit } from "#server/access/audit"
 import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_OPEN_TASKS_KEY, parseFailover, readLimits, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime"
@@ -204,7 +204,8 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
           return yield* storageReport
         })
       )
-      .handle("models", () => Effect.flatMap(accounts.cliModels, (cli) => listModels(secrets, cli)))
+      .handle("models", () =>
+        Effect.map(Effect.all([Effect.flatMap(accounts.cliModels, (cli) => listModels(secrets, cli)), accounts.list], { concurrency: "unbounded" }), ([models, all]) => answerable(models, all)))
       .handle("usage", ({ query }) => Effect.map(store.usage(Date.now() - USAGE_DAYS * 86_400_000, query.offset), (rows) => rows.map((r) => ({ ...r, billing: billingOf(r.model) }))))
       .handle("topTurns", ({ query }) =>
         Effect.map(store.topTurns(query.since), (rows) => rows.map((r) => ({ ...r, cost: r.cost ?? 0, billing: billingOf(r.model) })))

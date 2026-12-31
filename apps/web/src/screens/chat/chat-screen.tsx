@@ -249,9 +249,9 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
   const actions: ChatActions = useMemo(
     () => ({
       retry: (messageId) => void engine.chats.retry(chatId, messageId).catch(report("retry")),
-      retryWith: (model, messageId) =>
+      retryWith: (choice, messageId) =>
         void engine.chats
-          .patch(chatId, { model, accountId: null, effort: null })
+          .patch(chatId, { model: choice.model, accountId: choice.accountId, effort: choice.effort })
           .then(() => engine.chats.retry(chatId, messageId))
           .catch(report("retry with another model")),
       stop: (turnId) => void engine.chats.interrupt(chatId, turnId).catch(report("interrupt")),

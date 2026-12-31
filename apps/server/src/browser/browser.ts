@@ -53,6 +53,7 @@ interface ChatBrowser {
   readonly tabs: Map<string, Page>
   readonly profiles: Map<string, string> // tab → whose context it lives in
   active: string | undefined
+  pressed?: Page | undefined // where a person's drag holds the button down
   userControl: boolean // a person holds the browser: agent tools are refused
   // who, for how long (a lease): `until` is when it ends unless the holder touches the page again; `notified` is the
   // last time the panels heard the new end (renewals are told at most every few seconds)
@@ -123,6 +124,9 @@ export const profileOf = (agentId: string | undefined, person?: string) => {
   return person && person !== "local" ? `${agent}--${clean(person).slice(0, 26)}` : agent
 }
 
+/** The preference with the language of the app of whoever a profile works for; a project's shared browser has none. */
+export const languageKey = (profile: string) => `language:${/--.+$/.exec(profile)?.[0] ?? ""}`
+
 type State = Awaited<ReturnType<BrowserContext["storageState"]>>
 
 // Saved logins: AES-256-GCM with a key from the system keychain, so the file alone (readable by anything that can
@@ -162,7 +166,7 @@ const NO_HISTORY = { back: false, forward: false }
  * are saved and it closes. `egress`: a team server's, the only way out, which doesn't reach the host's own network
  * (egress-proxy.ts) but for the previews of the chats a browser has tabs in: so each profile has its own.
  */
-export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: Buffer, egress?: (local?: LocalPort) => Effect.Effect<string, never, Scope.Scope>) {
+export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: Buffer, egress?: (local?: LocalPort) => Effect.Effect<string, never, Scope.Scope>, languageOf: (profile: string) => Effect.Effect<string | undefined> = () => Effect.succeed(undefined)) {
   const fs = yield* FileSystem.FileSystem
   const start = Effect.provide(launch(egress && (yield* egress())), yield* Effect.context<Effect.Services<ReturnType<typeof launch>>>())
   // Playwright's events are callbacks: what they start are fibers of this scope.
@@ -233,7 +237,8 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
       browser = running
       const storageState = yield* savedLogins(profile)
       const proxy = yield* wayOut(profile)
-      const made = yield* use(() => running.newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(proxy && { proxy }), ...(storageState && { storageState }) }))
+      const locale = yield* languageOf(profile)
+      const made = yield* use(() => running.newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(locale && { locale }), ...(proxy && { proxy }), ...(storageState && { storageState }) }))
       yield* use(() => made.exposeBinding("__zorelFocus", ({ page }, on: unknown) => focus(page, on === true)))
       yield* use(() => made.addInitScript(FOCUS_SCRIPT))
       // Where a request goes is the proxy's to decide; what never goes through it (file:) isn't asked for.
@@ -535,6 +540,9 @@ export const makeBrowsers = Effect.fnUntraced(function* (stateDir: string, key: 
       c.holder?.log(false)
       // The page goes back to the size the agent works at.
       if (c.holder?.phone) fork(resize(chatId, VIEWPORT))
+      const pressed = c.pressed // a drag cut half way (the panel closed): the agent must not go on with it
+      if (pressed) fork(quiet(() => pressed.mouse.up()))
+      c.pressed = undefined
       c.holder = undefined
       c.userControl = false
       changed(chatId)
@@ -639,7 +647,8 @@ export class BrowserService extends Context.Service<BrowserService, Browsers>()(
       if (!secrets.get(BROWSER_KEY)) yield* secrets.set(BROWSER_KEY, randomBytes(32).toString("hex"))
       const key = Buffer.from(secrets.get(BROWSER_KEY)!, "hex")
       const egress = process.env.ZOREL_SERVER === "1" ? (local?: LocalPort) => egressProxy(undefined, undefined, undefined, local) : undefined
-      return yield* makeBrowsers(join(dataDir, "browser", "state"), key, egress)
+      const store = yield* Store
+      return yield* makeBrowsers(join(dataDir, "browser", "state"), key, egress, (profile) => Effect.orElseSucceed(store.preference(languageKey(profile)), () => undefined))
     })
   ).pipe(Layer.provide(BunServices.layer))
 }
@@ -693,6 +702,7 @@ const applyPanelFrame = Effect.fnUntraced(function* (b: Browsers, chatId: string
   // A person drives the tab they're looking at, in whichever browser it is (an agent's: to sign in for it); with no
   // tab yet, one of their own.
   const page = yield* b.page(chatId, undefined, b.activeProfile(chatId) ?? mine)
+  if (f.t === "drag") b.chat(chatId).pressed = f.do === "up" ? undefined : page
   return yield* driveBrowserPage(page, f)
 })
 
@@ -701,6 +711,11 @@ export const driveBrowserPage = Effect.fnUntraced(function* (page: Page, f: Pane
   switch (f.t) {
     case "click":
       return yield* use(() => page.mouse.click(...at(f.x, f.y), { button: f.button ?? "left", clickCount: f.clicks ?? 1 }))
+    case "drag":
+      yield* use(() => page.mouse.move(...at(f.x, f.y)))
+      if (f.do === "down") yield* use(() => page.mouse.down())
+      else if (f.do === "up") yield* use(() => page.mouse.up())
+      return
     case "wheel":
       yield* use(() => page.mouse.move(...at(f.x, f.y)))
       return yield* use(() => page.mouse.wheel(f.dx, f.dy))

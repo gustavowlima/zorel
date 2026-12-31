@@ -43,6 +43,8 @@ interface ModelPickerViewProps {
   automatic?: boolean
   /** What the "Automatic" row says under it, where it does not mean "each agent's own model". */
   automaticHint?: string
+  /** The button's own words, where picking is an action (a failed reply's "Use another model"). It then opens on a provider that can answer. */
+  label?: string
   /** A surrounding form can expose effort as a field beside the model. */
   showEffort?: boolean
   /** Opens above the trigger (a chat's box at the bottom) or below it (Home's box near the top). */
@@ -95,7 +97,7 @@ function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
   return <LogoTile kind="providers" name={providerLabel(provider)} ids={[provider]} className="inline-flex flex-none items-center justify-center rounded-full bg-bg-control-hover text-label font-semibold text-fg" style={{ width: size, height: size }} />
 }
 
-export function ModelPickerView({ value, onChange, models, accounts, automatic = false, automaticHint, showEffort = true, above = true, onSetUp, onOpen, failed = false, isOpen, onOpenChange }: ModelPickerViewProps) {
+export function ModelPickerView({ value, onChange, models, accounts, automatic = false, automaticHint, label, showEffort = true, above = true, onSetUp, onOpen, failed = false, isOpen, onOpenChange }: ModelPickerViewProps) {
   const phone = usePhone() // no autofocus there: the keyboard would cover half the sheet
   const [own, setOwn] = useState(false)
   const open = isOpen ?? own
@@ -117,7 +119,9 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
   // The rail: each account and provider. It opens on the one that holds the current choice; a dot marks it while another is shown.
   const railKeys = list.map((e) => e.key)
   const currentKey = isAutomatic ? undefined : list[current ?? 0]?.key
-  const activeKey = tab !== null && railKeys.includes(tab) ? tab : list[current ?? 0]?.key
+  const held = list[current ?? 0]
+  const start = label && !held?.available ? (list.find((e) => e.available) ?? held) : held
+  const activeKey = tab !== null && railKeys.includes(tab) ? tab : start?.key
   const entry = list.find((e) => e.key === activeKey)
 
   // The popover restores focus to the trigger; a closed picker starts clean next time.
@@ -392,7 +396,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         label={t("model.choose")}
         placement={above ? "top end" : "bottom end"}
         className="flex w-110 max-w-[92vw] flex-col overflow-hidden [view-transition-name:model-picker] not-phone:rounded-menu! not-phone:p-0! [&_.zr-popover-body]:min-h-0 [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
-        trigger={
+        trigger={label ? <Button size="sm">{label}<ChevronDown size={16} aria-hidden /></Button> :
           <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-1.5 rounded-control border border-transparent bg-transparent px-2 text-small font-medium text-fg-secondary transition-colors data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:border-border-focus touch:h-11" aria-label={`${t("model.choose")}: ${triggerText}`}>
             {!isAutomatic && <Mark provider={splitModel(value.model)[0]} size={16} />}
             <span className="truncate">{triggerText}</span>

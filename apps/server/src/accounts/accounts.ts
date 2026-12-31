@@ -2,7 +2,7 @@
 // Zorel runs the official login/status/logout commands with that folder and only keeps what the CLI
 // reports for display (e-mail, plan). It never stores the token; for an extra Antigravity account it reads
 // only the e-mail field of the login file agy wrote (agy has no status command).
-import type { AccountProvider, AccountUsage, AccountWindow, ProviderAccount } from "@zorel/contracts"
+import type { AccountProvider, AccountUsage, AccountWindow, ModelInfo, ProviderAccount } from "@zorel/contracts"
 import { BunServices } from "@effect/platform-bun"
 import { Cache, Context, Deferred, Effect, Exit, Layer, Result, Semaphore } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
@@ -36,6 +36,12 @@ export const signInLink = (screen: string, ended = false): string | null => (end
 
 // Which account provider serves a model provider.
 const ACCOUNT_OF_MODEL: Record<string, AccountProvider> = { "claude-cli": "claude", "codex-cli": "codex", antigravity: "antigravity" }
+/** A subscription's models can answer only while one of its accounts is signed in: the program being here isn't enough. */
+export const answerable = (models: ReadonlyArray<ModelInfo>, accounts: ReadonlyArray<Pick<ProviderAccount, "provider" | "loggedIn">>): ModelInfo[] =>
+  models.map((m) => {
+    const mine = accounts.filter((a) => a.provider === ACCOUNT_OF_MODEL[m.provider])
+    return m.available && mine.length > 0 && !mine.some((a) => a.loggedIn) ? { ...m, available: false } : m
+  })
 const defaultId = (p: AccountProvider) => `${p}-default`
 
 interface Status {
