@@ -1,11 +1,11 @@
-// An html file as a sandboxed preview (no scripts, no same origin: `sandbox=""` blocks everything), with the source one
-// toggle away. A host with an editor has its own switch, so there the preview stands alone.
+// An html file as the page it is, running apart from the app (page-frame.tsx), with the source one toggle away. A host with an editor has its own switch, so there the preview stands alone.
 import { t } from "@zorel/i18n"
 import { CenterSpinner, Segmented } from "@zorel/ui"
 import { useState } from "react"
 import { useResource } from "../../state/resource"
 import { Failed } from "../loaded"
 import { m } from "./messages"
+import { PageFrame } from "./page-frame"
 import { TextViewer } from "./text-viewer"
 import { Unsupported } from "./unsupported"
 import type { ViewerProps } from "./types"
@@ -17,7 +17,7 @@ export function HtmlViewer(props: ViewerProps) {
   const shown = text ?? (state.kind === "ready" ? state.data : undefined)
   if (shown === undefined) return state.kind === "failed" ? <Failed onRetry={reload} detail={state.message} /> : <CenterSpinner label={t("common.loading")} />
   if (shown === null) return <Unsupported source={source} reason="cantShow" />
-  const preview = <iframe title={m("htmlPreview", { name: source.name })} sandbox="" srcDoc={shown} className="min-h-0 w-full flex-1 border-0" style={{ colorScheme: "light" }} />
+  const preview = <PageFrame name={m("htmlPreview", { name: source.name })} html={shown} className="min-h-0 flex-1" />
   if (editor) return preview
   return (
     <div className="flex min-h-0 flex-1 flex-col">

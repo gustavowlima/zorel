@@ -85,7 +85,7 @@ export function report(text: string): Report | undefined {
 // ---------- the artifacts a reply made or changed ----------
 // Their ids, as its artifact steps carry them (`{"artifact": id}`), once each, in order.
 
-const WRITES = /^zorel_(artifact|doc|sheet|board|table)_/
+const WRITES = /^zorel_(artifact|doc|sheet|board|page|table)_/
 
 function idOf(step: Pick<Step, "tool" | "status" | "args">): string | undefined {
   if (step.status !== "ok" || !WRITES.test(step.tool)) return undefined

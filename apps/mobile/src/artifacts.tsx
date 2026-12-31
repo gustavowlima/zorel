@@ -4,10 +4,11 @@ import { boardTexts } from "@zorel/board-core/json"
 import type { ArtifactMeta } from "@zorel/contracts/artifacts"
 import { docMarkdown } from "@zorel/contracts/doc"
 import { sheetPreview } from "@zorel/sheet-core/preview"
+import { t } from "@zorel/i18n"
 import { drawingOf } from "@zorel/ui/drawing/svg"
 import { useLocalSearchParams } from "expo-router"
 import { type ReactNode, useState } from "react"
-import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { Alert, Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import { SvgXml } from "react-native-svg"
 import { ArtifactCard, NUMBER } from "./artifact-card"
 import { artifactBase64, artifactPicture, artifactText, getArtifact, listArtifacts } from "./artifacts-api"
@@ -17,6 +18,7 @@ import { PlaceGate } from "./chats"
 import { DrawingBlock } from "./drawing"
 import { Markdown } from "./markdown-view"
 import { BackTop, PlaceTop } from "./nav"
+import { openLink } from "./open-link"
 import type { Device } from "./pairing"
 import { PlaceScreen, PlaceScroll } from "./place-scroll"
 import { color, margin, radius, space } from "./theme"
@@ -124,13 +126,16 @@ function Body({ meta }: { meta: ArtifactMeta }) {
   return <Shown meta={meta} content={content.data} />
 }
 
+// A page may word its link any way: the address is shown before the phone leaves for it.
+const askLink = (url: string) => Alert.alert(m("linkTitle"), url, [{ text: t("mobile.cancel"), style: "cancel" }, { text: m("linkOpen"), onPress: () => void openLink(url) }])
+
 function Web({ kind, meta, content }: Shown & { kind: "html" | "pdf" }) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading")
   if (state === "failed") return <Empty scene="offline" title={m("unreadable")} />
   return (
     <View style={ui.grow}>
       {state === "loading" && <CenterSpinner label={m("loading")} />}
-      <WebContent kind={kind} text={content} name={meta.title} large onReady={async () => setState("ready")} onFailed={async () => setState("failed")} dom={{ style: ui.grow }} />
+      <WebContent kind={kind} text={content} name={meta.title} large onReady={async () => setState("ready")} onFailed={async () => setState("failed")} onLink={async (url) => askLink(url)} dom={{ style: ui.grow }} />
     </View>
   )
 }

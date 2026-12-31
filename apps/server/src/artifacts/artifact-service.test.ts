@@ -8,6 +8,9 @@ import { Context, Effect, Exit, Fiber, Layer, PubSub, Scope } from "effect"
 import { People } from "#server/access/access"
 import { changes } from "#server/lib/changes"
 import { Store } from "../db"
+import { agentTools } from "../live/agent-tools"
+import type { Rooms } from "../live/rooms"
+import type { TurnToolCtx } from "../turn-tools/context"
 import { buildArtifactService } from "./artifact-service"
 import { singleBackend } from "./blob-store/blob-store"
 import { diskBlobStore } from "./blob-store/disk"
@@ -241,4 +244,21 @@ test("a superseded version is dropped with its object; a current, named, linked 
   for (const n of [1, 2, 3, 4, 5]) await run(world.writer.dropVersion(a.id, n))
   expect((await run(world.reader.versions(ana, a.id))).map((v) => v.n)).toEqual([5, 4, 3, 2])
   expect(existsSync(join(root, "artifacts", key))).toBe(false)
+})
+
+test("an agent's page is an html artifact of the chat: read back whole, replaced as a new version, closed to an agent of another chat", async () => {
+  const { artifacts } = agentTools({} as Rooms, world)
+  const turn = (agent: string, chat: string) => ({ agent: { id: agent }, chat: { id: chat }, person: "ana", row: { id: "t1" } }) as unknown as TurnToolCtx
+  const mine = turn(world.a1, world.priv)
+  const page = await run(artifacts!.page(mine, { id: "", title: "Loan", html: "<h1>Olá</h1>" }))
+  expect([page.kind, page.title, page.chatId]).toEqual(["html", "Loan", world.priv])
+  await run(artifacts!.page(mine, { id: page.id, title: "", html: "<h1>2</h1>" }))
+  expect(await run(artifacts!.read(mine, page.id))).toMatchObject({ version: 2, text: "<h1>2</h1>" })
+  expect((await run(world.reader.versions(ana, page.id))).map((v) => [v.n, v.authorType])).toEqual([[2, "agent"], [1, "person"]])
+  const other = turn(world.a2, world.shared)
+  const refusal = async <A>(work: Effect.Effect<A, { readonly message: string }>) => (await run(Effect.flip(work))).message
+  expect(await refusal(artifacts!.page(other, { id: page.id, title: "", html: "x" }))).toContain("not found")
+  expect(await refusal(artifacts!.read(other, page.id))).toContain("not found")
+  const doc = await run(world.writer.create(ana, { kind: "document", title: "Plan", chatId: world.priv }))
+  expect(await refusal(artifacts!.page(mine, { id: doc.id, title: "", html: "x" }))).toContain("not a page")
 })

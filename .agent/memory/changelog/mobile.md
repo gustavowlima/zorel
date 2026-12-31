@@ -29,3 +29,4 @@
 2026-12-29 | Tasks: a command left running puts its task under Waiting, the row says what it waits for | spec 063: it read as Queued on the phone
 2026-12-30 | new look: tokens primary/onPrimary/past/now/next in native-tokens, ink buttons and switches, raised bubble, coral cursor, model picker folds older models (`byAge`) and shows the limits line | follow the web's new design; not seen on a device yet
 2026-12-31 | a project's folder shows its colour | same data as the web
+2026-12-31 | an html artifact runs its scripts in the web view, no network; a link asks with its address | same rule as the web

@@ -18,6 +18,7 @@ const TOOLS = {
   browser_dialog: ["Answer the page's dialog", "Respondeu ao aviso da página"],
   browser_run: ["Steps in the browser", "Passos no navegador"],
   zorel_artifact_create: ["Create an artifact", "Criou um artefato"],
+  zorel_page_write: ["Make a page", "Criou uma página"],
   zorel_artifact_list: ["List the artifacts", "Listou os artefatos"],
   zorel_artifact_read: ["Read an artifact", "Leu um artefato"],
   zorel_artifact_share: ["Change who sees it", "Mudou quem pode ver"],

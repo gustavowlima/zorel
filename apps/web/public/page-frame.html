@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Zorel</title>
+<!-- Where a page an agent wrote runs (components/viewers/page-frame.tsx). The server sends this file with a policy of its own: apart from the app, no network. It takes one page, once, from the app around it. -->
+<script>
+addEventListener("message", function (event) {
+  if (event.source !== parent || typeof event.data !== "string") return
+  document.open()
+  document.write(event.data)
+  document.close()
+})
+</script>

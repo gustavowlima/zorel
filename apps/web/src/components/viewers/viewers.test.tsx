@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { setPlatform } from "../../platform"
 import { ContentView } from "./content-view"
+import { PageFrame } from "./page-frame"
 import { colLabel } from "@zorel/sheet-core"
 import type { ViewerSource } from "./types"
 import { fitScale, MAX_ZOOM, MIN_ZOOM, percent, stepZoom } from "./viewer-toolbar"
@@ -123,14 +125,56 @@ test("a pdf is an object of the right type with a download fallback", async () =
   expect(screen.getByRole("button", { name: /download|baixar/i })).toBeTruthy()
 })
 
-test("html previews in a script-less sandbox, with the source one toggle away", async () => {
-  const { container } = render(<ContentView source={source("p.html", { text: async () => "<h1>Hi</h1>" })} />)
+const PAGE = "<h1>Hi</h1><script>1</script>"
+const onWeb = () => {
+  const before = setPlatform({ kind: "web", call: () => Promise.reject(new Error("no calls")), openChannel: () => ({ id: Promise.reject(new Error("no channel")), mute() {} }), supports: () => false })
+  return () => setPlatform(before)
+}
+
+test("html where pages do not run: a script-less sandbox that says so, with the source one toggle away", async () => {
+  const { container } = render(<ContentView source={source("p.html", { text: async () => PAGE })} />)
   await waitFor(() => expect(container.querySelector("iframe")).toBeTruthy())
   const frame = container.querySelector("iframe")
   expect(frame?.getAttribute("sandbox")).toBe("")
-  expect(frame?.getAttribute("srcdoc")).toBe("<h1>Hi</h1>")
+  expect(frame?.getAttribute("srcdoc")).toBe(PAGE)
+  expect(screen.getByRole("status")).toBeTruthy()
   fireEvent.click(screen.getByRole("radio", { name: /source|código/i }))
-  expect((await screen.findByRole("region", { name: "p.html" })).textContent).toBe("<h1>Hi</h1>")
+  expect((await screen.findByRole("region", { name: "p.html" })).textContent).toBe(PAGE)
+})
+
+test("html in the browser runs apart from the app: handed over once, its height kept in bounds, its links asked about", async () => {
+  const restore = onWeb()
+  try {
+    const { container } = render(<PageFrame name="Loan" html={PAGE} fit={{ min: 120, max: 520 }} />)
+    const frame = container.querySelector("iframe")!
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms")
+    expect(frame.getAttribute("src")).toBe("/page-frame.html")
+    const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {})
+    fireEvent.load(frame)
+    fireEvent.load(frame) // writing the page fires it again
+    expect(post).toHaveBeenCalledTimes(1)
+    const sent = post.mock.calls[0]![0] as string
+    expect(sent.indexOf("Content-Security-Policy")).toBeLessThan(sent.indexOf("<script>")) // the policy comes before anything runs
+    expect(sent.endsWith(PAGE)).toBe(true)
+    const say = (data: unknown, from: MessageEventSource | null = frame.contentWindow) => act(() => void window.dispatchEvent(new MessageEvent("message", { data, source: from })))
+    say({ zorel: "height", height: 300.2 })
+    expect(frame.style.height).toBe("301px")
+    say({ zorel: "height", height: 9000 })
+    expect(frame.style.height).toBe("520px")
+    say({ zorel: "height", height: 200 }, window) // not from the page
+    expect(frame.style.height).toBe("520px")
+    say({ zorel: "link", href: "javascript:alert(1)" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    const open = vi.spyOn(window, "open").mockReturnValue(null)
+    say({ zorel: "link", href: "https://example.com/a" })
+    const ask = await screen.findByRole("dialog")
+    expect(ask.textContent).toContain("https://example.com/a")
+    expect(open).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: /open link|abrir link/i }))
+    expect(open).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer")
+  } finally {
+    restore()
+  }
 })
 
 test("a failed read shows its reason beside Try again", async () => {

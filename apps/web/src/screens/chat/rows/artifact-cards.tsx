@@ -11,8 +11,10 @@ import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import { KIND_ICON } from "../../artifacts/kind-icons"
 import { Preview } from "../../artifacts/previews"
+import { pagesRun } from "../../../components/viewers/page-frame"
 import { useChatCtx } from "../chat-context"
 import type { Message } from "../types"
+import { LivePage } from "./live-page"
 
 const SIZE = "w-full"
 
@@ -22,6 +24,7 @@ function OneCard({ id, find }: { id: string; find: ReturnType<typeof useWho>["fi
   if (state.kind === "loading") return <div className="h-56.5 w-full rounded-card border border-border bg-surface" aria-hidden />
   if (state.kind === "failed" || state.data.trashedAt !== null) return null
   const a = state.data
+  if (a.kind === "html" && pagesRun()) return <LivePage page={a} title={shownOf(a)} onOpen={() => ctx.actions.openArtifact(a.id)} />
   const who = find(a.ownerType, a.ownerId)
   return (
     <ArtifactCard

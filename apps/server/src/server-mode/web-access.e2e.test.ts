@@ -53,6 +53,7 @@ beforeAll(async () => {
   writeFileSync(join(webDir, "assets", "index-AbCdEf12.js"), "console.log(1)")
   writeFileSync(join(webDir, "assets", "style.css"), "a{}")
   writeFileSync(join(webDir, "manifest.webmanifest"), "{}")
+  writeFileSync(join(webDir, "page-frame.html"), "<!doctype html><script></script>")
   writeFileSync(join(webDir, ".env"), "SECRET=1")
   writeFileSync(join(dir, "secret.txt"), "outside the web folder")
   symlinkSync(join(dir, "secret.txt"), join(webDir, "link.txt"))
@@ -155,6 +156,14 @@ test("static: the build with its types, cache rules and security headers; the SP
   const css = await fetch(`${base}/assets/style.css`)
   expect(css.headers.get("content-type")).toBe("text/css;charset=utf-8")
   expect(css.headers.get("cache-control")).toBe("no-cache") // not hashed: always revalidated
+
+  const frame = await fetch(`${base}/page-frame.html`) // where a page an agent wrote runs: its own scripts, no origin, no network
+  const wall = frame.headers.get("content-security-policy")!
+  expect(wall).toStartWith("sandbox allow-scripts allow-forms; default-src 'none'")
+  expect(wall).toContain("connect-src 'none'")
+  expect(wall).toContain("frame-ancestors 'self'")
+  expect(wall).not.toContain("allow-same-origin")
+  expect(frame.headers.get("x-frame-options")).toBeNull() // the app around it must be able to frame it
 
   const route = await fetch(`${base}/chat/abc123`) // a route of the app opened on reload
   expect(route.status).toBe(200)

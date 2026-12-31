@@ -1,8 +1,9 @@
-// Agent tools for artifacts in general (zorel_artifact_list, _read, _create, _share) (spec 044, plan 3.4) and the artifact
+// Agent tools for artifacts in general (zorel_artifact_list, _read, _create, _share, zorel_page_write) (spec 044, plan 3.4) and the artifact
 // the person has open beside the chat (plan 3.6). Everything goes through the turn's `ArtifactsPort` (ctx.ports.artifacts; live/agent-tools.ts backs it
 // with ArtifactService and the live rooms), so access is decided there; this file shapes what an agent sees and does.
 // Sharing: narrowing is applied at once, widening asks the person first (an agent never widens who sees on its own).
 import type { AccessLevel, ArtifactKind, ArtifactMeta, ArtifactShare, EditableKind, SelectionContext } from "@zorel/contracts/artifacts"
+import { MAX_PAGE } from "@zorel/contracts/page"
 import { Effect } from "effect"
 import { str, textResult } from "#server/connectors/tools"
 import type { TurnToolCtx, TurnToolModule } from "./context"
@@ -13,6 +14,8 @@ export interface ArtifactsPort {
   /** The artifact's current outline (what zorel_doc_read / the sheet and board readers show), with the version writes name. */
   read(ctx: TurnToolCtx, id: string): Effect.Effect<{ readonly meta: ArtifactMeta; readonly version: number; readonly text: string }, ToolRefusal>
   create(ctx: TurnToolCtx, input: { readonly kind: EditableKind; readonly title: string }): Effect.Effect<ArtifactMeta, ToolRefusal>
+  /** A page's HTML: a new one, or the next version of `id`. */
+  page(ctx: TurnToolCtx, input: { readonly id: string; readonly title: string; readonly html: string }): Effect.Effect<ArtifactMeta, ToolRefusal>
   share(ctx: TurnToolCtx, id: string): Effect.Effect<ArtifactShare, ToolRefusal>
   /** Applied as the person who asked: the person's own right to share decides, not the agent's. */
   setShare(ctx: TurnToolCtx, id: string, share: ArtifactShare): Effect.Effect<ArtifactShare, ToolRefusal>
@@ -31,7 +34,7 @@ export const ARTIFACT_TOOLS = [
   },
   {
     name: "zorel_artifact_read",
-    description: "Read an artifact: its kind, title, version and an outline of its content (capped). Use the kind's own tool (zorel_doc_read, zorel_sheet_read, zorel_board_read) for detail.",
+    description: "Read an artifact: its kind, title, version and an outline of its content (capped); a page gives its whole HTML. Use the kind's own tool (zorel_doc_read, zorel_sheet_read, zorel_board_read) for detail.",
     inputSchema: { properties: { artifact: { type: "string" } }, required: ["artifact"] },
     writes: false
   },
@@ -39,6 +42,13 @@ export const ARTIFACT_TOOLS = [
     name: "zorel_artifact_create",
     description: "Create an empty document, sheet or board in this chat, then fill it with that kind's edit tool. Returns its id.",
     inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board"] }, title: { type: "string" } }, required: ["kind", "title"] },
+    writes: true
+  },
+  {
+    name: "zorel_page_write",
+    description:
+      "Make an interactive page (HTML with its own CSS and JavaScript) that runs right in the chat: a chart to explore, a simulator, a calculator, a dashboard. For a still diagram draw it in the reply, for text use a document, for a table a sheet. Pass title and html for a new page; pass artifact and the whole new html to replace one (its earlier versions are kept; zorel_artifact_read gives the current HTML). One complete file: everything inline, up to 512 KB. The page has no network, no storage and no access to Zorel, so put the data in it and load no library, font or image from an address. Make it fit from 320px wide, with no 100vh. To look like the app, set `:root{color-scheme:dark} body{margin:0;padding:16px;background:var(--background);color:var(--foreground)}` and use these variables, already defined: --background, --card, --muted, --foreground, --muted-foreground, --border, --primary, --primary-foreground, --accent, --success, --warning, --danger, --chart-1 to --chart-7, --radius, --font-sans, --font-mono.",
+    inputSchema: { properties: { artifact: { type: "string", description: "The page to replace; leave out for a new one." }, title: { type: "string", description: "A new page's title." }, html: { type: "string" } }, required: ["html"] },
     writes: true
   },
   {
@@ -122,6 +132,20 @@ const create = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkn
     return textResult(`Created ${made.kind} "${made.title}" with id ${made.id}. Fill it with its edit tool.`)
   })
 
+const page = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unknown>): ToolEffect =>
+  Effect.gen(function* () {
+    const id = str(args.artifact, 200)
+    const title = str(args.title, 200)
+    const html = typeof args.html === "string" ? args.html : ""
+    if (!html.trim() || (!id && !title)) return yield* new ToolRefusal({ message: "html is required, and title for a new page." })
+    if (Buffer.byteLength(html) > MAX_PAGE) return yield* new ToolRefusal({ message: "The page is too large: at most 512 KB. Nothing was written." })
+    const s = yield* ctx.step("Write page", "zorel_page_write", title || id)
+    yield* markWrite(ctx)
+    const made = yield* port.page(ctx, { id, title, html }).pipe(Effect.tapError((refused) => ctx.finish(s, "error", refused.message)))
+    yield* endArtifactStep(ctx, s, made.id, made.title)
+    return textResult(`The page "${made.title}" (id ${made.id}) is saved and shows under your reply. Do not repeat its HTML there.`)
+  })
+
 const share = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unknown>): ToolEffect =>
   Effect.gen(function* () {
     const id = str(args.artifact, 200)
@@ -143,7 +167,7 @@ const share = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkno
     return textResult(`Sharing is now: ${said(done)}.`)
   })
 
-const CALLS: Readonly<Record<string, typeof list>> = { zorel_artifact_list: list, zorel_artifact_read: read, zorel_artifact_create: create, zorel_artifact_share: share }
+const CALLS: Readonly<Record<string, typeof list>> = { zorel_artifact_list: list, zorel_artifact_read: read, zorel_artifact_create: create, zorel_page_write: page, zorel_artifact_share: share }
 
 export const artifacts: TurnToolModule = {
   defs: ARTIFACT_TOOLS,

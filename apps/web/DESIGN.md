@@ -252,7 +252,7 @@ People are circles with initials (`PersonAvatar`), so people and agents never lo
 **Chat header**: one line: title, project, the plan (its step and count, opens the steps), then who answers, search, panel.
 **A trace** (what a reply did, over time) covers the window: the facts on top, bars on a time axis, the pressed step's detail beside them.
 
-**What a reply holds**: prose is 15px; h1/h2 16 semibold, h3 15 semibold, h4 and under 13. Everything that is not prose (table, code, drawing, task,
+**What a reply holds**: prose is 15px; h1/h2 16 semibold, h3 15 semibold, h4 and under 13. Everything that is not prose (table, code, drawing, task, A page an agent made runs under the reply in the same frame (title, Expand), at its own height between 120 and 720px; it brings its own look and is offered our colours by name.
 what it changed) uses `FRAME` (`rows/parts.tsx`): the whole column, one radius, one fill, 13px text, 36px head. Lines of facts (`FRAME_LINE`: changed files, the browser)
 share one frame, a hairline between them, actions at the end. Pictures of artifacts come before the lines. A message's buttons hang under its text, never under the face.
 

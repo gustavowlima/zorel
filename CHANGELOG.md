@@ -75,6 +75,9 @@ section is also the release's notes on GitHub.
 
 ### Added
 
+- **Agents can make interactive pages:** a simulator, a calculator, a chart to explore. The page runs right under the reply, opens over the conversation, and keeps
+  its versions like any artifact. Html files you upload run too. A page is shut off from Zorel and from the internet, and a link in it asks before opening.
+  Pages run in the browser and in the phone app; the desktop app still shows them without their moving parts.
 - **Search in Tasks and in Agenda,** by title.
 - **Public links for artifacts,** on a team's server: anyone who can reach the server opens a read-only page, with an expiry or a password if you want. An admin allows them first.
 - **Delete a whole thread of comments** you started, from its menu or with the Delete key.

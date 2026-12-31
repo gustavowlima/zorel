@@ -43,17 +43,29 @@ describe("artifact tools", () => {
   test("a made artifact is kept on the reply with its id: the chat's card is drawn from it", async () => {
     const no = Effect.fail(new ToolRefusal({ message: "n" }))
     const made = { id: "a1", kind: "document", title: "Plan" } as ArtifactMeta
-    wired.current = { artifacts: { list: () => Effect.succeed([]), read: () => no, create: () => Effect.succeed(made), share: () => no, setShare: () => no } }
+    wired.current = { artifacts: { list: () => Effect.succeed([]), read: () => no, create: () => Effect.succeed(made), page: () => no, share: () => no, setShare: () => no } }
     await Effect.runPromise(answer(artifacts.handle(ctx, "zorel_artifact_create", { kind: "document", title: "Plan" })))
     expect(kept.map((s) => [s.status, JSON.parse(s.args)])).toEqual([["ok", { artifact: "a1" }]])
-    wired.current = { artifacts: { list: () => Effect.succeed([]), read: () => no, create: () => no, share: () => no, setShare: () => no } }
+    wired.current = { artifacts: { list: () => Effect.succeed([]), read: () => no, create: () => no, page: () => no, share: () => no, setShare: () => no } }
     await Effect.runPromise(answer(artifacts.handle(ctx, "zorel_artifact_create", { kind: "document", title: "Plan" })))
     expect(kept).toHaveLength(1)
+  })
+  test("a page is made or replaced through the port, kept on the reply, and refused when empty, unnamed or too large", async () => {
+    const no = Effect.fail(new ToolRefusal({ message: "n" }))
+    const asked: unknown[] = []
+    wired.current = { artifacts: { list: () => Effect.succeed([]), read: () => no, create: () => no, share: () => no, setShare: () => no, page: (_c, input) => Effect.sync(() => (asked.push(input), { id: "p1", kind: "html", title: "Loan" } as ArtifactMeta)) } }
+    const write = (args: Record<string, unknown>) => Effect.runPromise(answer(artifacts.handle(ctx, "zorel_page_write", args)))
+    expect((await write({ title: "Loan", html: "<h1>1</h1>" })).isError).toBeFalsy()
+    expect((await write({ artifact: "p1", html: "<h1>2</h1>" })).isError).toBeFalsy()
+    expect(asked).toEqual([{ id: "", title: "Loan", html: "<h1>1</h1>" }, { id: "p1", title: "", html: "<h1>2</h1>" }])
+    expect(kept.map((s) => JSON.parse(s.args))).toEqual([{ artifact: "p1" }, { artifact: "p1" }])
+    for (const bad of [{ title: "Loan", html: " " }, { html: "<p>x</p>" }, { title: "Loan", html: "é".repeat(256 * 1024 + 1) }]) expect((await write(bad)).isError).toBe(true)
+    expect(asked).toHaveLength(2)
   })
   test("narrowing a share applies without asking", async () => {
     const set: ArtifactShare[] = []
     const no = Effect.fail(new ToolRefusal({ message: "n" }))
-    const port: ArtifactsPort = { list: () => Effect.succeed([]), read: () => no, create: () => no, share: () => Effect.succeed(base), setShare: (_c, _i, s) => Effect.sync(() => (set.push(s), s)) }
+    const port: ArtifactsPort = { list: () => Effect.succeed([]), read: () => no, create: () => no, page: () => no, share: () => Effect.succeed(base), setShare: (_c, _i, s) => Effect.sync(() => (set.push(s), s)) }
     wired.current = { artifacts: port }
     expect(text(await Effect.runPromise(answer(artifacts.handle(ctx, "zorel_artifact_share", { artifact: "a1", agents: "none" }))))).toContain("agents none")
     expect(set).toHaveLength(1)
