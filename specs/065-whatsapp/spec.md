@@ -114,6 +114,7 @@ One JSON object per line, the same shape the server already speaks to Codex (`en
 | Same session used elsewhere, temporary ban, old version | It stops and says which. Only a person starts it again |
 | Nobody scans the QR code | It stops after a few minutes |
 | Another phone scans it | It is another person's list: the old conversations and messages are erased first |
+| A phone already linked here scans it | Refused and signed out: two links would answer everyone twice |
 | No answer to a send | `unconfirmed`, told to the agent with "do not send it again"; a later receipt corrects it |
 | The program is not installed | The API says WhatsApp is not available; nothing else changes |
 | The server restarts | Linked numbers connect again; messages nobody handled still reach the agent if they are under 10 minutes old |
@@ -126,7 +127,8 @@ One JSON object per line, the same shape the server already speaks to Codex (`en
   only that conversation.
 - **"Alone" is narrow.** A message leaves without a card only from the conversation's own chat, for a contact who already wrote, with
   nothing read from outside it (files, web, memory, other chats, other tools). Anything else asks. The check runs again right before it
-  leaves, with the pause and the limits.
+  leaves, with the pause and the limits. Zorel's tools are marked as they run, an engine's own by their steps; Codex does not report its
+  web searches, so with the web on it always asks. What the agent always carries (its instructions, its own memories) does not count.
 - **Letting an agent answer alone starts a fresh chat,** so what it read before does not come along unseen.
 - **Nothing sensitive in logs, errors or the audit log:** no session, phone, contact or text. The program has no log at all.
 - **Only the admin who linked a number** sees it and its conversations. Someone who stops being an admin stops being answered for.
@@ -140,6 +142,10 @@ really contains is listed from the binary by the build (`native/whatsapp/README.
 
 ## Decisions
 
+- **From any other chat, a message always asks.** An agent can be told "write to Maria" in a private chat with the number's owner, and
+  reaches only the conversations given to it. Text from outside (a webhook) reaches none.
+- **New people come from the address book.** The API takes nobody else, so a wrong or guessed number is not written to.
+- **A message older than 10 minutes does not call the agent;** it reads it with the next one, or when the person says "go on".
 - **An unofficial way in.** WhatsApp does not support clients like this and can block a number. The screen must say so before the QR code.
 - **Asking is the default,** for every conversation.
 - **The agent's plain reply is not sent.** Only the tool sends, so thinking aloud never reaches a customer.

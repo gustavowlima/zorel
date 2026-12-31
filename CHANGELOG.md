@@ -81,6 +81,8 @@ section is also the release's notes on GitHub.
 
 ### Added
 
+- **The groundwork for WhatsApp.** The server can link a number, give a conversation to an agent and send its replies, asking you first. There is no screen for it yet,
+  and the installers do not carry its program (`native/whatsapp`, under GPL-3.0) yet.
 - **Agents can make interactive pages:** a simulator, a calculator, a chart to explore. The page runs right under the reply, opens over the conversation, and keeps
   its versions like any artifact. Html files you upload run too. A page is shut off from Zorel and from the internet, and a link in it asks before opening.
   Pages run in the browser and in the phone app; the desktop app still shows them without their moving parts.
