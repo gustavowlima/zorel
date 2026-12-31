@@ -14,7 +14,8 @@ import { Context, Data, Duration, Effect, Exit, Layer, Schedule, ScopedCache, St
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
 import { reasonOf } from "#server/lib/command"
 import { McpOAuth } from "./oauth"
-import { LOCAL_ACTOR } from "#server/access/access"
+import { LOCAL_ACTOR, People } from "#server/access/access"
+import { mayRun } from "./connections"
 import { scopedRun } from "#server/lib/scoped-run"
 import { mcpEnv, Secrets, type SecretStore } from "#server/secrets"
 import { cutAt, firstOf } from "#server/lib/text"
@@ -161,7 +162,7 @@ const sessionGone = (e: ConnectorFailed) => statusOf(e) === 404 // the service r
 class Slot extends Data.Class<{ readonly id: string; readonly who: string; readonly url: string; readonly command: string; readonly args: ReadonlyArray<string>; readonly auth: McpServer["auth"] }> {}
 // One client per server and, for one with a sign-in or a key, per person: a turn uses the account of whoever asked (spec 030).
 // A connector with neither has one client for everyone (the local person's slot).
-const slotOf = (s: McpServer, personId: string) => new Slot({ id: s.id, who: s.auth === "oauth" || s.envKeys.length > 0 ? personId : LOCAL_ACTOR.id, url: s.url, command: s.command, args: s.args, auth: s.auth })
+const slotFor = (s: McpServer, personId: string) => new Slot({ id: s.id, who: s.auth === "oauth" || s.envKeys.length > 0 ? personId : LOCAL_ACTOR.id, url: s.url, command: s.command, args: s.args, auth: s.auth })
 
 const transportOf = (secrets: SecretStore, s: Slot) => {
   const env = mcpEnv(secrets, s.id, s.who)
@@ -176,6 +177,12 @@ const transportOf = (secrets: SecretStore, s: Slot) => {
 /** The connections to the configured servers, reused across turns; they close with the scope. */
 export const makeHub = Effect.fnUntraced(function* (secrets: SecretStore) {
   const fork = yield* scopedRun
+  const people = yield* People
+  // Every use of a connector passes here, a stored one of a person who is no admin (any more) too.
+  const slotOf = (s: McpServer, personId: string) =>
+    s.ownerId === null || mayRun(s.url, people.role?.(s.ownerId))
+      ? Effect.succeed(slotFor(s, personId))
+      : Effect.fail(new ConnectorFailed({ message: "Only an admin can use a connector that runs a command.", cause: undefined }))
   const open = new Map<Client, { readonly id: string; readonly pid: number | undefined }>() // connected now; pid: a local (stdio) server's process
   // server id → the people whose stored sign-in it refused (token revoked or expired, refresh failed): Settings asks
   // them to reconnect.
@@ -223,7 +230,7 @@ export const makeHub = Effect.fnUntraced(function* (secrets: SecretStore) {
   })
 
   const tools = Effect.fnUntraced(function* (s: McpServer, personId: string) {
-    const slot = slotOf(s, personId)
+    const slot = yield* slotOf(s, personId)
     const listed: Array<Awaited<ReturnType<Client["listTools"]>>["tools"][number]> = []
     let cursor: string | undefined
     do {
@@ -243,7 +250,7 @@ export const makeHub = Effect.fnUntraced(function* (secrets: SecretStore) {
   // InvalidParams when it doesn't fit, after the tool ran. A routine's write (spec 013) reads InvalidParams as "refused
   // before running", so every protocol error here must be the server's own.
   const call = (s: McpServer, name: string, args: Record<string, unknown>, personId: string): Effect.Effect<CallToolResult, ConnectorFailed> =>
-    request(slotOf(s, personId), (client, signal) => client.request({ method: "tools/call", params: { name, arguments: args } }, CallToolResultSchema, { timeout: CALL_MS, signal }) as Promise<CallToolResult>)
+    Effect.flatMap(slotOf(s, personId), (slot) => request(slot, (client, signal) => client.request({ method: "tools/call", params: { name, arguments: args } }, CallToolResultSchema, { timeout: CALL_MS, signal }) as Promise<CallToolResult>))
 
   // Closes every client of a server (all the people's), or one person's sign-in only.
   const close = Effect.fnUntraced(function* (id: string, personId?: string) {

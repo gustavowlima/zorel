@@ -42,11 +42,14 @@ export default function Connectors() {
   const [renaming, setRenaming] = useState<{ c: CatalogEntry; s: McpServer } | undefined>()
   const [keysFor, setKeysFor] = useState<McpServer | undefined>()
   const [adding, setAdding] = useState(false)
+  // A command runs on the team's server: only an admin adds one (the server refuses it too).
+  const mayRun = !scope.me || isAdmin(scope.me.role)
+  const catalog = [googleEntry(t("agenda.google")), ...CATALOG.filter((c) => mayRun || c.command === "")]
   // A shared link (?app=context7) opens the store on that connector's page; what an agent asked for (?connect=) opens there
   // too, or, when the store has no such thing, the custom connector's form with its address filled in.
   const [params, setParams] = useSearchParams()
   const asked = params.get("connect")
-  const askedApp = params.get("app") ?? (asked ? entryAsked([googleEntry(t("agenda.google")), ...CATALOG], asked)?.id : undefined)
+  const askedApp = params.get("app") ?? (asked ? entryAsked(catalog, asked)?.id : undefined)
   const askedCustom = asked !== null && !askedApp ? askedForm(asked) : undefined
   const [browsing, setBrowsing] = useState(false)
   const answered = () => (params.has("app") || params.has("connect")) && setParams({}, { replace: true })
@@ -215,7 +218,7 @@ export default function Connectors() {
                   <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>
                 </Actions>
               )} />}
-              {(browsing || askedApp) && <Marketplace key={askedApp} entries={[googleEntry(googleName), ...CATALOG]} connected={taken} unfinished={unfinished} {...(askedApp ? { openId: askedApp } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
+              {(browsing || askedApp) && <Marketplace key={askedApp} entries={catalog} connected={taken} unfinished={unfinished} {...(askedApp ? { openId: askedApp } : {})} onConnect={startConnecting} onGoogleClient={google.openClient} onClose={closeStore} />}
             </>
           )
         }}
@@ -264,6 +267,7 @@ export default function Connectors() {
         <CustomDialog
           key={asked}
           initial={askedCustom}
+          mayRun={mayRun}
           onClose={closeCustom}
           onAdd={(form) => {
             closeCustom()

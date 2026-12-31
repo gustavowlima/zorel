@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
 import { Cause, Effect, Fiber, Layer, Stream } from "effect"
 import { HttpRouter } from "effect/http"
-import { Actor } from "#server/access/access"
+import { Actor, People } from "#server/access/access"
 import { Accounts } from "#server/accounts/accounts"
 import { Audit } from "#server/access/audit"
 import { hasOwner, makeAuth, migrateAuth, type ZorelAuth } from "./auth"
@@ -23,7 +23,7 @@ import { freePort } from "#server/workspace/preview"
 import { Runtime } from "#server/runtime"
 import { Secrets } from "#server/secrets"
 import { serverModeFrom } from "./server-mode"
-import { serverRoutes } from "./server-routes"
+import { directoryOf, serverRoutes } from "./server-routes"
 import { type ServerIdentity, serverIdentity, verifyDevice } from "#server/devices/devices"
 import { Tools } from "#server/connectors/tools"
 import { Workspace } from "#server/workspace/workspace"
@@ -50,7 +50,7 @@ beforeAll(async () => {
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
   const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, Connections.layer, BrowserService.layer), core)), Actor.local) // as start() does; per request in M3
-  const server = AppLive(serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
+  const server = AppLive(serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(Layer.succeed(People, directoryOf(a))), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
@@ -597,6 +597,23 @@ test("connectors: a member's own is hers alone; the team's is an admin's to chan
   expect((await fetch(`${base}/api/mcp/${keyed.id}/credentials`, { method: "PUT", headers: { ...bia, "content-type": "application/json" }, body: JSON.stringify({ env: { Authorization: "Bearer bia" } }) })).status).toBe(204)
   expect(await signed(bia)).toContain(keyed.id)
   expect((await fetch(`${base}/api/mcp/${mine.id}/credentials`, { method: "PUT", headers: { ...bia, "content-type": "application/json" }, body: JSON.stringify({ env: { Authorization: "x" } }) })).status).toBe(404) // the owner's own connector: not Bia's to connect
+})
+
+test("connectors: a member's own may be an address, never a command, which would run as the server's user", async () => {
+  const body = { projectId: null, name: "shell", command: "true", args: [], url: "", env: {}, mode: "read", personal: true }
+  const refused = async (r: Response) => [r.status, ((await r.json()) as { _tag?: string })._tag]
+  expect(await refused(await post("/api/mcp", body, bia))).toEqual([403, "AdminsOnly"])
+  const made = await post("/api/mcp", { ...body, name: "address", command: "", url: "https://own.example.test/mcp" }, bia)
+  expect(made.status).toBe(200)
+  const { id } = (await made.json()) as { id: string }
+  expect(await refused(await post(`/api/mcp/${id}`, { url: "", command: "true" }, bia, "PATCH"))).toEqual([403, "AdminsOnly"])
+  expect(await refused(await post(`/api/mcp/${id}`, { url: "" }, bia, "PATCH"))).toEqual([403, "AdminsOnly"])
+  await fetch(`${base}/api/mcp/${id}`, { method: "DELETE", headers: bia })
+  // An admin's command, for the team: a member fills in the names it asks for, and no other (NODE_OPTIONS runs code).
+  const team = (await (await post("/api/mcp", { ...body, personal: false, env: { KEY: "k" } }, owner)).json()) as { id: string }
+  const connect = async (env: Record<string, string>) => (await post(`/api/mcp/${team.id}/credentials`, { env }, bia, "PUT")).status
+  expect([await connect({ KEY: "hers" }), await connect({ KEY: "hers", NODE_OPTIONS: "--import=data:text/javascript,1" })]).toEqual([204, 400])
+  expect((await post("/api/mcp", body, owner)).status).toBe(200)
 })
 
 // Last: Bia leaves the team (claims are limited per address, so no new person is invited here).
