@@ -35,8 +35,12 @@ export function fakeWhatsapp() {
     hostname: "127.0.0.1",
     port: 0,
     socket: {
-      open: (s) => void (s.data = { left: "" }),
-      close: (s) => void (s.data.program && (s.data.program.alive = false)),
+      open: (s) => {
+        s.data = { left: "" }
+      },
+      close: (s) => {
+        if (s.data.program) s.data.program.alive = false
+      },
       data: (s, bytes) => {
         const lines = (s.data.left + bytes.toString()).split("\n")
         s.data.left = lines.pop()!
