@@ -116,12 +116,13 @@ const overAutomaticCap = (routine: RoutineRow) =>
     if (over) yield* Effect.logWarning("automatic routine run refused: the agent is at its hourly limit", { routineId: routine.id, agentId: routine.agentId, ...over })
     return over !== undefined
   })
-/** The limit and the count when the agent used up its hour; undefined: it may still start by itself. */
-export const atAutomaticCap = (store: Repository, agentId: string) =>
+/** The limit and the count when the agent used up its hour; undefined: it may still start by itself. `contacts`: with the turns
+ *  WhatsApp contacts started; a routine doesn't count those, or a stranger who keeps writing would stop it. */
+export const atAutomaticCap = (store: Repository, agentId: string, contacts = false) =>
   Effect.gen(function* () {
     const limit = parseMaxAutomatic(yield* store.preference(MAX_AUTOMATIC_KEY))
     if (limit === 0) return undefined
-    const used = yield* store.automaticTurnsSince(agentId, Date.now() - AUTOMATIC_WINDOW_MS)
+    const used = yield* store.automaticTurnsSince(agentId, Date.now() - AUTOMATIC_WINDOW_MS, contacts)
     return used < limit ? undefined : { limit, used }
   })
 

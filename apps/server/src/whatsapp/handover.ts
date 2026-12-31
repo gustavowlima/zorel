@@ -39,7 +39,7 @@ export const WhatsAppChannel = Layer.effectDiscard(
           const now = yield* open(id)
           if (!now) return
           const busy = now.conversation.chatId !== null && (yield* store.activeTurns(now.conversation.chatId)).length > 0
-          if (!busy && !(yield* atAutomaticCap(store, now.agent.id))) break
+          if (!busy && !(yield* atAutomaticCap(store, now.agent.id, true))) break
           yield* Effect.sleep(PACE.busyMs)
         }
         // Read again after the wait: what came meanwhile goes along.

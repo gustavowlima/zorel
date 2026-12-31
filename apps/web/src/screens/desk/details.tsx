@@ -2,7 +2,7 @@
 import type { WhatsAppConversation, WhatsAppNumber } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { ArrowUpRight, Close, Headset, Unlink } from "@zorel/icons"
-import { ConfirmDialog, IconButton, Note, SelectField, SideGroup, SidePanel, Switch, sideRowStyles } from "@zorel/ui"
+import { ConfirmDialog, IconButton, Note, SelectField, SettingRow, SideGroup, SidePanel, Switch, sideRowStyles } from "@zorel/ui"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { agentOptions } from "../../components/agent-options"
@@ -31,15 +31,14 @@ export function Details({ conversation: c, number, turn, onChanged, onClose }: {
         <ContactFace conversation={c} size={40} />
         <div className="min-w-0 flex-1">
           <h2 className="m-0 truncate text-lead leading-lead font-semibold">{name}</h2>
-          {c.phone && c.name && <span className="block truncate text-small text-fg-muted select-text">{phoneText(c.phone)}</span>}
+          {c.name && <span className="block truncate text-small text-fg-muted select-text">{c.phone ? phoneText(c.phone) : m("hidden")}</span>}
           <span className="block truncate text-small text-fg-muted">{channelOf(number)}</span>
         </div>
         <IconButton icon={Close} label={t("common.close")} onPress={onClose} />
       </div>
       <SideGroup title={m("who")}>
         <SelectField label={m("agent")} options={agentOptions(agents.filter(isTeammate), agents)} value={c.agentId ?? ""} onChange={(id) => void give(id, false)} />
-        <Switch className="mt-3 justify-between text-body-sm [&>.zr-switch-track]:order-last" isSelected={c.alone} onChange={(alone) => void give(c.agentId, alone)}>{m("aloneTitle")}</Switch>
-        <p className="m-0 text-small leading-small text-fg-muted">{m("aloneHint")}</p>
+        <SettingRow className="flex-nowrap" title={m("aloneTitle")} hint={m("aloneHint")} control={<Switch aria-label={m("aloneTitle")} isSelected={c.alone} onChange={(alone) => void give(c.agentId, alone)}>{""}</Switch>} />
         {failed && <Note tone="danger">{m("couldnt")}</Note>}
       </SideGroup>
       <SideGroup title={t("common.more")}>

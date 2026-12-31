@@ -5,16 +5,18 @@ import { injectionWarning } from "#server/connectors/tools"
 import type { Refusal } from "./rules"
 
 const NAME_MAX = 60
+const HIDDEN = "hidden number"
+const CHARS_MAX = 30_000 // of one transcript: a contact who writes pages must not fill a turn
 /** The digits of an address, when it is a phone number and not a hidden id. */
 export const phoneOf = (contact: string) => /^(\d+)@s\.whatsapp\.net$/.exec(contact)?.[1] ?? null
 const oneLine = (name: string) => name.replace(/\p{Cf}+/gu, "").replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, NAME_MAX)
 
-/** Who it is, on one line. The contact may have chosen the name, so the end of the number goes with it. */
+/** Who it is, on one line. The contact may have chosen the name, so the end of the number, or that it is hidden, goes with it. */
 export function labelOf({ name, contact }: Pick<WhatsAppConversationRow, "name" | "contact">): string {
   const phone = phoneOf(contact)
   const tail = phone && `…${phone.slice(-4)}`
   const said = name && oneLine(name)
-  return said ? (tail ? `${said} (${tail})` : said) : (tail ?? "hidden number")
+  return said ? `${said} (${tail ?? HIDDEN})` : (tail ?? HIDDEN)
 }
 
 const STATES: Partial<Record<WhatsAppMessageRow["state"], string>> = { failed: "not sent", unconfirmed: "may not have been sent", sending: "being sent", delivered: "delivered", read: "read" }
@@ -23,7 +25,10 @@ const NOT_TEXT: Partial<Record<WhatsAppMessageRow["kind"], string>> = {
 }
 export const timeIn = (at: number, zone: string) => new Date(at).toLocaleString("en-US", { timeZone: zone, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
-export function transcript(c: WhatsAppConversationRow, messages: ReadonlyArray<WhatsAppMessageRow>, zone: string): string {
+export function transcript(c: WhatsAppConversationRow, all: ReadonlyArray<WhatsAppMessageRow>, zone: string): string {
+  let left = all.length // how many of the first ones stay out: the newest go in
+  for (let room = CHARS_MAX; left > 0 && room >= all[left - 1]!.text.length; left--) room -= all[left - 1]!.text.length
+  const messages = all.slice(left)
   const said = messages.map((m) => {
     const who = !m.fromMe ? labelOf(c) : m.agentId ? "You" : m.personId ? "The user" : "The user, from their phone"
     const state = m.fromMe && m.agentId ? STATES[m.state] : undefined
@@ -32,7 +37,7 @@ export function transcript(c: WhatsAppConversationRow, messages: ReadonlyArray<W
     return m.text ? `${head}\n${m.text.split(/\r\n|[\n\r\u2028\u2029]/).map((line) => `> ${line}`).join("\n")}` : head
   })
   const warning = injectionWarning(messages.filter((m) => !m.fromMe).map((m) => m.text).join("\n"), "WhatsApp")
-  return [...(warning ? [warning] : []), ...said].join("\n\n")
+  return [...(warning ? [warning] : []), ...(left ? [`[${left} earlier messages left out: too long]`] : []), ...said].join("\n\n")
 }
 
 /** The turn's message: what is new in the conversation. */

@@ -27,12 +27,14 @@ export const makeQueue = (rt: RuntimeCore) => {
   type QueueEntry = { readonly who: Agent | undefined } & Omit<Parameters<typeof store.enqueueTurn>[0], "chatId" | "agentId" | "model" | "accountId"> & { readonly model?: string; readonly accountId?: string | null }
   const queueTurns = (chat: Chat, entries: ReadonlyArray<QueueEntry>, opts: { readonly resetChain?: boolean; readonly kick?: boolean } = {}) =>
     Effect.gen(function* () {
+      // Where a contact wrote, every turn works at "ask", one the person's own note starts too: it reads the contact's words again.
+      const contact = yield* store.contactWroteIn(chat.id)
       const queued = yield* store.atomically(
         Effect.gen(function* () {
           if (opts.resetChain) yield* store.chainReset(chat.id)
           return yield* Effect.forEach(entries, ({ who, ...input }) => {
             const setting = answerSetting(chat, who ?? chat)
-            return enqueue({ chatId: chat.id, agentId: who?.id ?? null, model: setting.model, accountId: setting.accountId, ...input })
+            return enqueue({ chatId: chat.id, agentId: who?.id ?? null, model: setting.model, accountId: setting.accountId, ...input, ...(contact && { outside: true }) })
           })
         })
       )
@@ -41,11 +43,11 @@ export const makeQueue = (rt: RuntimeCore) => {
       return queued
     })
   const queueTurn = (chat: Chat, entry: QueueEntry) => Effect.map(queueTurns(chat, [entry]), (q) => q[0]!)
-  // A WhatsApp contact's chat, and any task that came from it, speaks for nobody, whoever wrote there: what a stranger says
-  // must not meet anyone's memory, accounts or logins (spec 065).
+  // A WhatsApp contact's chat, and any task that came from it, speaks for nobody, whoever wrote there, also after the
+  // conversation has left it: what a stranger says must not meet anyone's memory, accounts or logins (spec 065).
   const personOfTurn = (chatId: string, row: Pick<TurnRow, "personId">) =>
     Effect.gen(function* () {
-      if (yield* store.whatsappOfChat(chatId)) return NO_ACTOR.id
+      if (yield* store.contactWroteIn(chatId)) return NO_ACTOR.id
       return row.personId ?? (yield* accountOwner(store, chatId))
     })
 

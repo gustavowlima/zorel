@@ -123,8 +123,12 @@ One JSON object per line, the same shape the server already speaks to Codex (`en
 ## Protections
 
 - **What arrives is not an instruction.** It goes through the same marking as mail and web pages, in turns that run as "from outside".
-- **A contact's chat has nobody's keys.** Those turns run without the person's accounts, sign-ins and personal memory, and reach
-  only that conversation.
+- **A contact's chat has nobody's keys.** Its turns run without the person's accounts, sign-ins and personal memory, reach only that
+  conversation, and ask before acting whatever the agent's access: also the ones a note from the person starts, and also after the
+  conversation has left the chat. The contact's words are still in it.
+- **Its words stay there.** No other chat recalls them.
+- **A contact can't use the agent up.** One turn carries at most 30,000 characters of theirs, and the turns they start don't count
+  against the agent's routines.
 - **"Alone" is narrow.** A message leaves without a card only from the conversation's own chat, for a contact who already wrote, with
   nothing read from outside it (files, web, memory, other chats, other tools). Anything else asks. The check runs again right before it
   leaves, with the pause and the limits. Zorel's tools are marked as they run, an engine's own by their steps; Codex does not report its

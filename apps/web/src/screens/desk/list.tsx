@@ -2,7 +2,7 @@
 import type { WhatsAppNumber } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { ChevronDown, Lock, Plus, Search } from "@zorel/icons"
-import { Button, EmptyState, IconButton, Menu, SearchField, Segmented, cx } from "@zorel/ui"
+import { Button, EmptyState, IconButton, Menu, Pill, SearchField, Segmented, cx } from "@zorel/ui"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { paths } from "../../shell/navigation"
@@ -98,8 +98,8 @@ function Row({ conversation: c, by, active, waits, face, onPress }: Pick<Talk, "
         <span className="flex items-center gap-1.5 text-small leading-small text-fg-muted">
           {last && <Ticks state={last.state} />}
           <span className="min-w-0 flex-1 truncate">{last && (last.from === "contact" || last.from === "agent" ? lineOf(last) : `${m("you")}: ${lineOf(last)}`)}</span>
-          {waits && <span className="flex-none rounded-tag bg-warning-soft px-1.5 text-label leading-label text-warning">{m("waiting")}</span>}
-          {c.unread > 0 && !waits && <span className="min-w-4.5 flex-none rounded-full bg-primary px-1 text-center text-label leading-4.5 font-semibold text-on-primary tabular-nums">{c.unread}</span>}
+          {waits && <Pill tone="warning" className="flex-none">{m("waiting")}</Pill>}
+          {c.unread > 0 && !waits && <Pill className="flex-none tabular-nums">{c.unread}</Pill>}
           {face}
         </span>
         {by && <span className="truncate text-label leading-label text-fg-dim">{by}</span>}

@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
+import { NO_ACTOR } from "#server/access/access"
 import { steps, turns, whatsappConversations as conversations, whatsappMessages as messages, whatsappNumbers as numbers } from "../schema"
 import type { Core } from "./core"
 
@@ -11,6 +12,11 @@ export interface WhatsAppSeen { readonly chat: string; readonly alt?: string | u
 
 // What may still happen to a message in each state. A receipt can overtake the answer to the send.
 const BEFORE = { sent: ["sending", "unconfirmed"], delivered: ["sending", "unconfirmed", "sent"], read: ["sending", "unconfirmed", "sent", "delivered"], failed: ["sending"], unconfirmed: ["sending"] } as const
+
+/** The chats where a contact wrote: a conversation's chat now, one that was (its turns spoke for nobody), and every task from them. */
+export const contactChats = sql`WITH RECURSIVE down(id) AS (
+  SELECT chat_id FROM whatsapp_conversations WHERE chat_id IS NOT NULL UNION SELECT chat_id FROM turns WHERE person_id = ${NO_ACTOR.id} UNION SELECT chats.id FROM chats JOIN down ON chats.parent_id = down.id
+) SELECT id FROM down`
 
 export const whatsappRepo = ({ db, first }: Core) => {
   const conversation = (id: string) => Effect.orDie(db.select().from(conversations).where(eq(conversations.id, id)).pipe(Effect.map(first)))
@@ -56,6 +62,12 @@ export const whatsappRepo = ({ db, first }: Core) => {
     whatsappOfChat: (chatId: string) =>
       Effect.orDie(
         db.select().from(conversations).where(sql`${conversations.chatId} IN (WITH RECURSIVE up(id) AS (SELECT ${chatId} UNION SELECT parent_id FROM chats JOIN up ON chats.id = up.id WHERE parent_id IS NOT NULL) SELECT id FROM up)`).limit(1).pipe(Effect.map(first))
+      ),
+    /** Whether a contact wrote in this chat or in one it came from, even if the conversation has left it since. */
+    contactWroteIn: (chatId: string) =>
+      Effect.orDie(
+        db.all<{ id: string }>(sql`WITH RECURSIVE up(id) AS (SELECT ${chatId} UNION SELECT parent_id FROM chats JOIN up ON chats.id = up.id WHERE parent_id IS NOT NULL)
+          SELECT id FROM up WHERE id IN (SELECT chat_id FROM whatsapp_conversations) OR EXISTS (SELECT 1 FROM turns WHERE turns.chat_id = up.id AND turns.person_id = ${NO_ACTOR.id}) LIMIT 1`).pipe(Effect.map((r) => r.length > 0))
       ),
     /** The conversations this person gave the agent. */
     whatsappGiven: (agentId: string, ownerId: string) =>
