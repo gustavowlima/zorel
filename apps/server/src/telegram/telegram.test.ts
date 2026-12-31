@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, setSystemTime, test } from "bun:test"
 import { Effect, Layer } from "effect"
 import { Actor, People } from "#server/access/access"
 import { Store } from "#server/db"
@@ -73,7 +73,9 @@ test("a paired account is one person's: the brief, a card and a yes are only the
     const agent = yield* store.createAgent({ name: "Atlas", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "x/y", ownerId: "bia" })
     const routine = yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: "Payroll", prompt: "p", cron: null, token: null, nextRunAt: null, watch: null, delivery: { channels: ["telegram"] } })
-    yield* store.updateRun((yield* store.addRun({ routineId: routine.id, trigger: "now", state: "done" })).id, { outcome: "something", summary: "Salaries are out", endedAt: Date.now() })
+    const run = yield* store.addRun({ routineId: routine.id, trigger: "now", state: "done" })
+    setSystemTime(new Date(Math.max(Date.now(), run.createdAt + 1))) // the store's clock runs a little ahead after quick writes (repo/shared.ts now)
+    yield* store.updateRun(run.id, { outcome: "something", summary: "Salaries are out", endedAt: Date.now() })
     yield* noteActivity(store)
     yield* dayStarts as Effect.Effect<void, never, Store | Runtime | Secrets>
     expect(sent.map((s) => [s.chat_id, s.text.includes("Salaries are out")])).toEqual([[2, true]])
@@ -93,6 +95,7 @@ test("a paired account is one person's: the brief, a card and a yes are only the
     const services = Layer.mergeAll(runtime, Secrets.memory({ TELEGRAM_BOT_TOKEN: "1:x" }), Store.layer(":memory:"), Layer.succeed(People, { exists: (id) => id in roles, role: (id) => roles[id] }))
     await Effect.runPromise(program.pipe(Effect.provide(Layer.provideMerge(TelegramChannel, services))))
   } finally {
+    setSystemTime()
     delete process.env.ZOREL_TELEGRAM_API
     await fake.stop(true)
   }

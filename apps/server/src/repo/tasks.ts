@@ -57,7 +57,7 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
       db
         .select({ subscription: devices.pushToken })
         .from(devices)
-        .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "browser"), isNotNull(devices.pushToken), gt(devices.usedAt, now() - WEB_IDLE_MS), gt(devices.createdAt, now() - WEB_ABSOLUTE_MS)))
+        .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "browser"), isNotNull(devices.pushToken), gt(devices.usedAt, Date.now() - WEB_IDLE_MS), gt(devices.createdAt, Date.now() - WEB_ABSOLUTE_MS)))
         .pipe(Effect.map((rows) => rows.map((r) => ({ subscription: r.subscription! }))))
     ),
   dropBrowserPush: (subscription: string) => Effect.orDie(db.update(devices).set({ pushToken: null }).where(eq(devices.pushToken, subscription)).pipe(Effect.asVoid)),
