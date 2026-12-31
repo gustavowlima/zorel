@@ -1,7 +1,7 @@
 // Where each thing lives in the app's routes (routes.tsx is the source of screens). The GPUI app navigates with a Route
 // enum; the page navigates with paths, built only here.
 import type { MessageKey } from "@zorel/i18n"
-import { Clock, Brain, Calendar, Chart, CommentIcon, Folder, Gear, House, ListCheck, Agent, Layers, type ZIcon } from "@zorel/icons"
+import { Headset, Clock, Brain, Calendar, Chart, CommentIcon, Folder, Gear, House, ListCheck, Agent, Layers, type ZIcon } from "@zorel/icons"
 
 export const paths = {
   home: (projectId?: string | null) => (projectId ? `/?project=${encodeURIComponent(projectId)}` : "/"),
@@ -13,7 +13,10 @@ export const paths = {
   settings: "/settings",
   /** The connectors page, ready to connect what an agent asked for: a service's name or an MCP server's address. */
   connect: (service: string) => `/settings/connectors?connect=${encodeURIComponent(service)}`,
-  usage: "/usage"
+  usage: "/usage",
+  /** Customer conversations, or one of them. */
+  desk: (conversationId?: string) => (conversationId ? `/desk/${conversationId}` : "/desk"),
+  channels: "/settings/channels"
 } as const
 
 export interface Place {
@@ -24,6 +27,10 @@ export interface Place {
   path: string
   /** It lives beside the column of projects and channels. */
   lists?: boolean
+  /** Its own list stands in that column (SideColumn). */
+  menu?: boolean
+  /** Shown only once there is something in it: a linked number. */
+  needs?: "desk"
   /** The place that holds it on a computer, where it has no icon of its own (on a phone it is in More). */
   inside?: string
   /** It looks after the app, not the work: after the others in More. */
@@ -35,6 +42,7 @@ export const PLACES: readonly Place[] = [
   { id: "nav-home", label: "nav.homeScreen", icon: House, path: "" },
   { id: "nav-chats", label: "nav.chats", icon: CommentIcon, path: "chat", lists: true },
   { id: "nav-projects", label: "nav.projects", icon: Folder, path: "projects", inside: "nav-chats" },
+  { id: "nav-desk", label: "nav.desk", icon: Headset, path: "desk", menu: true, needs: "desk" },
   { id: "nav-tasks", label: "nav.tasks", icon: ListCheck, path: "tasks" },
   { id: "nav-agenda", label: "nav.agenda", icon: Calendar, path: "agenda" },
   { id: "nav-agents", label: "nav.agents", icon: Agent, path: "agents" },
@@ -42,7 +50,7 @@ export const PLACES: readonly Place[] = [
   { id: "nav-memory", label: "nav.memory", icon: Brain, path: "memory" },
   { id: "nav-artifacts", label: "nav.artifacts", icon: Layers, path: "artifacts" },
   { id: "nav-usage", label: "nav.usage", icon: Chart, path: "usage", tool: true },
-  { id: "nav-settings", label: "nav.settings", icon: Gear, path: "settings", tool: true }
+  { id: "nav-settings", label: "nav.settings", icon: Gear, path: "settings", tool: true, menu: true }
 ]
 
 /**

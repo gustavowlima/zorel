@@ -25,7 +25,7 @@ const ITEMS: readonly { id: string; label: () => string; icon: ZIcon; path: stri
 export const TABS: readonly string[] = ITEMS.map((i) => i.id)
 
 /** A page inside a place: no tabs under it. */
-export const insidePlace = (pathname: string) => /^\/(chat|agents|projects|artifacts|routines|settings|memory\/pages)\/./.test(pathname)
+export const insidePlace = (pathname: string) => /^\/(chat|desk|agents|projects|artifacts|routines|settings|memory\/pages)\/./.test(pathname)
 
 export function PhoneTabs() {
   const { pending } = useShell()

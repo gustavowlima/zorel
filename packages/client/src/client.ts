@@ -72,6 +72,9 @@ export function createClient(transport: Transport) {
       guarded(async () => read(schema, await transport.request("PATCH", path, body))),
     put: <S extends Schema.Top>(path: string, body: unknown, schema: S) =>
       guarded(async () => read(schema, await transport.request("PUT", path, body))),
+    /** A removal that answers something. */
+    delete: <S extends Schema.Top>(path: string, schema: S) =>
+      guarded(async () => read(schema, await transport.request("DELETE", path))),
     remove: (path: string) => guarded(async () => void (await transport.request("DELETE", path))),
     rpc: <S extends Schema.Top>(tag: RpcTag, payload: unknown, schema: S) =>
       guarded(async () => read(schema, await transport.rpc(tag, payload))),

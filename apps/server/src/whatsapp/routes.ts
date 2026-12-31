@@ -64,7 +64,7 @@ export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
       .handle("numbers", () =>
         Effect.gen(function* () {
           const rows = yield* store.whatsappNumbers((yield* Actor).id)
-          return { available: whatsapp.available(), numbers: yield* Effect.forEach(rows, numberView) }
+          return { available: whatsapp.available(), numbers: yield* Effect.forEach(rows, numberView), chats: yield* store.whatsappChats(rows.map((n) => n.id)) }
         })
       )
       .handle("create", ({ payload }) =>

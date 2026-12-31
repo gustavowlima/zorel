@@ -69,7 +69,8 @@ export class WhatsAppUnavailable extends Schema.Error<WhatsAppUnavailable>("zore
 
 const params = { id: Id }
 export const WhatsAppGroup = HttpApiGroup.make("whatsapp")
-  .add(HttpApiEndpoint.get("numbers", "/api/whatsapp", { success: Schema.Struct({ available: Schema.Boolean, numbers: Schema.Array(WhatsAppNumber) }) }))
+  // chats: the agents' chats that belong to a conversation, so a client shows them there and not among the person's own.
+  .add(HttpApiEndpoint.get("numbers", "/api/whatsapp", { success: Schema.Struct({ available: Schema.Boolean, numbers: Schema.Array(WhatsAppNumber), chats: Schema.Array(Schema.Struct({ chatId: Id, conversationId: Id })) }) }))
   // Makes the number and starts linking: its QR code comes in the list a moment later.
   .add(HttpApiEndpoint.post("create", "/api/whatsapp/numbers", { payload: Schema.Struct({ name: Name }), success: WhatsAppNumber, error: WhatsAppUnavailable }))
   // Connects a stopped number again, with a new QR code when its phone unlinked it.

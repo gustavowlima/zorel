@@ -17,6 +17,7 @@ const screen = (path: string, load: () => Promise<{ default: ComponentType }>, n
 
 export const routes: AppRoute[] = [
   screen("inbox", () => import("./screens/inbox"), "nav.needsYou"),
+  screen("desk/*", () => import("./screens/desk"), "nav.desk"),
   screen("tasks", () => import("./screens/tasks"), "tasks.title"),
   screen("agenda", () => import("./screens/agenda"), "agenda.title"),
   screen("routines/*", () => import("./screens/routines"), "routines.title"),

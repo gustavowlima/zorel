@@ -26,11 +26,11 @@ export const POLL_MS = 3000
 type Pairing = { kind: "loading" } | { kind: "ready"; answer: PairingAnswer } | { kind: "failed" } | { kind: "noAddress" }
 
 /** The QR as dark squares on a white tile, so it reads on the dark theme. Faded (and labelled) once it ended. */
-function QrTile({ text, faded, overlay }: { text: string; faded: boolean; overlay?: string }) {
+export function QrTile({ text, faded = false, overlay, label = t("phone.qrAlt"), className }: { text: string; faded?: boolean; overlay?: string; label?: string; className?: string }) {
   const qr = useMemo(() => qrRuns(text), [text])
   if (!qr) return null
   return (
-    <div className={cx("relative size-35 flex-none rounded-card bg-on-accent p-3 [&_svg]:block [&_svg]:size-full", faded && "[&_svg]:opacity-15")} role="img" aria-label={t("phone.qrAlt")} data-testid="phone-qr">
+    <div className={cx("relative size-35 flex-none rounded-card bg-on-accent p-3 [&_svg]:block [&_svg]:size-full", faded && "[&_svg]:opacity-15", className)} role="img" aria-label={label} data-testid="phone-qr">
       <svg viewBox={`0 0 ${qr.size} ${qr.size}`} shapeRendering="crispEdges" aria-hidden>
         {qr.runs.map(([x, y, n]) => (
           <rect key={`${x}-${y}`} x={x} y={y} width={n} height={1.02} fill="var(--color-bg-frame)" />

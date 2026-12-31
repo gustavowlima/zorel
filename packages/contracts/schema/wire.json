@@ -14672,11 +14672,31 @@
           "items": {
             "$ref": "#/$defs/WhatsAppNumber"
           }
+        },
+        "chats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chatId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "chatId",
+              "conversationId"
+            ],
+            "additionalProperties": true
+          }
         }
       },
       "required": [
         "available",
-        "numbers"
+        "numbers",
+        "chats"
       ],
       "additionalProperties": true
     },

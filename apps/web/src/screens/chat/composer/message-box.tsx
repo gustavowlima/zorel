@@ -37,6 +37,8 @@ export interface MessageBoxProps {
   placeholder: string
   /** Home's box: taller at rest. */
   large?: boolean
+  /** Only words go from here: no + menu, no files. */
+  textOnly?: boolean
   /** What each menu offers here (the chat's people, skills, commands). */
   sources?: (trigger: Trigger) => MenuOption[]
   /** What the + menu adds (summarize, a new chat, what changed…). */
@@ -110,7 +112,7 @@ function chipStyle(mark: MenuOption["mark"]): React.CSSProperties {
   return { background: `color-mix(in srgb, ${hue} 18%, var(--color-bg-raised))`, color: hue }
 }
 
-export function MessageBox({ placeholder, large = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, notice, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
+export function MessageBox({ placeholder, large = false, textOnly = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, notice, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
   const [text, setText] = useState(initialText)
   const [files, setFiles] = useState<Pending[]>(() => (initialFiles ?? []).map((file) => ({ key: `f${++counter}`, file, url: preview(file) })))
   const [error, setError] = useState<string | null>(null)
@@ -122,7 +124,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const wrap = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   // Mod+U from the box opens the file picker.
-  useShortcut("attach", () => picker.current?.click(), { target: area })
+  useShortcut("attach", () => picker.current?.click(), { target: area, enabled: !textOnly })
   const forced = useRef<{ trigger: Trigger; start: number } | null>(null)
   const cursorTo = useRef<number | null>(null)
   const filesRef = useRef(files)
@@ -207,7 +209,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   }
 
   const attach = (incoming: File[]) => {
-    if (incoming.length === 0 || filesRef.current.length >= MAX_FILES) return
+    if (textOnly || incoming.length === 0 || filesRef.current.length >= MAX_FILES) return
     const { accepted, tooBig } = admit(filesRef.current.map((p) => ({ name: p.file.name, size: p.file.size })), incoming.map((f) => ({ name: f.name, size: f.size })))
     if (tooBig !== undefined) setError(t("composer.tooBig", { name: tooBig }))
     setFiles((held) => [...held, ...accepted.map((i): Pending => ({ key: `f${++counter}`, file: incoming[i]!, url: preview(incoming[i]!) }))].slice(0, MAX_FILES))
@@ -291,7 +293,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     setDropping(false)
     attach([...event.dataTransfer.files])
   }
-  const hasFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files")
+  const hasFiles = (event: DragEvent) => !textOnly && [...event.dataTransfer.types].includes("Files")
 
   // The + menu: attach, call someone, use a skill, then what the screen adds.
   const hasSkills = useMemo(() => source("skill").length > 0, [source])
@@ -391,7 +393,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
           </ul>
         )}
         <div className="flex flex-wrap items-end gap-1">
-        <Menu trigger={<IconButton icon={Plus} iconSize={20} label={t("composer.more.label")} className={cx(SIDE, "text-fg-muted")} />} items={entries} onAction={onMore} />
+        {!textOnly && <Menu trigger={<IconButton icon={Plus} iconSize={20} label={t("composer.more.label")} className={cx(SIDE, "text-fg-muted")} />} items={entries} onAction={onMore} />}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a tap on the padding goes to its field, which the keyboard reaches itself. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
         <div onClick={focus} className={cx("grid min-w-0 flex-1 px-1.5 touch:text-[length:max(16px,var(--type,16px))]", "content-start text-lead leading-lead", large ? "order-first min-h-16 basis-full pt-2" : "not-phone:order-first not-phone:basis-full not-phone:pt-1 not-phone:pb-2 phone:basis-40 phone:py-[calc((var(--control-h-lg)-1lh)/2)] phone:text-body phone:leading-body")}>

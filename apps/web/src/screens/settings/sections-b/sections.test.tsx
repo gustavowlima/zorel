@@ -24,6 +24,7 @@ const fake = vi.hoisted(() => {
 vi.mock("../../../engine", () => ({
   engine: {
     settingsB: fake.settingsB,
+    whatsapp: fake.settingsB,
     settings: { preferences: () => (fake.settingsB as unknown as { preferences: () => Promise<unknown> }).preferences(), models: () => Promise.resolve([]), accounts: () => Promise.resolve([]) },
     agents: { list: () => Promise.resolve([]) },
     composer: { models: () => Promise.resolve([]), accounts: () => Promise.resolve([]) },
@@ -336,9 +337,40 @@ test("Team: an admin changes roles and invites; a member sees only the people", 
   expect(screen.queryByTestId("invite-open")).toBeNull()
 })
 
+const LOJA = { id: "n1", name: "Shop", phone: "5511987654321", state: "connected", problem: null, qr: null, dailyMessages: 50, dailyContacts: 5, pauseMinutes: 60, messagesToday: 3, contactsToday: 0 }
+test("Channels: linking WhatsApp warns first, then shows the code; a limit out of bounds isn't saved", async () => {
+  fake.answer.telegram = { tokenSet: false, fromEnv: false, users: 0, agentId: null, chosen: false, pairing: null }
+  let numbers: unknown[] = []
+  fake.answer.overview = () => ({ available: true, numbers, chats: [] })
+  fake.answer.addNumber = () => {
+    numbers = [{ ...LOJA, phone: null, state: "linking", qr: { code: "2@x", expires: 1 } }]
+    return numbers[0]
+  }
+  fake.answer.updateNumber = LOJA
+  view(<Channels />)
+  click(await screen.findByRole("button", { name: "Link a number" }))
+  expect(await screen.findByText(/can block a number/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText("Name of the number"), { target: { value: " Shop " } })
+  click(screen.getByRole("button", { name: "Show the QR code" }))
+  expect(await screen.findByRole("img", { name: "QR code to link WhatsApp" })).toBeTruthy()
+  expect(called("addNumber")).toEqual([["Shop"]])
+  cleanup()
+  numbers = [LOJA]
+  view(<Channels />)
+  expect(await screen.findByText(/3 of 50 messages today/)).toBeTruthy()
+  click(screen.getByRole("button", { name: "More actions: Shop" }))
+  click(await screen.findByRole("menuitem", { name: "Limits" }))
+  fireEvent.change(await screen.findByLabelText("Messages a day"), { target: { value: "900" } })
+  expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText("Messages a day"), { target: { value: "80" } })
+  click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(called("updateNumber")).toEqual([["n1", { dailyMessages: 80, dailyContacts: 5, pauseMinutes: 60 }]]))
+})
+
 test("Channels: the bot's key is saved without staying on screen, and pairing shows the command to send", async () => {
   fake.answer.telegram = { tokenSet: false, fromEnv: false, users: 0, agentId: null, chosen: false, pairing: null }
   fake.answer.setTelegramToken = null
+  fake.answer.overview = { available: false, numbers: [], chats: [] }
   view(<Channels />)
   const field = await screen.findByLabelText("Bot key")
   fireEvent.change(field, { target: { value: " 123:abc " } })

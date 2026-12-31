@@ -9,6 +9,7 @@ import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import { Loaded } from "../../../components/loaded"
 import { MONO } from "../parts"
+import { WhatsAppGroup } from "./whatsapp"
 import { BADGE, Column, useConfirm } from "./ui"
 import { agentOptions } from "../../../components/agent-options"
 
@@ -115,6 +116,7 @@ export default function Channels() {
           )
         }}
       </Loaded>
+      <WhatsAppGroup />
       {confirm}
     </Column>
   )

@@ -165,6 +165,13 @@ export function formatTime(at: number, now = Date.now()): string {
   return new Intl.DateTimeFormat(locale(), sameDay ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at)
 }
 
+/** The day over what happened in it: "today", "yesterday", then the date. */
+export function formatDay(at: number, now = Date.now()): string {
+  const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)
+  const ago = Math.round((midnight(now) - midnight(at)) / 86_400_000) // rounded: a day can have 23 or 25 hours
+  return ago === 0 || ago === 1 ? new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(-ago, "day") : formatDate(at)
+}
+
 let dateFormat: Intl.DateTimeFormat | undefined
 export const formatDate = (at: number) => {
   dateFormat ??= new Intl.DateTimeFormat(locale(), { dateStyle: "medium" })

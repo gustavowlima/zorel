@@ -66,6 +66,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/whatsapp/conversations/:id/messages", "decide"],
   ["POST", "/api/whatsapp/conversations/:id/pause", "decide"],
   ["POST", "/api/whatsapp/conversations/:id/resume", "decide"],
+  ["POST", "/api/whatsapp/conversations/:id/seen", "work"], // only this person's own unread mark
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
   ["POST", "/api/meetings", "decide"], // sends a bot into a call: other people are listened to and transcribed (spec 049)
   ["DELETE", "/api/meetings/:id", "work"], // leaving a call

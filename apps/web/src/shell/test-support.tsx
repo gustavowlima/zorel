@@ -33,6 +33,7 @@ export function shellData(over: Partial<ShellData> = {}): ShellData {
     approvals: needsYou,
     needsYou,
     tasks: [],
+    desk: { asked: true, available: false, numbers: [], conversationOf: new Map() },
     reviews,
     reviewsLoading: false,
     pending: reviews.length,

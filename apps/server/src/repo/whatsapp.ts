@@ -27,6 +27,10 @@ export const whatsappRepo = ({ db, first }: Core) => {
     // ---------- conversations ----------
     whatsappConversation: conversation,
     whatsappConversations: (numberId: string) => Effect.orDie(db.select().from(conversations).where(eq(conversations.numberId, numberId)).orderBy(desc(conversations.lastAt))),
+    whatsappChats: (numberIds: ReadonlyArray<string>) =>
+      Effect.orDie(
+        db.select({ chatId: sql<string>`${conversations.chatId}`, conversationId: conversations.id }).from(conversations).where(and(inArray(conversations.numberId, [...numberIds]), isNotNull(conversations.chatId)))
+      ),
     updateWhatsappConversation: updateConversation,
     // Another phone was linked on this number: what was here is someone else's.
     forgetWhatsappConversations: (numberId: string) => Effect.orDie(db.delete(conversations).where(eq(conversations.numberId, numberId)).pipe(Effect.asVoid)),

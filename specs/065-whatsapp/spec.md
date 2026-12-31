@@ -54,7 +54,7 @@ Tucano's files are under `src/core/whatsapp/` unless a path says otherwise. "Now
 | Older messages on demand | next | Context for a conversation given late | `extras.ts` |
 | Start a conversation with a phone number typed in | next | Now the address book is enough, and is the safer list | `tools.ts` |
 | Link with an 8-digit code | next | For linking on the phone itself | `qr-actions.ts` |
-| Our own WhatsApp screen | later | The owner's plan; the data it needs is already stored | `src/renderer/src/components/WhatsApp*.tsx` |
+| Our own screen, "Customer chats": read, answer, approve, guide the agent, take over | now | The person's part cannot live only on the phone | `src/renderer/src/components/WhatsApp*.tsx` |
 | Reactions, polls, mark as read | later | Nice, changes nothing important | `extras.ts` |
 | Meta's Cloud API, WhatsApp's "Agents" key | later | Another way in, behind the same boundary (below) | `cloud*.ts` |
 | Bulk sending, broadcast lists, status, channels | no | It is how numbers are banned, and it is spam | — |
@@ -157,3 +157,15 @@ really contains is listed from the binary by the build (`native/whatsapp/README.
 
 What the table calls next and later. The agent's Zorel chat stays after a conversation is taken back, as any chat does; erasing it is the
 person's choice.
+
+## The screen (second stage)
+
+- It is a **place of its own**, "Customer chats" ("Atendimento"), beside the chats: these are other people's conversations, not the person's
+  with their agents. It is in the rail only when a number is linked. An agent's chat for a conversation opens there, and is in no other list.
+- **Every connection in one list**, the latest first, with a filter. The channel's mark is on each contact's picture, and "WhatsApp · Shop"
+  is over the open conversation: with several connections nobody should wonder where words go.
+- **Each message on our side is signed**: the agent, the agent with "you approved", you, or you on the phone.
+- **One box, two destinations**, the contact or the agent, each with its own draft. A note while the agent's message waits for an answer is
+  the "no" to it, with what to change: queued, it would be read only after the wrong message went.
+- Writing to the contact pauses the agent, as answering on the phone does. "Take over" does it without writing.
+- Not yet: photos, files and voice, quoting, a team on one number, groups, a "read only" agent, notes about a contact, the phone app.

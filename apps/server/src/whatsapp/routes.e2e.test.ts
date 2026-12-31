@@ -117,6 +117,7 @@ test("an admin links a number, gives a conversation and unlinks it; nobody else 
   const given = (await ana("PUT", `/conversations/${c.id}/agent`, { agentId, alone: true })).json as WhatsAppConversation
   expect(given).toMatchObject({ agentId, alone: true })
   expect(given.chatId).toBeString()
+  expect((await ana("GET", "")).json).toMatchObject({ chats: [{ chatId: given.chatId, conversationId: c.id }] } as never)
   expect((await ana("POST", `/conversations/${c.id}/resume`)).status).toBe(200)
 
   // The person reads and answers it here.

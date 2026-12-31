@@ -76,5 +76,12 @@ export const OWNER: Record<string, Draw> = {
     c.ownCircle(16.75, 7.5, 2)
     c.ownPath("M16.5 13.75H17Q19.25 13.75 19.25 16V19.25")
   },
-  check: (c) => c.ownPath("M5 12.5L9.5 17L19 7.5")
+  check: (c) => c.ownPath("M5 12.5L9.5 17L19 7.5"),
+  // delivered, read: a check and the end of another behind it
+  checks: (c) => c.ownPath("M4.75 12.5L8.25 16.5L15 8.25M12.25 16.25L12.5 16.5L19.25 8.25"),
+  // answering people outside: a headset with its microphone
+  headset: (c) => {
+    c.raw("M4.75 13.5V11.75A7.25 7.25 0 0 1 19.25 11.75V13.5M6 12.75H7.25A1 1 0 0 1 8.25 13.75V17.25A1 1 0 0 1 7.25 18.25H6.5A1.75 1.75 0 0 1 4.75 16.5V14A1.25 1.25 0 0 1 6 12.75ZM18 12.75H16.75A1 1 0 0 0 15.75 13.75V17.25A1 1 0 0 0 16.75 18.25H17.5A1.75 1.75 0 0 0 19.25 16.5V14A1.25 1.25 0 0 0 18 12.75Z")
+    c.raw("M19.25 16.5V17.75A2.5 2.5 0 0 1 16.75 20.25H13.25")
+  }
 }
