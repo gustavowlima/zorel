@@ -44,13 +44,11 @@ export const LiveRoomsLive = Layer.effect(
     const lastCut = new Map<string, number>()
     const deps: RoomsDeps = {
       kindOf: (id) =>
-        store.artifact(id).pipe(
-          Effect.map((row) => (row && row.source === "own" && !row.trashedAt && EDITABLE.has(row.kind) ? (row.kind as EditableKind) : undefined))
-        ),
-      level: (who, id) => reader.level(who, id),
+        io(Effect.map(store.artifact(id), (row) => (row && row.source === "own" && !row.trashedAt && EDITABLE.has(row.kind) ? (row.kind as EditableKind) : undefined))),
+      level: (who, id) => io(reader.level(who, id)),
       fromSnapshot: (kind, doc, bytes, by) => io(KIND_ADAPTERS[kind].fromSnapshot(doc, bytes, { type: by.type, id: by.id })),
       empty: (kind) => KIND_ADAPTERS[kind].empty(),
-      load: (id) => store.liveLoad(id),
+      load: (id) => io(store.liveLoad(id)),
       current: (id) =>
         io(
           Effect.gen(function* () {
@@ -60,28 +58,28 @@ export const LiveRoomsLive = Layer.effect(
             return { bytes: yield* Effect.flatMap(opened.body(), bytesOf), by: row.ownerType === "agent" ? { type: "agent" as const, id: row.ownerId, chatId: null } : { type: "person" as const, id: row.ownerId, role: "member" as const } }
           })
         ),
-      append: (id, update) => store.liveAppend(id, update, Date.now()),
-      compact: (id, state, upTo) => store.liveCompact(id, state, upTo, Date.now()),
+      append: (id, update) => io(store.liveAppend(id, update, Date.now())),
+      // An artifact deleted for good while its room was open has nothing left to save: no version, no state.
+      compact: (id, state, upTo) => io(Effect.flatMap(store.artifact(id), (row) => (row ? store.liveCompact(id, state, upTo, Date.now()) : Effect.void))),
       cut: (id, kind, doc, by, runId, keep) =>
-        Effect.gen(function* () {
-          const snap = yield* io(Effect.try(() => KIND_ADAPTERS[kind].toSnapshot(doc)))
-          // A new artifact has no version yet: version 1 is "Criado", the empty start, so the first edits are version 2.
+        io(Effect.gen(function* () {
           const row = yield* store.artifact(id)
-          if (row && row.currentVersion === 0) {
-            const start = yield* io(
-              Effect.try(() => {
-                const fresh = new Y.Doc()
-                Y.applyUpdate(fresh, KIND_ADAPTERS[kind].empty())
-                return KIND_ADAPTERS[kind].toSnapshot(fresh)
-              })
-            )
+          if (!row) return undefined
+          const snap = yield* Effect.try(() => KIND_ADAPTERS[kind].toSnapshot(doc))
+          // A new artifact has no version yet: version 1 is "Criado", the empty start, so the first edits are version 2.
+          if (row.currentVersion === 0) {
+            const start = yield* Effect.try(() => {
+              const fresh = new Y.Doc()
+              Y.applyUpdate(fresh, KIND_ADAPTERS[kind].empty())
+              return KIND_ADAPTERS[kind].toSnapshot(fresh)
+            })
             const owner = { type: row.ownerType === "agent" ? ("agent" as const) : ("person" as const), id: row.ownerId }
-            yield* io(writer.writeVersion(by, id, { bytes: start.bytes, contentType: start.contentType, author: owner }))
+            yield* writer.writeVersion(by, id, { bytes: start.bytes, contentType: start.contentType, author: owner })
           }
           const author = { type: by.type === "agent" ? ("agent" as const) : ("person" as const), id: by.id, ...(runId !== undefined && { runId }) }
           const excerpt = yield* excerptOf(kind, snap, doc)
-          const before = row && lastCut.get(id) === row.currentVersion ? yield* store.artifactVersion(id, row.currentVersion) : undefined
-          const version = yield* io(writer.writeVersion(by, id, { bytes: snap.bytes, contentType: snap.contentType, author, excerpt }))
+          const before = lastCut.get(id) === row.currentVersion ? yield* store.artifactVersion(id, row.currentVersion) : undefined
+          const version = yield* writer.writeVersion(by, id, { bytes: snap.bytes, contentType: snap.contentType, author, excerpt })
           if (runId !== undefined) return version.n
           lastCut.set(id, version.n)
           // The next number only: a restore or an upload that landed in between keeps what was there before it.
@@ -89,8 +87,8 @@ export const LiveRoomsLive = Layer.effect(
             yield* writer.dropVersion(id, before.n).pipe(Effect.catchCause((c) => Effect.logWarning(`live: could not drop version ${before.n} of ${id}`, c)))
           }
           return version.n
-        }),
-      identity: (who) => (who.type === "agent" ? store.agent(who.id).pipe(Effect.map((a) => ({ name: a?.name }))) : Effect.succeed({ name: undefined })),
+        })),
+      identity: (who) => (who.type === "agent" ? io(Effect.map(store.agent(who.id), (a) => ({ name: a?.name }))) : Effect.succeed({ name: undefined })),
       idleMs: IDLE_MS,
       maxDirtyMs: MAX_DIRTY_MS,
       compactEvery: COMPACT_EVERY
@@ -99,7 +97,7 @@ export const LiveRoomsLive = Layer.effect(
     // Anyone's change of an artifact (a share, a trash) re-asks every open socket its level.
     yield* Stream.fromPubSub(changes).pipe(
       Stream.filter((c) => c.list === "artifacts"),
-      Stream.runForEach(() => rooms.recheck.pipe(Effect.catch((e) => Effect.logWarning("live: could not re-check the open sockets", e)))),
+      Stream.runForEach(() => rooms.recheck),
       Effect.forkScoped
     )
     // Old previews become the current format once, in the background: a failure is logged per artifact and never stops the start.
