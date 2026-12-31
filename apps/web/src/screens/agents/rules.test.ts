@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import {
   blankDraft, builderModel, changedFields, directChat, draftChanged, draftPayload, exportAgentFile, fileSlug, freshTarget, gone, placesOf, toggled,
-  handleOf, importAgentFile, moveItem, notLearning, parseLimit, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
+  importAgentFile, moveItem, notLearning, parseLimit, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
 } from "./rules"
 import { chat as makeChat } from "../../shell/test-support"
 import type { Agent, AgentTeam, Chat, ModelInfo, ProviderAccount, Project } from "./types"
@@ -88,11 +88,6 @@ test("a skill is used and stopped one agent at a time", () => {
   expect(skillAct("b", ["a"], team)).toEqual({ kind: "use", agents: ["a", "b"] })
   expect(skillAct("a", ["a"], team)).toEqual({ kind: "edit" })
   expect(skillAct("a", ["a", "b"], team)).toEqual({ kind: "stop", agents: ["b"] })
-})
-
-test("handles drop accents and join words", () => {
-  expect(handleOf("Atlas")).toBe("atlas")
-  expect(handleOf("Revisão de Código!")).toBe("revisao-de-codigo")
 })
 
 test("an export carries the profile and no account, and imports as a create payload", () => {

@@ -2,7 +2,8 @@
 // members first, with their title or model beside them, then the others, who join when the message is sent), then the
 // teams; the skills in the chat's reach; and the commands.
 import { t } from "@zorel/i18n"
-import { callable, handleOf, teamsIn, type MenuOption, type MentionAgent, type MentionTeam } from "./rules"
+import { handleOf } from "../../../shell/crew"
+import { callable, teamsIn, type MenuOption, type MentionAgent, type MentionTeam } from "./rules"
 import { modelName, providerLabel, splitModel, type ModelInfoLike } from "../model-picker/rules"
 
 /** Agents (members first) and teams, for @. `members` is the chat's agents; undefined on Home, where no one is outside. */

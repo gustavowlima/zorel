@@ -16,7 +16,8 @@ import { LeadCheckDialog, LeadCheckRow, useLeadCheck } from "./lead-check"
 import type { ChatContext } from "./context"
 import { Text } from "./ui"
 import { liveAddedIds, PROJECT_AGENTS_MAX } from "../../projects/rules"
-import { callable, CHAT_MEMBERS_MAX, crewOf, handleOf, teamsIn, withLead, withTeam } from "./rules"
+import { CHAT_MEMBERS_MAX, handleOf } from "../../../shell/crew"
+import { callable, crewOf, teamsIn, withLead, withTeam } from "./rules"
 
 /** A member's name, laid out as a MenuRow: its row also holds buttons, so it can't be one. */
 const MEMBER_OPEN = "flex min-h-(--menu-row-h) min-w-0 flex-1 cursor-default items-center gap-2.5 rounded-inset border-0 bg-transparent px-2 py-1 text-left text-small leading-small text-fg outline-none [font-family:inherit]"

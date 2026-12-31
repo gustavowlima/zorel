@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { ProcessList } from "./types"
-import { baseOf, FOLDER, firstStep, handleOf, keepsTurn, matches, ofChat, owns, withLead, withMember, withRole, withTeam, worktreeState } from "./rules"
+import { baseOf, FOLDER, firstStep, keepsTurn, matches, ofChat, owns, withLead, withMember, withRole, withTeam, worktreeState } from "./rules"
 
 const ana = { personId: "ana", role: "owner" as const }
 const bia = { personId: "bia", role: "member" as const }
@@ -55,9 +55,7 @@ test("a team adds whoever is in reach and not here yet, up to eight", () => {
   expect(withLead(["a", "b", "c"], "c")).toEqual(["c", "a", "b"])
 })
 
-test("handles fold accents and punctuation; search folds too", () => {
-  expect(handleOf("Ana Júlia!")).toBe("ana-julia")
-  expect(handleOf("  --Rui--  ")).toBe("rui")
+test("search folds accents", () => {
   expect(matches("julia", "Ana Júlia")).toBe(true)
   expect(matches("xyz", "Ana", ["dev"])).toBe(false)
   expect(matches("", "Ana")).toBe(true)

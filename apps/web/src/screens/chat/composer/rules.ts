@@ -1,14 +1,12 @@
 // The message box's pure rules (ported from the GPUI composer and crates/zorel-model `crew.rs`): which symbol opens
 // which menu, how options rank, where a handle stands in the text, who a message names, and what a file may be.
 // No React here: everything is tested without a window.
+import { CHAT_MEMBERS_MAX, toJoin } from "../../../shell/crew"
 
 export const MAX_FILES = 10
 export const MAX_FILE_BYTES = 20 * 1024 * 1024
 /** How many options a menu lists. */
 const MAX_OPTIONS = 8
-/** A chat holds 8 agents (the engine's NewChat/ChatPatch limit). */
-export const CHAT_MEMBERS_MAX = 8
-
 export type Trigger = "mention" | "skill" | "command" | "more"
 
 export type Icon = "file" | "users" | "zap" | "layers" | "minimize" | "new-chat" | "diff" | "terminal"
@@ -90,38 +88,6 @@ export function handleSpans(text: string, sigil: string, handle: string): Array<
   return out
 }
 
-/** A text without accents or case, as search and handles compare it ("São" is "sao"). */
-export const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-
-/** How a message names an agent or a team: its name without accents, lowercased, runs of other characters as "-". */
-export function handleOf(name: string): string {
-  return fold(name)
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
-}
-
-function stripCode(text: string): string {
-  let out = ""
-  let rest = text
-  for (;;) {
-    const start = rest.indexOf("`")
-    if (start === -1) return out + rest
-    out += rest.slice(0, start)
-    const fence = rest.startsWith("```", start)
-    const open = fence ? 3 : 1
-    const close = fence ? "```" : "`"
-    const end = rest.indexOf(close, start + open)
-    if (end === -1) return out + rest.slice(start)
-    out += " "
-    rest = rest.slice(end + close.length)
-  }
-}
-
-/** The "@handle"s a message names, in order, leaving out code in backticks and e-mail addresses. */
-export function mentions(text: string): string[] {
-  return [...stripCode(text).matchAll(/(?<![\p{L}\p{N}_.-])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu)].map((m) => m[1] as string)
-}
-
 /** The agents of a chat's project reach: not Zorel or the Installer (built-in), not archived, global or this project's. */
 export interface MentionAgent {
   id: string
@@ -147,25 +113,6 @@ export function callable(agents: readonly MentionAgent[]): MentionAgent[] {
 
 export function teamsIn(teams: readonly MentionTeam[], projectId: string | null): MentionTeam[] {
   return teams.filter((t) => t.projectId == null || t.projectId === projectId)
-}
-
-/** Who a message names that must join the chat first: callable agents (by handle) and teams' callable members, once each, in order. */
-export function toJoin(
-  text: string,
-  members: readonly string[],
-  agents: ReadonlyArray<{ id: string; name: string }>,
-  teams: ReadonlyArray<{ name: string; agentIds: readonly string[] }>
-): string[] {
-  const out: string[] = []
-  for (const handle of mentions(text)) {
-    const key = fold(handle)
-    const agent = agents.find((a) => handleOf(a.name) === key)
-    const named = agent
-      ? [agent.id]
-      : (teams.find((t) => handleOf(t.name) === key)?.agentIds.filter((id) => agents.some((a) => a.id === id)) ?? [])
-    for (const id of named) if (!members.includes(id) && !out.includes(id)) out.push(id)
-  }
-  return out
 }
 
 /** The members a chat will have once the message is sent, or undefined when nobody new joins (a chat holds 8). */

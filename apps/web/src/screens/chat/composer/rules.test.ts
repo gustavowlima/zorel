@@ -5,14 +5,11 @@ import {
   MAX_FILE_BYTES,
   admit,
   callable,
-  handleOf,
   handleSpans,
   isPicture,
   joinsTurn,
   joining,
-  mentions,
   rank,
-  toJoin,
   triggerAt,
   type MenuOption,
   type MentionAgent
@@ -55,25 +52,6 @@ test("options rank by handle, then name", () => {
 test("a menu lists at most eight options", () => {
   const many = Array.from({ length: 12 }, (_, i) => option(`a${i}`, `A${i}`))
   expect(rank(many, "a")).toHaveLength(8)
-})
-
-test("handles drop accents and join words", () => {
-  expect(handleOf("Atlas")).toBe("atlas")
-  expect(handleOf("Revisão de Código!")).toBe("revisao-de-codigo")
-})
-
-test("mentions skip code and e-mails", () => {
-  expect(mentions("@atlas look `@nova` and gus@mail.com, ```@x``` @Órion")).toEqual(["atlas", "Órion"])
-})
-
-test("named agents and teams join once", () => {
-  const agents = [
-    { id: "a1", name: "Atlas" },
-    { id: "n1", name: "Nova" },
-    { id: "r1", name: "Rosa" }
-  ]
-  const teams = [{ name: "Reviewers", agentIds: ["n1", "r1", "gone"] }]
-  expect(toJoin("@nova and @reviewers, @atlas", ["a1"], agents, teams)).toEqual(["n1", "r1"])
 })
 
 const agent = (id: string, over: Partial<MentionAgent> = {}): MentionAgent => ({ id, name: id, model: "claude-cli/sonnet", ...over })

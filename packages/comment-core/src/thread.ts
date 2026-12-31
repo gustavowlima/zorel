@@ -14,7 +14,6 @@ export const nextStatus = (status: ThreadStatus, event: ThreadEvent): ThreadStat
 /** The text and the position to draw order by: the document's own order is the caller's (a range has none without the live document). */
 export const byTime = (a: Pick<Thread, "lastAt" | "id">, b: Pick<Thread, "lastAt" | "id">) => b.lastAt - a.lastAt || (a.id < b.id ? -1 : 1)
 export const byCreated = (a: Pick<Thread, "createdAt" | "id">, b: Pick<Thread, "createdAt" | "id">) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)
-export const byCommentTime = (a: Pick<Comment, "createdAt" | "id">, b: Pick<Comment, "createdAt" | "id">) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)
 
 export type ThreadOrder = "recent" | "created" | "position"
 /** Open threads first, then by the order asked. "position" takes the caller's rank of an anchor (the editor knows where a range sits); threads without a rank go last. */
