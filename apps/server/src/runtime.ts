@@ -161,7 +161,10 @@ const makeRuntime = Effect.gen(function* () {
         if (!m || m.chatId !== chatId || m.role !== "assistant" || !m.error) return
         const team = yield* members(store, chat)
         const who = team.find((a) => a.id === m.agentId) ?? team[0]
-        yield* rt.queueTurn(chat, { who, clientId: null, depth: 0, requestId: m.turnId ? (yield* store.turnRow(m.turnId))?.requestId : null })
+        const from = m.turnId ? yield* store.turnRow(m.turnId) : undefined
+        // Its turn unknown (a reply an older restart cut): any text from outside in the chat narrows it.
+        const outside = from ? from.outside : (yield* store.outsideIds(chatId)).size > 0
+        yield* rt.queueTurn(chat, { who, clientId: null, depth: 0, outside, requestId: from?.requestId, ...(from && { personId: from.personId }) })
       }),
     goOn: rt.goOn,
     paused: rt.paused,

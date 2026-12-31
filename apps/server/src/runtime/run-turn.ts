@@ -11,7 +11,7 @@ import { personZone } from "#server/routines/time-profile"
 import { accountOwner, ownedStore } from "#server/access/visibility"
 import type { AgentBudget } from "./budget"
 import type { RuntimeCore } from "./core"
-import { CONTINUE_PROMPT, ev, FAILOVER_KEY, keptSteps, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, seam, SKIP_MS, stalledAfter, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
+import { CONTINUE_PROMPT, ev, FAILOVER_KEY, keptSteps, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, seam, SKIP_MS, stalledAfter, STEP_RESULT_CHARS, TEXT_BATCH, totalOf, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy"
 
 // shortcut: under this long the person is taken to be still looking at the chat; use the app's own presence when it says so.
 const LONG_ANSWER_MS = 20_000
@@ -56,7 +56,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       const agent = team.find((a) => a.id === row.agentId)
       // Pinned: the chat's effort; automatic: this agent's own.
       const effort = answerSetting(chat, agent ?? chat).effort
-      const acc = { text: "", error: undefined as string | undefined, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, steps: [] as Step[], saved: false, memoryIds: [] as ReadonlyArray<string> }
+      const acc = { text: "", error: undefined as string | undefined, steps: [] as Step[], saved: false, memoryIds: [] as ReadonlyArray<string> }
       const route = { model: row.model, accountId: row.accountId }
       const switches: Switch[] = []
       const timing = replyTiming()
@@ -69,6 +69,12 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       const access: Access = turnAccess(agent, row)
       const cwd = workspace.cwdOf(chatId, project)
       const resumed = row.resumes > 0
+      // What each attempt spent: its engine's own total once it is done, until then the sum of its requests (a reply that is
+      // stopped or cut never gets the total). `before`: what a resumed turn had spent when the pause cut it.
+      // shortcut: an engine that reports no requests (ACP, the direct API) still counts nothing when stopped; report them there if it matters.
+      const spent: Array<{ model: string; usage: Usage }> = []
+      const before = resumed ? yield* store.modelCallsOf([row.id]) : []
+      const priced = () => spent.map((s) => ({ ...s.usage, cost: pricing.cost(s.model, { cachedTokens: 0, ...s.usage }) }))
       const treeBefore = (resumed && row.treeBefore) || (yield* workspace.snapshot(project)) // a resumed turn's changes count from its first start
       let markSeen: (at: number) => void = () => {}
       const save = (state: "completed" | "failed" | "interrupted", error: string | null) =>
@@ -78,9 +84,9 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           if (passedIn(acc.steps)) acc.text = "" // zorel_pass: whatever it wrote around the call isn't a reply
           const treeAfter = treeBefore ? yield* workspace.snapshot(project) : null
           const changes: FileChange[] = treeBefore && treeAfter && chat.projectId ? yield* workspace.changes(chat.projectId, treeBefore, treeAfter) : []
-          const cost = pricing.cost(route.model, acc.usage)
+          const { cost, ...usage } = totalOf([...before, ...priced()])
           // An engine that never told its requests apart: one estimated row for the whole turn.
-          const rows = calls.length || !started.startedAt ? calls.map((c) => ({ ...c, estimated: false })) : [{ model: route.model, accountId: route.accountId, startedAt: started.startedAt, firstTokenAt: null, endedAt: Date.now(), usage: acc.usage, estimated: true }]
+          const rows = calls.length || !started.startedAt ? calls.map((c) => ({ ...c, estimated: false })) : [{ model: route.model, accountId: route.accountId, startedAt: started.startedAt, firstTokenAt: null, endedAt: Date.now(), usage: totalOf(priced()), estimated: true }]
           const trees = treeBefore && treeAfter ? { treeBefore, treeAfter } : undefined
           // A routine run that has nothing to report (quiet): no reply is saved, and its prompt is hidden from the chat in
           // the same write. Only a completed turn can be quiet.
@@ -93,11 +99,11 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
                 ? undefined
                 : yield* store.addMessage({
                     chatId, role: "assistant", agentId: agent?.id ?? null, text: acc.text, model: route.model, error, steps: timing.steps(acc.steps, engineLabel(route.model), Date.now()), switches,
-                    turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside, roundOf: row.roundOf, memoryIds: acc.memoryIds,
+                    turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, outside: row.outside, roundOf: row.roundOf, memoryIds: acc.memoryIds,
                     durationMs: started.startedAt ? Date.now() - started.startedAt : null
                   })
               if (quiet && row.promptId) yield* store.hideMessages([row.promptId])
-              const turn = yield* store.finishTurn(row.id, { state, error, messageId: message?.id ?? null, usage: acc.usage, cost, route: { ...route, switches }, ...(trees && { trees }) })
+              const turn = yield* store.finishTurn(row.id, { state, error, messageId: message?.id ?? null, usage, cost, route: { ...route, switches }, ...(trees && { trees }) })
               return { message, turn }
             })
           )
@@ -133,6 +139,8 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           const native = engines.hasSession?.(model) ?? false
           let acted = false
           let failure: EngineFailure | undefined
+          const mine: (typeof spent)[number] = { model, usage: totalOf([]) }
+          spent.push(mine)
           // Liveness: any engine event or a settled approval counts as activity.
           let lastActivity = Date.now()
           // Text events seen on the engine's stream and those already out (appended and published): a tool's step waits
@@ -237,8 +245,10 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
                 const now = Date.now()
                 lastActivity = now
                 if (e.type === "text") textSeen++
+                if (e.type === "usage") mine.usage = e.usage // the engine's own count so far, its helpers' requests included
                 if (e.type === "call") {
                   calls.push({ model, accountId: account?.id ?? null, startedAt: callStart, firstTokenAt: callFirst, endedAt: now, usage: e.usage })
+                  mine.usage = totalOf([mine.usage, e.usage])
                   callStart = now
                   callFirst = null
                 } else if (callFirst === null && (e.type === "text" || e.type === "thinking" || e.type === "step")) callFirst = now
@@ -283,7 +293,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
                     thinkingSeen = true
                     thought += e.delta ?? ""
                   }
-                  else if (e.type === "done") acc.usage = { cachedTokens: 0, ...e.usage }
+                  else if (e.type === "done") mine.usage = e.usage
                   else if (e.type === "call") continue // timed in the tap above
                   else if (e.type === "usage") {
                     // Past the agent's limit for one reply: it stops here, with what it has (Continue goes on).

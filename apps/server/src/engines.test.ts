@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -187,6 +187,24 @@ test("API engine (OpenAI-compatible): system + history go as messages; the strea
     expect(sent[0].messages.map((m: any) => [m.role, m.content])).toEqual([["system", "S"], ["user", "a"], ["assistant", "b"], ["user", "c"]])
     expect(events.filter((e) => e.type === "text").map((e: any) => e.delta).join("")).toBe("done")
     expect(events.at(-1)).toEqual({ type: "done", usage: { inputTokens: 7, outputTokens: 2 } })
+  } finally {
+    server.stop()
+    delete process.env.OLLAMA_URL
+  }
+})
+
+test("API engine: a message's files go as text or by name, and the model is told it didn't see the images", async () => {
+  const { sent, server } = mockOpenAi([[{ choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }] }]])
+  const path = join(mkdtempSync(join(tmpdir(), "zorel-api-files-")), "notes.txt")
+  writeFileSync(path, "ship on Friday")
+  process.env.OLLAMA_URL = `http://localhost:${server.port}/v1`
+  try {
+    await runApi({ model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "read", files: [{ name: "notes.txt", mime: "text/plain", path }, { name: "a.png", mime: "image/png", path: "/x/a.png" }] }, { role: "assistant", text: "b" }, { role: "user", text: "and?" }], cwd: "/tmp", reach: REACH })
+    const [, first, reply, last] = sent[0].messages.map((m: any) => m.content)
+    expect(first).toBe('read\n\n<file name="notes.txt">\nship on Friday\n</file>\n[attached image: a.png]')
+    expect(reply).toBe("b")
+    expect(last).toStartWith("and?")
+    expect(last).toContain("couldn't be shown to you")
   } finally {
     server.stop()
     delete process.env.OLLAMA_URL
