@@ -70,4 +70,12 @@ describe("artifact tools", () => {
     expect(text(await Effect.runPromise(answer(artifacts.handle(ctx, "zorel_artifact_share", { artifact: "a1", agents: "none" }))))).toContain("agents none")
     expect(set).toHaveLength(1)
   })
+  test("sharing the person changed while the card waited isn't written over", async () => {
+    const set: ArtifactShare[] = []
+    const no = Effect.fail(new ToolRefusal({ message: "n" }))
+    const now = [base, { ...base, agents: "none" as const }]
+    wired.current = { artifacts: { list: () => Effect.succeed([]), read: () => no, create: () => no, page: () => no, share: () => Effect.sync(() => now.shift()!), setShare: (_c, _i, s) => Effect.sync(() => (set.push(s), s)) } }
+    const r = await Effect.runPromise(answer(artifacts.handle(ctx, "zorel_artifact_share", { artifact: "a1", workspace: "view" })))
+    expect([r.isError, text(r).startsWith("Not changed"), set, log]).toEqual([true, true, [], ["refused"]])
+  })
 })

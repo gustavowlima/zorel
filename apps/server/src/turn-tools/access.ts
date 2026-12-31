@@ -40,7 +40,7 @@ const accessCall = Effect.fnUntraced(function* (ctx: TurnToolCtx, name: string, 
   }
   // Applied to the agent as it is now, but only if that is still the change the card showed (its access or its list
   // of sites may have moved while the card waited): a different change must not land under the old words.
-  const fresh = accessChange((yield* store.agent(agent.id)) ?? agent, ask, servers)
+  const fresh = accessChange((yield* store.agent(agent.id)) ?? agent, ask, yield* store.mcpServersFor(chat.projectId, person))
   if (fresh._tag !== "change" || fresh.label !== change.label) {
     yield* finish(s, "refused")
     return textResult(`Not changed: ${whyNot(fresh)}`, true)

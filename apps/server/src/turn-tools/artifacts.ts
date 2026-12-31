@@ -160,6 +160,10 @@ const share = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkno
         yield* ctx.finish(s, "refused")
         return yield* new ToolRefusal({ message: "The user declined. The sharing stays as it was." })
       }
+      if (JSON.stringify(yield* port.share(ctx, id)) !== JSON.stringify(before)) {
+        yield* ctx.finish(s, "refused")
+        return yield* new ToolRefusal({ message: "Not changed: the sharing changed while the user decided. Look at it again and ask only for what is still needed." })
+      }
     }
     yield* markWrite(ctx)
     const done = yield* port.setShare(ctx, id, after).pipe(Effect.tapError((refused) => ctx.finish(s, "error", refused.message)))
