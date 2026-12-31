@@ -47,6 +47,11 @@ export const Actions = {
   vaultSignedOut: action("vault.signed_out", "login"),
   programCreated: action("program.created", "program"), // a token for a program outside Zorel (spec 064); never the token
   programRevoked: action("program.revoked", "program"),
+  whatsappLinked: action("whatsapp.linked", "whatsapp"), // the target is the number's name (spec 065); never a phone, a contact or a message
+  whatsappUnlinked: action("whatsapp.unlinked", "whatsapp"),
+  whatsappGiven: action("whatsapp.given", "whatsapp"), // which agent answers one of its conversations, and whether alone
+  whatsappTaken: action("whatsapp.taken", "whatsapp"),
+  whatsappSent: action("whatsapp.sent", "whatsapp"), // an agent wrote to someone
   meetingStarted: action("meeting.started", "meeting"), // the target is the meeting's id; never its link or what was said
   meetingLeft: action("meeting.left", "meeting"),
   meetingFailed: action("meeting.failed", "meeting"),
@@ -97,7 +102,7 @@ interface AuditFilter {
 const KIND_PREFIXES: Record<Exclude<AuditKind, "all">, ReadonlyArray<string>> = {
   providers: ["account", "api_key", "failover_terms"],
   projects: ["project", "agent", "chat", "git"],
-  tools: ["mcp_server", "vault", "program"],
+  tools: ["mcp_server", "vault", "program", "whatsapp"],
   approvals: ["approval", "turn", "review"]
 }
 

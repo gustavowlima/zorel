@@ -70,6 +70,9 @@ const TOOLS = {
   zorel_vault_list: ["List the saved logins", "Listou os acessos salvos"],
   zorel_vault_login: ["Sign in", "Entrou com um acesso salvo"],
   zorel_vault_request: ["Ask for a login", "Pediu um acesso"],
+  zorel_whatsapp_chats: ["List WhatsApp conversations", "Listou as conversas do WhatsApp"],
+  zorel_whatsapp_read: ["Read a WhatsApp conversation", "Leu uma conversa do WhatsApp"],
+  zorel_whatsapp_send: ["Send a WhatsApp message", "Enviou uma mensagem no WhatsApp"],
   zorel_wait: ["Look at a running command", "Olhou um comando em andamento"]
 } as const
 
