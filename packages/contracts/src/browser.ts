@@ -13,6 +13,8 @@ export type PanelViewport = typeof PanelViewport.Type
 
 export const PanelFrame = Schema.Union([
   Schema.Struct({ t: Schema.Literal("click"), x: Fraction, y: Fraction, button: Schema.optional(Schema.Literals(["left", "right"])), clicks: Schema.optional(Schema.Number) }),
+  // The left button pressed, moved and let go: a slider, a selection, a map. A press that doesn't move is a click.
+  Schema.Struct({ t: Schema.Literal("drag"), do: Schema.Literals(["down", "move", "up"]), x: Fraction, y: Fraction }),
   Schema.Struct({ t: Schema.Literal("wheel"), x: Fraction, y: Fraction, dx: Schema.Number, dy: Schema.Number }),
   Schema.Struct({ t: Schema.Literal("key"), key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)) }),
   Schema.Struct({ t: Schema.Literal("text"), text: Schema.String.check(Schema.isMaxLength(10_000)) }),

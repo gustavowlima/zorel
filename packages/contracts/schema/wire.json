@@ -88,6 +88,62 @@
             "t": {
               "type": "string",
               "enum": [
+                "drag"
+              ]
+            },
+            "do": {
+              "type": "string",
+              "enum": [
+                "down",
+                "move",
+                "up"
+              ]
+            },
+            "x": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "y": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "t",
+            "do",
+            "x",
+            "y"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "type": "string",
+              "enum": [
                 "wheel"
               ]
             },
@@ -9403,6 +9459,20 @@
             {
               "type": "string",
               "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "en",
+                "pt-BR"
+              ]
             },
             {
               "type": "null"

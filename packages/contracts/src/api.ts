@@ -335,7 +335,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("week", "/api/routine-runs", { query: { from: Schema.NumberFromString, to: Schema.NumberFromString }, success: RoutineWeek, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.get("today", "/api/today", { success: Today }))
       .add(HttpApiEndpoint.post("todayRead", "/api/today/read", { payload: Schema.Struct({ runIds: Schema.Array(Id).check(Schema.isMaxLength(100)) }) }))
-      .add(HttpApiEndpoint.post("activity", "/api/activity", { payload: Schema.Struct({ timeZone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))) }) }))
+      .add(HttpApiEndpoint.post("activity", "/api/activity", { payload: Schema.Struct({ timeZone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))), language: Schema.optional(Schema.Literals(["en", "pt-BR"])) }) }))
       // Spec 013: a routine's flow (synthesized for one saved before flows), saving a new version, an old version.
       .add(HttpApiEndpoint.get("flow", "/api/routines/:id/flow", { params: idParam, success: RoutineFlow, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.put("saveFlow", "/api/routines/:id/flow", { params: idParam, payload: Schema.Struct({ graph: FlowGraph, baseVersion: Schema.NullOr(Schema.Number) }), success: Schema.Struct({ version: Schema.Number }), error: [HttpApiError.NotFound, FlowInvalid, FlowConflict] }))

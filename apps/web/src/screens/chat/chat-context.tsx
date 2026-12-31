@@ -3,6 +3,7 @@
 import { t } from "@zorel/i18n"
 import { createContext, useContext } from "react"
 import type { QuestionDraft } from "../inbox/approval-card"
+import type { ModelChoice } from "./model-picker/rules"
 import type { Names } from "./model/rules"
 import type { Work } from "./model/works"
 import type { Person } from "./people"
@@ -16,7 +17,7 @@ export type SendState = "sending" | "failed"
 export interface ChatActions {
   retry: (messageId: string) => void
   /** Use another model: this chat's model becomes `model`, then the turn runs again. */
-  retryWith: (model: string, messageId: string) => void
+  retryWith: (choice: ModelChoice, messageId: string) => void
   /** Stops a reply (the one `turnId` names), else the chat's replies. */
   stop: (turnId?: string) => void
   askRewind: (messageId: string, at: number) => void

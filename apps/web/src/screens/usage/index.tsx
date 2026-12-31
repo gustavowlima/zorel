@@ -60,7 +60,7 @@ export default function Usage() {
     void readLimits(accounts.filter((a) => a.loggedIn && a.kind === "subscription").map((a) => a.id), false)
   }, [accounts, readLimits])
 
-  const manage = (provider?: string) => navigate(provider ? `/settings/providers?provider=${encodeURIComponent(provider)}` : "/settings/providers")
+  const manage = (provider?: string) => navigate(provider ? `/settings/providers/${encodeURIComponent(provider)}` : "/settings/providers")
 
   let body: React.ReactNode
   let strip: React.ReactNode = null

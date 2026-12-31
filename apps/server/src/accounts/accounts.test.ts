@@ -3,7 +3,7 @@ import { Effect, Fiber, Layer } from "effect"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
-import { signInLink, Accounts, antigravityFileStatus } from "./accounts"
+import { signInLink, Accounts, answerable, antigravityFileStatus } from "./accounts"
 import { DataDir } from "#server/storage/data-dir"
 import { Store } from "#server/db"
 import { antigravityLoginFile } from "#server/engines"
@@ -142,3 +142,10 @@ test.skipIf(process.platform === "win32")("a status check with no answer is not 
     })
   )
 )
+
+test("a subscription's models are available only while one of its accounts is signed in", () => {
+  const model = (id: string, available = true) => ({ id, provider: id.split("/")[0]!, kind: "subscription" as const, available, hint: "" })
+  const models = [model("claude-cli/opus"), model("codex-cli/default"), model("antigravity/x", false), model("ollama/llama")]
+  const got = answerable(models, [{ provider: "claude", loggedIn: false }, { provider: "codex", loggedIn: false }, { provider: "codex", loggedIn: true }, { provider: "antigravity", loggedIn: true }])
+  expect(got.map((m) => m.available)).toEqual([false, true, false, true])
+})

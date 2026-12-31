@@ -2,7 +2,7 @@
 // pills, then a card with the address and the live page at its width. Watching: the agent's pointer and name tag in
 // its hue, the bar "{agent} is using · what it's doing" with Take over, and the chat's box. Taking over is "decide or control": the sheet,
 // the phone's lock, then the socket reopens signed (browser.ts). In control: tap clicks, drag scrolls, pinch zooms
-// (here only), a long press opens Open options · Double tap · Zoom here · Type in this field; each tap flashes a blue
+// (here only), a long press opens Open options · Double tap · Drag from here · Zoom here · Type in this field; each tap flashes a blue
 // ring; the bar holds Keyboard · Whole page · More · Hand back to {agent}. Handing back, two quiet minutes (the
 // server's lease), the background or a cut all reopen it unsigned: control needs the lock again.
 import type { Agent, Chat } from "@zorel/contracts"
@@ -358,6 +358,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
       <Sheet open={sheet === "press"} onClose={() => setSheet(undefined)} title={t("mobile.browser.pressTitle")} closeLabel={t("mobile.cancel")}>
         <Button variant="secondary" label={t("mobile.browser.pressOptions")} onPress={() => pressOption("options")} />
         <Button variant="secondary" label={t("mobile.browser.pressDouble")} onPress={() => pressOption("double")} />
+        <Button variant="secondary" label={t("mobile.browser.pressDrag")} onPress={() => pressOption("drag")} />
         <Button variant="secondary" label={t("mobile.browser.pressZoom")} disabled={zoom.scale >= MAX_ZOOM} onPress={() => pressOption("zoom")} />
         <Button variant="secondary" label={t("mobile.browser.pressType")} onPress={() => pressOption("type")} />
       </Sheet>

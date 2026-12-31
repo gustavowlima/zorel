@@ -2,13 +2,15 @@
 // how it ended (a warning line, or Failed with Try again / Continue), what hangs under it (copy, details, the trace chip).
 import { report } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
-import { Button, Menu, cx } from "@zorel/ui"
+import { Button, cx } from "@zorel/ui"
+import { useNavigate } from "react-router"
 import { chatIconButton } from "../ui"
-import { Check, ChevronDown, ErrorIcon, Copy, Refresh } from "@zorel/icons"
+import { Check, ErrorIcon, Copy, Refresh } from "@zorel/icons"
 import { engine } from "../../../engine"
 import { usePhone } from "../../../shell/phone-nav"
 import { toneOf, useChatCtx } from "../chat-context"
-import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
+import { agentName, modelName, splitModel, switchText } from "../model/labels"
+import { ModelPicker } from "../model-picker"
 import { continues, cutAtAnswers, isPass, placeReceipts, workOf } from "../model/rules"
 import { ending } from "@zorel/ui/reply-ending"
 import type { Message, Step } from "../types"
@@ -25,35 +27,32 @@ import { m } from "../messages"
 import { TaskCard } from "./task-card"
 import { TurnChanges } from "./turn-changes"
 
-/** A failed turn's way out: a menu of the models ready on the other providers (the one that failed would likely fail again). */
-function OtherModel({ messageId, failed }: { messageId: string; failed: string | null }) {
+/** A failed turn's way out: the chat's model picker, which answers again with what is picked. */
+function OtherModel({ message }: { message: Message }) {
   const ctx = useChatCtx()
-  const failedProvider = failed ? splitModel(failed)[0] : undefined
-  const seen = new Set<string>()
-  const choices = ctx.models
-    .filter((model) => model.available && !model.id.endsWith("…") && splitModel(model.id)[0] !== failedProvider && !seen.has(model.id) && seen.add(model.id))
-    .slice(0, 8)
-    .map((model) => ({ id: model.id, label: `${modelName(model.id, ctx.models)} · ${providerLabel(splitModel(model.id)[0])}` }))
-  if (choices.length === 0) return null
+  const navigate = useNavigate()
+  if (!ctx.models.some((model) => model.available)) return null
   return (
-    <Menu
-      trigger={
-        <Button size="sm" aria-label={t("chat.useOtherModelHint")}>
-          {t("chat.useOtherModel")}
-          <ChevronDown size={16} aria-hidden />
-        </Button>
-      }
-      items={choices}
-      onAction={(model) => ctx.actions.retryWith(model, messageId)}
+    <ModelPicker
+      label={t("chat.useOtherModel")}
+      value={{ model: message.model ?? "", accountId: message.accountId, effort: null, pinned: true }}
+      showEffort={false}
+      onChange={(choice) => ctx.actions.retryWith(choice, message.id)}
+      onSetUp={(provider) => navigate(`/settings/providers/${provider}`)}
     />
   )
 }
 
 function Ending({ message, last }: { message: Message; last: boolean }) {
   const ctx = useChatCtx()
+  const navigate = useNavigate()
   const end = ending(message.error, ctx.agents.find((a) => a.id === message.agentId)?.budgetPeriod)
   if (!end) return null
-  const action = !last ? null : (
+  // Signed out, trying again fails the same way: first the account, and once it is in, Try again is back.
+  const connect = end.signedOut && message.model && !ctx.models.find((model) => model.id === message.model)?.available ? splitModel(message.model)[0] : undefined
+  const action = !last ? null : connect ? (
+    <Button size="sm" variant="primary" onPress={() => navigate(`/settings/providers/${connect}`)}>{t("accounts.connect")}</Button>
+  ) : (
     <Button size="sm" onPress={() => ctx.actions.retry(message.id)}>
       <Refresh size={16} aria-hidden />
       {message.error === "reply_limit" ? t("chat.continue") : t("chat.retry")}
@@ -67,13 +66,13 @@ function Ending({ message, last }: { message: Message; last: boolean }) {
       </div>
     )
   return (
-    <RowCard className="flex flex-wrap items-center gap-3 px-5 py-2.5 phone:px-4" role="alert">
-      <ErrorIcon size={16} className="shrink-0 text-danger" aria-hidden />
-      <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
+    <RowCard className="flex flex-wrap items-center gap-x-3 gap-y-4 p-4" role="alert">
+      <ErrorIcon size={20} className="shrink-0 self-start text-danger" aria-hidden />
+      <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
         <strong className="font-medium">{t("chat.failed")}</strong>
-        <p className="m-0 mt-0.5 text-fg-secondary">{end.text}</p>
+        <p className="m-0 mt-1 text-fg-secondary">{end.text}</p>
       </div>
-      {last ? <OtherModel messageId={message.id} failed={message.model} /> : null}
+      {last ? <OtherModel message={message} /> : null}
       {action}
     </RowCard>
   )

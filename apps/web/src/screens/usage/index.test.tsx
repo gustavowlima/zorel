@@ -88,7 +88,7 @@ test("an account's line opens its sheet with each window, Read again and Manage"
   fireEvent.click(screen.getByRole("button", { name: "Read again" }))
   await waitFor(() => expect(usage.readLimits).toHaveBeenCalledWith("work", true))
   fireEvent.click(screen.getByRole("button", { name: "Manage account" }))
-  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/settings/providers?provider=claude-cli"))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/settings/providers/claude-cli"))
 })
 
 test("a top reply opens its chat", async () => {

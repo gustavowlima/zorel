@@ -304,6 +304,20 @@ test("Stop interrupts the reply; a failed reply offers Try again, which retries 
   expect(ctl.rpcs.at(-1)).toEqual(["interrupt", { chatId: "c1" }])
 })
 
+test("a reply whose AI is signed out says so, offers to connect it and the chat's own picker, not a retry that fails again", async () => {
+  ctl.answers["/api/models"] = [
+    { id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscription", available: false, hint: "", name: "Sonnet 5.6" },
+    { id: "codex-cli/gpt-6.2-sol", provider: "codex-cli", kind: "subscription", available: true, hint: "", name: "GPT-6.2-Sol" }
+  ]
+  await open()
+  await push(snapshot([message("m1", { error: "Not logged in · Please run /login", model: "claude-cli/sonnet" })]))
+  const card = await screen.findByRole("alert")
+  expect(within(card).getByText(/^Claude isn't signed in\./)).toBeTruthy()
+  expect(within(card).getByRole("button", { name: "Connect" })).toBeTruthy()
+  expect(within(card).queryByRole("button", { name: "Try again" })).toBeNull()
+  expect(within(card).getByRole("button", { name: "Use another model" })).toBeTruthy()
+})
+
 test("a stop card names who waits and Continue sends their handles at once", async () => {
   await open()
   await push(snapshot([message("m1")]))

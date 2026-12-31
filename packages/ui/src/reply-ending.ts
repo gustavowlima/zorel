@@ -7,7 +7,7 @@ import { type MessageKey, t } from "@zorel/i18n"
 type BudgetPeriod = Agent["budgetPeriod"]
 export const PERIOD_WORD: Record<BudgetPeriod, MessageKey> = { day: "periodWord.day", week: "periodWord.week", month: "periodWord.month" }
 
-export function ending(error: string | null | undefined, period: BudgetPeriod | undefined): { tone: "warning" | "danger"; text: string } | undefined {
+export function ending(error: string | null | undefined, period: BudgetPeriod | undefined): { tone: "warning" | "danger"; text: string; signedOut?: boolean } | undefined {
   if (!error) return undefined
   const codes: Record<string, () => string> = {
     cancelled: () => t("chat.cancelled"),
@@ -18,6 +18,9 @@ export function ending(error: string | null | undefined, period: BudgetPeriod | 
   const known = codes[error]
   if (known) return { tone: "warning", text: known() }
   if (error === "interrupted" || error.startsWith("interrompido")) return { tone: "warning", text: t("chat.interrupted") }
+  // The program's own words for "no one is signed in" name a command that only exists in it.
+  const signedOut = /^Not logged in\b/.test(error) ? "Claude" : /^Sign in to Zorel's (\w+)/.exec(error)?.[1]
+  if (signedOut) return { tone: "danger", text: t("chat.signedOut", { program: signedOut }), signedOut: true }
   // The provider's own program (claude, codex…) is missing where Zorel runs.
   const program = /^(\S+) (?:isn't|is not) installed or (?:isn't |is not |not )on the PATH/.exec(error)?.[1]
   return { tone: "danger", text: program ? t("chat.programMissing", { program }) : error }

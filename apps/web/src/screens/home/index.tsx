@@ -93,7 +93,7 @@ export default function Home() {
     const ping = () => {
       if (!due(lastPing.current, Date.now())) return
       lastPing.current = Date.now()
-      engine.workspaces.activity().catch((e: unknown) => console.warn("activity", e))
+      engine.workspaces.activity(locale()).catch((e: unknown) => console.warn("activity", e))
     }
     ping()
     window.addEventListener("focus", ping)
@@ -263,7 +263,7 @@ export default function Home() {
                     onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
                     options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
                   />
-                  <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
+                  <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers/${provider}`)} />
                 </div>}
               />
               {noAgent && (

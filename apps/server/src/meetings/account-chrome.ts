@@ -126,6 +126,8 @@ export const openNativeMeetingSignIn = () => Effect.gen(function* () {
     switch (frame.t) {
       case "click":
         return run([input, ...position(frame.x, frame.y), "click", "--repeat", frame.clicks === 2 ? "2" : "1", frame.button === "right" ? "3" : "1"])
+      case "drag":
+        return run([input, ...position(frame.x, frame.y), ...(frame.do === "move" ? [] : [`mouse${frame.do}`, "1"])])
       case "wheel": {
         const direction = frame.dy ? (frame.dy > 0 ? "5" : "4") : frame.dx ? (frame.dx > 0 ? "7" : "6") : undefined
         return direction ? run([input, ...position(frame.x, frame.y), "click", direction]) : Effect.void

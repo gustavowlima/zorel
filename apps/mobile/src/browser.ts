@@ -151,6 +151,8 @@ export function pinch(zoom: Zoom, focal: { x: number; y: number }, ratio: number
 
 export const tapFrame = (p: { x: number; y: number }, view: Size, zoom: Zoom, clicks = 1, button: "left" | "right" = "left"): PanelFrame => ({ t: "click", ...toFrame(p, view, zoom), button, clicks })
 
+export const dragFrame = (does: "down" | "move" | "up", p: { x: number; y: number }, view: Size, zoom: Zoom): PanelFrame => ({ t: "drag", do: does, ...toFrame(p, view, zoom) })
+
 // A drag scrolls the page under it: the finger's travel in screen points becomes the page's pixels (the frame's own
 // width over what it takes on screen), the other way round, as a wheel.
 export function scrollFrame(at: { x: number; y: number }, view: Size, zoom: Zoom, drag: { dx: number; dy: number }, frameWidth: number | undefined): PanelFrame {

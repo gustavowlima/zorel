@@ -3,13 +3,15 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { BrowserPanel } from "./browser-panel"
 
-const wire = vi.hoisted(() => ({ message: (_: Record<string, unknown>) => {} }))
+const wire = vi.hoisted(() => ({ message: (_: Record<string, unknown>) => {}, sent: [] as Record<string, unknown>[] }))
 vi.mock("./browser-connection", () => ({
   BrowserConnection: class {
     constructor(_chat: string | null, handlers: { onMessage: typeof wire.message }) {
       wire.message = handlers.onMessage
     }
-    send() {}
+    send(frame: Record<string, unknown>) {
+      wire.sent.push(frame)
+    }
     close() {}
   }
 }))
@@ -41,4 +43,28 @@ test("a browser that doesn't start leaves its error, not a spinner", () => {
   told({ t: "error", message: "No browser to run: install Google Chrome." })
   expect(screen.queryByText("Opening the browser…")).toBeNull()
   expect(screen.getByRole("alert").textContent).toContain("install Google Chrome")
+})
+
+test("a press that moves drags the page, one that doesn't is a click", () => {
+  Element.prototype.setPointerCapture = () => {}
+  render(<BrowserPanel chatId="c1" agentName={() => "Zorel"} />)
+  told({ t: "state", tabs: [{ id: "t1", title: "Shop", url: "https://shop.com", active: true, owner: "you" }], userControl: true })
+  const page = screen.getByRole("application")
+  page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect
+  const at = (x: number) => ({ clientX: x, clientY: 50, isPrimary: true, button: 0 })
+  wire.sent = []
+  fireEvent.pointerDown(page, at(10))
+  fireEvent.pointerMove(page, at(12)) // a hand that shakes
+  fireEvent.pointerUp(page, at(12))
+  fireEvent.click(page, at(12))
+  expect(wire.sent).toEqual([{ t: "click", x: 0.12, y: 0.5, button: "left", clicks: 1 }])
+  wire.sent = []
+  fireEvent.pointerDown(page, at(10))
+  fireEvent.pointerMove(page, at(60))
+  fireEvent.pointerUp(page, at(80))
+  fireEvent.click(page, at(80)) // the window's own, after a drag
+  expect(wire.sent.filter((f) => f.do !== "move")).toEqual([{ t: "drag", do: "down", x: 0.1, y: 0.5 }, { t: "drag", do: "up", x: 0.8, y: 0.5 }])
+  wire.sent = []
+  fireEvent.contextMenu(page, at(30))
+  expect(wire.sent).toEqual([{ t: "click", x: 0.3, y: 0.5, button: "right", clicks: 1 }])
 })

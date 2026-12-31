@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Fiber, Scope } from "effect"
-import { type BrowserAct, type Browsers, makeBrowsers, parsePanelFrame, seal, unseal, type Watcher, webUrl } from "./browser"
+import { type BrowserAct, type Browsers, driveBrowserPage, languageKey, makeBrowsers, parsePanelFrame, profileOf, seal, unseal, type Watcher, webUrl } from "./browser"
 import { actionNames, fillLogin, runBrowserTool, stepOf } from "./browser-tools"
 
 const KEY = randomBytes(32)
@@ -234,6 +234,36 @@ test.skipIf(!chrome)(
   },
   30_000
 )
+
+test("a drag cut half way lets go of the button when control ends", async () => {
+  const done: string[] = []
+  const page = { mouse: { up: async () => void done.push("up") } }
+  const [lb, close] = await unused()
+  await run(lb.takeControl("d", { person: "ana" }))
+  lb.chat("d").pressed = page as never
+  await run(lb.handBack("d"))
+  await Bun.sleep(5)
+  await run(lb.handBack("d")) // nothing held any more
+  await Bun.sleep(5)
+  expect(done).toEqual(["up"])
+  await close()
+})
+
+test.skipIf(!chrome)("a person drags on the page, and it opens in the language of whoever it is for", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-drag-"))
+  const scope = Scope.makeUnsafe()
+  const languages: Record<string, string> = { [languageKey(profileOf(undefined, "ana"))]: "pt-BR" }
+  const own = await run(makeBrowsers(dir, KEY, undefined, (p) => Effect.succeed(languages[languageKey(p)])).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(BunServices.layer)))
+  const page = await run(own.page("c", undefined, profileOf("rafa", "ana")))
+  expect(await page.evaluate("navigator.language")).toBe("pt-BR")
+  await page.setContent(`<input type=range min=0 max=100 value=0 style="position:fixed;left:0;top:0;width:640px;height:40px;margin:0">`)
+  for (const [does, x] of [["down", 0.01], ["move", 0.2], ["move", 0.4], ["up", 0.4]] as const) await run(driveBrowserPage(page, { t: "drag", do: does, x, y: 0.025 }))
+  const value = Number(await page.locator("input").inputValue())
+  expect(value).toBeGreaterThan(70) // 512 of 640 px
+  await run(driveBrowserPage(page, { t: "drag", do: "move", x: 0.1, y: 0.025 })) // let go: moving on changes nothing
+  expect(Number(await page.locator("input").inputValue())).toBe(value)
+  await run(Scope.close(scope, Exit.void))
+}, 30_000)
 
 test("control (spec 014): one holder at a time, a lease, taking and returning logged", async () => {
   const log: string[] = []
