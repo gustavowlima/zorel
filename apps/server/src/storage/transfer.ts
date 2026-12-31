@@ -115,6 +115,8 @@ const adopt = (db: Database, cameFrom: string, dataDir: string) => {
     db.run("UPDATE mcp_servers SET enabled = 0")
     // A token made for the other Zorel opens nothing here (spec 064); an older export has no such table.
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'programs'").get()) db.run("DELETE FROM programs")
+    // A WhatsApp session stays on the computer that linked it (spec 065); its conversations arrive with no agent, which erases their messages.
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'whatsapp_conversations'").get()) db.run("UPDATE whatsapp_conversations SET agent_id = NULL")
     db.run("UPDATE agents SET access = 'ask' WHERE access = 'full'")
   })()
 }

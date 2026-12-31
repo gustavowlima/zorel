@@ -29,7 +29,7 @@ const ASIDE = "reset-old-"
 
 // What Zorel makes at the top of its data folder. reset.test.ts fails when the code names one that isn't here.
 const NAMES = new Set([
-  "accounts", "agent-work", "artifacts", "attachments", "backups", "browser", "computers", "meeting-models", "models", PAGES_DIR, "runs", "ssh", "thumbs", "tmp", "tools", "trash", "waits", "workspaces", "worktrees",
+  "accounts", "agent-work", "artifacts", "attachments", "backups", "browser", "computers", "meeting-models", "models", PAGES_DIR, "runs", "ssh", "thumbs", "tmp", "tools", "trash", "waits", "whatsapp", "workspaces", "worktrees",
   "pricing.json", "usage-history.json", "vault.json", "vault.json.tmp", "vault.key", "import-pending.tar.gz", "import-ready"
 ])
 const DATABASE = /^(zorel|zero)\.db(-wal|-shm|-journal)?$/
