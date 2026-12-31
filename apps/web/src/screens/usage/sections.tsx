@@ -1,12 +1,18 @@
 // The page's blocks (each a titled section): subscriptions (what is left and until when), by agent, by model, by project,
 // the most expensive replies. Every bar is the shared ProgressMeter.
 import type { ProviderAccount } from "@zorel/client"
-import { formatAge, formatPercent, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, ProgressMeter, Section, cx } from "@zorel/ui"
+import { formatAge, formatCompact, formatDuration, formatPercent, t } from "@zorel/i18n"
+import { AgentFace, Button, ListGroup, ProgressMeter, cx } from "@zorel/ui"
 import { ChevronRight } from "@zorel/icons"
-import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, seriesColor, showMetric, showOrUnpriced, metricValue, type AgentRow } from "./model"
+import type { ReactNode } from "react"
+import { LogoTile } from "../../components/logo-tile"
+import { m } from "./messages"
+import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, modelColor, showMetric, metricValue, type AgentRow } from "./model"
 import { time } from "./format"
-import { company, groupBy, LINES, modelName, owner, providerLabel, ranked, share, splitModel, subscriptionsInOrder, windowLabel, windowsOf, tokensOf , type UsageRow } from "./rules"
+import { company, type Group, groupBy, modelName, owner, providerLabel, ranked, share, splitModel, subscriptionsInOrder, windowLabel, windowsOf, tokensOf , type UsageRow } from "./rules"
+
+/** A provider's logo beside what it did. */
+const Logo = ({ provider }: { provider: string }) => <LogoTile kind="providers" name={providerLabel(company(provider))} ids={[provider]} className="inline-flex size-8 flex-none items-center justify-center rounded-item bg-control text-small font-semibold text-fg" />
 
 // ---------- by agent ----------
 
@@ -18,11 +24,11 @@ import { company, groupBy, LINES, modelName, owner, providerLabel, ranked, share
 export function ByAgent({ rows, all, metric, now, lookup, chosen, onPick }: { rows: readonly UsageRow[]; all: readonly UsageRow[]; metric: Metric; now: number; lookup: Lookup; chosen: string | null; onPick: (id: string | null) => void }) {
   const list = agentRows(rows, all, metric, now, lookup)
   return (
-    <Section title={t("usage.agents")} note={t(list.some((row) => row.limit !== null) ? "usage.agentsHint" : "usage.agentsNoLimitHint")}>
-      <Card className="zr-usage-list">
+    <ListGroup title={t("usage.agents")} count={list.length} note={t(list.some((row) => row.limit !== null) ? "usage.agentsHint" : "usage.agentsNoLimitHint")}>
+      <div className="zr-usage-list">
         {list.map((row) => <AgentLine key={row.key} row={row} lookup={lookup} chosen={row.pick !== null && row.pick === chosen} onPick={onPick} />)}
-      </Card>
-    </Section>
+      </div>
+    </ListGroup>
   )
 }
 
@@ -66,25 +72,17 @@ export function percentTone(used: number, crosses: boolean): "dim" | "text" | "w
 }
 
 /**
- * Every subscription, signed-out ones too, in one card: a small label per provider and a hairline between providers; one
- * row per account: its name and identity, then each limit window with its bar, how much is left and when it renews (or
- * when it runs out at this pace). A row opens the account's sheet. Manage opens Providers.
+ * Every subscription, signed-out ones too: a row per account with its provider's logo, its name and identity, then each limit
+ * window with its bar, how much is left and when it renews (or when it runs out at this pace). A row opens the account's
+ * sheet. Manage opens Providers.
  */
 export function Subscriptions({ accounts, now, onOpen, onManage }: { accounts: readonly ProviderAccount[]; now: number; onOpen: (id: string) => void; onManage: () => void }) {
   const subs = subscriptionsInOrder(accounts)
   if (subs.length === 0) return null
-  const providers = [...new Set(subs.map((a) => a.provider))]
   return (
-    <Section title={t("usage.subscriptions")} action={<Button variant="ghost" size="sm" onPress={onManage}>{t("usage.manage")}</Button>}>
-      <Card className="zr-usage-list">
-        {providers.map((provider) => (
-          <div key={provider} className="zr-usage-provider">
-            <div className="zr-usage-provider-name">{providerLabel(company(provider))}</div>
-            {subs.filter((a) => a.provider === provider).map((a) => <AccountLine key={a.id} account={a} now={now} onOpen={onOpen} />)}
-          </div>
-        ))}
-      </Card>
-    </Section>
+    <ListGroup title={t("usage.subscriptions")} count={subs.length} action={<Button variant="ghost" size="sm" onPress={onManage}>{t("usage.manage")}</Button>}>
+      <div className="zr-usage-list">{subs.map((a) => <AccountLine key={a.id} account={a} now={now} onOpen={onOpen} />)}</div>
+    </ListGroup>
   )
 }
 
@@ -93,9 +91,10 @@ function AccountLine({ account, now, onOpen }: { account: ProviderAccount; now: 
   const windows = windowsOf(account, now)
   return (
     <button type="button" className="zr-usage-account" aria-label={account.label} onClick={() => onOpen(account.id)}>
+      <Logo provider={account.provider} />
       <span className="zr-usage-account-name">
         <span className="zr-usage-medium">{account.label}</span>
-        <span className="zr-usage-small zr-usage-muted">{account.identity ?? ""}</span>
+        <span className="zr-usage-small zr-usage-muted">{account.identity ?? providerLabel(company(account.provider))}</span>
       </span>
       <span className="zr-usage-windows">
         {account.limitedUntil !== null && <span className="zr-usage-small zr-usage-warn">{t("failover.limitedUntil", { time: time(account.limitedUntil, now) })}</span>}
@@ -122,51 +121,63 @@ function AccountLine({ account, now, onOpen }: { account: ProviderAccount; now: 
 
 // ---------- by model and by project ----------
 
-/** By model: the models' shares as one stacked bar, then each model with its harness, value and share. The colours follow the day chart's by model. */
-export function ByModel({ rows, metric, lookup }: { rows: readonly UsageRow[]; metric: Metric; lookup: Lookup }) {
-  const groups = ranked(groupBy(rows, (r) => [r.model, modelName(r.model, lookup.models)], (r) => metricValue(metric, r)))
+/** One row per model or project: its share of the range as a bar, then its replies, average time, tokens and cost. Narrow, the share and the page's metric stay. */
+function Breakdown({ title, head, groups, metric, narrow, lead, color, sub }: { title: string; head: string; groups: Group[]; metric: Metric; narrow: boolean; lead?: (group: Group) => ReactNode; color?: (group: Group) => string; sub?: (group: Group) => string }) {
   const total = groups.reduce((sum, g) => sum + g.value, 0)
-  const color = (n: number) => (n < LINES ? seriesColor(n) : "var(--color-border-strong)")
+  const cost = (g: Group) => (g.cost === null ? "—" : showMetric("cost", g.cost))
   return (
-    <div className="zr-usage-half">
-      <Section title={t("usage.models")}>
-        <Card className="zr-usage-list">
-          <div className="py-4"><ProgressMeter kind="stacked" label={t("usage.models")} parts={groups.map((g, n) => ({ share: share(g.value, total), color: color(n) }))} /></div>
-          {groups.map((g, n) => (
-            <div key={g.key} className="zr-usage-model">
-              <span className="zr-usage-dot" style={{ background: color(n) }} aria-hidden />
-              <span className="zr-usage-model-name"><span>{g.label}</span><span className="zr-usage-small zr-usage-muted">{providerLabel(splitModel(g.key)[0])}</span></span>
-              <span className="zr-usage-value">{showOrUnpriced(metric, g.value, g.cost)}</span>
-              <span className="zr-usage-share">{formatPercent(share(g.value, total))}</span>
-            </div>
-          ))}
-        </Card>
-      </Section>
-    </div>
+    <ListGroup title={title} count={groups.length}>
+      <div className="zr-usage-list">
+        <table className="zr-usage-table">
+          <thead>
+            <tr>
+              <th scope="col" className="zr-usage-col-name">{head}</th>
+              <th scope="col" className="zr-usage-col-share">{m("share")}</th>
+              {!narrow && <th scope="col" className="zr-usage-num">{t("usage.replies")}</th>}
+              {!narrow && <th scope="col" className="zr-usage-num">{t("usage.avgTime")}</th>}
+              {(!narrow || metric === "tokens") && <th scope="col" className="zr-usage-num">{t("usage.tokens")}</th>}
+              {(!narrow || metric === "cost") && <th scope="col" className="zr-usage-num">{t("usage.metricCost")}</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => {
+              const part = share(g.value, total)
+              const fill = color?.(g)
+              return (
+                <tr key={g.key || "none"}>
+                  <td className="zr-usage-col-name">
+                    <span className="flex min-w-0 items-center gap-3">
+                      {lead?.(g)}
+                      <span className="flex min-w-0 flex-col"><span className="truncate font-medium">{g.label}</span>{sub && <span className="zr-usage-small zr-usage-muted truncate">{sub(g)}</span>}</span>
+                    </span>
+                  </td>
+                  <td className="zr-usage-col-share"><span className="flex items-center gap-3"><ProgressMeter kind="share" share={part} label={`${g.label}: ${formatPercent(part)}`} {...(fill && { color: fill })} /><span className="w-9 flex-none text-right text-fg-muted">{formatPercent(part)}</span></span></td>
+                  {!narrow && <td className="zr-usage-num">{formatCompact(g.turns)}</td>}
+                  {!narrow && <td className="zr-usage-num">{formatDuration(g.durationMs / Math.max(g.turns, 1))}</td>}
+                  {(!narrow || metric === "tokens") && <td className={cx("zr-usage-num", metric === "tokens" && "font-medium")}>{showMetric("tokens", g.tokens)}</td>}
+                  {(!narrow || metric === "cost") && <td className={cx("zr-usage-num", metric === "cost" && "font-medium")}>{cost(g)}</td>}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </ListGroup>
   )
 }
 
-/** By project: each project of the range with a bar against the biggest and its value ("No project" for the loose chats, "Removed" once a project is gone). */
-export function ByProject({ rows, metric, lookup }: { rows: readonly UsageRow[]; metric: Metric; lookup: Lookup }) {
+/** By model, each in the colour it has in the day chart, under its provider's logo. */
+export function ByModel({ rows, metric, lookup, narrow }: { rows: readonly UsageRow[]; metric: Metric; lookup: Lookup; narrow: boolean }) {
+  const groups = ranked(groupBy(rows, (r) => [r.model, modelName(r.model, lookup.models)], (r) => metricValue(metric, r)))
+  return <Breakdown title={t("usage.models")} head={m("model")} groups={groups} metric={metric} narrow={narrow} lead={(g) => <Logo provider={splitModel(g.key)[0]} />} color={(g) => modelColor(lookup, g.key)} sub={(g) => providerLabel(splitModel(g.key)[0])} />
+}
+
+/** By project ("No project" for the loose chats, "Removed" once a project is gone). */
+export function ByProject({ rows, metric, lookup, narrow }: { rows: readonly UsageRow[]; metric: Metric; lookup: Lookup; narrow: boolean }) {
   const groups = ranked(
     groupBy(rows, (r) => [r.projectId ?? "", owner(r.projectId, lookup.projects.find((p) => p.id === r.projectId)?.name, t("usage.looseChats"), t("usage.removed"))], (r) => metricValue(metric, r))
   )
-  const top = Math.max(groups[0]?.value ?? 1, Number.MIN_VALUE)
-  return (
-    <div className="zr-usage-half">
-      <Section title={t("usage.projects")}>
-        <Card className="zr-usage-list">
-          {groups.map((g) => (
-            <div key={g.key || "none"} className="zr-usage-project">
-              <span className="zr-usage-project-name">{g.label}</span>
-              <span className="zr-usage-project-bar"><ProgressMeter kind="share" share={g.value / top} label={`${g.label}: ${formatPercent(g.value / top)}`} /></span>
-              <span className="zr-usage-value">{showOrUnpriced(metric, g.value, g.cost)}</span>
-            </div>
-          ))}
-        </Card>
-      </Section>
-    </div>
-  )
+  return <Breakdown title={t("usage.projects")} head={m("project")} groups={groups} metric={metric} narrow={narrow} />
 }
 
 // ---------- the most expensive replies ----------
@@ -174,11 +185,11 @@ export function ByProject({ rows, metric, lookup }: { rows: readonly UsageRow[];
 /** The most expensive replies in the range (the engine's top ten), as a table: the reply (its chat), the agent, the model, its tokens, its cost and when; narrow, the agent, model and tokens columns go. A row opens its chat. */
 export function TopTurns({ turns, now, narrow, lookup, onOpen }: { turns: readonly TopTurn[]; now: number; narrow: boolean; lookup: Lookup; onOpen: (chatId: string) => void }) {
   return (
-    <Section title={t("usage.topTurns")} note={t("usage.topTurnsHint")}>
+    <ListGroup title={t("usage.topTurns")} note={t("usage.topTurnsHint")}>
       {turns.length === 0 ? (
-        <p className="zr-usage-muted">{t("usage.noTopTurns")}</p>
+        <p className="zr-usage-muted m-0 px-5 py-4 phone:px-4">{t("usage.noTopTurns")}</p>
       ) : (
-        <Card className="zr-usage-list">
+        <div className="zr-usage-list">
         <table className="zr-usage-table">
           <thead>
             <tr>
@@ -212,9 +223,9 @@ export function TopTurns({ turns, now, narrow, lookup, onOpen }: { turns: readon
             })}
           </tbody>
         </table>
-        </Card>
+        </div>
       )}
-    </Section>
+    </ListGroup>
   )
 }
 

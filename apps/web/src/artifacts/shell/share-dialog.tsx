@@ -2,7 +2,7 @@
 // Save sends the whole list (the engine checks who may change it); Cancel throws the draft away.
 import type { ArtifactMeta, ArtifactShare } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, CenterSpinner, Dialog } from "@zorel/ui"
+import { Button, CenterSpinner, Dialog, DialogActions } from "@zorel/ui"
 import { Link } from "@zorel/icons"
 import { type ReactNode, useState } from "react"
 import { Failed } from "../../components/loaded"
@@ -40,12 +40,11 @@ function Body({ initial, save, onClose, below, lead }: Pick<FrameProps, "save" |
       <ShareEditor draft={draft} onChange={setDraft} />
       {error && <ShareError>{error}</ShareError>}
       {below}
-      <div className="zr-dialog-actions mt-2">
-        {lead}
-        <span className="flex-1" />
+      <DialogActions>
+        {lead && <span className="mr-auto">{lead}</span>}
         <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={saving || sameShare(draft, initial)} onPress={submit}>{t("common.save")}</Button>
-      </div>
+      </DialogActions>
     </ShareForm>
   )
 }

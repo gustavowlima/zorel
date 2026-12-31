@@ -136,11 +136,11 @@ test("a task says what counts as done: how much is proven on its row, each item 
   expect(within(list).getAllByRole("listitem").map((i) => i.textContent)).toEqual(["Tests pass14 pass", "Page opensNo proof yet"])
 })
 
-test("a click on a row opens the task beside the list, with its own chat; Open chat leaves for it", async () => {
+test("a click on a row opens the task over the list, with its own chat; Open chat leaves for it", async () => {
   e.open.mockResolvedValue([task({ id: "t1" })])
   show()
   fireEvent.click(await screen.findByText("Do it"))
-  const panel = await screen.findByRole("complementary", { name: "Task: Do it" })
+  const panel = await screen.findByRole("dialog", { name: "Do it" })
   expect(await within(panel).findByText("work of tc1")).toBeTruthy()
   expect(screen.getByTestId("task-row-t1").querySelector("[aria-current]")).toBeTruthy()
   fireEvent.click(within(panel).getByRole("button", { name: "Open chat" }))
@@ -151,12 +151,12 @@ test("a planned task shows the text it will start with, and starts from there; E
   e.open.mockResolvedValue([task({ id: "t1", taskChatId: null, detail: "Use the new price list" })])
   show()
   fireEvent.click(await screen.findByText("Do it"))
-  const panel = await screen.findByRole("complementary", { name: "Task: Do it" })
+  const panel = await screen.findByRole("dialog", { name: "Do it" })
   expect(within(panel).getByText("Use the new price list")).toBeTruthy()
   fireEvent.click(within(panel).getByRole("button", { name: "Start" }))
   expect(e.start).toHaveBeenCalledWith("t1")
   fireEvent.keyDown(panel, { key: "Escape" })
-  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Task: Do it" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Do it" })).toBeNull())
 })
 
 test("a status that arrives moves the task to In progress", async () => {
@@ -369,9 +369,9 @@ test("the dialog posts the task from the channel's lead, planned, the title trim
   e.create.mockResolvedValue(task({ id: "new", taskChatId: null }))
   show()
   await screen.findByTestId("task-row-t1")
-  // The Channel filter makes "# launch" the default place.
+  // The Channel filter makes "launch" the default place.
   fireEvent.click(screen.getByRole("button", { name: "Filters" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "# launch" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "launch" }))
   fireEvent.click(screen.getByRole("button", { name: "New task" }))
   const dialog = await screen.findByRole("dialog", { name: "New task" })
   fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "  Ship the release " } })
@@ -416,7 +416,7 @@ test("Mod+Enter sends the new task from its title field (Ctrl on Windows)", asyn
     show()
     await screen.findByTestId("task-row-t1")
     fireEvent.click(screen.getByRole("button", { name: "Filters" }))
-    fireEvent.click(await screen.findByRole("menuitem", { name: "# launch" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "launch" }))
     fireEvent.click(screen.getByRole("button", { name: "New task" }))
     const title = within(await screen.findByRole("dialog", { name: "New task" })).getByLabelText("Title")
     fireEvent.change(title, { target: { value: "Ship the release" } })

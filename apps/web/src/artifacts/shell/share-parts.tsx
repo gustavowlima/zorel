@@ -26,9 +26,9 @@ export function ShareName({ className, ...props }: ComponentProps<"span">) {
   return <span {...props} className={cx("truncate phone:whitespace-normal", className)} />
 }
 
-/** Rows in a field-coloured card: a hairline between them, no taller than their content. */
+/** Rows in a card: a hairline between them, no taller than their content. */
 export function ShareCard({ as: Tag = "div", className, ...props }: ComponentProps<"div"> & { as?: ElementType }) {
-  return <Tag {...props} className={cx("m-0 flex list-none flex-col rounded-block bg-field px-4 py-1.5 [&>*]:min-h-0 [&>*]:py-2.5 [&>*+*]:border-t [&>*+*]:border-border", className)} />
+  return <Tag {...props} className={cx("m-0 flex list-none flex-col rounded-block border border-border bg-surface px-5 py-1.5 phone:px-4 [&>*]:min-h-0 [&>*]:py-2.5 [&>*+*]:border-t [&>*+*]:border-border", className)} />
 }
 
 /** Who a row is about: the avatar, the name, and whether it is a person or an agent. */

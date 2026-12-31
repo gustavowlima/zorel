@@ -15,7 +15,7 @@ import { exportCsv, exportXlsx, importXlsx, TOO_BIG } from "./sheet-files"
 import { readWorkbook } from "@zorel/sheet-core/yjs"
 import { LIMITS, SheetError, type Workbook } from "@zorel/sheet-core"
 import { personOf } from "./person"
-import type { ArtifactReaderShape, ArtifactWriterShape, Principal } from "./service"
+import type { ArtifactReaderShape, ArtifactWriterShape, Opened, Principal } from "./service"
 
 const idOnly = Schema.Struct({ id: Schema.String })
 const notFound = () => HttpServerResponse.empty({ status: 404 })
@@ -41,24 +41,38 @@ export const asWorkbook = (bytes: Uint8Array, kind: SheetFileKind, whole = false
 const readAs = <A>(reader: ArtifactReaderShape, who: Principal, id: string, v: number | undefined, file: (bytes: Uint8Array, kind: SheetFileKind) => A, saved: (rows: SheetPreview) => A) =>
   Effect.gen(function* () {
     const opened = yield* reader.open(who, id, v).pipe(Effect.option)
-    if (opened._tag === "None") return undefined
-    const kind = sheetKind(opened.value.name, opened.value.contentType)
+    return opened._tag === "None" ? undefined : yield* readOpened(opened.value, file, saved)
+  })
+
+const readOpened = <A>(opened: Opened, file: (bytes: Uint8Array, kind: SheetFileKind) => A, saved: (rows: SheetPreview) => A) =>
+  Effect.gen(function* () {
+    const kind = sheetKind(opened.name, opened.contentType)
     // A live sheet's saved versions are our own JSON: the same viewer reads them through their cached values.
-    if (!kind && opened.value.contentType !== "application/json") return "unsupported" as const
-    const blob = yield* opened.value.body().pipe(Effect.option)
+    if (!kind && opened.contentType !== "application/json") return "unsupported" as const
+    const blob = yield* opened.body().pipe(Effect.option)
     if (blob._tag === "None") return undefined
     const bytes = yield* bytesOf(blob.value)
     if (!kind) {
       const rows = previewOfSnapshot(bytes)
-      return rows ? { sheet: saved(rows), name: opened.value.name } : ("unsupported" as const)
+      return rows ? { sheet: saved(rows), name: opened.name } : ("unsupported" as const)
     }
-    return yield* Effect.try(() => ({ sheet: file(bytes, kind), name: opened.value.name }))
+    return yield* Effect.try(() => ({ sheet: file(bytes, kind), name: opened.name }))
   }).pipe(
     Effect.tapError((error) => Effect.logWarning(`artifact sheet read failed: ${String(error)}`)),
     Effect.orElseSucceed(() => "unreadable" as const)
   )
 
 export const sheetTitle = (name: string) => name.replace(/\.[^./\\]+$/, "").trim() || "Sheet"
+
+/** The rows of opened bytes, for the viewers. Shared by the member route and the public link route. */
+export const sendSheet = (opened: Opened) =>
+  Effect.gen(function* () {
+    const got = yield* readOpened(opened, asRows, (rows) => rows)
+    if (got === undefined) return notFound()
+    if (got === "unsupported") return HttpServerResponse.empty({ status: 415 })
+    if (got === "unreadable") return HttpServerResponse.empty({ status: 422 })
+    return yield* HttpServerResponse.json(got.sheet satisfies SheetPreview)
+  })
 
 export const artifactSheetRead = (reader: ArtifactReaderShape) =>
   HttpRouter.add(
@@ -67,11 +81,8 @@ export const artifactSheetRead = (reader: ArtifactReaderShape) =>
     Effect.gen(function* () {
       const { id } = yield* HttpRouter.schemaPathParams(idOnly)
       const v = new URL((yield* HttpServerRequest.HttpServerRequest).url, "http://x").searchParams.get("v")
-      const got = yield* Effect.flatMap(personOf, (who) => readAs(reader, who, id, v === null ? undefined : Number(v), asRows, (rows) => rows))
-      if (got === undefined) return notFound()
-      if (got === "unsupported") return HttpServerResponse.empty({ status: 415 })
-      if (got === "unreadable") return HttpServerResponse.empty({ status: 422 })
-      return yield* HttpServerResponse.json(got.sheet satisfies SheetPreview)
+      const opened = yield* Effect.flatMap(personOf, (who) => reader.open(who, id, v === null ? undefined : Number(v))).pipe(Effect.option)
+      return opened._tag === "None" ? notFound() : yield* sendSheet(opened.value)
     }).pipe(Effect.orDie)
   )
 

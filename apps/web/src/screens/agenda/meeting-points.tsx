@@ -2,12 +2,12 @@
 // left to the notes). Open ones can be accepted one by one or all together: accepting hands them to the agent, which decides what they
 // become (a task, a reminder, a note, a meeting) and creates only what the person approves. The points can be made again from the transcript.
 import { engine } from "../../engine"
-import { type MeetingDetail, type MeetingItem } from "@zorel/client"
-import { Button, EmptyState, IconButton, Pill, Spinner, Tooltip } from "@zorel/ui"
-import { Close, Info, Refresh, Undo } from "@zorel/icons"
-import { t } from "@zorel/i18n"
+import type { MeetingDetail } from "@zorel/client"
+import { Button, IconButton, Pill, SideGroup, Spinner, Tooltip, cx } from "@zorel/ui"
+import { Check, Info, Refresh, Undo } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
+import { FadeScroll } from "../../components/fade-scroll"
 import { callable, lastUsed } from "../tasks/rules"
 import { mm } from "./meeting-bot-messages"
 
@@ -48,70 +48,75 @@ export function MeetingPoints({ detail, onDetail }: { detail: MeetingDetail; onD
   const again = () => run(async () => onDetail(await engine.meetings.extractItems(id)))
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <span role="status" className="flex min-h-(--control-h-sm) items-center gap-2 text-small text-fg-muted">
-          {extracting ? <><Spinner label={mm("extracting")} />{mm("extracting")}</> : items.length > 0 && mm("openCount", { count: open.length })}
-        </span>
-        <div className="flex items-center gap-1">
-          <IconButton icon={Refresh} label={mm("extractAgain")} isDisabled={extracting || detail.segments.length === 0} onPress={() => void again()} />
-          {open.length > 0 && (
-            <Button size="sm" variant="primary" isDisabled={extracting} onPress={() => void accept(open.map((item) => item.id))}>{mm("acceptAll")}</Button>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {(extracting || failed || started) && (
+        <div className="grid flex-none gap-2 border-b border-border px-4 py-3 text-small text-fg-muted">
+          {extracting && <span role="status" className="flex items-center gap-2"><Spinner label={mm("extracting")} />{mm("extracting")}</span>}
+          {failed && <p className="m-0 text-danger" role="alert">{mm("pointsFailed")}</p>}
+          {started && (
+            <div role="status" className="flex items-center justify-between gap-3">
+              {mm("startedTask")}
+              <Button size="sm" onPress={() => navigate(`/chat/${encodeURIComponent(started)}`)}>{mm("openTask")}</Button>
+            </div>
           )}
         </div>
-      </div>
-      {failed && <p className="m-0 text-small text-danger" role="alert">{mm("pointsFailed")}</p>}
-      {started && (
-        <div role="status" className="flex shrink-0 items-center justify-between gap-2 text-small text-fg-muted">
-          {mm("startedTask")}
-          <Button size="sm" variant="secondary" onPress={() => navigate(`/chat/${encodeURIComponent(started)}`)}>{mm("openTask")}</Button>
-        </div>
       )}
-      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 @min-[52rem]:-mx-6 @min-[52rem]:px-6">
+      <FadeScroll className="min-h-0 flex-1">
         {items.length === 0
           ? !extracting && (
-            <EmptyState scene="tasks" title={mm("noPoints")} hint={mm("noPointsHint")}
-              action={detail.segments.length > 0 && <Button size="sm" variant="secondary" onPress={() => void again()}>{mm("extractAgain")}</Button>} />
+            <div className="grid content-start justify-items-start gap-1 p-4">
+              <h3 className="m-0 text-body leading-body font-medium">{mm("noPoints")}</h3>
+              <p className="m-0 text-small leading-small text-fg-muted">{mm("noPointsHint")}</p>
+              {detail.segments.length > 0 && <Button size="sm" className="mt-3" onPress={() => void again()}>{mm("extractAgain")}</Button>}
+            </div>
           )
           : SECTIONS.map((kind) => {
             const rows = items.filter((item) => item.kind === kind)
             if (rows.length === 0) return null
             return (
-              <section key={kind} className="mb-8 grid">
-                <h4 className="m-0 mb-1 text-lead leading-lead font-semibold">{mm(`kind.${kind}`)}</h4>
-                {rows.map((item) => (
-                  <div key={item.id} className="grid gap-2 border-b border-border py-4 last:border-b-0">
-                    {/* The row says what will be done; the point as it was noted is one hover away. */}
-                    <div className="flex items-start justify-between gap-2">
-                      <span className={item.status === "dismissed" ? "text-fg-muted line-through" : "text-fg"}>{item.proposal ?? item.text}</span>
-                      {item.proposal && (
-                        <Tooltip delay={150} text={<span className="block max-w-72">{item.text}</span>}>
-                          <IconButton icon={Info} label={mm("original")} />
-                        </Tooltip>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {item.source !== "model" && <Pill>{mm(`source.${item.source}`)}</Pill>}
-                        {(item.owner || item.due !== null) && <span className="text-small text-fg-muted">{[item.owner, item.due !== null && day(item.due)].filter(Boolean).join(" · ")}</span>}
-                      </span>
-                      <span className="ml-auto flex items-center gap-1">
-                        {item.status === "accepted" && <span className="text-small text-fg-muted">{mm("accepted")}</span>}
-                        {item.status === "dismissed" && <IconButton icon={Undo} label={mm("restore")} isDisabled={busy} onPress={() => void status([item.id], "open")} />}
-                        {item.status === "open" && (
-                          <>
-                            <IconButton icon={Close} label={mm("dismiss")} isDisabled={busy} onPress={() => void status([item.id], "dismissed")} />
-                            <Button size="sm" isDisabled={busy} onPress={() => void accept([item.id])}>{mm("accept")}</Button>
-                          </>
+              <SideGroup key={kind} title={mm(`kind.${kind}`)} count={rows.length}>
+                <ul className="m-0 list-none divide-y divide-border p-0">
+                  {rows.map((item) => (
+                    <li key={item.id} className="grid gap-1.5 py-3 first:pt-1 last:pb-0">
+                      {/* The row says what will be done; the point as it was noted is one hover away. */}
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={cx("select-text text-body-sm leading-(--leading-small) [overflow-wrap:anywhere]", item.status === "open" ? "text-fg" : "text-fg-muted", item.status === "dismissed" && "line-through")}>{item.proposal ?? item.text}</span>
+                        {item.proposal && (
+                          <Tooltip delay={150} text={<span className="block max-w-72">{item.text}</span>}>
+                            <IconButton icon={Info} size="sm" label={mm("original")} className="-my-0.5 -mr-1.5 flex-none" />
+                          </Tooltip>
                         )}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </section>
+                      </div>
+                      <div className="flex min-h-(--control-h-sm) flex-wrap items-center justify-between gap-2">
+                        <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted">
+                          {item.source !== "model" && <Pill>{mm(`source.${item.source}`)}</Pill>}
+                          {[item.owner, item.due !== null && day(item.due)].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="-mr-1.5 ml-auto flex items-center gap-1">
+                          {item.status === "accepted" && <span className="mr-1.5 inline-flex items-center gap-1.5 text-small text-success"><Check size={14} aria-hidden />{mm("accepted")}</span>}
+                          {item.status === "dismissed" && <IconButton icon={Undo} size="sm" label={mm("restore")} isDisabled={busy} onPress={() => void status([item.id], "open")} />}
+                          {item.status === "open" && (
+                            <>
+                              <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => void status([item.id], "dismissed")}>{mm("dismiss")}</Button>
+                              <Button size="sm" className="mr-1.5" isDisabled={busy} onPress={() => void accept([item.id])}>{mm("accept")}</Button>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </SideGroup>
             )
           })}
-      </div>
+      </FadeScroll>
+      {items.length > 0 && (
+        <footer className="flex flex-none items-center gap-2 border-t border-border px-4 py-3">
+          <span className="mr-auto text-small text-fg-muted">{mm("openCount", { count: open.length })}</span>
+          <IconButton icon={Refresh} label={mm("extractAgain")} isDisabled={extracting || detail.segments.length === 0} onPress={() => void again()} />
+          {open.length > 0 && <Button variant="primary" isDisabled={extracting} onPress={() => void accept(open.map((item) => item.id))}>{mm("acceptAll")}</Button>}
+        </footer>
+      )}
     </div>
   )
 }

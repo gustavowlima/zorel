@@ -1,13 +1,14 @@
-// Invitation and device codes use the same dialog. Each copy action names what goes on the clipboard.
+// What to hand over so that someone (or another device) gets in: the links first, then the code and the address to type.
+// One line each, with its own Copy. Team invites and device codes use the same dialog.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, cx } from "@zorel/ui"
-import { Copy } from "@zorel/icons"
+import { cx, Dialog, DialogBody, SettingsCard } from "@zorel/ui"
 import { useState } from "react"
-import { MONO } from "../parts"
-import { shell } from "./shell"
-import { Actions, FieldBlock, Muted } from "./ui"
+import { CopyButton, MONO } from "../parts"
+import { m } from "./team-messages"
+import { ErrorLine, Muted } from "./ui"
 
 export interface Shown {
+  title?: string
   origin: string
   code: string
   link: string | null | undefined
@@ -16,45 +17,28 @@ export interface Shown {
 }
 
 export function CodeDialog({ shown, onClose }: { shown: Shown; onClose: () => void }) {
-  const [copied, setCopied] = useState<boolean>()
-  const copy = async (value: string) => {
-    try {
-      await shell.copy(value)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
-
+  const [failed, setFailed] = useState(false)
+  const lines = [
+    { id: "web", label: m("linkBrowser"), value: shown.web },
+    { id: "invite", label: m(shown.web ? "linkApp" : "link"), value: shown.link },
+    { id: "code", label: t("servers.codeLabel"), value: shown.code },
+    { id: "address", label: t("servers.addressLabel"), value: shown.origin }
+  ].filter((line) => line.value)
   return (
-    <Dialog title={t("people.codeTitle")} isOpen onClose={onClose} size="sm">
-      <Muted className="block">{shown.hint}</Muted>
-      <FieldBlock>
-        <Muted>{t("servers.addressLabel")}</Muted>
-        <span className={MONO}>{shown.origin}</span>
-      </FieldBlock>
-      <FieldBlock>
-        <Muted>{t("servers.codeLabel")}</Muted>
-        <span className={cx(MONO, "text-title")}>{shown.code}</span>
-      </FieldBlock>
-      <Actions className="justify-end">
-        <Button onPress={() => void copy(shown.code)} data-testid="code-copy">{t("people.copyCode")}</Button>
-        {shown.link && (
-          <Button variant={shown.web ? "ghost" : "secondary"} onPress={() => void copy(shown.link!)} data-testid="code-copy-invite">
-            {t(shown.web ? "people.copyAppInvite" : "people.copyInvite")}
-          </Button>
-        )}
-        {shown.web && (
-          <Button onPress={() => void copy(shown.web!)} data-testid="code-copy-web">
-            <Copy size={16} aria-hidden />
-            {t("people.copyBrowserInvite")}
-          </Button>
-        )}
-        <Button variant="primary" autoFocus onPress={onClose} data-testid="code-done">{t("common.close")}</Button>
-      </Actions>
-      <span role="status" className="text-small text-fg-muted empty:sr-only">
-        {copied === undefined ? "" : t(copied ? "common.copied" : "people.copyFailed")}
-      </span>
+    <Dialog title={shown.title ?? t("people.codeTitle")} isOpen onClose={onClose} closeLabel={t("common.close")}>
+      <DialogBody>{shown.hint}</DialogBody>
+      <SettingsCard>
+        {lines.map(({ id, label, value }, i) => (
+          <div key={id} className="flex items-center gap-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Muted>{label}</Muted>
+              <span className={cx(MONO, "truncate select-all", id === "code" ? "text-title leading-title font-semibold" : "text-small leading-small")}>{value}</span>
+            </div>
+            <CopyButton text={value!} label={t("common.copy")} aria-label={`${t("common.copy")}: ${label}`} variant={i === 0 ? "primary" : "ghost"} onFailed={() => setFailed(true)} data-testid={`code-copy-${id}`} />
+          </div>
+        ))}
+      </SettingsCard>
+      {failed && <ErrorLine className="text-small">{t("people.copyFailed")}</ErrorLine>}
     </Dialog>
   )
 }

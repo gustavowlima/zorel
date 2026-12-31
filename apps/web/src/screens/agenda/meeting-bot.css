@@ -14,11 +14,6 @@
 .notes-editor a [data-time] { font-size: 0; }
 .notes-editor a [data-time]::after { content: attr(data-time); font-size: var(--text-label); }
 
-/* FadeScroll: the text fades at an edge with more past it; the last 8px, where the scrollbar is, stay solid. */
-.fade-scroll { --above: 0px; --below: 0px; mask-image: linear-gradient(to bottom, transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent), linear-gradient(#000, #000); mask-size: calc(100% - 8px) 100%, 8px 100%; mask-position: left top, right top; mask-repeat: no-repeat; }
-.fade-scroll[data-above] { --above: 20px; }
-.fade-scroll[data-below] { --below: 28px; }
-
 /* A quiet fill under the block the pointer is on; the box-shadow spreads it past the text without moving anything. */
 @media (hover: hover) and (pointer: fine) {
   .doc-editor.notes-editor .mem-prose > :is(p, h1, h2, h3, h4, blockquote, pre):hover,

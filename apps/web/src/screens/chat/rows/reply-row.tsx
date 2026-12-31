@@ -2,7 +2,7 @@
 // how it ended (a warning line, or Failed with Try again / Continue), what hangs under it (copy, details, the trace chip).
 import { report } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
-import { Button, Menu } from "@zorel/ui"
+import { Button, Menu, cx } from "@zorel/ui"
 import { chatIconButton } from "../ui"
 import { Check, ChevronDown, ErrorIcon, Copy, Refresh } from "@zorel/icons"
 import { engine } from "../../../engine"
@@ -13,7 +13,7 @@ import { continues, cutAtAnswers, isPass, placeReceipts, workOf } from "../model
 import { ending } from "@zorel/ui/reply-ending"
 import type { Message, Step } from "../types"
 import { ArtifactCards } from "./artifact-cards"
-import { LINK, ROW_ACTIONS, RowCard } from "./parts"
+import { FRAME, ROW_ACTIONS, RowCard } from "./parts"
 import { BrowserCard } from "./browser-card"
 import { ReplyButton } from "./quote-card"
 import { InfoButton, PassLine } from "./trace-row"
@@ -67,7 +67,7 @@ function Ending({ message, last }: { message: Message; last: boolean }) {
       </div>
     )
   return (
-    <RowCard surface className="flex flex-wrap items-center gap-3 px-3 py-2.5" role="alert">
+    <RowCard className="flex flex-wrap items-center gap-3 px-5 py-2.5 phone:px-4" role="alert">
       <ErrorIcon size={16} className="shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
         <strong className="font-medium">{t("chat.failed")}</strong>
@@ -140,9 +140,12 @@ export function ReplyRow({ index }: { index: number }) {
       {thread.length > 0 ? <Work threadKey={threadKey} label={took >= 1000 ? m("worked", { time: spent(took) }) : m("workedOnly")}>{thread}</Work> : null}
       {body}
       {found ? <TaskCard report={found} /> : null}
-      <TurnChanges message={message} />
       <ArtifactCards message={message} />
-      <BrowserCard message={message} />
+      {/* What it touched, a line each, in one frame (none: it isn't drawn). */}
+      <div className={cx(FRAME, "flex flex-col divide-y divide-border text-body-sm leading-5 empty:hidden")}>
+        <TurnChanges message={message} />
+        <BrowserCard message={message} />
+      </div>
       <Ending message={message} last={last} />
     </>
   )

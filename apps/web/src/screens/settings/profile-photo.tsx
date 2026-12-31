@@ -62,7 +62,7 @@ export function ProfilePhoto({ profile, onSaved }: { profile: WebProfile; onSave
   }
 
   return (
-    <div data-anchor={t("settings.profile.changePhoto")} className="flex flex-col items-center gap-3 pt-2 text-center">
+    <div data-anchor={t("settings.profile.changePhoto")} className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <input ref={picker} type="file" accept={FORMATS.join(",")} aria-label={t("settings.profile.changePhoto")} hidden onChange={(event) => {
         const file = event.currentTarget.files?.[0]
         event.currentTarget.value = ""
@@ -70,18 +70,18 @@ export function ProfilePhoto({ profile, onSaved }: { profile: WebProfile; onSave
       }} />
       <div className="group relative">
         {photo
-          ? <img src={photo} alt="" className="size-28 rounded-full object-cover" />
-          : <PersonAvatar name={profile.name} size={112} />}
+          ? <img src={photo} alt="" className="size-16 rounded-full object-cover" />
+          : <PersonAvatar name={profile.name} size={64} />}
         <IconButton icon={Pencil} label={t(photo ? "settings.profile.changePhoto" : "settings.profile.addPhoto")} variant="secondary" size="sm" isDisabled={busy}
-          className="absolute right-0 bottom-0 rounded-full border border-border bg-bg-float! opacity-0 transition-opacity duration-(--dur-fast) ease-out group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onPress={() => picker.current?.click()} />
+          className="absolute -right-1.5 -bottom-1.5 rounded-full border border-border bg-bg-float! opacity-0 transition-opacity duration-(--dur-fast) ease-out group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onPress={() => picker.current?.click()} />
       </div>
-      <div className="min-w-0">
-        <h2 className="m-0 text-metric leading-metric font-semibold wrap-anywhere">{profile.name}</h2>
-        <p className="m-0 mt-1 text-body text-fg-muted">{t(`people.roles.${profile.role}`)}</p>
+      <div className="min-w-0 flex-1">
+        <h2 className="m-0 text-title leading-title font-semibold wrap-anywhere">{profile.name}</h2>
+        <p className="m-0 mt-0.5 text-small leading-small text-fg-muted">{t(`people.roles.${profile.role}`)}</p>
       </div>
       {photo && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => void save(null)}>{t("settings.profile.removePhoto")}</Button>}
-      {error && <p role="alert" className="m-0 text-small text-danger">{t(error)}</p>}
-      <span role="status" className="text-small text-fg-muted [&:not(:empty)]:block">
+      {error && <p role="alert" className="m-0 basis-full text-small text-danger">{t(error)}</p>}
+      <span role="status" className="basis-full text-small text-fg-muted empty:hidden">
         {busy ? t("auth.ui.working") : saved ? t(saved === "added" ? "settings.profile.photoSaved" : "settings.profile.photoRemoved") : ""}
       </span>
     </div>

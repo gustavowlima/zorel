@@ -90,6 +90,9 @@ export const commentsRepo = ({ db, first }: Core) => {
           })
         )
       ),
+    /** A whole conversation: its comments (their mentions go with them) and the thread. */
+    deleteThread: (id: string) =>
+      Effect.orDie(db.transaction((tx) => Effect.andThen(tx.delete(artifactComments).where(eq(artifactComments.threadId, id)), tx.delete(artifactThreads).where(eq(artifactThreads.id, id))))),
     setThreadState: (id: string, set: Partial<Pick<ThreadRow, "status" | "resolvedByType" | "resolvedById" | "resolvedAt" | "orphanedAt" | "anchor" | "anchorKey">>, at: number) =>
       Effect.orDie(db.update(artifactThreads).set({ ...set, ...touch(at) }).where(eq(artifactThreads.id, id)).pipe(Effect.asVoid)),
     // The people and agents who wrote in a thread (to tell them of a reply).

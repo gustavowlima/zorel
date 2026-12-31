@@ -26,7 +26,7 @@ export function useScreenSearch({ enabled = true, ...field }: Field & { enabled?
     close,
     button: enabled && (
       <Tooltip text={label}>
-        <IconButton icon={Search} label={field.label} className="order-first" aria-expanded={open} onPress={() => (open ? close() : setOpened(true))} />
+        <IconButton icon={Search} label={field.label} className="phone:order-first" aria-expanded={open} onPress={() => (open ? close() : setOpened(true))} />
       </Tooltip>
     ),
     bar: over ? createPortal(bar, over) : bar

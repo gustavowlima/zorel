@@ -1,9 +1,10 @@
+import { m } from "./messages"
 // Agent page › Tools and access: when it asks before editing or running a command, web search, its browser, its isolated
 // Linux, each connector in reach (the global ones and its project's), and what was allowed for good (each removable). Edits the draft that the page's Save sends. Destructive tools always ask.
 import { t } from "@zorel/i18n"
-import { EmptyState, IconButton, Section, Segmented, SettingRow, Switch, buttonStyles } from "@zorel/ui"
+import { EmptyRow, IconButton, Section, Segmented, SettingRow, SettingsCard, Switch, buttonStyles } from "@zorel/ui"
 import { Link } from "react-router"
-import { Setting, SettingList } from "./setting"
+import { Setting } from "./setting"
 import { Chip, Chips } from "./ui"
 import { Close } from "@zorel/icons"
 import { engine } from "../../engine"
@@ -40,17 +41,17 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
   return (
     <>
       <Section title={t("agent.perm.accessTitle")}>
-        <SettingList>
+        <SettingsCard>
           {row("access", t("access.title"), t(`agent.perm.filesHint.${ASKS[draft.access]}`, { place }), <Segmented label={t("access.title")} value={draft.access} options={(Object.keys(ASKS) as Access[]).map((id) => ({ id, label: t(`agent.perm.asks.${id}`) }))} onChange={(access) => setDraft({ ...draft, access: access as Access })} />, draft.access === "full")}
           {flag("web")}
           {flag("browser")}
           <OwnComputer agentId={agentId ?? null} own={p.computer === "container"} lent={p.lent ?? []} remote={remote} onChange={({ own, lent }) => setPerm({ computer: own ? "container" : "none", lent })} />
-        </SettingList>
+        </SettingsCard>
       </Section>
       <ComputerApps apps={p.apps ?? []} onChange={(apps) => setPerm({ apps })} />
       <Section title={t("agent.perm.always")} note={t("agent.perm.guardCard")}>
-        {p.always.length > 0 && (
-          <SettingList>
+        {p.always.length === 0 ? <EmptyRow title={m("alwaysNone")} /> : (
+          <SettingsCard>
             <Setting stack>
               <Chips>
                 {p.always.map((key) => {
@@ -64,16 +65,16 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
                 })}
               </Chips>
             </Setting>
-          </SettingList>
+          </SettingsCard>
         )}
       </Section>
       <Section title={t("agent.perm.connectorsTitle")} note={t("agent.perm.toolsHint")} action={<Link to="/settings" className={buttonStyles({ variant: "ghost", size: "sm" })}>{t("agent.perm.openSettings")}</Link>}>
         <Loaded resource={connectors.state} reload={connectors.reload}>
           {(all) => {
             const inReach = all.filter((s) => s.projectId === null || homes.includes(s.projectId))
-            if (inReach.length === 0) return <EmptyState compact scene="settings" title={t("agent.perm.noConnectorsHint")} />
+            if (inReach.length === 0) return <EmptyRow title={t("agent.perm.noConnectorsHint")} />
             return (
-              <SettingList>
+              <SettingsCard>
                 {inReach.map((s) => {
                   const readOnly = s.mode === "read"
                   const levels = readOnly ? (["none", "read"] as const) : (["none", "read", "write"] as const)
@@ -83,7 +84,7 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
                     <Segmented label={s.name} value={value} options={levels.map((l) => ({ id: l, label: levelName(l) }))} onChange={(grant) => setPerm({ grants: { ...p.grants, [s.id]: grant as Grant } })} />
                   ), false, <LogoTile kind="connectors" name={s.name} ids={[s.id]} className={CONN_MARK} />)
                 })}
-              </SettingList>
+              </SettingsCard>
             )
           }}
         </Loaded>

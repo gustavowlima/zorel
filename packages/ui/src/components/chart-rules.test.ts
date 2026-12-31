@@ -5,8 +5,8 @@ import { meterTone } from "./meter-rules"
 test("a round top holds the peak", () => {
   expect(niceTop(0)).toBe(1)
   expect(niceTop(17.9)).toBe(20)
-  expect(niceTop(3.2)).toBe(5)
-  expect(niceTop(0.4)).toBe(0.5)
+  expect(niceTop(3.2)).toBe(4)
+  expect(niceTop(0.42)).toBe(0.5)
   expect(niceTop(100)).toBe(100)
 })
 

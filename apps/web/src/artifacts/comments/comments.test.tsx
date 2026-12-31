@@ -149,11 +149,13 @@ describe("the panel", () => {
     expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull()
     cleanup()
     mount(a, "comment")
-    await screen.findByRole("article")
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }))
-    expect(screen.getByRole("combobox", { name: "Reply" })).toBeTruthy()
+    // the open thread has the field, on one line until it takes the focus
+    fireEvent.click(await screen.findByRole("article"))
+    const reply = screen.getByRole("combobox", { name: "Reply" })
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull()
+    act(() => reply.focus())
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-    expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull()
   })
 

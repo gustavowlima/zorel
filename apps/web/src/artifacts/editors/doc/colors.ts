@@ -27,13 +27,13 @@ export const nameOf = (value: string): string => {
   return tint ? m("tint", { name: m(`color:${tint}` as "color:gray") }) : value
 }
 
-/** The text colours or highlights present in the document (canonical hex), the most used first, then by first appearance. */
-export function usedColors(doc: Node, attr: ColorMark): string[] {
+/** The colours present in the document, of the text and of the highlight (canonical hex), the most used first, then by first appearance. */
+export function usedColors(doc: Node): string[] {
   const count = new Map<string, number>()
   doc.descendants((node) => {
     for (const mark of node.marks) {
-      const c = mark.type.name === "textStyle" ? mark.attrs[attr] : undefined
-      if (typeof c === "string" && c) count.set(c, (count.get(c) ?? 0) + 1)
+      if (mark.type.name !== "textStyle") continue
+      for (const c of [mark.attrs.color, mark.attrs.backgroundColor]) if (typeof c === "string" && c) count.set(c, (count.get(c) ?? 0) + 1)
     }
   })
   return [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c)

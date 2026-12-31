@@ -16,13 +16,13 @@ const BASE = [
 const KINDS = {
   // An icon of the rail: a square.
   rail: "size-9 min-h-9 touch:size-11 flex-none justify-center p-0 text-fg-muted",
-  project: "font-normal",
+  project: "",
   // Under its project it steps in. One with something new, or that waits for you, stands out.
-  chat: "py-0.5 font-normal text-fg-muted data-[emphasis]:font-medium data-[emphasis]:text-fg data-[inside]:pl-5.5",
+  chat: "py-0.5 font-normal text-fg-muted data-[emphasis]:font-medium data-[emphasis]:text-fg data-[inside]:pl-7",
   // The end of a list that has more: a row like the others.
-  more: "font-normal text-fg-muted data-[inside]:pl-5.5",
-  // The title of a list, which folds it.
-  section: "min-h-9 font-semibold text-fg"
+  more: "pl-8.5 font-normal text-fg-muted data-[inside]:pl-13",
+  // The title of a list, which folds it: quieter than its rows, whose icons say what they are.
+  section: "text-small text-fg-muted"
 } as const
 
 export const rowStyles = ({ kind }: { kind: keyof typeof KINDS }) => cx(BASE, KINDS[kind])

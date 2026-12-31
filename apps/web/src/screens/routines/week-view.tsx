@@ -2,20 +2,21 @@
 // coming ones dashed; quiet hours shaded, a dashed line where the day usually starts, the now line across today. A run
 // opens its routine's sheet; an empty half hour starts a new routine there. A coming run of a simple schedule can be
 // dragged to another day or time: the routine's schedule moves with it.
-import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
+import { AgentFace, Button, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { ChevronLeft, ChevronRight } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
+import { PageControls } from "../../shell/top-bar"
+import { FOOT, PeriodNav } from "../../components/period-nav"
 import { useResource } from "../../state/resource"
 import { runBroke } from "../../shell/rules"
 import { agentLook, type Around, type Routine, type Week } from "./data"
 import { dayMonth, hm, weekdayAbbr } from "../agenda/format"
 import { DAY_MS, minutesOf, weekStart, weekdayIndex } from "../agenda/time"
 import { tk } from "./i18n"
-import { CARD, Dot, Problem } from "./parts"
+import { Dot, Problem } from "./parts"
 import { SlotGhost } from "../slot-ghost"
 import "../motion.css"
 import { landing, lanes, moveCron, weekCounts } from "./week"
@@ -192,23 +193,14 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const shades = quiet ? (quiet.from < quiet.to ? [[quiet.from, quiet.to]] : [[0, quiet.to], [quiet.from, 24 * 60]]) : []
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <IconButton icon={ChevronLeft} label={t("routines.prevWeek")} onPress={() => move(offset - 1)} />
-        <IconButton icon={ChevronRight} label={t("routines.nextWeek")} onPress={() => move(offset + 1)} />
-        <Button variant="secondary" size="sm" onPress={() => move(0)}>{t("routines.thisWeek")}</Button>
-        <strong className="ms-2 text-lead font-semibold">{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
-        {counts.done > 0 && <span className="text-fg-muted phone:hidden">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
-        {counts.needs > 0 && <Button variant="ghost" size="sm" onPress={() => go("/inbox")}>{t("routines.sideNeeds", { count: counts.needs })}</Button>}
-        <span className="ms-auto text-small text-fg-muted phone:hidden">
-          {[t("routines.dayStartsAround", { time: hm(around.dayStart) }), quiet ? t("routines.quietFromTo", { from: hm(quiet.from), to: hm(quiet.to) }) : undefined].filter(Boolean).join(" · ")}{" "}
-          <Link to="/settings" className="text-fg-muted underline underline-offset-2 hover:text-fg">{t("routines.change")}</Link>
-        </span>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col phone:gap-4">
+      <PageControls>
+        <PeriodNav range={`${dayMonth(from)} – ${dayMonth(from + 6 * DAY_MS)}`} labels={[t("routines.prevWeek"), t("routines.nextWeek")]} today={t("routines.thisWeek")} onMove={(delta) => move(delta === 0 ? 0 : offset + delta)} />
+      </PageControls>
       {state.kind === "failed" ? <Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} /> : <>
-      <div className={cx(CARD, "min-h-0 flex-1 overflow-auto")} ref={scroller}>
-        <div className="sticky top-0 z-3 flex min-h-11 border-b border-border bg-surface" style={{ minWidth: gridMinWidth }}>
-          <div className="sticky left-0 z-1 flex-none bg-surface" style={{ width: HOURS_WIDTH }} />
+      <div className={cx("min-h-0 flex-1 overflow-auto", "phone:rounded-card phone:border phone:border-border phone:bg-surface")} ref={scroller}>
+        <div className="sticky top-0 z-3 flex min-h-11 border-b border-border bg-canvas phone:bg-surface" style={{ minWidth: gridMinWidth }}>
+          <div className="sticky left-0 z-1 flex-none bg-canvas phone:bg-surface" style={{ width: HOURS_WIDTH }} />
           <div key={`head-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
             {DAYS.map((d) => {
               const at = from + d * DAY_MS
@@ -222,7 +214,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         </div>
         {/* The space below midnight keeps a last-minute card visible without shifting its start. */}
         <div className="flex" style={{ height: DAY_PX + BLOCK_PX, minWidth: gridMinWidth }}>
-          <div className="sticky left-0 z-2 flex-none bg-surface" style={{ width: HOURS_WIDTH }} aria-hidden>
+          <div className="sticky left-0 z-2 flex-none bg-canvas phone:bg-surface" style={{ width: HOURS_WIDTH }} aria-hidden>
             {HOUR_MARKS.map((i) => <span key={i} className="absolute right-2 -translate-y-1/2 text-label leading-label text-fg-dim tabular-nums" style={{ top: HOUR_PX * (i + 1) }}>{hm((i + 1) * 60)}</span>)}
           </div>
           <div key={`cols-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
@@ -286,12 +278,20 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-4 text-small text-fg-muted">
+      <div className={FOOT}>
         <Key><Dot outcome="needs" /> {t("routines.legend.needs")}</Key>
         <Key><Dot outcome="something" /> {t("routines.legend.something")}</Key>
         <Key><Dot outcome="nothing" /> {t("routines.legend.nothing")}</Key>
         <Key><i className="inline-block h-2 w-3 rounded-[calc(var(--radius-tag)/3)] border border-dashed border-fg-dim" /> {t("routines.legend.planned")}</Key>
         <Key><i className="inline-block w-3 border-t border-dashed border-fg-dim" /> {t("routines.legend.dayStart")}</Key>
+        <span className="ms-auto flex items-center gap-3 phone:hidden">
+          {counts.needs > 0 && <Button variant="ghost" size="sm" onPress={() => go("/inbox")}>{t("routines.sideNeeds", { count: counts.needs })}</Button>}
+          {counts.done > 0 && <span>{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
+          <span>
+            {[t("routines.dayStartsAround", { time: hm(around.dayStart) }), quiet ? t("routines.quietFromTo", { from: hm(quiet.from), to: hm(quiet.to) }) : undefined].filter(Boolean).join(" · ")}{" "}
+            <Link to="/settings" className="text-fg-muted underline underline-offset-2 hover:text-fg">{t("routines.change")}</Link>
+          </span>
+        </span>
       </div>
       </>}
       {error && <Problem role="alert">{error}</Problem>}

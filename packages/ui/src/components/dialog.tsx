@@ -82,7 +82,7 @@ export function DialogForm({ className, ...props }: FormHTMLAttributes<HTMLFormE
 export function DialogHeader({ title, lead, actions, closeLabel, onClose }: { title: ReactNode; lead?: ReactNode; actions?: ReactNode; closeLabel: string; onClose: () => void }) {
   return (
     <div className="zr-dialog-header flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-(--control-h-sm) min-w-0 items-center gap-2">
         {lead}
         {title}
       </div>

@@ -51,10 +51,12 @@ export default function PhoneChats() {
         <button type="button" className={cx(ROW, "min-w-0 flex-1 pr-0")} onClick={() => navigate(paths.chat(c.id))}>
           <ChatMark chat={c} statuses={status} agents={agents} size={32} />
           <span className="min-w-0 flex-1">
-            <span className={cx("block truncate", (state === "waiting" || s?.unread) && "font-semibold")}>{chatTitle(c)}</span>
+            <span className="flex items-baseline gap-3">
+              <span className={cx("min-w-0 flex-1 truncate", (state === "waiting" || s?.unread) && "font-semibold")}>{chatTitle(c)}</span>
+              <span className="flex-none text-small leading-small text-fg-dim tabular-nums">{formatAge(Math.max(c.lastAt ?? c.createdAt, s?.updatedAt ?? 0))}</span>
+            </span>
             <span className={cx("block truncate text-small leading-small", state === "waiting" ? "text-warning" : state === "failed" ? "text-danger" : "text-fg-muted")}>{(s && statusLabel(s, agents)) || chatDetail(c, agents, models)}</span>
           </span>
-          <span className="flex-none self-start pt-1 text-small leading-small text-fg-dim tabular-nums">{formatAge(Math.max(c.lastAt ?? c.createdAt, s?.updatedAt ?? 0))}</span>
         </button>
         <Menu
             trigger={<IconButton icon={More} label={t("nav.moreFor", { name: chatTitle(c) })} className="mr-2 text-fg-muted" />}

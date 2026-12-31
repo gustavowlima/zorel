@@ -3,11 +3,11 @@
 // the browser). It closes by itself once the account is in; closing it earlier leaves the sign-in waiting to be resumed.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, DialogActions, Field, Note, Spinner, cx } from "@zorel/ui"
-import { Check, Copy, ExternalLink } from "@zorel/icons"
+import { ExternalLink } from "@zorel/icons"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { errorBody } from "../../state/error-body"
 import { engine } from "../../engine"
-import { MONO, logFailure } from "./parts"
+import { CopyButton, MONO, logFailure } from "./parts"
 import { deviceCode, type LoginStart } from "./provider-data"
 import { isWebLink, shell } from "./shell"
 import { m } from "./sign-in-messages"
@@ -15,7 +15,6 @@ import type { Account } from "./types"
 
 /** A code the page refused leaves the CLI waiting, without a word: after this long, say so. */
 const NOT_YET_MS = 8000
-const COPIED_MS = 1600
 
 export type SigningAccount = Pick<Account, "id" | "loggedIn" | "loggingIn">
 
@@ -108,18 +107,6 @@ function Steps({ start, id, onFailed }: { start: LoginStart; id: string; onFaile
       </ol>
     </>
   )
-}
-
-/** Copies, and says so for a moment. No clipboard (a server opened without https): the text on screen is still there to select. */
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), COPIED_MS)
-    return () => clearTimeout(timer)
-  }, [copied])
-  const copy = () => void navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(logFailure("providers: copy"))
-  return <Button variant="ghost" size="sm" onPress={copy}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("common.copied") : label}</Button>
 }
 
 /** The provider's page: open it here, or take its link to another browser. */

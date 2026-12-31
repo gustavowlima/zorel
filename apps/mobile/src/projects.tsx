@@ -5,6 +5,7 @@ import { t } from "@zorel/i18n"
 import { router } from "expo-router"
 import { PlaceGate, useChats } from "./chats"
 import { Chevron, Dot, FolderGlyph } from "./icons"
+import { pickedColor } from "./face"
 import { useLink } from "./link"
 import { PlaceTop } from "./nav"
 import { PlaceScreen, PlaceScroll } from "./place-scroll"
@@ -24,7 +25,7 @@ export function ProjectLine({ row }: { row: ProjectRow }) {
       title={project.name}
       sub={sub}
       label={[project.name, sub].join(", ")}
-      lead={<FolderGlyph size={18} color={color.secondary} />}
+      lead={<FolderGlyph size={18} color={pickedColor(project.color) ?? color.secondary} />}
       trailing={
         <>
           {working > 0 && <Dot size={8} color={color.success} />}

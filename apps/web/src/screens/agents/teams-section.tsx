@@ -1,6 +1,6 @@
 // The Teams tab lists existing teams and opens the editor from the top bar or a row.
 import { t } from "@zorel/i18n"
-import { AgentFace, EmptyState, IconButton, Menu } from "@zorel/ui"
+import { AgentFace, EmptyState, IconButton, Menu, ConfirmDialog } from "@zorel/ui"
 import { More, People } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -8,8 +8,8 @@ import { engine } from "../../engine"
 import { newAgentPath } from "./new-agent-menu"
 import { TeamEditor } from "./team-editor"
 import type { Agent, AgentTeam, Project } from "./types"
-import { CARD, Row } from "./rows"
-import { Confirm, ErrorText, Lead } from "./ui"
+import { List, Row } from "./rows"
+import { ErrorText, } from "./ui"
 
 /** The members a team's row shows as faces. */
 const FACES = 6
@@ -28,13 +28,11 @@ export function TeamsSection({ teams, agents, projects, onChanged, newTeam, onNe
           <EmptyState scene="agents" title={t("teams.emptyTitle")} hint={t("teams.emptyHint")} />
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          <Lead>{t("teams.hint")}</Lead>
-          <ul className={CARD} aria-label={t("teams.title")}>
+          <List aria-label={t("teams.title")}>
             {teams.map((team) => {
               const members = team.agentIds.flatMap((id) => agents.filter((a) => a.id === id))
               return (
-                <li key={team.id} className="relative flex min-h-18 items-center gap-4 px-5 py-2 transition-colors duration-(--dur-fast) hover:bg-hover phone:px-4">
+                <li key={team.id} className="relative flex min-h-(--row-h) items-center gap-4 px-5 py-2 transition-colors duration-(--dur-fast) hover:bg-hover phone:px-4">
                   <div className="flex min-w-0 flex-1">
                     <Row.Main cover onClick={() => setEditing(team)} aria-label={t("teams.edit", { name: team.name })}>
                       <People size={16} aria-hidden />
@@ -56,20 +54,20 @@ export function TeamsSection({ teams, agents, projects, onChanged, newTeam, onNe
                 </li>
               )
             })}
-          </ul>
-        </div>
+          </List>
       )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {editing && <TeamEditor team={editing} agents={agents} projects={projects} onClose={() => setEditing(null)} onSaved={onChanged} />}
       {newTeam && <TeamEditor agents={agents} projects={projects} onClose={onNewTeamClose} onSaved={onChanged} />}
       {deleting && (
-        <Confirm
+        <ConfirmDialog
           isOpen
           title={t("teams.deleteTitle", { name: deleting.name })}
           body={t("teams.deleteBody")}
           action={t("common.delete")}
-          onClose={() => setDeleting(null)}
-          onConfirm={() => void engine.agents.removeTeam(deleting.id).then(onChanged, (e: Error) => setError(e.message))}
+          cancel={t("common.cancel")}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => { setDeleting(null); void engine.agents.removeTeam(deleting.id).then(onChanged, (e: Error) => setError(e.message)) }}
         />
       )}
     </>

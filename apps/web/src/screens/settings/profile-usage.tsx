@@ -1,11 +1,13 @@
 import type { WebProfile } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, formatNumber, t } from "@zorel/i18n"
-import { StatStrip } from "@zorel/ui"
+import { Calendar, Chart, ChevronRight, CommentIcon, Sigma } from "@zorel/icons"
+import { Section, StatStrip, buttonStyles, cx } from "@zorel/ui"
+import { Link } from "react-router"
 import { ProfileActivity } from "./profile-activity"
 
 const days = (count: number | undefined): string => t("settings.profile.streakDays", { count: count ?? 0 })
 
-/** A year of use: the totals that matter at a glance, the map of every day, and what the replies cost. */
+/** A year of use: the four totals that matter at a glance, then the map of every day with its records. */
 export function ProfileUsage({ usage }: { usage: WebProfile["usage"] }) {
   // Nothing recorded yet: one calm note, not a row of zeros.
   if (!(usage.tokens > 0))
@@ -16,29 +18,31 @@ export function ProfileUsage({ usage }: { usage: WebProfile["usage"] }) {
       </section>
     )
   const cost = usage.estimatedCost === null ? t("settings.profile.noEstimate") : formatCost(usage.estimatedCost)
+  const facts: Array<[string, string]> = [
+    [t("settings.profile.statPeak"), formatCompact(usage.peakTokens ?? 0)],
+    [t("settings.profile.statLongest"), (usage.longestTurnMs ?? 0) > 0 ? formatDuration(usage.longestTurnMs) : "–"],
+    [t("settings.profile.statLongestStreak"), days(usage.longestStreak)],
+    [t("settings.profile.statStreak"), days(usage.currentStreak)]
+  ]
   return (
-    <section data-anchor={t("settings.profile.usage")} className="flex flex-col gap-4">
-      <StatStrip
-        label={t("settings.profile.usage")}
-        // A name that wraps to two lines must not lift its figure off the others' line.
-        className="[&>.zr-stat]:justify-end"
-        items={[
-          { label: t("settings.profile.statTokens"), value: formatCompact(usage.tokens) },
-          { label: t("settings.profile.statPeak"), value: formatCompact(usage.peakTokens ?? 0) },
-          { label: t("settings.profile.statLongest"), value: (usage.longestTurnMs ?? 0) > 0 ? formatDuration(usage.longestTurnMs) : "–" },
-          { label: t("settings.profile.statLongestStreak"), value: days(usage.longestStreak) },
-          { label: t("settings.profile.statStreak"), value: days(usage.currentStreak) }
-        ]}
-      />
-      <ProfileActivity days={usage.days ?? []} />
-      <StatStrip
-        label={t("settings.profile.estimatedCost")}
-        items={[
-          { label: t("settings.profile.activeDays"), value: formatNumber(usage.activeDays ?? 0) },
-          { label: t("settings.profile.replies"), value: formatNumber(usage.replies) },
-          { label: usage.unpricedTokens > 0 ? `${t("settings.profile.estimatedCost")} · ${t("usage.unpricedTokens", { tokens: formatCompact(usage.unpricedTokens) })}` : t("settings.profile.estimatedCost"), value: cost }
-        ]}
-      />
-    </section>
+    <>
+      <Section title={t("settings.profile.usage")} action={<Link to="/usage" className={cx(buttonStyles({ variant: "ghost", size: "sm" }), "-mr-2")}>{t("usage.title")}<ChevronRight size={14} aria-hidden /></Link>}>
+        <div data-anchor={t("settings.profile.usage")}>
+          <StatStrip label={t("settings.profile.usage")} items={[
+            { label: t("settings.profile.statTokens"), icon: Sigma, value: formatCompact(usage.tokens) },
+            { label: t("settings.profile.estimatedCost"), icon: Chart, value: cost, ...(usage.unpricedTokens > 0 && { note: t("usage.unpricedTokens", { tokens: formatCompact(usage.unpricedTokens) }) }) },
+            { label: t("settings.profile.replies"), icon: CommentIcon, value: formatNumber(usage.replies) },
+            { label: t("settings.profile.activeDays"), icon: Calendar, value: formatNumber(usage.activeDays ?? 0) }
+          ]} />
+        </div>
+      </Section>
+      <ProfileActivity days={usage.days ?? []}>
+        <dl className="m-0 grid grid-cols-4 gap-x-5 gap-y-4 py-4 max-[640px]:grid-cols-2">
+          {facts.map(([label, value]) => (
+            <div key={label} className="flex min-w-0 flex-col gap-0.5"><dt className="text-small leading-small text-fg-muted">{label}</dt><dd className="m-0 text-body font-semibold">{value}</dd></div>
+          ))}
+        </dl>
+      </ProfileActivity>
+    </>
   )
 }

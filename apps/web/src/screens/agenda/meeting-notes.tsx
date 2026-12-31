@@ -1,8 +1,8 @@
 import { EngineError, MEETING_NOTES_MAX, meetingNotesModel, meetingNotesRevisionFailure, type MeetingDetail } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Check, Copy, Search } from "@zorel/icons"
-import { Button, Dialog, Field, IconButton, Spinner } from "@zorel/ui"
-import { useEffect, useState } from "react"
+import { Button, Dialog, DialogActions, Field, IconButton, Spinner, cx } from "@zorel/ui"
+import { type ReactNode, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { builderModel } from "../agents/rules"
@@ -12,17 +12,23 @@ import { useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/core"
 import { findState, setFind, stepFind } from "../../artifacts/editors/doc/find"
 import { AgendaFind } from "./agenda-find"
-import { FadeScroll } from "./fade-scroll"
+import { FadeScroll } from "../../components/fade-scroll"
 import { linkReferences, NotesEditor } from "./notes-editor"
 import { modelFailureMessage } from "../../state/model-failure"
 import { mm } from "./meeting-bot-messages"
 
-const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}\[\]<>#!|~]/g, "\\$&").replace(/\r?\n/g, " ")
+const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}[\]<>#!|~]/g, "\\$&").replace(/\r?\n/g, " ")
+
+/** The page the notes are read on: one centred column, its head and its messages included. */
+const COLUMN = "mx-auto w-full max-w-[760px] px-6 phone:px-(--page-pad)"
 
 type NotesDraft = { value: string; original: string; previous: string | null }
 
-export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
-  detail: MeetingDetail; onSaved: (markdown: string) => void; onGenerated?: (detail: MeetingDetail) => void
+export function MeetingNotes({ detail, about, onSaved, onGenerated, onCite }: {
+  detail: MeetingDetail
+  /** Who was there and when: the head of the page, beside its tools. */
+  about: ReactNode
+  onSaved: (markdown: string) => void; onGenerated?: (detail: MeetingDetail) => void
   /** A citation was pressed: the segment it points at. */
   onCite: (seq: number) => void
 }) {
@@ -113,13 +119,11 @@ export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
   }
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col gap-4 p-4 [overflow-wrap:anywhere] @min-[52rem]:p-6">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-baseline gap-2.5">
-          <h3 className="m-0 text-title leading-title font-semibold tracking-[-0.02em]">{mm("notes")}</h3>
-          {saveState && <span className="text-small text-fg-muted">{mm(saveState)}</span>}
-        </div>
-        <div className="flex items-center gap-1">
+    <section aria-label={mm("notes")} className="relative flex min-h-0 min-w-0 flex-1 flex-col select-text [overflow-wrap:anywhere]">
+      <div className={cx(COLUMN, "flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-5 pb-2 phone:pt-4")}>
+        {about}
+        <div className="-mr-1.5 ml-auto flex items-center gap-1">
+          {saveState && <span className="mr-1 text-small text-fg-muted">{mm(saveState)}</span>}
           {writing && <span role="status" className="mr-1 flex items-center gap-2 text-small text-fg-muted"><Spinner label={mm("generatingNotes")} />{mm("generatingNotes")}</span>}
           <IconButton icon={Search} label={mm("searchNotes")} aria-pressed={searching} onPress={() => setSearching(!searching)} />
           <IconButton icon={copied ? Check : Copy} label={mm(copied ? "notesCopied" : "copyNotes")} onPress={() => void copy()} />
@@ -130,29 +134,31 @@ export function MeetingNotes({ detail, onSaved, onGenerated, onCite }: {
         </div>
       </div>
       {searching && editor && <NotesFind editor={editor} onClose={() => setSearching(false)} />}
-      <FadeScroll className="-mr-3 -ml-4 min-h-0 flex-1 pt-1 pr-1.5 pl-4 @min-[52rem]:-mr-5 @min-[52rem]:-ml-6 @min-[52rem]:pr-3.5 @min-[52rem]:pl-6">
+      <FadeScroll className="min-h-0 flex-1 pt-2" inner={cx(COLUMN, "grid min-h-full grid-cols-1")}>
         <NotesEditor key={JSON.stringify([editorVersion, saved === null, detail.notesStatus])} label={mm("editMarkdown")}
           markdown={value} editable={!busy} segments={detail.segments} onReady={setEditor} onChange={updateDraft} onCite={onCite} />
       </FadeScroll>
-      {tooLong && <p className="m-0 text-small text-danger" role="alert">{mm("notesTooLong", { max: MEETING_NOTES_MAX })}</p>}
-      {(generationFailed || detail.notesStatus === "failed") && !writing && <p className="m-0 text-small text-danger" role="alert">{mm("notesGenerationFailed")}</p>}
-      {failed && <p className="m-0 text-small text-danger" role="alert">{mm("saveNotesFailed")}</p>}
-      {conflict && (
-        <div className="grid max-h-32 shrink-0 gap-2 overflow-y-auto rounded-item border border-border p-3 text-small">
-          <p className="m-0 text-fg-muted" role="alert">{mm("notesConflict")}</p>
-          <Markdown text={conflict.markdown ?? suggested} />
-        </div>
-      )}
-      {conflict && (
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button size="sm" isDisabled={saving} onPress={() => {
-            setDraft(null)
-            setConflict(null)
-            setEditorVersion((version) => version + 1)
-          }}>{t("common.cancel")}</Button>
-          <Button size="sm" variant="primary" isDisabled={saving || tooLong} onPress={() => draft && void save(draft.value, conflict.markdown)}>{mm("keepMyNotes")}</Button>
-        </div>
-      )}
+      {(tooLong || failed || conflict || ((generationFailed || detail.notesStatus === "failed") && !writing)) && <div className={cx(COLUMN, "grid flex-none gap-3 py-3")}>
+        {tooLong && <p className="m-0 text-small text-danger" role="alert">{mm("notesTooLong", { max: MEETING_NOTES_MAX })}</p>}
+        {(generationFailed || detail.notesStatus === "failed") && !writing && <p className="m-0 text-small text-danger" role="alert">{mm("notesGenerationFailed")}</p>}
+        {failed && <p className="m-0 text-small text-danger" role="alert">{mm("saveNotesFailed")}</p>}
+        {conflict && (
+          <div className="grid max-h-32 shrink-0 gap-2 overflow-y-auto rounded-item border border-border p-3 text-small">
+            <p className="m-0 text-fg-muted" role="alert">{mm("notesConflict")}</p>
+            <Markdown text={conflict.markdown ?? suggested} />
+          </div>
+        )}
+        {conflict && (
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            <Button size="sm" isDisabled={saving} onPress={() => {
+              setDraft(null)
+              setConflict(null)
+              setEditorVersion((version) => version + 1)
+            }}>{t("common.cancel")}</Button>
+            <Button size="sm" variant="primary" isDisabled={saving || tooLong} onPress={() => draft && void save(draft.value, conflict.markdown)}>{mm("keepMyNotes")}</Button>
+          </div>
+        )}
+      </div>}
       {aiDraft && <ReviseNotesDialog id={detail.meeting.id} markdown={aiDraft.value} onClose={() => setAiDraft(null)} onApply={(proposal) => {
         // the version to save over is the one saved now: an autosave may have moved it while the dialog was open
         setDraft({ original: markdown, previous: saved, value: proposal })
@@ -199,10 +205,10 @@ function ReviseNotesDialog({ id, markdown, onClose, onApply }: {
         <div className="grid gap-3">
           <h3 className="m-0 text-body font-semibold">{mm("notesProposal")}</h3>
           <div className="max-h-80 overflow-auto rounded-item border border-border p-3"><Markdown text={proposal} /></div>
-          <div className="flex flex-wrap justify-end gap-2">
+          <DialogActions>
             <Button onPress={() => setProposal(null)}>{mm("reviseAgain")}</Button>
             <Button variant="primary" onPress={() => onApply(proposal)}>{mm("applyToDraft")}</Button>
-          </div>
+          </DialogActions>
         </div>
       ) : (
         <div className="grid gap-3">
@@ -215,12 +221,12 @@ function ReviseNotesDialog({ id, markdown, onClose, onApply }: {
           <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (!busy && selected && instruction.trim()) void revise() }}>
             <Field label={mm("notesInstruction")} placeholder={mm("notesInstructionExample")} value={instruction} onChange={setInstruction} maxLength={2000} autoFocus />
             {errorMessage && <p className="m-0 text-small text-danger" role="alert">{errorMessage}</p>}
-            <div className="flex flex-wrap justify-end gap-2">
+            <DialogActions>
               <Button onPress={onClose}>{t("common.cancel")}</Button>
               <Button type="submit" variant="primary" isDisabled={!selected || !instruction.trim() || busy}>
                 {busy ? <Spinner label={mm("revisingNotes")} /> : mm("generateProposal")}
               </Button>
-            </div>
+            </DialogActions>
           </form>
         </div>
       )}

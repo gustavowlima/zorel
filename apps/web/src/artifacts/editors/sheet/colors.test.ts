@@ -12,9 +12,8 @@ const withStyles = (...styles: Array<string | undefined>): Workbook => {
 
 test("the colours used are the palette ids and hex of the cells, the most used first, per field", () => {
   const wb = withStyles(patchStyle(undefined, { tc: "red", fc: "#00aaff" }), patchStyle(undefined, { tc: "#ff8800" }), patchStyle(undefined, { tc: "#ff8800", b: true }), undefined)
-  expect(usedColors(wb, "tc")).toEqual(["#ff8800", "red"])
-  expect(usedColors(wb, "fc")).toEqual(["#00aaff"])
-  expect(usedColors(createWorkbook(), "tc")).toEqual([])
+  expect(usedColors(wb)).toEqual(["#ff8800", "red", "#00aaff"])
+  expect(usedColors(createWorkbook())).toEqual([])
 })
 
 test("none clears the field; any other swatch is written as it is", () => {

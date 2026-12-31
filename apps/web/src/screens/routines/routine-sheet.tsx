@@ -1,6 +1,6 @@
 // A routine at a glance (opened from the week): whose it is and when it runs (and on/off), the run that was pressed, what
 // you can do with it (run now, its steps, its chat), and its runs, 50 at a time, which the person can clear.
-import { AgentFace, Button, Dialog, Switch, cx } from "@zorel/ui"
+import { AgentFace, Button, ConfirmDialog, Dialog, DialogActions, Switch, cx, groupTitleStyles, listRowsStyles } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
@@ -8,7 +8,7 @@ import { VirtualRows } from "../../components/virtual-rows"
 import { engine } from "../../engine"
 import { agentLook, agentName, type Around, type Run } from "./data"
 import { RunRow } from "./run-row"
-import { CARD, Heading, Lines, Problem, Stack } from "./parts"
+import { CARD, Lines, Problem, Surface } from "./parts"
 import { whenOf } from "./routine-text"
 
 /** A run row's height before it is measured. */
@@ -66,6 +66,7 @@ export function RoutineSheet({ around, routineId, runId, error, onClose, onRun, 
   const open = (run: Run) => { const to = runTarget(run, r); return to ? () => { onClose(); go(to) } : undefined }
   const pressed = runs?.find((x) => x.id === runId)
   return (
+    <>
     <Dialog title={r.name} isOpen onClose={onClose} size="lg" closeLabel={t("common.close")}>
       <div className="flex items-center gap-3">
         <AgentFace {...agentLook(around.agents, r.agentId)} size={32} />
@@ -73,38 +74,30 @@ export function RoutineSheet({ around, routineId, runId, error, onClose, onRun, 
         <Switch isSelected={r.enabled} onChange={(on) => onToggle(r.id, on)} aria-label={t("routines.enabled", { name: r.name })}>{""}</Switch>
       </div>
       {pressed && (
-        <section>
-          <Heading as="h3">{t("routines.thisRun")}</Heading>
-          <RunRow run={pressed} now={now} onOpen={open(pressed)} />
+        <section className="flex flex-col gap-3">
+          <h3 className={groupTitleStyles}>{t("routines.thisRun")}</h3>
+          <Surface className="overflow-hidden"><RunRow run={pressed} now={now} onOpen={open(pressed)} /></Surface>
         </section>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="sm" onPress={() => onRun(r.id)}>{t("routines.runNow")}</Button>
-        <Button variant="secondary" size="sm" onPress={() => { onClose(); go(`/routines/${r.id}`) }}>{t("flows.edit")}</Button>
-        <Button variant="secondary" size="sm" onPress={() => { onClose(); go(`/chat/${r.chatId}`) }}>{t("routines.openChat")}</Button>
-        <Button size="sm" onPress={() => { onClose(); go(`/agents/${r.agentId}`) }}>{t("routines.openAgent", { name: agent })}</Button>
-      </div>
       {(error ?? failed) && <Problem role="alert">{error ?? failed}</Problem>}
-      <section>
-        <Heading as="h3">{t("routines.history")}</Heading>
+      <section className="flex flex-col gap-3">
+        <h3 className={groupTitleStyles}>{t("routines.history")}</h3>
         {runs === null ? <p className="text-fg-muted" role="status">{t("common.loading")}</p> : runs.length === 0 ? <p className="text-fg-muted">{t("routines.runs.empty")}</p> : (
-          <VirtualRows own list separated className={cx(CARD, "m-0 max-h-[40vh] list-none overflow-auto p-2")} rowClassName="border-t border-border first:border-t-0" items={runs} getKey={(run) => run.id} estimate={RUN_ROW_PX} render={(run) => <RunRow run={run} now={now} onOpen={open(run)} />} />
+          <VirtualRows list className={cx(listRowsStyles, CARD, "overflow-hidden")} items={runs} getKey={(run) => run.id} estimate={RUN_ROW_PX} render={(run) => <RunRow run={run} now={now} onOpen={open(run)} />} />
         )}
-      </section>
-      {confirm ? (
-        <Stack>
-          <p className="text-fg-muted">{t("routines.runs.clearBody")}</p>
-          <div className="flex justify-end gap-2">
-            <Button size="sm" onPress={() => setConfirm(false)}>{t("common.cancel")}</Button>
-            <Button variant="danger" size="sm" onPress={() => void clear()}>{t("routines.runs.clear")}</Button>
-          </div>
-        </Stack>
-      ) : (
         <div className="flex items-center justify-between gap-3">
           <Button size="sm" isDisabled={!runs?.length || busy} onPress={() => setConfirm(true)}>{t("routines.runs.clear")}</Button>
           {more && !busy && <Button variant="secondary" size="sm" onPress={() => void loadMore()}>{t("routines.runs.more")}</Button>}
         </div>
-      )}
+      </section>
+      <DialogActions>
+        <Button onPress={() => { onClose(); go(`/agents/${r.agentId}`) }}>{t("routines.openAgent", { name: agent })}</Button>
+        <Button onPress={() => { onClose(); go(`/chat/${r.chatId}`) }}>{t("routines.openChat")}</Button>
+        <Button onPress={() => { onClose(); go(`/routines/${r.id}`) }}>{t("flows.edit")}</Button>
+        <Button variant="primary" onPress={() => onRun(r.id)}>{t("routines.runNow")}</Button>
+      </DialogActions>
     </Dialog>
+    <ConfirmDialog isOpen={confirm} title={t("routines.runs.clear")} body={t("routines.runs.clearBody")} action={t("routines.runs.clear")} cancel={t("common.cancel")} onCancel={() => setConfirm(false)} onConfirm={() => void clear()} />
+    </>
   )
 }

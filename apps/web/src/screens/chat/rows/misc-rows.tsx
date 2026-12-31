@@ -24,7 +24,7 @@ export function SummaryRow() {
         {t("chat.summaryTitle")}
       </Button>
       <Collapse open={open}>
-        <RowCard id="chat-summary-body" className="flex flex-col gap-1.5 px-3 py-2.5">
+        <RowCard id="chat-summary-body" className="flex flex-col gap-1.5 px-5 py-2.5 phone:px-4">
           <p className="m-0 text-fg-dim">{t("chat.summaryHint")}</p>
           <p className="m-0 text-fg-secondary">{ctx.record?.summary}</p>
         </RowCard>
@@ -48,7 +48,7 @@ export function MemoryRow({ memory }: { memory: Memory }) {
   const places = destinations(memory.scope, owners(ctx))
   const lead = memory.agentId ? t("memory.chipKept", { name: agentName(ctx.agents, memory.agentId) }) : t("memory.chipLearned")
   return (
-    <RowCard className="flex items-center gap-3 px-3 py-2.5">
+    <RowCard className="flex items-center gap-3 px-5 py-2.5 phone:px-4">
       <span className="inline-flex size-7 flex-none items-center justify-center rounded-item bg-accent-soft text-accent" aria-hidden><Brain size={16} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-small text-fg-muted">{lead.replace(/:\s*$/, "")} · {scopeLabel(memory.scope, ctx)}</span>
@@ -73,6 +73,8 @@ export function EmptyRow({ loaded }: { loaded: boolean }) {
   return (
     <EmptyState
       scene="chat"
+      // Beside something else (an artifact, a task) it is a section: the words without the drawing.
+      className="[[data-embedded=true]_&_.zr-empty-art]:hidden"
       title={t("chat.empty")}
       hint={(ctx.record?.agentIds.length ?? 0) > 1 ? `${t("chat.emptyHint")} ${t("team.mentionHint")}` : t("chat.emptyHint")}
     />

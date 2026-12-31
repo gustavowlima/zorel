@@ -3,7 +3,7 @@
 // on the first model no row uses yet. Two subscriptions of one provider in the chain show the terms notice, and the
 // owner's Save waits until it is accepted.
 import { t } from "@zorel/i18n"
-import { Button, Card, Dialog, IconButton, SettingRow, SortableList } from "@zorel/ui"
+import { Button, Card, Dialog, IconButton, SettingRow, SortableList, DialogActions } from "@zorel/ui"
 import { Plus, Close } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -12,7 +12,7 @@ import type { ModelCatalog } from "./data"
 import { modelLabel } from "./data"
 import { ModelField } from "./model-field"
 import { freshTarget, isPerToken, MAX_BACKUPS, type Target } from "./rules"
-import { Actions, Chips, ErrorText, Hint, Tag } from "./ui"
+import { Chips, ErrorText, Hint, Tag } from "./ui"
 
 export function FailoverEditor({ primary, targets, onChange, catalog, accepted, pending, onAccepted, fallsBack }: {
   primary: Target
@@ -81,9 +81,9 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
             )}
           </SortableList>
         )}
-        <Actions>
-          <Button size="sm" isDisabled={full} onPress={() => onChange([...targets, freshTarget(primary.model, targets, catalog.models)])}><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
-        </Actions>
+        <DialogActions>
+          <Button isDisabled={full} onPress={() => onChange([...targets, freshTarget(primary.model, targets, catalog.models)])}><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
+        </DialogActions>
       </Dialog>
     </div>
   )

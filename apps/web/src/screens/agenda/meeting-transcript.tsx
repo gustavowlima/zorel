@@ -1,6 +1,6 @@
-// What was said in a meeting, as running text: one block per person speaking, with their face, name and the time it began.
+// What was said in a meeting, as a conversation: one turn per person speaking, their name in their colour over the bubbles of what they said.
 import type { Segment } from "@zorel/client"
-import { PersonAvatar, cx } from "@zorel/ui"
+import { cx, hueColor } from "@zorel/ui"
 import { useEffect, useRef } from "react"
 import { mm } from "./meeting-bot-messages"
 
@@ -59,21 +59,17 @@ export function Transcript({ segments, speakers, target }: {
   }, [target])
 
   return (
-    <ol ref={list} className="m-0 grid min-w-0 list-none content-start gap-5 p-0 [overflow-wrap:anywhere]">
+    <ol ref={list} className="m-0 grid min-w-0 list-none content-start gap-5 p-0 select-text [overflow-wrap:anywhere]">
       {turnsOf(segments).map((turn) => turn[0].gap
         ? <Gap key={turn[0].seq} turn={turn} marked={turn.some(({ seq }) => seq === target?.seq)} />
         : (
-          <li key={turn[0].seq} className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
-            {turn[0].speaker
-              ? <PersonAvatar name={turn[0].speaker} position={speakers.indexOf(turn[0].speaker)} />
-              : <span aria-hidden className="size-7 rounded-full bg-control" />}
-            <div className="grid min-w-0 gap-2">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-small font-semibold text-fg">{turn[0].speaker || mm("unknownSpeaker")}</span>
-                <span className="text-label text-fg-dim tabular-nums">{timestamp(turn[0].startMs)}</span>
-              </div>
-              {paragraphsOf(turn).map((paragraph, index) => (
-                <p key={paragraph[0].seq} className={cx("m-0 leading-body text-fg", index === 0 && "-mt-1")}>
+          <li key={turn[0].seq} className="grid min-w-0 justify-items-start gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-2 px-1">
+              <span className="text-small font-semibold text-fg-muted" style={turn[0].speaker ? { color: hueColor(undefined, speakers.indexOf(turn[0].speaker)) } : undefined}>{turn[0].speaker || mm("unknownSpeaker")}</span>
+              <span className="text-label text-fg-dim tabular-nums">{timestamp(turn[0].startMs)}</span>
+            </div>
+            {paragraphsOf(turn).map((paragraph, index) => (
+                <p key={paragraph[0].seq} className="m-0 max-w-full rounded-bubble rounded-tl-tag bg-raised px-3.5 py-2.5 leading-body text-fg">
                   {index > 0 && <span className="mr-2 text-label text-fg-dim tabular-nums">{timestamp(paragraph[0].startMs)}</span>}
                   {paragraph.map((segment, at) => (
                     <span key={segment.seq}>
@@ -85,8 +81,7 @@ export function Transcript({ segments, speakers, target }: {
                     </span>
                   ))}
                 </p>
-              ))}
-            </div>
+            ))}
           </li>
         ))}
     </ol>
@@ -95,7 +90,7 @@ export function Transcript({ segments, speakers, target }: {
 
 function Gap({ turn, marked }: { turn: Run; marked: boolean }) {
   return (
-    <li className={cx("pl-10 text-label text-fg-dim tabular-nums", marked && "rounded-tag bg-accent-soft")}>
+    <li className={cx("px-1 text-label text-fg-dim tabular-nums", marked && "rounded-tag bg-accent-soft")}>
       {turn.map(({ seq }) => <span key={seq} data-seq={seq} />)}
       {timestamp(turn[0].startMs)} · {mm("gap")}
     </li>

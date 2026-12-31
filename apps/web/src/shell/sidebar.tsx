@@ -3,21 +3,21 @@
 // per group until "Show more"; the open chat always shows. What is pinned comes first in its group and what is hidden waits behind
 // "Show more" (order.ts `listed`). Open projects and closed sections are remembered (prefs.ts). Keyboard: one tree, one Tab stop.
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
-import { ChevronDown, Lock, More, PanelLeft, Pin, Plus } from "@zorel/icons"
+import { AgentFace, Button, ColorPick, Dialog as Modal, IconButton, Menu, Skeleton, Tooltip, cx, hueColor } from "@zorel/ui"
+import { ChevronDown, Folder, FolderOpen, Hash, Lock, More, Pin, Plus } from "@zorel/icons"
 import { useCallback, useLayoutEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { engine } from "../engine"
 import { ChannelNewDialog } from "./channel-new"
 import { chatDetail, chatTitle, statusLabel } from "./labels"
-import { chatOf, homeProjectOf, paths, placeOf, projectOf } from "./navigation"
+import { chatOf, homeProjectOf, paths, projectOf } from "./navigation"
 import { busyAgents, faceState, flip, lifted, listed, ordered, setMember } from "./order"
+import { colorLabels } from "../components/color-labels"
 import { defineMessages } from "../state/messages"
 import { getPrefs, updatePrefs, usePrefs } from "./prefs"
 import { ActiveMarker, DropSlot, RowDetail, RowEnd, RowText, RowTitle } from "./row-parts"
 import { rowStyles } from "./row-styles"
 import { DeleteChatDialog, DeleteProjectDialog, NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
-import { useShortcutLabel } from "./shortcuts"
 import { useShell } from "./store"
 import type { Agent, Chat, Project } from "./types"
 import { UsageRow, useUsageRows } from "./usage-row"
@@ -26,11 +26,13 @@ import { useReorder } from "./use-reorder"
 import { forgetChat } from "../screens/home/memory"
 
 // A row's controls; their corner is concentric with the row's.
-const ROW_TOOL = "flex-none rounded-inset text-fg-muted"
+const ROW_TOOL = "flex-none rounded-control-sm text-fg-muted"
 // A badge at the end of a row: how many chats wait for you in a collapsed group (the section) or in a project.
 const WAITING = "flex-none rounded-full px-0 text-center text-label leading-small font-semibold text-warning"
 
 const LISTS = "relative min-h-0 w-full flex-1 overflow-y-auto overscroll-contain pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+/** What a row is: a folder for a project, # for a channel. */
+const ROW_ICON = "flex-none text-fg-dim group-data-[active]/row:text-fg-muted"
 const EMPTY = "m-0 flex min-h-8.5 items-center px-2.5 text-small text-fg-muted"
 
 const VISIBLE = 5
@@ -40,14 +42,15 @@ const PROJECTS = "projects"
 const PINS = "pins:"
 
 const m = defineMessages({
-  en: { working: "{count} working", moreProjectsOne: "Show 1 more project", moreProjects: "Show {count} more projects", pin: "Pin", unpin: "Unpin", hide: "Hide", unhide: "Keep in sidebar", pinned: "Pinned" },
-  "pt-BR": { working: "{count} trabalhando", moreProjectsOne: "Mostrar mais 1 projeto", moreProjects: "Mostrar mais {count} projetos", pin: "Fixar", unpin: "Desafixar", hide: "Ocultar", unhide: "Mostrar na barra", pinned: "Fixado" }
+  en: { working: "{count} working", moreProjectsOne: "Show 1 more project", moreProjects: "Show {count} more projects", pin: "Pin", unpin: "Unpin", hide: "Hide", unhide: "Keep in sidebar", pinned: "Pinned", folderColor: "Folder colour", colorOf: "Folder colour of {name}", noColor: "No colour", colorSaves: "Saved as you pick. Everyone in the project sees it.", colorFailed: "The colour was not saved. Try again.", foldIt: "Hide the chats of {name}", openIt: "Show the chats of {name}" },
+  "pt-BR": { working: "{count} trabalhando", moreProjectsOne: "Mostrar mais 1 projeto", moreProjects: "Mostrar mais {count} projetos", pin: "Fixar", unpin: "Desafixar", hide: "Ocultar", unhide: "Mostrar na barra", pinned: "Fixado", folderColor: "Cor da pasta", colorOf: "Cor da pasta de {name}", noColor: "Sem cor", colorSaves: "A cor é salva na hora e aparece para todos do projeto.", colorFailed: "A cor não foi salva. Tente de novo.", foldIt: "Esconder as conversas de {name}", openIt: "Mostrar as conversas de {name}" }
 })
 
 type Dialog =
   | { kind: "rename"; chat: Chat }
   | { kind: "deleteChat"; chat: Chat }
   | { kind: "deleteProject"; project: Project }
+  | { kind: "color"; projectId: string }
   | { kind: "newProject" }
   | { kind: "channel"; projectId: string | null }
 
@@ -69,7 +72,30 @@ function Faces({ ids, agents, working, label }: { ids: readonly string[]; agents
   )
 }
 
-export function Sidebar({ onFold }: { onFold: () => void }) {
+/** The colour of a project's folder, saved as it is picked: everyone in the project sees it. */
+function FolderColorDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+  const [color, setColor] = useState(project.color ?? null)
+  const [failed, setFailed] = useState(false)
+  const pick = (next: string | null) => {
+    setColor(next)
+    setFailed(false)
+    engine.projects.update(project.id, { color: next }).catch((error: unknown) => {
+      console.error("folder colour:", error)
+      setColor(project.color ?? null)
+      setFailed(true)
+    })
+  }
+  return (
+    <Modal title={m("colorOf", { name: project.name })} isOpen onClose={onClose} size="sm" closeLabel={t("common.close")}>
+      <ColorPick value={color} onChange={pick} none={{ label: m("noColor"), onPick: () => pick(null) }} labels={colorLabels()} />
+      {failed
+        ? <p role="alert" className="m-0 text-small text-danger">{m("colorFailed")}</p>
+        : <p className="m-0 text-small text-fg-muted">{m("colorSaves")}</p>}
+    </Modal>
+  )
+}
+
+export function Sidebar() {
   const { loaded, failed, reload, chats, projects, agents, models, statuses } = useShell()
   const usage = useUsageRows()
   const prefs = usePrefs()
@@ -80,7 +106,6 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
   const openChat = chatOf(pathname)
   const chatting = homeProjectOf(pathname, search)
   const openProject = chatting ?? projectOf(pathname)
-  const inProjects = placeOf(pathname, search) === "nav-projects"
 
   const status = useMemo(() => lifted(chats, statuses), [chats, statuses])
   const top = useMemo(() => chats.filter((c) => !c.parentId), [chats])
@@ -120,7 +145,7 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
   const looseOpen = !closed(LOOSE)
   const projectsOpen = !closed(PROJECTS)
   // Going to a project or to one of its chats opens it once; after that it folds like any other.
-  const here = chatting ?? chats.find((c) => c.id === openChat)?.projectId
+  const here = openProject ?? chats.find((c) => c.id === openChat)?.projectId
   // biome-ignore lint/correctness/useExhaustiveDependencies: openChat is the trigger: another chat of a folded project opens it again.
   useLayoutEffect(() => {
     if (here && !getPrefs().expandedProjects.includes(here)) updatePrefs((p) => ({ expandedProjects: setMember(p.expandedProjects, here, true) }))
@@ -172,9 +197,9 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
     onMenu: openMenu
   })
 
-  const keycap = useShortcutLabel()
   const goChat = (c: Chat) => navigate(paths.chat(c.id))
   const closeDialog = () => setDialog(undefined)
+  const coloring = dialog?.kind === "color" && projects.find((p) => p.id === dialog.projectId)
   const goHomeAfterDelete = (match: boolean) => match && navigate(paths.home())
 
   // ----- rows -----
@@ -207,6 +232,7 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
         onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
       >
         {active && <ActiveMarker of="lists" />}
+        <Hash size={16} aria-hidden className={cx(ROW_ICON, busy.length > 0 && "mt-0.5 self-start")} />
         <RowText>
           <span className="flex min-w-0 items-center gap-1.5">
             <RowTitle className="flex-initial">{chatTitle(c)}</RowTitle>
@@ -269,11 +295,6 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
     <div {...listsNav.row(`section-${key}`)} aria-level={1} aria-expanded={open} {...(key === LOOSE && { title: t("nav.chatsHint") })} className={cx(rowStyles({ kind: "section" }), "mb-1", !first && "mt-6")} onClick={() => fold(`section-${key}`, !open)}>
       {heading(label, open)}
       {!open && inside(members)}
-      {first && (
-        <Tooltip text={t("nav.hideSidebar", { key: keycap("sidebar") })}>
-          <IconButton icon={PanelLeft} size="xs" iconSize={16} label={t("nav.hideSidebar", { key: keycap("sidebar") })} excludeFromTabOrder className={cx(ROW_TOOL, "opacity-0 transition-opacity duration-(--dur-fast) group-hover/side:opacity-100 [@media(hover:none)]:opacity-100")} onPress={onFold} />
-        </Tooltip>
-      )}
       <Tooltip text={add}>
         <IconButton icon={Plus} size="xs" iconSize={18} label={add} excludeFromTabOrder className={ROW_TOOL} onPress={onAdd} />
       </Tooltip>
@@ -284,69 +305,80 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
     <div className="group/side flex h-full min-h-0 flex-col animate-[zr-fade_var(--dur)_ease-out]">
       <div className={LISTS} data-reorder-scroll>
         <DropSlot at={reorder.slot} />
-        {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `tree` spread of useNavTree, which the rule cannot see. */}
-        <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="flex flex-col gap-0.5">
-          {title(PROJECTS, t("nav.projects"), projectsOpen, top.filter((c) => c.projectId !== null), t("nav.newProject"), () => setDialog({ kind: "newProject" }), true)}
-          {projectsOpen && (
-            <>
-            {projectGroups.map(({ project: p, members, group, expanded }) => {
-              const id = `project-${p.id}`
-              const active = openProject === p.id || (!expanded && here === p.id) // folded over the open chat, it stands for it
-              return (
-                <div key={p.id} className="flex flex-col gap-0.5" data-reorder-block={projectsGroup.drag(p.id)}>
-                  {/* biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see. */}
-                  {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer. */}
-                  {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see. */}
-                  <div
-                    {...listsNav.row(id)}
-                    {...reorder.dragProps(projectsGroup.drag(p.id), p.id)}
-                    aria-level={1}
-                    aria-expanded={expanded}
-                    aria-current={openProject === p.id ? "page" : undefined}
-                    className={rowStyles({ kind: "project" })}
-                    data-active={active || undefined}
-                    // In Projects a press opens its page; beside a chat, its chats.
-                    onClick={() => (inProjects ? navigate(paths.project(p.id)) : fold(id, !expanded))}
-                    onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
-                  >
-                    {active && <ActiveMarker of="lists" />}
-                    {heading(p.name, expanded)}
-                    <RowEnd rest={(!expanded && inside(members)) || (prefs.pinned.includes(p.id) && <Pin size={12} role="img" aria-label={m("pinned")} />)}>
-                      <Menu
-                        trigger={<IconButton icon={More} size="xs" iconSize={16} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
-                        items={[
-                          { id: "overview", label: t("project.overview") },
-                          { id: "new", label: t("nav.newChatIn", { name: p.name }) },
-                          ...keeping(p.id),
-                          { id: "delete", label: t("project.deleteAction"), danger: true }
-                        ]}
-                        onAction={(a) => (a === "overview" ? navigate(paths.project(p.id)) : a === "new" ? navigate(paths.home(p.id)) : a === "pin" ? pin(p.id) : a === "hide" ? hide(p.id) : setDialog({ kind: "deleteProject", project: p }))}
-                      />
-                      <IconButton icon={Plus} size="xs" iconSize={16} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} onPress={() => navigate(paths.home(p.id))} />
-                    </RowEnd>
-                  </div>
-                  {expanded && (
-                    <>
-                      {loaded && members.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}
-                      {group.visible.map((c) => chatRow(c, group.drag(c.id)))}
-                      {moreRow(p.id, group, 2)}
-                    </>
-                  )}
-                </div>
-              )
-            })}
-            {moreRow(PROJECTS, projectsGroup, 1)}
-            </>
-          )}
-          {title(LOOSE, t("nav.channels"), looseOpen, loose, t("channel.new"), () => setDialog({ kind: "channel", projectId: null }))}
-            {looseOpen && (
+        {/* Titles with nothing under them would read as "you have none": the lists come whole. */}
+        {!loaded && failed === undefined ? <Skeleton rows={8} row="line" label={t("common.loading")} className="gap-4.5 px-2.5 pt-3" /> : (
+          // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `tree` spread of useNavTree, which the rule cannot see.
+          <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="flex flex-col gap-0.5">
+            {title(PROJECTS, t("nav.projects"), projectsOpen, top.filter((c) => c.projectId !== null), t("nav.newProject"), () => setDialog({ kind: "newProject" }), true)}
+            {projectsOpen && (
               <>
-                {loaded && loose.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}
-                {looseGroup.visible.map((c) => chatRow(c, looseGroup.drag(c.id)))}
-                {moreRow(LOOSE, looseGroup, 2)}
+              {projectGroups.map(({ project: p, members, group, expanded }) => {
+                const id = `project-${p.id}`
+                const ProjectIcon = expanded ? FolderOpen : Folder
+                const active = openProject === p.id || (!expanded && here === p.id) // folded over the open chat, it stands for it
+                return (
+                  <div key={p.id} className="flex flex-col gap-0.5" data-reorder-block={projectsGroup.drag(p.id)}>
+                    {/* biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see. */}
+                    {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer. */}
+                    {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see. */}
+                    <div
+                      {...listsNav.row(id)}
+                      {...reorder.dragProps(projectsGroup.drag(p.id), p.id)}
+                      aria-level={1}
+                      aria-expanded={expanded}
+                      aria-current={openProject === p.id ? "page" : undefined}
+                      className={rowStyles({ kind: "project" })}
+                      data-active={active || undefined}
+                      // Its page; its icon folds its chats.
+                      onClick={() => navigate(paths.project(p.id))}
+                      onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
+                    >
+                      {active && <ActiveMarker of="lists" />}
+                      {/* The tree folds it with ← and →: this is for the pointer. Under it the folder gives way to the chevron. */}
+                      <button type="button" tabIndex={-1} aria-label={m(expanded ? "foldIt" : "openIt", { name: p.name })} className="group/fold -my-1 -ml-1 grid size-6 touch:size-11 flex-none cursor-default place-items-center rounded-control-sm border-0 bg-transparent p-0 text-inherit hover:bg-control-active"
+                        onClick={(e) => (e.stopPropagation(), fold(id, !expanded))}>
+                        <ProjectIcon size={16} aria-hidden className={cx(ROW_ICON, "col-start-1 row-start-1 [@media(hover:hover)]:group-hover/row:opacity-0")} style={p.color ? { color: hueColor(p.color) } : undefined} />
+                        <ChevronDown size={16} aria-hidden data-open={expanded || undefined} className="col-start-1 row-start-1 -rotate-90 text-fg-secondary opacity-0 transition-[rotate] duration-150 data-[open]:rotate-0 [@media(hover:hover)]:group-hover/row:opacity-100 motion-reduce:transition-none" />
+                      </button>
+                      <RowTitle>{p.name}</RowTitle>
+                      <RowEnd rest={(!expanded && inside(members)) || (prefs.pinned.includes(p.id) && <Pin size={12} role="img" aria-label={m("pinned")} />)}>
+                        <Menu
+                          trigger={<IconButton icon={More} size="xs" iconSize={16} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} data-more={id} />}
+                          items={[
+                            { id: "overview", label: t("project.overview") },
+                            { id: "new", label: t("nav.newChatIn", { name: p.name }) },
+                            { id: "color", label: m("folderColor") },
+                          ...keeping(p.id),
+                            { id: "delete", label: t("project.deleteAction"), danger: true }
+                          ]}
+                          onAction={(a) => (a === "overview" ? navigate(paths.project(p.id)) : a === "new" ? navigate(paths.home(p.id)) : a === "color" ? setDialog({ kind: "color", projectId: p.id }) : a === "pin" ? pin(p.id) : a === "hide" ? hide(p.id) : setDialog({ kind: "deleteProject", project: p }))}
+                        />
+                        <IconButton icon={Plus} size="xs" iconSize={16} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={ROW_TOOL} onPress={() => navigate(paths.home(p.id))} />
+                      </RowEnd>
+                    </div>
+                    {expanded && (
+                      <>
+                        {loaded && members.length === 0 && <p className={cx(EMPTY, "pl-8.5")}>{t("nav.noChannels")}</p>}
+                        {group.visible.map((c) => chatRow(c, group.drag(c.id)))}
+                        {moreRow(p.id, group, 2)}
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+              {moreRow(PROJECTS, projectsGroup, 1)}
               </>
             )}
-        </div>
+            {title(LOOSE, t("nav.channels"), looseOpen, loose, t("channel.new"), () => setDialog({ kind: "channel", projectId: null }))}
+              {looseOpen && (
+                <>
+                  {loaded && loose.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}
+                  {looseGroup.visible.map((c) => chatRow(c, looseGroup.drag(c.id)))}
+                  {moreRow(LOOSE, looseGroup, 2)}
+                </>
+              )}
+          </div>
+        )}
         {/* The words of `Failed` (components/loaded.tsx) on one line: its scene is for a screen, and the open one draws it. */}
         {failed !== undefined && (
           <div role="alert" className="mt-2 flex items-center justify-between gap-2 pl-2.5 text-small text-fg-muted">
@@ -372,6 +404,7 @@ export function Sidebar({ onFold }: { onFold: () => void }) {
           }}
         />
       )}
+      {coloring && <FolderColorDialog key={coloring.id} project={coloring} onClose={closeDialog} />}
       {dialog?.kind === "newProject" && <NewProjectDialog onClose={closeDialog} onCreated={(id) => (closeDialog(), navigate(paths.project(id)))} />}
       {dialog?.kind === "channel" && <ChannelNewDialog projectId={dialog.projectId} onClose={closeDialog} onOpened={(id) => (closeDialog(), navigate(paths.chat(id)))} />}
     </div>

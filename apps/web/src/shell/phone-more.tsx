@@ -22,7 +22,7 @@ export default function PhoneMore() {
   const link = (Icon: ZIcon, title: string, path: string, count = 0) => (
     <SettingLink key={path} lead={<Icon size={20} aria-hidden />} title={title} {...(count > 0 && { end: <span className="flex items-center gap-2 text-small text-fg-muted"><i className="size-2 rounded-full bg-warning" aria-hidden />{count}</span> })} onPress={() => navigate(path)} />
   )
-  const places = mergePlaces(prefs.places, PLACES.map((p) => p.id)).flatMap((id) => PLACES.filter((p) => p.id === id && !TABS.includes(p.id)))
+  const places = mergePlaces(prefs.places, PLACES.map((p) => p.id)).flatMap((id) => PLACES.filter((p) => p.id === id && !p.tool && !TABS.includes(p.id)))
   return (
     <Page>
       <TopBar title={moreLabel()} />

@@ -7,6 +7,7 @@ import { AgentFace, Button, Card, Select, Spinner, usePhone, iconTileStyles } fr
 import { ChevronRight, ListCheck, CommentIcon } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
+import { agentOptions } from "../../components/agent-options"
 import { Failed, Loading } from "../../components/loaded"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
@@ -23,6 +24,7 @@ import { SetupNotice, useMissing } from "../../shell/setup-notice"
 import { KIND_ICON } from "../artifacts/kind-icons"
 import { useShell } from "../../shell/store"
 import { PhoneHomeBar } from "../../shell/phone-tabs"
+import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, Today } from "../../shell/types"
 import { due } from "./activity"
 import { callable } from "../../shell/crew"
@@ -31,9 +33,9 @@ import { shownOf } from "../../artifacts/shared/shown-title"
 import { lastActivity, recentWork, upcomingMeeting } from "./resume"
 import { useOpenNewAgent } from "../agents/new-agent/new-agent-host"
 import { isEmpty, onRecover, recall, recover, remember, retryFor } from "./memory"
-import { Section } from "./section"
+import { CARD, Section } from "./section"
 import { Brief, Day, useTimeline, Working } from "./side"
-import { CARD, Waiting } from "./waiting"
+import { Waiting } from "./waiting"
 import { greetingAt, m } from "./messages"
 import { suggestionsFor } from "./suggest"
 import { crewOf, joining, membersOf, nobody, placeOf } from "./scope"
@@ -219,15 +221,24 @@ export default function Home() {
   const laterRun = nextRun && !moments.some((x) => x.routineId === nextRun.id && x.state === "next") ? nextRun : undefined
   const [needsShown, workingShown, briefShown] = [listed && shownAs("needsYou"), listed && shownAs("working"), shownAs("brief")]
   const onlyNext = briefShown === "rows" && brief && brief.needs.length + brief.found.length + brief.quiet === 0 && !laterRun
+  const dateLine = new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(new Date())
+  const Greeting = phone ? "h1" : "h2" // on a wider window the bar has the h1
   return (
-    <div className="@container">
+    <div className="@container h-full">
       {phone && <PhoneHomeBar />}
-      <div className="mx-auto flex w-full max-w-180 flex-col gap-12 px-10 pt-16 pb-18 phone:px-(--page-pad) phone:pt-2 phone:pb-8 @[1100px]:grid @[1100px]:max-w-none @[1100px]:grid-cols-[minmax(0,660px)_320px] @[1100px]:items-start @[1100px]:justify-center @[1100px]:gap-x-20 @[1100px]:has-[>aside:empty]:grid-cols-[minmax(0,660px)]">
-        <div className="flex min-w-0 flex-col gap-12 phone:contents">
-          <div className="flex min-w-0 flex-col gap-6">
+      {!phone && (
+        <TopBar title={t("nav.homeScreen")}>
+          <span className="text-small text-fg-muted first-letter:uppercase">{dateLine}</span>
+        </TopBar>
+      )}
+      {/* The work in the middle, what goes on beside it; each scrolls by itself. On a narrow window that goes under the work. */}
+      <div className="flex flex-col phone:gap-8 phone:px-(--page-pad) phone:pt-2 phone:pb-8 @[980px]:h-full @[980px]:flex-row">
+        <div className="zr-fade-end min-w-0 phone:contents @[980px]:flex-1 @[980px]:overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-180 min-w-0 flex-col gap-9 px-(--page-pad) pt-10 pb-12 phone:contents">
+          <div className="flex min-w-0 flex-col gap-5">
             <header>
-              <p className="m-0 text-small text-fg-muted first-letter:uppercase">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</p>
-              <h1 className="m-0 mt-1 text-headline leading-headline font-semibold tracking-[-0.03em] text-balance">{person ? m(greetingAt(new Date().getHours()), { name: person }) : t("home.title")}</h1>
+              <p className="m-0 hidden text-small text-fg-muted first-letter:uppercase phone:block">{dateLine}</p>
+              <Greeting className="m-0 text-metric leading-metric font-semibold tracking-[-0.02em] text-balance phone:mt-1 phone:text-headline phone:leading-headline phone:tracking-[-0.03em]">{person ? m(greetingAt(new Date().getHours()), { name: person }) : t("home.title")}</Greeting>
             </header>
             <div className="flex w-full flex-col gap-2 [&_.zr-field-label]:sr-only">
               <MessageBox
@@ -296,7 +307,9 @@ export default function Home() {
             </Section>
           )}
         </div>
-        <aside className="flex min-w-0 flex-col gap-12 empty:hidden @[1100px]:pt-2">
+        </div>
+        {/* The same titles and cards as the work, on the same page: what goes on beside it, not a panel. */}
+        <aside className="zr-fade-end flex min-w-0 flex-none flex-col gap-8 px-(--page-pad) pb-10 empty:hidden phone:px-0 phone:pb-0 not-phone:@max-[980px]:mx-auto not-phone:@max-[980px]:w-full not-phone:@max-[980px]:max-w-180 @[980px]:w-88 @[980px]:overflow-x-hidden @[980px]:overflow-y-auto @[980px]:pt-10">
           {listed && <Working loading={workingShown === "loading"} chats={working} agents={callableNow} />}
           <Day moments={moments} />
           {briefShown && !onlyNext && <Brief shown={briefShown} today={brief} routines={routineList} nextRun={laterRun} onRetry={today.reload} />}
@@ -308,6 +321,7 @@ export default function Home() {
 
 /** Who answers: the crew's faces (a project with a crew), or a picker of the agents that can be called. */
 function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; callable: readonly Agent[]; single: Agent | undefined; onPick: (id: string) => void }) {
+  const { agents } = useShell()
   if (crew.length > 0) {
     return (
       <span className="inline-flex h-(--control-h-xs) items-center gap-1.5 rounded-full bg-control pr-2.5 pl-1 text-small font-medium">
@@ -317,7 +331,7 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
     )
   }
   if (callable.length === 0) return null
-  return <Select variant="toolbar" size="sm" label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a, i) => ({ id: a.id, label: a.name, hint: a.title || undefined, mark: <AgentFace name={a.name} color={a.color} position={i} size={20} /> }))} placeholder={t("home.addAgents")} />
+  return <Select variant="toolbar" size="sm" label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={agentOptions(callable, agents)} placeholder={t("home.addAgents")} />
 }
 
 /** One line of a list in the left column: a quiet mark, the title, what it is under it, a chevron. */

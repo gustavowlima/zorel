@@ -17,6 +17,8 @@ export interface ProjectPatch {
   agentIds?: string[]
   teamIds?: string[]
   sharedBrowser?: boolean
+  /** Its folder's colour, one an agent can have; null clears it. */
+  color?: string | null
 }
 
 /** A custom connector as the engine creates it (the engine's NewMcpServer). */

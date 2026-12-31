@@ -43,32 +43,29 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
           <Failed onRetry={data.keys.reload} text={t("providers.loadFailed")} />
         ) : data.keys.state.kind === "loading" ? (
           <SkeletonRows label={t("common.loading")} />
+        ) : editing ? (
+          <form className="flex flex-col gap-3 py-3" onSubmit={(e) => (e.preventDefault(), value.trim() && void save(value.trim()))}>
+            {/* biome-ignore lint/a11y/noAutofocus: the field only mounts after the user chose to paste a key, so focus follows that intent */}
+            <Field label={t("providers.pasteKey", { name })} autoFocus type="password" autoComplete="off" spellCheck="false" placeholder={t("keys.paste")} value={value} onChange={setValue} />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" onPress={() => { setEditing(false); setValue("") }}>{t("common.cancel")}</Button>
+              <Button type="submit" variant="primary" size="sm" isDisabled={value.trim() === ""}>{t("common.save")}</Button>
+            </div>
+          </form>
         ) : (
-          <>
-            <SettingRow
-              title={subscription ? t("providers.keyInstead", { name }) : t("providers.pasteKey", { name })}
-              hint={info?.fromEnv ? t("keys.fromEnv") : info?.set ? t("providers.keySaved") : t("providers.noKey")}
-              control={
-                <>
-                  {/* A key set in the server's environment cannot be replaced here. */}
-                  {!info?.fromEnv && (
-                    <Button variant="secondary" size="sm" onPress={() => setEditing(true)}>{info?.set ? t("providers.replaceKey") : t("providers.addKey")}</Button>
-                  )}
-                  {info?.set && !info.fromEnv && <Button size="sm" onPress={() => setClearing(true)}>{t("common.remove")}</Button>}
-                </>
-              }
-            />
-            {editing && (
-              <div className="flex flex-col gap-2 py-3">
-                {/* biome-ignore lint/a11y/noAutofocus: the field only mounts after the user chose to paste a key, so focus follows that intent */}
-                <Field label={t("providers.pasteKey", { name })} autoFocus type="password" autoComplete="off" spellCheck="false" placeholder={t("keys.paste")} value={value} onChange={setValue} onKeyDown={(e) => e.key === "Enter" && value.trim() && void save(value.trim())} />
-                <div className="flex flex-none items-center gap-2">
-                  <Button size="sm" onPress={() => { setEditing(false); setValue("") }}>{t("common.cancel")}</Button>
-                  <Button variant="primary" size="sm" isDisabled={value.trim() === ""} onPress={() => void save(value.trim())}>{t("common.save")}</Button>
-                </div>
-              </div>
-            )}
-          </>
+          <SettingRow
+            title={subscription ? t("providers.keyInstead", { name }) : t("providers.pasteKey", { name })}
+            hint={info?.fromEnv ? t("keys.fromEnv") : info?.set ? t("providers.keySaved") : t("providers.noKey")}
+            control={
+              <>
+                {/* A key set in the server's environment cannot be replaced here. */}
+                {!info?.fromEnv && (
+                  <Button variant="secondary" size="sm" onPress={() => setEditing(true)}>{info?.set ? t("providers.replaceKey") : t("providers.addKey")}</Button>
+                )}
+                {info?.set && !info.fromEnv && <Button size="sm" onPress={() => setClearing(true)}>{t("common.remove")}</Button>}
+              </>
+            }
+          />
         )}
       </SettingsGroup>
       {error && <Note tone="danger">{error}</Note>}

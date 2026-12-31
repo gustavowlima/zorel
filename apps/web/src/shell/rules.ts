@@ -2,6 +2,7 @@
 // is worded, the palette's matching, what waits on the person.
 import { addressIn } from "@zorel/client"
 import { phraseParams, t } from "@zorel/i18n"
+import { fold } from "./crew"
 import { agentName } from "./labels"
 import type { Agent, Approval, Task, UncertainStep } from "./types"
 
@@ -12,10 +13,15 @@ const SEARCH_MIN_CHARS = 2
 /** How long typing must pause before the messages are searched, in milliseconds. */
 export const SEARCH_PAUSE_MS = 180
 
-/** What is typed, trimmed and lowercased: the form every match compares. */
-export const query = (typed: string) => typed.trim().toLowerCase()
-/** Whether `text` holds the query, ignoring case; an empty query holds everything. */
-export const holds = (text: string, q: string) => q === "" || text.toLowerCase().includes(q)
+/** What is typed, trimmed, without case or accents: the form every match compares. */
+export const query = (typed: string) => fold(typed.trim())
+/** Whether `text` holds the query, ignoring case and accents; an empty query holds everything. */
+export const holds = (text: string, q: string) => q === "" || fold(text).includes(q)
+/** `text` cut around the first place it holds the query: before, the words as written, after. */
+export function around(text: string, q: string): readonly [string, string, string] {
+  const at = q && fold(text).length === text.length ? fold(text).indexOf(q) : -1 // folding kept every letter's place
+  return at < 0 ? [text, "", ""] : [text.slice(0, at), text.slice(at, at + q.length), text.slice(at + q.length)]
+}
 /** Whether the messages are searched for this query (two characters or more, counted as characters). */
 export const searchesMessages = (q: string) => [...q].length >= SEARCH_MIN_CHARS
 

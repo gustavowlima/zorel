@@ -5,11 +5,11 @@
 // Restore; a file's with where it comes from, its switch, who uses it and the file itself.
 import { EngineError } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Collapse, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingLink, SettingRow, SearchField, cx } from "@zorel/ui"
+import { Button, Collapse, Dialog, Field, Switch, SettingsGroup, Note, SettingLink, SettingRow, SearchField, cx, DialogActions, SelectField } from "@zorel/ui"
 import { Archive, ChevronRight, Pencil, Plus, Undo } from "@zorel/icons"
 import { type ReactNode, useEffect, useState } from "react"
 import Markdown from "react-markdown"
-import { useNavigate } from "react-router"
+import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../../engine"
 import { type Resource, useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
@@ -19,9 +19,8 @@ import { fileCounts, lineDiff, scopeParts, SEARCH_FROM, skillLists, stripFrontMa
 import { shell } from "./shell"
 import type { Agent, FileSkill, Memory, MemoryVersion, Project } from "./types"
 import { MONO } from "../parts"
-import { Actions, Column, ErrorLine, FieldBlock, GROUP_TITLE, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
+import { Column, ErrorLine, FieldBlock, LinkButton, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
 import { UsedByBadge, UsedByField, useUsedBy } from "./used-by"
-import { BackButton } from "./ui"
 import { Failed } from "../../../components/loaded"
 import { isTeammate, usedBy, usedByLabel } from "../../agents/rules"
 
@@ -34,15 +33,12 @@ const DIFF_TONE = { context: "", added: "bg-diff-add", removed: "bg-diff-del" } 
 const DIFF_NUMBER = "w-[3ch] flex-none text-right text-fg-dim"
 
 /** A skill page's head: what it is, its name, then whatever says more. */
-function PageHead({ kind, title, children, onBack }: { onBack: () => void; kind: string; title: string; children?: ReactNode }) {
+function PageHead({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <BackButton label={t("settings.skills")} onPress={onBack} />
-      <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-        <h2 className="m-0 text-title leading-title font-semibold">{title}</h2>
-        <Muted>{kind}</Muted>
-        {children}
-      </div>
+    <div className="-mb-6 flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere] phone:-mb-4">
+      <h2 className="m-0 text-title leading-title font-semibold">{title}</h2>
+      <Muted>{kind}</Muted>
+      {children}
     </div>
   )
 }
@@ -50,13 +46,18 @@ function PageHead({ kind, title, children, onBack }: { onBack: () => void; kind:
 const sourceOf = (f: FileSkill) => t(`skills.source.${f.source}` as const)
 
 export default function Skills() {
-  const [page, setPage] = useState<Page>({ kind: "list" })
+  // The open skill is in the address, so the top bar has the way back.
+  const [params, setParams] = useSearchParams()
+  const skill = params.get("skill")
+  const path = params.get("file")
+  const page: Page = skill ? { kind: "zorel", id: skill } : path ? { kind: "file", path } : { kind: "list" }
+  const setPage = (p: Page) => setParams(p.kind === "zorel" ? { skill: p.id } : p.kind === "file" ? { file: p.path } : {})
   const memories = useResource(engine.settingsB.memories, ["memories"])
   const files = useResource(engine.settingsB.fileSkills)
   const agents = useResource(engine.agents.list, ["agents"])
   const projects = useResource(engine.settingsB.projects, ["projects"])
   const team: Agent[] = agents.state.kind === "ready" ? [...agents.state.data] : []
-  const back = () => setPage({ kind: "list" })
+  const back = () => setParams({}, { replace: true })
   const ctx = {
     team,
     projects: projects.state.kind === "ready" ? projects.state.data : [],
@@ -77,7 +78,7 @@ export default function Skills() {
           }
           if (page.kind === "file") {
             const f = files.state.kind === "ready" ? files.state.data.find((x) => x.path === page.path) : undefined
-            if (f) return <FileSkillPage key={f.path} file={f} team={team} onBack={back} onChanged={files.reload} />
+            if (f) return <FileSkillPage key={f.path} file={f} team={team} onChanged={files.reload} />
           }
           return <SkillsList memories={all} files={files} ctx={ctx} onOpen={setPage} onCreated={memories.reload} />
         }}
@@ -257,18 +258,15 @@ function NewSkillDialog({ ctx, onClose, onCreated }: { ctx: Ctx; onClose: () => 
   return (
     <Dialog title={t("knowledge.newSkill")} isOpen onClose={onClose} size="lg">
       <FieldBlock className="gap-4">
-        <FieldBlock>
-          <RowTitle>{t("knowledge.scope")}</RowTitle>
-          <Select label={t("knowledge.scope")} options={options} value={scope} onChange={setScope} />
-        </FieldBlock>
+        <SelectField label={t("knowledge.scope")} options={options} value={scope} onChange={setScope} />
         <Field autoFocus label={t("knowledge.titleField")} value={title} onChange={setTitle} />
-        <Field multiline label={t("knowledge.steps")} value={steps} onChange={setSteps} />
+        <Field multiline inputClassName="min-h-56" label={t("knowledge.steps")} value={steps} onChange={setSteps} />
         {forAgents && <UsedByField state={used} team={ctx.team} />}
         {error && <ErrorLine>{error}</ErrorLine>}
-        <Actions className="justify-end">
+        <DialogActions>
           <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" isDisabled={!ready} onPress={create}>{t("common.create")}</Button>
-        </Actions>
+        </DialogActions>
       </FieldBlock>
     </Dialog>
   )
@@ -296,15 +294,21 @@ function ZorelSkill({ memory: m, ctx, onBack, onChanged }: { memory: Memory; ctx
     )
   return (
     <>
-      <PageHead onBack={onBack} kind={t("knowledge.skill")} title={titleOf(m)}>
-        <Muted>{meta}</Muted>
-        {chat && (
-          <Button className="-ml-2 self-start" variant="ghost" size="sm" onPress={() => navigate(`/chat/${chat.id}`)}>
-            {t("knowledge.fromChat", { chat: chat.title })}
-          </Button>
+      {!editing && (
+        <PageControls>
+          {active && <Button variant="ghost" onPress={() => setState("forgotten")}><Archive size={16} aria-hidden />{t("settings.archive")}</Button>}
+          {forgotten && <Button onPress={() => setState("active")}><Undo size={16} aria-hidden />{t("knowledge.restore")}</Button>}
+          {!forgotten && <Button onPress={() => setEditing(true)} data-testid="skill-edit"><Pencil size={16} aria-hidden />{t("common.edit")}</Button>}
+        </PageControls>
+      )}
+      <PageHead kind={meta} title={titleOf(m)}>
+        {((limitable && !editing) || chat) && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {limitable && !editing && <UsedByBadge ids={m.agents ?? []} team={ctx.team} />}
+            {chat && <LinkButton className="text-left text-small" onClick={() => navigate(`/chat/${chat.id}`)}>{t("knowledge.fromChat", { chat: chat.title })}</LinkButton>}
+          </div>
         )}
       </PageHead>
-      {limitable && !editing && <div><UsedByBadge ids={m.agents ?? []} team={ctx.team} /></div>}
       {forgotten && <Note>{t("knowledge.state.forgotten")}</Note>}
       {editing ? (
         <EditForm memory={m} limitable={limitable} team={ctx.team} onCancel={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged())} />
@@ -312,13 +316,6 @@ function ZorelSkill({ memory: m, ctx, onBack, onChanged }: { memory: Memory; ctx
         <Panel className={MARKDOWN}><Markdown>{m.text}</Markdown></Panel>
       )}
       {error && <ErrorLine>{error}</ErrorLine>}
-      {!editing && (
-        <Actions>
-          {!forgotten && <Button size="sm" onPress={() => setEditing(true)} data-testid="skill-edit"><Pencil size={16} aria-hidden />{t("common.edit")}</Button>}
-          {active && <Button size="sm" onPress={() => setState("forgotten")}>{t("settings.archive")}</Button>}
-          {forgotten && <Button size="sm" onPress={() => setState("active")}>{t("knowledge.restore")}</Button>}
-        </Actions>
-      )}
       {active && !editing && <Versions key={m.text} memory={m} onRestored={onChanged} />}
     </>
   )
@@ -343,13 +340,13 @@ function EditForm({ memory: m, limitable, team, onCancel, onSaved }: { memory: M
   return (
     <FieldBlock className="gap-4">
       <Field label={t("knowledge.titleField")} value={title} onChange={setTitle} />
-      <Field multiline label={t("knowledge.steps")} value={steps} onChange={setSteps} />
+      <Field multiline inputClassName="min-h-56" label={t("knowledge.steps")} value={steps} onChange={setSteps} />
       {limitable && <UsedByField state={used} team={team} />}
       {error && <ErrorLine>{error}</ErrorLine>}
-      <Actions>
-        <Button variant="primary" size="sm" isDisabled={!ready} onPress={save} data-testid="skill-save">{t("common.save")}</Button>
-        <Button size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
-      </Actions>
+      <div className="flex justify-end gap-2">
+        <Button onPress={onCancel}>{t("common.cancel")}</Button>
+        <Button variant="primary" isDisabled={!ready} onPress={save} data-testid="skill-save">{t("common.save")}</Button>
+      </div>
     </FieldBlock>
   )
 }
@@ -365,20 +362,21 @@ function Versions({ memory: m, onRestored }: { memory: Memory; onRestored: () =>
   if (list.length === 0) return null
   const restore = (id: string) => void engine.settingsB.restoreSkillVersion(m.id, id).then(() => (onRestored(), reload()), () => {})
   return (
-    <FieldBlock className="gap-3 border-t border-border pt-5">
-      <h3 className={GROUP_TITLE}>{t("knowledge.versions")}</h3>
+    <SettingsGroup title={t("knowledge.versions")}>
       {list.map((v) => {
         const shown = open === v.id
         return (
-          <FieldBlock key={v.id}>
-            <Actions className="justify-between">
-              <Button variant="ghost" size="sm" onPress={() => setOpen(shown ? undefined : v.id)} data-testid={`version-open-${v.id}`}>
-                {`${v.by === "you" ? t("agent.byYou") : v.by} · ${dayMonth(v.at)} ${formatAge(v.at)}`}
-              </Button>
+          <div key={v.id}>
+            <div className="flex items-center gap-3">
+              <button type="button" aria-expanded={shown} className={cx(OPEN_ROW, "min-w-0 flex-1 cursor-default border-0 bg-transparent")} onClick={() => setOpen(shown ? undefined : v.id)} data-testid={`version-open-${v.id}`}>
+                <ChevronRight size={16} aria-hidden className={cx("flex-none text-fg-muted transition-transform duration-(--dur-fast) motion-reduce:transition-none", shown && "rotate-90")} />
+                <RowTitle>{v.by === "you" ? t("agent.byYou") : v.by}</RowTitle>
+                <Muted>{`${dayMonth(v.at)} · ${formatAge(v.at)}`}</Muted>
+              </button>
               <Button variant="ghost" size="sm" onPress={() => restore(v.id)}><Undo size={16} aria-hidden />{t("agent.restore")}</Button>
-            </Actions>
+            </div>
             {shown && (
-              <pre className={cx("m-0 overflow-auto rounded-block bg-code text-small", MONO)} data-testid="version-diff">
+              <pre className={cx("m-0 mb-3 overflow-auto rounded-item bg-code text-small", MONO)} data-testid="version-diff">
                 {lineDiff(v.text, m.text).map((l, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no id and repeat; the list is read-only
                   <div key={i} className={cx("flex gap-2 px-2 whitespace-pre-wrap", DIFF_TONE[l.kind])}>
@@ -389,15 +387,15 @@ function Versions({ memory: m, onRestored }: { memory: Memory; onRestored: () =>
                 ))}
               </pre>
             )}
-          </FieldBlock>
+          </div>
         )
       })}
-    </FieldBlock>
+    </SettingsGroup>
   )
 }
 
 /** A skill on this computer: where it comes from and its file, whether Zorel's agents use it and who among them, and the file itself. */
-function FileSkillPage({ file: f, team, onBack, onChanged }: { file: FileSkill; team: Agent[]; onBack: () => void; onChanged: () => void }) {
+function FileSkillPage({ file: f, team, onChanged }: { file: FileSkill; team: Agent[]; onChanged: () => void }) {
   const used = useUsedBy(f.agents ?? [], team)
   const [error, setError] = useState<string | undefined>()
   // The SKILL.md is read from this computer when it opens (undefined while reading, null when it couldn't be read).
@@ -419,7 +417,7 @@ function FileSkillPage({ file: f, team, onBack, onChanged }: { file: FileSkill; 
   }
   return (
     <>
-      <PageHead onBack={onBack} kind={sourceOf(f)} title={f.name}>
+      <PageHead kind={sourceOf(f)} title={f.name}>
         <Muted className={MONO}>{f.path}</Muted>
       </PageHead>
       {f.description !== "" && <p>{f.description}</p>}

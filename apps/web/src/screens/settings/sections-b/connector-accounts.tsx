@@ -1,16 +1,15 @@
 // Settings › Connectors: one connected service. With one account it is one row; with more, the service heads its accounts,
 // each with its own state and Manage (access, test, reconnect, name, disconnect). Every account is a connector of its own.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Menu, SettingRow } from "@zorel/ui"
+import { Button, Dialog, DialogActions, DialogForm, Menu, SettingRow } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { about } from "./connector-marketplace"
-import { AccountField, ConnectorState, Mark, modeEntries, TestedView } from "./connector-dialogs"
+import { AccountField, CONTROL_LINE, connectorHead, ConnectorState, Mark, modeEntries, TestedView } from "./connector-dialogs"
 import { m } from "./connector-messages"
 import { type ConnectorScope, ScopePill } from "./connector-scope"
 import { accountLabel, type CatalogEntry, mayManageConnector, type Mode, rowState, type Tested } from "./rules/connectors"
 import type { McpServer, SignedIn } from "./types"
-import { Actions } from "./ui"
 
 interface Props {
   entry: CatalogEntry
@@ -40,6 +39,7 @@ export function ConnectedService({ entry: c, accounts, scope, ...rest }: Props) 
     return (
       <div data-testid={`conn-${c.id}`}>
         <SettingRow
+          className={CONTROL_LINE}
           lead={<Mark name={c.name} id={c.id} />}
           anchor={c.name}
           title={<span className="flex items-center gap-2">{c.name}{label && <span className="text-fg-muted">{label}</span>}{pill(only)}</span>}
@@ -117,14 +117,14 @@ export function RenameDialog({ entry, current, taken, onClose, onSave }: { entry
   const used = taken(account)
   const ready = account.trim() !== "" && !used
   return (
-    <Dialog title={m("renameTitle", { name: entry.name })} isOpen onClose={onClose} size="sm">
-      <form className="flex flex-col gap-3" onSubmit={(e) => (e.preventDefault(), ready && onSave(account.trim()))}>
+    <Dialog title={m("renameTitle", { name: entry.name })} header={connectorHead(entry.name, entry.id, m("accountWhy"))} isOpen onClose={onClose}>
+      <DialogForm onSubmit={(e) => (e.preventDefault(), ready && onSave(account.trim()))}>
         <AccountField value={account} onChange={setAccount} used={used} />
-        <Actions className="justify-end">
-          <Button size="sm" onPress={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" size="sm" isDisabled={!ready} data-testid="account-rename">{t("common.save")}</Button>
-        </Actions>
-      </form>
+        <DialogActions>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="primary" isDisabled={!ready} data-testid="account-rename">{t("common.save")}</Button>
+        </DialogActions>
+      </DialogForm>
     </Dialog>
   )
 }

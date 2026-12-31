@@ -2,7 +2,8 @@
 // three ways, switched in the strip: its facts as a list, the same facts as a map, and its pages. The owner tab is shared
 // by the list and the map (as in the GPUI screen), and `?owner=` opens the list on one owner.
 import { t } from "@zorel/i18n"
-import { Segmented } from "@zorel/ui"
+import { Plus } from "@zorel/icons"
+import { Button, Segmented } from "@zorel/ui"
 import { useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
 import { read, write } from "../../platform/local-store"
@@ -41,7 +42,7 @@ export default function Memory() {
 
   return (
     <MemoryContext.Provider value={data}>
-      <TopBar title={t("memory.title")} wide={current !== "facts"} {...(phone && inPage && { back: { label: t("pages.pages"), onPress: () => navigate("/memory/pages") } })}>
+      <TopBar title={t("memory.title")} {...(phone && inPage && { back: { label: t("pages.pages"), onPress: () => navigate("/memory/pages") } })}>
         {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
         <Segmented role="tabs"
@@ -54,9 +55,10 @@ export default function Memory() {
             navigate(view.path)
           }}
         />
+        {current === "pages" && !(phone && inPage) && !location.pathname.endsWith("/new") && <Button variant="primary" onPress={() => navigate("/memory/pages/new")}><Plus size={16} aria-hidden />{t("pages.new")}</Button>}
       </TopBar>
       <section className="mem">
-        <div className="mem-body">
+        <div className="mem-body zr-fade-end">
           {search.bar}
           <Routes>
             <Route index element={<FactsView tab={tab} onTab={setTab} query={query} />} />

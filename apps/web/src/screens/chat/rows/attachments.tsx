@@ -1,7 +1,7 @@
 // The attachments of your message: images as thumbnails that open the viewer (its name, Open original, close), other files as
 // chips that open in their own app. A picture that cannot be read is a chip like any file.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Spinner } from "@zorel/ui"
+import { Button, Dialog, DialogActions, Spinner } from "@zorel/ui"
 import { Paperclip } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { ContentView, type ViewerSource } from "../../../components/viewers"
@@ -33,7 +33,7 @@ const attachmentSource = (a: Attachment, open: () => void): ViewerSource => ({ k
 
 function Chip({ attachment, onFail }: { attachment: Attachment; onFail: (error: unknown) => void }) {
   return (
-    <button type="button" className="inline-flex h-(--control-h-xs) cursor-default items-center gap-1.5 rounded-control bg-control px-2.5 text-small text-fg-secondary [font:inherit] hover:bg-bg-control-hover" title={m("attachment", { name: attachment.name })} onClick={() => openAttachment(attachment).catch(onFail)}>
+    <button type="button" className="inline-flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-control bg-control px-2.5 text-small text-fg-secondary [font-family:inherit] hover:bg-bg-control-hover" title={m("attachment", { name: attachment.name })} onClick={() => openAttachment(attachment).catch(onFail)}>
       <Paperclip size={16} aria-hidden />
       {attachment.name}
     </button>
@@ -53,9 +53,9 @@ function Thumb({ attachment, onFail }: { attachment: Attachment; onFail: (error:
         <div className="flex max-h-[70vh] items-center justify-center [&_img]:max-h-[70vh] [&_img]:max-w-full [&_img]:rounded-card [&_img]:object-contain">
           <ContentView source={attachmentSource(attachment, () => openAttachment(attachment).catch(onFail))} />
         </div>
-        <div className="mt-3 flex justify-end gap-2">
-          <Button size="sm" onPress={() => openAttachment(attachment).catch(onFail)}>{t("chat.openOriginal")}</Button>
-        </div>
+        <DialogActions>
+          <Button onPress={() => openAttachment(attachment).catch(onFail)}>{t("chat.openOriginal")}</Button>
+        </DialogActions>
       </Dialog>
     </>
   )

@@ -1,15 +1,15 @@
-// Step 1 of the New agent modal: search and category chips, "Do zero" always first, then the templates (grouped by
-// category under "All", one flat list for a chip or a query). Keyboard: ↓ from the search enters the grid, arrows move
+// Step 1 of the New agent modal: the search, the categories, then the templates (grouped by category under "All", one flat
+// list for a category or a query). Keyboard: ↓ from the search enters the grid, arrows move
 // card by card in order (roving tabindex), ↑ from the first card goes back to the search, Enter opens.
 import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES, type TemplateCategory } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, EmptyState, HUES, IconButton, SearchField, Segmented, Select } from "@zorel/ui"
-import { Download } from "@zorel/icons"
+import { Button, EmptyState, HUES, IconButton, SearchField } from "@zorel/ui"
+import { Chart, Code, CommentIcon, Download, Grid2x2, Person, Sliders, type ZIcon } from "@zorel/icons"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 import { CATALOG } from "../../settings/sections-b/rules/connectors"
-import { Body, Group } from "./parts"
-import { groupsOf, type TemplateView } from "./rules"
+import { Catalog, CatalogGroup } from "../../../components/catalog"
+import { groupsOf, matches, type TemplateView } from "./rules"
 import { TemplateCard } from "./template-card"
 
 const connectorName = (id: string) => CATALOG.find((c) => c.id === id)?.name ?? id
@@ -33,6 +33,8 @@ export function templateViews(): TemplateView[] {
 
 /** `?template=<id>`: the template picked outside the modal, so it opens already configured. */
 export const TEMPLATE_PARAM = "template"
+
+const ICON: Record<TemplateCategory, ZIcon> = { product: Code, customers: CommentIcon, growth: Chart, ops: Sliders, personal: Person }
 
 /** The arrow keys' step through the cards, in order. */
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
@@ -61,7 +63,7 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
     if (view) onTemplate(view)
   }, [asked])
   const groups = groupsOf(views, TEMPLATE_CATEGORIES, category, query)
-  const count = groups.reduce((n, g) => n + g.items.length, 0)
+  const order = groups.flatMap((g) => g.items) // the arrow keys' order
   const [active, setActive] = useState(0)
   const grid = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -84,12 +86,21 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
     setActive(0)
     if (grid.current) grid.current.scrollTop = 0
   }
-  const chips = [{ id: "all", label: t("newAgent.all") }, ...TEMPLATE_CATEGORIES.map((c) => ({ id: c, label: t(`templates.cat.${c}`) }))]
-  let index = -1 // the card's place in keyboard order
+  const found = views.filter((v) => matches(v, query))
+  const categories = [
+    { id: "all", label: t("newAgent.all"), count: found.length, icon: Grid2x2 },
+    ...TEMPLATE_CATEGORIES.map((c) => ({ id: c, label: t(`templates.cat.${c}`), count: found.filter((v) => v.tpl.category === c).length, icon: ICON[c] }))
+  ]
   return (
-    <>
-      <div className="flex flex-col gap-3 border-b border-border px-6 pb-4 max-[600px]:px-4">
-        <div className="flex items-center gap-2">
+    <Catalog
+      label={t("newAgent.categories")}
+      categories={categories}
+      value={category}
+      onChange={chooseCategory}
+      bodyRef={grid}
+      onBodyKeyDown={onGridKey}
+      bar={
+        <>
           <SearchField
             label={t("newAgent.search")}
             value={query}
@@ -101,36 +112,26 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
           />
           <IconButton className="min-[520px]:hidden" size="md" icon={Download} label={t("newAgent.import")} onPress={onImport} />
           <Button className="max-[520px]:hidden" variant="ghost" onPress={onImport}><Download size={16} aria-hidden />{t("newAgent.import")}</Button>
-        </div>
-        <div className="max-[800px]:hidden [&_.zr-segmented]:w-full [&_.zr-segment]:flex-1 [&_.zr-segment]:justify-center">
-          <Segmented label={t("newAgent.categories")} value={category} onChange={chooseCategory} options={chips} />
-        </div>
-        <div className="min-[800px]:hidden [&_.zr-select-trigger]:w-full">
-          <Select label={t("newAgent.categories")} value={category} onChange={chooseCategory} options={chips} />
-        </div>
-      </div>
-      <Body ref={grid} onKeyDown={onGridKey}>
-        {count === 0 ? (
-          <EmptyState
-            compact
-            scene="agents"
-            title={t("newAgent.empty.title", { query: query.trim() })}
-            hint={t("newAgent.empty.hint")}
-            action={<Button variant="primary" onPress={() => onScratch(query.trim())}>{t("newAgent.empty.action", { query: query.trim() })}</Button>}
-          />
-        ) : (
-          groups.map((group) => (
-            <Group key={group.category ?? "flat"} count={group.items.length} label={group.category ? t(`templates.cat.${group.category}`) : t("newAgent.title")} {...(group.category ? { title: t(`templates.cat.${group.category}`) } : {})}>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(var(--spacing)*65)),1fr))] gap-3">
-                {group.items.map((view) => {
-                  const at = ++index
-                  return <TemplateCard key={view.tpl.id} view={view} query={query} active={active === at} onOpen={() => onTemplate(view)} />
-                })}
-              </div>
-            </Group>
-          ))
-        )}
-      </Body>
-    </>
+        </>
+      }
+    >
+      {order.length === 0 ? (
+        <EmptyState
+          compact
+          scene="agents"
+          title={t("newAgent.empty.title", { query: query.trim() })}
+          hint={t("newAgent.empty.hint")}
+          action={<Button variant="primary" onPress={() => onScratch(query.trim())}>{t("newAgent.empty.action", { query: query.trim() })}</Button>}
+        />
+      ) : (
+        groups.map((group) => {
+          const of = group.category ?? (category === "all" ? null : category)
+          return (
+            <CatalogGroup key={of ?? "flat"} title={of ? t(`templates.cat.${of}`) : undefined} label={of ? undefined : t("newAgent.title")} items={group.items}
+              render={(view) => <TemplateCard key={view.tpl.id} view={view} query={query} active={order.indexOf(view) === active} onOpen={() => onTemplate(view)} />} />
+          )
+        })
+      )}
+    </Catalog>
   )
 }

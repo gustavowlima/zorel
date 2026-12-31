@@ -9,15 +9,22 @@ import type { Core } from "./core"
 // context and the search read; they stay in the table.
 const shown = eq(messages.hidden, false)
 
+const ACCENTS: Record<string, string> = { a: "áàâãäå", c: "ç", e: "éèêë", i: "íìîï", n: "ñ", o: "óòôõö", u: "úùûü", y: "ýÿ" }
+/** The words as a GLOB: each letter as itself with any case and accent; `*`, `?` and `[` as they are. */
+const anyCase = (q: string) =>
+  [...q.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()].map((c) => {
+    const lower = c + (ACCENTS[c] ?? "")
+    return /\p{L}/u.test(c) ? `[${lower}${lower.toUpperCase()}]` : /[*?[]/.test(c) ? `[${c}]` : c
+  }).join("")
+
 export const messagesRepo = ({ db, first, withFiles }: Core) => ({
-  // Messages containing the words (newest first). ponytail: LIKE scan; FTS5 like memory_index when chats grow large.
+  // Messages containing the words, whatever their case or accents (newest first). shortcut: GLOB scan; FTS5 like memory_index when chats grow large.
   searchMessages: (q: string, limit = 30) => {
-    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
     return Effect.orDie(
       db
         .select({ id: messages.id, chatId: messages.chatId, text: messages.text, at: messages.at })
         .from(messages)
-        .where(and(shown, sql`${messages.text} like ${like} escape '\\'`))
+        .where(and(shown, sql`${messages.text} glob ${`*${anyCase(q)}*`}`))
         .orderBy(desc(messages.at))
         .limit(limit)
     )

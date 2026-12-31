@@ -6,11 +6,11 @@ export const MOST_TICKS = 6
 /** The gap kept between two axis labels, in px. */
 export const LABEL_GAP = 8
 
-/** A round top for a value axis: the peak rounded up to 1, 2 or 5 times a power of ten (its half reads round too). */
+/** A round top for a value axis: the peak rounded up to a short step of its power of ten, so the lines fill the plot (its half reads round too). */
 export function niceTop(peak: number): number {
   if (!(peak > 0)) return 1
   const unit = 10 ** Math.floor(Math.log10(peak))
-  const top = [1, 2, 5, 10].map((m) => m * unit).find((t) => t >= peak * 0.999)
+  const top = [1, 2, 3, 4, 5, 6, 8, 10].map((m) => m * unit).find((t) => t >= peak * 0.999)
   return top ?? 10 * unit
 }
 

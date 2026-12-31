@@ -62,7 +62,7 @@ export function destinations(current: string, owners: Owners): string[] {
 }
 
 /** Who sees an owner's facts, in words. */
-function whoSees(scope: string, owners: Owners): string {
+export function whoSees(scope: string, owners: Owners): string {
   if (scope === "user") return t("memory.seenByAll")
   if (scope.startsWith("agent:")) return t("memory.seenByAgent", { name: agentName(scope.slice("agent:".length), owners) })
   return t("memory.seenByProject", { name: ownerName(scope, owners) })
@@ -79,10 +79,6 @@ const groupRule = (scope: string, owners: Owners) =>
     : scope.startsWith("agent:")
       ? t("memory.onlyAgentSees", { name: agentName(scope.slice("agent:".length), owners) })
       : whoSees(scope, owners)
-
-/** The line under the tabs: what the tab lists and who sees it. */
-export const audience = (tab: string, owners: Owners) =>
-  tab === "all" ? t("memory.intro") : tab === "forgotten" ? t("memory.forgottenSub") : whoSees(tab, owners)
 
 /** Teach's placeholder names the owner it adds to. */
 export function teachHint(tab: string, owners: Owners): string {
@@ -117,7 +113,7 @@ export function buildGroups(facts: readonly Memory[], tab: string, query: string
   const found = (m: Memory) => q === "" || m.text.toLowerCase().includes(q)
   if (tab === "forgotten") {
     const gone = facts.filter((m) => m.state === "forgotten").filter(found)
-    return gone.length ? [{ key: "forgotten", title: t("memory.forgottenCount", { count: gone.length }), hint: "", facts: gone, more: null }] : []
+    return gone.length ? [{ key: "forgotten", title: t("memory.forgottenCount", { count: gone.length }), hint: t("memory.forgottenSub"), facts: gone, more: null }] : []
   }
   const active = facts.filter((m) => m.state === "active").filter(found)
   if (tab === "all") {
@@ -170,6 +166,12 @@ export function shownPages(pages: readonly Page[], query: string, scope: string)
     .filter((p) => scope === "" || p.scope === scope)
     .filter((p) => q === "" || `${p.title} ${p.body}`.toLowerCase().includes(q))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt)
+}
+
+/** A page as it is read: a body that opens with the page's own title does not say it twice. */
+export function pageText({ title, body }: Pick<Page, "title" | "body">): string {
+  const [first = "", ...rest] = body.trimStart().split("\n")
+  return first.startsWith("# ") && first.slice(2).trim().toLowerCase() === title.trim().toLowerCase() ? rest.join("\n").trimStart() : body
 }
 
 /** The scopes pages are in, sorted, for the filter. */

@@ -4,13 +4,14 @@
 import { formatAge, formatDuration, t } from "@zorel/i18n"
 import { AgentFace, Button, IconButton, SidePanel } from "@zorel/ui"
 import { Close } from "@zorel/icons"
+import type { ReactNode } from "react"
 import { toneOf, useChatCtx } from "./chat-context"
 import { agentName, joinNames } from "./model/labels"
 import { crewActivity } from "./model/rules"
 import { LiveReply } from "./rows/live-reply"
 import { ReplyRow } from "./rows/reply-row"
 
-export function CrewDrawer({ agentId, now, onClose, onLead, onRemove }: { agentId: string; now: number; onClose: () => void; onLead: () => void; onRemove: () => void }) {
+export function CrewDrawer({ agentId, now, lead, onClose, onLead, onRemove }: { agentId: string; now: number; lead?: ReactNode; onClose: () => void; onLead: () => void; onRemove: () => void }) {
   const ctx = useChatCtx()
   const agent = ctx.agents.find((a) => a.id === agentId)
   if (!agent) return null
@@ -31,12 +32,13 @@ export function CrewDrawer({ agentId, now, onClose, onLead, onRemove }: { agentI
   const mine = ctx.chat.messages.flatMap((m, n) => (m.role === "assistant" && m.agentId === agentId ? [n] : []))
   const live = ctx.chat.lives.filter((l) => l.agentId === agentId)
   return (
-    <SidePanel className="absolute inset-y-0 right-0 z-5 w-120 bg-raised" aria-label={agent.name}>
-      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <AgentFace name={tone.name} color={tone.color} position={tone.position} size={36} />
+    <SidePanel className="bg-canvas" aria-label={agent.name}>
+      <header className="flex min-h-(--topbar-h) flex-none items-center gap-2.5 border-b border-border py-1 pr-3 pl-4">
+        {lead}
+        <AgentFace name={tone.name} color={tone.color} position={tone.position} size={24} />
         <div className="min-w-0 flex-1">
-          <h2 className="m-0">{agent.name}</h2>
-          <p className="m-0 text-small leading-small text-fg-muted">{i === 0 ? `${t("team.lead")} · ${line}` : line}</p>
+          <h2 className="m-0 truncate text-body leading-body font-semibold">{agent.name}</h2>
+          <p className="m-0 truncate text-small leading-small text-fg-muted">{i === 0 ? `${t("team.lead")} · ${line}` : line}</p>
         </div>
         <IconButton icon={Close} label={t("common.close")} onPress={onClose} />
       </header>

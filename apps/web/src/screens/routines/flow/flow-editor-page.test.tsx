@@ -51,7 +51,7 @@ describe("flow editor", () => {
   test("a saved routine's steps show their one-line details, and an edit saves on top of the version it was made on", async () => {
     at("/routines/r1")
     expect(await screen.findByText("Summarize")).toBeTruthy()
-    expect(screen.getByText("Saved · version 3")).toBeTruthy()
+    expect(await screen.findByText("Saved · version 3")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: /^Agent/ }))
     const prompt = await screen.findByLabelText("What to do")
     fireEvent.change(prompt, { target: { value: "Summarize the day" } })
@@ -108,5 +108,24 @@ describe("flow editor", () => {
     fireEvent.change(await screen.findByLabelText("What to do"), { target: { value: "Digest" } })
     fireEvent.click(screen.getByRole("button", { name: "Create routine" }))
     await waitFor(() => expect(engine.routines.remove).toHaveBeenCalledWith("r9"))
+  })
+
+  test("Create pressed with something missing creates nothing and opens the step that misses it", async () => {
+    at("/routines/new")
+    fireEvent.change(await screen.findByPlaceholderText("Morning PR review"), { target: { value: "Digest" } })
+    const step = await screen.findByRole("button", { name: /^Agent/, expanded: true })
+    fireEvent.click(step)
+    expect(step.getAttribute("aria-expanded")).toBe("false")
+    fireEvent.click(screen.getByRole("button", { name: "Create routine" }))
+    await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"))
+    expect(engine.routines.create).not.toHaveBeenCalled()
+  })
+
+  test("a step is removed from its menu", async () => {
+    at("/routines/r1")
+    fireEvent.click(await screen.findByRole("button", { name: "Actions for Agent" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove step" }))
+    await waitFor(() => expect(screen.queryByText("Summarize")).toBeNull())
+    expect(screen.getByText("Unsaved changes")).toBeTruthy()
   })
 })

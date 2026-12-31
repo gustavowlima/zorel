@@ -1,9 +1,8 @@
 // What a command an agent left running is printing (spec 063), beside the chat: whose it is, how it stands and Stop, the
 // command, and its output, live. It stays at the end while the person is there; scrolled up, it waits for them.
 import { t } from "@zorel/i18n"
-import { ChevronLeft } from "@zorel/icons"
-import { AgentFace, Button, Drawer, IconButton, cx } from "@zorel/ui"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { AgentFace, Button, Drawer, cx } from "@zorel/ui"
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { toneOf } from "./chat-context"
@@ -56,13 +55,14 @@ interface WaitDrawerProps {
   /** The command's id. */
   id: string
   agents: ReadonlyArray<Agent>
-  /** Opened from inside a task's drawer: the way back to it. */
-  onBack?: () => void
-  onClose: () => void
+  /** The way back to what it was opened from. */
+  lead?: ReactNode
+  /** None: inside a dialog, which has its own X. */
+  onClose?: (() => void) | undefined
   className?: string
 }
 
-export function WaitDrawer({ chatId, id, agents, onBack, onClose, className }: WaitDrawerProps) {
+export function WaitDrawer({ chatId, id, agents, lead, onClose, className }: WaitDrawerProps) {
   const { state } = useResource(() => engine.tasks.waits(chatId), ["tasks"], `waits:${chatId}`)
   const wait = state.kind === "ready" ? state.data.find((w) => w.id === id) : undefined
   const { said, failed } = useOutput(wait)
@@ -86,7 +86,7 @@ export function WaitDrawer({ chatId, id, agents, onBack, onClose, className }: W
   return (
     <Drawer
       title={<span className="line-clamp-2 wrap-anywhere">{wait?.why ?? ""}</span>}
-      lead={onBack ? <IconButton icon={ChevronLeft} label={m("waitBack")} onPress={onBack} /> : undefined}
+      lead={lead}
       label={m("waitPanel", { name: wait?.why ?? "" })}
       closeLabel={t("common.close")}
       resizeLabel={m("waitResize")}

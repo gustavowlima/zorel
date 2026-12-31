@@ -2,7 +2,7 @@
 // carries the artifact (and what is selected) to the turn as structured context, shown as chips; under the header, the
 // card of what the agent's latest run changed with "Desfazer tudo".
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
-import { Button, EmptyState, IconButton, Menu, SidePanel } from "@zorel/ui"
+import { Button, EmptyRow, IconButton, Menu, SidePanel } from "@zorel/ui"
 import { ChevronDown, CommentIcon, Plus, Close, Undo } from "@zorel/icons"
 import { useMemo, useState } from "react"
 import { engine } from "../../engine"
@@ -91,7 +91,9 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
         ) : chatId ? (
           <ChatScreen key={chatId} chatId={chatId} embedded bar={chips} artifact={context} />
         ) : ready ? (
-          <EmptyState scene="chat" compact title={m("emptyTitle")} hint={failed ? m("newFailed") : m("emptyHint")} action={<Button size="sm" onPress={() => setDrafting(true)}>{m("start")}</Button>} />
+          <div className="p-3">
+            <EmptyRow title={m("emptyTitle")} hint={failed ? m("newFailed") : m("emptyHint")} action={<Button size="sm" onPress={() => setDrafting(true)}>{m("start")}</Button>} />
+          </div>
         ) : null}
       </div>
     </SidePanel>

@@ -5,7 +5,7 @@ import type { DockRow } from "../../../shared/dock-types"
 import { menuIcon } from "../../../shared/menu-icons"
 import { keys } from "../../../shared/shortcut"
 import type { BorderKind, Format } from "@zorel/sheet-core"
-import { ColorPicker, labelsFor, NONE, useRecents } from "../../../shared/color-picker"
+import { ColorPicker, labelsFor, NONE } from "../../../shared/color-picker"
 import {
   AlignCenter,
   AlignObjectsBottom,
@@ -95,16 +95,15 @@ const button = (sheet: Sheet, id: string, icon: ZIcon, label: string, extra: { p
   <Dock.Button key={id} id={id} icon={icon} label={label} {...chord(id)} {...(extra.pressed !== undefined ? { pressed: extra.pressed } : {})} disabled={sheet.readOnly || extra.disabled === true} onPress={run(sheet, id)} />
 )
 
-/** A colour tool: the shared picker (palette, colours used in this sheet, the person's recents, a custom hex) under a glyph trigger. */
+/** A colour tool: the shared picker (palette, colours used in this sheet, a custom one) under a glyph trigger. */
 function ColorTool({ sheet, id, icon, field }: { sheet: Sheet; id: "textColor" | "fillColor"; icon: ZIcon; field: ColorField }) {
-  const [recents, remember] = useRecents("sheet")
   const value = sheet.style[field] ?? NONE
-  const used = usedColors(sheet.model.wb, field)
+  const used = usedColors(sheet.model.wb)
   const label = m(id)
   return (
-    <ColorPicker value={value} onChange={(v) => sheet.setStyle(patchOf(field, v))} onCustom={remember} nameOf={nameOf} cssOf={cssOf} labels={labelsFor(label)}>
+    <ColorPicker kind="sheet" value={value} onChange={(v) => sheet.setStyle(patchOf(field, v))} nameOf={nameOf} cssOf={cssOf} labels={labelsFor(label)}>
       <ColorPicker.Trigger icon={icon} />
-      <ColorPicker.StandardPanel rows={[PALETTE_ROW]} used={used} recents={recents} usedLabel={m("usedColors")} />
+      <ColorPicker.StandardPanel rows={[PALETTE_ROW]} used={used} usedLabel={m("usedColors")} />
     </ColorPicker>
   )
 }

@@ -18,5 +18,7 @@ export function ending(error: string | null | undefined, period: BudgetPeriod | 
   const known = codes[error]
   if (known) return { tone: "warning", text: known() }
   if (error === "interrupted" || error.startsWith("interrompido")) return { tone: "warning", text: t("chat.interrupted") }
-  return { tone: "danger", text: error }
+  // The provider's own program (claude, codex…) is missing where Zorel runs.
+  const program = /^(\S+) (?:isn't|is not) installed or (?:isn't |is not |not )on the PATH/.exec(error)?.[1]
+  return { tone: "danger", text: program ? t("chat.programMissing", { program }) : error }
 }

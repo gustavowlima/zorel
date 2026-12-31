@@ -1,8 +1,7 @@
 // Floating pieces the panels share: a right-click menu, a one-field prompt and a multiple-choice question.
 import { t } from "@zorel/i18n"
-import { Button, ContextMenu as UiContextMenu, Dialog, type ContextEntry } from "@zorel/ui"
+import { Button, ContextMenu as UiContextMenu, Dialog, DialogActions, DialogBody, DialogForm, Field, type ContextEntry } from "@zorel/ui"
 import { useState } from "react"
-import { Actions, Text } from "./ui"
 
 export interface ContextItem {
   id: string
@@ -39,25 +38,14 @@ export function TextPrompt({ title, description, initial = "", placeholder, conf
   }
   return (
     <Dialog title={title} isOpen onClose={onClose} size="sm">
-      {description && <Text>{description}</Text>}
-      <input
-        className="zr-input"
-        autoFocus
-        aria-label={label}
-        placeholder={placeholder}
-        value={value}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && submit()}
-      />
-      <Actions>
-        <Button onPress={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button variant="primary" isDisabled={!ok} onPress={submit}>
-          {confirm}
-        </Button>
-      </Actions>
+      {description && <DialogBody>{description}</DialogBody>}
+      <DialogForm onSubmit={(event) => { event.preventDefault(); submit() }}>
+        <Field label={label} hideLabel placeholder={placeholder} value={value} onChange={setValue} autoFocus onFocus={(e) => (e.target as HTMLInputElement).select()} />
+        <DialogActions>
+          <Button onPress={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" type="submit" isDisabled={!ok}>{confirm}</Button>
+        </DialogActions>
+      </DialogForm>
     </Dialog>
   )
 }
@@ -72,8 +60,8 @@ export interface Answer {
 export function Choice({ title, body, answers, onClose }: { title: string; body?: string; answers: readonly Answer[]; onClose: () => void }) {
   return (
     <Dialog title={title} isOpen onClose={onClose} size="sm">
-      {body && <Text>{body}</Text>}
-      <Actions>
+      {body && <DialogBody>{body}</DialogBody>}
+      <DialogActions>
         {answers.map((answer) => (
           <Button
             key={answer.label}
@@ -86,7 +74,7 @@ export function Choice({ title, body, answers, onClose }: { title: string; body?
             {answer.label}
           </Button>
         ))}
-      </Actions>
+      </DialogActions>
     </Dialog>
   )
 }

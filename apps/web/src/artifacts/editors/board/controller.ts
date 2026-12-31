@@ -73,6 +73,11 @@ export class BoardController extends BoardCore {
 
   undo(): void { this.undoManager.undo() }
   redo(): void { this.undoManager.redo() }
+  /** What Delete removes: the selected elements, else the open comment. */
+  removeChosen(): void {
+    if (this.selection.size) this.removeSelection()
+    else if (this.activePin) this.o.onDeletePin?.(this.activePin)
+  }
   removeSelection(): void {
     const ids = new Set(this.selectedElements().filter((e) => !isLocked(e, this.board)).map((e) => e.id))
     if (this.canEdit && ids.size) { this.commit(removeElements(this.board, ids)); this.select([...this.selection].filter((id) => !ids.has(id))) }

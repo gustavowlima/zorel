@@ -190,10 +190,10 @@ test("a folder row shares the artifact row's frame; card and row show drop state
     const a = render(<A {...art} />)
     const artifactFrame = frame(screen.getByRole("button"))
     a.unmount()
-    render(<F {...folder} dropping locked />)
+    render(<F {...folder} drop="over" locked />)
     const button = screen.getByRole("button")
     if (A === ArtifactRow) expect(frame(button)).toBe(artifactFrame)
-    expect(button.hasAttribute("data-dropping")).toBe(true)
+    expect(button.getAttribute("data-drop")).toBe("over")
     expect(screen.getByRole("img", { name: "Shared" })).toBeTruthy()
     cleanup()
   }

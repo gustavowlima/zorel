@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { agentHue, contrastWithWhite, fit, hueKey, MIN_EYE_CONTRAST, parseHue, parseRgb, readTyped, strip, type Rgb } from "./hue"
+import { agentHue, contrastWithWhite, fit, hueKey, MIN_EYE_CONTRAST, parseHue, parseRgb, readTyped, type Rgb, toHex, degreeOf, ofDegree, HUES_IN_ORDER } from "./hue"
+import { HUES } from "./agent-face"
 
 test("an uncoloured agent keeps the hue of its place and a chosen one wins", () => {
   expect(agentHue(null, 0)).toEqual({ kind: "named", index: 0 })
@@ -27,11 +28,15 @@ test("a colour of one's own is fitted so the eyes read on it", () => {
   expect(close(fit(once), once)).toBe(true)
 })
 
-test("the hue strip goes round the circle in the family", () => {
-  const colours = strip(24)
-  expect(colours).toHaveLength(24)
-  for (const rgb of colours) expect(contrastWithWhite(rgb)).toBeGreaterThanOrEqual(MIN_EYE_CONTRAST)
-  expect(colours[0]).not.toEqual(colours[12]!)
+test("every place on the hue circle is a colour of the family, and is found again", () => {
+  for (let degree = 0; degree < 360; degree += 15) {
+    const rgb = ofDegree(degree)
+    expect(contrastWithWhite(rgb)).toBeGreaterThanOrEqual(MIN_EYE_CONTRAST)
+    expect(Math.abs(((degreeOf(toHex(rgb)) - degree + 540) % 360) - 180)).toBeLessThanOrEqual(3)
+  }
+  expect(degreeOf("coral")).toBe(42)
+  expect(degreeOf(null)).toBe(0)
+  expect([...HUES_IN_ORDER].sort()).toEqual([...HUES].sort())
 })
 
 test("a typed colour is fitted and a wrong one is said", () => {

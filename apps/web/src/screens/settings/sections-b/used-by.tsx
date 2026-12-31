@@ -2,11 +2,10 @@
 // editors: everyone, or a pick of agents (ticked ones first, as they were when the field opened). A removed or archived
 // agent stays listed so it can be unticked; the engine refuses it.
 import { t } from "@zorel/i18n"
-import { AgentFace, Segmented, Switch, SettingRow, SearchField } from "@zorel/ui"
+import { AgentFace, Segmented, Switch, SettingRow, SettingsCard, SearchField } from "@zorel/ui"
 import { useMemo, useState } from "react"
 import { gone, isTeammate, toggleMember, usedBy, usedByLabel } from "../../agents/rules"
 import type { Agent } from "./types"
-import { RowCard } from "../parts"
 import { Badge, ErrorLine, FieldBlock, Muted, RowTitle } from "./ui"
 
 /** Past this many agents the picker gets a search field. */
@@ -111,9 +110,9 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
           {rows.length > SEARCH_FROM && (
             <SearchField fill label={t("usedBy.search")} value={query} onChange={setQuery} />
           )}
-          <RowCard>
+          <SettingsCard>
             <AgentSwitches rows={shown} ids={state.ids} onToggle={state.toggle} />
-          </RowCard>
+          </SettingsCard>
           {q !== "" && rows.every((r) => !(r.agent?.name.toLowerCase().includes(q) ?? false)) && <Muted>{t("usedBy.noMatch")}</Muted>}
         </>
       )}

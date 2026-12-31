@@ -393,7 +393,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         placement={above ? "top end" : "bottom end"}
         className="flex w-110 max-w-[92vw] flex-col overflow-hidden [view-transition-name:model-picker] not-phone:rounded-menu! not-phone:p-0! [&_.zr-popover-body]:min-h-0 [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
         trigger={
-          <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-1.5 rounded-control border border-transparent bg-transparent px-2 text-small text-fg-secondary transition-colors data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:border-border-focus touch:h-11" aria-label={`${t("model.choose")}: ${triggerText}`}>
+          <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-1.5 rounded-control border border-transparent bg-transparent px-2 text-small font-medium text-fg-secondary transition-colors data-[hovered]:bg-hover aria-expanded:bg-hover data-[focus-visible]:border-border-focus touch:h-11" aria-label={`${t("model.choose")}: ${triggerText}`}>
             {!isAutomatic && <Mark provider={splitModel(value.model)[0]} size={16} />}
             <span className="truncate">{triggerText}</span>
             <ChevronDown size={16} aria-hidden className="transition-transform duration-(--dur) ease-out group-aria-expanded:rotate-180" />

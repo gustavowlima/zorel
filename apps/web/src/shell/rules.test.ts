@@ -1,7 +1,7 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestText, runBroke, searchesMessages, unreadDot, reviewItems } from "./rules"
-import { agent as makeAgent, approval as makeApproval, task as makeTask } from "./test-support"
+import { approvalTitle, around, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, requestText, runBroke, searchesMessages, unreadDot, reviewItems } from "./rules"
+import { approval as makeApproval, task as makeTask } from "./test-support"
 
 setLocale("en")
 const approval = (over: Record<string, unknown>) => makeApproval("ap", { summary: "", agentId: null, ...over })
@@ -61,6 +61,8 @@ test("the palette ignores case and spaces, and searches messages from two charac
   expect(q).toBe("plano")
   expect(holds("Plano de viagem", q) && !holds("Agenda", q) && holds("Agenda", "")).toBe(true)
   expect(searchesMessages(query(" a "))).toBe(false)
+  expect(holds("Ateliê da Ana", query("atelie")) && holds("Atelie", query("Ateliê"))).toBe(true)
+  expect(around("O Ateliê da Ana", query("atelie"))).toEqual(["O ", "Ateliê", " da Ana"])
   expect(searchesMessages("çã")).toBe(true)
 })
 

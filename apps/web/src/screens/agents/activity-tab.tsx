@@ -3,7 +3,7 @@
 // Hidden until there are two versions, as the web's. Below it, the agent's routines: one row each (Run now, on or off, its
 // chat) and New routine, which starts one with this agent fixed.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Section, Switch, buttonStyles } from "@zorel/ui"
+import { Button, Dialog, EmptyRow, Section, Switch, buttonStyles, DialogActions } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -12,7 +12,7 @@ import { useResource } from "../../state/resource"
 import { changedFields, VERSION_FIELDS } from "./rules"
 import type { Agent, AgentVersion, Routine } from "./types"
 import { List, Row } from "./rows"
-import { Actions, ErrorText, Hint, MONO, Tag, refusal } from "./ui"
+import { ErrorText, Hint, MONO, Tag, refusal } from "./ui"
 import type { ChatStatus } from "./data"
 import { WorkSections } from "./work-sections"
 import { scheduleWords } from "../routines/flow/kinds"
@@ -72,7 +72,7 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
         action={<Link to={`/routines?agent=${agent.id}`} className={buttonStyles({ variant: "ghost", size: "sm" })}><Plus size={16} aria-hidden />{t("routines.new")}</Link>}
       >
         {mine.length === 0 ? (
-          <EmptyState compact scene="agenda" title={t("routines.none")} />
+          <EmptyRow title={t("routines.none")} />
         ) : (
           <List>
             {mine.map((r) => (
@@ -98,10 +98,10 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
       {restoring !== null && (
         <Dialog title={t("agent.restoreTitle", { n: restoring })} isOpen onClose={() => setRestoring(null)} size="md">
           <Hint>{t("agent.restoreBody")}</Hint>
-          <Actions>
+          <DialogActions>
             <Button onPress={() => setRestoring(null)}>{t("common.cancel")}</Button>
             <Button variant="primary" onPress={() => { const n = restoring; setRestoring(null); void restore(n) }}>{t("agent.restore")}</Button>
-          </Actions>
+          </DialogActions>
         </Dialog>
       )}
     </>

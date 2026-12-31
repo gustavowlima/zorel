@@ -67,6 +67,15 @@ export function scoped(rows: readonly UsageRow[], since: number, agent: string |
   return rows.filter((r) => r.day >= dayOf(since) && (agent === null || r.agentId === agent))
 }
 
+/** The same stretch just before the range, to compare with: last month up to the same day, or as many days right before. */
+export function previous(rows: readonly UsageRow[], range: Range, now: number, agent: string | null): UsageRow[] {
+  const first = dayOf(startOf(range, now))
+  const days = (dayOf(now) - first) / DAY + 1
+  const from = range === "month" ? dayOf(monthOf(startOf(range, now) - 1).start) : first - days * DAY
+  const end = Math.min(from + days * DAY, first)
+  return rows.filter((r) => r.day >= from && r.day < end && (agent === null || r.agentId === agent))
+}
+
 // ---------- the budget period's pace ----------
 
 /** A budget period as the pace reads it: where it starts (the budget's own calendar, see periodStart) and how many days it lasts. */
@@ -121,6 +130,8 @@ export interface Group {
   /** The known prices summed; null when none of its replies has one. */
   cost: number | null
   tokens: number
+  turns: number
+  durationMs: number
 }
 
 /** Groups the replies by `key` (a key and its label), summing the metric and the tokens. Every group is kept: the shares are taken over all of them. */
@@ -132,9 +143,11 @@ export function groupBy(rows: readonly UsageRow[], key: (row: UsageRow) => [stri
     if (found) {
       found.value += value(row)
       found.tokens += tokensOf(row)
+      found.turns += row.turns
+      found.durationMs += row.durationMs
       found.cost = knownCost([found.cost, row.cost])
       found.day = Math.max(found.day, row.day)
-    } else groups.set(k, { key: k, label, day: row.day, value: value(row), cost: knownCost([row.cost]), tokens: tokensOf(row) })
+    } else groups.set(k, { key: k, label, day: row.day, value: value(row), cost: knownCost([row.cost]), tokens: tokensOf(row), turns: row.turns, durationMs: row.durationMs })
   }
   return [...groups.values()]
 }

@@ -2,7 +2,7 @@
 // calendar account. A save the calendar refuses keeps its dialog open with the calendar's own words.
 import { meetingKey, type Meeting } from "@zorel/client"
 import { formatDuration, t } from "@zorel/i18n"
-import { Button, DatePicker, Dialog, DialogActions, DialogForm, DialogHeader, Field, IconButton, Menu, Note, Select, Spinner, Switch, cx } from "@zorel/ui"
+import { Button, DatePicker, Dialog, DialogActions, DialogForm, DialogHeader, Field, IconButton, Menu, Note, Select, SettingRow, SettingsCard, Spinner, Switch, cx } from "@zorel/ui"
 import { Agent, AlignLeft, ArrowUpRight, Calendar, Clock, Close, Globe, Link, Lock, More, People, Pin, Plus, Repeat, type ZIcon } from "@zorel/icons"
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { engine } from "../../engine"
@@ -397,7 +397,7 @@ export function MeetingForm({ item, slot, now, onClose, onSaved, googleCalendar 
 
   const scheduling = !editing && googleCalendar
   return (
-    <Dialog title={t(editing ? "agenda.editTitle" : "agenda.newTitle")} isOpen onClose={onClose} header={(heading) => <MeetingHeader title={heading} onClose={onClose} />}>
+    <Dialog title={t(editing ? "agenda.editTitle" : "agenda.newTitle")} isOpen onClose={onClose}>
       <DialogForm className="@container min-w-0" onSubmit={(event) => {
         event.preventDefault()
         save()
@@ -513,26 +513,14 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
   return (
     <Dialog title={t("agenda.connectTitle")} isOpen onClose={onClose}>
       <p className="zr-dialog-body">{t("agenda.connectLede")}</p>
-      <ul className="m-0 list-none rounded-block border border-border bg-surface p-0">
-        <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
-          <Calendar size={16} aria-hidden />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <strong className="font-medium">{t("agenda.google")}</strong>
-            <span className="text-small text-fg-muted">{t("agenda.googleHint")}</span>
-          </span>
+      <SettingsCard>
+        <SettingRow lead={<Calendar size={16} aria-hidden />} title={t("agenda.google")} hint={t("agenda.googleHint")} control={
           <Button variant="primary" size="sm" onPress={() => { onClose(); onConnect() }}>
             {t("agenda.connect")}
           </Button>
-        </li>
-        <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
-          <Calendar size={16} aria-hidden />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <strong className="font-medium">{t("agenda.outlook")}</strong>
-            <span className="text-small text-fg-muted">{t("agenda.outlookHint")}</span>
-          </span>
-          <span className="text-small text-fg-muted">{t("agenda.soon")}</span>
-        </li>
-      </ul>
+        } />
+        <SettingRow lead={<Calendar size={16} aria-hidden />} title={t("agenda.outlook")} hint={t("agenda.outlookHint")} control={<span className="text-small text-fg-muted">{t("agenda.soon")}</span>} />
+      </SettingsCard>
       <p className="m-0 flex items-center gap-2 text-small text-fg-muted">
         <Lock size={16} aria-hidden />
         {t("agenda.onlyYours")}

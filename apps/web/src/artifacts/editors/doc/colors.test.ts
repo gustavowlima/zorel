@@ -16,9 +16,8 @@ const text = (t: string, attrs: object) => ({ type: "text", text: t, marks: [{ t
 
 test("the colours used are the document's text colours or highlights, the most used first", () => {
   const editor = make({ type: "doc", content: [{ type: "paragraph", content: [text("a", { color: "#ff8800" }), text("b", { color: "#00aaff", backgroundColor: "#ffe680" }), text("c", { color: "#ff8800" }), { type: "text", text: "plain" }] }] })
-  expect(usedColors(editor.state.doc, "color")).toEqual(["#ff8800", "#00aaff"])
-  expect(usedColors(editor.state.doc, "backgroundColor")).toEqual(["#ffe680"])
-  expect(usedColors(make({ type: "doc", content: [{ type: "paragraph" }] }).state.doc, "color")).toEqual([])
+  expect(usedColors(editor.state.doc)).toEqual(["#ff8800", "#00aaff", "#ffe680"])
+  expect(usedColors(make({ type: "doc", content: [{ type: "paragraph" }] }).state.doc)).toEqual([])
 })
 
 test("the palette is hex (none first), named in the person's language, and any other hex is its own name", () => {

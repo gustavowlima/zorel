@@ -3,13 +3,14 @@
 // there) and Start now. Ctrl/Cmd+Enter or Create sends POST /api/tasks; a refusal stays in the dialog. The rules
 // (defaults, limits, the body) are rules.ts; this is the form.
 import { t } from "@zorel/i18n"
+import { Folder, Hash } from "@zorel/icons"
 import { Button, Dialog, Field, SelectField, Switch } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { useShortcut } from "../../shell/shortcuts"
 import { callable, defaultAgent, newTask, type NewTaskProblem, type TaskPlace } from "./rules"
-import { Face } from "./task-row"
 import type { Agent, Chat, Project, Task } from "./types"
+import { agentOptions } from "../../components/agent-options"
 
 const PROBLEMS: Record<NewTaskProblem, Parameters<typeof t>[0]> = {
   title: "tasks.new.titleProblem",
@@ -64,8 +65,8 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
   const [problem, setProblem] = useState<string | null>(null)
 
   const places = [
-    ...chats.filter((c) => c.parentId === null).map((c) => ({ id: placeId({ kind: "chat", id: c.id }), label: `# ${chatTitle(c)}`, group: t("tasks.new.whereChannels") })),
-    ...projects.map((p) => ({ id: placeId({ kind: "project", id: p.id }), label: p.name, group: t("tasks.new.whereProjects") }))
+    ...chats.filter((c) => c.parentId === null).map((c) => ({ id: placeId({ kind: "chat", id: c.id }), label: chatTitle(c), icon: Hash, group: t("tasks.new.whereChannels") })),
+    ...projects.map((p) => ({ id: placeId({ kind: "project", id: p.id }), label: p.name, icon: Folder, group: t("tasks.new.whereProjects") }))
   ]
   const choices = callable(agents, placedIn(chats, projects, place))
 
@@ -106,6 +107,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
         <SelectField
           label={t("tasks.new.where")}
           options={places}
+          lead="icon"
           value={place ? placeId(place) : null}
           onChange={(id) => {
             const next = placeOf(id)
@@ -117,7 +119,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
         <SelectField
           label={t("tasks.new.agent")}
           description={choices.length === 0 && place ? t("tasks.new.noAgent") : undefined}
-          options={choices.map((a) => ({ id: a.id, label: a.name, mark: <Face agents={agents} id={a.id} size={18} /> }))}
+          options={agentOptions(choices, agents)}
           value={agent}
           onChange={setAgent}
           placeholder={t("select.choose")}

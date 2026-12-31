@@ -2,7 +2,7 @@
 // says something waits, and the dialog it opens, with the same words and buttons the request has in a reply.
 import { t } from "@zorel/i18n"
 import { Close } from "@zorel/icons"
-import { AgentFace, Button, Dialog, IconButton, cx } from "@zorel/ui"
+import { AgentFace, Button, Dialog, DialogActions, IconButton, cx } from "@zorel/ui"
 import { isQuestion } from "../../../shell/rules"
 import { ApprovalCard, QuestionActions, QuestionBody, useAnswer } from "../../inbox/approval-card"
 import { toneOf, useChatCtx } from "../chat-context"
@@ -26,7 +26,7 @@ function QuestionPart({ approval, onDone }: { approval: Approval; onDone: () => 
   return (
     <>
       <QuestionBody answer={answer} />
-      <div className="flex justify-end gap-2"><QuestionActions answer={answer} size="sm" /></div>
+      <DialogActions><QuestionActions answer={answer} size="sm" /></DialogActions>
     </>
   )
 }

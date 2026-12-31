@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Store } from "../../../platform/local-store"
 import { mix, parseTyped, tintOf } from "./hex"
 import { moveFocus } from "./navigate"
-import { loadRecents, MAX_RECENT, pushRecent, recentsKey, saveRecent } from "./recents"
+import { byRecent, loadRecents, MAX_RECENT, pushRecent, recentsKey, saveRecent } from "./recents"
 
 const memory = (): Store => {
   const m = new Map<string, string>()
@@ -23,11 +23,11 @@ test("tints move towards white", () => {
 
 test("recents: most recent first, deduped, capped, invalid ignored", () => {
   expect(pushRecent(["#111111", "#222222"], "#222222")).toEqual(["#222222", "#111111"])
-  expect(pushRecent(["#111111"], "nope")).toEqual(["#111111"])
+  expect(pushRecent(["#111111"], "#nope")).toEqual(["#111111"])
   let list: string[] = []
-  for (let i = 0; i < 15; i++) list = pushRecent(list, `#0000${i.toString(16).padStart(2, "0")}`)
+  for (let i = 0; i < 30; i++) list = pushRecent(list, `#0000${i.toString(16).padStart(2, "0")}`)
   expect(list).toHaveLength(MAX_RECENT)
-  expect(list[0]).toBe("#00000e")
+  expect(list[0]).toBe("#00001d")
 })
 
 test("recents are kept per kind in the local store and survive junk", () => {
@@ -38,9 +38,13 @@ test("recents are kept per kind in the local store and survive junk", () => {
   expect(loadRecents("board", s)).toEqual(["#123456", "#abcdef"])
   expect(loadRecents("doc", s)).toEqual(["#ffffff"])
   s.setItem(recentsKey("sheet"), '["#aaa","x",3,"#bbbbbb"]')
-  expect(loadRecents("sheet", s)).toEqual(["#aaaaaa", "#bbbbbb"])
+  expect(loadRecents("sheet", s)).toEqual(["#aaaaaa", "x", "#bbbbbb"]) // a palette id is a word
   s.setItem(recentsKey("sheet"), "{broken")
   expect(loadRecents("sheet", s)).toEqual([])
+})
+
+test("a document's colours come the last used first, the rest as they were", () => {
+  expect(byRecent(["red", "#111111", "blue", "#222222"], ["blue", "#999999", "#111111"])).toEqual(["blue", "#111111", "red", "#222222"])
 })
 
 test("arrow keys move inside a row and between rows", () => {

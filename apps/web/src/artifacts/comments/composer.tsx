@@ -4,7 +4,7 @@
 import { commentError, MAX_BODY } from "@zorel/client"
 import { ArrowUp, Close, ImagePlus } from "@zorel/icons"
 import { AgentFace, Button, cx, FloatingPanel, IconButton, MenuList, MenuRow, PersonAvatar } from "@zorel/ui"
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { IS_MAC } from "../../platform/is-mac"
 import { IMAGE_TOKEN } from "./image-token"
 import { keys } from "../shared/shortcut"
@@ -29,6 +29,10 @@ interface Props {
   autoFocus?: boolean
   /** One line in a rounded field with a round send button (a comment placed on the content); Enter sends, Shift+Enter breaks the line. */
   pill?: boolean
+  /** One line until it has the focus or words in it; Cancel and Esc empty it and fold it back (a thread's reply). */
+  inline?: boolean
+  /** Says whether words are left in the box. */
+  onDraft?: ((has: boolean) => void) | undefined
   /** Uploads a picture for the comment and says its id (the pill shows an attach button when given). */
   onAttach?: ((file: File) => Promise<{ id: string; name: string }>) | undefined
 }
@@ -38,7 +42,7 @@ const ERROR = "m-0 flex flex-wrap items-center gap-1 text-small text-danger"
 
 const MAC = IS_MAC
 
-export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus, pill, onAttach }: Props) {
+export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus, pill, inline, onDraft, onAttach }: Props) {
   const start = useMemo(() => toDisplay(initial, find), [])
   const [text, setText] = useState(start.text)
   const [picked, setPicked] = useState<Picked[]>(start.picked)
@@ -53,6 +57,20 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
   const box = useRef<HTMLDivElement>(null)
   const list = useId()
   const pendingCaret = useRef<number | null>(null)
+  const [focused, setFocused] = useState(false)
+  const folded = !!inline && !focused && !text && !error
+  const has = text !== ""
+  useEffect(() => onDraft?.(has), [has])
+  const cancel = inline
+    ? () => {
+        setText("")
+        setPicked([])
+        setError(null)
+        setFocused(false)
+        // the focus may be on the Cancel button, which the fold takes away
+        ;(document.activeElement as HTMLElement | null)?.blur()
+      }
+    : onCancel
 
   const query = closed ? null : mentionQuery(text, caret)
   const options = query ? filterTargets(targets, query.query) : []
@@ -115,7 +133,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
       event.stopPropagation() // the drawer closes on Escape: this one is only the picker or the composer
       event.preventDefault()
       if (open) setClosed(true)
-      else onCancel?.()
+      else cancel?.()
       return
     }
     if (event.key === "Enter" && (pill ? !event.shiftKey : event.metaKey || event.ctrlKey)) {
@@ -125,13 +143,15 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only watches the focus leave the box and its buttons.
+    <div className="flex flex-col gap-2" onFocus={() => setFocused(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}>
       <div ref={box} className={cx("relative", pill && (grown ? "flex flex-col rounded-control border border-border-floating bg-float focus-within:border-border-field-focus shadow-float" : "flex items-end gap-2 rounded-control border border-border-floating bg-float focus-within:border-border-field-focus py-2 pr-2 pl-4 shadow-float"))}>
       <textarea
         ref={area}
         className={cx(
           "block field-sizing-content w-full resize-none overflow-y-auto text-body text-fg outline-none [font:inherit]",
-          !pill && "max-h-48 min-h-16 rounded-item border border-border-strong bg-field px-3 py-2 transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:not-focus:border-border-floating focus:border-border-field-focus motion-reduce:transition-none",
+          !pill && !folded && "min-h-16",
+          !pill && "max-h-48 rounded-item border border-border-strong bg-field px-3 py-2 transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:not-focus:border-border-floating focus:border-border-field-focus motion-reduce:transition-none",
           pill && "border-0 bg-transparent",
           pill && !grown && "max-h-32 min-h-6 p-0",
           pill && grown && "max-h-40 min-h-12 px-4 pt-3 pb-2"
@@ -141,7 +161,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
         value={text}
         // biome-ignore lint/a11y/noAutofocus: the box opens from the user's own action (reply, edit), so focus belongs in it.
         autoFocus={autoFocus}
-        rows={pill ? 1 : 2}
+        rows={pill || folded ? 1 : 2}
         role="combobox"
         aria-expanded={open && options.length > 0}
         aria-controls={list}
@@ -216,9 +236,9 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
         </p>
       )}
       {tooLong && <p role="alert" className={ERROR}>{m("tooLong", { n: MAX_BODY })}</p>}
-      {!pill && <div className="flex items-center justify-end gap-2">
+      {!pill && !folded && <div className="flex items-center justify-end gap-2">
         <span className="mr-auto whitespace-nowrap text-label text-fg-dim">{m("hint", { chord: keys("Mod+Enter", MAC) })}</span>
-        {onCancel && <Button size="sm" onPress={onCancel}>{m("cancel")}</Button>}
+        {cancel && <Button size="sm" onPress={cancel}>{m("cancel")}</Button>}
         <Button variant="primary" size="sm" isDisabled={!text.trim() || tooLong} onPress={() => void send()}>{submitLabel}</Button>
       </div>}
     </div>

@@ -4537,6 +4537,16 @@
         "sharedBrowser": {
           "type": "boolean"
         },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "createdAt": {
           "anyOf": [
             {
@@ -4833,6 +4843,19 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"

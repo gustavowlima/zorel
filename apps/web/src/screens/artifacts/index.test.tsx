@@ -50,6 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const show = (path = "/artifacts") =>
@@ -192,30 +193,6 @@ test("coming back from an artifact finds the filters as they were and focus on i
   await waitFor(() => expect(document.activeElement).toBe(card))
 })
 
-test("the share dialog offers a public link only while the admin switch is on, and shows its address once", async () => {
-  e.list.mockResolvedValue([art("1")])
-  e.linksEnabled.mockResolvedValue(true)
-  e.createLink.mockResolvedValue({ link: { id: "l1" }, token: "tok", path: "/api/public/artifacts/tok" })
-  show()
-  fireEvent.contextMenu(await screen.findByRole("button", { name: /Doc 1/ }))
-  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Share" }))
-  const dialog = await screen.findByRole("dialog")
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Create link" }))
-  await waitFor(() => expect(e.createLink).toHaveBeenCalledWith("1", {}))
-  expect(await within(dialog).findByDisplayValue("https://zorel.example/api/public/artifacts/tok")).toBeTruthy()
-})
-
-test("without the admin switch the share dialog has no link section", async () => {
-  e.list.mockResolvedValue([art("1")])
-  e.linksEnabled.mockResolvedValue(false)
-  show()
-  fireEvent.contextMenu(await screen.findByRole("button", { name: /Doc 1/ }))
-  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Share" }))
-  const dialog = await screen.findByRole("dialog")
-  await waitFor(() => expect(e.linksEnabled).toHaveBeenCalled())
-  expect(within(dialog).queryByRole("button", { name: "Create link" })).toBeNull()
-})
-
 test("a full page shows Show older, which asks for the next page before the oldest one", async () => {
   const page = Array.from({ length: 200 }, (_, i) => art(String(i), { updatedAt: NOW - i }))
   e.list.mockResolvedValueOnce(page).mockResolvedValueOnce([art("old", { updatedAt: NOW - 500 })])
@@ -310,9 +287,9 @@ test("Move to opens the tree, disables where it is now, and moves the artifact",
   fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Move to…" }))
   const dialog = await screen.findByRole("dialog")
   expect((within(dialog).getByRole("radio", { name: "Contracts" }) as HTMLInputElement).disabled).toBe(true) // where it is
-  expect((within(dialog).getByRole("button", { name: "Move here" }) as HTMLButtonElement).disabled).toBe(true)
+  expect((within(dialog).getByRole("button", { name: "Move" }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(within(dialog).getByRole("radio", { name: "2026" }))
-  fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move" }))
   await waitFor(() => expect(e.move).toHaveBeenCalledWith("1", "f2", false))
 })
 
@@ -327,9 +304,13 @@ test("dragging an artifact onto a folder moves it; a file drag is ignored by the
   const dataTransfer = { types: ["application/x-zorel-artifact"], setData: (k: string, v: string) => (data[k] = v), getData: (k: string) => data[k] ?? "", effectAllowed: "", dropEffect: "" }
   fireEvent.dragStart(card, { dataTransfer })
   fireEvent.dragOver(target, { dataTransfer })
-  expect(target.getAttribute("data-dropping")).not.toBeNull()
+  expect(target.getAttribute("data-drop")).toBe("over")
   fireEvent.drop(target, { dataTransfer })
   await waitFor(() => expect(e.move).toHaveBeenCalledWith("1", "f1", false))
+  // The move says where it went and can be undone.
+  expect(await screen.findByText("Moved to Contracts.")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+  await waitFor(() => expect(e.move).toHaveBeenLastCalledWith("1", null, false))
   e.move.mockClear()
   fireEvent.drop(target, { dataTransfer: { types: ["Files"], getData: () => "", files: [] } })
   expect(e.move).not.toHaveBeenCalled()
@@ -453,7 +434,8 @@ test("a file in upload shows an in-progress card, and the drop hint is announced
   await waitFor(() => expect(screen.queryByRole("list", { name: "Uploads in progress" })).toBeNull())
 })
 
-test("the last change leads the library, once, and a filter takes the lead away", async () => {
+test("on a phone the last change leads the library, once, and a filter takes the lead away", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 760px)", addEventListener() {}, removeEventListener() {} }))
   e.list.mockResolvedValue([art("1", { updatedAt: NOW - 5000 }), art("2", { kind: "sheet", title: "Budget" })])
   show()
   const lead = await screen.findByRole("button", { name: /Budget/ })

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Task } from "../../tasks/types"
 import type { Approval, ChatStatus, Message, Wait } from "../types"
 import { wantedRows } from "./rules"
-import { askedIn, foldedOf, resultOf, worksOf } from "./works"
+import { askedIn, foldedOf, leftOf, resultOf, worksOf } from "./works"
 
 const task = (id: string, over: Partial<Task> = {}): Task =>
   ({ id, title: id, chatId: "c", taskChatId: `chat-${id}`, agentId: "copy", byAgentId: "lead", requestId: "ask", closed: null, outcome: null, chatTitle: "Launch", createdAt: 100, updatedAt: 100, closedAt: null, ...over }) as Task
@@ -16,6 +16,16 @@ const works = (tasks: Task[], { messages = [asked, message("split", 150)], appro
 const done = { closed: null, outcome: "done" } as const
 
 describe("the card of a request", () => {
+  it("says about how long is left at the pace so far, once a tenth is done and while somebody is on it", () => {
+    const min = 60_000
+    const left = (parts: Task[], minutes: number, on = true) => { const work = works(parts, { statuses: on ? { "chat-b": status("chat-b") } : {} })[0]!; return leftOf(work, work.startedAt + minutes * min) }
+    expect(left([task("a", done), task("b")], 6)).toBe(6 * min)
+    expect(left([task("a", done), task("b")], 54)).toBe(55 * min) // to the 5 minutes
+    expect(left([task("a", done), task("b")], 0)).toBe(min)
+    expect(left([task("a"), task("b")], 54)).toBeUndefined() // nothing proven yet
+    expect(left([task("a", done), task("b")], 54, false)).toBeUndefined() // nobody on it
+  })
+
   it("is for two parts or more; one hand-off, a routine's or an old task keep their line", () => {
     expect(works([task("a")])).toEqual([])
     expect(works([task("a"), task("r", { kind: "review" })])).toEqual([])

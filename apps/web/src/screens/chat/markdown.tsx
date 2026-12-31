@@ -2,6 +2,7 @@
 // and a closed block renders once; only the open tail is read again as the reply grows. Agent mentions are chips, a link
 // to a task (`#/chat/<id>`) is a chip that opens it, an image shows its alt text (never its source), a code block names
 // its language, copies its text and, once closed, takes the editor's colours; a finished one that is an SVG or a Mermaid diagram is drawn.
+import { Button as AriaButton } from "react-aria-components"
 import { cx, hueColor } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Check, Copy, PanelRight } from "@zorel/icons"
@@ -10,10 +11,12 @@ import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { drawingOf } from "@zorel/ui/drawing/svg"
 import { DrawingBlock } from "../../components/viewers/drawing"
+import { FadeScroll } from "../../components/fade-scroll"
 import type { CodeLine } from "./code-colors"
 import { definitions, endsInFence, splitBlocks } from "./model/blocks"
 import { taskName } from "./model/labels"
-import { BARE, MONO } from "./rows/parts"
+import { AgentTip } from "./rows/agent-card"
+import { BARE, FRAME, MONO } from "./rows/parts"
 
 interface MentionPerson {
   id: string
@@ -40,12 +43,13 @@ const MENTION_CHIP = cx(
   "bg-[color-mix(in_srgb,var(--hue)_16%,transparent)] text-[color-mix(in_srgb,var(--hue)_70%,white)]",
   "supports-[color:oklch(from_red_l_c_h)]:text-[oklch(from_var(--hue)_calc(l_+_(1_-_l)_*_.28)_c_h)]"
 )
-const TASK_CHIP = cx(CHIP, "gap-1.25 bg-accent-soft text-accent-text")
+const TASK_CHIP = cx(BARE, "inline-flex max-w-full items-center gap-1.25 rounded-tag bg-control px-1.5 align-bottom text-fg hover:bg-control-hover")
 /** What the reply's elements look like (the Markdown renders them, so their classes live here, not in a stylesheet). */
-const HEADING = "m-0 text-lead leading-lead font-semibold"
-const SMALL_HEADING = "m-0 font-semibold"
-const CELL = "border border-border px-2.5 py-1 text-left"
-const TAG_CLASS: Partial<Record<InlineTag, string>> = { p: "m-0", h1: HEADING, h2: HEADING, h3: HEADING, h4: SMALL_HEADING, h5: SMALL_HEADING, h6: SMALL_HEADING, td: CELL, th: CELL }
+const HEADING = "m-0 mt-3 text-title leading-title font-semibold tracking-[-0.01em] first:mt-0"
+const MID_HEADING = "m-0 mt-2 font-semibold first:mt-0"
+const SMALL_HEADING = "m-0 mt-1 text-body-sm font-semibold text-fg-secondary first:mt-0"
+const CELL = "px-3.5 py-2 text-left align-top wrap-normal [&[style*=right]]:whitespace-nowrap [&[style*=center]]:whitespace-nowrap"
+const TAG_CLASS: Partial<Record<InlineTag, string>> = { p: "m-0", h1: HEADING, h2: HEADING, h3: MID_HEADING, h4: SMALL_HEADING, h5: SMALL_HEADING, h6: SMALL_HEADING, td: CELL, th: cx(CELL, "font-medium whitespace-nowrap text-fg-muted") }
 
 const MENTION = /(?<![\p{L}\p{N}_.-])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu
 const SAFE_LINK = /^(https?:|mailto:)/i
@@ -55,9 +59,9 @@ export const copyText = (text: string): Promise<void> => navigator.clipboard.wri
 function Mention({ person }: { person: MentionPerson }) {
   const env = useContext(Env)
   return (
-    <button type="button" data-mention className={MENTION_CHIP} style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onClick={() => env?.openAgent(person.id)}>
-      @{person.name}
-    </button>
+    <AgentTip agentId={person.id}>
+      <AriaButton data-mention className={MENTION_CHIP} style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onPress={() => env?.openAgent(person.id)}>@{person.name}</AriaButton>
+    </AgentTip>
   )
 }
 
@@ -80,7 +84,7 @@ function withMentions(children: ReactNode, env: MarkdownEnv | undefined): ReactN
 
 type InlineTag = "p" | "li" | "td" | "th" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "strong" | "em"
 
-function Inline({ tag: Tag, children, ...rest }: { tag: InlineTag; children?: ReactNode }) {
+function Inline({ tag: Tag, children, ...rest }: { tag: InlineTag; children?: ReactNode; style?: CSSProperties | undefined }) {
   const env = useContext(Env)
   return <Tag {...rest} className={TAG_CLASS[Tag]}>{withMentions(children, env)}</Tag>
 }
@@ -92,8 +96,8 @@ function Link({ href, children }: { href?: string | undefined; children?: ReactN
     const title = env?.titles.get(task)
     return (
       <button type="button" className={TASK_CHIP} onClick={() => env?.openTask(task)}>
-        <PanelRight size={16} aria-hidden />
-        {title ? t("task.openNamed", { title: taskName(title) }) : children}
+        <PanelRight size={16} aria-hidden className="flex-none text-fg-muted" />
+        <span className="min-w-0 truncate">{title ? t("task.openNamed", { title: taskName(title) }) : children}</span>
       </button>
     )
   }
@@ -143,10 +147,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       (error: unknown) => console.error("copy failed", error)
     )
   const body = (
-    // Focusable so a keyboard can scroll it sideways (no focus ring: the app has none by design).
-    // biome-ignore lint/a11y/useSemanticElements: a pre cannot become a section; the region role names the scroll area.
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: focus lets a keyboard scroll the code sideways.
-    <pre className={cx("m-0 overflow-x-auto px-3 pt-1.5 pb-3 text-small leading-5", MONO)} tabIndex={0} role="region" aria-label={t("common.codeRegion")}>
+    // Focusable so a keyboard can scroll it sideways (no focus ring: the app has none by design). Fades where there is more.
+    <FadeScroll axis="x" inner="w-max min-w-full" tabIndex={0} role="region" aria-label={t("common.codeRegion")}>
+    <pre className={cx("m-0 px-5 py-3 text-small leading-5 phone:px-4", MONO)}>
       {lines ? (
         <code>
           {lines.map((line, i) => (
@@ -160,13 +163,15 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         </code>
       ) : children}
     </pre>
+    </FadeScroll>
   )
   const drawing = writing ? undefined : drawingOf(language, text)
   if (drawing) return <DrawingBlock kind={drawing} text={text} copied={copied} onCopy={copy} code={body} />
   return (
-    <div className="overflow-hidden rounded-control bg-field">
-      <div className="flex min-h-(--control-h-xs) items-center justify-between pt-1 pr-2 pl-3 text-small text-fg-muted">
-        <span>{language ?? ""}</span>
+    <div className={cx(FRAME, "relative")}>
+      {/* Without a language there is no bar: only the copy button, over the corner. */}
+      <div className={language ? "flex min-h-9 items-center justify-between border-b border-border pr-2 pl-5 text-small text-fg-muted phone:pl-4" : "absolute top-2 right-2 rounded-control-sm bg-surface"}>
+        {language ? <span>{language}</span> : null}
         <button type="button" className={cx(BARE, "inline-flex rounded-control-sm p-1 text-fg-muted hover:bg-hover hover:text-fg")} onClick={copy} aria-label={copied ? t("common.copied") : t("common.copy")}>
           {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
         </button>
@@ -180,8 +185,10 @@ const inline = (tag: Parameters<typeof Inline>[0]["tag"]) => (props: { children?
 const components: Components = {
   p: inline("p"),
   li: inline("li"),
-  td: inline("td"),
-  th: inline("th"),
+  // The column's alignment comes as a style.
+  td: ({ children, style }) => <Inline tag="td" style={style}>{children}</Inline>,
+  th: ({ children, style }) => <Inline tag="th" style={style}>{children}</Inline>,
+  hr: () => <hr className="my-1 w-full border-0 border-t border-border" />,
   h1: inline("h1"),
   h2: inline("h2"),
   h3: inline("h3"),
@@ -191,16 +198,16 @@ const components: Components = {
   strong: inline("strong"),
   em: inline("em"),
   a: Link,
-  ul: ({ children }) => <ul className="m-0 pl-5.5">{children}</ul>,
-  ol: ({ children }) => <ol className="m-0 pl-5.5">{children}</ol>,
+  ul: ({ children }) => <ul className="m-0 flex flex-col gap-1 pl-5.5">{children}</ul>,
+  ol: ({ children, start }) => <ol className="m-0 flex flex-col gap-1 pl-5.5" start={start}>{children}</ol>,
   blockquote: ({ children }) => <blockquote className="m-0 border-l-2 border-border-strong pl-3 text-fg-secondary">{children}</blockquote>,
   pre: CodeBlock,
-  img: ({ alt }) => <span>{alt}</span>,
+  img: ({ alt }) => <span className="text-fg-muted">{alt}</span>,
   table: ({ children }) => (
-    // biome-ignore lint/a11y/useSemanticElements: the region role names the scrollable table wrapper.
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: focus lets a keyboard scroll the table sideways.
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("common.tableRegion")}>
-      <table className="border-collapse">{children}</table>
+    <div className={FRAME}>
+    <FadeScroll axis="x" inner="min-w-full" tabIndex={0} role="region" aria-label={t("common.tableRegion")}>
+      <table className="w-full border-collapse text-body-sm leading-5 tabular-nums [&_tr]:border-b [&_tr]:border-border [&_tbody_tr:last-child]:border-b-0">{children}</table>
+    </FadeScroll>
     </div>
   )
 }
@@ -218,7 +225,7 @@ const Block = memo(function Block({ text, defs }: { text: string; defs: string }
 })
 
 // The text of a reply. Inline code is the one element the components below do not own (a block's code sits in its <pre>).
-const MD = cx("flex min-w-0 flex-col gap-2 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:font-mono")
+const MD = cx("flex min-w-0 flex-col gap-3 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:font-mono")
 /** Markdown text. `streaming`: the text still grows (only its last block is read again). */
 export function Markdown({ text }: { text: string }) {
   const { closed, open } = splitBlocks(text)

@@ -4,11 +4,10 @@
 // `LOCAL_PLACES`, the one place it is bound to, and "New workspace" collects its fields but has nothing to create it
 // with. Pass a real `Places` (places and callbacks) to wire it; the UI below needs no change.
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, CheckList, ColorPick, Dialog, Field, Menu, Note, Segmented, cx } from "@zorel/ui"
-import { ChevronUp, Server } from "@zorel/icons"
+import { Button, CheckList, ColorPick, Dialog, Field, Menu, Note, Segmented, SelectField, } from "@zorel/ui"
+import { colorLabels } from "../components/color-labels"
 import { useState } from "react"
 import { DialogForm } from "./dialog-form"
-import { hueColor } from "@zorel/ui"
 
 interface WorkspaceItem {
   id: string
@@ -90,6 +89,7 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
   const [picked, setPicked] = useState<string[]>(ITEMS.filter((i) => !ITEMS_DEFAULT_OFF.has(i)))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
+  const sources = places.filter((p) => p.kind === "workspace")
   const submit = () => {
     if (name.trim() === "") return setProblem(t("workspaces.noName"))
     if (!create) return setProblem(t("workspaces.startFailed", { reason: "not available in this build yet" }))
@@ -109,17 +109,7 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
           <ColorPick
             value={color}
             onChange={setColor}
-            labels={{
-              group: t("workspaces.color"),
-              hues: Object.fromEntries(["lavender", "aqua", "rose", "lime", "orchid", "coral", "sky", "iris", "gold", "sage", "sand", "slate"].map((k) => [k, k])) as never,
-              custom: "#",
-              customNamed: (hex) => hex,
-              hue: "Hue",
-              hex: "#rrggbb",
-              hexInvalid: "#rrggbb",
-              fitted: (hex) => hex,
-              use: t("common.add")
-            }}
+            labels={colorLabels()}
           />
         </DialogForm.Group>
         <DialogForm.Group>
@@ -136,13 +126,11 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
         </DialogForm.Group>
         {copy && (
           <>
-            <DialogForm.Group>
-              <span className="zr-field-label">{t("workspaces.copyFrom")}</span>
-              <Segmented label={t("workspaces.copyFrom")} value={source} onChange={setSource} options={places.filter((p) => p.kind === "workspace").map((p) => ({ id: p.id, label: nameOf(p) }))} />
-            </DialogForm.Group>
+            {/* With one workspace there is nothing to choose. */}
+            {sources.length > 1 && <SelectField label={t("workspaces.copyFrom")} value={source} onChange={setSource} options={sources.map((p) => ({ id: p.id, label: nameOf(p) }))} />}
             <CheckList
               label={t("workspaces.start")}
-              options={ITEMS.map((i) => ({ id: i, name: `${t(`workspaces.items.${ITEM_KEYS[i]}`)} · ${t(`workspaces.items.${ITEM_KEYS[i]}Hint`)}` }))}
+              options={ITEMS.map((i) => ({ id: i, name: t(`workspaces.items.${ITEM_KEYS[i]}`), hint: t(`workspaces.items.${ITEM_KEYS[i]}Hint`) }))}
               value={picked}
               onChange={setPicked}
             />

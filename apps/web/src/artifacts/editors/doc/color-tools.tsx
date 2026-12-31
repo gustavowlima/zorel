@@ -1,9 +1,9 @@
 // The two colour tools of the doc, text colour and highlight: the shared picker over the editor's textStyle mark, one component
-// for the bubble and the dock. The colours used here come from the document's own marks; the recents are the person's (kind "doc").
+// for the bubble and the dock. The colours used here come from the document's own marks, of the text and of the highlight.
 import type { Editor } from "@tiptap/core"
 import { useEditorState } from "@tiptap/react"
 import { TextColor, Highlighter, type ZIcon } from "@zorel/icons"
-import { ColorPicker, labelsFor, NONE, useRecents } from "../../shared/color-picker"
+import { ColorPicker, labelsFor, NONE } from "../../shared/color-picker"
 import { cssOf, nameOf, PALETTE_ROWS, usedColors, type ColorMark } from "./colors"
 import { m } from "./messages"
 
@@ -16,14 +16,13 @@ const TOOLS: Readonly<Record<"textColor" | "highlight", Tool>> = {
 /** A colour tool of the editor: a glyph trigger and the picker panel. `tool` picks text colour or highlight. */
 export function ColorTool({ editor, tool }: { editor: Editor; tool: keyof typeof TOOLS }) {
   const t = TOOLS[tool]
-  const [recents, remember] = useRecents("doc")
-  const state = useEditorState({ editor, selector: ({ editor: current }) => ({ value: String(current.getAttributes("textStyle")[t.mark] ?? NONE), used: usedColors(current.state.doc, t.mark).join(",") }) })
+  const state = useEditorState({ editor, selector: ({ editor: current }) => ({ value: String(current.getAttributes("textStyle")[t.mark] ?? NONE), used: usedColors(current.state.doc).join(",") }) })
   const used = state.used ? state.used.split(",") : []
   const label = m(t.label)
   return (
-    <ColorPicker value={state.value} onChange={(v) => void (v === NONE ? t.unset(editor) : t.set(editor, v))} onCustom={remember} nameOf={nameOf} cssOf={cssOf} labels={labelsFor(label)}>
+    <ColorPicker kind="doc" value={state.value} onChange={(v) => void (v === NONE ? t.unset(editor) : t.set(editor, v))} nameOf={nameOf} cssOf={cssOf} labels={labelsFor(label)}>
       <ColorPicker.Trigger icon={t.icon} />
-      <ColorPicker.StandardPanel rows={PALETTE_ROWS} used={used} recents={recents} usedLabel={m("usedColors")} />
+      <ColorPicker.StandardPanel rows={PALETTE_ROWS} used={used} usedLabel={m("usedColors")} />
     </ColorPicker>
   )
 }

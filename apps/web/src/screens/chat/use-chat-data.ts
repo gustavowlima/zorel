@@ -20,13 +20,14 @@ interface ChatData {
   failed: string | undefined
 }
 
+/** The keys are the shell's (store.tsx): a chat opens on the lists the shell already has, with its name and its agents' at once. */
 export function useChatData(): ChatData {
-  const chats = useResource(() => engine.chats.list(), ["chats"]).state
-  const agents = useResource(() => engine.chats.agents(), ["agents"]).state
-  const memories = useResource(() => engine.chats.memories(), ["memories"]).state
-  const models = useResource(() => engine.chats.models()).state
-  const accounts = useResource(() => engine.chats.accounts()).state
-  const teams = useResource(() => engine.agents.teams(), ["teams"]).state
+  const chats = useResource(() => engine.chats.list(), ["chats"], "chats").state
+  const agents = useResource(() => engine.chats.agents(), ["agents"], "agents").state
+  const memories = useResource(() => engine.chats.memories(), ["memories"], "memories").state
+  const models = useResource(() => engine.chats.models(), [], "models").state
+  const accounts = useResource(() => engine.chats.accounts(), [], "accounts").state
+  const teams = useResource(() => engine.agents.teams(), ["teams"], "teams").state
   return {
     chats: readyOr(chats, none),
     agents: readyOr(agents, none),

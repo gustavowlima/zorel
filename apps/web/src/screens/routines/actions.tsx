@@ -1,6 +1,6 @@
 // What a routine's controls do, shared by the agenda, the week's sheet and its menu: Run now, on/off with an Undo toast
 // after a pause, delete with its confirm, and where Edit / chat / agent lead.
-import { Button, Dialog, IconButton, Menu } from "@zorel/ui"
+import { Button, ConfirmDialog, IconButton, Menu } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { More } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -72,13 +72,15 @@ export function PauseToast({ id, onUndo }: { id: string; onUndo: (id: string) =>
 
 export function DeleteDialog({ routine, onClose, onDelete }: { routine: Routine | null; onClose: () => void; onDelete: (id: string) => void }) {
   return (
-    <Dialog title={t("routines.deleteTitle", { name: routine?.name ?? "" })} isOpen={routine !== null} onClose={onClose}>
-      <p className="text-fg-muted">{t("routines.deleteBody")}</p>
-      <div className="flex justify-end gap-2">
-        <Button onPress={onClose}>{t("common.cancel")}</Button>
-        <Button variant="danger" onPress={() => { if (routine) onDelete(routine.id); onClose() }}>{t("common.delete")}</Button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      isOpen={routine !== null}
+      title={t("routines.deleteTitle", { name: routine?.name ?? "" })}
+      body={t("routines.deleteBody")}
+      action={t("common.delete")}
+      cancel={t("common.cancel")}
+      onCancel={onClose}
+      onConfirm={() => { if (routine) onDelete(routine.id); onClose() }}
+    />
   )
 }
 

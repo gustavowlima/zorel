@@ -83,7 +83,7 @@ test("today's history has an unread dot until Mark all as read, and Unread hides
   expect(screen.getByRole("img", { name: "Unread" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }))
   await waitFor(() => expect(screen.queryByRole("img", { name: "Unread" })).toBeNull())
-  fireEvent.click(screen.getByRole("radio", { name: "Unread" }))
+  fireEvent.click(screen.getByRole("tab", { name: "Unread" }))
   expect(screen.queryByText("Ana finished Task d")).toBeNull()
 })
 

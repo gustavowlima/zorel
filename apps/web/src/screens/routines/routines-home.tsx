@@ -31,14 +31,14 @@ export function RoutinesHome() {
   const pick = (id: string) => { setList(id === "list"); write(VIEW, id === "list" ? "1" : "0") }
 
   const header = (
-    <TopBar title={t("routines.title")} wide={!list}>
+    <TopBar title={t("routines.title")}>
       <Segmented label={t("routines.view")} options={[{ id: "week", label: t("routines.week") }, { id: "list", label: t("routines.list") }]} value={list ? "list" : "week"} onChange={pick} />
       <Button variant="primary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
     </TopBar>
   )
   // The list scrolls with the page; the week fills the sheet and scrolls inside.
   const frame = (content: React.ReactNode) =>
-    list ? <>{header}{content}</> : <RoutinePage className="pt-2">{header}{content}</RoutinePage>
+    list ? <>{header}{content}</> : <RoutinePage className="pt-4 not-phone:gap-0 not-phone:p-0">{header}{content}</RoutinePage>
   if (state.kind === "loading") return frame(<Loading />)
   if (state.kind === "failed") return frame(<Failed text={t("routines.loadFailed")} detail={state.message} onRetry={reload} />)
   const around = state.data

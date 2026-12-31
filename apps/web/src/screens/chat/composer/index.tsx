@@ -3,8 +3,8 @@
 // with nobody to answer, the scene that asks to add someone. Home uses `MessageBox` directly (it creates the chat itself).
 import { type Quote, readQuote, withQuote } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { ChevronDown, Close } from "@zorel/icons"
-import { AgentFace, Button, IconButton, Menu } from "@zorel/ui"
+import { Close } from "@zorel/icons"
+import { Button, IconButton, Select } from "@zorel/ui"
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import { engine } from "../../../engine"
 import { SetupNotice, useMissing } from "../../../shell/setup-notice"
@@ -22,6 +22,7 @@ import { QueueTray } from "./queue-tray"
 import { joinsTurn, joining, type MenuOption, type MentionAgent, type MentionTeam, type Trigger } from "./rules"
 import { people, skillScopes, skills, type SkillLike } from "./sources"
 import { uploadFile } from "./upload"
+import { agentOptions } from "../../../components/agent-options"
 
 export { MessageBox, type Draft, type MessageBoxHandle, type MessageBoxProps } from "./message-box"
 export { QueueTray } from "./queue-tray"
@@ -332,18 +333,10 @@ function ChatComposer(props: ComposerProps) {
   const answerer = members.find((a) => a.id === props.answerer)
   // Picking someone calls them in the text: that is how the next message reaches them.
   const who = answerer && members.length > 1 ? (
-    <Menu
-      trigger={
-        <Button variant="ghost" size="sm" className="min-w-0 gap-1.5 px-2 text-fg-muted touch:h-11" aria-label={chatText("answers", { name: answerer.name })}>
-          <AgentFace name={answerer.name} color={answerer.color} position={agents.indexOf(answerer)} size={20} />
-          <span className="max-w-28 truncate">{answerer.name}</span>
-          <ChevronDown size={16} aria-hidden />
-        </Button>
-      }
-      items={members.map((a) => ({ id: a.id, label: a.name, checked: a.id === answerer.id }))}
-      onAction={(id) => {
+    <Select variant="toolbar" size="sm" className="min-w-0 [&_.zr-select-trigger]:touch:h-11 [&_.zr-select-trigger_.zr-menu-label]:max-w-28" label={chatText("answers", { name: answerer.name })} value={answerer.id} options={agentOptions(members, agents)}
+      onChange={(id) => {
         const picked = members.find((a) => a.id === id)
-        if (picked) setTimeout(() => box.current?.call(handleOf(picked.name))) // after the menu has closed and given focus back
+        if (picked) setTimeout(() => box.current?.call(handleOf(picked.name))) // after the list has closed and given focus back
       }}
     />
   ) : null
@@ -393,7 +386,7 @@ function ChatComposer(props: ComposerProps) {
           <>
             {who}
             {picker}
-            <span className="hidden flex-1 phone:block" />
+            <span className="flex-1" />
             {props.context?.()}
           </>
         }

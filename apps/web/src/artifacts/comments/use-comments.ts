@@ -5,10 +5,12 @@
 // An editor never talks to the panel: it registers a `CommentHandle` (what it can select and locate), tells which anchors it
 // cannot find (`orphans`), and opens a thread when its marker is clicked (`openThread`).
 import { type Anchor, type Author, type CommentSnapshot, createCommentStore, type Thread } from "@zorel/client"
+import { ConfirmDialog } from "@zorel/ui"
 import { createContext, createElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { engine } from "../../engine"
 import { useMe } from "../shell/use-room"
 import { anchorUi, type CommentHandle } from "./anchor-ui"
+import { m } from "./messages"
 
 let shared: ReturnType<typeof createCommentStore> | undefined
 const appStore = () => (shared ??= createCommentStore(engine.comments, (onChanged) => engine.threadChanges(onChanged)))
@@ -37,6 +39,12 @@ export interface CommentsHost {
   movePin(id: string, anchor: Anchor): void
   /** May this person move the thread: its author (who may comment) or an editor. */
   canMove(id: string): boolean
+  /** May resolve or reopen it: an editor, or whoever started it. */
+  canResolve(thread: Thread): boolean
+  /** May delete the whole conversation: only whoever started it. */
+  canDelete(thread: Thread): boolean
+  /** Asks, then deletes the whole conversation (nothing for someone who may not). */
+  askDelete(id: string): void
   /** An editor's marker was clicked: open the panel on that thread. */
   openThread(id: string): void
   /** A new comment being written on this anchor (taken from the selection when it started). */
@@ -109,6 +117,8 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
   threads.current = snapshot.all
   const { id, kind, access } = artifact
   const canComment = (access === "comment" || access === "edit") && !frozen
+  const [deleting, setDeleting] = useState<Thread | null>(null)
+  const isMine = useCallback((thread: Pick<Thread, "author">) => thread.author.kind === author.kind && thread.author.id === author.id, [author])
   const ui = anchorUi(kind)
 
   const startDraft = useCallback(
@@ -179,7 +189,13 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
       movePin: (thread, anchor) => void handle.move(thread, anchor).catch(() => {}), // the store already took the pin back
       canMove: (thread) => {
         const t = snapshot.all.find((x) => x.id === thread)
-        return canComment && !!t && (access === "edit" || (t.author.kind === author.kind && t.author.id === author.id))
+        return canComment && !!t && (access === "edit" || isMine(t))
+      },
+      canResolve: (thread) => access === "edit" || (canComment && isMine(thread)),
+      canDelete: (thread) => canComment && isMine(thread),
+      askDelete: (thread) => {
+        const t = snapshot.all.find((x) => x.id === thread)
+        if (t && canComment && isMine(t)) setDeleting(t)
       },
       draft,
       draftAt,
@@ -200,7 +216,20 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
         return ui?.locate(editor.current, thread) ?? false
       }
     }),
-    [id, kind, access, handle, snapshot, author, canComment, ui, panelOpen, active, draft, draftAt, startDraft, orphans, gone, frozen, moved]
+    [id, kind, access, handle, snapshot, author, isMine, canComment, ui, panelOpen, active, draft, draftAt, startDraft, orphans, gone, frozen, moved]
   )
-  return createElement(Context.Provider, { value: host }, children)
+  const ask = createElement(ConfirmDialog, {
+    title: m("deleteThreadTitle"),
+    body: deleting && deleting.count > 1 ? m("deleteThreadBody", { n: deleting.count - 1 }) : m("deleteThreadAlone"),
+    action: m("delete"),
+    cancel: m("cancel"),
+    isOpen: deleting !== null,
+    onCancel: () => setDeleting(null),
+    onConfirm: () => {
+      if (!deleting) return
+      setDeleting(null)
+      handle.removeThread(deleting.id).then(() => setActive(null), () => (setActive(deleting.id), setPanelOpen(true))) // it stays, open where it can be tried again
+    }
+  })
+  return createElement(Context.Provider, { value: host }, children, ask)
 }

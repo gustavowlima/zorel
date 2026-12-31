@@ -17,24 +17,63 @@
   overflow: visible;
 }
 
-/* Quiet signs of life while it opens: the agent blinks and the team behind it leans in and out. */
-#startup-team, #startup-eyes {
+/* Moving from the first frame, since most openings last under a second: the team steps out from behind the
+   agent, which blinks and looks around. The line below is HTML, so it keeps moving while the scripts load. */
+#startup-team, #startup-lead, #startup-eyes {
   transform-box: fill-box;
   transform-origin: center;
 }
 
+#startup-line {
+  display: none;
+  inline-size: 88px;
+  block-size: 2px;
+  margin-block-start: 0.5rem;
+  border-radius: 1px;
+  overflow: hidden;
+  background: #ffffff14;
+}
+
+/* Silver for what has passed, coral for now: the colours of time in the app. */
+#startup-line::before {
+  content: "";
+  display: block;
+  block-size: 100%;
+  background: linear-gradient(90deg, transparent, #b9b9c6 80%, #ff7a59 88%);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  #startup:not([data-failed]) #startup-team { animation: startup-lean 2.8s ease-in-out infinite alternate; }
-  #startup:not([data-failed]) #startup-eyes { animation: startup-blink 2.8s ease-in-out infinite; }
+  #startup:not([data-failed]) #startup-team {
+    animation: startup-join 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2), startup-lean 1.8s 0.6s ease-in-out infinite alternate;
+  }
+  #startup:not([data-failed]) #startup-lead { animation: startup-settle 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  #startup:not([data-failed]) #startup-eyes { animation: startup-look 3.2s 0.25s ease-in-out infinite; }
+  #startup:not([data-failed]) #startup-line { display: block; }
+  #startup-line::before { animation: startup-pass 1.4s cubic-bezier(0.5, 0, 0.4, 1) infinite; }
+}
+
+@keyframes startup-join {
+  from { transform: translate(16px, 14px) rotate(12deg); }
+}
+
+@keyframes startup-settle {
+  from { transform: translateY(5px) scale(0.94); }
 }
 
 @keyframes startup-lean {
   to { transform: translate(-3px, -2px) rotate(-4deg); }
 }
 
-@keyframes startup-blink {
-  0%, 38%, 46%, 100% { transform: none; }
-  42% { transform: scaleY(0.1); }
+@keyframes startup-look {
+  0%, 10%, 90%, 100% { transform: none; }
+  5% { transform: scaleY(0.1); }
+  22%, 42% { transform: translateX(6px); }
+  56%, 76% { transform: translateX(-6px); }
+}
+
+@keyframes startup-pass {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 #startup-status {

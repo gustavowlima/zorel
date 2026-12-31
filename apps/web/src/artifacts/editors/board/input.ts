@@ -8,7 +8,7 @@ import { hoverCursor } from "./handle-cursors"
 import { MENU_ACTIONS } from "./menu-actions"
 import { commentTarget, panSession, type Session, TOOLS } from "./tools"
 
-export interface InputOptions { onMenu(at: { x: number; y: number }, target: "element" | "background", world: Point): void }
+export interface InputOptions { onMenu(at: { x: number; y: number }, target: "element" | "background", world: Point): void; /** The menu of a comment's pin: pins sit above everything. */ onPinMenu(at: { x: number; y: number }, threadId: string): void }
 
 const WHEEL_CAP = 25
 
@@ -46,8 +46,8 @@ const CHORDS: Readonly<Record<string, (c: BoardController) => void>> = {
   "mod+shift+l": (c) => c.lockSelection(c.selectedElements().every((e) => e.locked) ? undefined : "all"),
   "mod+shift+r": (c) => void MENU_ACTIONS["paste-replace"]?.(c, { x: 0, y: 0 }),
   "mod+shift+c": (c) => void c.copyPng(),
-  delete: (c) => c.removeSelection(),
-  backspace: (c) => c.removeSelection(),
+  delete: (c) => c.removeChosen(),
+  backspace: (c) => c.removeChosen(),
   enter: (c) => c.editSelection(),
   escape: (c) => { c.select([]); c.setTool("select") },
   arrowleft: (c) => c.nudge(-1, 0), arrowright: (c) => c.nudge(1, 0), arrowup: (c) => c.nudge(0, -1), arrowdown: (c) => c.nudge(0, 1),
@@ -138,6 +138,8 @@ export function attachInput(host: HTMLElement, c: BoardController, o: InputOptio
   const menu = (e: MouseEvent) => {
     e.preventDefault()
     const p = c.world(screenOf(e))
+    const pin = c.pinAt(p)
+    if (pin) return o.onPinMenu({ x: e.clientX, y: e.clientY }, pin.id)
     const id = c.hit(p)
     if (id && !c.selection.has(id)) c.select([id])
     o.onMenu({ x: e.clientX, y: e.clientY }, id ? "element" : "background", p)

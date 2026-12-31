@@ -1,23 +1,33 @@
-// Where a routine's result goes (apps/desktop routines/flow/delivery.rs), as the last card of its steps: where the runs
-// happen, when you're told, where (a notification, Telegram, a page it keeps up to date), urgent, look first; and up to
+// Where a routine's result goes (apps/desktop routines/flow/delivery.rs), as the last card of its path: when you're told,
+// where (a notification, Telegram, a page it keeps up to date), where the runs happen, urgent, look first; and up to
 // three connector destinations (a write tool that takes text, its text input taking the result).
-import { Button, Section, Switch, cx, SelectField } from "@zorel/ui"
+import { Button, IconButton, Select, SelectField, SettingRow, Switch } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Send, Trash } from "@zorel/icons"
+import { Check, Send, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
 import { Chip, Fields, Heading, Lines, Problem, Stack, Surface } from "../parts"
 import { ArgsForm } from "./args-form"
-import { CHANNELS, MAX_DESTINATIONS, needsPage, RUN_IN, TELLS, type Destination } from "./delivery"
+import { CHANNELS, MAX_DESTINATIONS, needsPage, RUN_IN, TELLS, type Delivery, type Destination } from "./delivery"
 import { outside, type FlowEditorState } from "./use-flow-editor"
 import { text, type Node } from "./model"
 import { textFieldOf } from "./rules"
+import { PathCard } from "./step-list"
 import { TestResult } from "./test-result"
 import { Hint, ToolPicker } from "./tool-picker"
 
 const DEST = "dest"
 
-/** Where the result goes. `bare`: inside a dialog, with a plain title instead of a card of its own. */
-export function DeliveryCard({ ed, bare = false }: { ed: FlowEditorState; bare?: boolean }) {
+/** The place on the path (`ed.open`) that is the result's, not a step's. */
+export const RESULT = "result"
+
+/** Where the result goes: when you're told and how, in a line. */
+export const deliveryLine = (d: Delivery) => [tk(`routines.tell.${d.tell}`), d.channels.map((c) => tk(`routines.channels.${c}`)).join(", ")].filter(Boolean).join(" · ")
+
+/** What the delivery still waits for, in words. */
+export const deliveryMissing = (d: Delivery): string | undefined => (needsPage(d) ? t(d.channels.includes("page") && !d.page ? "routines.pagePick" : "runIn.pickMissing") : undefined)
+
+/** The result's settings, a row each, then the connectors it is sent to. */
+export function DeliveryFields({ ed }: { ed: FlowEditorState }) {
   const d = ed.delivery
   const g = ed.graph
   if (!d || !g) return null
@@ -27,52 +37,50 @@ export function DeliveryCard({ ed, bare = false }: { ed: FlowEditorState; bare?:
   const fits = (scope: string) => scope === "user" || (!!agent && (scope === `agent:${agent.id}` || ed.homes.some((h) => scope === `project:${h}`)))
   const pages = ed.pages.filter((p) => fits(p.scope))
   const out = outside(g)
-  const summary = [tk(`routines.tell.${d.tell}`), d.channels.map((c) => tk(`routines.channels.${c}`)).join(", ")].filter(Boolean).join(" · ")
   const addDest = () => ed.setAdding({ id: DEST, kind: "tool", x: 0, y: 0, config: { serverId: "", tool: "", args: {}, textField: "" } })
-  const fields = (
-      <Fields>
-        <SelectField label={t("runIn.title")} description={tk(`runIn.${d.runIn === "chat" ? "pick" : d.runIn}Hint`)} options={RUN_IN.map((k) => ({ id: k, label: tk(`runIn.${k}`) }))} value={d.runIn} onChange={(v) => ed.changeDelivery((x) => { x.runIn = v as typeof x.runIn })} />
-        {d.runIn === "chat" && (chats.length === 0 ? <Hint>{t("runIn.none")}</Hint> : (
-          <>
-            <SelectField label={t("runIn.pick")} options={chats.map((c) => ({ id: c.id, label: c.title }))} value={d.runChat} placeholder={t("runIn.pickChat")} onChange={(v) => ed.changeDelivery((x) => { x.runChat = v })} />
-            {!d.runChat && <Problem>{t("runIn.pickMissing")}</Problem>}
-          </>
-        ))}
-        <SelectField label={t("routines.when")} options={TELLS.map((k) => ({ id: k, label: tk(`routines.tell.${k}`) }))} value={d.tell} onChange={(v) => ed.changeDelivery((x) => { x.tell = v as typeof x.tell })} />
-        <Stack className="gap-1.5">
-          <span className="zr-field-label">{t("routines.where")}</span>
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("routines.where")}>
-            {CHANNELS.map((c) => (
-              <Chip key={c} aria-pressed={d.channels.includes(c)} onClick={() => ed.changeDelivery((x) => { x.channels = x.channels.includes(c) ? x.channels.filter((y) => y !== c) : [...x.channels, c] })}>{tk(`routines.channels.${c}`)}</Chip>
-            ))}
-          </div>
-        </Stack>
-        {d.channels.includes("page") && (
-          <>
-            <SelectField label={t("routines.page")} options={pages.map((p) => ({ id: p.id, label: p.title }))} value={d.page} placeholder={t("routines.pagePick")} onChange={(v) => ed.changeDelivery((x) => { x.page = v })} />
-            {!d.page && <Problem>{t("routines.pagePick")}</Problem>}
-          </>
-        )}
-        <Stack className="gap-1">
-          <Switch isSelected={d.urgent} onChange={(on) => ed.changeDelivery((x) => { x.urgent = on })}>{t("routines.urgent")}</Switch>
-          <span className="zr-field-hint">{t("routines.urgentHint")}</span>
-        </Stack>
-        {out && (
-          <Stack className="gap-1">
-            <Switch isSelected={d.lookFirst} onChange={(on) => ed.changeDelivery((x) => { x.lookFirst = on })}>{t("routines.lookFirst")}</Switch>
-            <span className="zr-field-hint">{t("routines.lookFirstHint")}</span>
-          </Stack>
-        )}
-        <Destinations ed={ed} onAdd={addDest} />
-        {out && <Hint>{t("routines.outsideNote")}</Hint>}
-      </Fields>
-  )
-  if (bare) return <section aria-labelledby="rt-result" className="flex flex-col gap-3 border-t border-border pt-4"><Heading as="h3" id="rt-result" className="mb-0">{t("newRoutine.resultTitle")}</Heading>{fields}</section>
   return (
-    <Section title={t("newRoutine.resultTitle")} note={summary}>
-      <Surface className={cx("p-5 phone:p-4", needsPage(d) && "border-warning")}>{fields}</Surface>
-    </Section>
+    <div className="flex flex-col [&_.zr-set-text]:basis-40 *:py-4 *:first:pt-0 *:last:pb-0 [&>*+*]:border-t [&>*+*]:border-border">
+      <SettingRow title={t("routines.when")} control={<Select label={t("routines.when")} options={TELLS.map((k) => ({ id: k, label: tk(`routines.tell.${k}`) }))} value={d.tell} onChange={(v) => ed.changeDelivery((x) => { x.tell = v as typeof x.tell })} />} />
+      <SettingRow title={t("routines.where")} control={
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("routines.where")}>
+          {CHANNELS.map((c) => {
+            const on = d.channels.includes(c)
+            return <Chip key={c} aria-pressed={on} onClick={() => ed.changeDelivery((x) => { x.channels = on ? x.channels.filter((y) => y !== c) : [...x.channels, c] })}>{on && <Check size={14} aria-hidden />}{tk(`routines.channels.${c}`)}</Chip>
+          })}
+        </div>
+      } />
+      {d.channels.includes("page") && (
+        <SettingRow title={t("routines.page")} {...(!d.page && { hint: t("routines.pagePick"), tone: "warning" as const })} control={<Select label={t("routines.page")} options={pages.map((p) => ({ id: p.id, label: p.title }))} value={d.page} placeholder={t("routines.pagePick")} onChange={(v) => ed.changeDelivery((x) => { x.page = v })} />} />
+      )}
+      <SettingRow title={t("runIn.title")} hint={tk(`runIn.${d.runIn === "chat" ? "pick" : d.runIn}Hint`)} control={<Select label={t("runIn.title")} options={RUN_IN.map((k) => ({ id: k, label: tk(`runIn.${k}`) }))} value={d.runIn} onChange={(v) => ed.changeDelivery((x) => { x.runIn = v as typeof x.runIn })} />} />
+      {d.runIn === "chat" && (
+        <SettingRow title={t("runIn.pick")} {...(chats.length === 0 ? { hint: t("runIn.none") } : !d.runChat && { hint: t("runIn.pickMissing"), tone: "warning" as const })}
+          control={chats.length > 0 && <Select label={t("runIn.pick")} options={chats.map((c) => ({ id: c.id, label: c.title }))} value={d.runChat} placeholder={t("runIn.pickChat")} onChange={(v) => ed.changeDelivery((x) => { x.runChat = v })} />} />
+      )}
+      <SettingRow title={t("routines.urgent")} hint={t("routines.urgentHint")} control={<Switch aria-label={t("routines.urgent")} isSelected={d.urgent} onChange={(on) => ed.changeDelivery((x) => { x.urgent = on })}>{""}</Switch>} />
+      {out && <SettingRow title={t("routines.lookFirst")} hint={t("routines.lookFirstHint")} control={<Switch aria-label={t("routines.lookFirst")} isSelected={d.lookFirst} onChange={(on) => ed.changeDelivery((x) => { x.lookFirst = on })}>{""}</Switch>} />}
+      <Destinations ed={ed} onAdd={addDest} />
+      {out && <Hint>{t("routines.outsideNote")}</Hint>}
+    </div>
+  )
+}
+
+/** The last card of the path: where the result goes. */
+export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
+  if (!ed.delivery) return null
+  const lacks = deliveryMissing(ed.delivery)
+  return (
+    <PathCard
+      tile={<span aria-hidden className="grid size-8 flex-none place-items-center rounded-item bg-control text-fg-secondary"><Send size={16} /></span>}
+      name={t("newRoutine.resultTitle")}
+      sub={lacks ?? deliveryLine(ed.delivery)}
+      flagged={lacks !== undefined}
+      open={ed.open === RESULT}
+      onToggle={() => ed.setOpen(ed.open === RESULT ? null : RESULT)}
+    >
+      <DeliveryFields ed={ed} />
+    </PathCard>
   )
 }
 
@@ -81,28 +89,22 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
   if (ed.adding) return <AddDestination ed={ed} draft={ed.adding} />
   return (
     <Stack>
-      <h4 className="zr-field-label m-0">{t("deliver.section")}</h4>
-      {d.connectors.length > 0 && <ul className="m-0 list-none p-0">
+      <SettingRow className="min-h-0 py-0 phone:py-0" title={t("deliver.section")} hint={`${t("deliver.addHint")} ${t("deliver.hint")}`}
+        control={d.connectors.length < MAX_DESTINATIONS && <Button variant="secondary" size="sm" onPress={onAdd}>{t("deliver.choose")}</Button>} />
+      {d.connectors.length > 0 && <ul className="m-0 list-none divide-y divide-border p-0">
         {d.connectors.map((c, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: connectors have no id and the same tool can be added twice
-          <li key={i} className="flex items-center gap-3 py-2.5">
-            <Send size={16} aria-hidden />
-            <Lines>
+          <li key={i} className="flex flex-wrap items-center gap-3 py-2.5">
+            <Send size={16} aria-hidden className="flex-none text-fg-muted" />
+            <Lines className="basis-40">
               <Lines.Title>{ed.servers.find((s) => s.id === c.serverId)?.name ?? t("flows.noConnector")} · {c.tool}</Lines.Title>
               <Lines.Sub>{t("deliver.into", { field: c.textField })}</Lines.Sub>
             </Lines>
             <Switch isSelected={c.inThread === true} onChange={(on) => ed.changeDelivery((x) => { x.connectors[i]!.inThread = on })}>{t("deliver.inThread")}</Switch>
-            <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("deliver.remove", { tool: c.tool })} onPress={() => ed.changeDelivery((x) => { x.connectors.splice(i, 1) })}><Trash size={16} aria-hidden /></Button>
+            <IconButton icon={Trash} label={t("deliver.remove", { tool: c.tool })} onPress={() => ed.changeDelivery((x) => { x.connectors.splice(i, 1) })} />
           </li>
         ))}
       </ul>}
-      {d.connectors.length < MAX_DESTINATIONS && (
-        <div className="flex items-center justify-between gap-3 phone:flex-wrap">
-          <span className="zr-field-hint min-w-0 flex-1 phone:basis-48">{t("deliver.addHint")}</span>
-          <Button variant="secondary" size="sm" className="flex-none whitespace-nowrap" onPress={onAdd}>{t("deliver.choose")}</Button>
-        </div>
-      )}
-      <Hint>{t("deliver.hint")}</Hint>
     </Stack>
   )
 }

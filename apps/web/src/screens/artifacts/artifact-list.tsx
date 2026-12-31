@@ -2,7 +2,7 @@
 // virtualised (VirtualRows windows past 40); a grid shows at most what the screen asks for, with thumbnails fetched only once
 // they scroll into view.
 import { formatAge, formatTime } from "@zorel/i18n"
-import { AgentFace, ArtifactCard, ArtifactRow, FolderCard, FolderRow, PersonAvatar, cx, type ArtifactItemProps, type FolderItemProps } from "@zorel/ui"
+import { AgentFace, ArtifactCard, ArtifactRow, FolderCard, FolderRow, PersonAvatar, cx, type ArtifactItemProps, type FolderItemProps, startDrag } from "@zorel/ui"
 import type { ArtifactFolder, ArtifactMeta, DateGroupKey } from "@zorel/client"
 import { VirtualRows } from "../../components/virtual-rows"
 import { m as shell } from "../../artifacts/shell/messages"
@@ -45,7 +45,7 @@ export interface ArtifactContext {
 export const faceOf = (a: ArtifactMeta, who: Who, size: number) => (a.ownerType === "agent" ? <AgentFace name={who.name} color={who.color} size={size} /> : <PersonAvatar name={who.name} color={who.color} size={size} />)
 
 export const dragOf = (a: ArtifactMeta, draggable: boolean | undefined) =>
-  draggable && a.access === "edit" ? { draggable: true, onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData(ARTIFACT_DRAG, a.id); e.dataTransfer.effectAllowed = "move" } } : undefined
+  draggable && a.access === "edit" ? { draggable: true, onDragStart: (e: React.DragEvent<HTMLElement>) => startDrag(e, { type: ARTIFACT_DRAG, data: a.id, label: shownOf(a) }) } : undefined
 
 interface Props extends ArtifactContext {
   /** Artifacts or folders, in the order to show. */
@@ -112,7 +112,7 @@ export function ArtifactList({ items, folderFacts, mode, label, selectedId, whoO
     if (row.type === "heading") return heading(row.key)
     const first = rows[index - 1]?.type !== "item"
     const last = rows[index + 1]?.type !== "item"
-    return <div className={cx("overflow-hidden border-x border-t border-border bg-surface", first && "rounded-t-card", last && "rounded-b-card border-b")}>{draw(ROW, row.entry)}</div>
+    return <div className={cx("overflow-hidden border-x border-border bg-surface", first ? "rounded-t-card border-t" : "relative after:pointer-events-none after:absolute after:inset-x-5 after:top-0 after:h-px after:bg-border phone:after:inset-x-4", last && "rounded-b-card border-b")}>{draw(ROW, row.entry)}</div>
   }
   return (
     <div className="@container flex flex-col" {...area}>

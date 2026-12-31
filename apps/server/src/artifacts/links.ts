@@ -38,6 +38,8 @@ export interface LinksShape {
   create(who: Principal, artifactId: string, input: NewLink): Effect.Effect<{ readonly link: LinkMeta; readonly token: string; readonly path: string }, ArtifactNotFound | ArtifactSharingForbidden | ArtifactAccessInvalid>
   list(who: Principal, artifactId: string): Effect.Effect<ReadonlyArray<LinkMeta>, ArtifactNotFound | ArtifactSharingForbidden>
   revoke(who: Principal, linkId: string): Effect.Effect<void, ArtifactNotFound | ArtifactSharingForbidden>
+  /** The artifact again (no `id`), or what belongs to it and nothing else: a picture put on its board or page (its `parentId`). Not counted as an opening. */
+  part(token: string, password: string | undefined, id: string | undefined, gate?: PasswordGate): Effect.Effect<{ readonly opened: Opened; readonly linkId: string }, LinkRefused>
   /** What a request with this token may read, or why not. The rate limits are counted by the route, not here. */
   open(token: string, password: string | undefined, gate?: PasswordGate): Effect.Effect<{ readonly opened: Opened; readonly linkId: string }, LinkRefused>
 }
@@ -68,6 +70,23 @@ export const buildLinks = (d: { readonly store: Repository; readonly reader: Art
       const meta = yield* d.reader.get(p, artifactId) // view first: not allowed is not-found
       if (!mayManage(p, meta)) return yield* Effect.fail(new ArtifactSharingForbidden())
       return meta
+    })
+
+  const gone = new LinkRefused({ why: "gone" })
+  /** The link a token names, once every check passed. */
+  const linkOf = (token: string, password: string | undefined, gate?: PasswordGate) =>
+    Effect.gen(function* () {
+      const row = token.length > 0 && token.length <= 128 ? yield* d.store.linkByHash(sha256(token)) : undefined
+      if (!row || row.revokedAt !== null || (row.expiresAt !== null && row.expiresAt <= Date.now()) || !d.linksOn()) return yield* Effect.fail(gone)
+      if (row.passwordHash !== null) {
+        if (gate?.blocked(row.id)) return yield* Effect.fail(new LinkRefused({ why: "limited" }))
+        if (password === undefined) return yield* Effect.fail(new LinkRefused({ why: "password" })) // asking what is needed is not a guess
+        if (!(yield* passwordMatches(password, row.passwordHash))) {
+          gate?.failed(row.id)
+          return yield* Effect.fail(new LinkRefused({ why: "password" }))
+        }
+      }
+      return row
     })
 
   return {
@@ -103,19 +122,17 @@ export const buildLinks = (d: { readonly store: Repository; readonly reader: Art
       }),
     open: (token, password, gate) =>
       Effect.gen(function* () {
-        const gone = new LinkRefused({ why: "gone" })
-        const row = token.length > 0 && token.length <= 128 ? yield* d.store.linkByHash(sha256(token)) : undefined
-        if (!row || row.revokedAt !== null || (row.expiresAt !== null && row.expiresAt <= Date.now()) || !d.linksOn()) return yield* Effect.fail(gone)
-        if (row.passwordHash !== null) {
-          if (gate?.blocked(row.id)) return yield* Effect.fail(new LinkRefused({ why: "limited" }))
-          if (!(password !== undefined && (yield* passwordMatches(password, row.passwordHash)))) {
-            gate?.failed(row.id)
-            return yield* Effect.fail(new LinkRefused({ why: "password" }))
-          }
-        }
+        const row = yield* linkOf(token, password, gate)
         const opened = yield* Effect.mapError(d.reader.openShared(row.artifactId, row.version ?? undefined), () => gone)
         yield* d.store.countLinkUse(row.id, Date.now())
         yield* audit("artifact.link_opened", `link:${row.id}`, row.id, row.artifactId, "opened")
+        return { opened, linkId: row.id }
+      }),
+    part: (token, password, id, gate) =>
+      Effect.gen(function* () {
+        const row = yield* linkOf(token, password, gate)
+        const opened = yield* Effect.mapError(id === undefined ? d.reader.openShared(row.artifactId, row.version ?? undefined) : d.reader.openShared(id), () => gone)
+        if (id !== undefined && opened.meta.parentId !== row.artifactId) return yield* Effect.fail(gone)
         return { opened, linkId: row.id }
       })
   }

@@ -1,8 +1,10 @@
 // The bar above the grid: the view's tab, the sort it applies (with a way to drop it), then search, the fields that are shown
-// and "New record". The tab is the only view in phase 1 (several views and filters come later); search is local, never saved.
+// and "New record". Under the frame's header the tools go up into it and the tab (the artifact's own name again) is left out. The tab is the only view in phase 1 (several views and filters come later); search is local, never saved.
 import { Button, IconButton, Menu, SearchField } from "@zorel/ui"
 import { ArrowDown, ArrowUp, ColumnRight, Plus, Search, Close } from "@zorel/icons"
-import { useEffect, useRef } from "react"
+import { useContext, useEffect, useRef } from "react"
+import { createPortal } from "react-dom"
+import { HeaderTools } from "../../shared/header-tools"
 import { m } from "./messages"
 import type { TableModel } from "./use-table"
 
@@ -37,14 +39,9 @@ export function Toolbar({ model, query, searching, onQuery, onSearching, onNewRe
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => void (searching && input.current?.focus()), [searching])
   const hidden = new Set(model.view.hidden)
-  return (
-    <div className="box-border flex min-h-[calc(var(--control-h-sm)+var(--inset-card)*2)] items-center gap-2 px-(--page-pad) py-2" role="toolbar" aria-label={m("grid")}>
-      <div className="flex min-w-0 items-center" role="tablist">
-        <span role="tab" aria-selected className={"text-body font-medium whitespace-nowrap text-fg"}>{model.view.name}</span>
-      </div>
-      <span className="text-small tabular-nums text-fg-dim">{model.table.records.length}</span>
-      <SortChip model={model} />
-      <span className="flex-1" />
+  const header = useContext(HeaderTools)
+  const tools = (
+    <>
       {searching ? (
         <SearchField
           size="sm"
@@ -75,6 +72,26 @@ export function Toolbar({ model, query, searching, onQuery, onSearching, onNewRe
           {m("newRecord")}
         </Button>
       )}
+    </>
+  )
+  if (header) {
+    return createPortal(
+      <>
+        <SortChip model={model} />
+        {tools}
+      </>,
+      header
+    )
+  }
+  return (
+    <div className="box-border flex min-h-[calc(var(--control-h-sm)+var(--inset-card)*2)] items-center gap-2 px-(--page-pad) py-2" role="toolbar" aria-label={m("grid")}>
+      <div className="flex min-w-0 items-center" role="tablist">
+        <span role="tab" aria-selected className={"text-body font-medium whitespace-nowrap text-fg"}>{model.view.name}</span>
+      </div>
+      <span className="text-small tabular-nums text-fg-dim">{model.table.records.length}</span>
+      <SortChip model={model} />
+      <span className="flex-1" />
+      {tools}
     </div>
   )
 }

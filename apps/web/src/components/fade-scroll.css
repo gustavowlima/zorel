@@ -1,0 +1,8 @@
+/* fade-scroll.tsx: the content fades at an edge with more past it. With a scrollbar, the 8px where it is stay solid. */
+.fade-scroll { --before: 0px; --after: 0px; --solid: 8px; mask-image: linear-gradient(to bottom, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent), linear-gradient(#000, #000); mask-size: calc(100% - var(--solid)) 100%, var(--solid) 100%; mask-position: left top, right top; mask-repeat: no-repeat; }
+.fade-scroll[data-before] { --before: 20px; }
+.fade-scroll[data-after] { --after: 28px; }
+.fade-scroll[data-bar="false"] { --solid: 0px; scrollbar-width: none; }
+.fade-scroll[data-bar="false"]::-webkit-scrollbar { display: none; }
+.fade-scroll[data-bar="false"][data-after] { --after: 56px; }
+.fade-scroll[data-axis="x"] { mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent), linear-gradient(#000, #000); }

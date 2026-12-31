@@ -3,10 +3,10 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, ContextMenu, EmptyState, IconButton, Menu, Page, Presence, Segmented, type MenuProps, type SelectOption } from "@zorel/ui"
+import { Button, ConfirmDialog, ContextMenu, EmptyState, IconButton, ListGroup, Menu, Page, Presence, Segmented, cx, listRowsStyles, type MenuProps, type SelectOption } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
 import { Toast } from "../toast"
-import { Board as BoardIcon, Clock, Filter, List, Plus } from "@zorel/icons"
+import { Clock, Filter, Hash, People, Person, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -23,7 +23,7 @@ import { usePref } from "./prefs"
 import { callable, GROUPS, inGroup, keeps, lastUsed, recentlyClosed, stateOf, suggestionExpired, workChat, type Filters, type TaskState } from "./rules"
 import { SuggestInvite } from "./suggest-invite"
 import { Suggestions } from "./suggestions"
-import { agentName, CARD, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
+import { agentName, Face, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
 import { TaskDrawer } from "./task-drawer"
 import { canStart, taskEntries, taskIcon, type TaskMenuProps } from "./task-menu"
 import type { Task } from "./types"
@@ -43,7 +43,8 @@ export default function Tasks() {
   const suggestions = useSuggestions()
   const [tab, setTab] = useState<Tab>("today")
   const [chosenView, setView] = usePref<(typeof VIEWS)[number]>("zorel.tasksView", VIEWS, "list")
-  const view = usePhone() ? "list" : chosenView // a board needs its columns side by side
+  const phone = usePhone()
+  const view = phone ? "list" : chosenView // a board needs its columns side by side
   const [filters, setFilters] = useState<Filters>({ channel: null, agent: null })
   const [query, setQuery] = useState("")
   const searching = tab === "today" || tab === "all"
@@ -177,9 +178,12 @@ export default function Tasks() {
 
   const ready = data.state.kind === "ready" ? data.state.data : null
   const seen = ready && openId ? [...ready.open, ...ready.closed].find((task) => task.id === openId) : undefined
+  const card = ready && seen && (
+    <TaskDrawer key={seen.id} dialog={!phone} task={seen} state={stateOf(seen, approvals, statuses, running)} crew={{ agents: ready.agents, statuses, running }} subs={seen.taskChatId ? [...ready.open, ...ready.closed].filter((task) => task.chatId === seen.taskChatId && task.kind !== "review" && task.closed !== "dropped") : []} onAction={act} onOpen={open} onClose={() => see(null)} />
+  )
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <TopBar title={t("tasks.title")} wide={view === "board" && searching}>
+      <TopBar title={t("tasks.title")}>
         {search.button}
         {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
         <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: tabLabel(id) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
@@ -189,12 +193,9 @@ export default function Tasks() {
       {search.bar}
       <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
-        <Presence show={seen !== undefined}>
-          {ready && seen && (
-            <TaskDrawer key={seen.id} task={seen} state={stateOf(seen, approvals, statuses, running)} crew={{ agents: ready.agents, statuses, running }} subs={seen.taskChatId ? [...ready.open, ...ready.closed].filter((task) => task.chatId === seen.taskChatId && task.kind !== "review" && task.closed !== "dropped") : []} onAction={act} onOpen={open} onClose={() => see(null)} />
-          )}
-        </Presence>
+        <Presence show={phone && seen !== undefined}>{phone && card}</Presence>
       </div>
+      {!phone && card}
       {created && (
         <Toast className="absolute bottom-6 left-1/2 -translate-x-1/2 gap-4 p-2 pl-4">
           <span>{created.task.taskChatId ? t("tasks.new.started") : t("tasks.new.planned")}</span>
@@ -288,7 +289,7 @@ function TasksBoard(p: BoardProps) {
     if (p.suggestions.length === 0) return <EmptyState scene="tasks" title={t("tasks.suggestionsEmpty")} />
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Page>
+        <Page list>
           <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} />
         </Page>
       </div>
@@ -300,7 +301,7 @@ function TasksBoard(p: BoardProps) {
   const channels: SelectOption[] = [everyone]
   const agents: SelectOption[] = [everyone]
   for (const task of [...data.open, ...data.closed]) {
-    if (!channels.some((o) => o.id === task.chatId)) channels.push({ id: task.chatId, label: `# ${task.chatTitle}` })
+    if (!channels.some((o) => o.id === task.chatId)) channels.push({ id: task.chatId, label: task.chatTitle })
     if (!agents.some((o) => o.id === task.agentId)) agents.push({ id: task.agentId, label: agentName(data.agents, task.agentId), mark: <Face agents={data.agents} id={task.agentId} size={16} /> })
   }
   const filtered = filters.channel !== null || filters.agent !== null
@@ -313,7 +314,8 @@ function TasksBoard(p: BoardProps) {
       <Menu
         trigger={<IconButton className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={filtered || undefined} />}
         items={[...section(t("tasks.filter.channel"), "channel", channels, filters.channel), { type: "separator" }, ...section(t("tasks.filter.agent"), "agent", agents, filters.agent)]}
-        lead="check"
+        lead="icon"
+        iconOf={(id) => (id.startsWith("channel:") ? Hash : id === "agent:" ? People : Person)}
         onAction={(id) => {
           const [kind, ...rest] = id.split(":")
           p.setFilters({ ...filters, [kind === "agent" ? "agent" : "channel"]: rest.join(":") || null })
@@ -322,10 +324,9 @@ function TasksBoard(p: BoardProps) {
       <Segmented
         className="phone:hidden"
         label={t("tasks.view.name")}
-        iconOnly
         options={[
-          { id: "list", label: t("tasks.view.list"), icon: List },
-          { id: "board", label: t("tasks.view.board"), icon: BoardIcon }
+          { id: "list", label: t("tasks.view.list") },
+          { id: "board", label: t("tasks.view.board") }
         ]}
         value={view}
         onChange={(id) => p.setView(id as (typeof VIEWS)[number])}
@@ -344,9 +345,9 @@ function TasksBoard(p: BoardProps) {
 
   if (board) {
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-(--page-pad) pt-2 pb-4">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {controls}
-        {failed}
+        {failed && <div className="px-(--page-pad) pt-3">{failed}</div>}
         <Board open={open} closed={closed} crew={crew} openId={p.openId} onSee={p.onSee} onClose={p.onClose} onNewPlanned={() => p.onNew(false)} onSeeAll={p.onSeeAll} onMenu={p.onMenu} onAction={p.onAction} />
       </div>
     )
@@ -354,9 +355,9 @@ function TasksBoard(p: BoardProps) {
 
   const row = { crew, openId: p.openId, onSee: p.onSee, onOpen: p.onOpen, onMenu: p.onMenu, onAction: p.onAction }
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+    <div className="zr-fade-end min-h-0 min-w-0 flex-1 overflow-y-auto">
       {controls}
-      <Page className="phone:pt-0">
+      <Page list className="phone:pt-0">
         {failed}
         {nothing &&
           (searched ? (
@@ -368,24 +369,24 @@ function TasksBoard(p: BoardProps) {
           const tasks = inGroup(open, states)
           if (tasks.length === 0) return null
           return (
-            <Group key={id} title={m(GROUP_NAME[id])} count={tasks.length}>
-              <ul className={CARD}>
+            <ListGroup key={id} title={m(GROUP_NAME[id])} count={tasks.length}>
+              <ul className={listRowsStyles}>
                 {tasks.map(({ task, state }, at) => (
                   <TaskRow key={task.id} task={task} state={state} lead={id === "you" && at === 0} onStart={p.onStart} {...row} />
                 ))}
               </ul>
-            </Group>
+            </ListGroup>
           )
         })}
         {tab === "all" && closed.length > 0 && (
           // A search opens the closed ones too: a match folded away would read as none.
-          <Group title={t("tasks.group.done")} count={closed.length} open={p.doneOpen || searched} onToggle={p.onToggleDone}>
-            <ul className={CARD}>
+          <ListGroup title={t("tasks.group.done")} count={closed.length} open={p.doneOpen || searched} onToggle={p.onToggleDone}>
+            <ul className={listRowsStyles}>
               {closed.map((task) => (
                 <TaskRow key={task.id} task={task} state="done" {...row} />
               ))}
             </ul>
-          </Group>
+          </ListGroup>
         )}
         {today && <SuggestInvite />}
       </Page>
@@ -404,8 +405,8 @@ function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string)
   const now = Date.now()
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-     <Page>
-      <ul className={CARD}>
+     <Page list>
+      <ul className={cx(listRowsStyles, "overflow-hidden rounded-block border border-border bg-surface")}>
         {routines.map((r) => (
           <li key={r.id} className={ROW}>
             <button type="button" className={ROW_MAIN} onClick={() => onOpen(r.chatId)}>

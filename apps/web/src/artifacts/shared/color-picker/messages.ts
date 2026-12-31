@@ -4,8 +4,8 @@ import { defineMessages } from "../../../state/messages"
 import type { PickerLabels } from "./color-picker"
 
 export const pm = defineMessages({
-  en: { custom: "Custom color", hex: "Hex color", invalid: "Use a color like #1a2b3c", mixed: "Mixed colors", palette: "Palette", recent: "Recent", none: "None" },
-  "pt-BR": { custom: "Cor personalizada", hex: "Cor em hexadecimal", invalid: "Use uma cor como #1a2b3c", mixed: "Cores diferentes", palette: "Paleta", recent: "Recentes", none: "Nenhuma" }
+  en: { custom: "Custom color", hex: "Hex color", invalid: "Use a color like #1a2b3c", mixed: "Mixed colors", palette: "Palette", recent: "Recent", none: "None", shade: "Shade", hue: "Hue" },
+  "pt-BR": { custom: "Cor personalizada", hex: "Cor em hexadecimal", invalid: "Use uma cor como #1a2b3c", mixed: "Cores diferentes", palette: "Paleta", recent: "Recentes", none: "Nenhuma", shade: "Tom", hue: "Matiz" }
 })
 
 /** The labels of a picker whose trigger is called `color` (the person's language). */

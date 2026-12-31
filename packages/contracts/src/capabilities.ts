@@ -105,6 +105,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/artifacts/:id/threads/:t/comments", "work"],
   ["PATCH", "/api/artifacts/:id/threads/:t/comments/:c", "work"],
   ["DELETE", "/api/artifacts/:id/threads/:t/comments/:c", "work"],
+  ["DELETE", "/api/artifacts/:id/threads/:t", "work"],
   ["POST", "/api/artifacts/:id/threads/:t/resolve", "work"],
   ["POST", "/api/artifacts/:id/threads/:t/reopen", "work"],
   ["PUT", "/api/artifacts/:id/threads/:t/orphan", "work"],

@@ -29,7 +29,7 @@ const LABEL_ROOM = 12
 const DAY_PX = 24 * HOUR_PX
 
 /** The card the grid (and the month) sit in. */
-export const CARD = "flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-surface"
+export const CARD = "flex min-h-0 flex-1 flex-col overflow-hidden phone:rounded-card phone:border phone:border-border phone:bg-surface"
 /** The week sliding in from the side it moved to (`--slide`, set where the move is known). */
 const SLIDE = "animate-[slide-in_220ms_ease-out] motion-reduce:animate-none"
 /** Today, in the head and in the month: the blue number alone marks it. */
@@ -154,7 +154,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
   return (
     <div className={CARD}>
       {/* The head's hairline stops short of the card's edges. */}
-      <div className="relative flex h-11 flex-none phone:h-13 after:absolute after:inset-x-3.5 after:bottom-0 after:h-px after:bg-border">
+      <div className="relative flex h-11 flex-none phone:h-13 after:absolute after:inset-x-0 phone:after:inset-x-3.5 after:bottom-0 after:h-px after:bg-border">
         <div className="w-12 flex-none" />
         <div className={cx("flex min-w-0 flex-1", SLIDE)} key={`head-${slideKey}`} style={slideStyle}>
           {dayList.map((day, d) => {
@@ -194,7 +194,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
               )
             })}
             {todayShown && (
-              <span className="absolute right-2 bg-surface text-label font-semibold text-fg tabular-nums" style={{ top: topOf(nowMinutes, 38) - 8 }}>
+              <span className="absolute right-2 bg-surface not-phone:bg-canvas text-label font-semibold text-fg tabular-nums" style={{ top: topOf(nowMinutes, 38) - 8 }}>
                 {clock(now)}
               </span>
             )}
@@ -261,7 +261,7 @@ function DayColumn({
         <i key={h} className="absolute inset-x-0 -mt-px h-px bg-border" style={{ top: h * HOUR_PX }} />
       ))}
       {bands.map(([s, e]) => (
-        <i key={s} className="absolute inset-x-0 bg-canvas/60" style={{ top: (s! / 60) * HOUR_PX, height: ((e! - s!) / 60) * HOUR_PX }} />
+        <i key={s} className="absolute inset-x-0 bg-canvas/60 not-phone:bg-frame/60" style={{ top: (s! / 60) * HOUR_PX, height: ((e! - s!) / 60) * HOUR_PX }} />
       ))}
       {weekday < 5 && <i className="absolute inset-x-0 h-0 border-t border-dashed border-border-strong" style={{ top: topOf(dayStart, 38) }} />}
       <div className="absolute inset-0 cursor-default" aria-hidden onPointerMove={(e) => setGhost(halfAt(e.nativeEvent.offsetY))} onPointerLeave={() => setGhost(null)} onClick={(e) => onSlot(halfAt(e.nativeEvent.offsetY) * 30)} />
@@ -316,13 +316,16 @@ function Key({ swatch, children }: { swatch: string; children: ReactNode }) {
   )
 }
 
+/** A block in small: its own fill, with a hairline so the faint one still reads. */
+const SWATCH = "h-2.5 rounded-[calc(var(--radius-tag)/2)] border border-border-strong"
+
 /** What the colours mean, under the grid. */
 export function Legend({ routines }: { routines: boolean }) {
   return (
-    <div className="flex flex-none flex-wrap items-center gap-5 px-1 text-small text-fg-muted">
-      <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-accent-soft">{t("agenda.legend.meeting")}</Key>
-      {routines && <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-hover">{t("agenda.legend.routine")}</Key>}
+    <>
+      <Key swatch={cx(SWATCH, FILL.meeting)}>{t("agenda.legend.meeting")}</Key>
+      {routines && <Key swatch={cx(SWATCH, FILL.routine)}>{t("agenda.legend.routine")}</Key>}
       <Key swatch="h-px bg-now">{t("agenda.legend.now")}</Key>
-    </div>
+    </>
   )
 }

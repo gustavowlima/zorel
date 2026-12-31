@@ -99,6 +99,12 @@ export const Switch = Schema.Struct({
 }).annotate({ identifier: "Switch" })
 export type Switch = typeof Switch.Type
 
+// An agent's colour, chosen by the person: one of the named hues (the desktop's palette, in its order) or a colour of
+// their own as lower-case #rrggbb (the client fits it so the face's eyes keep their contrast). null/absent: the hue
+// its place in the agents' order gives it.
+export const AGENT_HUES = ["lavender", "aqua", "rose", "lime", "orchid", "coral", "sky", "iris", "gold", "sage", "sand", "slate"] as const
+export const AgentColor = Schema.String.check(Schema.isPattern(new RegExp(`^(${AGENT_HUES.join("|")}|#[0-9a-f]{6})$`)))
+
 export const Project = Schema.Struct({
   id: Id,
   name: Schema.String,
@@ -109,6 +115,7 @@ export const Project = Schema.Struct({
   agentIds: Schema.Array(Id),
   teamIds: Schema.Array(Id),
   sharedBrowser: Schema.Boolean, // team server: the project's agents keep one set of site logins for all its people
+  color: Schema.optionalKey(Schema.NullOr(AgentColor)), // its folder's, from the agents' colours; null/absent: none
   createdAt: Schema.Number
 }).annotate({ identifier: "Project" })
 export type Project = typeof Project.Type
@@ -161,12 +168,6 @@ export const AgentPermissions = Schema.Struct({
 }).annotate({ identifier: "AgentPermissions" })
 export type AgentPermissions = typeof AgentPermissions.Type
 export const DEFAULT_PERMISSIONS: AgentPermissions = { web: true, browser: true, grants: {}, always: [] }
-
-// An agent's colour, chosen by the person: one of the named hues (the desktop's palette, in its order) or a colour of
-// their own as lower-case #rrggbb (the client fits it so the face's eyes keep their contrast). null/absent: the hue
-// its place in the agents' order gives it.
-export const AGENT_HUES = ["lavender", "aqua", "rose", "lime", "orchid", "coral", "sky", "iris", "gold", "sage", "sand", "slate"] as const
-export const AgentColor = Schema.String.check(Schema.isPattern(new RegExp(`^(${AGENT_HUES.join("|")}|#[0-9a-f]{6})$`)))
 
 export const Agent = Schema.Struct({
   id: Id,

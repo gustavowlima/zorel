@@ -3,8 +3,6 @@ import type { Agent, ChatStatus } from "./types"
 
 /** A project holds 8 agents it adds (the engine's ProjectPatch agentIds). */
 export const PROJECT_AGENTS_MAX = 8
-/** The team's faces before "+N more". */
-export const TEAM_SHOWN = 8
 
 const takesPart = (a: Agent) => !a.builtin && a.archivedAt === null
 

@@ -2,7 +2,6 @@
 // agents, a row per person or agent, and (read-only) what reaches it through the folder it is in. The draft lives with the caller.
 import type { ArtifactShare } from "@zorel/client"
 import { AgentFace, PersonAvatar, Select } from "@zorel/ui"
-import { Person as CircleUser } from "@zorel/icons"
 import { m } from "./messages"
 import { ShareCard, ShareGroup, ShareHeading, ShareName, ShareRow, ShareWho } from "./share-parts"
 import { levelOptions, withRow, type Level, type Row } from "./share-draft"
@@ -10,10 +9,12 @@ import { useWho, type Who } from "./use-who"
 
 type Candidate = Who & { subject: Row["subject"] }
 
+const Face = ({ who, subject, size }: { who: Who; subject: Row["subject"]; size: 20 | 24 }) => (subject === "agent" ? <AgentFace name={who.name} color={who.color} size={size} /> : <PersonAvatar name={who.name} color={who.color} size={size} />)
+
 function Person({ who, subject }: { who: Who; subject: Row["subject"] }) {
   return (
     <ShareWho>
-      {subject === "agent" ? <AgentFace name={who.name} color={who.color} size={24} /> : <PersonAvatar name={who.name} color={who.color} size={24} />}
+      <Face who={who} subject={subject} size={24} />
       <ShareName>{who.name}</ShareName>
       <span className="text-label text-fg-dim">{subject === "agent" ? m("kindAgent") : m("kindPerson")}</span>
     </ShareWho>
@@ -62,8 +63,7 @@ export function ShareEditor({ draft, onChange }: { draft: ArtifactShare; onChang
         <Select
           label={m("addLabel")}
           placeholder={m("addPlaceholder")}
-          options={candidates.map((c) => ({ id: `${c.subject}:${c.id}`, label: c.name, icon: CircleUser }))}
-          lead="icon"
+          options={candidates.map((c) => ({ id: `${c.subject}:${c.id}`, label: c.name, mark: <Face who={c} subject={c.subject} size={20} />, group: m(c.subject === "agent" ? "groupAgents" : "groupPeople") }))}
           value={null}
           onChange={(key) => {
             const [subject, ...id] = key.split(":")

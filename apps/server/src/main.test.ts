@@ -2256,6 +2256,10 @@ test("meetings: only a Meet link starts a call, its link never comes back, and i
   expect((await post("https://zoom.us/j/123")).status).toBe(400)
   expect((await post("not a link")).status).toBe(400)
   const link = "https://meet.google.com/abc-defg-hij?authuser=1"
+  // Nobody signed Zorel Notes in: no bot goes out.
+  const refused = await post(link)
+  expect([refused.status, await refused.json()]).toMatchObject([409, { reason: "signin_required" }])
+  await Effect.runPromise(vault.set(MEETING_ACCOUNT_KEY, JSON.stringify([{ name: "__Secure-1PSID", value: "test-session", domain: ".google.com", path: "/", expires: -1, httpOnly: true, secure: true, sameSite: "Lax" }])))
   const started = await post(link)
   expect(started.status).toBe(200)
   const meeting = (await started.json()) as { id: string; state: string }
@@ -2275,6 +2279,7 @@ test("meetings: only a Meet link starts a call, its link never comes back, and i
   expect(JSON.stringify(retry)).not.toContain("abc-defg-hij")
   expect((await api((c) => c.meetings.get({ params: { id: meeting.id }, query: {} }))).meeting.failure).toBe("unavailable")
   expect((await fetch(`${base}/api/meetings/nobody/retry`, { method: "POST" })).status).toBe(404)
+  await Effect.runPromise(vault.set(MEETING_ACCOUNT_KEY, ""))
 })
 
 test("a meeting is dated on its person's day, not the UTC one", async () => {

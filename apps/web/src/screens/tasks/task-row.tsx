@@ -1,8 +1,7 @@
 // A task as a row (specs 027 and 030): the assignee's face, the title, "{agent} · # {chat} · {by} · {state} · {detail}",
-// its one button and its menu; also the group (title, count, card) the list draws.
+// its one button and its menu.
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, Spinner, cx, itemEvents } from "@zorel/ui"
-import { ChevronRight } from "@zorel/icons"
 import { Fragment, type ReactNode } from "react"
 import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
@@ -79,41 +78,10 @@ function StateMark({ state }: { state: TaskState }) {
   return <span className="sr-only" role="status">{t(`tasks.state.${state}`)}</span>
 }
 
-/** A group: its title and count, an optional note, then its rows. With `onToggle` it folds under its title. */
-export function Group({ title, count, note, open = true, onToggle, children }: { title: string; count: number; note?: string; open?: boolean; onToggle?: () => void; children: ReactNode }) {
-  const heading = (
-    <>
-      {title}
-      <span className="text-small font-normal tracking-normal text-fg-muted tabular-nums">{count}</span>
-    </>
-  )
-  return (
-    <section className="flex flex-col gap-4 phone:gap-3" aria-label={title}>
-      <header className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="m-0 text-title leading-title font-semibold tracking-[-0.02em] phone:text-lead">
-          {onToggle ? (
-            <button type="button" className="-mx-2 flex cursor-default items-center gap-2 rounded-control border-0 bg-transparent px-2 py-0 text-inherit [font:inherit] hover:bg-hover active:bg-select touch:min-h-11" aria-expanded={open} onClick={onToggle}>
-              {heading}
-              <ChevronRight size={16} aria-hidden className={cx("flex-none text-fg-muted transition-transform duration-(--dur-fast) motion-reduce:transition-none", open && "rotate-90")} />
-            </button>
-          ) : (
-            <span className="flex items-baseline gap-2">{heading}</span>
-          )}
-        </h2>
-        {note && <span className="text-small text-fg-muted">{note}</span>}
-      </header>
-      {open && children}
-    </section>
-  )
-}
-
-/** The card a group's rows sit on; on a phone the rows sit on the page. */
-export const CARD = "m-0 flex list-none flex-col overflow-hidden rounded-card border border-border bg-surface p-0 phone:overflow-visible phone:rounded-none phone:border-0 phone:bg-transparent"
-
-export const ROW = "relative flex min-h-(--row-h) items-center gap-3 border-t border-border pr-5 transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none phone:flex-wrap phone:gap-x-1 phone:gap-y-0 phone:border-t-0 phone:pr-0"
+export const ROW = "relative flex min-h-(--row-h) items-center gap-3 pr-5 transition-colors duration-(--dur-fast) hover:bg-hover has-aria-[current]:bg-hover motion-reduce:transition-none phone:flex-wrap phone:gap-x-1 phone:gap-y-0 phone:pr-0"
 
 /** The first row that waits for the person: the amber edge. */
-const LEAD = "bg-raised before:absolute before:top-4.5 before:bottom-4.5 before:left-0 before:w-0.5 before:rounded-r-full before:bg-warning phone:-mx-3 phone:rounded-card phone:px-3"
+const LEAD = "bg-raised before:absolute before:top-4.5 before:bottom-4.5 before:left-0 before:w-0.5 before:rounded-r-full before:bg-warning phone:rounded-card phone:px-3"
 
 /** The click target of a row: the face (or mark) and the text. */
 export const ROW_MAIN = "flex min-w-0 flex-1 cursor-default items-center gap-3.5 self-stretch border-0 bg-transparent py-3 pr-0 pl-5 text-left text-inherit [font:inherit] phone:basis-52 phone:pl-0"

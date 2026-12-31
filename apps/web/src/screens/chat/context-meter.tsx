@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Button as AriaButton } from "react-aria-components"
 import { engine } from "../../engine"
 import type { ContextUsage } from "./types"
-import { Popover, cx } from "@zorel/ui"
+import { Popover, cx, menuItemStyles } from "@zorel/ui"
 import { TONE } from "./ui"
 
 const ALERT = 0.8
@@ -22,7 +22,7 @@ const PART_COLOR: Record<string, string> = {
 
 const PART_ROW = "flex items-center gap-2.5"
 const DOT = "size-2 rounded-full bg-control"
-const ACTION = "flex h-(--nav-h) cursor-default phone:h-12 phone:text-body items-center gap-2 rounded-row bg-transparent px-2 text-left text-fg [font:inherit] hover:bg-control"
+const ACTION = cx(menuItemStyles(), "-mx-1.5 border-0 bg-transparent text-left [font:inherit] text-fg-secondary hover:bg-hover hover:text-fg")
 
 const ratioOf = (usage: ContextUsage): number | undefined => (usage.windowTokens && usage.windowTokens > 0 ? Math.min(1, usage.usedTokens / usage.windowTokens) : undefined)
 

@@ -12,7 +12,7 @@ const COLUMNS = {
 /** Which narrow step hides a cell: "s" from 720px down. */
 const HIDE = { s: "@max-[720px]:hidden" } as const
 
-const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border px-5 phone:px-4 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover"
+const ROW = "grid grid-cols-(--cols) items-center gap-x-4 px-5 relative not-first:after:pointer-events-none not-first:after:absolute not-first:after:inset-x-5 phone:not-first:after:inset-x-4 not-first:after:top-0 not-first:after:h-px not-first:after:bg-border phone:px-4 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) hover:bg-hover"
 
 // biome-ignore-start lint/a11y/useSemanticElements: a CSS-grid table shared by every list (columns come from a custom property and cells hide at narrow widths); native table elements would not take that layout.
 // biome-ignore-start lint/a11y/useFocusableInteractive: rows and headers are static; the controls inside the cells are what take focus.

@@ -1,7 +1,7 @@
 // The rules behind the memory screens, with the Rust screen's tests that check them (apps/desktop/src/screens/memory/tests.rs).
 import { describe, expect, test } from "vitest"
 import { t } from "@zorel/i18n"
-import { buildGroups, connectOptions, DAY_MS, destinations, isStale, justLearned, ownerFilter, ownerName, ownersOf, refusalNote, scopeLabel, shownPages, teachScope } from "./rules"
+import { buildGroups, connectOptions, DAY_MS, destinations, isStale, justLearned, ownerFilter, ownerName, ownersOf, pageText, refusalNote, scopeLabel, shownPages, teachScope } from "./rules"
 import type { MapData, Memory, Owners, Page, Point } from "./types"
 
 const NOW = 1_800_000_000_000
@@ -108,6 +108,12 @@ describe("pages", () => {
     expect(shownPages(pages, "", "").map((p) => p.id)).toEqual(["pin", "retro", "deploy"])
     expect(shownPages(pages, "", "project:p1")).toEqual([])
   })
+})
+
+test("a page whose text opens with its own title reads it once", () => {
+  expect(pageText({ title: "Deploy", body: "# Deploy\n\nRun it" })).toBe("Run it")
+  expect(pageText({ title: "Deploy", body: "# Steps\n\nRun it" })).toBe("# Steps\n\nRun it")
+  expect(pageText({ title: "Deploy", body: "" })).toBe("")
 })
 
 describe("the map's connect offer", () => {

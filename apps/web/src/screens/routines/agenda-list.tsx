@@ -1,19 +1,20 @@
-// Routines as a list in cards: what needs you first, then the active ones, then the paused. Each row: its agent, name,
+// Routines as a list in groups: what needs you first, then the active ones, then the paused. Each row: its agent, name,
 // when it runs and next, what the last run said (the same failure repeated is one line), on/off and ⋯.
-import { AgentFace, Page, Section, Switch, cx } from "@zorel/ui"
+import { AgentFace, ListGroup, Page, Switch, cx } from "@zorel/ui"
 import { formatTime, t } from "@zorel/i18n"
 import { useNavigate } from "react-router"
 import { VirtualRows } from "../../components/virtual-rows"
 import { engine } from "../../engine"
 import { runBroke } from "../../shell/rules"
 import { useResource } from "../../state/resource"
+import { ROWS } from "../agents/rows"
 import { DAY_MS } from "../agenda/time"
 import { agenda, statusOf, type Group } from "./agenda"
 import { RoutineMenu } from "./actions"
 import { agentLook, agentName, type Around, type Routine, type Week } from "./data"
 import { scheduleWords } from "./flow/kinds"
 import { tk } from "./i18n"
-import { CARD, Lines, Problem } from "./parts"
+import { Lines, Problem } from "./parts"
 import { lastOf, resultOf, whenOf } from "./routine-text"
 
 /** A row's height before it is measured (the list mounts only the rows in view once it is long). */
@@ -46,14 +47,14 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
   const failedLast = (r: Routine) => (results.get(r.id)?.times ?? 0) > 0 || r.lastStatus === "failed"
   const groups = agenda(around.routines, now, around.dayStart, (r) => failedLast(r) || around.waiting.has(r.chatId))
   return (
-    <Page>
+    <Page list>
       {error && <Problem role="alert">{error}</Problem>}
       {groups.map(({ group, slots }) => (
-        <Section key={group} title={groupTitle(group)}>
+        <ListGroup key={group} title={groupTitle(group)} count={slots.length}>
           <VirtualRows
             list
-            className={cx(CARD, "@container m-0 list-none p-0")}
-            rowClassName="flex min-h-18 items-center gap-4 border-t border-border px-5 py-2 transition-colors duration-(--dur-fast) hover:bg-hover motion-reduce:transition-none phone:gap-2.5 phone:px-4 first:border-t-0 data-[index='0']:border-t-0"
+            className={cx(ROWS, "@container")}
+            rowClassName="flex min-h-18 items-center gap-4 px-5 py-2 transition-colors duration-(--dur-fast) hover:bg-hover motion-reduce:transition-none phone:gap-2.5 phone:px-4"
             items={slots}
             getKey={({ routine }) => routine.id}
             estimate={AGENDA_ROW_PX}
@@ -93,7 +94,7 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
               )
             }}
           />
-        </Section>
+        </ListGroup>
       ))}
     </Page>
   )

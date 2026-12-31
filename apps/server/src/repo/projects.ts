@@ -11,7 +11,7 @@ export const projectsRepo = ({ db, first, pageLock, removePageFiles, project, ag
   projects: (): Effect.Effect<Project[]> =>
     Effect.orDie(
       db
-        .select({ id: projects.id, name: projects.name, brief: projects.brief, path: projects.path, agentIds: projects.agentIds, teamIds: projects.teamIds, sharedBrowser: projects.sharedBrowser, createdAt: projects.createdAt })
+        .select({ id: projects.id, name: projects.name, brief: projects.brief, path: projects.path, agentIds: projects.agentIds, teamIds: projects.teamIds, sharedBrowser: projects.sharedBrowser, color: projects.color, createdAt: projects.createdAt })
         .from(projects)
         .orderBy(sql`${projects.position} is not null`, asc(projects.position), desc(projects.createdAt))
     ),
@@ -25,7 +25,7 @@ export const projectsRepo = ({ db, first, pageLock, removePageFiles, project, ag
       yield* db.insert(projects).values(p)
       return p
     }).pipe(Effect.orDie),
-  updateProject: (id: string, input: { name?: string | undefined; brief?: string | undefined; path?: string | null | undefined; agentIds?: ReadonlyArray<string> | undefined; teamIds?: ReadonlyArray<string> | undefined; sharedBrowser?: boolean | undefined }) =>
+  updateProject: (id: string, input: { name?: string | undefined; brief?: string | undefined; path?: string | null | undefined; agentIds?: ReadonlyArray<string> | undefined; teamIds?: ReadonlyArray<string> | undefined; sharedBrowser?: boolean | undefined; color?: string | null | undefined }) =>
     Effect.gen(function* () {
       const set = defined(input)
       if (Object.keys(set).length) yield* db.update(projects).set(set).where(eq(projects.id, id))

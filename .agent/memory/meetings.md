@@ -22,3 +22,4 @@ updated: 2026-12-16
 
 - Copying code from the reference meeting-bot project (AGPL): ideas only, and never name it in specs, docs or comments.
 - Storing or logging meeting links, participant names or spoken words in clear.
+- No bot goes out before Zorel Notes is signed in to Google (2026-12-31, owner's decision). Only the owner's bot carries that session; a member's bot joins as a guest.

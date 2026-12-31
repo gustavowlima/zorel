@@ -308,7 +308,8 @@ export class BoardCore {
     const z = this.viewport.zoom
     return pinAt(pinsOf(this.pinsKept(), this.shapesOf(), z, visibleRect(this.viewport, this.size.w, this.size.h), this.activePin), p, z)
   }
-  openPin(id: string): void { this.o.onOpenPin?.(id) }
+  /** An open pin is what the keys act on, so nothing else stays selected. */
+  openPin(id: string): void { this.select([]); this.o.onOpenPin?.(id) }
   /** The pin of `id` may be dragged to a new place (the host says who may move which thread). */
   canMovePin(id: string): boolean { return !!this.o.onMovePin && (this.o.canMovePin?.(id) ?? true) }
   /** The anchor the thread has now (a drag keeps its element when dropped on it). */

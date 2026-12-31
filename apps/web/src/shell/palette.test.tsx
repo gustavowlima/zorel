@@ -13,9 +13,9 @@ afterEach(cleanup)
 beforeEach(() => engine.workspaces.searchMessages.mockReset().mockResolvedValue([]))
 
 const data = { agents: [agent("a1", "Atlas", { title: "Team lead" })], chats: [chat("c1", "Trip plan"), chat("task", "A task", { parentId: "c1" })], projects: [project("p1", "Apotek")] }
-const open = () => {
+const open = (shell = data) => {
   const onPick = vi.fn()
-  render(<Shell data={data}><Palette onClose={() => {}} onPick={onPick} /></Shell>)
+  render(<Shell data={shell}><Palette onClose={() => {}} onPick={onPick} /></Shell>)
   return { onPick, box: screen.getByRole("combobox") }
 }
 
@@ -70,4 +70,17 @@ test("nothing found says so", async () => {
   const { box } = open()
   fireEvent.change(box, { target: { value: "zzzzqq" } })
   await waitFor(() => expect(screen.getByText("Nothing found.")).toBeTruthy())
+})
+
+test("a chip keeps one kind, whose list shows with nothing typed, and accents don't matter", () => {
+  const { box, onPick } = open({ ...data, projects: [project("p1", "Apotek"), project("p2", "Ateliê da Ana")] })
+  fireEvent.change(box, { target: { value: "atelie" } })
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Ateliê da Ana"])
+  fireEvent.change(box, { target: { value: "" } })
+  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Apotek", "Ateliê da Ana"])
+  fireEvent.keyDown(box, { key: "Enter" })
+  expect(onPick).toHaveBeenCalledWith({ go: "/?project=p1" })
+  fireEvent.click(screen.getByRole("button", { name: "Messages" }))
+  expect(screen.getByText("Type at least two letters to look in the messages.")).toBeTruthy()
 })

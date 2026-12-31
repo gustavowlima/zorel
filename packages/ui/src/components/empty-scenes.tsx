@@ -27,8 +27,6 @@ const line = (d: string, stroke: string, width = 4) => path(d, "none", stroke, w
 const fade = (opacity: number, art: string) => `<g opacity="${opacity}">${art}</g>`
 const move = (transform: string, art: string) => `<g transform="${transform}">${art}</g>`
 const bar = (x: number, y: number, w: number, fill = muted, h = 7) => rect(x, y, w, h, h / 2, fill)
-const hex = (x: number, y: number, r: number, fill: string) =>
-  move(`translate(${x} ${y}) scale(${r / 10})`, `<polygon points="0,-10 8.66,-5 8.66,5 0,10 -8.66,5 -8.66,-5" fill="${fill}"/>`)
 
 const panel = (x: number, y: number, w: number, h: number, fill = face, r = 18) =>
   fade(0.55, rect(x, y + 7, w, h, r, ink)) +
@@ -44,13 +42,12 @@ const windowFrame =
   line("M49 67H271", edge, 2) +
   [76, 91, 106].map((x) => dot(x, 50, 4, muted)).join("")
 
+/** An agent as the app draws it (agent-face.tsx): a rounded square in its colour, and two eyes. */
 const agent = (x: number, y: number, color: string) =>
   move(`translate(${x} ${y})`,
-    hex(0, 5, 43, ink) + hex(0, 0, 43, edge) + hex(0, 0, 40, base) +
-    fade(0.16, hex(0, 0, 37, color)) +
-    line("M-23 13V-13L0-26 23-13V13L0 26", color, 5) +
-    line("M-11 7V-6L0-13 11-6V6", soft, 4) +
-    hex(0, 1, 5, color))
+    rect(-38, -33, 76, 76, 24, ink) + rect(-38, -38, 76, 76, 24, base, edge) +
+    fade(0.18, rect(-37, -37, 74, 74, 23, color)) +
+    rect(-20, -11, 10, 22, 5, color) + rect(10, -11, 10, 22, 5, color))
 
 const slider = (y: number, x: number, color: string) =>
   bar(79, y - 4, 162, ink, 8) + bar(79, y - 4, x - 79, color, 8) +
@@ -65,11 +62,11 @@ const SCENE_ART: Record<EmptyScene, string> = {
     light(212, 139, 62, blue) +
     path("M143 95H248Q274 95 274 121V145Q274 164 257 169L264 190 229 172H143Q117 172 117 146V121Q117 95 143 95Z", blue) +
     fade(0.35, line("M127 106Q134 98 145 98H246", white, 3)) +
-    [169, 195, 221].map((x, i) => fade(0.6 + i * 0.2, hex(x, 134, 8, white))).join(""),
+    [169, 195, 221].map((x, i) => fade(0.6 + i * 0.2, dot(x, 134, 8, white))).join(""),
 
   agents:
     fade(0.7, line("M84 126L160 79 236 126", muted, 3)) +
-    [0, 1, 2, 3, 4].map((i) => hex(116 + 22 * i, 153 - 12 * Math.sin(i * Math.PI / 4), 3.5, i < 2 ? violet : blue)).join("") +
+    [0, 1, 2, 3, 4].map((i) => dot(116 + 22 * i, 153 - 12 * Math.sin(i * Math.PI / 4), 3.5, i < 2 ? violet : blue)).join("") +
     agent(82, 124, violet) + agent(238, 124, blue) +
     light(160, 79, 64, blue) +
     move("translate(160 79) scale(1.16) translate(-160 -79)", agent(160, 79, soft)),
@@ -94,7 +91,7 @@ const SCENE_ART: Record<EmptyScene, string> = {
       const x = 89 + (i % 5) * 35.5
       const y = 110 + Math.floor(i / 5) * 42
       return i === 6
-        ? light(x, y, 26, blue) + rect(x - 15, y - 15, 30, 30, 9, blue) + hex(x, y, 7, white)
+        ? light(x, y, 26, blue) + rect(x - 15, y - 15, 30, 30, 9, blue) + dot(x, y, 7, white)
         : rect(x - 10, y - 8, 20, 16, 5, i < 5 ? muted : edge)
     }).join(""),
 
@@ -111,12 +108,12 @@ const SCENE_ART: Record<EmptyScene, string> = {
   inbox:
     path("M49 101L144 36Q160 25 176 36L271 101V167Q271 186 252 186H68Q49 186 49 167Z", base, edge) +
     panel(85, 43, 150, 114, raised, 12) +
-    hex(111, 70, 10, blue) + bar(132, 66, 75, soft) +
+    dot(111, 70, 10, blue) + bar(132, 66, 75, soft) +
     bar(105, 91, 110, silver) + bar(105, 109, 72) +
     path("M49 100L160 157 271 100V166Q271 186 251 186H69Q49 186 49 166Z", face, edge) +
     path("M54 179L139 130Q160 118 181 130L266 179Q261 186 251 186H69Q59 186 54 179Z", raised) +
     line("M54 179L139 130Q160 118 181 130L266 179", muted, 2) +
-    light(242, 57, 31, blue) + hex(242, 57, 17, blue) + hex(242, 57, 7, white),
+    light(242, 57, 31, blue) + dot(242, 57, 17, blue) + dot(242, 57, 7, white),
 
   projects:
     path("M49 67Q49 49 67 49H119Q128 49 134 56L148 71H251Q269 71 269 89V166Q269 184 251 184H67Q49 184 49 166Z", raised, muted) +
@@ -125,7 +122,7 @@ const SCENE_ART: Record<EmptyScene, string> = {
     move("rotate(-5 161 108)", panel(88, 59, 143, 111, face, 10) + bar(105, 76, 85, silver)) +
     path("M46 111Q44 95 61 95H259Q276 95 274 111L265 170Q263 189 244 189H76Q57 189 55 170Z", raised, edge) +
     fade(0.4, line("M52 101Q55 98 63 98H257", silver, 2)) +
-    hex(160, 142, 25, blue) + path("M160 117L182 130 160 142 138 130Z", soft) +
+    dot(160, 142, 25, blue) + path("M160 117L182 130 160 142 138 130Z", soft) +
     fade(0.4, path("M160 142L182 130V155L160 167Z", violet)),
 
   usage:
@@ -137,13 +134,13 @@ const SCENE_ART: Record<EmptyScene, string> = {
       return rect(x, 161 - h, 22, h, 6, color) + fade(0.45, bar(x + 3, 164 - h, 16, soft, 3))
     }).join("") +
     line("M73 162H247", edge, 3) +
-    light(230, 53, 27, blue) + hex(230, 53, 9, soft),
+    light(230, 53, 27, blue) + dot(230, 53, 9, soft),
 
   offline:
     fade(0.7, line("M58 85Q160-9 262 85", edge, 15)) +
     line("M84 112Q160 42 236 112", muted, 15) +
     line("M111 139Q160 93 209 139", silver, 15) +
-    hex(160, 168, 13, soft) +
+    dot(160, 168, 13, soft) +
     line("M87 35L235 183", ink, 23) +
     line("M87 35L235 183", violet, 10) +
     fade(0.6, line("M86 32L234 180", soft, 3)),

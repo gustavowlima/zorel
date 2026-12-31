@@ -3,7 +3,7 @@
 // no state beyond the caches in those files. Works on any 2D context, so the frame cost can be measured with a recording one.
 import { type Anchor, type PathHandle, pathHandles } from "./connector-handles"
 import { drawGuides } from "./draw-guides"
-import { type Board, type BoardElement, boundsOf, byId, center, resolveStyle, shapeKindOf, SHAPES, type SpatialIndex, STROKE_WIDTH, union } from "@zorel/board-core"
+import { type Board, type BoardElement, boundsOf, byId, center, resolveStyle, type SpatialIndex, STROKE_WIDTH, union } from "@zorel/board-core"
 import type { Overlay } from "./renderer"
 import type { ImageSource } from "./images"
 import type { Palette } from "./palette"
@@ -11,10 +11,10 @@ import { type Ctx, type Env, rounded, textPxFor } from "./draw-base"
 import { drawArrow, labelBox, pathOf } from "./draw-connector"
 import { drawEmbed } from "./draw-embed"
 import type { EmbedSource } from "./embed-source"
-import { drawBody, drawFrame, drawFreehand, drawImage, radiusOf } from "./draw-shape"
+import { drawBody, drawFrame, drawFreehand, drawImage } from "./draw-shape"
 import { HANDLE_IDS, handlePoint, PLUS_SIDES, plusPoint } from "./handles"
 import { type Pin, PIN_R, pinsOf } from "./pins"
-import { shapePath, trace } from "./path-cache"
+import { trace } from "./path-cache"
 import { type BoardRoutes, createRouter, type Router } from "./routes"
 import { type Viewport, visibleRect } from "./viewport"
 
@@ -88,14 +88,10 @@ interface Scope { shapes: ReadonlyMap<string, BoardElement>; routes: BoardRoutes
 /** The route of a connector: the one the scene drew (merging included), else routed alone. */
 const routeOf = (s: Scope, el: BoardElement) => s.routes?.routes.get(el.id) ?? s.router.one(el, s.shapes).routes.get(el.id)
 
-/** The outline of an element, following its shape (a connector is its whole path); `g` grows a shape outward by that many world units. Strokes are set by the caller. */
-const outline = (ctx: Ctx, el: BoardElement, s: Scope, g: number): void => {
+/** The box around an element, straight whatever its shape, `g` world units outside it; the caller sets the stroke. */
+const frameOf = (ctx: Ctx, el: BoardElement, g: number): void => {
   if (el.type === "arrow") return // a selected connector keeps its own colour: its handles and the label box mark it (`connectorHandles`)
-  const kind = shapeKindOf(el) ?? "rect"
-  const r = radiusOf(el)
-  if (g === 0) trace(ctx, shapePath(kind, el.w, el.h, r), el.x, el.y)
-  else trace(ctx, SHAPES[kind].path(el.w + 2 * g, el.h + 2 * g, r + g), el.x - g, el.y - g)
-  ctx.stroke()
+  ctx.strokeRect(el.x - g, el.y - g, el.w + 2 * g, el.h + 2 * g)
 }
 
 const square = (ctx: Ctx, c: { x: number; y: number }, half: number, r: number): void => { rounded(ctx, c.x - half, c.y - half, half * 2, half * 2, r) }
@@ -113,20 +109,20 @@ export const drawOverlay = (ctx: Ctx, board: Board, o: Overlay, v: Viewport, siz
   for (const r of o.remote) {
     ctx.strokeStyle = `hsl(${r.hue} 62% 56%)`
     ctx.lineWidth = 1.5 * px
-    for (const id of r.ids) { const el = shapes.get(id); if (el) outline(ctx, el, scope, 2 * px) }
+    for (const id of r.ids) { const el = shapes.get(id); if (el) frameOf(ctx, el, 2 * px) }
   }
   const hovered = o.hoverFrame && !o.selection.has(o.hoverFrame) ? shapes.get(o.hoverFrame) : undefined
-  if (hovered) { ctx.strokeStyle = p.accent; ctx.lineWidth = 1.5 * px; ctx.globalAlpha = 0.6; outline(ctx, hovered, scope, 0); ctx.globalAlpha = 1 }
-  // My selection: a crisp 1.5 px accent outline; a group also gets one box around everything.
+  if (hovered) { ctx.strokeStyle = p.accent; ctx.lineWidth = 1.5 * px; ctx.globalAlpha = 0.6; frameOf(ctx, hovered, 0); ctx.globalAlpha = 1 }
+  // My selection: a crisp 1.5 px accent box; a group also gets one box around everything.
   ctx.strokeStyle = p.accent
   ctx.lineWidth = 1.5 * px
   const chosen = [...o.selection].flatMap((id) => { const el = shapes.get(id); return el ? [el] : [] })
   if (chosen.length > 1) ctx.globalAlpha = 0.4
-  for (const el of chosen) outline(ctx, el, scope, 0)
+  for (const el of chosen) frameOf(ctx, el, 0.75 * px)
   ctx.globalAlpha = 1
   if (chosen.length > 1) {
     const all = union(chosen.flatMap((el) => { const b = boundsOf(el, shapes); return b ? [b] : [] }))
-    if (all) { rounded(ctx, all.x - 6 * px, all.y - 6 * px, all.w + 12 * px, all.h + 12 * px, 6 * px); ctx.stroke() }
+    if (all) ctx.strokeRect(all.x - 6 * px, all.y - 6 * px, all.w + 12 * px, all.h + 12 * px)
   }
   if (chosen.length === 1 && chosen[0]!.type === "arrow") connectorHandles(ctx, routeOf(scope, chosen[0]!), chosen[0]!, p, px, v.zoom)
   if (o.handles) {

@@ -10,6 +10,8 @@ import { m } from "./messages"
 
 export interface FolderHandlers {
   whoOf: (kind: "person" | "agent", id: string) => Who
+  /** An artifact is being dragged: every folder it can go to says so. */
+  moving: boolean
   onOpen: (f: ArtifactFolder) => void
   onMenu: (f: ArtifactFolder, x: number, y: number) => void
   /** An artifact (by id) was dropped on a folder. */
@@ -22,27 +24,29 @@ export interface FolderHandlers {
 export const countText = (f: ArtifactFolder) =>
   f.access === "none" || f.count === undefined ? m("folderMetaRestricted") : m(f.count === 1 ? "folderItemsOne" : "folderItemsMany", { n: f.count })
 
-export function useFolderFacts({ whoOf, onOpen, onMenu, onDropArtifact, onDropFiles }: FolderHandlers) {
+export function useFolderFacts({ whoOf, moving, onOpen, onMenu, onDropArtifact, onDropFiles }: FolderHandlers) {
   const [over, setOver] = useState<string | null>(null)
   return (f: ArtifactFolder): FolderItemProps => {
     const who = whoOf("person", f.createdBy)
+    const takes = f.access === "edit"
+    const here = over === f.id
     return {
       id: f.id,
       name: f.name,
       kind: m("folderMeta"),
-      summary: countText(f),
+      summary: here ? m("dropInFolder") : countText(f),
       time: formatAge(f.updatedAt),
       avatar: <PersonAvatar name={who.name} color={who.color} size={18} />,
       owner: who.name,
       sharedLabel: f.shared ? m("folderShared") : undefined,
       locked: f.access === "none",
-      dropping: over === f.id,
+      drop: here ? "over" : moving && takes ? "ready" : undefined,
       onOpen: () => onOpen(f),
       onMenu: (x, y) => onMenu(f, x, y),
       dropProps: {
         onDragOver: (e) => {
           const files = isFileDrag(e.dataTransfer.types)
-          if (!files && !isArtifactDrag(e.dataTransfer.types)) return
+          if (!takes || (!files && !isArtifactDrag(e.dataTransfer.types))) return
           e.preventDefault()
           e.dataTransfer.dropEffect = files ? "copy" : "move"
           setOver(f.id)
@@ -50,7 +54,7 @@ export function useFolderFacts({ whoOf, onOpen, onMenu, onDropArtifact, onDropFi
         onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null) },
         onDrop: (e) => {
           const files = isFileDrag(e.dataTransfer.types)
-          if (!files && !isArtifactDrag(e.dataTransfer.types)) return
+          if (!takes || (!files && !isArtifactDrag(e.dataTransfer.types))) return
           e.preventDefault()
           setOver(null)
           if (files) return onDropFiles(f, [...e.dataTransfer.files])

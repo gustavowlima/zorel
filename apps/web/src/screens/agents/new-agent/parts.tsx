@@ -45,21 +45,3 @@ export function UseRow({ alone, className, ...props }: ComponentProps<"div"> & {
 export function Dim({ className, ...props }: ComponentProps<"span">) {
   return <span {...props} className={cx("text-small text-fg-dim", className)} />
 }
-
-const PICK = {
-  card: "min-w-0 flex-col gap-2.5 border-border p-3.5 focus-visible:border-border-focus"
-} as const
-
-/** The look of a pick in the browse step (a template card, the "Do zero" row): opaque, hover and focus change only tone and border. */
-export const pickStyles = (kind: keyof typeof PICK) =>
-  cx("flex w-full cursor-default rounded-card border bg-surface text-left text-fg transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:bg-raised focus-visible:bg-raised", PICK[kind])
-
-/** A group of the browse step: its title with a count, then its cards. */
-export function Group({ title, count, label, children }: { title?: string; count: number; label: string; children: ReactNode }) {
-  return (
-    <section aria-label={label} className="flex flex-col gap-3">
-      {title && <h3 className="m-0 flex items-baseline gap-2 text-lead leading-lead font-semibold text-fg">{title}<span aria-hidden className="text-small font-medium text-fg-muted tabular-nums">{count}</span></h3>}
-      {children}
-    </section>
-  )
-}

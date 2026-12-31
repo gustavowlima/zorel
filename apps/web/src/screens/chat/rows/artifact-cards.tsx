@@ -14,12 +14,12 @@ import { Preview } from "../../artifacts/previews"
 import { useChatCtx } from "../chat-context"
 import type { Message } from "../types"
 
-const SIZE = "w-64 max-w-full"
+const SIZE = "w-full"
 
 function OneCard({ id, find }: { id: string; find: ReturnType<typeof useWho>["find"] }) {
   const ctx = useChatCtx()
   const { state } = useResource(() => engine.artifacts.get(id), ["artifacts"])
-  if (state.kind === "loading") return <div className="h-56.5 w-64 max-w-full rounded-card border border-border bg-surface" aria-hidden />
+  if (state.kind === "loading") return <div className="h-56.5 w-full rounded-card border border-border bg-surface" aria-hidden />
   if (state.kind === "failed" || state.data.trashedAt !== null) return null
   const a = state.data
   const who = find(a.ownerType, a.ownerId)
@@ -44,7 +44,7 @@ function OneCard({ id, find }: { id: string; find: ReturnType<typeof useWho>["fi
 function Cards({ ids }: { ids: readonly string[] }) {
   const { find } = useWho()
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
       {ids.map((id) => <OneCard key={id} id={id} find={find} />)}
     </div>
   )

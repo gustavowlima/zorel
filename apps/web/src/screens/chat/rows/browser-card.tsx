@@ -5,7 +5,7 @@
 import { browserUse } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
-import { RowCard } from "./parts"
+import { FRAME_LINE } from "./parts"
 import { Globe, Cursor } from "@zorel/icons"
 import { useChatCtx } from "../chat-context"
 import { agentName } from "../model/labels"
@@ -25,21 +25,16 @@ export function BrowserCard({ message }: { message: Message }) {
   const name = agentName(ctx.agents, message.agentId)
   const did = t(`browser.card.did.${used.did}` as MessageKey).toLowerCase()
   return (
-    <RowCard as="section" surface className="max-w-120 overflow-hidden" aria-label={t("browser.card.title", { name })}>
-      <header className="flex items-center gap-2 border-b border-border px-3 py-1.5">
-        <Globe size={16} className="text-fg-muted" aria-hidden />
-        <span className="min-w-0 flex-1 truncate"><strong className="font-medium">{t("browser.card.title", { name })}</strong> <span className="text-fg-muted">· {did}</span></span>
-        <Button variant="ghost" size="sm" onPress={() => ctx.actions.openBrowser(owner)}>
-          <Cursor size={16} aria-hidden />
-          {t("browser.card.takeOver")}
-        </Button>
-      </header>
-      {used.host ? (
-        <div className="m-3 flex h-(--control-h-sm) items-center gap-2 rounded-full bg-control px-3 text-fg-muted">
-          <Globe size={16} aria-hidden />
-          {used.host}
-        </div>
-      ) : null}
-    </RowCard>
+    <section className={FRAME_LINE} aria-label={t("browser.card.title", { name })}>
+      <Globe size={16} className="flex-none text-fg-muted phone:hidden" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-medium text-fg">{t("browser.card.title", { name })}</span>
+        <span className="ml-2 text-fg-muted">{[did, used.host].filter(Boolean).join(" · ")}</span>
+      </span>
+      <Button variant="ghost" size="sm" className="flex-none text-fg touch:h-11 phone:px-2" onPress={() => ctx.actions.openBrowser(owner)}>
+        <Cursor size={16} aria-hidden />
+        {t("browser.card.takeOver")}
+      </Button>
+    </section>
   )
 }

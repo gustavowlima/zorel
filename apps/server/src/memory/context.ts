@@ -572,7 +572,8 @@ export function sectionOf(body: string, words: ReadonlyArray<string>): string | 
 // The words around the first match, on one line.
 export const snippet = (text: string, q: string, around = 60) => {
   const flat = text.replace(/\s+/g, " ")
-  const i = flat.toLowerCase().indexOf(q.toLowerCase())
+  const plain = (t: string) => [...t.normalize("NFC")].map((c) => c.normalize("NFD").replace(/\p{M}/gu, "") || c).join("").toLowerCase() // each letter keeps its place
+  const i = plain(flat).indexOf(plain(q))
   if (i < 0) return flat.slice(0, around * 2)
   return `${i > around ? "…" : ""}${flat.slice(Math.max(0, i - around), i + q.length + around)}${i + q.length + around < flat.length ? "…" : ""}`
 }

@@ -3,20 +3,21 @@
 // the right: read as Markdown, edited in place, pinned (its title then goes into every turn there), and every save a
 // version that can come back. "New page" asks for a title, an owner and the text. Routes: pages, pages/new, pages/:id.
 import { t, formatAge } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Field, Page as Screen, Select, SelectField, SearchField } from "@zorel/ui"
-import { Pencil, Pin, PinOff, Plus, Trash } from "@zorel/icons"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Button, Dialog, DialogActions, DialogBody, EmptyState, Field, fieldHintStyles, fieldLabelStyles, IconButton, ListGroup, listRowsStyles, Page as Screen, Select, SelectField, SearchField } from "@zorel/ui"
+import { Pencil, Pin, PinOff, Trash } from "@zorel/icons"
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { VirtualRows } from "../../components/virtual-rows"
 import { useMemoryData } from "./data"
 import { PageEditor } from "./page-editor"
-import { destinations, ownerName, pageSaveBody, pageScopes, scopeLabel, shownPages } from "./rules"
+import { destinations, ownerName, pageSaveBody, pageText, pageScopes, scopeLabel, shownPages } from "./rules"
 import type { Owners, Page, PageVersion } from "./types"
 
 /** A page row's height before it is measured (two lines). */
 const PAGE_ROW_PX = 56
+const PAGE_TITLE = "m-0 text-metric leading-metric font-semibold tracking-tight wrap-anywhere"
 
 export function PagesView() {
   const { owners } = useMemoryData()
@@ -36,9 +37,6 @@ export function PagesView() {
   return (
     <div className="mem-pages" data-open={openId !== undefined || undefined}>
       <nav className="mem-pages-list" aria-label={t("pages.pages")}>
-        <Button variant={openId === undefined ? "primary" : "secondary"} onPress={() => navigate("/memory/pages/new")}>
-          <Plus size={16} aria-hidden /> {t("pages.new")}
-        </Button>
         <SearchField fill label={t("common.search")} value={query} onChange={setQuery} />
         {scopes.length > 1 && (
           <Select
@@ -48,7 +46,7 @@ export function PagesView() {
             options={[{ id: "all", label: t("knowledge.allScopes") }, ...scopes.map((id) => ({ id, label: ownerName(id, owners) }))]}
           />
         )}
-        <div className="mem-meta">{t("pages.count", { count: pages.length })}</div>
+        <div className="mem-meta px-3">{t("pages.count", { count: shown.length })}</div>
         {state.kind === "failed" && (
           <div className="mem-retry" role="alert">
             <span>{t("common.loadFailed")}</span>
@@ -68,8 +66,8 @@ export function PagesView() {
             render={(page) => (
               <Link className="mem-page-row" to={`/memory/pages/${page.id}`} aria-current={page.id === openId ? "page" : undefined} aria-label={page.title}>
                 <span className="mem-page-title">
-                  {page.pinned && <Pin size={11} aria-hidden />}
-                  <span className="mem-trunc">{page.title}</span>
+                  <span className="mem-trunc mem-grow">{page.title}</span>
+                  {page.pinned && <Pin size={14} className="flex-none text-fg-muted" aria-hidden />}
                 </span>
                 <span className="mem-meta mem-trunc">
                   {ownerName(page.scope, owners)} · {formatAge(page.updatedAt)}
@@ -78,7 +76,7 @@ export function PagesView() {
             )}
           />
         )}
-        {listEmpty && pages.length > 0 && <div className="mem-meta mem-pad">{t("knowledge.noMatch")}</div>}
+        {listEmpty && pages.length > 0 && <div className="mem-meta px-3">{t("knowledge.noMatch")}</div>}
       </nav>
       <div className="mem-pages-main">
         <Routes>
@@ -109,6 +107,17 @@ const failureNote = (failed: boolean) =>
     </div>
   )
 
+/** The page's text in its editor, under its label. */
+function PageBody({ markdown, body }: { markdown: string; body: RefObject<string> }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={fieldLabelStyles}>{t("pages.body")}</span>
+      <PageEditor markdown={markdown} label={t("pages.body")} editable onChange={(text) => (body.current = text)} />
+      <span className={fieldHintStyles}>{t("pages.bodyHint")}</span>
+    </div>
+  )
+}
+
 function NewPage({ owners, onCreated, onCancel }: { owners: Owners; onCreated: (id: string) => void; onCancel: () => void }) {
   const [title, setTitle] = useState("")
   const [scope, setScope] = useState("user")
@@ -125,24 +134,16 @@ function NewPage({ owners, onCreated, onCancel }: { owners: Owners; onCreated: (
   }
   return (
     <Screen className="mem-column">
-      <h1 className="mem-title">{t("pages.new")}</h1>
+      <h1 className={PAGE_TITLE}>{t("pages.new")}</h1>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,--spacing(60))] gap-3 max-[720px]:grid-cols-1">
         <Field label={t("pages.titleField")} value={title} onChange={setTitle} />
         <SelectField label={t("knowledge.scope")} value={scope} onChange={setScope} options={options} />
       </div>
-      <div>
-        <div className="mem-label">{t("pages.body")}</div>
-        <PageEditor markdown="" label={t("pages.body")} editable onChange={(text) => (body.current = text)} />
-        <div className="mem-meta mt-1.5">{t("pages.bodyHint")}</div>
-      </div>
+      <PageBody markdown="" body={body} />
       {failureNote(failed)}
-      <div className="mem-row">
-        <Button variant="primary" size="sm" isDisabled={title.trim() === ""} onPress={() => void create()}>
-          {t("common.create")}
-        </Button>
-        <Button size="sm" onPress={onCancel}>
-          {t("common.cancel")}
-        </Button>
+      <div className="flex justify-end gap-2">
+        <Button onPress={onCancel}>{t("common.cancel")}</Button>
+        <Button variant="primary" isDisabled={title.trim() === ""} onPress={() => void create()}>{t("common.create")}</Button>
       </div>
     </Screen>
   )
@@ -188,27 +189,18 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
     return (
       <Screen className="mem-column">
         <Field label={t("pages.titleField")} value={title} onChange={setTitle} />
-        <div>
-          <div className="mem-label">{t("pages.body")}</div>
-          <PageEditor markdown={page.body} label={t("pages.body")} editable onChange={(text) => (body.current = text)} />
-          <div className="mem-meta mt-1.5">{t("pages.bodyHint")}</div>
-        </div>
+        <PageBody markdown={page.body} body={body} />
         {failureNote(failed)}
-        <div className="mem-row">
-          <Button variant="primary" size="sm" isDisabled={title.trim() === ""} onPress={() => void save()}>
-            {t("common.save")}
-          </Button>
-          <Button size="sm" onPress={() => { setEditing(false); setFailed(false) }}>
-            {t("common.cancel")}
-          </Button>
-          <span className="mem-grow" />
-          <Button size="sm" onPress={() => setDeleting(true)}>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" className="mr-auto text-danger" onPress={() => setDeleting(true)}>
             <Trash size={16} aria-hidden /> {t("common.delete")}
           </Button>
+          <Button onPress={() => { setEditing(false); setFailed(false) }}>{t("common.cancel")}</Button>
+          <Button variant="primary" isDisabled={title.trim() === ""} onPress={() => void save()}>{t("common.save")}</Button>
         </div>
         <Dialog title={t("pages.deleteTitle", { title: page.title })} isOpen={deleting} onClose={() => setDeleting(false)}>
-          <p className="mem-meta">{t("pages.deleteBody")}</p>
-          <div className="mem-dialog-actions">
+          <DialogBody>{t("pages.deleteBody")}</DialogBody>
+          <DialogActions>
             <Button onPress={() => setDeleting(false)}>
               {t("common.cancel")}
             </Button>
@@ -222,7 +214,7 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
             >
               {t("common.delete")}
             </Button>
-          </div>
+          </DialogActions>
         </Dialog>
       </Screen>
     )
@@ -230,39 +222,29 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
 
   return (
     <Screen className="mem-column">
-      <div className="mem-row mem-row-top">
-        <div className="mem-grow">
-          <h1 className="mem-title">{page.title}</h1>
-          <div className="mem-meta">
-            {ownerName(page.scope, owners)} · {t("pages.updated", { age: formatAge(page.updatedAt) })}
-          </div>
-          {page.file && (
-            <div className="mem-file" title={t("pages.fileHint")}>
-              knowledge/{page.file}
-            </div>
-          )}
+      <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className={PAGE_TITLE}>{page.title}</h1>
+          <span className="truncate text-small text-fg-muted" title={page.file ? `knowledge/${page.file}` : undefined}>
+            {[ownerName(page.scope, owners), t("pages.updated", { age: formatAge(page.updatedAt) }), page.file?.split("/").at(-1)].filter(Boolean).join(" · ")}
+          </span>
         </div>
-        <Button size="sm" onPress={() => void run(() => engine.memory.updatePage(page.id, { pinned: !page.pinned }))}>
-          {page.pinned ? <PinOff size={16} aria-hidden /> : <Pin size={16} aria-hidden />} {page.pinned ? t("pages.unpin") : t("pages.pin")}
-        </Button>
+        <IconButton icon={page.pinned ? PinOff : Pin} label={page.pinned ? t("pages.unpin") : t("pages.pin")} onPress={() => void run(() => engine.memory.updatePage(page.id, { pinned: !page.pinned }))} />
         <Button size="sm" onPress={() => { setTitle(page.title); body.current = page.body; setEditing(true) }}>
           <Pencil size={16} aria-hidden /> {t("common.edit")}
         </Button>
       </div>
-      <PageEditor key={`${page.id}-${page.updatedAt}`} markdown={page.body} label={page.title} editable={false} />
+      <PageEditor key={`${page.id}-${page.updatedAt}`} markdown={pageText(page)} label={page.title} editable={false} />
       {failureNote(failed)}
       {versions.length > 1 && (
-        <section className="mem-versions" aria-label={t("pages.versions")}>
-          <h2>{t("pages.versions")}</h2>
-          <ul>
+        <ListGroup title={t("pages.versions")} count={versions.length}>
+          <ul className={listRowsStyles}>
             {versions.map((version, index) => (
-              <li key={version.id} className="mem-version">
-                <span className="mem-mono">v{version.n}</span>
-                <span className="mem-grow">
-                  {version.by === "you" ? t("agent.byYou") : version.by} · {formatAge(version.at)}
-                </span>
+              <li key={version.id} className="flex min-h-(--row-h) items-center gap-3 px-5 py-2 phone:px-4">
+                <span className="min-w-0 flex-1 truncate">{version.by === "you" ? t("agent.byYou") : version.by}</span>
+                <span className="text-small text-fg-muted">{formatAge(version.at)}</span>
                 {index === 0 ? (
-                  <span className="mem-meta">{t("agent.current")}</span>
+                  <span className="text-small text-fg-muted">{t("agent.current")}</span>
                 ) : (
                   <Button variant="ghost" size="sm" onPress={async () => setFailed(!(await run(() => engine.memory.restorePage(page.id, version.n))))}>
                     {t("agent.restore")}
@@ -271,7 +253,7 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
               </li>
             ))}
           </ul>
-        </section>
+        </ListGroup>
       )}
     </Screen>
   )

@@ -5,7 +5,7 @@ import { popoverStyles } from "./looks"
 import { PopoverOrSheet } from "./sheet"
 
 /** The padding inside the panel: "form" for fields and text, "menu" for a MenuList (the card's own padding is all it needs). */
-const BODY = { form: "gap-2 p-3", menu: "" } as const
+const BODY = { form: "gap-2 p-3 [--card-pad:0px]", menu: "" } as const
 
 export interface PopoverProps {
   /** What opens it: a Button. A row that is no button (a treeitem) gives `anchor` instead, and holds `isOpen`. */

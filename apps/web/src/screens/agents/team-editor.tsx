@@ -1,12 +1,12 @@
 // The team's form: its name (its @handle shows as typed), where it lives (only when it is made), who is in it and in what
 // order. Members are only the agents in its reach; a save sends those, in order, and shows a refusal's words.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, CheckList, Dialog, Field, Select, SortableList } from "@zorel/ui"
+import { AgentFace, Button, CheckList, Dialog, Field, SelectField, SortableList, DialogActions } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { handleOf, TEAM_MAX, teamMembers, teamReach } from "./rules"
 import type { Agent, AgentTeam, Project } from "./types"
-import { Actions, ErrorText, Hint, refusal } from "./ui"
+import { ErrorText, Hint, refusal } from "./ui"
 
 export function TeamEditor({ team, agents, projects, startProject = null, onClose, onSaved }: {
   /** The team edited (undefined: a new one, which lives in `startProject`). */
@@ -58,7 +58,7 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
     <Dialog title={team ? t("teams.edit", { name: team.name }) : t("teams.new")} isOpen onClose={onClose} size="lg">
       <Field label={t("teams.name")} description={handle} value={name} onChange={setName} autoFocus />
       {!team && projects.length > 0 && (
-        <Select label={t("teams.scope")} value={project ?? ""} onChange={(id) => setScope(id === "" ? null : id)} options={[{ id: "", label: t("teams.global") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} />
+        <SelectField label={t("teams.scope")} value={project ?? ""} onChange={(id) => setScope(id === "" ? null : id)} options={[{ id: "", label: t("teams.global") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} />
       )}
       <div className="flex flex-col gap-1.5">
         <span className="zr-field-label">{t("teams.members")}</span>
@@ -67,7 +67,7 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
         ) : (
           <CheckList
             label={t("teams.members")}
-            options={reach.map((a) => ({ id: a.id, name: a.name, hint: a.title || undefined, lead: <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={20} /> }))}
+            options={reach.map((a) => ({ id: a.id, name: a.name, hint: a.title || undefined, lead: <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={28} /> }))}
             value={members}
             onChange={pickMembers}
           />
@@ -94,10 +94,10 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
         </div>
       )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
-      <Actions>
+      <DialogActions>
         <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={!canSave} onPress={() => void save()}>{team ? t("teams.save") : t("teams.create")}</Button>
-      </Actions>
+      </DialogActions>
     </Dialog>
   )
 }

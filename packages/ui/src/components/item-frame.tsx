@@ -2,9 +2,9 @@
 // ArtifactRow / FolderRow only fill the slots, so a folder and a file never drift apart in size, spacing or alignment.
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import { cx } from "../cx"
+import { dropStyles } from "./drag"
 
-/** Selected (aria-pressed) and drop-target (data-dropping) look the same: the selection tokens. */
-const STATES = "aria-pressed:bg-select data-[dropping]:bg-select"
+const STATES = cx("aria-pressed:bg-select", dropStyles)
 const TITLE = "zr-art-title max-w-full min-w-0 truncate text-body-sm font-medium"
 
 /** Pointer and keyboard events of an item: open, and the menu at the pointer (or the card's corner for the menu key). */

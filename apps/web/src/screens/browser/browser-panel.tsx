@@ -311,7 +311,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         <IconButton className={TOOL} icon={ArrowRight} size="sm" label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
         <IconButton className={TOOL} icon={RotateRight} size="sm" label={t("browser.reload")} isDisabled={noPage} onPress={() => send({ t: "reload" })} />
         <input
-          className="mx-1 h-9 min-w-0 flex-1 rounded-control border-0 bg-canvas px-3 text-small text-ellipsis text-fg outline-none [font-family:inherit] placeholder:text-fg-muted hover:bg-field focus:bg-field phone:text-body-lg touch:h-11"
+          className="mx-1 h-(--control-h) min-w-0 flex-1 rounded-control border-0 bg-canvas px-3 text-small text-ellipsis text-fg outline-none [font-family:inherit] placeholder:text-fg-muted hover:bg-field focus:bg-field phone:text-body-lg touch:h-11"
           inputMode="url"
           enterKeyHint="go"
           aria-label={t("browser.address")}

@@ -59,6 +59,7 @@ import {
   ArrowDown,
   Clipboard,
   ImageDownload,
+  Check as CheckIcon,
   FileDownload,
   Lock,
   Unlock,
@@ -93,6 +94,7 @@ const ROWS: Readonly<Record<string, ZIcon>> = {
   "sort-clear": Close, hide: EyeOff, "field-delete": Trash, "record-delete": Trash,
   // the board
   "embed-open": ExternalLink, "embed-refresh": Refresh,
+  "pin-open": CommentIcon, "pin-resolve": CheckIcon, "pin-reopen": Undo, "pin-delete": Trash,
   comment: CommentIcon, "comment-here": CommentIcon, front: BringToFront, back: SendToBack, forward: ArrowUp, backward: ArrowDown, "paste-replace": Clipboard, "copy-png": ImageDownload, "export-png": FileDownload, "export-svg": FileDownload, "copy-link": Link, lock: Lock, unlock: Unlock, "unlock-all": Unlock, color: PaintBucket, "new:note": Note, "new:text": TextIcon, "new:rect": Rectangle, "new:frame": Frame, "new:image": ImagePlus, fit: Fit,
   // chat panel and filters
   all: Grid2x2, people: Person, agents: Person

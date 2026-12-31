@@ -66,6 +66,7 @@ test("the empty list offers New project, which opens the dialog that adds one", 
 test("the project says which repository it follows", async () => {
   api.repository.mockResolvedValueOnce({ url: "https://github.com/me/app" })
   await show()
+  fireEvent.click(await screen.findByRole("tab", { name: "Details" }))
   expect((await screen.findByRole("link", { name: "github.com/me/app" })).getAttribute("href")).toBe("https://github.com/me/app")
 })
 
@@ -77,19 +78,6 @@ test("a project's page loads, fails with Try again, and says when the project is
   cleanup()
   await show("/nope")
   expect(await screen.findByText("Not found")).toBeTruthy()
-})
-
-test("the overview shows eight faces and '+1 more' opens the Agents tab", async () => {
-  const ids = Array.from({ length: 9 }, (_, i) => `a${i + 1}`)
-  api.agents.mockResolvedValue(ids.map((id) => agent(id)))
-  api.list.mockResolvedValue([project({ agentIds: ids })]) // its crew (spec 041)
-  await show()
-  await screen.findByRole("heading", { name: "Atlas" })
-  for (let i = 1; i <= 8; i++) expect(screen.getByRole("button", { name: `a${i}` })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "a9" })).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "+1 more" }))
-  expect(await screen.findByText("Agents in this project")).toBeTruthy()
-  expect(screen.getByRole("button", { name: /^a9/ })).toBeTruthy()
 })
 
 test("the chats are the project's own, newest first, and a live one says what it is doing", async () => {
@@ -120,6 +108,7 @@ test("a project with no chats says so", async () => {
 
 test("saving sends the changed fields, and a refused folder says why", async () => {
   await show()
+  fireEvent.click(await screen.findByRole("tab", { name: "Details" }))
   expect(await screen.findByText("Ship it")).toBeTruthy() // read first
   fireEvent.click(screen.getByRole("button", { name: "Edit" }))
   const name = await screen.findByLabelText("Name")
@@ -229,6 +218,7 @@ test("on a team server, who belongs is shown and an admin adds and removes a mem
   api.projectMembers.mockResolvedValue({ members: [] })
   api.setMember.mockResolvedValue({})
   await show()
+  fireEvent.click(await screen.findByRole("tab", { name: "Details" }))
   expect(await screen.findByText("People")).toBeTruthy()
   expect(screen.getByText(/sees every project/)).toBeTruthy()
   expect(screen.queryByText("Bruna")).toBeNull() // not in it yet

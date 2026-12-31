@@ -81,14 +81,14 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     const email = known?.email ?? values.email ?? ""
     const result = await send(kind, { ...values, ...(known && { email }) })
     if (result.ok) {
+      if (kind === "reset" && result.email) sessionStorage.setItem(RESET_EMAIL, result.email)
+      else sessionStorage.removeItem(RESET_EMAIL)
       if (kind !== "reset") {
         const name = result.name ?? known?.name
         if (name) keepPerson({ name, email: email.trim() })
         setArrived(true)
         await new Promise((r) => setTimeout(r, 400)) // the day fills up (Day) before the app replaces the page
       }
-      if (kind === "reset" && result.email) sessionStorage.setItem(RESET_EMAIL, result.email)
-      else sessionStorage.removeItem(RESET_EMAIL)
       return location.assign(kind === "reset" ? "/login" : "/")
     }
     setBusy(false)

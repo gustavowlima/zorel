@@ -20,7 +20,7 @@ export function SuggestInvite() {
   }
   if (!asking) return null
   return (
-    <section className="flex flex-none items-center gap-3 border-t border-border pt-3" aria-label={t("suggest.title")}>
+    <section className="flex flex-none items-center gap-3 pt-3" aria-label={t("suggest.title")}>
       <p className="m-0 min-w-0 flex-1 text-small text-pretty text-fg-muted">
         <span className="text-fg-secondary">{t("suggest.title")}.</span> {t("suggest.lede")}
       </p>

@@ -13,8 +13,8 @@ const STATUS_TONE = { done: "success", partial: "warning", blocked: "danger" } a
 export function TaskCard({ report }: { report: Report }) {
   const ctx = useChatCtx()
   return (
-    <RowCard as="section" surface className="flex flex-col gap-2.5 px-4 py-3" aria-label={t("task.open")}>
-      <div className={cx("flex items-center gap-2 font-medium", TONE[STATUS_TONE[report.status]])}>
+    <RowCard as="section" surface className="flex flex-col gap-2.5 px-5 py-3 text-body leading-lead phone:px-4" aria-label={t("task.open")}>
+      <div className={cx("flex items-center gap-2 text-body-sm font-medium", TONE[STATUS_TONE[report.status]])}>
         <Dot />
         {t(`task.status.${report.status}` as MessageKey)}
       </div>

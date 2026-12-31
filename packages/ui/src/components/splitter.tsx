@@ -17,6 +17,9 @@ export interface SplitterProps {
   className?: string
 }
 
+// A thread of light that grows from the middle and fades out at both ends; brighter while it is dragged.
+const LINE = "after:absolute after:inset-y-0 after:left-0.75 after:w-0.5 after:scale-y-50 after:rounded-full after:bg-[linear-gradient(to_bottom,transparent,var(--color-text-muted)_30%,var(--color-text-muted)_70%,transparent)] after:opacity-0 after:transition-[opacity,scale] after:duration-(--dur) after:ease-out after:content-[''] hover:after:scale-y-100 hover:after:opacity-60 hover:after:delay-75 focus-visible:after:scale-y-100 focus-visible:after:opacity-60 active:after:scale-y-100 active:after:opacity-100 motion-reduce:after:transition-none"
+
 const EDGE_SIDE = { left: "-left-1", right: "-right-1" } as const
 
 export function Splitter({ label, value, min, max, edge, step = 32, onChange, onCommit, className }: SplitterProps) {
@@ -34,7 +37,7 @@ export function Splitter({ label, value, min, max, edge, step = 32, onChange, on
       aria-valuemax={max}
       aria-valuenow={Math.round(value)}
       tabIndex={0}
-      className={cx("zr-splitter phone:hidden absolute inset-y-0 z-5 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-0.75 after:w-px after:bg-transparent after:transition-colors after:duration-(--dur-fast) after:content-[''] hover:after:bg-accent focus-visible:after:bg-accent motion-reduce:after:transition-none", EDGE_SIDE[edge], className)}
+      className={cx("zr-splitter phone:hidden absolute inset-y-0 z-5 w-2 cursor-col-resize touch-none outline-none ", LINE, EDGE_SIDE[edge], className)}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         start.current = { x: event.clientX, width: value }
