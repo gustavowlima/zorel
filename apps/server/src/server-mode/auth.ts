@@ -10,7 +10,7 @@ import { bearer, organization } from "better-auth/plugins"
 import { Effect } from "effect"
 import { reasonOf } from "#server/lib/command"
 import { MAX_PASSWORD, MIN_PASSWORD } from "./passwords"
-import type { ServerMode } from "./server-mode"
+import { type ServerMode, WEB_ABSOLUTE_MS, WEB_IDLE_MS } from "./server-mode"
 
 export type Role = "owner" | "admin" | "member"
 export interface Person {
@@ -42,9 +42,6 @@ export function auditRaw(db: Database, e: { action: string; actorId: string; tar
 export const AUTH_SECRET = "auth-secret"
 
 export const SESSION_MS = 60 * 60 * 1000 // a device's session: an hour, then it signs for a new one
-// A browser's session (spec 037 D6): idle 12 h (a use pushes it), 7 days at most from sign-in.
-export const WEB_IDLE_MS = 12 * 60 * 60 * 1000
-export const WEB_ABSOLUTE_MS = 7 * 24 * 60 * 60 * 1000
 export const WEB_AGENT = "web:" // userAgent of a browser's session in auth_sessions (devices' is "device:")
 // Where a mail goes when an operator configures a sender (spec 037 D9). Nothing here sends mail: without one, e-mail is
 // never required and an owner or admin makes the reset code.
