@@ -322,7 +322,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         )
       )
       .handle("telegram", () => telegramStatus)
-      .handle("telegramPair", () => Effect.sync(newPairingCode).pipe(Effect.andThen(telegramStatus)))
+      .handle("telegramPair", () => Effect.map(Actor, (me) => newPairingCode(me.id)).pipe(Effect.andThen(telegramStatus)))
       .handle("telegramUnpair", () => unpairTelegram.pipe(Effect.provideService(Store, store), Effect.andThen(telegramStatus)))
       .handle("telegramAgent", ({ payload }) =>
         Effect.gen(function* () {

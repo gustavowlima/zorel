@@ -542,7 +542,7 @@ test("whoever leaves or is taken out of a channel stops hearing it at once; the 
 
 test("the Telegram pairing code is for admins: whoever types it becomes the paired person", async () => {
   expect((await post("/api/channels/telegram/pair", {}, bia)).status).toBe(403)
-  newPairingCode()
+  newPairingCode(await meOf(owner))
   const pairing = async (as: Record<string, string>) => ((await (await fetch(`${base}/api/channels/telegram`, { headers: as })).json()) as { pairing: unknown }).pairing
   expect(await pairing(owner)).toMatchObject({ code: expect.any(String) })
   expect(await pairing(bia)).toBeNull()

@@ -79,6 +79,13 @@ export const viewerScope = (v: Viewer) =>
     return { chat: (c: ChatRef) => seesChat(v, c, mine), project: (id: string) => seesProject(v, id, mine) }
   })
 
+/** Whether they see one chat, outside a request (a routine's result on its way to Telegram). */
+export const seesChatId = (v: Viewer, chatId: string) =>
+  Effect.gen(function* () {
+    const c = yield* (yield* Store).chatAccess(chatId)
+    return !!c && (yield* viewerScope(v)).chat(c)
+  })
+
 // What a request names (a chat or a project, in its path or its query), so the guard checks it before any handler runs.
 // Routes named by another kind of id: the guard looks up what it belongs to (Store.refOf).
 const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents", "tasks"]
