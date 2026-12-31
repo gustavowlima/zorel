@@ -8,6 +8,7 @@ export const PACE = {
   gapMs: [4_000, 9_000] as readonly [number, number], // between two messages of a number, at random
   typingMs: (text: string) => Math.min(6_000, Math.max(1_500, 1_000 + text.length * 45)),
   busyMs: 3_000, // looking again whether the agent is free
+  tellMs: 250, // what changed goes to the person's screens together
   restartMs: 1_000, // after the program dies; it doubles, up to:
   restartMaxMs: 5 * 60_000
 }

@@ -51,6 +51,7 @@ export const WhatsAppChannel = Layer.effectDiscard(
         const text = arrived(now.conversation, messages, yield* personZone(store, now.number.ownerId))
         yield* runtime.send({ chatId: chatId!, clientId: `whatsapp:${id}:${last.id}`, text }, { outside: true, personId: NO_ACTOR.id, run: { automatic: true, quiet: false, personId: NO_ACTOR.id } }).pipe(
           Effect.andThen(store.toldWhatsapp(id, messages)),
+          Effect.andThen(whatsapp.moved(now.number.id)), // its chat may be new
           Effect.uninterruptible // a new message starts the wait over: it must not cut between the two
         )
       }).pipe(Effect.catchCause(() => Effect.logWarning("whatsapp: an agent couldn't be told of new messages"))) // never the cause: it can hold them

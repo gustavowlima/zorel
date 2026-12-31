@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { steps, turns, whatsappConversations as conversations, whatsappMessages as messages, whatsappNumbers as numbers } from "../schema"
 import type { Core } from "./core"
@@ -77,6 +77,8 @@ export const whatsappRepo = ({ db, first }: Core) => {
     /** The latest, oldest first. */
     whatsappMessages: (conversationId: string, limit: number) =>
       Effect.orDie(db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(desc(messages.at), desc(sql`rowid`)).limit(limit).pipe(Effect.map((r) => r.reverse()))),
+    unreadWhatsapp: (c: WhatsAppConversationRow) =>
+      Effect.orDie(db.select({ n: count() }).from(messages).where(and(eq(messages.conversationId, c.id), eq(messages.fromMe, false), gt(messages.at, c.seenAt))).pipe(Effect.map((r) => first(r)?.n ?? 0))),
     untoldWhatsapp: (conversationId: string, limit: number) =>
       Effect.orDie(db.select().from(messages).where(and(eq(messages.conversationId, conversationId), eq(messages.told, false))).orderBy(desc(messages.at), desc(sql`rowid`)).limit(limit).pipe(Effect.map((r) => r.reverse()))),
     /** The agent has these, and won't be told of what came before them. */

@@ -3,7 +3,7 @@ import type { WhatsAppConversationRow, WhatsAppMessageRow, WhatsAppNumberRow } f
 import { canGoAlone, countOn, FRESH_MS, refusalOf, wakes } from "./rules"
 import { arrived, labelOf, phoneOf, transcript } from "./words"
 
-const conversation: WhatsAppConversationRow = { id: "c", numberId: "n", contact: "5511999994821@s.whatsapp.net", name: "Maria", lastAt: 1, agentId: "a", chatId: "z", readElsewhere: false, pausedUntil: null }
+const conversation: WhatsAppConversationRow = { id: "c", numberId: "n", contact: "5511999994821@s.whatsapp.net", name: "Maria", lastAt: 1, agentId: "a", chatId: "z", readElsewhere: false, pausedUntil: null, seenAt: 0 }
 const number: WhatsAppNumberRow = { id: "n", ownerId: "ana", name: "Shop", phone: "5511", dailyMessages: 2, dailyContacts: 1, pauseMinutes: 60, day: "2026-12-31", messagesToday: 0, contactsToday: 0, createdAt: 0 }
 const ask = (over: Partial<Parameters<typeof refusalOf>[0]> = {}) => refusalOf({ conversation, number, agentId: "a", runs: true, day: "2026-12-31", now: 1000, ...over })
 
@@ -42,7 +42,7 @@ test("a fresh message of the contact calls the agent; an old one, or the person'
   expect(wakes([{ fromMe: true, at: now }], now)).toBe(false)
 })
 
-const message = (over: Partial<WhatsAppMessageRow>): WhatsAppMessageRow => ({ conversationId: "c", id: "1", fromMe: false, agentId: null, kind: "text", text: "oi", at: Date.UTC(2026, 11, 31, 12, 30), state: "received", told: false, ...over })
+const message = (over: Partial<WhatsAppMessageRow>): WhatsAppMessageRow => ({ conversationId: "c", id: "1", fromMe: false, agentId: null, personId: null, kind: "text", text: "oi", at: Date.UTC(2026, 11, 31, 12, 30), state: "received", told: false, ...over })
 
 test("a contact is named on one line, with the end of the number", () => {
   expect(labelOf(conversation)).toBe("Maria (…4821)")

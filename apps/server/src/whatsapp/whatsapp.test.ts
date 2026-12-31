@@ -1,6 +1,6 @@
 // WhatsApp from the program's lines to the agent and back (spec 065), with a pretend program: a real process, no network.
 import { afterAll, beforeEach, expect, test } from "bun:test"
-import { Effect, Layer, Logger, type Scope } from "effect"
+import { Effect, Layer, Logger, PubSub, type Scope } from "effect"
 import type { Repository } from "#server/db"
 import { Store } from "#server/db"
 import { NO_ACTOR } from "#server/access/access"
@@ -9,6 +9,7 @@ import { fakeWhatsapp, type Program } from "#server/fixtures/whatsapp-program"
 import { runWith, scripted, type Turn, until } from "#server/fixtures/scripted-team"
 import { Runtime, type RuntimeService } from "#server/runtime"
 import type { Secrets } from "#server/secrets"
+import { changes } from "#server/lib/changes"
 import { give, isAlone, takeBack } from "./given"
 import { WhatsAppChannel } from "./handover"
 import { WhatsApp } from "./numbers"
@@ -16,7 +17,7 @@ import { aloneKey, PACE } from "./rules"
 
 const MARIA = "5511999994821@s.whatsapp.net"
 const usual = { ...PACE }
-beforeEach(() => void Object.assign(PACE, { quietMs: 60, burstMs: 400, gapMs: [0, 1], typingMs: () => 5, busyMs: 20, restartMs: 20 }))
+beforeEach(() => void Object.assign(PACE, { quietMs: 60, burstMs: 400, gapMs: [0, 1], typingMs: () => 5, busyMs: 20, tellMs: 5, restartMs: 20 }))
 afterAll(() => void Object.assign(PACE, usual))
 
 interface World {
@@ -120,6 +121,7 @@ test("messages in a row are one turn, which speaks for nobody; the answer waits 
       expect(w.program().asked.filter((r) => ["typing", "send"].includes(r.method)).map((r) => r.method)).toEqual(["typing", "send"])
       yield* idle(w, c.chatId!)
       expect(yield* states(w, c.id)).toEqual(["received", "received", "sent"])
+      expect((yield* w.store.whatsappMessages(c.id, 1))[0]).toMatchObject({ agentId: expect.any(String), personId: "local" }) // who said yes
       w.program().say("receipt", { ids: [sent!.id], state: "read", at: Date.now() })
       w.program().say("receipt", { ids: [sent!.id], state: "delivered", at: Date.now() }) // late: read stays read
       yield* until(() => Effect.map(states(w, c.id), (s) => s[2] === "read"))
@@ -205,7 +207,7 @@ test("the person answers from the phone: the agent stops, its card closes, and i
       yield* w.store.updateWhatsappConversation(c.id, { pausedUntil: Date.now() + 60_000 })
       yield* w.runtime.decide(b.id, "approved")
       yield* idle(w, c.chatId!)
-      expect(said.at(-1)).toContain("the user is answering this contact from their phone")
+      expect(said.at(-1)).toContain("the user is answering this contact themselves")
       expect(w.program().sent()).toEqual([])
     })
   )
@@ -311,6 +313,35 @@ test("in the owner's own chat it reaches the conversations it was given, and alw
       yield* w.runtime.send({ chatId: bobs.id, clientId: "d", text: "hi" })
       yield* idle(w, bobs.id)
       expect(said).toEqual(Array(3).fill("No WhatsApp conversation was given to you."))
+    })
+  )
+})
+
+test("the person answers in Zorel: the agent stops, their words go at once, and only their own screens are told", () => {
+  const said: string[] = []
+  return world(async (t) => { said.push(t.last); return said.length === 1 ? await t.call("zorel_whatsapp_send", { text: "Hi!" }) : "ok" }, (w) =>
+    Effect.gen(function* () {
+      const told = yield* PubSub.subscribe(changes)
+      const { c } = yield* given(w)
+      w.program().hears(MARIA, "hello")
+      yield* oneCard(w)
+      expect(yield* w.store.unreadWhatsapp(c)).toBe(1)
+
+      const number = (yield* w.store.whatsappNumber(w.number))!
+      yield* w.store.updateWhatsappNumber(w.number, { dailyMessages: 1, messagesToday: 1, day: number.day }) // the agent's limits are not the person's
+      const paused = (yield* w.whatsapp.pause(c, number))!
+      expect(paused.pausedUntil).toBeGreaterThan(Date.now() + 59 * 60_000)
+      expect(yield* w.whatsapp.write(paused, "local", "I'm here, Maria")).toMatchObject({ state: "sent", agentId: null, personId: "local" })
+      yield* until(() => Effect.map(card(w), (a) => a === undefined))
+      yield* idle(w, c.chatId!)
+      expect(w.program().sent().map((m) => m.text)).toEqual(["I'm here, Maria"])
+      expect((yield* w.store.whatsappConversation(c.id))?.lastAt).toBeGreaterThan(c.lastAt!)
+      expect(yield* PubSub.take(told)).toEqual({ list: "whatsapp", personId: "local" })
+
+      yield* w.whatsapp.resume(c.id)
+      w.program().hears(MARIA, "thanks")
+      yield* until(() => Effect.sync(() => said.length === 2))
+      expect(said[1]).toContain("The user:\n> I'm here, Maria")
     })
   )
 })

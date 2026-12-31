@@ -25,7 +25,7 @@ export const timeIn = (at: number, zone: string) => new Date(at).toLocaleString(
 
 export function transcript(c: WhatsAppConversationRow, messages: ReadonlyArray<WhatsAppMessageRow>, zone: string): string {
   const said = messages.map((m) => {
-    const who = !m.fromMe ? labelOf(c) : m.agentId ? "You" : "The user, from their phone"
+    const who = !m.fromMe ? labelOf(c) : m.agentId ? "You" : m.personId ? "The user" : "The user, from their phone"
     const state = m.fromMe && m.agentId ? STATES[m.state] : undefined
     const what = NOT_TEXT[m.kind]
     const head = `${timeIn(m.at, zone)}, ${who}${state ? ` (${state})` : ""}${what ? `, ${what} you can't open` : ""}:`
@@ -41,7 +41,7 @@ export const arrived = (c: WhatsAppConversationRow, messages: ReadonlyArray<What
 
 export const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Not sent: this conversation isn't yours any more.",
-  paused: "Not sent: the user is answering this contact from their phone. Don't try again until something new arrives.",
+  paused: "Not sent: the user is answering this contact themselves. Don't try again until something new arrives.",
   messages: "Not sent: this number reached today's limit of messages. Tell the user; they can change it in Settings.",
   contacts: "Not sent: this number reached today's limit of new contacts. Tell the user; they can change it in Settings.",
   offline: "Not sent: WhatsApp isn't connected now. Tell the user.",

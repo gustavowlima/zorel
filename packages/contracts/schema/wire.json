@@ -3676,7 +3676,8 @@
             "tasks",
             "artifacts",
             "pause",
-            "agenda"
+            "agenda",
+            "whatsapp"
           ]
         },
         "id": {
@@ -14745,6 +14746,92 @@
       ],
       "additionalProperties": true
     },
+    "WhatsAppMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "enum": [
+            "contact",
+            "agent",
+            "zorel",
+            "phone"
+          ]
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text",
+            "image",
+            "video",
+            "voice",
+            "audio",
+            "document",
+            "sticker",
+            "location",
+            "contact",
+            "poll"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "received",
+            "sending",
+            "sent",
+            "delivered",
+            "read",
+            "failed",
+            "unconfirmed"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "agentId",
+        "approved",
+        "kind",
+        "text",
+        "at",
+        "state"
+      ],
+      "additionalProperties": true
+    },
     "WhatsAppConversation": {
       "type": "object",
       "properties": {
@@ -14829,6 +14916,31 @@
               "type": "null"
             }
           ]
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WhatsAppMessage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
         }
       },
       "required": [
@@ -14839,7 +14951,9 @@
         "agentId",
         "chatId",
         "alone",
-        "pausedUntil"
+        "pausedUntil",
+        "last",
+        "unread"
       ],
       "additionalProperties": true
     },
@@ -14922,6 +15036,34 @@
         "alone"
       ],
       "additionalProperties": true
+    },
+    "WhatsappMessagesSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WhatsAppMessage"
+      }
+    },
+    "WhatsappWriteSuccess": {
+      "$ref": "#/$defs/WhatsAppMessage"
+    },
+    "WhatsappWritePayload": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappSeenSuccess": {
+      "type": "null"
+    },
+    "WhatsappPauseSuccess": {
+      "$ref": "#/$defs/WhatsAppConversation"
     },
     "WhatsappResumeSuccess": {
       "$ref": "#/$defs/WhatsAppConversation"

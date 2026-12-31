@@ -97,9 +97,10 @@ const send: TurnToolHandler = Effect.fnUntraced(function* (ctx, name, args) {
     if (outcome === "denied" || outcome === "expired") return yield* end("refused", "The user didn't allow this message. Don't send it again without asking.")
   }
   onWrite()
-  const sent = yield* whatsapp.send({ conversationId: c.id, agentId: agent.id, text, holds: byItself ? alone : Effect.succeed(true) })
-  if (typeof sent === "object") return yield* end("refused", REFUSED[sent.refused])
   const number = yield* store.whatsappNumber(c.numberId)
+  // Its chat is private to the number's owner, so the yes was theirs.
+  const sent = yield* whatsapp.send({ conversationId: c.id, agentId: agent.id, approvedBy: byItself ? null : (number?.ownerId ?? null), text, holds: byItself ? alone : Effect.succeed(true) })
+  if (typeof sent === "object") return yield* end("refused", REFUSED[sent.refused])
   if (number) yield* audit.record(Actions.whatsappSent, { target: number, actor: { type: "agent", id: agent.id }, after: { chatId: chat.id, alone: byItself }, outcome: sent === "sent" ? "success" : "failure" })
   if (sent === "sent") return yield* end("ok", "Sent.")
   return yield* end("error", sent === "failed" ? "WhatsApp didn't take the message: it was not sent." : "WhatsApp didn't confirm: it may or may not have been sent. Don't send it again; tell the user to look at the conversation on their phone.")

@@ -9,11 +9,13 @@ import { join } from "node:path"
 import { People } from "#server/access/access"
 import { Actions, Audit } from "#server/access/audit"
 import { Store } from "#server/db"
+import { whatsappChanged } from "#server/lib/changes"
 import { DataDir } from "#server/storage/data-dir"
 import { type Arrival, receive } from "./incoming"
 import { makeOutgoing } from "./outgoing"
 import { type Link, LinkFailed, openLink, WhatsAppProgram } from "./program"
 import { type LinkEvent, PROTOCOL } from "./protocol"
+import type { WhatsAppConversationRow, WhatsAppNumberRow } from "../repo/whatsapp"
 import { PACE } from "./rules"
 
 type Now = Pick<WhatsAppNumber, "state" | "problem" | "qr">
@@ -29,7 +31,11 @@ const makeWhatsApp = Effect.gen(function* () {
   const arrivals = yield* PubSub.unbounded<Arrival>()
   const states = new Map<string, Now>()
   const links = new Map<string, Link>()
-  const set = (id: string, now: Partial<Now>) => Effect.sync(() => void states.set(id, { ...STOPPED, ...now }))
+  const telling = yield* FiberMap.make<string>()
+  /** Something of the number changed: its owner's screens read it again. Many at once (a phone's list arriving) are told as one. */
+  const moved = (id: string) =>
+    Effect.asVoid(FiberMap.run(telling, id, Effect.sleep(PACE.tellMs).pipe(Effect.andThen(store.whatsappNumber(id)), Effect.flatMap((n) => (n ? whatsappChanged(n.ownerId) : Effect.void))), { onlyIfMissing: true }))
+  const set = (id: string, now: Partial<Now>) => Effect.andThen(Effect.sync(() => void states.set(id, { ...STOPPED, ...now })), moved(id))
   /** Only an owner or admin has numbers that work: someone who no longer is one stops being answered for. */
   const runs = (personId: string) => ["owner", "admin"].includes(people.role?.(personId) ?? "member")
 
@@ -67,7 +73,7 @@ const makeWhatsApp = Effect.gen(function* () {
           case "disconnected":
             return e.params.reason === "network" || e.params.retrying ? set(id, { state: "connecting" }) : stop(e.params.reason)
           default:
-            return Effect.flatMap(receive(store, id, e), (arrived) => (arrived ? Effect.asVoid(PubSub.publish(arrivals, arrived)) : Effect.void))
+            return Effect.flatMap(receive(store, id, e), (arrived) => Effect.andThen(moved(id), arrived ? Effect.asVoid(PubSub.publish(arrivals, arrived)) : Effect.void))
         }
       }
       // A cause here can hold what a contact wrote (a database error names its values): never logged.
@@ -128,10 +134,15 @@ const makeWhatsApp = Effect.gen(function* () {
     contacts: (id: string) => Effect.suspend(() => links.get(id)?.contacts ?? new LinkFailed({ code: "gone" })),
     remove,
     arrivals,
+    moved,
+    /** The person answers in it from now on: the agent stops, until the pause ends or they give it back. */
+    pause: (c: WhatsAppConversationRow, number: WhatsAppNumberRow) =>
+      Effect.tap(store.updateWhatsappConversation(c.id, { pausedUntil: Math.max(c.pausedUntil ?? 0, Date.now() + number.pauseMinutes * 60_000) }), () =>
+        Effect.andThen(PubSub.publish(arrivals, { conversationId: c.id, from: "person" } satisfies Arrival), moved(c.numberId))),
     /** The person is done answering in it: the agent goes on. */
     resume: (conversationId: string) =>
-      Effect.tap(store.updateWhatsappConversation(conversationId, { pausedUntil: null }), () => PubSub.publish(arrivals, { conversationId, from: "resumed" } satisfies Arrival)),
-    ...makeOutgoing(store, runs, (id) => (states.get(id)?.state === "connected" ? links.get(id) : undefined))
+      Effect.tap(store.updateWhatsappConversation(conversationId, { pausedUntil: null }), (c) => Effect.andThen(PubSub.publish(arrivals, { conversationId, from: "resumed" } satisfies Arrival), c ? moved(c.numberId) : Effect.void)),
+    ...makeOutgoing(store, runs, (id) => (states.get(id)?.state === "connected" ? links.get(id) : undefined), moved)
   }
 })
 

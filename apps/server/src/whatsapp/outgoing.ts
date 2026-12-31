@@ -4,13 +4,15 @@ import { Effect, Random, Semaphore } from "effect"
 import type { Repository } from "#server/db"
 import { localDate } from "#server/routines/routine-runs"
 import { personZone } from "#server/routines/time-profile"
-import type { WhatsAppConversationRow, WhatsAppNumberRow } from "../repo/whatsapp"
+import type { WhatsAppConversationRow, WhatsAppMessageRow, WhatsAppNumberRow } from "../repo/whatsapp"
 import type { Link } from "./program"
 import { countOn, PACE, type Refusal, refusalOf } from "./rules"
 
 export interface Outgoing {
   readonly conversationId: string
   readonly agentId: string
+  /** Who said yes to it; null: it goes by the agent's word alone. */
+  readonly approvedBy: string | null
   readonly text: string
   /** Asked last: whether what let this message go still holds. */
   readonly holds: Effect.Effect<boolean>
@@ -21,7 +23,7 @@ interface Ready { readonly conversation: WhatsAppConversationRow; readonly numbe
 
 const newId = () => `3EB0${Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString("hex").toUpperCase()}` // the shape of WhatsApp Web's own
 
-export const makeOutgoing = (store: Repository, runs: (personId: string) => boolean, linkOf: (numberId: string) => Link | undefined) => {
+export const makeOutgoing = (store: Repository, runs: (personId: string) => boolean, linkOf: (numberId: string) => Link | undefined, moved: (numberId: string) => Effect.Effect<void>) => {
   const lanes = new Map<string, { readonly turn: Semaphore.Semaphore; lastAt: number }>()
   const laneOf = (id: string) => lanes.get(id) ?? lanes.set(id, { turn: Semaphore.makeUnsafe(1), lastAt: 0 }).get(id)!
 
@@ -37,7 +39,20 @@ export const makeOutgoing = (store: Repository, runs: (personId: string) => bool
       return link ? { conversation, number, link, day } : { refused: "offline" }
     })
 
-  const leave = ({ conversationId, agentId, text, holds }: Outgoing): Effect.Effect<Sent> =>
+  const deliver = (link: Link, c: WhatsAppConversationRow, id: string, text: string, at: number) =>
+    Effect.gen(function* () {
+      const state = yield* link.send(c.contact, id, text).pipe(
+        Effect.as("sent" as const),
+        // Only what surely stayed here counts as failed.
+        Effect.catch((e) => Effect.succeed(e.code === "gone" || e.code === "unconfirmed" || e.code === "failed" ? ("unconfirmed" as const) : ("failed" as const)))
+      )
+      yield* store.settleWhatsapp(c.numberId, [id], state)
+      if (state !== "failed") yield* store.updateWhatsappConversation(c.id, { lastAt: Math.max(c.lastAt ?? 0, at) })
+      yield* moved(c.numberId)
+      return state
+    })
+
+  const leave = ({ conversationId, agentId, approvedBy, text, holds }: Outgoing): Effect.Effect<Sent> =>
     Effect.gen(function* () {
       const ok = yield* check(conversationId, agentId)
       if ("refused" in ok) return ok
@@ -49,15 +64,9 @@ export const makeOutgoing = (store: Repository, runs: (personId: string) => bool
       yield* store.startWhatsappSend(
         number.id,
         { day, messagesToday: count.messagesToday + 1, contactsToday: count.contactsToday + (c.lastAt === null ? 1 : 0) },
-        { conversationId, id, fromMe: true, agentId, kind: "text", text, at, state: "sending", told: true }
+        { conversationId, id, fromMe: true, agentId, personId: approvedBy, kind: "text", text, at, state: "sending", told: true }
       )
-      const state = yield* link.send(c.contact, id, text).pipe(
-        Effect.as("sent" as const),
-        // Only what surely stayed here counts as failed.
-        Effect.catch((e) => Effect.succeed(e.code === "gone" || e.code === "unconfirmed" || e.code === "failed" ? ("unconfirmed" as const) : ("failed" as const)))
-      )
-      yield* store.settleWhatsapp(number.id, [id], state)
-      if (state !== "failed") yield* store.updateWhatsappConversation(conversationId, { lastAt: Math.max(c.lastAt ?? 0, at) })
+      const state = yield* deliver(link, c, id, text, at)
       return state
     })
 
@@ -83,7 +92,17 @@ export const makeOutgoing = (store: Repository, runs: (personId: string) => bool
       )
     })
 
+  /** The person's own words, written in Zorel: they go at once, past the agent's pace and limits. The agent reads them with the next message. */
+  const write = (c: WhatsAppConversationRow, personId: string, text: string) =>
+    Effect.gen(function* () {
+      const link = linkOf(c.numberId)
+      if (!link) return undefined
+      const row: WhatsAppMessageRow = { conversationId: c.id, id: newId(), fromMe: true, agentId: null, personId, kind: "text", text, at: Date.now(), state: "sending", told: false }
+      yield* store.addWhatsappMessage(row)
+      return { ...row, state: yield* deliver(link, c, row.id, text, row.at) }
+    }).pipe(Effect.uninterruptible)
+
   /** Why a message couldn't go now, so nobody is asked about one that can't. */
   const refusal = (conversationId: string, agentId: string) => Effect.map(check(conversationId, agentId), (ok) => ("refused" in ok ? ok.refused : undefined))
-  return { send, refusal }
+  return { send, write, refusal }
 }

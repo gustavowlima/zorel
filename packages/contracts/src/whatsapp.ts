@@ -1,7 +1,7 @@
 // WhatsApp (spec 065): the numbers an admin linked, their conversations, and which agent answers each. Everything here is
 // seen only by the admin who linked the number.
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { Id, Millis, Name } from "./entities"
 
 /** What stopped a number until the person acts. The program's own reasons (native/whatsapp/PROTOCOL.md), and Zorel's: `taken` (that phone is linked here already) and `crashed`. */
@@ -33,6 +33,18 @@ export const WhatsAppNumberPatch = Schema.Struct({
 }).annotate({ identifier: "WhatsAppNumberPatch" })
 export type WhatsAppNumberPatch = typeof WhatsAppNumberPatch.Type
 
+export const WhatsAppMessage = Schema.Struct({
+  id: Schema.String,
+  from: Schema.Literals(["contact", "agent", "zorel", "phone"]), // zorel, phone: the person, and where they wrote it
+  agentId: Schema.NullOr(Id),
+  approved: Schema.Boolean, // the agent's, after the person said yes
+  kind: Schema.Literals(["text", "image", "video", "voice", "audio", "document", "sticker", "location", "contact", "poll"]),
+  text: Schema.String, // of what isn't text, its caption
+  at: Millis,
+  state: Schema.Literals(["received", "sending", "sent", "delivered", "read", "failed", "unconfirmed"])
+}).annotate({ identifier: "WhatsAppMessage" })
+export type WhatsAppMessage = typeof WhatsAppMessage.Type
+
 /** Without an agent there is only a name and a time (the privacy rule). */
 export const WhatsAppConversation = Schema.Struct({
   id: Id,
@@ -42,7 +54,9 @@ export const WhatsAppConversation = Schema.Struct({
   agentId: Schema.NullOr(Id),
   chatId: Schema.NullOr(Id), // the Zorel chat where the agent works on it
   alone: Schema.Boolean, // the agent may answer without asking, within the limits of spec 065
-  pausedUntil: Schema.NullOr(Millis) // the person answered from their phone
+  pausedUntil: Schema.NullOr(Millis), // the person is answering
+  last: Schema.NullOr(WhatsAppMessage),
+  unread: Schema.Number
 }).annotate({ identifier: "WhatsAppConversation" })
 export type WhatsAppConversation = typeof WhatsAppConversation.Type
 
@@ -69,5 +83,12 @@ export const WhatsAppGroup = HttpApiGroup.make("whatsapp")
   .add(HttpApiEndpoint.post("start", "/api/whatsapp/numbers/:id/conversations", { params, payload: Schema.Struct({ contact: Schema.String }), success: WhatsAppConversation, error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
   // Gives it to an agent, or takes it back (null), which erases its messages.
   .add(HttpApiEndpoint.put("give", "/api/whatsapp/conversations/:id/agent", { params, payload: Schema.Struct({ agentId: Schema.NullOr(Id), alone: Schema.Boolean }), success: WhatsAppConversation, error: HttpApiError.NotFound }))
+  // What was said since an agent has it, oldest first.
+  .add(HttpApiEndpoint.get("messages", "/api/whatsapp/conversations/:id/messages", { params, success: Schema.Array(WhatsAppMessage), error: HttpApiError.NotFound }))
+  // The person answers the contact themselves; the agent steps aside, as when they answer from their phone.
+  .add(HttpApiEndpoint.post("write", "/api/whatsapp/conversations/:id/messages", { params, payload: Schema.Struct({ text: Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(4096)) }), success: WhatsAppMessage, error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
+  .add(HttpApiEndpoint.post("seen", "/api/whatsapp/conversations/:id/seen", { params, success: HttpApiSchema.NoContent, error: HttpApiError.NotFound }))
+  // The person takes over without writing yet.
+  .add(HttpApiEndpoint.post("pause", "/api/whatsapp/conversations/:id/pause", { params, success: WhatsAppConversation, error: HttpApiError.NotFound }))
   // The person is done answering: the agent goes on now instead of when the pause ends.
   .add(HttpApiEndpoint.post("resume", "/api/whatsapp/conversations/:id/resume", { params, success: WhatsAppConversation, error: HttpApiError.NotFound }))

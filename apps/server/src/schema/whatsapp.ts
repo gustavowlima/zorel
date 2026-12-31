@@ -33,7 +33,8 @@ export const whatsappConversations = sqliteTable(
     agentId: text("agent_id").references(() => agents.id, { onDelete: "set null" }), // null: only the name and the time above are kept
     chatId: text("chat_id").references(() => chats.id, { onDelete: "set null" }), // where the agent works on it
     readElsewhere: integer("read_elsewhere", { mode: "boolean" }).notNull().default(false), // in that chat the agent used a tool that reaches past this conversation
-    pausedUntil: integer("paused_until") // the person answered from their phone
+    pausedUntil: integer("paused_until"), // the person is answering: from their phone, or in Zorel
+    seenAt: integer("seen_at").notNull().default(0) // the person looked at it in Zorel up to here
   },
   (t) => [uniqueIndex("whatsapp_conversations_by_contact").on(t.numberId, t.contact), index("whatsapp_conversations_by_agent").on(t.agentId), index("whatsapp_conversations_by_chat").on(t.chatId)]
 )
@@ -45,7 +46,8 @@ export const whatsappMessages = sqliteTable(
     conversationId: text("conversation_id").notNull().references(() => whatsappConversations.id, { onDelete: "cascade" }),
     id: text().notNull(), // WhatsApp's
     fromMe: integer("from_me", { mode: "boolean" }).notNull(),
-    agentId: text("agent_id"), // who wrote it, when an agent did; null and fromMe: the person, on their phone
+    agentId: text("agent_id"), // who wrote it, when an agent did
+    personId: text("person_id"), // who wrote it in Zorel or, with an agent, who let it go; fromMe with neither: the person, on their phone
     kind: text({ enum: ["text", "image", "video", "voice", "audio", "document", "sticker", "location", "contact", "poll"] }).notNull(),
     text: text().notNull(),
     at: integer().notNull(),

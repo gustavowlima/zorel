@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import type { Repository } from "#server/db"
 import type { Incoming } from "./protocol"
 
-/** Something happened in a conversation an agent has: the contact wrote, the person did from their phone, or the person gave it back to the agent. */
+/** Something happened in a conversation an agent has: the contact wrote, the person did from their phone, or the person gave it back to the agent. `person` also: they took it over in Zorel. */
 export interface Arrival { readonly conversationId: string; readonly from: "contact" | "person" | "resumed" }
 
 const TEXT_MAX = 10_000 // WhatsApp allows 65,536; past this it is no conversation
@@ -22,7 +22,7 @@ export const receive = (store: Repository, numberId: string, e: Incoming): Effec
     if (!number) return undefined
     const c = yield* store.seenOnWhatsapp(numberId, e.params)
     if (!c.agentId) return undefined
-    const added = yield* store.addWhatsappMessage({ conversationId: c.id, id, fromMe, agentId: null, kind, text: text.slice(0, TEXT_MAX), at, state: fromMe ? "sent" : "received", told: false })
+    const added = yield* store.addWhatsappMessage({ conversationId: c.id, id, fromMe, agentId: null, personId: null, kind, text: text.slice(0, TEXT_MAX), at, state: fromMe ? "sent" : "received", told: false })
     if (!added) return undefined
     if (!fromMe) return { conversationId: c.id, from: "contact" }
     // Counted from when they wrote: a message that waited while Zorel was off doesn't start a pause now.

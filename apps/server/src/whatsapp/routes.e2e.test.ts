@@ -1,7 +1,7 @@
 // WhatsApp over HTTP (spec 065) on a team server: only owners and admins, each with the numbers they linked.
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { BunHttpServer } from "@effect/platform-bun"
-import type { WhatsAppConversation, WhatsAppNumber } from "@zorel/contracts"
+import type { WhatsAppConversation, WhatsAppMessage, WhatsAppNumber } from "@zorel/contracts"
 import { Cause, Effect, Fiber, Layer, Stream } from "effect"
 import { HttpRouter } from "effect/http"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
@@ -118,6 +118,23 @@ test("an admin links a number, gives a conversation and unlinks it; nobody else 
   expect(given).toMatchObject({ agentId, alone: true })
   expect(given.chatId).toBeString()
   expect((await ana("POST", `/conversations/${c.id}/resume`)).status).toBe(200)
+
+  // The person reads and answers it here.
+  const talk = `/conversations/${c.id}`
+  program.say("message", { chat: "5522@s.whatsapp.net", id: "M1", fromMe: false, at: Date.now(), kind: "text", text: "is it open?" })
+  const zeNow = async () => ((await ana("GET", `${at}/conversations`)).json as WhatsAppConversation[])[0]!
+  await until(async () => (await zeNow()).unread === 1)
+  expect((await zeNow()).last).toMatchObject({ from: "contact", text: "is it open?" })
+  expect((await ana("POST", `${talk}/seen`)).status).toBe(204)
+  expect((await zeNow()).unread).toBe(0)
+  expect((await ana("POST", `${talk}/messages`, { text: "  " })).status).toBe(400)
+  expect((await ana("POST", `${talk}/messages`, { text: "It is" })).json).toMatchObject({ from: "zorel", state: "sent", text: "It is", approved: false } as never)
+  expect(((await ana("GET", `${talk}/messages`)).json as WhatsAppMessage[]).map((m) => m.from)).toEqual(["contact", "zorel"])
+  expect((await zeNow()).pausedUntil).toBeGreaterThan(Date.now())
+  expect((await ana("POST", `${talk}/resume`)).json).toMatchObject({ pausedUntil: null } as never)
+  expect(((await ana("POST", `${talk}/pause`)).json as WhatsAppConversation).pausedUntil).toBeGreaterThan(Date.now())
+  for (const [method, path, body] of [["GET", `${talk}/messages`], ["POST", `${talk}/messages`, { text: "hi" }], ["POST", `${talk}/seen`], ["POST", `${talk}/pause`]] as const)
+    expect([path, (await bia(method, path, body)).status, (await caio(method, path, body)).status]).toEqual([path, 404, 403])
 
   // Another admin's: not there.
   expect(await numbers(bia)).toEqual([])
