@@ -265,6 +265,6 @@ test("the newest reply that opened a page shows its picture, an older one only i
     message("m3", { role: "assistant", agentId: "a1", text: "Third", steps: [{ ...page, tool: "browser_tabs", args: "{}" }], turnId: "t3", at: 3000 })
   ]))
   await waitFor(() => expect(screen.getAllByAltText("The browser now")).toHaveLength(1))
-  expect(screen.getAllByRole("button", { name: "Ana's browser: shop.example" })).toHaveLength(2)
+  expect(screen.getAllByRole("region", { name: "Ana's browser: shop.example" })).toHaveLength(2)
   expect(ctl.invokes.filter(([, a]) => String((a as { path?: string }).path).startsWith("/api/browser/picture"))).toEqual([["engine_download", { path: "/api/browser/picture?chat=c1&owner=a1" }]])
 })

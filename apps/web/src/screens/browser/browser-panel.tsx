@@ -63,8 +63,8 @@ interface BrowserPanelProps {
   agentColor?: (id: string | null) => { name: string; color?: string | null; position: number }
   /** Open a page in a new tab without taking the browser from the agents (a server, a Run); `seq` makes each ask new. */
   open?: { url: string; seq: number } | null
-  /** An agent's browser asked for from a reply's card ("Take over", full screen). */
-  focus?: { owner: string; full: boolean; seq: number } | null
+  /** An agent's browser asked for from a reply's card, full screen; `take`: with the control in the person's hands. */
+  focus?: { owner: string; full: boolean; take?: boolean; seq: number } | null
   /** The full screen was left (the chat closes a panel it opened only for the card). */
   onFullExit?: () => void
   /** Uses the owner's isolated Google sign-in socket in place of a chat browser. */
@@ -97,7 +97,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const [cards, setCards] = useState(true)
   const [address, setAddress] = useState("")
   const [full, setFull] = useState(false)
-  const [want, setWant] = useState<string | null>(null)
+  const [want, setWant] = useState<{ owner: string; take?: boolean } | null>(null)
   const [starting, setStarting] = useState<"now" | "slow" | null>(null)
   const typing = useRef(false)
   const page = useRef<HTMLDivElement>(null)
@@ -195,10 +195,11 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const activeTab = tabs.find((tab) => tab.active)
   const ownerLabel = (owner: string) => (isYours(owner) ? t("browser.yours") : agentName(agentOf(owner) === "assistant" ? null : agentOf(owner)))
 
-  const openOwner = (owner: string) => {
+  const openOwner = (owner: string, take = false) => {
     const mine = tabs.filter((tab) => tab.owner === owner)
     const tab = mine.find((each) => each.active) ?? mine.at(-1)
     if (tab && !tab.active) send({ t: "view", id: tab.id })
+    if (tab && take) send({ t: "take" })
     setCards(false)
   }
   const lastOpen = useRef(0)
@@ -213,12 +214,12 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     if (!focus || focus.seq === lastFocus.current) return
     lastFocus.current = focus.seq
     setFull(focus.full)
-    if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner)
-    else setWant(focus.owner)
+    if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner, focus.take)
+    else setWant(focus)
   }, [focus])
   useEffect(() => {
-    if (want && tabs.some((tab) => tab.owner === want)) {
-      openOwner(want)
+    if (want && tabs.some((tab) => tab.owner === want.owner)) {
+      openOwner(want.owner, want.take)
       setWant(null)
     }
   }, [tabs, want])
@@ -280,7 +281,14 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       <span className="min-w-0 truncate text-body text-fg">{doing}</span>
     </>
   ) : null
-  const control = held && yours ? t("browser.youHold") : held ? t("browser.otherHolds") : !mayControl ? t("browser.watchOnly") : own.length > 0 ? text("takeOver") : null
+  const control = held && yours ? (
+    <Button size="sm" className="touch:h-11" onPress={() => send({ t: "release" })}>{t("browser.handBack")}</Button>
+  ) : held ? text("otherHolds") : !mayControl ? text("watchOnly") : own.length > 0 ? (
+    <Button size="sm" className="touch:h-11" onPress={() => send({ t: "take" })}>
+      <Cursor size={16} aria-hidden />
+      {text("take")}
+    </Button>
+  ) : null
 
   const expanded = meetingAccount?.expanded ?? full
   const expand = meetingAccount?.onExpand ?? (() => (full ? leaveFull() : setFull(true)))
@@ -417,14 +425,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       {!signingIn && (activity || control) && (
         <div className="flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-small text-fg-muted" role="status">
           <span className="flex min-w-0 items-center gap-3">{activity}</span>
-          <span className="ml-auto flex items-center gap-3 text-right">
-            {control}
-            {held && yours && (
-              <Button size="sm" className="touch:h-11" onPress={() => send({ t: "release" })}>
-                {t("browser.handBack")}
-              </Button>
-            )}
-          </span>
+          <span className="ml-auto">{control}</span>
         </div>
       )}
       {meetingAccount && (

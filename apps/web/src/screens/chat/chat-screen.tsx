@@ -270,7 +270,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
       decide,
       draft: (id, draft) => setDrafts((now) => ({ ...now, [id]: draft })),
       viewChanges: (turn) => setPanel({ open: true, request: { seq: ++seq.current, kind: "turn", turn } }),
-      openBrowser: (owner) => setPanel({ open: true, request: { seq: ++seq.current, kind: "browser", owner, full: true } }),
+      openBrowser: (owner, take) => setPanel({ open: true, request: { seq: ++seq.current, kind: "browser", owner, full: true, take } }),
       openArtifact: setArtifactOpen,
       forgetMemory: (id) => void engine.chats.forgetMemory(id).catch(report("forget")),
       continueChain: (note, text) => {

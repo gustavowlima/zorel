@@ -35,8 +35,8 @@ export interface ChatActions {
   openAgent: (agentId: string) => void
   /** The turn's changes in the side panel (the Changes tab). */
   viewChanges: (turnId: string) => void
-  /** An agent's browser in the side panel, to take over. */
-  openBrowser: (owner: string) => void
+  /** An agent's browser in the panel, to watch or, with `take`, in the person's control. */
+  openBrowser: (owner: string, take: boolean) => void
   /** An artifact an agent made or changed, in a dialog over the chat. */
   openArtifact: (id: string) => void
   forgetMemory: (id: string) => void
