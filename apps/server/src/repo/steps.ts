@@ -2,7 +2,7 @@ import type { FileChange } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, approvals, chats, messages, steps, tasks, turns } from "../schema"
+import { agents, approvals, chats, messages, routineRuns, routineRunSteps, routines, steps, tasks, turns } from "../schema"
 import { redact } from "#server/lib/observability"
 import { now, toStep, toApproval, type NewApproval } from "./shared"
 import type { Core } from "./core"
@@ -83,12 +83,16 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
   openApprovals: (chatId?: string) =>
     Effect.orDie(
       db
-        .select({ a: approvals, personId: turns.personId })
+        .select({ a: approvals, personId: turns.personId, ranIn: routineRuns.chatId, ownChat: routines.chatId, creator: chats.ownerId })
         .from(approvals)
         .leftJoin(turns, eq(turns.id, approvals.turnId))
+        .leftJoin(routineRunSteps, eq(routineRunSteps.id, approvals.runStepId))
+        .leftJoin(routineRuns, eq(routineRuns.id, routineRunSteps.runId))
+        .leftJoin(routines, eq(routines.id, routineRuns.routineId))
+        .leftJoin(chats, eq(chats.id, routines.chatId))
         .where(chatId ? and(isNull(approvals.outcome), eq(approvals.chatId, chatId)) : isNull(approvals.outcome))
         .orderBy(asc(approvals.createdAt))
-        .pipe(Effect.map((r) => r.map(({ a, personId }) => ({ ...toApproval(a), personId: personId ?? null }))))
+        .pipe(Effect.map((r) => r.map(({ a, personId, ranIn, ownChat, creator }) => ({ ...toApproval(a), personId: personId ?? (ranIn && ranIn !== ownChat ? creator : null) }))))
     ),
   // The last requests answered (or left to expire) in a chat's turns, oldest first. A question's answer is in its step.
   // shortcut: the last 100, each text cut at 2,000 characters; send them with their page of messages when chats need more.

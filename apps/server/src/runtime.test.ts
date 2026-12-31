@@ -1680,7 +1680,7 @@ test("ask_user: the question reaches the person's browser, with its chat and how
     const runtime = yield* Runtime
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y", ownerId: "ana" })
     const db = new Database(path)
-    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, push_token) VALUES ('b', 'ana', 'b', 'browser', '', 'active', 0, ?)").run('{"endpoint":"https://web.push.apple.com/a"}')
+    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, used_at, push_token) VALUES ('b', 'ana', 'b', 'browser', '', 'active', ?, ?, ?)").run(Date.now(), Date.now(), '{"endpoint":"https://web.push.apple.com/a"}')
     db.close()
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: "ask-push", text: "start the server" })

@@ -110,7 +110,7 @@ const makeRuntime = Effect.gen(function* () {
         const goesOn = input.clientId.startsWith("resume:") || input.clientId.startsWith(CONTINUE_PREFIX)
         const requestId = opts?.run ? null : ((goesOn ? yield* store.lastRequest(chat.id) : undefined) ?? messageId)
         // A routine run's prompt: its turn may end quiet, and then this message is hidden (the turn's promptId).
-        const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null }
+        const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null, personId: opts.run.personId }
         return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact, mark, requestId) }
       }),
 

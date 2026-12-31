@@ -21,7 +21,7 @@ import { type DataDir } from "#server/storage/data-dir"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows"
 import { type RoutineRow, type RunRow, Store } from "#server/db"
 import { cheapModel, type Engines } from "#server/engines"
-import { dayStartDue, forRun, inQuiet, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs"
+import { dayStartDue, forRun, inQuiet, type InRun, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs"
 import { RoutineFibers } from "./routine-fibers"
 import { type FinishedTurn, Runtime } from "#server/runtime"
 import { AUTOMATIC_WINDOW_MS, MAX_AUTOMATIC_KEY, parseMaxAutomatic } from "#server/runtime/policy"
@@ -30,7 +30,7 @@ import type { Secrets } from "#server/secrets"
 import { sayToPaired } from "#server/telegram/telegram"
 import { activeOn, briefFrom, profileOf } from "./time-profile"
 import { resultText, Tools } from "#server/connectors/tools"
-import { accountOwner } from "#server/access/visibility"
+import { accountOwner, runPerson, seesChatId } from "#server/access/visibility"
 
 const TICK = "30 seconds"
 const ONCE_RETRY_MS = 5 * 60_000
@@ -148,7 +148,7 @@ const start = (routine: RoutineRow, queued: RunRow) =>
     const zone = r.timezone ?? (yield* profileOf(store)).zone
     const when = previous ? new Date(previous.createdAt).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }) : ""
     const text = addressed(runText(r.name, r.prompt, run.payload ?? undefined, run.label ?? undefined, previous ? { at: when, report: previous.report } : undefined), run, yield* store.agent(r.agentId))
-    const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null, run: { automatic: run.trigger !== "now", quiet: true } }).pipe(
+    const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null, run: { automatic: run.trigger !== "now", quiet: true, personId: yield* runPerson(store, r) } }).pipe(
       Effect.map((s) => s.turnId),
       Effect.catchCause((c) => Effect.logWarning("routine run failed to start", { routineId: r.id, cause: String(c) }).pipe(Effect.as(undefined)))
     )
@@ -183,8 +183,8 @@ const finish = (routine: RoutineRow, run: RunRow, end: { outcome: RoutineOutcome
   Effect.gen(function* () {
     const store = yield* Store
     const r = forRun(routine, run)
-    const done = yield* store.updateRun(run.id, { state: "done", outcome: end.outcome, summary: end.summary, report: end.report.slice(0, REPORT_MAX), messageId: end.messageId ?? null, cost: end.cost ?? null, endedAt: Date.now() })
-    if (done && !done.deliveredAt && !done.held) yield* deliver(r, done)
+    const done = yield* store.updateRun(run.id, { state: "done", outcome: end.outcome, summary: end.summary, report: end.report.slice(0, REPORT_MAX), messageId: end.messageId ?? null, cost: end.cost ?? null, endedAt: Date.now(), held: false, deliveredAt: null }) // told while it waited: that was the question, this is the result
+    if (done) yield* deliver(r, done)
     yield* dispatch(r.id)
   })
 
@@ -230,10 +230,10 @@ export const resolveStep = (runId: string, stepId: string, choice: "again" | "sk
 const notice = (r: RoutineRow, run: RunRow) =>
   PubSub.publish(notices, { id: `${run.id}:${run.outcome}`, kind: "routine" as const, runId: run.id, routineId: r.id, chatId: r.chatId, title: r.name, text: run.summary || run.report.slice(0, 200), outcome: run.outcome ?? "something" })
 // Each channel a result can go to; a channel that can't deliver says why (the run keeps the note).
-const CHANNELS: Record<RoutineChannel, (r: RoutineRow, run: RunRow) => Effect.Effect<string | undefined, never, Store | Secrets>> = {
+const CHANNELS: Record<RoutineChannel, (r: InRun<RoutineRow>, run: RunRow) => Effect.Effect<string | undefined, never, Store | Secrets>> = {
   notify: (r, run) => notice(r, run).pipe(Effect.as(undefined)),
   telegram: (r, run) =>
-    sayToPaired(`${r.name}: ${run.summary}${run.report && run.report !== run.summary ? `\n\n${run.report}` : ""}`).pipe(
+    sayToPaired((who) => Effect.map(seesChatId(who, r.ownChatId ?? r.chatId), (sees) => (sees ? `${r.name}: ${run.summary}${run.report && run.report !== run.summary ? `\n\n${run.report}` : ""}` : undefined))).pipe(
       Effect.flatMap(({ sent }) => (sent ? Effect.succeed(undefined) : notice(r, run).pipe(Effect.as("telegram not paired"))))
     ),
   page: (r, run) =>
@@ -261,6 +261,7 @@ const deliver = (routine: RoutineRow, run: RunRow) =>
       if (note) notes.push(note)
     }
     yield* store.updateRun(run.id, { deliveredAt: Date.now(), deliveryNote: notes.join(", ") || null })
+    if (run.state !== "done") return // it waits for the person: only they are told
     // Connectors (spec 013) on their own: a post may wait for the person's OK, and the run's end doesn't wait for it.
     for (const [i] of (r.delivery.connectors ?? []).entries()) yield* spawn(deliverToConnector(r, run, i))
   })
@@ -314,7 +315,7 @@ const onFinished = (t: FinishedTurn) =>
   })
 
 // A routine's chat waits for the person (an approval, a question): the run needs them now, not when it ends.
-const onWaiting = (chatId: string, label: string) =>
+export const onWaiting = (chatId: string, label: string) =>
   Effect.gen(function* () {
     const store = yield* Store
     // Its own chat, or the picked or new chat a run is going on in.
@@ -356,7 +357,7 @@ export const tick = Effect.gen(function* () {
 // "When my day starts" routines: once a local day, at the first activity or the cut-off. With it, the brief goes to
 // Telegram when a routine delivers there.
 const BRIEF_SENT = "briefSentOn"
-const dayStarts = Effect.gen(function* () {
+export const dayStarts = Effect.gen(function* () {
   const store = yield* Store
   if ((yield* Runtime).paused()) return
   const now = Date.now()
@@ -372,10 +373,16 @@ const dayStarts = Effect.gen(function* () {
   yield* store.setPreference(BRIEF_SENT, today)
   const routines = yield* store.routines()
   if (!routines.some((r) => r.delivery.channels.includes("telegram"))) return
-  const t = todayOf(yield* store.routineRunsBetween(yield* briefFrom(store, now), now), 0)
-  const names = new Map(routines.map((r) => [r.id, r.name]))
-  const lines = [...t.needs.map((x) => `• Needs you: ${names.get(x.routineId)}: ${x.summary}`), ...t.found.map((x) => `• ${names.get(x.routineId)}: ${x.summary}`)]
-  if (lines.length) yield* sayToPaired([`Good morning. ${t.needs.length} need you, ${t.found.length} new, ${t.quiet} quiet.`, ...lines].join("\n"))
+  const runs = yield* store.routineRunsBetween(yield* briefFrom(store, now), now)
+  // Each person's own: the routines they see, as Today shows them.
+  yield* sayToPaired((who) =>
+    Effect.gen(function* () {
+      const names = new Map((yield* Effect.filter(routines, (r) => seesChatId(who, r.chatId))).map((r) => [r.id, r.name]))
+      const t = todayOf(runs.filter((x) => names.has(x.routineId)), 0)
+      const lines = [...t.needs.map((x) => `• Needs you: ${names.get(x.routineId)}: ${x.summary}`), ...t.found.map((x) => `• ${names.get(x.routineId)}: ${x.summary}`)]
+      return lines.length ? [`Good morning. ${t.needs.length} need you, ${t.found.length} new, ${t.quiet} quiet.`, ...lines].join("\n") : undefined
+    })
+  )
 })
 
 // Watched connectors: each one due polls its tool; new items become a queued run (with them in the message). Only a

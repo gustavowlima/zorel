@@ -148,12 +148,13 @@ export const forgetSignIns = (s: SecretStore, serverId: string) => {
   const own = oauthKey(serverId, LOCAL_ACTOR.id)
   return Effect.forEach(new Set([own, ...s.names().filter((n) => n.startsWith(`${own}@`))]), (n) => s.set(n, ""), { discard: true })
 }
+// Everyone's keys on a connector, for the same reason.
+export const forgetKeys = (s: SecretStore, serverId: string) => {
+  const own = mcpEnvName(serverId)
+  return Effect.forEach(new Set([own, ...s.names().filter((n) => n.startsWith(`${own}@`))]), (n) => s.set(n, ""), { discard: true })
+}
 // All a removed connector had here.
-export const forgetConnector = (s: SecretStore, serverId: string) =>
-  Effect.andThen(
-    Effect.forEach(new Set([mcpEnvName(serverId), ...s.names().filter((n) => n.startsWith(`${mcpEnvName(serverId)}@`))]), (n) => s.set(n, ""), { discard: true }),
-    forgetSignIns(s, serverId)
-  )
+export const forgetConnector = (s: SecretStore, serverId: string) => Effect.andThen(forgetKeys(s, serverId), forgetSignIns(s, serverId))
 const parsed = (raw: string | undefined): Record<string, string> => {
   try {
     return JSON.parse(raw ?? "{}")

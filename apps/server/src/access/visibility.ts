@@ -44,6 +44,11 @@ const leavesOnly = (people: ReadonlyArray<Person>, me: string, next: ReadonlyArr
 // Whose connector accounts and phone a chat speaks for (spec 030): its owner; the local person for a chat made before
 // people existed.
 export const accountOwner = (store: Pick<Repository, "chatAccess">, chatId: string) => Effect.map(store.chatAccess(chatId), (c) => c?.ownerId ?? LOCAL_ACTOR.id)
+// A routine speaks for its creator, also while it runs in a chat of someone else (routine-runs.ts forRun).
+export const routineOwner = (store: Pick<Repository, "chatAccess">, r: { readonly chatId: string; readonly ownChatId?: string }) => accountOwner(store, r.ownChatId ?? r.chatId)
+/** Who a run's turns speak for: its creator in a chat picked for it; null in its own (that chat's owner, and any of its owners decides). */
+export const runPerson = (store: Pick<Repository, "chatAccess">, r: { readonly chatId: string; readonly ownChatId?: string }) =>
+  (r.ownChatId ?? r.chatId) === r.chatId ? Effect.succeed(null) : routineOwner(store, r)
 
 const seesProject = (v: Viewer, projectId: string, mine: ReadonlySet<string>) => v.role !== "member" || mine.has(projectId)
 // A chat made before people existed (no owner, never shared) belongs to the owners; such a chat in a project stays the
@@ -72,6 +77,13 @@ export const viewerScope = (v: Viewer) =>
     const store = yield* Store
     const mine = new Set(v.role === "member" ? yield* store.projectsOf(v.id) : [])
     return { chat: (c: ChatRef) => seesChat(v, c, mine), project: (id: string) => seesProject(v, id, mine) }
+  })
+
+/** Whether they see one chat, outside a request (a routine's result on its way to Telegram). */
+export const seesChatId = (v: Viewer, chatId: string) =>
+  Effect.gen(function* () {
+    const c = yield* (yield* Store).chatAccess(chatId)
+    return !!c && (yield* viewerScope(v)).chat(c)
   })
 
 // What a request names (a chat or a project, in its path or its query), so the guard checks it before any handler runs.

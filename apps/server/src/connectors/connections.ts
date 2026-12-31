@@ -17,6 +17,8 @@ type Owned = Pick<McpServer, "ownerId">
 export const isTeams = (s: Owned) => s.ownerId === null
 /** May this person use it (its tools on a turn, its sign-in): the team's, or theirs. */
 export const mayUse = (s: Owned, personId: string) => s.ownerId === null || s.ownerId === personId
+/** May this person's own connector run a program: it starts as the server's user, outside any sandbox, so only an admin's may. An address may be anyone's. */
+export const mayRun = (url: string, role: Who["role"] | undefined) => url !== "" || role === "owner" || role === "admin"
 /** May this person change or remove it: an admin the team's, only its person their own (an admin does not manage another person's). */
 export const mayManage = (s: Owned, who: Who) => (s.ownerId === null ? who.role !== "member" : s.ownerId === who.id)
 

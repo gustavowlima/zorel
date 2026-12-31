@@ -82,7 +82,7 @@ export const makeQueue = (rt: RuntimeCore) => {
       const people = plan.targets.filter((a) => !joined?.includes(a?.id ?? null)).map((a) => ({ who: a }))
       // Each @team: one turn the router gives to the member who fits (the first one on any failure).
       const calls = plan.calls.map((c) => ({ who: c.first as Agent | undefined, route: true, routeTeamId: c.teamId }))
-      const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), ...(i === 0 && mark), depth: 0, outside, requestId })), { resetChain: !outside })
+      const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), ...(i === 0 && mark), ...(mark && { personId: mark.personId }), depth: 0, outside, requestId })), { resetChain: !outside })
       return queued[0]?.id
     })
   // Queues who answers this text: the mentioned members, or the lead. requestId: the person's message, which what comes of it keeps.

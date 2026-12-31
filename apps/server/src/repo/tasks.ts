@@ -1,7 +1,8 @@
 import type { Access, AgentWorktree, Effort, TaskCheck } from "@zorel/contracts"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { chats, devices, messages, suggestions, tasks, turns } from "../schema"
+import { WEB_ABSOLUTE_MS, WEB_IDLE_MS } from "#server/server-mode/server-mode"
 import type { TaskQuestion } from "#server/runtime/tasks"
 import { now, defined } from "./shared"
 import type { Core } from "./core"
@@ -49,13 +50,14 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
         .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "phone"), isNotNull(devices.pushToken)))
         .pipe(Effect.map((rows) => rows.map((r) => r.token!)))
     ),
-  // The web push subscriptions of a person's signed-in browsers (web-push.ts), each in its device's push token.
+  // The web push subscriptions of a person's signed-in browsers (web-push.ts), each in its device's push token. A browser
+  // whose session ran out hears nothing until it signs in again.
   browserPushes: (personId: string) =>
     Effect.orDie(
       db
         .select({ subscription: devices.pushToken })
         .from(devices)
-        .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "browser"), isNotNull(devices.pushToken)))
+        .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "browser"), isNotNull(devices.pushToken), gt(devices.usedAt, now() - WEB_IDLE_MS), gt(devices.createdAt, now() - WEB_ABSOLUTE_MS)))
         .pipe(Effect.map((rows) => rows.map((r) => ({ subscription: r.subscription! }))))
     ),
   dropBrowserPush: (subscription: string) => Effect.orDie(db.update(devices).set({ pushToken: null }).where(eq(devices.pushToken, subscription)).pipe(Effect.asVoid)),
