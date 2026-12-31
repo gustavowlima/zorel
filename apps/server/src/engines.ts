@@ -303,7 +303,7 @@ function fileNote(f: TurnFile): string {
 }
 const withFiles = (m: TurnMessage) => (m.files?.length ? `${m.text}\n\n${m.files.map(fileNote).join("\n")}` : m.text)
 
-// ACP agents get text only: an attached image is named in the transcript but never seen. Said plainly, so the model
+// ACP agents and the direct API get text only: an attached image is named in the transcript but never seen. Said plainly, so the model
 // doesn't describe a picture it didn't get.
 export const imagesNotShown = (messages: ReadonlyArray<TurnMessage>) =>
   messages.some((m) => m.files?.some(isImage))
@@ -510,7 +510,8 @@ const api = (secrets: SecretStore, t: Turn): Stream.Stream<EngineEvent> => {
     (q) =>
       Effect.gen(function* () {
         const toolkit = t.tools?.defs.length ? yield* toolkitOf(t.tools) : undefined
-        let prompt = Prompt.make([{ role: "system", content: t.system }, ...t.messages.map((m) => ({ role: m.role, content: m.text }))])
+        const note = imagesNotShown(t.messages)
+        let prompt = Prompt.make([{ role: "system", content: t.system }, ...t.messages.map((m, i) => ({ role: m.role, content: withFiles(m) + (i === t.messages.length - 1 ? note : "") }))])
         const usage = { inputTokens: 0, outputTokens: 0 }
         let wrote = false
         for (let step = 0; step < MAX_TOOL_STEPS; step++) {

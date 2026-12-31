@@ -7,7 +7,8 @@ import { optionsOf } from "../../../shell/rules"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, Wait, WorkStep } from "../types"
 import { foldable, type Work } from "./works"
-import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
+import { fold, handleOf, mentions } from "../../../shell/crew"
+import { agentName, joinNames, switchText } from "./labels"
 
 const lastIndex = <T>(items: ReadonlyArray<T>, test: (item: T) => boolean): number => {
   for (let i = items.length - 1; i >= 0; i--) if (test(items[i]!)) return i
@@ -398,7 +399,6 @@ export function crewActivity(agentId: string, chat: Pick<ChatState, "messages" |
 
 /** The indices of the messages whose text holds `query` (case and accents ignored), in order. Runs on the model, not on the rows on screen. */
 export function findMessages(messages: ReadonlyArray<Message>, query: string): number[] {
-  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
   const q = fold(query.trim())
   return q === "" ? [] : messages.flatMap((message, i) => (fold(message.text).includes(q) ? [i] : []))
 }

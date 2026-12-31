@@ -38,19 +38,20 @@ export function modelFor(agents: readonly Agent[], ids: readonly string[]): stri
   return (agents.find((a) => a.id === ids[0]) ?? callable(agents, null)[0])?.model
 }
 
+/** Letters without accents, lowercased. */
 export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
 /** How a message names an agent or a team: its name without accents, lowercased, runs of other characters as "-". */
 export const handleOf = (name: string) => fold(name).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "")
 
-/** The "@handle"s a message names, in order, leaving out code in backticks. */
+/** The "@handle"s a message names, in order, leaving out code in backticks (closed ones only, as the server reads it: memory/context.ts). */
 export function mentions(text: string): string[] {
-  const prose = text.replace(/```[\s\S]*?(```|$)|`[^`]*(`|$)/g, " ")
+  const prose = text.replace(/```[\s\S]*?```|`[^`]*`/g, " ")
   return [...prose.matchAll(/(?<![\p{L}\p{N}_.-])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu)].map((m) => m[1]!)
 }
 
 /** Who a message names that must join the chat first: callable agents (by handle) and teams' callable members, once each. */
-export function toJoin(text: string, members: readonly string[], callableAgents: readonly Agent[], teams: readonly Team[]): string[] {
+export function toJoin(text: string, members: readonly string[], callableAgents: readonly Pick<Agent, "id" | "name">[], teams: readonly Pick<Team, "name" | "agentIds">[]): string[] {
   const out: string[] = []
   for (const handle of mentions(text)) {
     const key = fold(handle)

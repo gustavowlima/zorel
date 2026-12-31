@@ -155,4 +155,6 @@ export function nextScheduled(s: RoutineSchedule, zone: string, from: number): n
 
 // A routine as one of its runs sees it: in the chat that run happens in (a picked chat, or one made for it), so
 // what speaks, asks or tells for the run does it there. A run with no chat of its own is in its routine's.
-export const forRun = <R extends { chatId: string }>(r: R, run: { chatId: string | null }): R => (run.chatId ? { ...r, chatId: run.chatId } : r)
+// `ownChatId` stays the routine's: whose accounts it uses doesn't change with the chat.
+export type InRun<R> = R & { readonly ownChatId?: string }
+export const forRun = <R extends { chatId: string }>(r: InRun<R>, run: { chatId: string | null }): InRun<R> => (run.chatId ? { ...r, chatId: run.chatId, ownChatId: r.ownChatId ?? r.chatId } : r)

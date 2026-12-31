@@ -22,14 +22,14 @@ afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)))
 const run = <A, E>(work: Effect.Effect<A, E>) => Effect.runPromise(work)
 
 const harness = (idleMs = 60_000, compactEvery = 200, maxDirtyMs = 60_000) => {
-  const broken = { cut: false }
+  const broken = { cut: false, levelOf: "" }
   const levels = new Map<string, AccessLevel>([["ana", "edit"], ["bia", "edit"], ["bot", "edit"]])
   const rows: Array<{ id: number; update: Uint8Array }> = []
   let state: Uint8Array | undefined
   const cuts: Array<{ by: string; runId?: string | undefined; text: string; n: number }> = []
   const deps: RoomsDeps = {
-    kindOf: (id) => Effect.succeed(id === A ? "document" : undefined),
-    level: (who) => Effect.succeed(levels.get(who.id) ?? "none"),
+    kindOf: (id) => Effect.succeed(id === A || id === "art2" ? "document" : undefined),
+    level: (who) => (broken.levelOf === who.id ? Effect.die("database is locked") : Effect.succeed(levels.get(who.id) ?? "none")),
     fromSnapshot: (_kind, doc, bytes) => Effect.sync(() => void doc.transact(() => doc.getText("t").applyDelta([{ delete: doc.getText("t").length }, { insert: new TextDecoder().decode(bytes) }]))),
     empty: () => new Uint8Array(),
     current: () => Effect.succeed(undefined),
@@ -146,6 +146,18 @@ test("an access change drops write and then the socket", async () => {
   await until(() => b.status() === "closed", "bia is closed")
   expect(h.closed).toContain(4404)
   a.destroy()
+})
+
+test("one room that breaks while access is asked again does not keep the others from closing", async () => {
+  const h = harness()
+  const closed: string[] = []
+  const conn = (name: string): Conn => ({ send: () => {}, close: () => void closed.push(name) })
+  await h.rooms.join(ana, A, conn("ana"))
+  await h.rooms.join(bia, "art2", conn("bia"))
+  h.broken.levelOf = "ana"
+  h.levels.set("bia", "none")
+  await h.rooms.recheck()
+  expect(closed).toEqual(["bia"])
 })
 
 test("a scripted agent run shows presence in two clients and cuts versions that carry the run id", async () => {

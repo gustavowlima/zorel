@@ -66,7 +66,9 @@ const login: TurnToolHandler = Effect.fnUntraced(function* (ctx, name, args) {
   if (risky || row.outside || (askFirst && !perms.always.includes(alwaysKey))) {
     const outcome = yield* askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to sign in with ${item.name}`, args: `${item.origin}\n${item.username}`, cwd: null, params: args, about: { what: "vault", ask: "use", login: item.name, host: new URL(item.origin).host } }, risky || row.outside ? null : alwaysKey)
     if (outcome === "denied" || outcome === "expired") return yield* end("refused", "The user declined. Don't try again without asking.")
-    if (!(yield* find())) return yield* end("refused", "The user took this login away from you.") // it may have changed while the card waited
+    const now = yield* find() // it may have changed while the card waited
+    if (!now) return yield* end("refused", "The user took this login away from you.")
+    if (now.origin !== item.origin || now.username !== item.username) return yield* end("refused", "The user changed this login while deciding. Call zorel_vault_list and start again.") // its new password is not for the old site
   }
   const password = openItem(secrets, item.id)
   if (!password) return yield* end("error", "This login has no password saved on this computer. Ask the user to type it again in Settings › Vault.")

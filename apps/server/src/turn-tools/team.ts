@@ -58,7 +58,7 @@ const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, ke
           // Spec 041/042: they join the place they were proposed in: the project's crew, else this channel.
           const project = chat.projectId ? (yield* store.project(chat.projectId)) : undefined
           if (project) (yield* store.updateProject(project.id, { agentIds: [...project.agentIds, ...made.map((a) => a.id)] }))
-          else (yield* store.updateChat(chat.id, { agentIds: [...chat.agentIds, ...made.map((a) => a.id)] }))
+          else (yield* store.updateChat(chat.id, { agentIds: [...((yield* store.chat(chat.id)) ?? chat).agentIds, ...made.map((a) => a.id)] })) // who is in it now: the card may have waited
           return made
         })
       }
@@ -86,6 +86,12 @@ const teamCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, person, ke
     // Declined with words: a change to make, so propose again.
     if (change) return textResult(`The user wants changes to this proposal: "${change}". Revise it accordingly and propose again with zorel_create_agent (a team if they ask for one). Don't ask first.`, true)
     return textResult("The user declined this proposal. Don't propose the same thing again unless they ask. Ask in one short line what to change (the roles, how many, the access), and don't suggest using an agent they already have instead.", true)
+  }
+  // What the card would replace was changed by the person while it waited: theirs stays.
+  const now = target && (yield* store.agent(target.id))
+  if (target && (!now || Object.keys(proposal.fields).some((k) => now[k as keyof Agent] !== target[k as keyof Agent]))) {
+    yield* finish(s, "refused")
+    return textResult(`Not changed: ${target.name} changed since you proposed this. Read it again with zorel_read_agent and propose again only if it's still needed.`, true)
   }
   onWrite()
   const done = yield* proposal.apply(overrides)

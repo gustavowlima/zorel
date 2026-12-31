@@ -50,6 +50,13 @@ const knowledgeCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, pages
       yield* finish(s, "refused")
       return textResult("The user declined this page.", true)
     }
+    // Changed or removed while the card waited: what the agent wrote is over the text it had read, not this one.
+    const now = existing && (yield* store.pageIn(scopes, existing.id))
+    const moved = existing && (now ? staleWrite(new Map([[existing.id, existing.updatedAt]]), now) : "The page was removed while the user decided. Nothing was saved.")
+    if (moved) {
+      yield* finish(s, "refused")
+      return textResult(moved, true)
+    }
   }
   onWrite()
   const saved = yield* store.savePage({ id: existing?.id, scope, title, body }, nameOf(agent))

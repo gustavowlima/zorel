@@ -1,7 +1,8 @@
-import { Api, LastAgent, TeamHandleTaken, TeamInvalid, isTeammate } from "@zorel/contracts"
+import { AdminsOnly, Api, LastAgent, TeamHandleTaken, TeamInvalid, isTeammate } from "@zorel/contracts"
 import { Effect, Semaphore } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { DataDir } from "#server/storage/data-dir"
+import { folderAllowed, FolderRoots } from "#server/workspace/folders"
 import { Store, type Repository } from "../db"
 import { checkFolder, Computers } from "#server/computer/computer"
 import { Actor, mayGiveFull } from "#server/access/access"
@@ -20,12 +21,22 @@ export const agentGuard = Semaphore.makeUnsafe(1)
 export const keepsAnAgent = (store: Repository, goingId: string) =>
   Effect.flatMap(store.agents(), (all) => (all.some((a) => isTeammate(a) && a.id !== goingId) ? Effect.void : Effect.fail(new LastAgent())))
 
-// Folders lent to an agent's computer: each one a folder that may be lent (inside home, not hidden or Zorel's own).
-export const lentOk = (paths: ReadonlyArray<string> | undefined) =>
+// Folders lent to an agent's computer. On a team server they are the server's own, so lending one more is an admin's
+// choice, inside the roots projects are picked from (as folderChoice, projects.ts). Those it already has aren't asked again.
+type Lends = { readonly lent?: ReadonlyArray<string> | undefined } | undefined
+const newlyLent = (next: Lends, had: Lends) =>
+  Effect.gen(function* () {
+    const added = (next?.lent ?? []).filter((path) => !had?.lent?.includes(path))
+    if (added.length && (yield* Actor).role === "member") return yield* new AdminsOnly()
+    return added
+  })
+// Each one a folder that may be lent (inside home, not hidden or Zorel's own).
+const lentOk = (next: Lends, had?: Lends) =>
   Effect.gen(function* () {
     const dataDir = yield* DataDir
-    for (const path of paths ?? []) {
-      const why = checkFolder(path, { dataDir })
+    const limit = yield* FolderRoots
+    for (const path of yield* newlyLent(next, had)) {
+      const why = checkFolder(path, { dataDir }) ?? (limit && !folderAllowed({ ...limit, hide: [...(limit.hide ?? []), dataDir] }, path) ? "That folder is outside the ones this server allows." : null)
       if (why) return yield* new TeamInvalid({ message: `${path}: ${why}` })
     }
   })
@@ -116,7 +127,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           const { teamIds, ...input } = payload
           yield* mayGiveFull(isFull({ access: payload.access ?? "workspace", permissions: payload.permissions }))
           yield* agentTeamsOk({}, payload.name, teamIds)
-          yield* lentOk(payload.permissions?.lent)
+          yield* lentOk(payload.permissions)
           const a = yield* store.createAgent(input)
           if (teamIds) yield* store.setAgentTeams(a.id, teamIds)
           yield* audit.record(Actions.agentCreated, { target: a, after: { name: a.name, model: a.model, access: a.access } })
@@ -129,7 +140,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           // "archived" is a switch; the row keeps when (null: not archived). Archiving again keeps the first time.
           const { archived, teamIds, ...rest } = payload
           if (before) yield* mayGiveFull(isFull({ access: rest.access ?? before.access, permissions: rest.permissions ?? before.permissions }), isFull(before))
-          yield* lentOk(payload.permissions?.lent)
+          yield* lentOk(payload.permissions, before?.permissions)
           if (before) yield* agentTeamsOk({ id: before.id }, rest.name, teamIds)
           const archivedAt = archived === undefined ? undefined : archived ? (before?.archivedAt ?? Date.now()) : null
           const save = found(store.updateAgent(params.id, { ...rest, ...(archivedAt !== undefined && { archivedAt }) }))
@@ -172,6 +183,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           const v = before && (yield* store.agentVersions(before.id)).find((x) => x.n === params.n)
           if (!before || !v) return yield* notFound()
           yield* mayGiveFull(isFull({ access: v.profile.access, permissions: v.profile.permissions ?? before.permissions }), isFull(before))
+          yield* newlyLent(v.profile.permissions, before.permissions) // an older profile may lend what an admin took back
           const after = yield* found(store.updateAgent(before.id, v.profile))
           yield* audit.record(Actions.agentUpdated, { target: after, ...changed(before, after, AGENT_FIELDS), reason: `restored version ${v.n}` })
           return after

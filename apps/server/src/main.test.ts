@@ -458,6 +458,25 @@ test("connector edit: every setting changes, oauth needs an address, a new addre
   expect((await api((c) => c.tools.list())).find((s) => s.id === server.id)!.envKeys).toEqual(["Authorization"])
 })
 
+test("a connector's keys stay with the address they were given for: a new one gets none, and the audit keeps no address whole", async () => {
+  const made = await api((c) => c.tools.create({ payload: { projectId: null, name: "keyed", command: "", args: [], url: "https://one.test/mcp?token=in-the-address", env: { KEY: "first" }, mode: "read" } }))
+  const [mine, hers] = [mcpEnvName(made.id), mcpEnvName(made.id, "bia")]
+  const put = (payload: object) => api((c) => c.tools.update({ params: { id: made.id }, payload }))
+  await Effect.runPromise(vault.set(hers, JSON.stringify({ KEY: "hers" })))
+  await put({ name: "Keyed", url: made.url }) // a rename: the same place
+  expect([vault.get(mine), vault.get(hers)]).toEqual([JSON.stringify({ KEY: "first" }), JSON.stringify({ KEY: "hers" })])
+  await put({ url: "https://two.test/mcp?token=in-the-second", env: { KEY: "" } }) // "keep" does not carry a key to another address
+  expect([vault.get(mine) || undefined, vault.get(hers) || undefined]).toEqual([undefined, undefined])
+  expect((await put({ url: "https://three.test/mcp", env: { KEY: "third" } })).envKeys).toEqual(["KEY"])
+  expect(vault.get(mine)).toBe(JSON.stringify({ KEY: "third" }))
+  await put({ url: "", command: "tool", args: ["--token", "in-the-arguments"] }) // a program and its arguments are a place too
+  expect(vault.get(mine) || undefined).toBeUndefined()
+  const log = JSON.stringify((await api((c) => c.settings.audit({ query: {} }))).entries.filter((e) => e.target.id === made.id))
+  expect(log).toContain("two.test")
+  for (const secret of ["in-the-address", "in-the-second", "in-the-arguments", "third"]) expect(log).not.toContain(secret)
+  await api((c) => c.tools.remove({ params: { id: made.id } }))
+})
+
 test("a connector's new address, its removal and its project's removal forget everyone's sign-in on it", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Sign-ins", brief: "" } }))
   const add = () => api((c) => c.tools.create({ payload: { projectId: project.id, name: "shared", command: "", args: [], url: "http://127.0.0.1:9/mcp", env: { KEY: "v" }, mode: "read", auth: "oauth" } }))
@@ -1376,8 +1395,7 @@ test("routines (spec 012): a run that waits for approval needs you before it end
   await api((c) => c.agents.update({ params: { id: r.agentId }, payload: { permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
   await api((c) => c.routines.update({ params: { id: r.id }, payload: { prompt: "tool:docs2__delete_page" } }))
   const got = await noticesWhile(() => listening(r.chatId, () => api((c) => c.routines.run({ params: { id: r.id } }))), doneRuns(r.id, 1))
-  expect(got[0]?.outcome).toBe("needs") // told while it waited
-  expect(got).toHaveLength(1) // and not again when it ended
+  expect(got.map((n) => n.outcome)).toEqual(["needs", "something"]) // told while it waited, then its result
   await api((c) => c.tools.remove({ params: { id: server.id } }))
 }, 20_000)
 

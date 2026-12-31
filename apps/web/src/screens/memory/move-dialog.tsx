@@ -2,7 +2,7 @@
 import { t } from "@zorel/i18n"
 import { Dialog, MenuList, MenuRow, MenuSection, SearchField } from "@zorel/ui"
 import { Fragment, useState } from "react"
-import { fold } from "../chat/panels/rules"
+import { fold } from "../../shell/crew"
 import { destinations, ownerName } from "./rules"
 import type { Owners } from "./types"
 

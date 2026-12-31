@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { McpServer } from "@zorel/contracts"
 import { Effect, Fiber, type Scope } from "effect"
+import { People } from "#server/access/access"
 import { type Hub, makeHub, resultText } from "./tools"
 
 // A service that rejects every credential, as a revoked token gets.
@@ -164,3 +165,19 @@ test("closing a server or the hub ends their processes", () => Effect.runPromise
   }))
   expect(pids.map(alive)).toEqual([false, false])
 })))
+
+test("a person's own command starts only while they are an admin; an address is anyone's", () => {
+  const roles: Record<string, "admin" | "member"> = { ana: "admin", bia: "member" }
+  const { s, heard } = local("own")
+  const service1 = server("own-address", service.url.href)
+  return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const hub = yield* makeHub(secrets)
+    expect((yield* Effect.flip(hub.tools({ ...s, ownerId: "bia" }, "bia"))).message).toContain("Only an admin")
+    expect((yield* Effect.flip(hub.call({ ...s, ownerId: "gone" }, "echo", {}, "gone"))).message).toContain("Only an admin")
+    expect(heard()).toEqual([""]) // never started
+    expect(yield* hub.tools({ ...service1, ownerId: "bia" }, "bia")).toHaveLength(1)
+    expect(yield* hub.tools({ ...s, ownerId: "ana" }, "ana")).toHaveLength(1)
+    roles.ana = "member"
+    yield* Effect.flip(hub.call({ ...s, ownerId: "ana" }, "echo", {}, "ana")) // open already, and no longer an admin
+  })).pipe(Effect.provideService(People, { exists: (id) => id in roles, role: (id) => roles[id] })))
+})

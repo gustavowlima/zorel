@@ -5,6 +5,10 @@ import { homedir } from "node:os"
 import { existsSync, realpathSync, statSync } from "node:fs"
 import { delimiter, isAbsolute, join, resolve, sep } from "node:path"
 
+// A browser's session (spec 037 D6): idle 12 h (a use pushes it), 7 days at most from sign-in.
+export const WEB_IDLE_MS = 12 * 60 * 60 * 1000
+export const WEB_ABSOLUTE_MS = 7 * 24 * 60 * 60 * 1000
+
 export interface ServerMode {
   readonly host: string // where the server listens
   readonly port: number

@@ -1,11 +1,11 @@
-// Snapshots: saved versions and exports carry cached values (SheetSnapshot from the contracts); csv text in and out.
+// Snapshots: saved versions and exports carry cached values (SheetSnapshot from the contracts); csv text out (the server reads csv files).
 // xlsx bytes are unzipped by the caller (server) into a SheetSnapshot; this module turns snapshots into workbooks.
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
 import { Engine } from "./formula/engine"
 import { usedRange } from "./outline"
 import { parseStyle, styleId } from "./style"
 import { cellKey, isError, LIMITS, SheetError, type CellValue, type Workbook } from "./types"
-import { makeTab, randomId, checkLimits, type IdGen } from "./workbook"
+import { makeTab, positionOf, randomId, checkLimits, type IdGen } from "./workbook"
 
 /** Rows of values -> a workbook (formulas are gone: a snapshot holds values). */
 export function fromSnapshot(snap: SheetSnapshot, o: { idGen?: IdGen } = {}): Workbook {
@@ -56,49 +56,12 @@ export function toSnapshot(wb: Workbook, engine: Engine = new Engine(wb)): Sheet
       for (const [k, cell] of Object.entries(tab.cells)) {
         if (cell.s === undefined) continue
         const [rowId, colId] = k.split(":") as [string, string]
-        const [r, c] = [tab.rows.indexOf(rowId), tab.cols.indexOf(colId)]
+        const [r, c] = [positionOf(tab.rows, rowId), positionOf(tab.cols, colId)]
         if (r >= 0 && c >= 0) styles[`${r},${c}`] = cell.s
       }
       return { name: tab.name, rows, ...(Object.keys(styles).length ? { styles } : {}) }
     })
   }
-}
-
-const DELIMITERS = [",", ";", "\t"]
-
-/** CSV text -> rows (RFC 4180 quotes; the delimiter is the most common of , ; tab in the first line). Numbers are typed. */
-export function parseCsv(text: string): CellValue[][] {
-  const src = text.replace(/^﻿/, "")
-  const first = src.split(/\r?\n/)[0] ?? ""
-  const delim = DELIMITERS.map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0]![0]
-  const rows: CellValue[][] = []
-  let row: CellValue[] = []
-  let field = ""
-  let quoted = false
-  let wasQuoted = false
-  const push = () => {
-    const n = Number(field)
-    row.push(!wasQuoted && field.trim() !== "" && Number.isFinite(n) ? n : field === "" && !wasQuoted ? null : field)
-    field = ""
-    wasQuoted = false
-  }
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') { field += '"'; i++ }
-      else if (c === '"') quoted = false
-      else field += c
-    } else if (c === '"') { quoted = true; wasQuoted = true }
-    else if (c === delim) push()
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && src[i + 1] === "\n") i++
-      push()
-      rows.push(row)
-      row = []
-    } else field += c
-  }
-  if (field !== "" || row.length) { push(); rows.push(row) }
-  return rows
 }
 
 const PLAIN_NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i

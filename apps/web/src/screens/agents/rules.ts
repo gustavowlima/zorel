@@ -12,12 +12,6 @@ import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, Project,
 /** A teammate: not a built-in (the hidden Installer) and not archived. */
 export const isTeammate = (a: Pick<Agent, "builtin" | "archivedAt">) => !a.builtin && !a.archivedAt
 
-/** How a message names an agent or a team: its name without accents, lowercased, runs of other characters as "-". */
-export function handleOf(name: string): string {
-  const plain = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-  return plain.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "")
-}
-
 // ---------- backup models ----------
 
 /** A backup model as the profile edits it: the model and the account it runs on (null: the provider's default). */

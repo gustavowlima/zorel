@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
 import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilities"
@@ -302,6 +302,36 @@ test("a project's folder on a team server: an admin's choice, inside the roots, 
     expect([outside, ...(await asOwner("PATCH", `/api/projects/${id}`, { path: outside }))]).toEqual([outside, ...FORBIDDEN])
   const moved = await asOwner("PATCH", `/api/projects/${id}`, { path: join(projects, "vitrine") })
   expect([moved[0], (moved[1] as { path: string }).path]).toEqual([200, join(projects, "vitrine")])
+})
+
+test("the folders lent to an agent's computer on a team server: an admin's choice, inside the roots; a member keeps what is lent", async () => {
+    const dora = await device(issueCode(a.db, { role: "member" }).code, "computer", "Dora")
+  const call = (headers: Record<string, string>) => async (method: string, path: string, body: unknown) => {
+    const res = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
+    return [res.status, (await res.json()) as { _tag?: string; message?: string; id: string; permissions: { lent?: string[] } }] as const
+  }
+  const asOwner = call(asComputer)
+  const asDora = call(await dora.bearer())
+  const lending = (...lent: string[]) => ({ permissions: { web: false, browser: false, grants: {}, always: [], computer: "container", lent } })
+  const profile = { name: "Lena", instructions: "x", model: "x/y" }
+  const [refused, why] = await asDora("POST", "/api/agents", { ...profile, ...lending(join(homedir(), "someone")) })
+  expect([refused, why._tag]).toEqual([403, "AdminsOnly"])
+  const [made, agent] = await asDora("POST", "/api/agents", { ...profile, ...lending() })
+  expect(made).toBe(200)
+  const patch = `/api/agents/${agent.id}`
+  expect((await asDora("PATCH", patch, lending(join(projects, "loja"))))[0]).toBe(403)
+  expect((await asOwner("PATCH", patch, lending(disk)))[0]).toBe(400) // an admin too: only what may be lent
+
+  // Lent by an admin: a member's save that sends it along isn't a choice, and one taken back isn't theirs to restore.
+  const lent = (paths: string[]) => a.db.query("UPDATE agents SET permissions = ? WHERE id = ?").run(JSON.stringify(lending(...paths).permissions), agent.id)
+  lent([join(projects, "loja")])
+  const [kept, after] = await asDora("PATCH", patch, { title: "Sells", ...lending(join(projects, "loja")) })
+  expect([kept, after.permissions.lent]).toEqual([200, [join(projects, "loja")]])
+  expect((await asOwner("PATCH", patch, lending()))[0]).toBe(200)
+  const versions = (await (await fetch(`${base}${patch}/versions`, { headers: asComputer })).json()) as Array<{ n: number; profile: { permissions?: { lent?: string[] } } }>
+  const older = versions.find((v) => v.profile.permissions?.lent?.length)!
+  expect((await asDora("POST", `${patch}/versions/${older.n}/restore`, {}))[0]).toBe(403)
+  expect((await asOwner("POST", `${patch}/versions/${older.n}/restore`, {}))[0]).toBe(200)
 })
 
 test("removing another device is global; disconnecting this phone itself is work", async () => {

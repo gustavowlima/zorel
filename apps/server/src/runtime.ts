@@ -62,7 +62,7 @@ const makeRuntime = Effect.gen(function* () {
     ...(yield* makeWorker(rt))
   } satisfies Shared
   Object.assign(rt, shared)
-  const { store, dataDir, services, inBackground, running, sessions, closeSession, steering, steerKey, statuses, gone, hubs, hubOf, idle, waitsOf, speaker } = rt
+  const { store, dataDir, services, inBackground, running, sessions, closeSession, steering, steerKey, statuses, gone, hubs, hubOf, idle, waitsOf } = rt
   yield* rt.recover
   yield* Effect.addFinalizer(() => rt.holdForClose)
 
@@ -75,7 +75,6 @@ const makeRuntime = Effect.gen(function* () {
         if (id === undefined) id = (yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: null, title })).id
         else if (!(yield* store.setTaskChat(id, c.id))) return yield* Effect.as(store.removeChat(c.id), id) // started by another request meanwhile
         yield* tasksChanged
-        speaker.set(c.id, personId) // the task's turns speak for the person
         yield* rt.addUserMessage(c.id, [text, checksText(id, (yield* store.task(id))?.checks ?? []), TASK_SHAPE].filter(Boolean).join("\n\n"), undefined, false, personId)
         yield* rt.enqueueFor(c, text, null)
         return id
@@ -100,7 +99,6 @@ const makeRuntime = Effect.gen(function* () {
         let chat = yield* store.chat(input.chatId)
         if (!chat) return yield* new ChatNotFound({ chatId: input.chatId })
         if (!(yield* members(store, chat)).length) return yield* new ChatNeedsAgent({ chatId: chat.id }) // nothing answers anonymously
-        if (opts?.personId) speaker.set(chat.id, opts.personId) // the turns this message starts speak for them
         // A model sent with the message is a pick for the whole chat: it pins the chat to that model.
         if (input.model && (input.model !== chat.model || !chat.modelPinned)) chat = (yield* store.updateChat(chat.id, { model: input.model, modelPinned: true }))!
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
@@ -110,7 +108,7 @@ const makeRuntime = Effect.gen(function* () {
         const goesOn = input.clientId.startsWith("resume:") || input.clientId.startsWith(CONTINUE_PREFIX)
         const requestId = opts?.run ? null : ((goesOn ? yield* store.lastRequest(chat.id) : undefined) ?? messageId)
         // A routine run's prompt: its turn may end quiet, and then this message is hidden (the turn's promptId).
-        const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null }
+        const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null, personId: opts.run.personId }
         return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact, mark, requestId) }
       }),
 
@@ -161,7 +159,10 @@ const makeRuntime = Effect.gen(function* () {
         if (!m || m.chatId !== chatId || m.role !== "assistant" || !m.error) return
         const team = yield* members(store, chat)
         const who = team.find((a) => a.id === m.agentId) ?? team[0]
-        yield* rt.queueTurn(chat, { who, clientId: null, depth: 0, requestId: m.turnId ? (yield* store.turnRow(m.turnId))?.requestId : null })
+        const from = m.turnId ? yield* store.turnRow(m.turnId) : undefined
+        // Its turn unknown (a reply an older restart cut): any text from outside in the chat narrows it.
+        const outside = from ? from.outside : (yield* store.outsideIds(chatId)).size > 0
+        yield* rt.queueTurn(chat, { who, clientId: null, depth: 0, outside, requestId: from?.requestId, ...(from && { personId: from.personId }) })
       }),
     goOn: rt.goOn,
     paused: rt.paused,

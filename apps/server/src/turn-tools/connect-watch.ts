@@ -17,7 +17,7 @@ export function watchConnect({ rt, chat, row, agent, person }: Pick<TurnToolCtx,
       yield* Effect.sleep(CONNECT_EVERY)
       const servers = yield* rt.store.mcpServersFor(chat.projectId, person)
       if (connectorsNamed(servers.filter((x) => x.enabled && (x.auth !== "oauth" || isSignedIn(rt.secrets, x.id, person))), service).length > 0) {
-        yield* rt.queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth })
+        yield* rt.queueTurn(chat, { who: agent, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth, outside: row.outside, personId: row.personId })
         return
       }
       if (Date.now() >= until) return

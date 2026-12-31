@@ -130,7 +130,7 @@ export const ChatGit = Effect.gen(function* () {
         yield* gitAudit(chat.id, Actions.gitBranched, { branch, worktree: dir })
       }))
     ,
-    // Back to the project folder. The worktree goes only when nothing in it is uncommitted; its branch stays.
+    // Back to the project folder. The worktree goes only when nothing in it would be lost; its branch stays.
     leaveWorktree: ({ params }) =>
       stays(Effect.gen(function* () {
         const chat = yield* store.chat(params.id)
@@ -139,7 +139,7 @@ export const ChatGit = Effect.gen(function* () {
         if (runtime.busy(chat.id)) return yield* new GitFailed({ message: "Wait for the turn to finish." })
         const project = chat.projectId ? yield* store.project(chat.projectId) : undefined
         const removed = project?.path ? yield* git.removeWorktree(project.path!, chat.worktree!) : true
-        if (!removed) return yield* new GitFailed({ message: "The worktree has uncommitted changes: commit them (or discard them) first." })
+        if (!removed) return yield* new GitFailed({ message: "The worktree has changes that aren't committed, or files git ignores (like a .env) that the project folder doesn't have: commit, move or delete them first." })
         yield* store.setWorktree(chat.id, null)
       }))
     ,

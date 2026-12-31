@@ -186,6 +186,39 @@ test("a worktree on its own branch, removed only when clean", async () => {
   expect((await status(wt)).branch).toBe("zorel/x")
 })
 
+test("a worktree with an ignored file of the person's own stays; packages, build output and copies of the main folder's files don't keep it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-wt-ignored-"))
+  const sh = (...cmd: string[]) => Bun.spawnSync(cmd, { cwd: dir })
+  sh("git", "init", "-q", "-b", "main")
+  sh("git", "config", "user.email", "t@t")
+  sh("git", "config", "user.name", "t")
+  writeFileSync(join(dir, ".gitignore"), ".env\nnode_modules/\ndist/\ndata/\n*.log\n")
+  mkdirSync(join(dir, "app"))
+  writeFileSync(join(dir, "app", "a.ts"), "1\n")
+  sh("git", "add", "-A")
+  sh("git", "commit", "-qm", "first")
+  writeFileSync(join(dir, "app", ".env"), "KEY=main\n")
+  const wt = join(mkdtempSync(join(tmpdir(), "zorel-wts-")), "chat")
+  const put = (path: string, text: string) => {
+    mkdirSync(join(wt, path, ".."), { recursive: true })
+    writeFileSync(join(wt, path), text)
+  }
+  await addWorktree(dir, wt, "zorel/x")
+  put("node_modules/pkg/.env", "x")
+  put("app/dist/a.js", "1")
+  put("dev.log", "x")
+  put("app/.env", "KEY=mine\n")
+  expect(await removeWorktree(dir, wt)).toBe(false) // not what the main folder has
+  put("app/.env", "KEY=main\n")
+  put("data/local.db", "rows")
+  expect(await removeWorktree(join(dir, "app"), wt)).toBe(false) // in an ignored folder of its own; the project is a folder inside the repository
+  expect(readFileSync(join(wt, "data/local.db"), "utf8")).toBe("rows")
+  rmSync(join(wt, "data"), { recursive: true })
+  expect(await removeWorktree(join(dir, "app"), wt)).toBe(true)
+  expect(existsSync(wt)).toBe(false)
+  expect(await removeWorktree(dir, wt)).toBe(true) // already gone from the disk
+})
+
 test("an agent's copy holds work only when it has a change or a commit the project lacks", async () => {
   const repo = mkdtempSync(join(tmpdir(), "zorel-git-copy-"))
   const copy = join(repo, "..", `${repo.split("/").pop()}-copy`)

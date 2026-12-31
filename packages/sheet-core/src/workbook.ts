@@ -92,13 +92,23 @@ export function toCanonical(text: string, ctx: FormulaContext, shift: { rows: nu
   return printCanonical(mapNode(parseFormula(text, ctx.locale), resolve))
 }
 
+const positions = new WeakMap<readonly string[], Map<string, number>>()
+/** `ids.indexOf(id)` for a caller that asks for every cell: the list is walked once, and again only after it changed. */
+export function positionOf(ids: readonly string[], id: string): number {
+  const known = positions.get(ids)?.get(id)
+  if (known !== undefined && ids[known] === id) return known
+  const at = ids.indexOf(id)
+  if (at >= 0) positions.set(ids, new Map(ids.map((x, i) => [x, i])))
+  return at
+}
+
 /** Canonical -> text for a person: A1 refs, locale names and separators. Deleted rows and cols show #REF!. */
 export function toDisplay(f: string, ctx: FormulaContext): string {
   const { wb, tabId, locale } = ctx
   const where = (r: RefNode | A1Node) => {
     if (r.t !== "ref") return undefined
     const tab = wb.tabs[r.tab ?? tabId]
-    const row = tab?.rows.indexOf(r.row) ?? -1, col = tab?.cols.indexOf(r.col) ?? -1
+    const row = tab ? positionOf(tab.rows, r.row) : -1, col = tab ? positionOf(tab.cols, r.col) : -1
     return tab && row >= 0 && col >= 0 ? { tab, row, col } : undefined
   }
   return print(parseFormula(f, "en"), {

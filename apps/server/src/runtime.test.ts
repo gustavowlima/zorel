@@ -766,6 +766,67 @@ test("Stop with no turn named stops the reply but keeps your message already sen
     expect(c.events.filter((e) => e._tag === "interrupted")).toHaveLength(1) // only the running reply was stopped
   })))
 
+// Stop on what the person sees at work although no engine runs yet: it never starts, and a message behind it still does.
+test("Stop reaches a reply that is still opening; your next message runs", async () => {
+  const slow = <A,>(work: Effect.Effect<A>) => Effect.andThen(Effect.sleep("150 millis"), work)
+  const openings: ReadonlyArray<readonly [string, string | null, StorePatch]> = [
+    ["queued", null, (s) => ({ startTurn: (id, tree) => slow(s.startTurn(id, tree)) })], // its checkpoint
+    ["running", "", (s) => ({ agentTokensSince: (id, since) => slow(s.agentTokensSince(id, since)) })] // its budget
+  ]
+  for (const [state, text, patch] of openings)
+    for (const named of [false, true])
+      await runWith(":memory:", Echo, Effect.gen(function* () {
+        const [store, runtime] = [yield* Store, yield* Runtime]
+        const a = yield* plainAgent(store)
+        yield* store.updateAgent(a.id, { tokenBudget: 1_000_000 })
+        const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+        const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "one", text: "one" })
+        yield* waitFor(() => Effect.map(store.turnRow(turnId), (t) => t?.state === state))
+        yield* runtime.send({ chatId: chat.id, clientId: "two", text: "two" })
+        yield* Effect.sleep("40 millis")
+        yield* runtime.interrupt(chat.id, named ? turnId : undefined)
+        yield* waitFor(() => Effect.map(store.messages(chat.id), (m) => m.some((x) => x.text === "echo: two")))
+        const messages = yield* store.messages(chat.id)
+        expect([(yield* store.turnRow(turnId))!.state, messages.some((m) => m.text === "echo: one")]).toEqual(["interrupted", false])
+        expect(messages.find((m) => m.turnId === turnId)?.text ?? null).toBe(text) // nothing begun: no empty reply
+      }), patch)
+})
+test("Stop on a chat waiting for a free slot takes it out of the line: nothing of it runs when the slot frees", async () => {
+  for (const named of [false, true])
+    await runWith(":memory:", Hanging, Effect.gen(function* () {
+      const [store, runtime] = [yield* Store, yield* Runtime]
+      const chatOf = Effect.gen(function* () { return yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" }) })
+      const [a, b, c] = [yield* chatOf, yield* chatOf, yield* chatOf]
+      yield* runtime.setMaxRunning(1)
+      const say = (chatId: string) => Effect.map(runtime.send({ chatId, clientId: crypto.randomUUID(), text: "hi" }), (r) => r.turnId)
+      const state = (id: string) => Effect.map(store.turnRow(id), (t) => t?.state)
+      const first = yield* say(a.id)
+      yield* waitFor(() => Effect.map(state(first), (s) => s === "running"))
+      const [second, third] = [yield* say(b.id), yield* say(c.id)]
+      yield* Effect.sleep("40 millis")
+      expect(runtime.busy(b.id)).toBe(true)
+      yield* runtime.interrupt(b.id, named ? second : undefined)
+      expect([yield* state(second), runtime.busy(b.id)]).toEqual(["interrupted", false])
+      yield* runtime.interrupt(a.id)
+      yield* waitFor(() => Effect.map(state(third), (s) => s === "running")) // the next in line, not the stopped one
+      yield* runtime.interrupt(c.id)
+      expect(yield* store.messages(b.id)).toHaveLength(1)
+    }))
+})
+test("Stop while an @team call's teammate is being picked: nobody answers, and the chat is at rest at once", () => {
+  const Picking = Layer.succeed(Engines, { run: (t) => (t.messages.at(-1)!.text.startsWith("You route a message") ? Stream.never : Stream.make<EngineEvent[]>({ type: "text", delta: "on it" }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })) })
+  return runWith(":memory:", Picking, Effect.gen(function* () {
+    const [store, runtime] = [yield* Store, yield* Runtime]
+    const [a, b] = [yield* plainAgent(store), yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })]
+    const chat = yield* store.createChat({ projectId: null, agentIds: [a.id, b.id], model: "x/y" })
+    yield* store.createTeam({ name: "Squad", projectId: null, agentIds: [a.id, b.id] })
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "team", text: "@squad go" })
+    yield* waitFor(() => Effect.sync(() => runtime.busy(chat.id)))
+    yield* runtime.interrupt(chat.id)
+    yield* waitFor(() => Effect.sync(() => !runtime.busy(chat.id)))
+    expect([(yield* store.turnRow(turnId))!.state, (yield* store.messages(chat.id)).length]).toEqual(["interrupted", 1])
+  }))
+})
 test("steering with images: the message waits as the next turn; the running turn is not stopped", () =>
   runWith(":memory:", Steerable, Effect.gen(function* () {
     const store = yield* Store
@@ -1680,7 +1741,7 @@ test("ask_user: the question reaches the person's browser, with its chat and how
     const runtime = yield* Runtime
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y", ownerId: "ana" })
     const db = new Database(path)
-    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, push_token) VALUES ('b', 'ana', 'b', 'browser', '', 'active', 0, ?)").run('{"endpoint":"https://web.push.apple.com/a"}')
+    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, used_at, push_token) VALUES ('b', 'ana', 'b', 'browser', '', 'active', ?, ?, ?)").run(Date.now(), Date.now(), '{"endpoint":"https://web.push.apple.com/a"}')
     db.close()
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: "ask-push", text: "start the server" })
@@ -2244,6 +2305,47 @@ test("model calls: one row per request the engine reports; none reported, one es
     expect((yield* store.modelCallsOf([plain.turnId])).map((r) => [r.inputTokens, r.outputTokens, r.estimated])).toEqual([[7, 3, true]])
   })))
 
+// A reply that never gets its engine's total (stopped, cut by the pause, dropped) spent what its requests say.
+const NeverDone = (asked: { n: number }) =>
+  Layer.succeed(Engines, {
+    run: (t) => {
+      asked.n++
+      const call: EngineEvent = { type: "call", usage: { inputTokens: 1000, outputTokens: 100, cachedTokens: 400 } }
+      if (t.messages.at(-1)!.text === "drop" && asked.n === 1) return Stream.make<EngineEvent[]>(call, { type: "error", message: "socket hang up", failure: { reason: "network" } })
+      return t.messages.at(-1)!.text === "drop"
+        ? Stream.make<EngineEvent[]>({ type: "text", delta: "ok" }, call, { type: "done", usage: { inputTokens: 1000, outputTokens: 100, cachedTokens: 400 } })
+        : Stream.concat(Stream.make<EngineEvent[]>({ type: "text", delta: "part" }, call), Stream.never)
+    }
+  })
+test("a reply stopped, cut or tried again counts what its requests spent, the same on the turn, the message and the agent's budget", async () => {
+  const COST = (600 * 2 + 400 * 0.1 + 100 * 10) / 1_000_000
+  for (const [way, times] of [["stop", 1], ["pause, then stop", 1], ["pause, resume, then stop", 2], ["drop", 2]] as const) {
+    const asked = { n: 0 }
+    await runWith(":memory:", NeverDone(asked), Effect.gen(function* () {
+      const [store, runtime] = [yield* Store, yield* Runtime]
+      const a = yield* store.createAgent({ name: "Solo", instructions: "", model: "anthropic/claude-sonnet-5-5" })
+      const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: a.model })
+      const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "u", text: way })
+      const wrote = (n: number) => Effect.andThen(waitFor(() => Effect.sync(() => asked.n === n)), Effect.sleep("250 millis"))
+      if (way !== "drop") {
+        yield* wrote(1)
+        if (way !== "stop") yield* runtime.setPaused(true)
+        if (way === "pause, resume, then stop") yield* Effect.andThen(runtime.setPaused(false), wrote(2))
+        yield* runtime.interrupt(chat.id)
+      }
+      yield* waitFor(() => Effect.map(store.turnRow(turnId), (r) => r?.endedAt !== null))
+      const turn = (yield* store.turnRow(turnId))!
+      const reply = (yield* store.messages(chat.id)).at(-1)!
+      expect([way, turn.inputTokens, turn.outputTokens, turn.cachedTokens]).toEqual([way, 1000 * times, 100 * times, 400 * times])
+      expect([reply.inputTokens, reply.outputTokens]).toEqual([1000 * times, 100 * times])
+      expect(turn.cost).toBeCloseTo(COST * times, 10)
+      expect(reply.cost).toBe(turn.cost)
+      expect(yield* store.agentTokensSince(a.id, 0)).toBe(1100 * times)
+      expect((yield* store.modelCallsOf([turnId])).map((c) => c.inputTokens)).toEqual(Array.from({ length: times }, () => 1000))
+    }))
+  }
+})
+
 let routerSaw = ""
 // A message naming no one is the lead's (spec 058); one calling a team goes to the router's pick (here the helper), with a note saying so.
 const Routed = Layer.succeed(Engines, {
@@ -2351,7 +2453,7 @@ test("a reply past its agent's token limit stops there; Retry has the agent answ
     const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "write it all" })
     const [first] = yield* replies(chat.id)
-    expect(first).toMatchObject({ error: ErrorCode.replyLimit, text: "long", agentId: a.id }) // stopped with what it had
+    expect(first).toMatchObject({ error: ErrorCode.replyLimit, text: "long", agentId: a.id, inputTokens: 5000, outputTokens: 10 }) // stopped with what it had
     yield* runtime.retry(chat.id, first!.id)
     const all = yield* nthReply(chat.id, 2)
     // The same agent answers again, seeing what it already wrote (its partial reply is in the conversation).
