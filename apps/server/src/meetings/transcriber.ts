@@ -2,6 +2,7 @@ import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { access } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { dlopen } from "bun:ffi"
 import { Effect } from "effect"
 import { SAMPLE_RATE } from "./audio"
 import { CallFailed } from "./bot"
@@ -23,6 +24,19 @@ export type Transcribe = (samples: Float32Array) => Effect.Effect<string, CallFa
 
 const IDLE_MS = 10 * 60_000 // a model takes 0.5 to 3 GB of memory: one nobody used this long is let go, and the next use loads it again
 
+// Letting go isn't enough: the collector doesn't see how big a native model is, and on Linux the C library keeps what was
+// freed (each new load then takes more). Measured: 1.4 GB kept without this, 0.1 GB with it.
+const giveBack = async () => {
+  for (let i = 0; i < 2; i++) { // what the first pass lets go of is freed only after it
+    Bun.gc(true)
+    await Bun.sleep(1_000)
+  }
+  if (process.platform !== "linux") return
+  try {
+    dlopen("libc.so.6", { malloc_trim: { args: ["usize"], returns: "int" } }).symbols.malloc_trim(0)
+  } catch {} // another C library (musl): it has no such call
+}
+
 const shared = new Map<string, ReturnType<typeof localTranscriber>>()
 /** One recognizer per model for the whole server: a meeting and a dictation use the same one. */
 export function sharedTranscriber(directory: string, id: LocalSpeechModelId) {
@@ -37,7 +51,10 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
   let idle: ReturnType<typeof setTimeout> | undefined
   const used = () => {
     clearTimeout(idle)
-    idle = setTimeout(() => (loaded = undefined), IDLE_MS)
+    idle = setTimeout(() => {
+      loaded = undefined
+      void giveBack()
+    }, IDLE_MS)
     idle.unref?.()
   }
   return Effect.tryPromise({
