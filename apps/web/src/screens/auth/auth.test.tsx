@@ -65,6 +65,7 @@ test("an invitation link is the code: no field for it, and it goes with the form
   await waitFor(() => expect(posts(post)).toHaveLength(1))
   const body = JSON.parse((posts(post)[0] as unknown as [string, { body: string }])[1].body) as Record<string, string>
   expect(body.code).toBe("ABCD-1234")
+  await waitFor(() => expect(location.assign).toHaveBeenCalledWith("/")) // it goes on a moment after the answer: not past this test
 })
 
 test("a sign-up opened without its link says so and offers no form", () => {
@@ -141,6 +142,7 @@ test("who signed in here before is greeted and asked only for the password, unti
   fireEvent.click(screen.getByRole("button", { name: "Switch" }))
   expect(screen.getByLabelText("E-mail")).toBeTruthy()
   expect(localStorage.getItem("zorel.last-person")).toBeNull()
+  await waitFor(() => expect(location.assign).toHaveBeenCalledTimes(2))
 })
 
 test("send: a network failure and an unknown error read as the form's own", async () => {
