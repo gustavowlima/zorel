@@ -15,7 +15,7 @@ import { continues, cutAtAnswers, isPass, placeReceipts, workOf } from "../model
 import { ending } from "@zorel/ui/reply-ending"
 import type { Message, Step } from "../types"
 import { ArtifactCards } from "./artifact-cards"
-import { FRAME, ROW_ACTIONS, RowCard } from "./parts"
+import { CARDS, FRAME, ROW_ACTIONS, RowCard } from "./parts"
 import { BrowserCard } from "./browser-card"
 import { ReplyButton } from "./quote-card"
 import { InfoButton, PassLine } from "./trace-row"
@@ -139,11 +139,13 @@ export function ReplyRow({ index }: { index: number }) {
       {thread.length > 0 ? <Work threadKey={threadKey} label={took >= 1000 ? m("worked", { time: spent(took) }) : m("workedOnly")}>{thread}</Work> : null}
       {body}
       {found ? <TaskCard report={found} /> : null}
-      <ArtifactCards message={message} />
+      <div className={CARDS}>
+        <ArtifactCards message={message} />
+        <BrowserCard agentId={message.agentId} steps={message.steps} messageId={message.id} />
+      </div>
       {/* What it touched, a line each, in one frame (none: it isn't drawn). */}
       <div className={cx(FRAME, "flex flex-col divide-y divide-border text-body-sm leading-5 empty:hidden")}>
         <TurnChanges message={message} />
-        <BrowserCard agentId={message.agentId} steps={message.steps} messageId={message.id} />
       </div>
       <Ending message={message} last={last} />
     </>

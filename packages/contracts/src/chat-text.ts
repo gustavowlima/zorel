@@ -137,15 +137,22 @@ const urlOf = (args: string): string | undefined => {
   }
 }
 
-/** Its last action (a key of `browser.card.did`) and the address it ended on, when a step says it; undefined: no page in this reply. */
-export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args">>): { did: string; host: string | undefined } | undefined {
+/** The page a browser step left open, as its result says it (browser-tools.ts pageLine): "Opened Shop — https://shop.example". */
+const pageOf = (result: string) => {
+  const [, title, url] = /^(?:Opened|Page:|.*\bNow:) (.*) — (https?:\S+)$/m.exec(result) ?? []
+  return url ? { title: title === "(untitled)" ? undefined : title, url } : undefined
+}
+
+/** Its last action (a key of `browser.card.did`) and the page it ended on, when a step says it; undefined: no page in this reply. */
+export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args" | "result">>): { did: string; title: string | undefined; host: string | undefined } | undefined {
   // The tabs themselves (listed, changed, closed) are no page: only one opened at an address counts.
   const used = steps
     .filter((s) => s.tool.startsWith("browser_"))
-    .map((s) => ({ did: s.tool === "browser_tabs" ? "navigate" : didOf(s.tool), url: urlOf(s.args), tabs: s.tool === "browser_tabs" }))
-    .filter((s) => !s.tabs || s.url)
+    .map((s) => ({ tabs: s.tool === "browser_tabs", did: s.tool === "browser_tabs" ? "navigate" : didOf(s.tool), page: pageOf(s.result), asked: urlOf(s.args) }))
+    .filter((s) => !s.tabs || s.asked)
     .reverse()
   if (!used[0]) return undefined
-  const url = used.find((s) => s.did === "navigate" && s.url)?.url
-  return { did: used[0].did, host: url && (/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url) }
+  const last = used.find((s) => s.page || (s.did === "navigate" && s.asked))
+  const url = last?.page?.url ?? last?.asked
+  return { did: used[0].did, title: last?.page?.title, host: url && (/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url) }
 }

@@ -1,13 +1,13 @@
-// The browser card in a reply: when an agent opened a page in a turn, the reply shows a small picture of that page, whose
-// browser it was, its last action and the address it ended on; the picture and Take over open that browser in the panel.
+// The page an agent opened in a turn, beside the cards of what the reply made: its title and site, and a picture of it from
+// edge to edge. It opens that agent's browser in the panel, where the person can take over.
 // The picture is the browser as it is now, so only the newest reply that used it shows one: it moves while the agent works
 // and stays as last seen once the page closes.
 import { browserUse } from "@zorel/client"
-import { t, type MessageKey } from "@zorel/i18n"
-import { Button, cx } from "@zorel/ui"
+import { t } from "@zorel/i18n"
+import { cx } from "@zorel/ui"
 import { useEffect, useState } from "react"
-import { BARE, FRAME_LINE } from "./parts"
-import { Globe, Cursor } from "@zorel/icons"
+import { BARE } from "./parts"
+import { Globe, Maximize } from "@zorel/icons"
 import { platform } from "../../../platform"
 import { useChatCtx } from "../chat-context"
 import { agentName } from "../model/labels"
@@ -58,26 +58,29 @@ export function BrowserCard({ agentId, steps, messageId }: { agentId: string | n
   const live = messageId === undefined
   const newest = live || (!!used && ctx.chat.messages.findLast((x) => x.agentId === agentId && browserUse(x.steps))?.id === messageId)
   const picture = usePicture(used && newest ? `/api/browser/picture?chat=${encodeURIComponent(ctx.chatId)}&owner=${encodeURIComponent(owner)}` : undefined, live)
-  if (!used) return null
-  const title = t("browser.card.title", { name: agentName(ctx.agents, agentId) })
-  const open = () => ctx.actions.openBrowser(owner)
+  if (!used || (live && !used.host && !picture)) return null // still opening its first page
+  const title = used.title ?? used.host ?? t("browser.card.title", { name: agentName(ctx.agents, agentId) })
   return (
-    <section className={cx(FRAME_LINE, picture && "gap-4 py-3 pr-3 pl-3 phone:pl-3")} aria-label={title}>
-      {picture ? (
-        <button type="button" className={cx(BARE, "aspect-8/5 w-40 flex-none overflow-hidden rounded-control border border-border bg-field phone:w-24")} aria-label={title} onClick={open}>
-          <img src={picture} alt={t("browser.card.picture")} className="size-full object-cover object-top" />
-        </button>
-      ) : (
-        <Globe size={16} className="flex-none text-fg-muted phone:hidden" aria-hidden />
-      )}
-      <span className={cx("flex min-w-0 flex-1", picture ? "flex-col gap-1" : "items-baseline gap-2")}>
-        <span className="truncate font-medium text-fg">{title}</span>
-        <span className="truncate text-fg-muted">{[t(`browser.card.did.${used.did}` as MessageKey), used.host].filter(Boolean).join(" · ")}</span>
+    <button
+      type="button"
+      className={cx(BARE, picture ? "h-full" : "self-start", "group/page flex w-full flex-col min-w-0 overflow-hidden rounded-card border border-border bg-surface transition-colors duration-(--dur-fast) hover:bg-hover")}
+      aria-label={`${t("browser.card.title", { name: agentName(ctx.agents, agentId) })}: ${title}`}
+      onClick={() => ctx.actions.openBrowser(owner)}
+    >
+      <span className="flex h-10 w-full flex-none items-center gap-2.5 px-3.5 text-small leading-small">
+        <Globe size={16} className="flex-none text-fg-muted" aria-hidden />
+        <span className="min-w-0 flex-none truncate font-medium text-fg max-w-7/10" title={title}>{title}</span>
+        {used.title && used.host && <span className="ml-auto min-w-0 truncate text-fg-muted">{used.host}</span>}
       </span>
-      <Button variant="ghost" size="sm" className="flex-none text-fg touch:h-11 phone:px-2" onPress={open}>
-        <Cursor size={16} aria-hidden />
-        <span className={cx(picture && "phone:sr-only")}>{t("browser.card.takeOver")}</span>
-      </Button>
-    </section>
+      {picture && (
+        <span className="relative block aspect-16/10 w-full flex-auto border-t border-border">
+          <img src={picture} alt={t("browser.card.picture")} className="absolute inset-0 size-full object-cover object-left-top" />
+          <span className="absolute inset-0 m-auto flex h-8 w-fit items-center gap-1.5 rounded-full bg-canvas px-3 text-small font-medium text-fg opacity-0 transition-opacity duration-(--dur-fast) group-hover/page:opacity-100 motion-reduce:transition-none" aria-hidden>
+            <Maximize size={14} />
+            {t("common.open")}
+          </span>
+        </span>
+      )}
+    </button>
   )
 }
