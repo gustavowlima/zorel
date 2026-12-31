@@ -1,0 +1,73 @@
+// WhatsApp (spec 065): the numbers an admin linked, their conversations, and which agent answers each. Everything here is
+// seen only by the admin who linked the number.
+import { Schema } from "effect"
+import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
+import { Id, Millis, Name } from "./entities"
+
+/** What stopped a number until the person acts. The program's own reasons (native/whatsapp/PROTOCOL.md), and Zorel's: `taken` (that phone is linked here already) and `crashed`. */
+export const WhatsAppProblem = Schema.Literals(["logged_out", "replaced", "temp_banned", "client_outdated", "connect_failed", "qr_timeout", "pair_failed", "passkey_needed", "taken", "crashed"])
+export type WhatsAppProblem = typeof WhatsAppProblem.Type
+
+export const WhatsAppNumber = Schema.Struct({
+  id: Id,
+  name: Schema.String,
+  phone: Schema.NullOr(Schema.String), // digits; null: no phone has scanned yet
+  state: Schema.Literals(["connecting", "linking", "connected", "stopped"]),
+  problem: Schema.NullOr(WhatsAppProblem),
+  qr: Schema.NullOr(Schema.Struct({ code: Schema.String, expiresAt: Millis })), // while linking: the text the QR code must hold, drawn by the client
+  dailyMessages: Schema.Number,
+  dailyContacts: Schema.Number,
+  pauseMinutes: Schema.Number,
+  messagesToday: Schema.Number,
+  contactsToday: Schema.Number,
+  createdAt: Millis
+}).annotate({ identifier: "WhatsAppNumber" })
+export type WhatsAppNumber = typeof WhatsAppNumber.Type
+
+const between = (min: number, max: number) => Schema.Int.check(Schema.isBetween({ minimum: min, maximum: max }))
+export const WhatsAppNumberPatch = Schema.Struct({
+  name: Schema.optionalKey(Name),
+  dailyMessages: Schema.optionalKey(between(1, 500)),
+  dailyContacts: Schema.optionalKey(between(0, 50)),
+  pauseMinutes: Schema.optionalKey(between(5, 1440)) // how long the agent stays out after the person answers from their phone
+}).annotate({ identifier: "WhatsAppNumberPatch" })
+export type WhatsAppNumberPatch = typeof WhatsAppNumberPatch.Type
+
+/** Without an agent there is only a name and a time (the privacy rule). */
+export const WhatsAppConversation = Schema.Struct({
+  id: Id,
+  name: Schema.NullOr(Schema.String),
+  phone: Schema.NullOr(Schema.String), // digits; null: WhatsApp hides it
+  lastAt: Schema.NullOr(Millis), // null: never talked
+  agentId: Schema.NullOr(Id),
+  chatId: Schema.NullOr(Id), // the Zorel chat where the agent works on it
+  alone: Schema.Boolean, // the agent may answer without asking, within the limits of spec 065
+  pausedUntil: Schema.NullOr(Millis) // the person answered from their phone
+}).annotate({ identifier: "WhatsAppConversation" })
+export type WhatsAppConversation = typeof WhatsAppConversation.Type
+
+/** Someone in the phone's address book. `contact` is what POST …/conversations takes. */
+export const WhatsAppContact = Schema.Struct({ contact: Schema.String, name: Schema.String, phone: Schema.NullOr(Schema.String) }).annotate({ identifier: "WhatsAppContact" })
+export type WhatsAppContact = typeof WhatsAppContact.Type
+
+/** The program isn't on this computer, or the number isn't running. */
+export class WhatsAppUnavailable extends Schema.Error<WhatsAppUnavailable>("zorel/WhatsAppUnavailable")({ _tag: Schema.tag("WhatsAppUnavailable") }, { httpApiStatus: 503 }) {}
+
+const params = { id: Id }
+export const WhatsAppGroup = HttpApiGroup.make("whatsapp")
+  .add(HttpApiEndpoint.get("numbers", "/api/whatsapp", { success: Schema.Struct({ available: Schema.Boolean, numbers: Schema.Array(WhatsAppNumber) }) }))
+  // Makes the number and starts linking: its QR code comes in the list a moment later.
+  .add(HttpApiEndpoint.post("create", "/api/whatsapp/numbers", { payload: Schema.Struct({ name: Name }), success: WhatsAppNumber, error: WhatsAppUnavailable }))
+  // Connects a stopped number again, with a new QR code when its phone unlinked it.
+  .add(HttpApiEndpoint.post("link", "/api/whatsapp/numbers/:id/link", { params, success: WhatsAppNumber, error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
+  .add(HttpApiEndpoint.patch("update", "/api/whatsapp/numbers/:id", { params, payload: WhatsAppNumberPatch, success: WhatsAppNumber, error: HttpApiError.NotFound }))
+  // Unlinks it and erases its session, conversations and messages. told: WhatsApp knows; else the person removes the device on the phone.
+  .add(HttpApiEndpoint.delete("remove", "/api/whatsapp/numbers/:id", { params, success: Schema.Struct({ told: Schema.Boolean }), error: HttpApiError.NotFound }))
+  .add(HttpApiEndpoint.get("conversations", "/api/whatsapp/numbers/:id/conversations", { params, success: Schema.Array(WhatsAppConversation), error: HttpApiError.NotFound }))
+  .add(HttpApiEndpoint.get("contacts", "/api/whatsapp/numbers/:id/contacts", { params, success: Schema.Array(WhatsAppContact), error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
+  // A conversation with someone in the address book who hasn't written yet.
+  .add(HttpApiEndpoint.post("start", "/api/whatsapp/numbers/:id/conversations", { params, payload: Schema.Struct({ contact: Schema.String }), success: WhatsAppConversation, error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
+  // Gives it to an agent, or takes it back (null), which erases its messages.
+  .add(HttpApiEndpoint.put("give", "/api/whatsapp/conversations/:id/agent", { params, payload: Schema.Struct({ agentId: Schema.NullOr(Id), alone: Schema.Boolean }), success: WhatsAppConversation, error: HttpApiError.NotFound }))
+  // The person is done answering: the agent goes on now instead of when the pause ends.
+  .add(HttpApiEndpoint.post("resume", "/api/whatsapp/conversations/:id/resume", { params, success: WhatsAppConversation, error: HttpApiError.NotFound }))
