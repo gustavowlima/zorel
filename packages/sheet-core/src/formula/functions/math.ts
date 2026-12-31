@@ -20,8 +20,9 @@ const sumIf: Fn = (a) => {
   const test = criterion(a[1] as never)
   const crit = asMatrix(a[0])
   const target = a[2] === undefined ? crit : asMatrix(a[2])
+  const flat = target.flat()
   return matching(target, [[crit, test]]).reduce((s, i) => {
-    const v = target.flat()[i]
+    const v = flat[i]
     return typeof v === "number" ? s + v : isError(v) ? fail(v.error) : s
   }, 0)
 }

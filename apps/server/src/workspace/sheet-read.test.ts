@@ -12,6 +12,16 @@ test("csv: BOM, quoted newline and comma, short rows", () => {
   expect(out.tabs[0]!.truncatedRows).toBe(false)
 })
 
+test("csv: the first line says the separator, not the commas of the numbers or of a quoted name", () => {
+  const rows = (s: string) => readSheet(bytes(s), "csv").tabs[0]!.rows
+  expect(rows("nome;valor;obs\r\nAna;1.234,56;a, b, c, d\r\n")).toEqual([["nome", "valor", "obs"], ["Ana", "1.234,56", "a, b, c, d"]])
+  expect(rows('"a, b, c";d\n1,5;2')).toEqual([["a, b, c", "d"], ["1,5", "2"]])
+  expect(rows("a\tb\n1,5\t2,5")).toEqual([["a", "b"], ["1,5", "2,5"]])
+  expect(rows('"a;b;c",d\n1,2')).toEqual([["a;b;c", "d"], ["1", "2"]])
+  expect(rows("a|b\n1|2")).toEqual([["a", "b"], ["1", "2"]])
+  expect(rows("sep=;\na;b\n1,5;2")).toEqual([["a", "b"], ["1,5", "2"]])
+})
+
 test("xlsx: three tabs, dates and numbers formatted by their cell format", () => {
   const book = XLSX.utils.book_new()
   const one = XLSX.utils.aoa_to_sheet([["day", "total"], [new Date(Date.UTC(2026, 0, 15)), 1234.5]], { cellDates: true })

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import * as Y from "yjs"
 import { kindAdapterContract } from "./kind-adapter.contract"
+import { asWorkbook } from "../sheet-routes"
 import { importedSheet, renderRange, sheetAdapter, snapshotBytes, tabsOutline, workbookOfSnapshot } from "./sheet"
 import { readWorkbook, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
 
@@ -109,5 +110,17 @@ describe("sheet adapter", () => {
     const doc = new Y.Doc()
     Y.applyUpdate(doc, importedSheet({ truncatedTabs: false, tabs: [{ name: "Data", rows: [["name", "qty"], ["a", "3"]], truncatedRows: false, truncatedCols: false }] }))
     expect(sheetAdapter.outline(doc, { range: "A1:B2" })).toContain("2 | a | 3")
+  })
+
+  test("a csv from an Excel in Portuguese has its decimal commas read as numbers, and codes and dates as text", () => {
+    const column = (csv: string) => {
+      const wb = asWorkbook(new TextEncoder().encode(csv), "csv")
+      const tab = wb.tabs[wb.tabOrder[0]!]!
+      return tab.rows.map((r) => tab.cells[`${r}:${tab.cols[1]!}`]?.v).filter((v) => v !== undefined).slice(1)
+    }
+    const values = ["1.234,56", "-3,50", "0,5", "1234", "007", "007,5", "+55 11 98765-4321", "31/12/2026", "1.234", "12.345.678", "R$ 9,90", "1234567890123,4567"]
+    expect(column(`nome;valor\r\n${values.map((v) => `x;${v}\r\n`).join("")}`)).toEqual([1234.56, -3.5, 0.5, 1234, ...values.slice(4)])
+    expect(column("nome;valor\nx;1.5\nx;2")).toEqual([1.5, 2]) // no decimal comma in it: read as before
+    expect(column('nome,valor\nx,1.5\nx,"1,5"')).toEqual([1.5, "1,5"])
   })
 })

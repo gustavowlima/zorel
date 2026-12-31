@@ -35,13 +35,25 @@ export function checkZip(bytes: Uint8Array): void {
   }
 }
 
+const SEPARATORS = [",", "\t", ";"]
+/**
+ * What separates the cells of a csv: the most used of `,`, tab and `;` in its first line, outside quotes. The rows below
+ * would mislead: decimal commas outnumber the `;` of an Excel in Portuguese. None of them there: undefined, a guess.
+ */
+export function csvSeparator(bytes: Uint8Array): string | undefined {
+  const [head = ""] = new TextDecoder().decode(bytes).replace(/"[^"]*"?/g, "").split(/[\r\n]/, 1)
+  const [best] = SEPARATORS.map((sep) => ({ sep, count: head.split(sep).length - 1 })).sort((a, b) => b.count - a.count)
+  return best!.count > 0 && best!.count >= head.split("|").length - 1 ? best!.sep : undefined
+}
+
 const cut = <T>(items: ReadonlyArray<T>, max: number) => ({ items: items.slice(0, max), over: items.length > max })
 
 export function readSheet(bytes: Uint8Array, kind: "csv" | "sheet", limits: { readonly rows: number; readonly cols: number; readonly tabs: number } = SHEET_LIMITS): SheetPreview {
   let book: XLSX.WorkBook
   if (kind === "csv") {
     // sheetRows stops the parser after the rows we show (+1 to know there were more); TextDecoder drops a BOM.
-    book = XLSX.read(new TextDecoder().decode(bytes), { type: "string", sheetRows: limits.rows + 1 })
+    const FS = csvSeparator(bytes)
+    book = XLSX.read(new TextDecoder().decode(bytes), { type: "string", sheetRows: limits.rows + 1, ...(FS && { FS }) })
   } else {
     checkZip(bytes)
     book = XLSX.read(bytes, { type: "array", sheetRows: limits.rows + 1, cellFormula: false, cellHTML: false })

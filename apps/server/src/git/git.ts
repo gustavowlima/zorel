@@ -6,7 +6,9 @@
 import { BunServices } from "@effect/platform-bun"
 import { type FileDiff, GitFailed, type GitStatus } from "@zorel/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
-import { rmdirSync } from "node:fs"
+import { existsSync, rmdirSync } from "node:fs"
+import { lstat, readdir, readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { which } from "#server/cli/index"
 import type { Ran } from "#server/lib/command"
 import { readText } from "#server/workspace/fs-ops"
@@ -120,6 +122,31 @@ const newFile = (cwd: string, path: string) =>
 
 // The folder, when it is empty: never what someone left in it (rmdir refuses that).
 const dropEmpty = (dir: string) => Effect.ignore(Effect.try(() => rmdirSync(dir)))
+
+// Git-ignored names a command makes again: installed packages, build output, caches and logs.
+const REBUILT = /^(node_modules|vendor|Pods|\.?venv|\.yarn|\.pnpm-store|dist|build|out|target|coverage|__pycache__|\.(next|nuxt|output|svelte-kit|turbo|cache|parcel-cache|vite|expo|gradle|dart_tool|terraform|tox|pytest_cache|mypy_cache|ruff_cache|eslintcache|DS_Store)|.+\.(log|pyc|tsbuildinfo|egg-info))$/
+const MAX_COMPARED = 20 * 1024 * 1024
+
+/**
+ * Whether one of these git-ignored paths of a worktree is the person's own: a file no command makes again (a .env, a local
+ * database), unless the main folder has it just the same. A folder counts by the files in it; the first own one ends it.
+ */
+async function holdsOwn(main: string, dir: string, paths: ReadonlyArray<string>): Promise<boolean> {
+  for (const path of paths) {
+    if (path.split("/").some((name) => REBUILT.test(name))) continue
+    const file = await lstat(join(dir, path))
+    if (file.isDirectory()) {
+      if (await holdsOwn(main, dir, (await readdir(join(dir, path))).map((name) => join(path, name)))) return true
+    } else if (file.isFile()) {
+      const there = await lstat(join(main, path)).catch(() => undefined)
+      // shortcut: a file over 20 MB is not compared and keeps the worktree, compare in chunks if copied databases pile up.
+      if (!there?.isFile() || there.size !== file.size || file.size > MAX_COMPARED) return true
+      const [a, b] = await Promise.all([readFile(join(dir, path)), readFile(join(main, path))])
+      if (!a.equals(b)) return true
+    }
+  }
+  return false
+}
 
 const makeGit = Effect.gen(function* () {
   const { local, clean } = yield* makeGitRun
@@ -363,10 +390,15 @@ const makeGit = Effect.gen(function* () {
 
   /**
    * Removes the worktree when nothing in it is uncommitted (the branch and its commits stay). False, and it stays, when
-   * it has changes, so no work is lost.
+   * it has changes or an ignored file of the person's own (holdsOwn), or git can't say: no work is lost.
    */
   const removeWorktree = Effect.fn("git.removeWorktree")(function* (repo: string, dir: string) {
-    if (yield* word(dir, ["status", "--porcelain"])) return false
+    if (existsSync(dir)) {
+      const left = (yield* git(dir, ["status", "--porcelain", "--ignored", "-z"])).split("\0").filter(Boolean)
+      if (left.some((entry) => !entry.startsWith("!! "))) return false
+      const main = (yield* word(repo, ["rev-parse", "--show-toplevel"])) || repo // the project may be a folder inside it
+      if (yield* Effect.promise(() => holdsOwn(main, dir, left.map((entry) => entry.slice(3))).catch(() => true))) return false
+    }
     yield* takeWorktree(repo, dir, false)
     return true
   })

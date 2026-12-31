@@ -161,8 +161,11 @@ export class Rooms {
     })
   }
 
-  /** Asks the access check again for every open socket: a lost right closes it, a lost edit right makes it read-only. */
-  recheck: Effect.Effect<void, LiveIo> = Effect.suspend(() =>
+  /**
+   * Asks the access check again for every open socket: a lost right closes it, a lost edit right makes it read-only.
+   * Whatever goes wrong in one room is logged: the others are asked all the same, and so is every later change.
+   */
+  recheck: Effect.Effect<void> = Effect.suspend(() =>
     Effect.forEach(
       [...this.rooms.values()],
       (pending) =>
@@ -185,7 +188,7 @@ export class Rooms {
             }
           }
           yield* this.maybeUnload(room)
-        }),
+        }).pipe(Effect.catchCause((cause) => Effect.logWarning("live: could not re-check the sockets of a room", cause))),
       { discard: true }
     )
   )
@@ -441,7 +444,7 @@ export class Rooms {
       room.dirtySince = undefined
       return this.barrier(room).pipe(
         Effect.andThen(this.deps.cut(room.id, room.kind, room.doc, by, runId, keep)),
-        Effect.tapError(() => Effect.sync(() => { room.dirty = true }))
+        Effect.onError(() => Effect.sync(() => { room.dirty = true }))
       )
     })
   }

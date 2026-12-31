@@ -51,15 +51,27 @@ export function previewOfSnapshot(bytes: Uint8Array): SheetPreview | null {
   }
 }
 
-/** A csv or xlsx the server already read for viewing (spec 043) as a new workbook. */
-export const importedWorkbook = (preview: SheetPreview): Workbook =>
-  fromSnapshot({ tabs: preview.tabs.map((t) => ({ name: t.name || "Sheet", rows: t.rows.map((r) => r.map((c) => (c === "" ? null : numeric(c)))) })) })
+/**
+ * A csv or xlsx the server already read for viewing (spec 043) as a new workbook. `semicolons`: the file separates with `;`, as
+ * Excel does where the comma is the decimal sign, so one `1.234,56` in it says how all its numbers are written.
+ */
+export const importedWorkbook = (preview: SheetPreview, semicolons = false): Workbook => {
+  const typed = semicolons && preview.tabs.some((t) => t.rows.some((r) => r.some((c) => DECIMAL_COMMA.test(c.trim())))) ? numericComma : numeric
+  return fromSnapshot({ tabs: preview.tabs.map((t) => ({ name: t.name || "Sheet", rows: t.rows.map((r) => r.map((c) => (c === "" ? null : typed(c)))) })) })
+}
 
 /** The same as the Yjs update of a new sheet. */
 export const importedSheet = (preview: SheetPreview): Uint8Array => updateOf(importedWorkbook(preview))
 
 // Only what reads back the same is a number: "007", "+55" and a 20-digit id stay text.
 const numeric = (text: string) => (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(text.trim()) && text.replace(/\D/g, "").length <= 15 ? Number(text) : text)
+const DECIMAL_COMMA = /^-?(0|[1-9]\d*|[1-9]\d{0,2}(\.\d{3})+),\d+$/
+// Beside decimal commas a dot alone ("1.234", "12.345.678") is a thousand or a code, never a decimal: it stays text.
+const numericComma = (text: string) => {
+  if (!DECIMAL_COMMA.test(text.trim())) return text.includes(".") ? text : numeric(text)
+  const n = numeric(text.trim().replaceAll(".", "").replace(",", "."))
+  return typeof n === "number" ? n : text
+}
 
 const cell = (wb: Workbook, engine: Engine, tab: Tab, r: number, c: number, formulas: boolean): string => {
   const [rowId, colId] = [tab.rows[r]!, tab.cols[c]!]
