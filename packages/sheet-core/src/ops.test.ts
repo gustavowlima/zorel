@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { formatOfStyle, formatValue, parseInput } from "./format"
 import { applyOps } from "./ops"
 import { diffWorkbooks, outline } from "./outline"
-import { fromSnapshot, parseCsv, toCsv, toSnapshot } from "./snapshot"
+import { fromSnapshot, toCsv, toSnapshot } from "./snapshot"
 import { at, book, calc, seqIds } from "./test-helpers"
 import { cellKey, err, LIMITS, SheetError, type Workbook } from "./types"
 import { colLabel, parseA1Range, toCanonical, toDisplay } from "./workbook"
@@ -130,15 +130,12 @@ describe("snapshots, csv, outline and diff", () => {
     expect(() => fromSnapshot({ tabs: [] })).toThrow(SheetError)
     expect(() => fromSnapshot({ tabs: [{ name: "x", rows: [Array.from({ length: LIMITS.cols + 1 }, () => 1)] }] })).toThrow(SheetError)
   })
-  test("csv in and out", () => {
-    expect(parseCsv('a,b\n1,"x, ""y"""\n,3.5\r\n')).toEqual([["a", "b"], [1, 'x, "y"'], [null, 3.5]])
-    expect(parseCsv("a;b\n1;2")).toEqual([["a", "b"], [1, 2]])
-    expect(parseCsv('"1",2')).toEqual([["1", 2]])
+  test("csv out", () => {
     expect(toCsv([["a", 'b"c'], [1, null]])).toBe('a,"b""c"\r\n1,')
-    expect(parseCsv(toCsv([["a,b", 1], ["x\ny", null]]))).toEqual([["a,b", 1], ["x\ny", null]])
+    expect(toCsv([["a,b", 1], ["x\ny", null]])).toBe('"a,b",1\r\n"x\ny",')
   })
-  test("a csv formula-looking cell stays text", () => {
-    const wb = fromSnapshot({ tabs: [{ name: "x", rows: parseCsv("=1+1,2").map((r) => r) }] })
+  test("a formula-looking value stays text", () => {
+    const wb = fromSnapshot({ tabs: [{ name: "x", rows: [["=1+1", 2]] }] })
     expect(at(wb, "A1")).toBe("=1+1")
   })
   test("outline", () => {

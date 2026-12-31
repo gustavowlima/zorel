@@ -7,7 +7,7 @@ import { Effect, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { Rooms } from "../live/rooms"
 import { bytesOf } from "./blob-store/blob-store"
-import { readSheet } from "#server/workspace/sheet-read"
+import { csvSeparator, readSheet } from "#server/workspace/sheet-read"
 import { sheetExcerpt } from "./excerpt"
 import { importedWorkbook, previewOfSnapshot, snapshotBytes } from "./kinds/sheet"
 import type { GoogleCalendar } from "#server/agenda/google"
@@ -34,7 +34,7 @@ export const asWorkbook = (bytes: Uint8Array, kind: SheetFileKind, whole = false
   if (kind !== "csv") return importXlsx(bytes, whole)
   const rows = readSheet(bytes, kind, LIMITS)
   if (whole && rows.tabs.some((t) => t.truncatedRows || t.truncatedCols)) throw new SheetError(TOO_BIG)
-  return importedWorkbook(rows)
+  return importedWorkbook(rows, csvSeparator(bytes) === ";")
 }
 
 /** Reads artifact `id` (current version, or `v`) with `file` (a saved sheet of ours with `saved`): undefined = not found, "unsupported" = not a sheet, "unreadable". */

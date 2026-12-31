@@ -1,4 +1,4 @@
-// Snapshots: saved versions and exports carry cached values (SheetSnapshot from the contracts); csv text in and out.
+// Snapshots: saved versions and exports carry cached values (SheetSnapshot from the contracts); csv text out (the server reads csv files).
 // xlsx bytes are unzipped by the caller (server) into a SheetSnapshot; this module turns snapshots into workbooks.
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
 import { Engine } from "./formula/engine"
@@ -62,43 +62,6 @@ export function toSnapshot(wb: Workbook, engine: Engine = new Engine(wb)): Sheet
       return { name: tab.name, rows, ...(Object.keys(styles).length ? { styles } : {}) }
     })
   }
-}
-
-const DELIMITERS = [",", ";", "\t"]
-
-/** CSV text -> rows (RFC 4180 quotes; the delimiter is the most common of , ; tab in the first line). Numbers are typed. */
-export function parseCsv(text: string): CellValue[][] {
-  const src = text.replace(/^﻿/, "")
-  const first = src.split(/\r?\n/)[0] ?? ""
-  const delim = DELIMITERS.map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0]![0]
-  const rows: CellValue[][] = []
-  let row: CellValue[] = []
-  let field = ""
-  let quoted = false
-  let wasQuoted = false
-  const push = () => {
-    const n = Number(field)
-    row.push(!wasQuoted && field.trim() !== "" && Number.isFinite(n) ? n : field === "" && !wasQuoted ? null : field)
-    field = ""
-    wasQuoted = false
-  }
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') { field += '"'; i++ }
-      else if (c === '"') quoted = false
-      else field += c
-    } else if (c === '"') { quoted = true; wasQuoted = true }
-    else if (c === delim) push()
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && src[i + 1] === "\n") i++
-      push()
-      rows.push(row)
-      row = []
-    } else field += c
-  }
-  if (field !== "" || row.length) { push(); rows.push(row) }
-  return rows
 }
 
 const PLAIN_NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i
