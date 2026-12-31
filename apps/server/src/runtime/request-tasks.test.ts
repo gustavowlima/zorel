@@ -79,10 +79,33 @@ test("a mention and Continue belong to the request they came from; a routine's p
       yield* quiet
       yield* runtime.send({ chatId: chat.id, clientId: "c", text: "call them" })
       yield* quiet
-      yield* runtime.send({ chatId: chat.id, clientId: "r", text: "every morning" }, { run: { automatic: true, quiet: false } })
+      yield* runtime.send({ chatId: chat.id, clientId: "r", text: "every morning" }, { run: { automatic: true, quiet: false, personId: null } })
       yield* quiet
       expect(yield* asked).toEqual({ Site: "go", "After the stop": "go", "check the links": "call them" })
       const routine = (yield* store.tasks({ open: true, limit: 50 })).find((t) => t.title === "Routine's own")
       expect(routine?.requestId ?? null).toBeNull()
+    })
+  ))
+
+test("a routine's turn and what comes of it speak for who it was started for, not for whoever wrote last", () =>
+  runWith(
+    scripted(async (t) => (t.last === "call them" ? "@helper check the links" : "Status: done. ok")),
+    Effect.gen(function* () {
+      const { store, runtime, chat, quiet } = yield* world
+      const persons = (clientId: string) =>
+        Effect.gen(function* () {
+          const first = (yield* store.turnByClientId(clientId))!
+          return (yield* store.turnsIn("completed")).filter((x) => x.createdAt >= first.createdAt).map((x) => x.personId)
+        })
+      yield* runtime.send({ chatId: chat.id, clientId: "a", text: "hello" }, { personId: "bia" })
+      yield* quiet
+      yield* runtime.send({ chatId: chat.id, clientId: "r", text: "call them" }, { run: { automatic: true, quiet: false, personId: "ana" } })
+      yield* quiet
+      const after = yield* persons("r")
+      expect(after.length).toBeGreaterThan(1)
+      expect(new Set(after)).toEqual(new Set(["ana"]))
+      yield* runtime.send({ chatId: chat.id, clientId: "own", text: "hello" }, { run: { automatic: true, quiet: false, personId: null } })
+      yield* quiet
+      expect(yield* persons("own")).toEqual([null]) // the chat's owner
     })
   ))

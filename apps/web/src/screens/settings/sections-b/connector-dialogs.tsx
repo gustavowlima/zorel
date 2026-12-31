@@ -222,9 +222,9 @@ function PairsField({ label, add, hint, value, onChange }: { label: string; add:
 const WAYS_IN = [{ id: "open", hint: "openHint" }, { id: "key", hint: "keyHint" }, { id: "oauth", hint: "signInHint" }] as const
 
 /** "Add a custom connector": any MCP server, local (a command) or remote (a URL), its name, the environment it needs (secrets go to the system keychain).
- * `initial`: what an agent asked to connect, to check before adding. */
-export function CustomDialog({ initial, onClose, onAdd }: { initial?: NewConnector | undefined; onClose: () => void; onAdd: (c: NewConnector) => void }) {
-  const [form, setForm] = useState<NewConnector>(initial ?? { kind: "local", name: "", target: "", env: "" })
+ * `initial`: what an agent asked to connect, to check before adding. `mayRun`: may this person add one that is a command. */
+export function CustomDialog({ initial, mayRun, onClose, onAdd }: { initial?: NewConnector | undefined; mayRun: boolean; onClose: () => void; onAdd: (c: NewConnector) => void }) {
+  const [form, setForm] = useState<NewConnector>(initial ?? { kind: mayRun ? "local" : "open", name: "", target: "", env: "" })
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | undefined>()
   const [refused, setRefused] = useState(0)
   const { kind } = form
@@ -240,8 +240,9 @@ export function CustomDialog({ initial, onClose, onAdd }: { initial?: NewConnect
       // No clipboard access: the same refusal as a copy that is not JSON.
     }
     const found = parsePasted(text)
-    if (found) setForm(found)
-    setPasteNote(found ? { ok: true, text: t("mcp.pasteFilled") } : { ok: false, text: t("mcp.pasteBad") })
+    const barred = found?.kind === "local" && !mayRun
+    if (found && !barred) setForm(found)
+    setPasteNote(barred ? { ok: false, text: m("onlyAdminRuns") } : found ? { ok: true, text: t("mcp.pasteFilled") } : { ok: false, text: t("mcp.pasteBad") })
   }
   const target = form.target.trim()
   const badUrl = remote && !(/^https?:\/\//i.test(target) && URL.canParse(target))
@@ -274,7 +275,7 @@ export function CustomDialog({ initial, onClose, onAdd }: { initial?: NewConnect
         {pasteNote && <span className={cx("text-small", pasteNote.ok ? "text-fg-muted" : "text-danger")} role={pasteNote.ok ? "status" : "alert"}>{pasteNote.text}</span>}
         <FieldBlock className="items-start gap-1.5">
           <span className={fieldLabelStyles}>{m("where")}</span>
-          <Segmented
+          {mayRun && <Segmented
             label={m("where")}
             options={[{ id: "local", label: m("whereLocal"), icon: Laptop }, { id: "remote", label: m("whereRemote"), icon: Globe }]}
             value={remote ? "remote" : "local"}
@@ -282,8 +283,8 @@ export function CustomDialog({ initial, onClose, onAdd }: { initial?: NewConnect
               setRefused(0)
               setKind(id === "local" ? "local" : remote ? kind : "open")
             }}
-          />
-          <Muted>{remote ? m("whereRemoteHint") : m("whereLocalHint")}</Muted>
+          />}
+          <Muted>{!mayRun ? m("onlyAdminRuns") : remote ? m("whereRemoteHint") : m("whereLocalHint")}</Muted>
         </FieldBlock>
         <Field autoFocus label={t("mcp.name")} placeholder={t("mcp.namePlaceholder")} value={form.name} onChange={(name) => set({ name })} />
         <Field

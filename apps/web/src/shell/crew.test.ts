@@ -38,10 +38,12 @@ import { handleOf, mentions, toJoin } from "./crew"
 test("handles drop accents and join words", () => {
   expect(handleOf("Atlas")).toBe("atlas")
   expect(handleOf("Revisão de Código!")).toBe("revisao-de-codigo")
+  expect(handleOf("  --Rui--  ")).toBe("rui")
 })
 
 test("a message names who it calls, not inside code and not in an e-mail", () => {
   expect(mentions("hi @atlas and @Rex-2, mail a@b.com, `@no` ```\n@code\n```")).toEqual(["atlas", "Rex-2"])
+  expect(mentions("a ` left open, then @bob")).toEqual(["bob"]) // as the server reads it
 })
 
 test("who a message names joins the chat once, with a team's members", () => {

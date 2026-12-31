@@ -2,6 +2,7 @@ import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { access } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { dlopen } from "bun:ffi"
 import { Effect } from "effect"
 import { SAMPLE_RATE } from "./audio"
 import { CallFailed } from "./bot"
@@ -21,9 +22,41 @@ interface Sherpa {
 
 export type Transcribe = (samples: Float32Array) => Effect.Effect<string, CallFailed>
 
+const IDLE_MS = 10 * 60_000 // a model takes 0.5 to 3 GB of memory: one nobody used this long is let go, and the next use loads it again
+
+// Letting go isn't enough: the collector doesn't see how big a native model is, and on Linux the C library keeps what was
+// freed (each new load then takes more). Measured: 1.4 GB kept without this, 0.1 GB with it.
+const giveBack = async () => {
+  for (let i = 0; i < 2; i++) { // what the first pass lets go of is freed only after it
+    Bun.gc(true)
+    await Bun.sleep(1_000)
+  }
+  if (process.platform !== "linux") return
+  try {
+    dlopen("libc.so.6", { malloc_trim: { args: ["usize"], returns: "int" } }).symbols.malloc_trim(0)
+  } catch {} // another C library (musl): it has no such call
+}
+
+const shared = new Map<string, ReturnType<typeof localTranscriber>>()
+/** One recognizer per model for the whole server: a meeting and a dictation use the same one. */
+export function sharedTranscriber(directory: string, id: LocalSpeechModelId) {
+  const known = shared.get(directory) ?? localTranscriber(directory, id)
+  shared.set(directory, known)
+  return known
+}
+
 // Load once on demand. Packaged servers load the native module from the bundle beside the binary.
 export function localTranscriber(directory: string | undefined, id: LocalSpeechModelId) {
   let loaded: Promise<Recognizer> | undefined
+  let idle: ReturnType<typeof setTimeout> | undefined
+  const used = () => {
+    clearTimeout(idle)
+    idle = setTimeout(() => {
+      loaded = undefined
+      void giveBack()
+    }, IDLE_MS)
+    idle.unref?.()
+  }
   return Effect.tryPromise({
     try: async () => {
       if (!directory) throw Error("Meeting model directory missing")
@@ -47,6 +80,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
         })
       }
       try {
+        used()
         return await loaded
       } catch (error) {
         loaded = undefined
@@ -56,6 +90,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
     catch: () => new CallFailed({ reason: "model_unavailable" })
   }).pipe(Effect.map((recognizer): Transcribe => (samples) => Effect.tryPromise({
     try: async () => {
+      used()
       const stream = recognizer.createStream()
       // Whisper's default cap (6 tokens/s) cuts off ordinary speech, worse in Portuguese; the 224-token context still bounds it.
       if (speechModelKind(id) === "whisper") stream.setOption("max_tokens_per_second", "20")
@@ -65,7 +100,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
     catch: (error) => error
   }).pipe(
     // The segment only says it failed; this is the one place the cause is still known.
-    Effect.tapError((error) => Effect.logWarning("meeting transcription failed", { model: id, seconds: samples.length / SAMPLE_RATE, error: String(error) })),
+    Effect.tapError((error) => Effect.logWarning("transcription failed", { model: id, seconds: samples.length / SAMPLE_RATE, error: String(error) })),
     Effect.mapError(() => new CallFailed({ reason: "media_unreachable" }))
   )))
 }

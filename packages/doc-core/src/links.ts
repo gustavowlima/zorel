@@ -31,5 +31,3 @@ export function parseRef(href: string): Ref | null {
   }
   return ref
 }
-
-export const isInternalLink = (href: string): boolean => parseRef(href) !== null

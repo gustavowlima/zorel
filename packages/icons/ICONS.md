@@ -95,12 +95,8 @@ Defined in `draw/icons-kinds.ts` and the pipeline; copy by calling the same help
 - **Mapped, not drawn**: Orbit maps to `agent`. Other old names without a close object were drawn as objects: Box = `package`, Cpu = `chip`, Brain = `brain`, Zap = `bolt`, Home and House = `house`, Send = `send` (arrow up in a rounded square), SquareTerminal = `terminal-window`.
 - **comment-plus is the cut-out variant** (the plus in the bubble's top-right corner, the outline cut around it). The inside-plus candidate is also drawn in the gallery.
 - **Agent icon = the agent's face**, a rounded square with two upright eyes, not a sparkle (owner rule; the hexagon went with the old logo, 2026-12-30).
-- **Names are objects, not features** (`document`, `board`, `person`); the old package names are only keys in `scripts/lucide-map.ts`. Merged duplicates (link and link-2, code and code-2, home and house, filter and funnel).
+- **Names are objects, not features** (`document`, `board`, `person`). Merged duplicates (link and link-2, code and code-2, home and house, filter and funnel).
 - Rejected: duo-tone, masks for gaps (ids repeat when inlined), a `strokeWidth` prop (the gaps were drawn for the width in the file), letters inside icons (only the heading levels, where the digit is the concept).
-
-## Migration
-
-`bun run migrate -- <path...> [--dry-run] [--target web|native]` (in `packages/icons`, or `bun packages/icons/scripts/migrate.ts`) rewrites the imports of the old icon package to `@zorel/icons` (`@zorel/icons/native` under `apps/mobile`, native types `ZNativeIcon`), renames the identifiers in the file to the component names of the set, keeps the props and is idempotent. A name that is already taken in the file keeps an alias. The map is `scripts/lucide-map.ts`; see `packages/icons/MIGRATION.md` for behaviour changes.
 
 ## Neighbors
 

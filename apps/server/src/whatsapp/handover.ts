@@ -49,7 +49,7 @@ export const WhatsAppChannel = Layer.effectDiscard(
         if (!now || !last) return
         const { chatId } = now.conversation.chatId ? now.conversation : yield* openChat(store, now.conversation, now.agent, now.number.ownerId)
         const text = arrived(now.conversation, messages, yield* personZone(store, now.number.ownerId))
-        yield* runtime.send({ chatId: chatId!, clientId: `whatsapp:${id}:${last.id}`, text }, { outside: true, personId: NO_ACTOR.id, run: { automatic: true, quiet: false } }).pipe(
+        yield* runtime.send({ chatId: chatId!, clientId: `whatsapp:${id}:${last.id}`, text }, { outside: true, personId: NO_ACTOR.id, run: { automatic: true, quiet: false, personId: NO_ACTOR.id } }).pipe(
           Effect.andThen(store.toldWhatsapp(id, messages)),
           Effect.uninterruptible // a new message starts the wait over: it must not cut between the two
         )

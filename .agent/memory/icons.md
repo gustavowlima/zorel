@@ -1,5 +1,5 @@
 # icons
-keywords: icons, @zorel/icons, ICONS.md, lucide, svg, pixel perfect, stroke grid, soft, packages/icons, draw-icons, comment-plus, agent icon, migration, migrate, filled, icon-fill, ZIcon, lucide-map
+keywords: icons, @zorel/icons, ICONS.md, lucide, svg, pixel perfect, stroke grid, soft, packages/icons, draw-icons, comment-plus, agent icon, filled, icon-fill, ZIcon
 status: active
 updated: 2026-12-07
 
@@ -11,7 +11,6 @@ updated: 2026-12-07
 - No filled state: `filled`, `fill`, `strokeWidth`, `absoluteStrokeWidth` are accepted by `ZIcon` / `ZNativeIcon` and ignored; no call site used `filled` (checked in apps/web, packages/ui, apps/mobile). `ICON_FILL` and `--icon-fill` no longer exist. A selected state is colour + background at the call site.
 - The agent icon is the agent's face: a rounded square with two upright eyes (the hexagon went with the old logo, 2026-12-30), never a sparkle. Plus modifier top-right with a cut gap (`comment-plus`, `file-plus`, `image-plus`); off state = a slash with a gap cut (`eye-off`, `pin-off`, `cloud-off`).
 - Components are drop-ins for `LucideIcon` (`ZIcon`). Ids that shadow browser globals export as `ErrorIcon`, `DocumentIcon`, `ImageIcon`, `FileIcon`, `TextIcon`, `CommentIcon`, `HistoryIcon` (`scripts/naming.ts`).
-- The map `scripts/lucide-map.ts` is COMPLETE (217 names); `bun run migrate -- <path...> [--dry-run] [--target web|native]` rewrites imports (tests `src/migrate.test.ts`). Stage 3b (run it on apps/web and packages/ui, drop the old package) status: see the main session; apps/mobile imports nothing from the old package.
 - Gates: `bun check -p packages/icons/tsconfig.json`, `bun test packages/icons/src`; both are in the root `check:app` and `test`, and `packages/icons/**` is in the desktop.yml paths.
 - Review: gallery `packages/icons/preview/index.html` (`bun scripts/gallery.ts`, 188 icons shown at 24/20/16).
 

@@ -7,7 +7,8 @@ import { optionsOf } from "../../../shell/rules"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Receipt, Step, Wait, WorkStep } from "../types"
 import { foldable, type Work } from "./works"
-import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
+import { fold, handleOf, mentions } from "../../../shell/crew"
+import { agentName, joinNames, switchText } from "./labels"
 
 const lastIndex = <T>(items: ReadonlyArray<T>, test: (item: T) => boolean): number => {
   for (let i = items.length - 1; i >= 0; i--) if (test(items[i]!)) return i
@@ -95,16 +96,19 @@ export function wantedRows({ chat, chatId, summary, memories, handoffs = [], wor
   const underLive = cards.filter(isUnderLive)
   const left = waits.map((w) => ({ id: w.id, by: w.agentId, at: w.startedAt, ended: w.endedAt !== null })).filter((w) => !w.ended || !early(w))
   const waitOf = (w: { id: string }): Row => ({ kind: "wait", key: `wait-${w.id}`, id: w.id })
+  // Kept by a reply still being written: under it, where it stays once the reply is done.
+  const kept = memories.filter((memory) => keptHere(memory, chatId))
+  const isBeingKept = (memory: Memory) => chat.lives.some((live) => live.agentId === memory.agentId) && underReply(chat.messages, memory) === memory.createdAt
   const timed: { at: number; row: Row }[] = [
     ...chat.messages.flatMap((message, index) => (folded.has(foldable(message) ?? "") ? [] : [{ at: message.at, row: { kind: "message", key: message.id, index } as Row }])),
     ...cards.filter((w) => !underLive.includes(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: cardOf(w) })),
     ...left.filter((w) => !isUnderLive(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: waitOf(w) })),
     ...chat.notes.map((note, index) => ({ at: note.at, row: { kind: "note", key: `note-${index}`, index } as Row })),
     ...handoffs.filter((h) => !folded.has(h.id)).map((h) => ({ at: h.createdAt, row: { kind: "handoff", key: `handoff-${h.id}`, id: h.id } as Row })),
-    ...memories.filter((memory) => keptHere(memory, chatId)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
+    ...kept.filter((memory) => !isBeingKept(memory)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
   ]
   timed.sort((a, b) => a.at - b.at)
-  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf), ...left.filter(isUnderLive).map(waitOf)]
+  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf), ...left.filter(isUnderLive).map(waitOf), ...kept.filter(isBeingKept).map((memory): Row => ({ kind: "memory", key: `memory-${memory.id}`, id: memory.id }))]
   if (summary.trim()) rows.unshift({ kind: "summary", key: "summary" })
   for (const a of chat.approvals) if (!chat.lives.some((live) => live.turnId === a.turnId)) rows.push({ kind: "request", key: `request-${a.id}`, id: a.id })
   return rows.length === 0 ? [{ kind: "empty", key: "empty" }] : rows
@@ -395,7 +399,6 @@ export function crewActivity(agentId: string, chat: Pick<ChatState, "messages" |
 
 /** The indices of the messages whose text holds `query` (case and accents ignored), in order. Runs on the model, not on the rows on screen. */
 export function findMessages(messages: ReadonlyArray<Message>, query: string): number[] {
-  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
   const q = fold(query.trim())
   return q === "" ? [] : messages.flatMap((message, i) => (fold(message.text).includes(q) ? [i] : []))
 }

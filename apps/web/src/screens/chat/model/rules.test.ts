@@ -4,7 +4,7 @@ import type { Message, Step, WorkStep } from "../types"
 import { t } from "@zorel/i18n"
 import { chip, noteText, continueText, continues, endingOf, askedOf, cutAtAnswers, findMessages, isAskTool, isPass, lastWords, revealStep, round, turnMarks, wantedRows, waitsOnCard, handoffsOf, commandOf } from "./rules"
 import { ending } from "@zorel/ui/reply-ending"
-import { handleOf, mentions, toJoin, modelName } from "./labels"
+import { modelName } from "./labels"
 
 const msg = (id: string, agent: string, turn: string, roundOf: string | null, at: number, ms: number, steps: string[], text = "ok"): Message =>
   ({
@@ -71,6 +71,9 @@ describe("rows", () => {
     const memory = (id: string, agentId: string | null) => ({ id, agentId, chatId: "c", kind: "fact", origin: "auto", state: "active", createdAt: 5 }) as never
     const rows = wantedRows({ ...base, memories: [memory("x", null), memory("y", "a")], chat: chat([msg("a", "a", "t", null, 1, 1, [])]) })
     expect(rows.map((r) => r.key)).toEqual(["a", "memory-y"])
+    // Kept by the reply being written: under it, not between the question and it.
+    const live = { ...chat([msg("a", "a", "t", null, 1, 1, [])]), lives: [{ turnId: "t1", agentId: "a" }] as never }
+    expect(wantedRows({ ...base, memories: [memory("y", "a")], chat: live }).map((r) => r.key)).toEqual(["a", "t1", "memory-y"])
   })
   it.each([
     { name: "between the messages by its creation time", at: [1500], keys: ["a", "handoff-t1", "b"] },
@@ -110,12 +113,6 @@ describe("small rules", () => {
     expect(continues([a, msg("b", "x", "t2", null, 2000, 1, [])], 1)).toBe(true)
     expect(continues([a, msg("b", "y", "t2", null, 2000, 1, [])], 1)).toBe(false)
     expect(continues([a, msg("b", "x", "t2", null, 1000 + 6 * 60_000, 1, [])], 1)).toBe(false)
-  })
-  it("names handles, mentions and who must join", () => {
-    expect(handleOf("Ana María")).toBe("ana-maria")
-    expect(mentions("hi @nova and `@code` @Atlas, a@b.c")).toEqual(["nova", "Atlas"])
-    const callable = [{ id: "n1", name: "Nova" }, { id: "r1", name: "Rex" }, { id: "a1", name: "Atlas" }]
-    expect(toJoin("@nova and @reviewers, @atlas", ["a1"], callable, [{ name: "Reviewers", agentIds: ["n1", "r1", "gone"] }])).toEqual(["n1", "r1"])
   })
   it("reads model names from ids", () => {
     expect(modelName("anthropic/claude-sonnet-5-5-20261001")).toBe("Sonnet 5.5")

@@ -85,9 +85,6 @@ const ARROW_STYLES = ["solid", "dashed", "dotted"]
 /** The lock menu: unlocked first, then the two modes (a frame may lock only itself). */
 const LOCK_VALUES = ["none", "background", "all"]
 
-export const SHAPE_TOOLBAR = SHAPE_KINDS.slice(0, 5)
-export const SHAPE_MORE = SHAPE_KINDS.slice(5)
-
 export const MENUS: Readonly<Record<MenuControlId, MenuSpec>> = {
   shape: { label: "barShape", icon: Rectangle, iconOf: (h: ControlHost) => shapeIcon(h.get("shape") as ShapeKind), sections: [{ field: "shape", values: () => SHAPE_KINDS, icon: (v) => shapeIcon(v as ShapeKind) }] },
   font: { label: "barFont", text: valueText("font"), sections: [{ field: "font", values: ENUM("font") }] },

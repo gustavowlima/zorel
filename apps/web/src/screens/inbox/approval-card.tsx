@@ -1,17 +1,19 @@
-// An approval, a question or a routine's "Ask me" step as a card (GPUI screens/approval.rs). Shared by the inbox and the
-// chat: `onDecide` sends the decision (the caller owns the engine call), `onOpenChat` adds "Open the chat" when given.
+// A request that waits for the person, whatever asked: a yes or no, a question, a routine's "Ask me" step, a service to connect, a login
+// to save, a page. One card for all (request-frame.tsx): the kind only fills its slots. The chat, the dialog over it and
+// Notifications draw this one; `onDecide` sends the decision (the caller owns the engine call).
 import { LoginRequestActions, siteName } from "../../components/vault/login-request"
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, Field, Collapse, cx } from "@zorel/ui"
-import { ChevronDown, ChevronUp } from "@zorel/icons"
+import { AgentFace, Button, Field, IconButton, Menu, cx } from "@zorel/ui"
+import { ArrowUpRight, ChevronDown } from "@zorel/icons"
 import { type ReactNode, useId, useState } from "react"
+import { useNavigate } from "react-router"
 import { agentName, chatTitle } from "../../shell/labels"
-import { actionOf, approvalTitle, capitalized, contextLine, isAskMe, isConnect, isLoginRequest, isQuestion, optionsOf, requestText, serviceName } from "../../shell/rules"
+import { actionOf, approvalTitle, contextLine, isAskMe, isConnect, isLoginRequest, isQuestion, optionsOf, receiptTitle, requestBody, serviceName } from "../../shell/rules"
 import { paths } from "../../shell/navigation"
 import { useShell } from "../../shell/store"
-import { useNavigate } from "react-router"
-import { ApCard } from "./approval-parts"
-import type { Approval } from "../../shell/types"
+import type { Agent, Approval } from "../../shell/types"
+import { m } from "./messages"
+import { RequestContent, RequestFrame, requestIcon, type RequestLook } from "./request-frame"
 
 type Decide = (id: string, outcome: "approved" | "always" | "denied", reason?: string) => void
 
@@ -24,92 +26,141 @@ const NO_DRAFT: QuestionDraft = { picked: null, typed: "" }
 
 interface ApprovalCardProps {
   approval: Approval
+  agents: readonly Agent[]
   onDecide: Decide
-  /** Adds "Open the chat" and the line saying where the request came from. */
-  onOpenChat?: (chatId: string) => void
+  look?: RequestLook
+  /** It stands outside its agent's reply: it says whose it is, and `where`. */
+  who?: boolean
+  where?: string | undefined
+  /** Adds the button that opens the chat it came from. */
+  onOpenChat?: ((chatId: string) => void) | undefined
   /** The card in focus carries the solid Approve (only one per place). */
   focus?: boolean
   /** A question's draft kept by the caller, keyed by the approval: a list that unmounts the card (a long chat) does not lose it. Without it the card keeps its own. */
   draft?: QuestionDraft | undefined
-  onDraft?: (draft: QuestionDraft) => void
-  /** The card sits in a list (Notifications): flat, with small buttons. */
-  list?: boolean
+  onDraft?: ((draft: QuestionDraft) => void) | undefined
 }
 
-/** The block of text a card shows: a command or the arguments of a tool. */
-const CODE = "rounded-block bg-code px-3.5 py-2.5 font-mono text-small break-words"
-const ARGS = cx("m-0 max-h-60 w-full overflow-auto whitespace-pre-wrap", CODE)
+/** What it asks, without the agent's name. */
+export function requestTitle(a: Approval): string {
+  if (isQuestion(a)) return a.summary
+  if (isAskMe(a)) return a.summary
+  if (isConnect(a)) return m("needs", { name: serviceName(a.summary) })
+  if (isLoginRequest(a)) return t("vault.askTitle", { host: siteName(a) })
+  if (a.proposal) return receiptTitle(a)
+  return a.title ? m("wants", { action: actionOf(a.title) }) : a.summary || a.tool
+}
 
-function useCardContext(a: Approval) {
-  const { agents, chats, projects } = useShell()
+function Under({ a, agents, who, where }: Pick<ApprovalCardProps, "agents" | "who" | "where"> & { a: Approval }) {
   const index = agents.findIndex((g) => g.id === a.agentId)
+  const name = agentName(agents, a.agentId)
+  const lacks = isConnect(a) ? t("chat.connect.notConnected") : isLoginRequest(a) ? t("vault.askSafe") : undefined
+  return (
+    <>
+      {lacks && <p className="m-0 text-small leading-small text-fg-muted">{lacks}</p>}
+      {who && (
+        <p className="m-0 flex min-w-0 items-center gap-1.5 text-small leading-small text-fg-muted">
+          <AgentFace name={name} color={agents[index]?.color} position={Math.max(index, 0)} size={16} />
+          <span className="min-w-0 truncate">{contextLine(name, where)}</span>
+        </p>
+      )}
+    </>
+  )
+}
+
+export function ApprovalCard(props: ApprovalCardProps) {
+  const { approval: a, agents, onDecide, look = "card", who = false, where, onOpenChat, focus = true, draft, onDraft } = props
+  const navigate = useNavigate()
+  const answer = useAnswer(a, onDecide, draft, onDraft)
+  // Words being written: the text an "Ask me" step approves, or what should change in what was asked.
+  const [writing, setWriting] = useState<{ what: "text" | "change"; words: string }>()
+  const name = agentName(agents, a.agentId)
+  const yes = focus ? "primary" : "secondary"
+  const body = isQuestion(a) ? undefined : requestBody(a)
+  const words = writing?.words.trim() ?? ""
+
+  const actions = ((): ReactNode => {
+    if (writing) {
+      const edits = writing.what === "text"
+      return (
+        <>
+          <Button size="sm" onPress={() => setWriting(undefined)}>{t("common.cancel")}</Button>
+          <Button variant={yes} size="sm" isDisabled={words === ""} onPress={() => (setWriting(undefined), onDecide(a.id, edits ? "approved" : "denied", words))}>{t(edits ? "flows.ask.approveEdited" : "question.send")}</Button>
+        </>
+      )
+    }
+    if (isQuestion(a)) {
+      return (
+        <>
+          <Button size="sm" onPress={answer.skip}>{t("question.skip")}</Button>
+          <Button variant={yes} size="sm" isDisabled={answer.text === ""} onPress={answer.send}>{t("question.send")}</Button>
+        </>
+      )
+    }
+    if (isLoginRequest(a)) return <LoginRequestActions approval={a} focus={focus} onDecide={(outcome) => onDecide(a.id, outcome)} />
+    if (isConnect(a)) {
+      return (
+        <>
+          <Button size="sm" onPress={() => onDecide(a.id, "denied")}>{t("chat.connect.ignore")}</Button>
+          <Button variant={yes} size="sm" onPress={() => (onDecide(a.id, "approved"), navigate(paths.connect(a.summary)))}>{t("chat.connect.connect")}</Button>
+        </>
+      )
+    }
+    // Only a turn can hear what should change: a routine's step has none.
+    const left = isAskMe(a) ? { what: "text" as const, label: t("flows.ask.edit"), words: a.args } : a.turnId ? { what: "change" as const, label: m("askChange"), words: "" } : undefined
+    return (
+      <>
+        {left && <Button variant="ghost" size="sm" className="mr-auto" onPress={() => setWriting(left)}>{left.label}</Button>}
+        {/* No and yes stay on one line; in a narrow card the change stands above them. */}
+        <span className="ml-auto flex gap-2">
+          <Button size="sm" onPress={() => onDecide(a.id, "denied")}>{t("approval.deny")}</Button>
+          <span className="flex gap-px">
+            <Button variant={yes} size="sm" className={a.alwaysKey === null ? undefined : "rounded-r-none"} onPress={() => onDecide(a.id, "approved")}>{a.actionLabel ? actionOf(a.actionLabel) : t("approval.allow")}</Button>
+            {a.alwaysKey !== null && (
+              <Menu
+                trigger={<IconButton icon={ChevronDown} label={t("common.more")} variant={yes} className="rounded-l-none" />}
+                items={[{ id: "always", label: t("approval.allowAlways"), hint: t("approval.allowAlwaysHint") }]}
+                onAction={() => onDecide(a.id, "always")}
+              />
+            )}
+          </span>
+        </span>
+      </>
+    )
+  })()
+
+  return (
+    <RequestFrame
+      look={look}
+      label={t(isQuestion(a) ? "question.label" : "chat.tray.asks", { agent: name })}
+      icon={requestIcon(a)}
+      title={requestTitle(a)}
+      {...(isQuestion(a) && { titleClass: "ap-ask-question" })}
+      under={<Under a={a} agents={agents} who={who} where={where} />}
+      end={onOpenChat && <IconButton icon={ArrowUpRight} label={t("inbox.openChat")} onPress={() => onOpenChat(a.chatId)} />}
+      notes={[
+        a.consequence && m("ifYes", { what: actionOf(a.consequence) }),
+        a.cwd ? t("approval.folder", { path: a.cwd }) : undefined,
+        a.review ? t(`approval.review.${a.review.verdict ?? "none"}`, { agent: agentName(agents, a.review.by) }) : undefined
+      ]}
+      actions={actions}
+    >
+      {isQuestion(a) ? <QuestionBody answer={answer} /> : writing?.what !== "text" && body ? <RequestContent body={body} /> : null}
+      {writing && <Field label={writing.what === "text" ? t("flows.ask.edit") : m("whatChange")} multiline value={writing.words} onChange={(next) => setWriting({ ...writing, words: next })} autoFocus />}
+    </RequestFrame>
+  )
+}
+
+/** The card in Notifications: whose it is, the chat it came from and how long it waits. */
+export function WaitingCard({ approval: a, ...props }: Pick<ApprovalCardProps, "approval" | "onDecide" | "onOpenChat" | "focus">) {
+  const { agents, chats, projects } = useShell()
   const chat = chats.find((c) => c.id === a.chatId)
   const project = projects.find((p) => p.id === chat?.projectId)
-  return {
-    agents,
-    name: agentName(agents, a.agentId),
-    face: <AgentFace name={agentName(agents, a.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={32} />,
-    context: contextLine(chat && t("inbox.card.inChat", { title: chatTitle(chat) }), project?.name, formatAge(a.createdAt))
-  }
-}
-
-function Shell({ face, title, meta, list, children }: { face?: ReactNode; title: string; meta?: string; list: boolean; children: ReactNode }) {
-  return (
-    <ApCard look={list ? "list" : "card"}>
-      <ApCard.Head>
-        {face}
-        <ApCard.Who>
-          <ApCard.Title>{title}</ApCard.Title>
-          {meta && <ApCard.Meta>{meta}</ApCard.Meta>}
-        </ApCard.Who>
-      </ApCard.Head>
-      {children}
-    </ApCard>
-  )
-}
-
-function Decisions({ a, onDecide, focus, lead, size }: { a: Approval; onDecide: Decide; focus: boolean; lead?: ReactNode; size: "xs" | "sm" }) {
-  return (
-    <ApCard.Actions>
-      {lead}
-      <span className="flex-1" />
-      {a.alwaysKey !== null && (
-        <Button size={size} aria-description={t("approval.allowAlwaysHint")} onPress={() => onDecide(a.id, "always")}>
-          {t("approval.allowAlways")}
-        </Button>
-      )}
-      <Button variant="secondary" size={size} onPress={() => onDecide(a.id, "denied")}>{t("approval.deny")}</Button>
-      <Button variant={focus ? "primary" : "secondary"} size={size} onPress={() => onDecide(a.id, "approved")}>{t("approval.allow")}</Button>
-    </ApCard.Actions>
-  )
-}
-
-/** Exactly what a yes lets happen, whole: a long one scrolls, nothing is left out without saying so. */
-export function RequestText({ approval }: { approval: Approval }) {
-  const text = requestText(approval)
-  // biome-ignore lint/a11y/noNoninteractiveTabindex: a long command scrolls, and the keyboard must reach its end.
-  return text ? <pre className={ARGS} tabIndex={0}>{text}</pre> : null
-}
-
-/** What the agent wants to run: a command on one slim line, else the title and tool with the arguments to open. */
-function Details({ a, name }: { a: Approval; name: string }) {
-  const [open, setOpen] = useState(false)
-  if (a.kind === "command") return <RequestText approval={a} />
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <strong className="font-medium">{approvalTitle(a, name)}</strong>
-      <ApCard.Meta>{a.tool}</ApCard.Meta>
-      <Button variant="ghost" size="sm" aria-expanded={open} onPress={() => setOpen((o) => !o)}>
-        {t("flows.form.args")}
-        {open ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
-      </Button>
-      <Collapse open={open}><RequestText approval={a} /></Collapse>
-    </div>
-  )
+  return <ApprovalCard {...props} approval={a} agents={agents} look="list" who where={contextLine(chat && t("inbox.card.inChat", { title: chatTitle(chat) }), project?.name, formatAge(a.createdAt))} />
 }
 
 /** The answer to a question being written: a typed one wins over a picked option; an empty one sends nothing. */
-export function useAnswer(a: Approval, onDecide: Decide, draft?: QuestionDraft, onDraft?: (draft: QuestionDraft) => void) {
+function useAnswer(a: Approval, onDecide: Decide, draft?: QuestionDraft, onDraft?: (draft: QuestionDraft) => void) {
   const [own, setOwn] = useState(NO_DRAFT)
   const { picked, typed } = draft ?? own
   const text = typed.trim() || picked || ""
@@ -121,8 +172,8 @@ const CHOICE = "relative flex min-h-10 cursor-default items-center gap-2.5 px-3 
 /** A choice's mark: a quiet ring, filled around a dot once it is the answer. */
 const ChoiceMark = ({ on }: { on: boolean }) => <span className={cx("size-4 flex-none rounded-full", on ? "border-5 border-accent bg-on-accent" : "border-[1.5px] border-fg-dim")} aria-hidden />
 
-/** The question, its options and the field for an answer of one's own. */
-export function QuestionBody({ answer: { a, picked, typed, edit, send } }: { answer: Answer }) {
+/** A question's options and the field for an answer of one's own. */
+function QuestionBody({ answer: { a, picked, typed, edit, send } }: { answer: Answer }) {
   const options = optionsOf(a)
   const id = useId() // the same question may be on screen twice: in a task's chat and in the dialog over it
   const field = (
@@ -139,8 +190,6 @@ export function QuestionBody({ answer: { a, picked, typed, edit, send } }: { ans
   )
   return (
     <>
-      {/* ap-ask-question: kept as the hook the chat test finds the question by. */}
-      <p className="ap-ask-question m-0 text-lead leading-lead font-semibold text-fg">{a.summary}</p>
       {options.length > 0 ? (
         // One list: what it offers, then an answer of one's own as its last line.
         <div className="flex flex-col divide-y divide-border overflow-hidden rounded-item border border-border">
@@ -166,119 +215,5 @@ export function QuestionBody({ answer: { a, picked, typed, edit, send } }: { ans
         </label>
       )}
     </>
-  )
-}
-
-export function QuestionActions({ answer: { text, send, skip }, size, focus = true }: { answer: Answer; size: "xs" | "sm"; focus?: boolean }) {
-  return (
-    <>
-      <Button size={size} onPress={skip}>{t("question.skip")}</Button>
-      <Button variant={focus ? "primary" : "secondary"} size={size} isDisabled={text === ""} onPress={send}>{t("question.send")}</Button>
-    </>
-  )
-}
-
-function QuestionCard({ a, onDecide, onOpenChat, draft, onDraft, list, focus }: { focus: boolean; a: Approval; onDecide: Decide; onOpenChat?: (chatId: string) => void; draft?: QuestionDraft | undefined; onDraft?: (draft: QuestionDraft) => void; list: boolean }) {
-  const ctx = useCardContext(a)
-  const answer = useAnswer(a, onDecide, draft, onDraft)
-  const size = list ? "xs" : "sm"
-  return (
-    <ApCard look={list ? "list" : "card"} role="region" aria-label={t("question.label", { agent: ctx.name })}>
-      <ApCard.Head>
-        {ctx.face}
-        <ApCard.Who>
-          <ApCard.Title>{ctx.name}</ApCard.Title>
-          {onOpenChat && <ApCard.Meta>{ctx.context}</ApCard.Meta>}
-        </ApCard.Who>
-      </ApCard.Head>
-      <QuestionBody answer={answer} />
-      <ApCard.Actions>
-        {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
-        <span className="flex-1" />
-        <QuestionActions answer={answer} size={size} focus={focus} />
-      </ApCard.Actions>
-    </ApCard>
-  )
-}
-
-/** A routine's "Ask me" step: approve the text the next steps get, or edit it first. */
-function AskCard({ a, onDecide, onOpenChat, list, focus }: { focus: boolean; a: Approval; onDecide: Decide; onOpenChat?: (chatId: string) => void; list: boolean }) {
-  const ctx = useCardContext(a)
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState("")
-  const args = a.args.slice(0, 2000)
-  const size = list ? "xs" : "sm"
-  return (
-    <Shell face={ctx.face} title={ctx.name} meta={onOpenChat ? ctx.context : undefined} list={list}>
-      {editing ? <Field label={t("flows.ask.edit")} multiline value={text} onChange={setText} autoFocus /> : <pre className={ARGS}>{args}</pre>}
-      {editing ? (
-        <ApCard.Actions>
-          <span className="flex-1" />
-          <Button size={size} onPress={() => setEditing(false)}>{t("common.cancel")}</Button>
-          <Button variant={focus ? "primary" : "secondary"} size={size} isDisabled={text.trim() === ""} onPress={() => (setEditing(false), onDecide(a.id, "approved", text.trim()))}>
-            {t("flows.ask.approveEdited")}
-          </Button>
-        </ApCard.Actions>
-      ) : (
-        <Decisions
-          a={a}
-          onDecide={onDecide}
-          focus={focus}
-          size={size}
-          lead={
-            <>
-              {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
-              <Button variant="ghost" size={size} onPress={() => (setText(args), setEditing(true))}>{t("flows.ask.edit")}</Button>
-            </>
-          }
-        />
-      )}
-    </Shell>
-  )
-}
-
-/** Something an agent lacks (`name`: a service to connect, a site's login to save): an inbox row like the others, its two answers as children. */
-function NeedCard({ a, name, onOpenChat, list, children }: { a: Approval; name: string; onOpenChat?: (chatId: string) => void; list: boolean; children: ReactNode }) {
-  const ctx = useCardContext(a)
-  return (
-    <Shell face={ctx.face} title={t("chat.connect.asks", { agent: ctx.name, name })} meta={onOpenChat ? ctx.context : undefined} list={list}>
-      <ApCard.Actions>
-        {onOpenChat && <Button variant="ghost" size={list ? "xs" : "sm"} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
-        <span className="flex-1" />
-        {children}
-      </ApCard.Actions>
-    </Shell>
-  )
-}
-
-function ConnectActions({ service, size, focus, onDecide }: { focus: boolean; service: string; size: "xs" | "sm"; onDecide: (outcome: "approved" | "denied") => void }) {
-  const navigate = useNavigate()
-  return (
-    <>
-      <Button variant="secondary" size={size} onPress={() => onDecide("denied")}>{t("chat.connect.ignore")}</Button>
-      <Button variant={focus ? "primary" : "secondary"} size={size} onPress={() => (onDecide("approved"), navigate(paths.connect(service)))}>{t("chat.connect.connect")}</Button>
-    </>
-  )
-}
-
-export function ApprovalCard({ approval: a, onDecide, onOpenChat, focus = true, draft, onDraft, list = false }: ApprovalCardProps) {
-  const ctx = useCardContext(a)
-  if (isAskMe(a)) return <AskCard focus={focus} a={a} onDecide={onDecide} onOpenChat={onOpenChat} list={list} />
-  if (isQuestion(a)) return <QuestionCard focus={focus} a={a} onDecide={onDecide} onOpenChat={onOpenChat} draft={draft} {...(onDraft ? { onDraft } : {})} list={list} />
-  const size = list ? "xs" : "sm"
-  if (isConnect(a)) return <NeedCard a={a} name={serviceName(a.summary)} onOpenChat={onOpenChat} list={list}><ConnectActions focus={focus} service={a.summary} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
-  if (isLoginRequest(a)) return <NeedCard a={a} name={siteName(a)} onOpenChat={onOpenChat} list={list}><LoginRequestActions approval={a} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} /></NeedCard>
-  // With "Open the chat" the card says where it came from: the action first, who and where under it.
-  const action = onOpenChat && !a.proposal && a.title ? capitalized(actionOf(a.title)) : undefined
-  const head = action ?? ctx.name
-  const meta = onOpenChat ? (action ? `${ctx.name} · ${ctx.context}` : ctx.context) : undefined
-  const folder = a.consequence ? capitalized(actionOf(a.consequence)) : a.cwd ? t("approval.folder", { path: a.cwd }) : undefined
-  return (
-    <Shell face={ctx.face} title={head} meta={meta} list={list}>
-      <Details a={a} name={ctx.name} />
-      {folder && <ApCard.Meta>{folder}</ApCard.Meta>}
-      {a.review && <ApCard.Meta>{t(`approval.review.${a.review.verdict ?? "none"}`, { agent: agentName(ctx.agents, a.review.by) })}</ApCard.Meta>}
-      <Decisions a={a} onDecide={onDecide} focus={focus} size={list ? "xs" : "sm"} lead={onOpenChat && <Button variant="ghost" size={list ? "xs" : "sm"} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>} />
-    </Shell>
   )
 }

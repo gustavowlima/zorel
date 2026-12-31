@@ -1,4 +1,4 @@
-// A question the agent asked and what the person answered, once answered: one quiet line (the question and the answer, or that
+// A question the agent asked and what the person answered, once answered: one line (the question and the answer, or that
 // it was skipped) that opens to its options with the one chosen, or the answer typed. Built from the reply's step by `askedOf`,
 // so live and saved read the same, also after a reload. A long text opens with "Show all".
 import { t } from "@zorel/i18n"
@@ -9,7 +9,7 @@ import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
 import type { Asked } from "../model/rules"
 import { LINK } from "./parts"
-import { AnsweredLine } from "./request-card"
+import { ANSWERED, AnsweredLine } from "./request-card"
 
 /** Beyond this many characters (or lines) a text is clamped until opened. */
 const CLAMP_CHARS = 280
@@ -38,15 +38,9 @@ export function AskedCard({ asked }: { asked: Asked }) {
   const { receipts } = useChatCtx().chat
   const request = receipts.find((r) => r.approval.stepId === asked.id)?.approval // while the reply runs, the options are in the request
   const options = asked.options.length === 0 && request ? optionsOf(request) : asked.options
-  const summary = (
-    <>
-      <span className="min-w-0 truncate">{asked.question}</span>
-      <span className={cx("min-w-0 max-w-1/2 truncate", asked.answer ? "text-fg" : "text-fg-muted")}>{asked.answer || t("question.skipped")}</span>
-    </>
-  )
   return (
-    <fieldset aria-label={t("question.asked")} className="m-0 min-w-0 border-0 p-0">
-      <AnsweredLine lineKey={`${asked.id}-asked`} summary={summary}>
+    <fieldset aria-label={t("question.asked")} className={ANSWERED}>
+      <AnsweredLine lineKey={`${asked.id}-asked`} result={asked.answer ? "yes" : "no"} title={asked.question} end={<span className={cx("truncate", asked.answer && "text-fg")}>{asked.answer || t("question.skipped")}</span>}>
         <p className="m-0 text-fg wrap-anywhere"><Clamped id={`${asked.id}-q`} text={asked.question} /></p>
         {options.length > 0 ? (
           <ul className="m-0 flex list-none flex-col gap-1 p-0">

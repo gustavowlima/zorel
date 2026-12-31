@@ -170,5 +170,6 @@ export const speechModelStatus = (root: string, openRouterKey: boolean) =>
     }
   }))
 
+export const speechModelDirectory = (id: LocalSpeechModelId) => SPEECH_MODELS[id].directory
 export const speechModelKind = (id: LocalSpeechModelId) => SPEECH_MODELS[id].kind
 export const speechModelFiles = (id: LocalSpeechModelId) => SPEECH_MODELS[id].files.map(([file]) => file)

@@ -274,7 +274,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const store = yield* Store
       if (!(yield* decidable(me, approvalId))) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
-      const done = yield* runtime.decide(approvalId, outcome, reason, overrides, actionHash).pipe(Effect.as(true), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed(false), AdminsOnly: () => Effect.succeed("admins_only" as const) }))
+      const done = yield* runtime.decide(approvalId, outcome, reason, overrides, actionHash, me.id).pipe(Effect.as(true), Effect.catchTags({ ApprovalNotFound: () => Effect.succeed(false), AdminsOnly: () => Effect.succeed("admins_only" as const) }))
       if (done === "admins_only") return reply({ error: done }, 403)
       if (done) yield* store.setApprovalDecider(approvalId, me.id)
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })

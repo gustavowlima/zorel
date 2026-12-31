@@ -10,7 +10,7 @@ import { cellKey, err, FormulaError, isError, LIMITS, SheetError, type Tab, type
 export type EngineOptions = {
   /** Volatile functions are seeded: same seed + same cell = same RAND on every client. Use the version id. */
   seed?: string
-  /** Epoch ms used by NOW and TODAY. Pin it per version so clients agree. */
+  /** Epoch ms used by NOW and TODAY (both in UTC, on the server and in the page); the moment the engine was made by default. */
   now?: number
 }
 
@@ -52,8 +52,11 @@ export class Engine {
   private colIndex = new Map<string, Map<string, number>>()
   private stack = new Set<string>()
   private steps = 0
+  private readonly now: number
 
-  constructor(readonly wb: Workbook, private readonly o: EngineOptions = {}) {}
+  constructor(readonly wb: Workbook, private readonly o: EngineOptions = {}) {
+    this.now = o.now ?? Date.now()
+  }
 
   /** Structure changed (rows, cols, tabs): forget everything. */
   reset() {
@@ -202,7 +205,7 @@ export class Engine {
         return ARITH[n.op]!(toNum(l), toNum(r))
       }
       case "call": {
-        const ctx: FnCtx = { now: this.o.now ?? 0, rand: host.rand }
+        const ctx: FnCtx = { now: this.now, rand: host.rand }
         const lazy = LAZY_FUNCTIONS[n.name]
         if (lazy) return lazy(n.args.map((x) => () => this.evalNode(x, host)), ctx)
         const fn = FUNCTIONS[n.name]

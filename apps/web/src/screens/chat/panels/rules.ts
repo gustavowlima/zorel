@@ -1,6 +1,6 @@
 // Pure rules of the channel parts, the team picker and the processes list, ported from crates/zorel-model
 // (people.rs, worktrees.rs, crew.rs, processes.rs, search.rs) so they are tested without a screen.
-import { projectCrew } from "../../../shell/crew"
+import { CHAT_MEMBERS_MAX, fold, projectCrew } from "../../../shell/crew"
 import type { AgentRow, AgentTeamRow, ProcessList, Worktree } from "./types"
 
 // ---------- people (spec 030) ----------
@@ -56,9 +56,6 @@ export function keepsTurn(only: string | null, agentId: string | null, copies: r
 }
 
 // ---------- crew (who answers in a chat) ----------
-/** A chat holds 8 agents. */
-export const CHAT_MEMBERS_MAX = 8
-
 /** Agents that can be picked (spec 041): teammates only (not built-in, not archived); in a project, its crew; null: any. */
 export const callable = (agents: readonly AgentRow[], crew: readonly string[] | null) =>
   agents.filter((a) => !a.builtin && a.archivedAt === null && (crew === null || crew.includes(a.id)))
@@ -69,15 +66,6 @@ export const crewOf = (ctx: { project: { id: string; agentIds: readonly string[]
 
 export const teamsIn = (teams: readonly AgentTeamRow[], projectId: string | null) =>
   teams.filter((team) => team.projectId === null || team.projectId === projectId)
-
-/** Letters without accents, lowercased. */
-export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-
-/** How a message names an agent or a team: its name folded, runs of other characters as "-". */
-export const handleOf = (name: string) =>
-  fold(name)
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
 
 /** Whether `label` (or one of `keys`) holds the query, folded; an empty query holds everything. */
 export const matches = (query: string, label: string, keys: readonly string[] = []) => {

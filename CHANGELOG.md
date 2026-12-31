@@ -6,6 +6,16 @@ section is also the release's notes on GitHub.
 
 ## [Unreleased]
 
+### Security
+
+- **On a team server, only an admin can add a connector that runs a program.** A member's own connector of that kind stops working: ask an admin to add it for the team.
+- **A connector that gets a new address or program asks for the keys again,** so a saved key only goes where it was given. The activity log no longer keeps an address's token.
+- **A routine uses its creator's accounts,** also when it runs in a conversation of someone else.
+- **Telegram: each connected account gets only what belongs to its person,** and answers only their requests. On a team server, connect Telegram again after updating.
+- **Only an admin lends an agent a folder of the server,** and only inside the folders the server allows.
+- **Text from outside keeps an agent on its narrow access** when you try a reply again, give it access or connect a service.
+- **A browser that is signed out stops getting notifications,** and someone you stop sharing with loses the open document at once.
+
 ### Changed
 
 - **Zorel has a new design.** Everything is still there, with more room and less noise: a slim bar of icons instead of the wide sidebar,
@@ -37,6 +47,10 @@ section is also the release's notes on GitHub.
 - **The catalogs of agents and connectors are easier to browse,** by kind and with a page for each. Adding a connector of your own asks where it runs and how you
   sign in, in plain words, and a pasted .env fills the variables.
 - **Routines show their path as steps,** and each run is a line of steps with a check, a cross or the error where it stopped.
+- **One card for everything that waits for you,** in the conversation and in Notifications: what the agent wants, exactly what it holds, what happens if you allow it, and the action
+  on the button. Ask for a change says no and tells the agent what to do instead. Once decided, it folds into one line.
+- **See what an agent does in its browser.** A small window in the conversation shows the page, live while it works, with the agent's cursor and its last action; press it to see every action. Take over from the card or the panel; the page has a blue edge while it is yours, and Hand back returns it.
+- **What an agent keeps in memory shows at once,** as a quiet line under its reply with Undo. Press it to read it whole, edit it or move it.
 - **Memory's pages and map are redrawn,** and names on the map no longer cover each other.
 - **A meeting reads like a conversation:** notes and tasks first, then the transcript in bubbles you can select and copy.
 - **On a board, what you select gets a straight box** with a handle on each corner, whatever its shape.
@@ -83,6 +97,8 @@ section is also the release's notes on GitHub.
 
 - **The groundwork for WhatsApp.** The server can link a number, give a conversation to an agent and send its replies, asking you first. There is no screen for it yet,
   and the installers do not carry its program (`native/whatsapp`, under GPL-3.0) yet.
+- **Speak instead of typing.** The message box has a microphone: say it, and your words come as text for you to read before sending. The first time, it offers
+  the voice model to download. The audio is turned into text on the machine where Zorel runs and is not kept.
 - **Agents can make interactive pages:** a simulator, a calculator, a chart to explore. The page runs right under the reply, opens over the conversation, and keeps
   its versions like any artifact. Html files you upload run too. A page is shut off from Zorel and from the internet, and a link in it asks before opening.
   Pages run in the browser and in the phone app; the desktop app still shows them without their moving parts.
@@ -94,6 +110,14 @@ section is also the release's notes on GitHub.
 
 ### Fixed
 
+- **A routine that stopped to ask you something delivers its result** when it ends, on every channel you chose.
+- **Saving a document fails out loud:** when the disk or the database refuses a version, Zorel tries again instead of counting it as saved.
+- **A big sheet with a lot of formatting no longer stops the server** while it saves.
+- **TODAY and NOW show the real date** in what is saved and exported, and a CSV from Excel in Portuguese opens with its columns and numbers right.
+- **Saying yes to a request never writes over what changed while it waited:** the agent looks again first.
+- **Deleting a conversation keeps its copy of the project when it has files of yours git ignores,** like a .env.
+- **Stop also stops a reply that had not started,** a stopped reply counts what it spent, and a task handed to a teammate is not lost in a restart.
+- **Search finds words with or without accents in every alphabet,** and other people's conversations no longer push yours out of the results.
 - **A restart of the server no longer empties the screen:** titles and lists stay while it comes back.
 - **When an agent's program is not installed,** the reply says so and how to fix it.
 - **Back finds a page where you left it** instead of at its top, on the computer too.

@@ -2,7 +2,7 @@
 // message carries what surrounds it.
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { rmSync } from "node:fs"
+import { mkdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Repository, Store } from "#server/db"
@@ -92,6 +92,16 @@ test("the person gets the question when the asker's turn is stopped, running or 
       expect((yield* card).kind).toBe("question")
     }))
 })
+
+test("a task stopped while it waits for a free slot tells the agent that gave it", () =>
+  runWith(asking(() => ""), Effect.gen(function* () {
+    const { store, runtime, chat, taskChat } = yield* world()
+    yield* runtime.setMaxRunning(1)
+    yield* runtime.send({ chatId: chat.id, clientId: "a", text: "go" }) // "go" writes on for a moment, holding the one slot
+    yield* until(() => Effect.map(taskChat, (id) => id !== "" && runtime.busy(id)))
+    yield* runtime.interrupt(yield* taskChat)
+    yield* until(() => Effect.map(texts(store, chat.id), (m) => m.some((t) => t.includes("ended without an answer")) && m.at(-1) === "ok"))
+  })))
 
 test("a queued asker's turn dropped by Stop sends the question to the person", () =>
   runWith(asking(() => "8080"), Effect.gen(function* () {
@@ -215,6 +225,51 @@ test("a restart: an asker's turn still queued answers; one already over sends th
     }), path)
     for (const end of ["", "-wal", "-shm"]) rmSync(`${path}${end}`, { force: true })
   }
+})
+
+test("a restart cuts a task for good: whoever gave it hears so once; one that goes on, or waits for a task of its own, reports its result", async () => {
+  const dir = join(tmpdir(), `zorel-cut-${crypto.randomUUID()}`)
+  mkdirSync(dir)
+  const db = join(dir, "zorel.db")
+  const never = scripted(() => new Promise<string>(() => {}))
+  // As if the process died: rows left running, one with a command cut midway (never run again by itself).
+  const ids = await runWith(never, Effect.gen(function* () {
+    const { store, lead, helper, chat } = yield* world()
+    const task = (parent: string, title: string) =>
+      Effect.gen(function* () {
+        const c = yield* store.createChat({ projectId: null, agentIds: [helper.id], model: "x/y", title, taskOf: parent, taskBy: parent === chat.id ? lead.id : helper.id, parentId: parent })
+        yield* store.createTask({ chatId: parent, taskChatId: c.id, agentId: helper.id, byAgentId: parent === chat.id ? lead.id : helper.id, title })
+        return c.id
+      })
+    const cut = (chatId: string, command: boolean) =>
+      Effect.gen(function* () {
+        const t = yield* store.enqueueTurn({ chatId, agentId: helper.id, model: "x/y", clientId: null, depth: 0 })
+        yield* store.startTurn(t.id)
+        if (command) yield* store.addStep({ turnId: t.id, kind: "run", title: "deploy", tool: "run", args: "deploy", files: [], status: "running" })
+        yield* Effect.sleep("3 millis") // turns are read in the order they came
+      })
+    const [lost, resumed, parent] = [yield* task(chat.id, "Lost"), yield* task(chat.id, "Resumed"), yield* task(chat.id, "Parent")]
+    const child = yield* task(parent, "Child")
+    yield* cut(lost, true)
+    yield* cut(resumed, false)
+    yield* cut(parent, true)
+    yield* cut(child, false)
+    return { chat: chat.id, parent }
+  }), db)
+  const engine = scripted((t) => (t.last.includes("Status: done. went on") ? "Status: done. all of it" : t.last.includes("cut off") ? "Status: done. went on" : "ok"))
+  await runWith(engine, Effect.gen(function* () {
+    const store = yield* Store
+    yield* until(() => Effect.map(store.openTasks(), (t) => t.length === 0))
+    yield* until(() => Effect.map(store.turnsIn("queued"), (t) => t.length === 0))
+    const heard = (yield* texts(store, ids.chat)).filter((m) => m.includes("[Open the task]"))
+    expect(heard.map((m) => m.split("\n")[0]!.replace(/ \[Open.*/, "")).sort()).toEqual(['Status: done. all of it', 'Status: done. went on', 'The task "Lost" ended without an answer.'])
+  }), db)
+  await runWith(engine, Effect.gen(function* () {
+    const store = yield* Store
+    yield* Effect.sleep("100 millis")
+    expect((yield* texts(store, ids.chat)).filter((m) => m.includes("ended without an answer"))).toHaveLength(1) // once, also after another start
+  }), db)
+  rmSync(dir, { recursive: true, force: true })
 })
 
 test("approvals on a task still go to the person", () =>

@@ -22,7 +22,7 @@ import { RewindDialog, UndoDialog } from "./dialogs"
 import { FindBar } from "./find-bar"
 import { Markdown, MarkdownProvider, copyText, type MarkdownEnv } from "./markdown"
 import { m } from "./messages"
-import { agentName, chatTitle, handleOf, taskName } from "./model/labels"
+import { agentName, chatTitle, taskName } from "./model/labels"
 import { foreignAuthor } from "./people"
 import { followUpName, handoffsOf, turnMarks, waitsOnCard, wantedRows, workKey, type Row } from "./model/rules"
 import { foldable, foldedOf, partOf, resultOf, worksOf } from "./model/works"
@@ -34,7 +34,7 @@ import { useResource } from "../../state/resource"
 import { Composer, ComposerExtrasProvider, type ComposerHandle } from "./composer"
 import { Dock } from "./panels/dock"
 import { ChatProcesses, MemberPicker, Panels, PinnedTabs, useChatContext, useGitStatus, type ChangedTurn, type PanelRequest } from "./panels"
-import { projectCrew } from "../../shell/crew"
+import { handleOf, projectCrew } from "../../shell/crew"
 import { useShortcut } from "../../shell/shortcuts"
 import { TopBar } from "../../shell/top-bar"
 import { TraceOverlay } from "./trace-overlay"
@@ -270,7 +270,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
       decide,
       draft: (id, draft) => setDrafts((now) => ({ ...now, [id]: draft })),
       viewChanges: (turn) => setPanel({ open: true, request: { seq: ++seq.current, kind: "turn", turn } }),
-      openBrowser: (owner) => setPanel({ open: true, request: { seq: ++seq.current, kind: "browser", owner, full: true } }),
+      openBrowser: (owner, take) => setPanel({ open: true, request: { seq: ++seq.current, kind: "browser", owner, full: true, take } }),
       openArtifact: setArtifactOpen,
       forgetMemory: (id) => void engine.chats.forgetMemory(id).catch(report("forget")),
       continueChain: (note, text) => {
@@ -288,7 +288,6 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
           .decide(proposal.id, approve ? "approved" : "denied", approve && overrides ? { overrides } : {})
           .catch((error: unknown) => (onDecideFailed(error), setDeciding(false)))
       },
-      moveMemory: (id, scope) => void engine.chats.moveMemory(id, scope).catch(report("move memory")),
       toggle,
       copy,
       reply: (message) => replyTo.current(message),

@@ -36,6 +36,7 @@ const deviceRemoval = (params: ReadonlyArray<string>, ctx: Context): Capability 
 export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   // ---------- work: the conversation and one's own work ----------
   ["POST", "/api/activity", "work"],
+  ["POST", "/api/dictation", "work"], // one's own voice into text, kept nowhere
   ["POST", "/api/today/read", "work"],
   ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
   ["POST", "/api/tasks", "work"], // a task by hand, the person's own work in a chat they see (spec 030)

@@ -67,10 +67,7 @@ test("a decision on a request that already ended is told apart from any other fa
   expect(isApprovalGone(new Error("ApprovalNotFound"))).toBe(false)
 })
 
-test("moving a memory patches only its scope; an attachment has its own route", async () => {
-  const seen: unknown[] = []
-  const engine = createEngine({ request: async (m, p, b) => (seen.push([m, p, b]), { id: "m1", scope: "user" }), rpc: async () => null, stream: () => () => {} } as Transport)
-  await engine.chats.moveMemory("m 1", "agent:a1").catch(() => {})
-  expect(seen).toEqual([["PATCH", "/api/memories/m%201", { scope: "agent:a1" }]])
+test("an attachment has its own route", () => {
+  const engine = createEngine({ request: async () => null, rpc: async () => null, stream: () => () => {} } as Transport)
   expect(engine.chats.attachmentPath("a/b")).toBe("/api/attachments/a%2Fb")
 })

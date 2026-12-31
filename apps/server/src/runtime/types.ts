@@ -21,7 +21,7 @@ export interface SendInput {
 // What a routine run's message marks on its turn (routines.ts): `automatic` counts the turn against the hourly cap; `quiet`
 // ends the turn without a message when its reply is NOTHING_TO_REPORT, and then `promptId` (the run's prompt, the message
 // that started it) is hidden from the chat. Null promptId: not a quiet run.
-export type TurnMark = { readonly automatic: boolean; readonly quiet: boolean; readonly promptId: string | null }
+export type TurnMark = { readonly automatic: boolean; readonly quiet: boolean; readonly promptId: string | null; readonly personId: string | null }
 
 // A turn that ended. messageId is null only for a quiet turn (no reply was saved).
 export type FinishedTurn = { readonly turnId: string; readonly chatId: string; readonly clientId: string | null; readonly state: "completed" | "failed" | "interrupted"; readonly messageId: string | null; readonly error: string | null; readonly cost: number | null; readonly quiet: boolean }
@@ -53,7 +53,7 @@ export interface RuntimeService {
   readonly setPaused: (paused: boolean) => Effect.Effect<void>
   readonly setMaxRunning: (max: number) => Effect.Effect<void>
   readonly setMaxPerChat: (max: number) => Effect.Effect<void>
-  readonly decide: (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) => Effect.Effect<void, ApprovalNotFound | AdminsOnly>
+  readonly decide: (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string, personId?: string) => Effect.Effect<void, ApprovalNotFound | AdminsOnly>
   // Spec 013: a routine flow's step waits for the person (a write, an "Ask me"), with no turn behind it. The card goes
   // to the routine's chat and Needs you like any other; "Always allow" saves the rule on the agent.
   readonly requestApproval: (req: RunStepApproval) => Effect.Effect<{ readonly outcome: ApprovalOutcome; readonly reason: string | null }>

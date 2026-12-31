@@ -3,6 +3,11 @@ import { defineMessages } from "../../state/messages"
 
 export const m = defineMessages({
   en: {
+    wants: "Wants to {action}",
+    needs: "Needs {name} to go on",
+    ifYes: "If you approve, {what}.",
+    askChange: "Ask for a change",
+    whatChange: "What should change?",
     failed: "{agent} couldn’t answer: {why}",
     failedNext: "{agent} couldn’t answer: {why}. Next try: {time}",
     failedYou: "{agent} stopped and needs you: {why}",
@@ -24,6 +29,11 @@ export const m = defineMessages({
     budget: "the conversation reached its limit of turns"
   },
   "pt-BR": {
+    wants: "Quer {action}",
+    needs: "Precisa do {name} para continuar",
+    ifYes: "Se permitir, {what}.",
+    askChange: "Pedir mudança",
+    whatChange: "O que deve mudar?",
     failed: "{agent} não conseguiu responder: {why}",
     failedNext: "{agent} não conseguiu responder: {why}. Nova tentativa: {time}",
     failedYou: "{agent} parou e precisa de você: {why}",

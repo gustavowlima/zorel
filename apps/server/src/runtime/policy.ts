@@ -5,6 +5,7 @@ import type { Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent, WorkStep } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "#server/memory/chat"
+import type { Usage } from "../engines"
 import { STEP_RESULT_CHARS } from "../repo/steps"
 
 export { STEP_RESULT_CHARS }
@@ -158,6 +159,19 @@ export function replyTiming() {
 }
 export const TEXT_BATCH = Duration.millis(100) // batched deltas
 
+/** What these add up to. A part without a price leaves the whole without one, unless it spent nothing. */
+export const totalOf = (parts: ReadonlyArray<Usage & { readonly cost?: number | null }>) => {
+  const used = parts.filter((p) => p.inputTokens + p.outputTokens > 0)
+  return (used.length ? used : parts.slice(-1)).reduce<{ inputTokens: number; outputTokens: number; cachedTokens: number; cost: number | null }>(
+    (sum, p) => ({
+      inputTokens: sum.inputTokens + p.inputTokens,
+      outputTokens: sum.outputTokens + p.outputTokens,
+      cachedTokens: sum.cachedTokens + (p.cachedTokens ?? 0),
+      cost: sum.cost === null || p.cost === null ? null : sum.cost + (p.cost ?? 0)
+    }),
+    { inputTokens: 0, outputTokens: 0, cachedTokens: 0, cost: 0 }
+  )
+}
 // The event that says how a turn ended.
 export const TURN_END_EVENT = { completed: "turn-completed", failed: "turn-failed", interrupted: "interrupted" } as const
 /** The steps a cut turn had finished (its saved rows), as its reply keeps them. */

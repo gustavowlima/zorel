@@ -22,7 +22,8 @@ vi.mock("../../platform", async (importOriginal) => ({
     kind: "tauri",
     call: async (command: string, args: unknown) => {
       ctl.invokes.push([command, args])
-      return command === "engine_download" ? new Uint8Array([1, 2, 3]).buffer : undefined
+      if (command !== "engine_download") return undefined
+      return String((args as { path?: string }).path).startsWith("/api/browser/picture") ? new TextEncoder().encode(JSON.stringify({ picture: "AQID", url: "https://www.shop.example/x" })).buffer : new Uint8Array([1, 2, 3]).buffer
     },
     openChannel: () => ({ id: new Promise(() => {}), mute() {} }),
     supports: () => true
@@ -145,14 +146,17 @@ test("Edit opens the creation form filled with the proposal; what is changed sho
 
 // ---------- memory chip, approval gone, copies ----------
 
-test("a memory an agent kept here can move to another owner", async () => {
+test("a memory an agent kept here opens whole, and can move to another owner", async () => {
   ctl.answers["/api/memories"] = [{ id: "mem1", scope: "user", kind: "fact", title: "", text: "Likes tabs", state: "active", origin: "auto", chatId: "c1", agentId: "a1", createdAt: 500, confirmedAt: 500 }]
   ctl.answers["/api/agents"] = [agent("a1", "Ana"), agent("a2", "Rex")]
   await open()
   await push(snapshot([message("m1")]))
-  await screen.findByText("Likes tabs")
-  fireEvent.click(screen.getByRole("button", { name: "Move" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Move to Rex's notes" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Saved to memory: Likes tabs" }))
+  const memory = within(await screen.findByRole("dialog", { name: "Memory" }))
+  expect(memory.getByText("Likes tabs")).toBeTruthy()
+  fireEvent.click(memory.getByRole("button", { name: "More actions" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Move…" }))
+  fireEvent.click(await screen.findByRole("option", { name: /Rex/ }))
   await waitFor(() => expect(ctl.requests.some(([m, p, b]) => m === "PATCH" && p === "/api/memories/mem1" && JSON.stringify(b) === JSON.stringify({ scope: "agent:a2" }))).toBe(true))
 })
 
@@ -252,4 +256,26 @@ test("a picture in your bubble opens the viewer, whose Open original hands the f
   fireEvent.click(within(viewer).getByRole("button", { name: "Close" }))
   fireEvent.click(screen.getByRole("button", { name: "notes.pdf" }))
   await waitFor(() => expect(ctl.invokes).toContainEqual(["open_attachment", { id: "doc1", name: "notes.pdf" }]))
+})
+
+// ---------- the browser an agent used ----------
+
+test("the newest reply that opened a page shows its picture and opens to what was done, an older one only its line, and looking at the tabs shows nothing", async () => {
+  const page = { tool: "browser_navigate", args: '{"url":"https://shop.example/x"}', status: "ok", result: "Opened Shop — https://shop.example/x" }
+  await open()
+  await push(snapshot([
+    message("m1", { role: "assistant", agentId: "a1", text: "First", steps: [page], turnId: "t1" }),
+    message("m2", { role: "assistant", agentId: "a1", text: "Second", steps: [page], turnId: "t2", at: 2000 }),
+    message("m3", { role: "assistant", agentId: "a1", text: "Third", steps: [{ ...page, tool: "browser_tabs", args: "{}" }], turnId: "t3", at: 3000 })
+  ]))
+  await waitFor(() => expect(screen.getAllByAltText("The browser now")).toHaveLength(1))
+  const cards = screen.getAllByRole("region", { name: "Ana's browser: Shop" })
+  expect(cards).toHaveLength(2)
+  const card = within(cards[1]!)
+  expect(card.getByText("shop.example/x")).toBeTruthy()
+  const did = card.getByRole("button", { expanded: false })
+  expect(did.textContent).toContain("“Shop”")
+  fireEvent.click(did)
+  expect(card.getAllByRole("listitem")).toHaveLength(1)
+  expect(ctl.invokes.filter(([, a]) => String((a as { path?: string }).path).startsWith("/api/browser/picture"))).toEqual([["engine_download", { path: "/api/browser/picture?chat=c1&owner=a1" }]])
 })

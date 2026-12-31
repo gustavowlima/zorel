@@ -255,6 +255,10 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-sentence { line-height: var(--leading-body); }
 .mem-forgotten { color: var(--color-text-muted); }
 .mem-actions { display: flex; align-items: center; gap: 6px; flex: none; color: var(--color-text-muted); }
+/* A fact by itself in a dialog: no row around it, and its actions under the text. */
+.mem-fact-alone .mem-fact { min-height: 0; padding: 0; background: none; }
+.mem-fact-alone .mem-fact-main { flex-direction: column; align-items: stretch; gap: 16px; }
+.mem-fact-alone .mem-actions { justify-content: flex-end; }
 .mem-actions .zr-icon-button { color: var(--color-text-muted); }
 .mem-actions .zr-icon-button[aria-pressed="true"] { color: var(--color-accent-text); }
 .mem-actions .zr-icon-button[aria-pressed="true"] svg { fill: currentColor; }

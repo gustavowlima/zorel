@@ -439,6 +439,22 @@ test("Connectors on a team, as a member: each row says whose it is, the team's c
   await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ name: "Hugging Face", personal: true }))
 })
 
+test("Connectors on a team, as a member: nothing that runs a command on the server is offered", async () => {
+  fake.answer.team = teamOf("member")
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = [teamServer("p1", "ana")]
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  expect(await screen.findByTestId("conn-add-huggingface")).toBeTruthy()
+  expect(screen.queryByTestId("conn-add-playwright")).toBeNull()
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+  click(await screen.findByTestId("mcp-add-custom"))
+  expect(await screen.findByText(/Only an admin can add a connector that runs a command/)).toBeTruthy()
+  expect(screen.getByPlaceholderText("https://mcp.example.com/mcp")).toBeTruthy() // an address is what it asks for
+  expect(screen.queryByText("This computer")).toBeNull()
+})
+
 test("Connectors on a team: a custom connector that needs a key asks each person for their own until they have connected", async () => {
   fake.answer.team = teamOf("member")
   fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }

@@ -152,3 +152,14 @@ describe("recompute", () => {
     expect(e.value(tab.id, tab.rows[999]!, c)).toBe(1_001_000 + 198)
   })
 })
+
+test("TODAY and NOW are of now for a caller that gives no time (the server's saves and exports)", () => {
+  const wb = book({ A1: "=TODAY()", A2: "=NOW()" })
+  const tab = wb.tabs[wb.tabOrder[0]!]!
+  const today = () => Math.floor(Date.now() / 86_400_000) + 25_569
+  const before = today()
+  const e = new Engine(wb)
+  const [day, now] = [e.value(tab.id, tab.rows[0]!, tab.cols[0]!), e.value(tab.id, tab.rows[1]!, tab.cols[0]!)]
+  expect([before, today()]).toContain(day as number) // midnight may pass in between
+  expect(Math.floor(now as number)).toBe(day as number) // one moment for the whole engine
+})

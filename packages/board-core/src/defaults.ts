@@ -97,4 +97,3 @@ export const radiusOf = (el: Pick<BoardElement, "type" | "style" | "w" | "h">): 
 }
 
 export const resolveStyle = (el: Pick<BoardElement, "type" | "style">): ResolvedStyle => ({ ...STYLE_DEFAULTS[el.type], ...el.style })
-export const strokeWidthOf = (el: Pick<BoardElement, "type" | "style">): number => STROKE_WIDTH[el.type][el.style.strokeWidth ?? "regular"]

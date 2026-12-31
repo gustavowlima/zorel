@@ -73,7 +73,7 @@ export const makeBase = Effect.gen(function* () {
     // ponytail: in memory per chat, lost on restart (the agent just reads the page again)
     pagesReadBy: new Map<string, Map<string, number>>(),
     artifactPorts: { current: undefined as ArtifactPorts | undefined }, // registered by the live core (live/service.ts) when it starts
-    workers: new Map<string, { kicked: boolean; signal: Deferred.Deferred<void> }>(),
+    workers: new Map<string, { kicked: boolean; signal: Deferred.Deferred<void>; readonly routing: Set<string> }>(), // routing: turns whose agent is being picked
     running,
     cut: new Set<string>(), // turns the pause is stopping: they go back to the queue and go on at Resume (worker.ts)
     ending: new Set<string>(), // turns only saving their reply: the pause lets them finish

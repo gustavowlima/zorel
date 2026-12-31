@@ -1,9 +1,9 @@
 import { accountOf, forgetsTokens, isSignedIn, startSignIn } from "#server/connectors/oauth"
-import { Api, type ToolInfo } from "@zorel/contracts"
+import { AdminsOnly, Api, type McpServer, type ToolInfo } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { Store } from "../db"
-import { forgetConnector, forgetSignIns, mcpEnv, hasOwnEnv, mcpEnvName, mergeMcpEnv, Secrets } from "../secrets"
+import { forgetConnector, forgetKeys, forgetSignIns, mcpEnv, hasOwnEnv, mcpEnvName, mergeMcpEnv, Secrets } from "../secrets"
 import { Actor } from "#server/access/access"
 import { Actions, Audit, changed } from "#server/access/audit"
 import { Runtime } from "../runtime"
@@ -11,9 +11,25 @@ import { optionsOf, toolState } from "#server/routines/flows"
 import { permissionsOf } from "#server/access/permissions"
 import { resultText, Tools } from "#server/connectors/tools"
 import { notFound, projectOk } from "./route-helpers"
-import { Connections } from "#server/connectors/connections"
+import { Connections, mayRun } from "#server/connectors/connections"
 import { decidable } from "#server/access/visibility"
 import { found } from "./shared"
+
+// Where a connector's keys go: its address, or the program with its arguments (one of them may be an address).
+const destination = (s: Pick<McpServer, "url" | "command" | "args">) => JSON.stringify(s.url ? [s.url] : [s.command, ...s.args])
+// The audit log's view of it: a token may be anywhere in the address or the arguments, so only the host and how many there are.
+const addressOf = (url: string) => (URL.canParse(url) ? `${new URL(url).protocol}//${new URL(url).host}/…` : url && "…")
+const recorded = (before: McpServer, after: McpServer, keys: ReadonlyArray<string>) => {
+  const { before: b, after: a } = changed(before, after, keys)
+  const hide = (field: "url" | "args", show: (s: McpServer) => string) => {
+    if (!(field in a)) return
+    b[field] = show(before)
+    a[field] = show(after) === b[field] ? `${show(after)} (changed)` : show(after)
+  }
+  hide("url", (s) => addressOf(s.url))
+  hide("args", (s) => String(s.args.length))
+  return { before: b, after: a }
+}
 
 export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
   Effect.gen(function* () {
@@ -28,6 +44,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("create", ({ payload: { env, personal, ...input } }) =>
         Effect.gen(function* () {
           const ownerId = yield* connections.ownerFor(personal ?? false) // the team's is an admin's; a member's own is theirs alone
+          if (!mayRun(input.url, (yield* Actor).role)) return yield* new AdminsOnly()
           if (!(yield* projectOk(store, input.projectId))) return yield* notFound()
           if (input.auth === "oauth" && !input.url) return yield* new HttpApiError.BadRequest()
           const server = yield* store.createMcpServer({ ...input, ownerId, auth: input.auth ?? "none", envKeys: Object.keys(env) })
@@ -42,14 +59,18 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           const before = yield* connections.getManaged(params.id)
           const next = { ...before, name: payload.name ?? before.name, command: payload.command ?? before.command, args: payload.args ?? before.args, url: payload.url ?? before.url, auth: payload.auth ?? before.auth }
           // Checked on the result: the address may come from what's stored, not from this request.
+          if (!mayRun(next.url, (yield* Actor).role)) return yield* new AdminsOnly()
           if (next.auth === "oauth" && !next.url) return yield* new HttpApiError.BadRequest()
           const me = (yield* Actor).id
-          const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id, me), env) // "" keeps the stored value (see mergeMcpEnv)
+          // Keys belong to where they were given for: elsewhere, everyone's go, and only what this request brings is kept.
+          const moved = destination(before) !== destination(next)
+          const merged = env && mergeMcpEnv(moved ? {} : mcpEnv(secrets, params.id, me), env) // "" keeps the stored value (see mergeMcpEnv)
+          if (moved) yield* forgetKeys(secrets, params.id)
           if (forgetsTokens(before, next)) yield* forgetSignIns(secrets, params.id)
           if (merged) yield* secrets.set(mcpEnvName(params.id, me), Object.keys(merged).length ? JSON.stringify(merged) : "")
-          const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
+          const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(env && merged && { envKeys: Object.keys(moved ? env : merged) }) }))
           yield* hub.close(params.id) // the open client still uses the old address, command or credentials; once the new ones are stored, so a turn can't connect with the old in between
-          yield* audit.record(Actions.mcpUpdated, { target: after, ...changed(before, after, [...Object.keys(payload), ...(merged ? ["envKeys"] : [])]) })
+          yield* audit.record(Actions.mcpUpdated, { target: after, ...recorded(before, after, [...Object.keys(payload), ...(merged ? ["envKeys"] : [])]) })
           return after
         }).pipe(Effect.uninterruptible) // credentials, record and open client change together
       )
@@ -75,7 +96,9 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
         Effect.gen(function* () {
           const server = yield* connections.get(params.id)
           if (server.auth === "oauth") return yield* new HttpApiError.BadRequest()
-          const me = (yield* Actor).id
+          const { id: me, role } = yield* Actor
+          // A program reads more than its key from these (NODE_OPTIONS runs code): a member gives only the names it was added with.
+          if (!mayRun(server.url, role) && Object.keys(env).some((name) => !server.envKeys.includes(name))) return yield* new HttpApiError.BadRequest()
           yield* secrets.set(mcpEnvName(server.id, me), Object.keys(env).length ? JSON.stringify(env) : "")
           yield* hub.close(server.id, me)
         })
