@@ -28,6 +28,7 @@ import { Terminals } from "#server/workspace/terminals"
 import { Workspace } from "#server/workspace/workspace"
 import { Git } from "#server/git/git"
 import type { ArtifactPorts } from "../turn-tools/context"
+import { WhatsApp } from "#server/whatsapp/numbers"
 import type { Budgets } from "./budget"
 import type { Events } from "./events"
 import type { Failover } from "./failover"
@@ -67,6 +68,7 @@ export const makeBase = Effect.gen(function* () {
     services: yield* Effect.context<Store | Engines | DataDir>(),
     desktop: makeDesktopApps(desktopCli(dataDir)), // the computer apps' last numbered lists (spec 008)
     computers: yield* Computers, // agents' own Linux computers (spec 009)
+    whatsapp: yield* WhatsApp, // the linked numbers (spec 065)
     inBackground: <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.forkIn(work, background),
     // ponytail: in memory per chat, lost on restart (the agent just reads the page again)
     pagesReadBy: new Map<string, Map<string, number>>(),

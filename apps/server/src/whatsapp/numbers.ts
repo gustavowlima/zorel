@@ -1,0 +1,140 @@
+// The linked numbers: one program each, started, watched and started again. What a number is doing now (its state, its QR
+// code) lives here in memory; the session's keys are the program's file, in <data>/whatsapp.
+import { BunServices } from "@effect/platform-bun"
+import type { WhatsAppNumber, WhatsAppProblem } from "@zorel/contracts"
+import { Context, Deferred, Effect, FiberMap, Layer, PubSub } from "effect"
+import { mkdirSync } from "node:fs"
+import { rm } from "node:fs/promises"
+import { join } from "node:path"
+import { People } from "#server/access/access"
+import { Actions, Audit } from "#server/access/audit"
+import { Store } from "#server/db"
+import { DataDir } from "#server/storage/data-dir"
+import { type Arrival, receive } from "./incoming"
+import { makeOutgoing } from "./outgoing"
+import { type Link, LinkFailed, openLink, WhatsAppProgram } from "./program"
+import { type LinkEvent, PROTOCOL } from "./protocol"
+import { PACE } from "./rules"
+
+type Now = Pick<WhatsAppNumber, "state" | "problem" | "qr">
+const STOPPED: Now = { state: "stopped", problem: null, qr: null }
+
+const makeWhatsApp = Effect.gen(function* () {
+  const store = yield* Store
+  const audit = yield* Audit
+  const people = yield* People
+  const program = yield* WhatsAppProgram
+  const folder = join(yield* DataDir, "whatsapp")
+  const running = yield* FiberMap.make<string>()
+  const arrivals = yield* PubSub.unbounded<Arrival>()
+  const states = new Map<string, Now>()
+  const links = new Map<string, Link>()
+  const set = (id: string, now: Partial<Now>) => Effect.sync(() => void states.set(id, { ...STOPPED, ...now }))
+  /** Only an owner or admin has numbers that work: someone who no longer is one stops being answered for. */
+  const runs = (personId: string) => ["owner", "admin"].includes(people.role?.(personId) ?? "member")
+
+  // The phone that scanned: the same one again, a new one (what was here is another person's), or one already linked here,
+  // which would answer everyone twice.
+  const paired = (id: string, phone: string) =>
+    Effect.gen(function* () {
+      const number = yield* store.whatsappNumber(id)
+      if (!number || (yield* store.whatsappTwin(id, phone))) return false
+      if (number.phone !== phone) {
+        if (number.phone) yield* store.forgetWhatsappConversations(id)
+        yield* store.updateWhatsappNumber(id, { phone })
+        yield* audit.record(Actions.whatsappLinked, { target: number, actor: { type: "user", id: number.ownerId } })
+      }
+      return true
+    })
+
+  // One life of the program: until it stops for a reason a person must see, or it dies.
+  const live = (id: string, command: ReadonlyArray<string>, linking: boolean) =>
+    Effect.gen(function* () {
+      const over = yield* Deferred.make<WhatsAppProblem | "died">()
+      const stop = (why: WhatsAppProblem) => Effect.asVoid(Deferred.succeed(over, why))
+      let connected = false
+      const on = (e: LinkEvent): Effect.Effect<void> => {
+        switch (e.method) {
+          case "ready":
+            return e.params.protocol === PROTOCOL ? Effect.void : stop("client_outdated")
+          case "qr":
+            return set(id, { state: "linking", qr: { code: e.params.code, expiresAt: e.params.expires } })
+          case "connected":
+            return Effect.flatMap(paired(id, e.params.phone), (ours) => {
+              connected ||= ours
+              return ours ? set(id, { state: "connected" }) : stop("taken")
+            })
+          case "disconnected":
+            return e.params.reason === "network" || e.params.retrying ? set(id, { state: "connecting" }) : stop(e.params.reason)
+          default:
+            return Effect.flatMap(receive(store, id, e), (arrived) => (arrived ? Effect.asVoid(PubSub.publish(arrivals, arrived)) : Effect.void))
+        }
+      }
+      // A cause here can hold what a contact wrote (a database error names its values): never logged.
+      const link = yield* openLink(command, join(folder, `${id}.db`), (e) => Effect.catchCause(on(e), () => Effect.logWarning(`whatsapp: a ${e.method} event was lost`)))
+      yield* Effect.acquireRelease(Effect.sync(() => links.set(id, link)), () => Effect.sync(() => links.delete(id)))
+      yield* link.connect(linking).pipe(Effect.catch((e) => (e.code === "gone" ? Deferred.succeed(over, "died") : stop(e.code === "not_linked" ? "logged_out" : "connect_failed"))))
+      const why = yield* Effect.raceFirst(Deferred.await(over), Effect.as(link.ended, "died" as const))
+      if (why === "taken") yield* Effect.ignore(link.logout)
+      return { why, connected }
+    }).pipe(Effect.scoped, Effect.catchTag("LinkFailed", () => Effect.succeed({ why: "died" as const, connected: false })), Effect.provide(BunServices.layer))
+
+  const keep = (id: string, command: ReadonlyArray<string>, linking: boolean) =>
+    Effect.gen(function* () {
+      let wait = PACE.restartMs
+      for (let first = true; ; first = false) {
+        yield* set(id, { state: first && linking ? "linking" : "connecting" })
+        const { why, connected } = yield* live(id, command, first && linking)
+        const linked = (yield* store.whatsappNumber(id))?.phone
+        if (why !== "died" || !linked) return yield* set(id, { state: "stopped", problem: why === "died" ? "crashed" : why })
+        yield* set(id, { state: "connecting" })
+        yield* Effect.logWarning("whatsapp: the program ended; starting it again")
+        if (connected) wait = PACE.restartMs
+        yield* Effect.sleep(wait)
+        wait = Math.min(wait * 2, PACE.restartMaxMs)
+      }
+    })
+
+  const start = (id: string, linking: boolean) =>
+    Effect.gen(function* () {
+      const command = program()
+      if (!command) return yield* new LinkFailed({ code: "gone" })
+      yield* Effect.sync(() => mkdirSync(folder, { recursive: true, mode: 0o700 }))
+      yield* set(id, { state: linking ? "linking" : "connecting" })
+      yield* FiberMap.run(running, id, keep(id, command, linking))
+    })
+
+  /** Unlinks a number and erases everything of it here. False: WhatsApp wasn't told, so the phone still lists the device. */
+  const remove = (id: string) =>
+    Effect.gen(function* () {
+      const linked = (yield* store.whatsappNumber(id))?.phone
+      const link = links.get(id)
+      const told = link ? yield* Effect.orElseSucceed(link.logout, () => false) : false
+      yield* FiberMap.remove(running, id)
+      states.delete(id)
+      yield* store.removeWhatsappNumber(id)
+      yield* Effect.promise(() => Promise.all(["", "-wal", "-shm", "-journal"].map((end) => rm(join(folder, `${id}.db${end}`), { force: true }))))
+      return told || !linked
+    })
+
+  yield* store.unconfirmWhatsapp
+  if (program()) yield* Effect.forEach((yield* store.whatsappNumbers()).filter((n) => n.phone && runs(n.ownerId)), (n) => Effect.ignore(start(n.id, false)), { discard: true })
+
+  return {
+    available: () => program() !== undefined,
+    now: (id: string): Now => states.get(id) ?? STOPPED,
+    runs,
+    link: (id: string) => start(id, true),
+    contacts: (id: string) => Effect.suspend(() => links.get(id)?.contacts ?? new LinkFailed({ code: "gone" })),
+    remove,
+    arrivals,
+    /** The person is done answering in it: the agent goes on. */
+    resume: (conversationId: string) =>
+      Effect.tap(store.updateWhatsappConversation(conversationId, { pausedUntil: null }), () => PubSub.publish(arrivals, { conversationId, from: "resumed" } satisfies Arrival)),
+    ...makeOutgoing(store, runs, (id) => (states.get(id)?.state === "connected" ? links.get(id) : undefined))
+  }
+})
+
+export class WhatsApp extends Context.Service<WhatsApp, Effect.Success<typeof makeWhatsApp>>()("WhatsApp") {
+  static readonly layer = Layer.effect(WhatsApp, makeWhatsApp)
+}

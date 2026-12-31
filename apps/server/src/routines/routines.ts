@@ -19,7 +19,7 @@ import { listsChanged } from "#server/lib/changes"
 import { ask } from "#server/memory/chat"
 import { type DataDir } from "#server/storage/data-dir"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows"
-import { type RoutineRow, type RunRow, Store } from "#server/db"
+import { type Repository, type RoutineRow, type RunRow, Store } from "#server/db"
 import { cheapModel, type Engines } from "#server/engines"
 import { dayStartDue, forRun, inQuiet, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs"
 import { RoutineFibers } from "./routine-fibers"
@@ -112,13 +112,17 @@ const runChat = (r: RoutineRow, at: number) =>
 // turn counts toward the teammate, not toward this routine's agent. Read from the store on every run, so a restart keeps it.
 const overAutomaticCap = (routine: RoutineRow) =>
   Effect.gen(function* () {
-    const store = yield* Store
+    const over = yield* atAutomaticCap(yield* Store, routine.agentId)
+    if (over) yield* Effect.logWarning("automatic routine run refused: the agent is at its hourly limit", { routineId: routine.id, agentId: routine.agentId, ...over })
+    return over !== undefined
+  })
+/** The limit and the count when the agent used up its hour; undefined: it may still start by itself. */
+export const atAutomaticCap = (store: Repository, agentId: string) =>
+  Effect.gen(function* () {
     const limit = parseMaxAutomatic(yield* store.preference(MAX_AUTOMATIC_KEY))
-    if (limit === 0) return false
-    const used = yield* store.automaticTurnsSince(routine.agentId, Date.now() - AUTOMATIC_WINDOW_MS)
-    if (used < limit) return false
-    yield* Effect.logWarning("automatic routine run refused: the agent is at its hourly limit", { routineId: routine.id, agentId: routine.agentId, limit, used })
-    return true
+    if (limit === 0) return undefined
+    const used = yield* store.automaticTurnsSince(agentId, Date.now() - AUTOMATIC_WINDOW_MS)
+    return used < limit ? undefined : { limit, used }
   })
 
 // Starts a run: the cheap check first (a watched connector with "look first"), then the message to the agent with

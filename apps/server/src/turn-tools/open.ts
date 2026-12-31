@@ -24,6 +24,7 @@ import { ASK_TOOL, deferredServers, findToolsTool, KNOWLEDGE_TOOLS, MEETINGS_TOO
 import { reach } from "#server/connectors/connections"
 import { exposedName, freeName, NO_TOOLS, type Session, textResult, type ToolDef } from "#server/connectors/tools"
 import { ownedStore } from "#server/access/visibility"
+import { INSIDE } from "#server/whatsapp/rules"
 import { access } from "./access"
 import { ARTIFACT_TOOLS, artifacts, focusNote } from "./artifacts"
 import { ask } from "./ask"
@@ -46,8 +47,9 @@ import { team } from "./team"
 import { answer } from "./tool-effects"
 import { vault, VAULT_TOOLS } from "./vault"
 import { wait, WAIT_TOOL } from "./wait"
+import { whatsapp, whatsappReach, WHATSAPP_TOOLS } from "./whatsapp"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, wait, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, comments]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, wait, tasks, team, remote, memory, skills, routines, knowledge, meetings, access, computer, desktopApps, browser, vault, whatsapp, connectorTools, readResults, artifacts, docs, sheets, boards, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -139,6 +141,9 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const useless = yield* idleTools(rt, chat, agent, mem)
     for (const t of [...TEAM_TOOLS, TASK_TOOL, REVIEW_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...(rt.engines.runsCommands?.(row.model) === false ? [] : [WAIT_TOOL]), MEETINGS_TOOL, ...(agent?.builtin === "meetings" ? [OPEN_WORK_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    // WhatsApp (spec 065): only once there is a conversation this agent may touch from here.
+    const contact = yield* whatsappReach(rt, chat, row, agent, person)
+    if (contact.reach.length) for (const t of WHATSAPP_TOOLS) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Artifacts (spec 044): read and edit documents, sheets and boards live, with the agent shown as present.
     // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.
     const focus = row.artifactContext ?? undefined // kept on the turn: a failover attempt or a retry has it too
@@ -155,7 +160,9 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     rt.pagesReadBy.set(chat.id, pagesRead)
     const dispatch: TurnToolCtx["call"] = (name, args) => {
       if (!allows(name)) return Effect.succeed(textResult(`You don't have ${name}: the user turned it off for you.`, true))
-      return Effect.suspend(() => {
+      // In a contact's chat, what a tool brings from elsewhere must not leave without the person's OK: kept from here on.
+      const marked = contact.own && !INSIDE.includes(name) ? store.updateWhatsappConversation(contact.own.id, { readElsewhere: true }) : Effect.void
+      return Effect.andThen(marked, Effect.suspend(() => {
         const open = new Map<string, WorkStep>() // this call's steps still running
         return (HANDLERS[name] ?? routeCall)(
           {
@@ -166,7 +173,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
           name,
           args
         ).pipe(Effect.onInterrupt(() => Effect.forEach([...open.values()], (s) => finish(s, "refused", STEP_CUT), { discard: true })))
-      })
+      }))
     }
     // The one place a tool runs: the engines call it and wait for a promise. A refusal is an answer; anything else that
     // goes wrong rejects, as a handler that throws would. When the turn is over, what its tools were doing stops too.

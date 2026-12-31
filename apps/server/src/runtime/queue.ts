@@ -7,6 +7,7 @@ import { answerSetting } from "./chat-model"
 import { members } from "#server/memory/chat"
 import { mentioned } from "#server/memory/context"
 import type { TurnRow } from "../db"
+import { NO_ACTOR } from "#server/access/access"
 import { accountOwner } from "#server/access/visibility"
 import type { RuntimeCore } from "./core"
 import { ev } from "./policy"
@@ -40,7 +41,13 @@ export const makeQueue = (rt: RuntimeCore) => {
       return queued
     })
   const queueTurn = (chat: Chat, entry: QueueEntry) => Effect.map(queueTurns(chat, [entry]), (q) => q[0]!)
-  const personOfTurn = (chatId: string, row: Pick<TurnRow, "personId">) => (row.personId ? Effect.succeed(row.personId) : accountOwner(store, chatId))
+  // A WhatsApp contact's chat, and any task that came from it, speaks for nobody, whoever wrote there: what a stranger says
+  // must not meet anyone's memory, accounts or logins (spec 065).
+  const personOfTurn = (chatId: string, row: Pick<TurnRow, "personId">) =>
+    Effect.gen(function* () {
+      if (yield* store.whatsappOfChat(chatId)) return NO_ACTOR.id
+      return row.personId ?? (yield* accountOwner(store, chatId))
+    })
 
   const addUserMessage = (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside = false, authorPersonId: string | null = null) =>
     Effect.gen(function* () {
