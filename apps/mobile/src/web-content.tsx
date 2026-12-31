@@ -1,9 +1,11 @@
 "use dom"
 // What only a browser draws, inside the phone's own web view (an Expo DOM component): an SVG, a Mermaid diagram, an HTML page and
-// a PDF. The same rules as on the desktop: an SVG is an <img>, so nothing in it runs or asks the network, and a page sits
-// in an <iframe sandbox="">, with no scripts. The web view has no bridge to the phone besides the functions passed here.
+// a PDF. The same rules as on the desktop: an SVG is an <img>, so nothing in it runs or asks the network, and a page an
+// agent wrote runs in a frame of its own with no network (packages/ui/src/page-document.ts). The web view has no bridge to the phone besides the functions passed here.
 import { type DrawingKind, readySvg, svgTitle, svgUrl } from "@zorel/ui/drawing/svg"
+import { PAGE_SANDBOX } from "@zorel/contracts/page"
 import { drawn } from "@zorel/ui/native-tokens"
+import { pageDocument, pageSaid } from "@zorel/ui/page-document"
 import type { DOMProps } from "expo/dom"
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 
@@ -19,6 +21,7 @@ type Props = {
   large: boolean // fills the screen and zooms, instead of taking the drawing's height
   onReady: () => Promise<void>
   onFailed: () => Promise<void>
+  onLink?: (url: string) => Promise<void> // a web link pressed in a page
   dom?: DOMProps
 }
 
@@ -67,9 +70,18 @@ function Drawing({ kind, text, name, large, onReady, onFailed }: Shown & { kind:
 }
 
 // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the page is on screen
-function Page({ text, name, onReady }: Shown) {
-  useEffect(() => void onReady(), [])
-  return <iframe title={name} sandbox="" srcDoc={text} style={{ display: "block", width: "100vw", height: "100vh", border: 0, background: "#fff", colorScheme: "light" }} />
+function Page({ text, name, onReady, onLink }: Shown) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  useEffect(() => {
+    void onReady()
+    const listen = (event: MessageEvent) => {
+      const said = event.source === frame.current?.contentWindow ? pageSaid(event.data) : undefined
+      if (said && "link" in said) void onLink?.(said.link)
+    }
+    window.addEventListener("message", listen)
+    return () => window.removeEventListener("message", listen)
+  }, [])
+  return <iframe ref={frame} title={name} sandbox={PAGE_SANDBOX} srcDoc={pageDocument(text)} style={{ display: "block", width: "100vw", height: "100vh", border: 0, background: "#fff", colorScheme: "light" }} />
 }
 
 type Doc = import("pdfjs-dist").PDFDocumentProxy

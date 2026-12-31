@@ -53,8 +53,10 @@ export interface MessageBoxProps {
   onEscape?: (() => void) | undefined
   /** At the top of the box (the context chips of a chat beside an artifact). */
   bar?: ReactNode
-  /** Between the text and Send (who answers, the model, the context ring). */
+  /** Under the text (who answers, the model, the context ring). On a phone a chat's box shows them only while it is in use. */
   tools?: ReactNode
+  /** In the tools' place, always in sight: what is missing before anyone can answer. */
+  notice?: ReactNode
   initialText?: string
   initialFiles?: File[]
   /** Every change of the text or of the files (Home keeps what wasn't sent). */
@@ -77,6 +79,8 @@ function MarkView({ mark }: { mark: MenuOption["mark"] }) {
     A touch screen's fields are 16px (styles.css): the mirror too, or the caret leaves the letters. */
 const BOX_LAYER = "col-start-1 row-start-1 m-0 min-w-0 border-0 p-0 [font:inherit] leading-[inherit] tracking-[inherit] [overflow-wrap:anywhere] whitespace-pre-wrap"
 const FILE_CHIP = "flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-control pr-1 pl-2.5 text-small text-fg-secondary"
+/** On a phone the tools fold away until the box (or a list one of them opened) is in use. */
+const FOLDED = "phone:invisible phone:grid-rows-[0fr] phone:transition-[grid-template-rows,visibility] phone:duration-(--dur-fast) phone:ease-out motion-reduce:transition-none phone:group-focus-within/box:visible phone:group-focus-within/box:grid-rows-[1fr] phone:has-[[aria-expanded=true]]:visible phone:has-[[aria-expanded=true]]:grid-rows-[1fr]"
 /** + and Send: 32px, 44px under a finger. */
 const SIDE = "size-8 min-w-0 flex-none touch:size-11"
 const PICTURE = "relative size-14 overflow-hidden rounded-item border border-border bg-control"
@@ -105,7 +109,7 @@ function chipStyle(mark: MenuOption["mark"]): React.CSSProperties {
   return { background: `color-mix(in srgb, ${hue} 18%, var(--color-bg-raised))`, color: hue }
 }
 
-export function MessageBox({ placeholder, large = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
+export function MessageBox({ placeholder, large = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, notice, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
   const [text, setText] = useState(initialText)
   const [files, setFiles] = useState<Pending[]>(() => (initialFiles ?? []).map((file) => ({ key: `f${++counter}`, file, url: preview(file) })))
   const [error, setError] = useState<string | null>(null)
@@ -136,7 +140,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     }
   }, [text])
   useEffect(() => {
-    if (autoFocus) area.current?.focus()
+    if (autoFocus && !touchScreen()) area.current?.focus() // on a phone the person comes to read: a tap opens the box
   }, [autoFocus])
   useEffect(() => () => filesRef.current.forEach(release), [])
   useEffect(() => { onTextChange?.(text) }, [text])
@@ -343,7 +347,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
-          "relative flex flex-col rounded-sheet border border-border bg-surface",
+          "group/box relative flex flex-col rounded-sheet border border-border bg-surface",
           showDrop && "inset-ring inset-ring-accent-line"
         )}
         data-testid="composer-box"
@@ -354,7 +358,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         onDrop={onDrop}
       >
         {/* Two layers: what you say, and under it where it goes and who does it. */}
-        <div className="-m-px flex flex-col rounded-[inherit] border border-border bg-raised p-3">
+        <div className={cx("-m-px flex flex-col rounded-[inherit] border border-border bg-raised p-3", !large && "phone:p-1.5")}>
         {above}
         {bar ? <div className="flex flex-wrap items-center gap-2 pb-2">{bar}</div> : null}
         {files.length > 0 && (
@@ -409,7 +413,11 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         </div>
         </div>
         </div>
-        {tools && <div className="flex min-w-0 items-center gap-1 px-2 py-1.5">{tools}</div>}
+        {notice ? <div className="flex min-w-0 items-center px-3 py-1.5">{notice}</div> : tools && (
+          <div className={cx("grid", !large && FOLDED)}>
+            <div className="min-h-0 overflow-hidden"><div className="flex min-w-0 items-center gap-1 px-2 py-1.5">{tools}</div></div>
+          </div>
+        )}
         <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => {
           attach([...(event.target.files ?? [])])
           event.target.value = ""

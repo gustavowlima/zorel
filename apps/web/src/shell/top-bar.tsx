@@ -57,7 +57,7 @@ export function TopBar({ title, sub, crumbs, back, children }: { title: string; 
   const controls = useContext(PageControlsSlot)
   const place = !back && crumbs === undefined // a place of its own, not a step inside one
   return (
-    <TopBarPortal><TopBarRow className="h-(--topbar-h) border-b border-border px-(--page-pad) phone:h-auto phone:border-b-0 phone:px-0">
+    <TopBarPortal><TopBarRow className={cx("h-(--topbar-h) border-b border-border px-(--page-pad) phone:h-auto phone:border-b-0 phone:px-0", sub && "phone:gap-y-0 phone:py-1.5")}>
       {/* The bar's sides line up with the page's: the chevron itself, not its button, stands on that edge. */}
       {back && crumbs === undefined && <span className="-ml-1.75 inline-flex flex-none phone:-ml-2.5 phone:[&_svg]:size-5.5"><BackButton label={back.label} onPress={back.onPress} /></span>}
       {crumbs ?? (

@@ -11,6 +11,7 @@
     "./board": "./src/board.ts",
     "./invite": "./src/invite.ts",
     "./hex-color": "./src/hex-color.ts",
+    "./page": "./src/page.ts",
     "./refs": "./src/refs.ts",
     "./comments": "./src/comments.ts",
     "./browser": "./src/browser.ts",

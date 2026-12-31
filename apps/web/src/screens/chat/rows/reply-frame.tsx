@@ -1,5 +1,5 @@
 // A reply's frame: the face at the left, the name in the agent's colour and the time on one line beside it (and, while it
-// runs, Stop at the far right), the reply's column under them.
+// runs, Stop at the far right), the reply's column under them. On a phone the column starts under the face: it takes the whole width.
 import { AgentFace, cx, hueColor } from "@zorel/ui"
 import { AgentHover } from "./agent-card"
 import type { CSSProperties, ReactNode } from "react"
@@ -17,12 +17,12 @@ export interface Who {
 
 export function ReplyFrame({ who, time, state = "idle", column, tail, end }: { who: Who | undefined; time?: string | undefined; state?: FaceState; column: ReactNode; tail?: ReactNode; end?: ReactNode }) {
   return (
-    <div className="flex gap-3.5 phone:gap-3" data-face={state}>
+    <div className="relative flex gap-3.5" data-face={state}>
       {/* A reply that goes on from the one above keeps the face's place empty, so its words stay in the column. */}
-      <span className="w-7 flex-none">{who ? <AgentFace name={who.name} color={who.color} position={who.position} size={28} working={state === "working"} /> : null}</span>
+      <span className="w-7 flex-none phone:absolute">{who ? <AgentFace name={who.name} color={who.color} position={who.position} size={28} working={state === "working"} /> : null}</span>
       <div className="relative flex min-w-0 flex-1 flex-col">
         {who ? (
-          <div className="mb-0.5 flex items-center gap-2">
+          <div className="mb-0.5 flex items-center gap-2 phone:mb-1.5 phone:min-h-7 phone:pl-9.5">
             <AgentHover agentId={who.agentId}>
               <span className="relative touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3 text-body leading-body font-semibold text-[color-mix(in_srgb,var(--hue)_62%,white)]" style={{ "--hue": hueColor(who.color, who.position) } as CSSProperties}>{who.name}</span>
             </AgentHover>

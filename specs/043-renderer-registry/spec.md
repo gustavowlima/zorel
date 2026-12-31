@@ -249,7 +249,7 @@ Not verified: Shiki JS engine on WebKitGTK; native PDF embedding behaviour per w
 | 3 Code-fence previews (closed only) | Later (phase 6) | no user pain reported; `splitBlocks` already gives closed blocks |
 | 4 Lazy heavy viewers | Now, with the registry | no heavy renderer yet; rule needed before the first one lands |
 | 5 Named caps + truncated line | Now | caps scattered (fs-ops.ts:86,97), no visible "too large" reason in the panel |
-| 6 HTML preview sandbox | Later / owner question | no HTML path today; desktop CSP is null (F2) |
+| 6 HTML preview sandbox | Built 2026-12-31 (web, phone) | runs in `page-frame.html` with its own policy, no network at all; the desktop app keeps the script-less preview |
 | 7 Async highlight with caps | Later (phase 3) | ponytail note files.tsx:7; chat code plain (markdown.tsx:95) |
 | 8 Remote images opt-in | Owner question | alt-only is a deliberate rule (markdown.tsx:4,153) |
 | 9 Local file links → panel | Later (phase 5) | links only http/mailto (markdown.tsx:33); terminal parser `/`-only (F6) |

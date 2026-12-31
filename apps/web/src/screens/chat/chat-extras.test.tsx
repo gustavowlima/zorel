@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router"
 import { ASK_TOOL_NAME } from "@zorel/client"
 import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { platform } from "../../platform"
 
 const ctl = vi.hoisted(() => ({
   emit: (_event: unknown): void => {},
@@ -209,6 +210,22 @@ test("a reply shows one card per artifact it wrote, which opens over the chat an
   const dialog = await screen.findByRole("dialog", {}, { timeout: 10_000 })
   fireEvent.keyDown(dialog, { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+}, 20_000)
+
+test("a page an agent made runs under its reply where pages run, and opens over the chat", async () => {
+  ctl.answers["/api/artifacts/d1"] = { ...artifactMeta, kind: "html", title: "Loan", excerpt: "" }
+  await open()
+  const shell = platform as { kind: string }
+  shell.kind = "web"
+  try {
+    await push(snapshot([message("m1", { role: "assistant", agentId: "a1", text: "Done", steps: [wrote("zorel_page_write", "d1")] })]))
+    const page = await screen.findByRole("region", { name: "Loan" })
+    await waitFor(() => expect(ctl.invokes.some(([name, args]) => name === "engine_download" && String((args as { path: string }).path).includes("/api/artifacts/d1/"))).toBe(true))
+    fireEvent.click(within(page).getByRole("button", { name: "Expand" }))
+    expect(await screen.findByRole("dialog", {}, { timeout: 10_000 })).toBeTruthy()
+  } finally {
+    shell.kind = "tauri"
+  }
 }, 20_000)
 
 test("an artifact in the trash draws no card", async () => {

@@ -2,6 +2,7 @@
 .chat-scroll::-webkit-scrollbar { display: none; }
 /* The thread fades out above the composer instead of being cut at its edge; the list keeps the same space under its last row so the end stays clear. */
 .chat-scroll { flex: 1; overflow-y: auto; overflow-anchor: none; outline: none; scrollbar-width: none; mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+@media (max-width: 760px) { .chat-scroll { mask-image: linear-gradient(to bottom, transparent, #000 20px calc(100% - 32px), transparent); } }
 @keyframes chat-enter { from { opacity: 0; transform: translateY(8px); } }
 @keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes chat-pulse { 50% { opacity: 0.35; } }

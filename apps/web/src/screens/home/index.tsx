@@ -253,6 +253,7 @@ export default function Home() {
                 sources={sources}
                 blocked={blocked}
                 onSubmit={submit}
+                notice={missing === "ai" && <SetupNotice missing="ai" />}
                 tools={<div className="flex min-w-0 flex-wrap items-center gap-1 whitespace-nowrap">
                   <Who crew={chosen === null ? crew : members.length > 1 ? members : []} callable={callableNow} single={members[0]} onPick={setChosen} />
                   <Select
@@ -265,7 +266,6 @@ export default function Home() {
                   <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
                 </div>}
               />
-              {missing === "ai" && <SetupNotice missing={missing} />}
               {noAgent && (
                 <Card className="mt-2 flex flex-wrap items-center gap-3">
                   <div className="min-w-52 flex-1">

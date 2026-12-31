@@ -583,16 +583,28 @@ test("a card that ended folds to its title, and opens to its lines", async () =>
   expect(within(card).getAllByRole("listitem")).toHaveLength(2)
 })
 
-test("while its card is out of sight a request is one line over the box, and its question is answered from there", async () => {
-  await openRequest([part("A"), part("B")], [asks])
+const cardOutOfSight = () => {
   const measured = HTMLElement.prototype.getBoundingClientRect
   Element.prototype.getBoundingClientRect = function (this: Element) { return this.hasAttribute("data-work") ? ({ top: 900, bottom: 1000 } as DOMRect) : measured.call(this as HTMLElement) }
   delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect
+}
+
+test("while its card is out of sight a request is one line over the box, and its question is answered from there", async () => {
+  await openRequest([part("A"), part("B")], [asks])
+  cardOutOfSight()
   await push(snapshot([...split, message("m3", { text: "Meanwhile.", at: 2500 })]))
   const bottom = screen.getByTestId("chat-bottom")
   expect(await within(bottom).findByRole("button", { name: /Launch posts\s*· 0%/ })).toBeTruthy()
   fireEvent.click(within(bottom).getByRole("button", { name: "Answer: Part A" }))
   expect(await screen.findByRole("dialog")).toBeTruthy()
+})
+
+test("a request the header shows is not repeated over the box while nothing waits for you", async () => {
+  await openRequest([part("A"), part("B")])
+  cardOutOfSight()
+  await push(snapshot([...split, message("m3", { text: "Meanwhile.", at: 2500 })]))
+  expect(screen.getByRole("button", { name: /^Launch posts · / })).toBeTruthy()
+  expect(within(screen.getByTestId("chat-bottom")).queryByRole("button", { name: /Launch posts/ })).toBeNull()
 })
 
 // ---- a command an agent left running (spec 063) ----
@@ -672,9 +684,7 @@ test("an ended command says so in words when its output is empty or no longer ke
 test("out of sight, the last command left running is the line over the box, and the way to what it prints", async () => {
   ctl.answers["/api/chats/c1/waits"] = [left("w1"), left("w2"), later("t1")] // the time is neither shown nor counted
   await open()
-  const measured = HTMLElement.prototype.getBoundingClientRect
-  Element.prototype.getBoundingClientRect = function (this: Element) { return this.hasAttribute("data-work") ? ({ top: 900, bottom: 1000 } as DOMRect) : measured.call(this as HTMLElement) }
-  delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect
+  cardOutOfSight()
   await push(snapshot([message("m1", { text: "Running.", at: Date.now() })]))
   const line = await within(screen.getByTestId("chat-bottom")).findByRole("button", { name: /Suite w2/ })
   expect(line.textContent).toBe("Suite w2· 6m · 1 more")

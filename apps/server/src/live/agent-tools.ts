@@ -2,8 +2,10 @@
 // (`DocsPort`, `SheetHost`, `BoardAccess`) and this file backs all three with the one `Rooms` instance. Access is the
 // room's: `agent` needs edit (`writable`), `reader` needs view. A turn holds one session per artifact (presence, the two
 // version cuts with the turn's run id) and `finishTurn` ends them when the turn closes (turn-tools/open.ts).
+import { MAX_PAGE } from "@zorel/contracts/page"
 import { Deferred, Effect, Exit, Option } from "effect"
 import type * as Y from "yjs"
+import { bytesOf } from "../artifacts/blob-store/blob-store"
 import { docVersion } from "../artifacts/kinds/board"
 import { KIND_ADAPTERS } from "../artifacts/kinds/index"
 import type { CommentServiceShape } from "../artifacts/comments/service"
@@ -42,19 +44,35 @@ const TROUBLE: Readonly<Record<string, string>> = {
 const said = (e: { readonly _tag: string }) => new ToolRefusal({ message: TROUBLE[e._tag] ?? "That did not work." })
 const refuse = <A, E extends { readonly _tag: string }>(work: Effect.Effect<A, E>) => Effect.mapError(work, said)
 
-/** The four general artifact tools over the services (access is theirs). `readOutline` opens the live room for a read. */
+/** The general artifact tools over the services (access is theirs). `readOutline` opens the live room for a read. */
 function artifactsPort(api: { reader: ArtifactReaderShape; writer: ArtifactWriterShape }, readOutline: (ctx: TurnToolCtx, id: string) => Effect.Effect<{ doc: Y.Doc }, ToolRefusal>): ArtifactsPort {
   return {
     list: (ctx, f) => api.reader.list(principalOf(ctx), { ...f, limit: 50 }),
     read: (ctx, id) =>
       Effect.gen(function* () {
         const meta = yield* refuse(api.reader.get(principalOf(ctx), id))
+        if (meta.kind === "html") {
+          const file = yield* refuse(api.reader.open(principalOf(ctx), id))
+          if (file.size > MAX_PAGE) return { meta, version: meta.currentVersion, text: "(this page is too large to read here)" }
+          const bytes = yield* file.body().pipe(Effect.flatMap(bytesOf), Effect.catchTag("BlobIo", Effect.die), refuse)
+          return { meta, version: meta.currentVersion, text: new TextDecoder().decode(bytes) }
+        }
         if (meta.source !== "own" || !(meta.kind in KIND_ADAPTERS)) return { meta, version: meta.currentVersion, text: "(no outline for this kind: open it with its own viewer)" }
         const opened = yield* readOutline(ctx, id)
         const kind = meta.kind as keyof typeof KIND_ADAPTERS
         return { meta, version: docVersion(opened.doc), text: KIND_ADAPTERS[kind].outline(opened.doc, {}) }
       }),
     create: (ctx, input) => refuse(api.writer.create(asker(ctx), { ...input, chatId: ctx.chat.id, ...(ctx.chat.projectId && { projectId: ctx.chat.projectId }) })),
+    page: (ctx, { id, title, html }) =>
+      Effect.gen(function* () {
+        const file = { contentType: "text/html", bytes: new TextEncoder().encode(html) }
+        if (!id) return yield* refuse(api.writer.upload(asker(ctx), { name: `${title}.html`, title, contentType: file.contentType, body: file.bytes, chatId: ctx.chat.id, ...(ctx.chat.projectId && { projectId: ctx.chat.projectId }) }))
+        const who = principalOf(ctx)
+        const meta = yield* refuse(api.reader.get(who, id))
+        if (meta.kind !== "html") return yield* new ToolRefusal({ message: `"${meta.title}" is a ${meta.kind}, not a page: change it with its own tool.` })
+        yield* refuse(api.writer.writeVersion(who, id, { ...file, author: { type: who.type, id: who.id, runId: ctx.row.id } }))
+        return meta
+      }),
     share: (ctx, id) => refuse(api.reader.share(asker(ctx), id)),
     setShare: (ctx, id, share) => refuse(api.writer.setShare(asker(ctx), id, share))
   }

@@ -50,10 +50,10 @@ const LINE = "flex min-h-(--control-h-xs) items-center gap-3 px-3 text-small tex
 const LINE_BUTTON = cx(BARE, "flex min-w-0 flex-1 items-center gap-1 hover:text-fg-secondary")
 const GO = <ChevronRight size={16} className="ml-auto flex-none text-fg-dim" aria-hidden />
 
-/** What goes on out of sight, in one line. A request first: how far along, what waits for the person, and the way to its card. Else the last command left running, and the way to what it prints. */
-export function WorkLine({ hidden, onShow }: { hidden: ReadonlySet<string>; onShow: (id: string) => void }) {
+/** What goes on out of sight, in one line. `inHeader`: the request the header already shows, said here only when it waits for an answer. A request first: how far along, what waits for the person, and the way to its card. Else the last command left running, and the way to what it prints. */
+export function WorkLine({ hidden, inHeader, onShow }: { hidden: ReadonlySet<string>; inHeader: string | undefined; onShow: (id: string) => void }) {
   const { works, waits, actions } = useChatCtx()
-  const away = works.filter((w) => !w.ended && hidden.has(w.id))
+  const away = works.filter((w) => !w.ended && hidden.has(w.id) && (w.id !== inHeader || w.parts.some((p) => p.approval)))
   const asked = askedIn(away)[0]
   const to = away.find((w) => w.parts.some((p) => p.approval && p.approval === asked?.approval)) ?? away.at(-1)
   if (!to) {

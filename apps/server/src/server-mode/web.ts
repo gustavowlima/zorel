@@ -16,6 +16,7 @@ import { claimLimit, peerOf, type ServerIdentity } from "#server/devices/devices
 import { ENDED, type LiveSessions } from "./live-sessions"
 import { clip, codeFailure, issueCode, pairingOffer, peekCode, useCode } from "#server/devices/pairing"
 import type { ServerMode } from "./server-mode"
+import { PAGE_POLICY, PAGE_SANDBOX } from "@zorel/contracts/page"
 import { PROFILE_PHOTO_MAX_BYTES, type WebProfile } from "@zorel/contracts/routes"
 import { profilePhoto, profileUsage } from "./web-profile"
 import { pushKey, subscriptionOf } from "#server/devices/web-push"
@@ -90,6 +91,15 @@ export function securityHeaders(mode: ServerMode): Record<string, string> {
     "x-frame-options": "DENY",
     "cross-origin-opener-policy": "same-origin"
   }
+}
+
+// The one file that does run inline scripts: the empty frame a page an agent wrote runs in (apps/web page-frame.tsx). `sandbox`
+// takes its origin away, so it reaches nothing of ours even if opened by itself, and nothing in it touches the network.
+export const PAGE_FRAME = "/page-frame.html"
+export const pageFrameHeaders: Readonly<Record<string, string>> = {
+  "content-security-policy": `sandbox ${PAGE_SANDBOX}; ${PAGE_POLICY}; frame-ancestors 'self'`,
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer"
 }
 
 // What a failed sign-in, sign-up or reset answers: the app (apps/web) owns the words for each code.
@@ -437,7 +447,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions, id
         const asset = Bun.file(target)
         const bytes = new Uint8Array(yield* Effect.promise(() => asset.arrayBuffer()))
         const small = gzipFor(target, asset.type, bytes, req.headers["accept-encoding"])
-        return HttpServerResponse.uint8Array(small ?? bytes, { contentType: asset.type, headers: { ...headers, vary: "accept-encoding", ...(small && { "content-encoding": "gzip" }), "cache-control": index ? "no-cache" : cacheOf(path) } })
+        return HttpServerResponse.uint8Array(small ?? bytes, { contentType: asset.type, headers: { ...(path === PAGE_FRAME ? pageFrameHeaders : headers), vary: "accept-encoding", ...(small && { "content-encoding": "gzip" }), "cache-control": index ? "no-cache" : cacheOf(path) } })
       })
     )
   // Whether this server still waits for its first owner: the sign-up page hides its "sign in" link then, as /login would

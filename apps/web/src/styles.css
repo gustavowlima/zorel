@@ -26,12 +26,12 @@
   :root { --control-h-xs: 32px; --control-h-sm: 40px; --control-h: 44px; --control-h-lg: 48px; --nav-h: 44px; --menu-row-h: 44px; }
   input, select, textarea, [contenteditable="true"]:not(.cm-content) { font-size: max(16px, var(--type, 16px)) !important; }
 }
-/* A phone reads as its own apps do: a step larger than at a desk, and at the text size the person chose for the phone.
-   --type is the body: 16px, or what the system says (iOS below; Android scales 1rem), up to 22px. The spacing stays in px. */
+/* A phone reads a step larger than a desk, and at the text size the person chose for the phone.
+   --type is the body: 16px, or a point under what the system says (iOS below; Android scales 1rem), up to 22px. The spacing stays in px. */
 @media (max-width: 760px) {
   :root {
     --spacing: 4px; --page-pad: 16px; --dialog-pad-x: 16px; --topbar-h: 56px; --row-h: 68px;
-    --type: clamp(16px, 1rem, 22px);
+    --type: clamp(16px, calc(1rem - 1px), 22px);
     --text-label: calc(var(--type) * 0.8125); --text-small: calc(var(--type) * 0.875); --text-small-sm: var(--text-small); --text-body: var(--type); --text-body-sm: var(--type); --text-body-xs: var(--text-small);
     --text-lead: calc(var(--type) * 1.0625); --text-title: calc(var(--type) * 1.25);
     --leading-label: calc(var(--type) * 1.125); --leading-small: calc(var(--type) * 1.25); --leading-body: calc(var(--type) * 1.4375); --leading-lead: calc(var(--type) * 1.5); --leading-title: calc(var(--type) * 1.5);

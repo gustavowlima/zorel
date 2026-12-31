@@ -28,6 +28,8 @@ const keyOf = (row: Row) => row.key
 const typeOf = (row: Row) => row.kind
 const MAINTAIN_END = { animated: false } as const
 const MAINTAIN_POSITION = { data: true } as const
+/** Over the conversation: a fill nothing shows through, resting or pointed at. */
+const FLOATING = "bg-raised data-[hovered]:bg-[color-mix(in_srgb,var(--color-text)_8%,var(--color-bg-raised))]"
 const Spacer = ({ height }: { height: number }) => <div style={{ height }} aria-hidden />
 
 /** A request that waits on the person: its card (`data-request`) is in the row `key`; `atEnd`: at the end of the chat, where the reply being written is. */
@@ -236,13 +238,13 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asks = 
       <ScrollRail className="phone:hidden" items={marked.map((x) => x.mark)} activeId={active} label={m("railLabel")} onSelect={(id) => goTo(id, "start")} />
       <span className="absolute right-6 bottom-3 flex items-center gap-2">
         {next ? (
-          <Button variant="secondary" size="sm" onPress={() => goTo(next.key, next.atEnd ? "end" : "center")}>
+          <Button variant="secondary" size="sm" className={FLOATING} onPress={() => goTo(next.key, next.atEnd ? "end" : "center")}>
             <AgentFace {...next.face} size={18} />
             {next.label}
             {unseen.length > 1 ? <span className="text-fg-muted tabular-nums">+{unseen.length - 1}</span> : null}
           </Button>
         ) : null}
-        {away ? <IconButton icon={ArrowDown} label={m("jumpToLatest")} variant="secondary" onPress={jump} /> : null}
+        {away ? <IconButton icon={ArrowDown} label={m("jumpToLatest")} variant="secondary" className={FLOATING} onPress={jump} /> : null}
       </span>
     </div>
   )
