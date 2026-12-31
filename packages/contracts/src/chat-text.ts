@@ -122,24 +122,62 @@ export function shownCopies(worktrees: Readonly<Record<string, { branch: string;
 
 // ---------- the browser an agent used in a reply ----------
 
-const DID = ["navigate", "read", "click", "type", "press", "hover", "select", "scroll", "wait", "tabs", "back", "upload", "dialog"]
+const DID = ["navigate", "read", "click", "type", "press", "hover", "select", "scroll", "wait", "back", "upload", "dialog"]
 const didOf = (tool: string): string => {
   const did = tool.replace(/^browser_/, "").replace(/^snapshot$/, "read")
   return DID.includes(did) ? did : "steps"
 }
+/** The address a step opened; undefined when it says none (a step recovered after a restart keeps its args cut short). */
+const urlOf = (args: string): string | undefined => {
+  try {
+    const url = (JSON.parse(args) as { url?: unknown } | null)?.url
+    return typeof url === "string" && url ? url : undefined
+  } catch {
+    return undefined
+  }
+}
 
-/** Its last action (a key of `browser.card.did`) and the address it ended on, when a step says it; undefined: no browser in this reply. */
-export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args">>): { did: string; host: string | undefined } | undefined {
-  const used = steps.filter((s) => s.tool.startsWith("browser_")).reverse()
-  if (!used[0]) return undefined
-  const hosts = used.flatMap((s) => {
-    if (didOf(s.tool) !== "navigate") return []
-    try {
-      const url = (JSON.parse(s.args) as { url?: unknown } | null)?.url
-      return typeof url === "string" && url ? [/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url] : []
-    } catch {
-      return [] // a step recovered after a restart keeps its args cut short
+/** The page a browser step left open, as its result says it (browser-tools.ts pageLine): "Opened Shop — https://shop.example". */
+const pageOf = (result: string) => {
+  const [, title, url] = /^(?:Opened|Page:|.*\bNow:) (.*) — (https?:\S+)$/m.exec(result) ?? []
+  return url ? { title: title === "(untitled)" ? undefined : title, url } : undefined
+}
+
+/** What one line of a result says was done, and on what: `Clicked "Buy".`, `Typed in "E-mail".`, `Opened Shop — https://…`. */
+const SAID: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Opened (.*) — https?:\S+$/, "navigate"], [/^Clicked(?: "(.*?)")?\./, "click"], [/^Typed(?: in "(.*?)")?(?:\.| and)/, "type"], [/^Pressed (\S+)\./, "press"],
+  [/^Hovered(?: "(.*?)")?\./, "hover"], [/^Selected (.*)\.$/, "select"], [/^Scrolled/, "scroll"], [/^"(.*)" is on the page/, "wait"], [/^Waited (.*)\.$/, "wait"]
+]
+const saidIn = (line: string): { did: string; about: string } | undefined => {
+  for (const [form, did] of SAID) {
+    const found = form.exec(line)
+    if (found) return { did, about: found[1] === "(untitled)" ? "" : (found[1] ?? "") }
+  }
+  return undefined
+}
+
+/** Everything the reply did in the browser, in order (`did`: a key of `browser.card.did`); a call of many steps gives one each. */
+export function browserActions(steps: ReadonlyArray<Pick<Step, "tool" | "result"> & { status: string }>): ReadonlyArray<{ did: string; about: string; status: string }> {
+  return steps.filter((s) => s.tool.startsWith("browser_") && s.tool !== "browser_tabs").flatMap((s) => {
+    if (s.tool === "browser_run") {
+      const each = [...s.result.matchAll(/^\d+\. (.*)$/gm)].flatMap(([, line]) => saidIn(line!) ?? [])
+      if (each.length > 0) return each.map((one) => ({ ...one, status: s.status }))
     }
+    const line = s.result.split("\n", 1)[0]!
+    return [{ did: didOf(s.tool), about: saidIn(line)?.about ?? (didOf(s.tool) === "read" ? pageOf(line)?.title ?? "" : ""), status: s.status }]
   })
-  return { did: didOf(used[0].tool), host: hosts[0] }
+}
+
+/** Its last action (a key of `browser.card.did`) and the page it ended on, when a step says it; undefined: no page in this reply. */
+export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args" | "result">>): { did: string; title: string | undefined; host: string | undefined } | undefined {
+  // The tabs themselves (listed, changed, closed) are no page: only one opened at an address counts.
+  const used = steps
+    .filter((s) => s.tool.startsWith("browser_"))
+    .map((s) => ({ tabs: s.tool === "browser_tabs", did: s.tool === "browser_tabs" ? "navigate" : didOf(s.tool), page: pageOf(s.result), asked: urlOf(s.args) }))
+    .filter((s) => !s.tabs || s.asked)
+    .reverse()
+  if (!used[0]) return undefined
+  const last = used.find((s) => s.page || (s.did === "navigate" && s.asked))
+  const url = last?.page?.url ?? last?.asked
+  return { did: used[0].did, title: last?.page?.title, host: url && (/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url) }
 }

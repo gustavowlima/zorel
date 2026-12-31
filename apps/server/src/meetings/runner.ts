@@ -15,9 +15,9 @@ import { type Body, CallFailed } from "./bot"
 import { beginNotes, writeNotes } from "./generate"
 import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL } from "./keys"
 import { meetingAddress, openMeet } from "./meet"
-import { DEFAULT_SPEECH_MODEL, isSpeechModel, type LocalSpeechModelId, prepareMeetingModel } from "./model"
+import { DEFAULT_SPEECH_MODEL, isSpeechModel, prepareMeetingModel } from "./model"
 import { chatCommand, chatLines, isOwnerName, MAX_ASKED, spokenCommand } from "./commands"
-import { localTranscriber, openRouterTranscriber, type Transcribe } from "./transcriber"
+import { openRouterTranscriber, sharedTranscriber, type Transcribe } from "./transcriber"
 
 export interface Call {
   readonly meetingId: string
@@ -198,7 +198,6 @@ export class MeetingRunner extends Context.Service<MeetingRunner, { readonly bod
     // What writing the notes needs, kept to run it after the call (and the call's scope) is over.
     const services = yield* Effect.context<Store | Secrets | Engines | DataDir>()
     const background = yield* Effect.scope
-    const transcribers = new Map<LocalSpeechModelId, ReturnType<typeof localTranscriber>>()
     // The model chosen in settings, read when each call starts; it downloads first if it is not installed.
     const prepare = Effect.gen(function* () {
       const saved = yield* store.preference(MEETING_SPEECH_MODEL)
@@ -211,11 +210,7 @@ export class MeetingRunner extends Context.Service<MeetingRunner, { readonly bod
       }
       // Always check the files first: a model deleted in settings downloads again instead of running from memory.
       const directory = yield* prepareMeetingModel(root, id)
-      const cached = transcribers.get(id)
-      if (cached) return yield* cached
-      const created = localTranscriber(directory, id)
-      transcribers.set(id, created)
-      return yield* created
+      return yield* sharedTranscriber(directory, id)
     })
     // A request made in the call: an open action of the meeting, with the person who asked as its owner.
     const people = yield* People

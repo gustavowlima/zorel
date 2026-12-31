@@ -118,6 +118,7 @@ import { Mail } from "./mail"
 import { MatchCase } from "./match-case"
 import { Maximize } from "./maximize"
 import { Mention } from "./mention"
+import { Mic } from "./mic"
 import { Minus } from "./minus"
 import { More } from "./more"
 import { Move } from "./move"
@@ -313,6 +314,7 @@ export const ICONS: Readonly<Record<IconName, ZIcon>> = {
   "match-case": MatchCase,
   "maximize": Maximize,
   "mention": Mention,
+  "mic": Mic,
   "minus": Minus,
   "more": More,
   "move": Move,

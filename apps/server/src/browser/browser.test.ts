@@ -102,14 +102,17 @@ test.skipIf(!chrome)(
     const input = /textbox "Email" \[ref=(e\d+)\]/.exec(snap)?.[1]
     const button = /button "Buy" \[ref=(e\d+)\]/.exec(snap)?.[1]
     expect(input && button).toBeTruthy()
-    await run(runBrowserTool(b, "chat-1", "browser_type", { ref: input, text: "a@b.c" }))
-    await run(runBrowserTool(b, "chat-1", "browser_click", { ref: button }))
+    // Each says what it acted on, by its name on the page; never what was typed.
+    expect(await run(runBrowserTool(b, "chat-1", "browser_type", { ref: input, text: "a@b.c" }))).toBe('Typed in "Email".')
+    expect(await run(runBrowserTool(b, "chat-1", "browser_click", { ref: button }))).toStartWith('Clicked "Buy". Now: Shop — ')
+    expect(b.lastAct("chat-1")).toMatchObject({ tool: "browser_click", done: true, x: expect.any(Number), y: expect.any(Number) })
     expect(await run(runBrowserTool(b, "chat-1", "browser_snapshot", {}))).toContain('heading "ok a@b.c"')
     expect((await run(b.tabs("chat-2"))).length).toBe(0) // another chat has its own tabs
 
     // One call, several steps; a confirm is dismissed by default and reported, or accepted when asked.
     const ask = /button "Ask" \[ref=(e\d+)\]/.exec(await run(runBrowserTool(b, "chat-1", "browser_snapshot", {})))?.[1]
     const did = await run(runBrowserTool(b, "chat-1", "browser_run", { steps: [{ click: ask }] }))
+    expect(did).toStartWith('1. Clicked "Ask".\nPage: Shop — ')
     expect(did).toContain('heading "no"')
     expect(did).toContain('Dialogs: confirm "Sure?" → dismissed')
     await run(runBrowserTool(b, "chat-1", "browser_dialog", { accept: true }))

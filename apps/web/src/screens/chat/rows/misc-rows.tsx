@@ -1,14 +1,15 @@
 // The timeline's smaller rows: the chat's summary of its earlier messages, a memory an agent kept here, the empty chat
 // and its loading state, and the notes between messages.
 import { t } from "@zorel/i18n"
-import { Button, Collapse, EmptyState, Menu } from "@zorel/ui"
-import { RowCard } from "./parts"
+import { Button, Collapse, cx, EmptyState } from "@zorel/ui"
+import { useState } from "react"
+import { BARE, RowCard } from "./parts"
 import { Brain, Agent } from "@zorel/icons"
 import { Loading } from "../../../components/loaded"
 import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
 import { agentName } from "../model/labels"
-import { destinations, ownerName } from "../../memory/rules"
+import { FactDialog } from "../../memory/fact-dialog"
 import type { Memory } from "../types"
 
 const SUMMARY_KEY = "summary"
@@ -33,7 +34,8 @@ export function SummaryRow() {
   )
 }
 
-const owners = (ctx: ReturnType<typeof useChatCtx>) => ({ agents: ctx.agents, projects: ctx.projects, chats: [] })
+/** A text action of a quiet line. */
+const QUIET = "relative flex-none text-fg-muted underline decoration-border underline-offset-3 hover:text-fg touch:after:absolute touch:after:-inset-3"
 
 /** Whose it is: "about you", "in Tech Leader's notes", "for every agent". */
 function scopeLabel(scope: string, ctx: ReturnType<typeof useChatCtx>): string {
@@ -42,27 +44,19 @@ function scopeLabel(scope: string, ctx: ReturnType<typeof useChatCtx>): string {
   return t("memoryChip.everyone")
 }
 
-/** A memory an agent kept while it worked, where it was learned: kept at once, so the line says whose it is and offers Undo. */
+/** A memory an agent kept while it worked, under the reply where it was learned: a quiet line, not a card, with Undo; its words open it whole. */
 export function MemoryRow({ memory }: { memory: Memory }) {
   const ctx = useChatCtx()
-  const places = destinations(memory.scope, owners(ctx))
-  const lead = memory.agentId ? t("memory.chipKept", { name: agentName(ctx.agents, memory.agentId) }) : t("memory.chipLearned")
+  const [open, setOpen] = useState(false)
   return (
-    <RowCard className="flex items-center gap-3 px-5 py-2.5 phone:px-4">
-      <span className="inline-flex size-7 flex-none items-center justify-center rounded-item bg-accent-soft text-accent" aria-hidden><Brain size={16} /></span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-small text-fg-muted">{lead.replace(/:\s*$/, "")} · {scopeLabel(memory.scope, ctx)}</span>
-        <p className="m-0 leading-body text-fg wrap-anywhere">{memory.title.trim() ? memory.title : memory.text}</p>
-      </div>
-      <div className="flex flex-none items-center gap-1">
-        <Menu
-          trigger={<Button variant="ghost" size="sm" isDisabled={places.length === 0}>{t("memory.move")}</Button>}
-          items={places.map((scope) => ({ id: scope, label: `${t("memory.moveTo")} ${ownerName(scope, owners(ctx))}` }))}
-          onAction={(scope) => ctx.actions.moveMemory(memory.id, scope)}
-        />
-        <Button variant="ghost" size="sm" onPress={() => ctx.actions.forgetMemory(memory.id)}>{t("memory.undo")}</Button>
-      </div>
-    </RowCard>
+    <div className="flex items-start gap-2 text-small leading-5 text-fg-muted" title={scopeLabel(memory.scope, ctx)}>
+      <Brain size={14} className="mt-0.75 flex-none" aria-hidden />
+      <button type="button" aria-haspopup="dialog" className={cx(BARE, "group/memory line-clamp-2 min-w-0 text-left wrap-anywhere")} onClick={() => setOpen(true)}>
+        {m("kept")}: <span className="text-fg-secondary group-hover/memory:text-fg">{memory.title.trim() ? memory.title : memory.text}</span>
+      </button>
+      <button type="button" className={cx(BARE, QUIET)} onClick={() => ctx.actions.forgetMemory(memory.id)}>{t("memory.undo")}</button>
+      {open && <FactDialog fact={memory} memories={ctx.memories} owners={{ agents: ctx.agents, projects: ctx.projects, chats: [] }} onClose={() => setOpen(false)} />}
+    </div>
   )
 }
 

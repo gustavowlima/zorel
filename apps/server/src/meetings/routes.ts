@@ -18,7 +18,8 @@ import { MEETING_ACCOUNT_KEY, savedMeetingCookies } from "./account"
 import { checkMeetingBrowser } from "./meet"
 import { openRouterAudioModels } from "./openrouter-models"
 import { reviseMeetingNotes } from "./notes"
-import { DEFAULT_SPEECH_MODEL, isDownloading, isSpeechModel, type SpeechModelId, removeSpeechModel, speechModelStatus, startSpeechModelDownload } from "./model"
+import { dictate, localSpeechModels, warm } from "./dictation"
+import { DEFAULT_SPEECH_MODEL, isDownloading, isSpeechModel, type LocalSpeechModelId, type SpeechModelId, removeSpeechModel, speechModelStatus, startSpeechModelDownload } from "./model"
 import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
 import { MeetingRunner } from "./runner"
 import { beginNotes, meetingDay, notesStatus, writeNotes } from "./generate"
@@ -145,6 +146,18 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           ? Effect.fail(new HttpApiError.Conflict())
           : Effect.promise(() => removeSpeechModel(modelsRoot, params.id))))
       ))
+      .handle("dictation", () => Effect.gen(function* () {
+        const models = yield* Effect.flatMap(chosenSpeechModel, (chosen) => localSpeechModels(modelsRoot, chosen))
+        const ready = models.find((model) => model.installed)
+        if (ready) yield* warm(modelsRoot, ready.id as LocalSpeechModelId) // asked when the microphone is pressed
+        return { ready: !!ready, canDownload: (yield* Actor).role !== "member", models }
+      }))
+      .handle("dictate", ({ payload }) => Effect.gen(function* () {
+        const model = (yield* Effect.flatMap(chosenSpeechModel, (chosen) => localSpeechModels(modelsRoot, chosen))).find((one) => one.installed)
+        if (!model) return yield* new HttpApiError.Conflict()
+        const text = yield* Effect.mapError(dictate(modelsRoot, model.id as LocalSpeechModelId, payload.audio), () => new HttpApiError.ServiceUnavailable())
+        return { text }
+      }))
       .handle("checkBrowser", () => Effect.andThen(admin, checkMeetingBrowser))
       .handle("list", () => Effect.flatMap(Actor, (me) => Effect.map(store.meetingsOf(me.id), (rows) => rows.map(viewOf))))
       .handle("get", ({ params, query }) => Effect.flatMap(mine(params.id), (row) => detailOf(row, query.from ?? 0)))

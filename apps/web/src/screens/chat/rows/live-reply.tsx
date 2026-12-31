@@ -1,14 +1,12 @@
 // The reply being written: its steps as they happen, the text revealed smoothly, and what it does now (a light sweeps
 // across it; plainly while it waits), the time only after 5 s, and Stop beside it. Only this row draws per token.
 import { proposalOf } from "@zorel/client"
-import { ConnectCard } from "./connect-card"
-import { LoginRequestCard } from "../../../components/vault/login-request"
-import { PageCard, isPage } from "./page-card"
 import { ProposalRow } from "./proposal-row"
 import { paths } from "../../../shell/navigation"
 import { isConnect, isLoginRequest, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
 import { cx, IconButton } from "@zorel/ui"
+import { BrowserCard } from "./browser-card"
 import { SHIMMER } from "./parts"
 import { Rectangle } from "@zorel/icons"
 import { useEffect, useMemo, useState } from "react"
@@ -21,7 +19,7 @@ import { agentStep, cutAtAnswers, lastWords, placeReceipts, shownText } from "..
 import { m } from "../messages"
 import { useRevealed } from "../use-revealed"
 import { ReplyFrame } from "./reply-frame"
-import { DecidedCard, isYesNo, RequestCard } from "./request-card"
+import { DecidedCard, RequestCard } from "./request-card"
 import { Aside, layOut, LiveStep, Work } from "./steps"
 import { stepName } from "../model/step-names"
 import { spent } from "./work-card"
@@ -40,7 +38,6 @@ function useNow(running: boolean): number {
 
 export function LiveReply({ turnId }: { turnId: string }) {
   const ctx = useChatCtx()
-  const navigate = useNavigate()
   const live = ctx.chat.lives.find((l) => l.turnId === turnId)
   const shown = useRevealed(live?.text.length ?? 0)
   const now = useNow(!!live)
@@ -54,20 +51,14 @@ export function LiveReply({ turnId }: { turnId: string }) {
   if (!live) return null
   const text = shownText(live.text, shown)
   const proposalOut = mine.some((a) => a.id === proposalOf(ctx.chat.approvals)?.id)
-  // A Connect card for this turn sits in the reply itself.
-  const connect = mine.find(isConnect)
-  const login = mine.find(isLoginRequest)
-  const page = mine.find(isPage)
-  // A question, or a yes or no: its card is the step that waits.
-  const requests = mine.filter((a) => isQuestion(a) || (isYesNo(a) && a !== page && a.id !== proposalOf(ctx.chat.approvals)?.id))
+  // Each one's card is the step that waits.
+  const requests = mine.filter((a) => a.id !== proposalOf(ctx.chat.approvals)?.id)
   const asking = requests.length > 0
-  // With an agent proposal or a Connect card out, its waiting step is the card itself: not repeated as a step or a status.
-  const onCard = proposalOut || !!connect || !!login || !!page || asking
+  const onCard = proposalOut || asking
   // A step a pending card points to waits for the person (a clock, no pulse), even when a reload brought it as "running".
   const pending = new Set(mine.flatMap((a) => (a.stepId ? [a.stepId] : [])))
   const marked = live.steps.map((s) => (pending.has(s.id) && s.status === "running" ? { ...s, status: "waiting" as const } : s))
-  // An agent proposal, a question and a request are their own card: their waiting step isn't repeated (an engine's own names no
-  // step: it is found by its command). A Connect step stays, waiting.
+  // A request is its own card: its waiting step isn't repeated (an engine's own names no step: it is found by its command).
   const carded = placeReceipts(requests.map((approval) => ({ approval, outcome: "expired" as const })), marked.filter((s) => s.status === "running" || s.status === "waiting")).on
   const steps = marked.filter((s) => !carded.has(s) && !((proposalOut || asking) && s.status === "waiting"))
   const pieces = engine.chats.logic.interleave(text, steps, (s) => live.stepAt[s.id])
@@ -117,13 +108,9 @@ export function LiveReply({ turnId }: { turnId: string }) {
     <>
       {line}
       {body}
-      {/* The agent's reason says why, in its own voice, when it wrote nothing else first. */}
-      {text.trim() === "" && (connect ?? login)?.args.trim() ? <Markdown text={(connect ?? login)!.args} /> : null}
+      <BrowserCard agentId={live.agentId} model={live.model} steps={live.steps.flatMap((s) => (s.tool ? [{ tool: s.tool, args: "", result: s.output, status: s.status }] : []))} />
       {requests.map((a) => <RequestCard key={a.id} approval={a} />)}
       {proposalOut ? <ProposalRow /> : null}
-      {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate(paths.connect(connect.summary)))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
-      {login ? <LoginRequestCard approval={login} onDecide={(outcome) => ctx.actions.decide(login.id, outcome)} /> : null}
-      {page ? <PageCard approval={page} onSave={() => ctx.actions.decide(page.id, "approved")} onIgnore={() => ctx.actions.decide(page.id, "denied")} /> : null}
     </>
   )
   const stop = onCard ? null : (

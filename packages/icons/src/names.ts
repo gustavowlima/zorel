@@ -118,6 +118,7 @@ export const ICON_NAMES = [
   "match-case",
   "maximize",
   "mention",
+  "mic",
   "minus",
   "more",
   "move",

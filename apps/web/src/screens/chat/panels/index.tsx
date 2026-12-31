@@ -55,7 +55,7 @@ export type PanelRequest =
   /** A server or a Run's page: the Browser tab opens it as a new tab. */
   | { seq: number; kind: "page"; url: string }
   /** An agent's browser from a reply's card. */
-  | { seq: number; kind: "browser"; owner: string; full: boolean }
+  | { seq: number; kind: "browser"; owner: string; full: boolean; take: boolean }
   /** A pinned shell pressed in the title row. */
   | { seq: number; kind: "shell"; session: string }
 
@@ -89,7 +89,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
   const [terminalWorktree, setTerminalWorktree] = useState<{ agentId: string; seq: number } | null>(null)
   const [terminalShow, setTerminalShow] = useState<{ session: string; seq: number } | null>(null)
   const [browserOpen, setBrowserOpen] = useState<{ url: string; seq: number } | null>(null)
-  const [browserFocus, setBrowserFocus] = useState<{ owner: string; full: boolean; seq: number } | null>(null)
+  const [browserFocus, setBrowserFocus] = useState<{ owner: string; full: boolean; take: boolean; seq: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; tab: Tab } | null>(null)
   const seq = useRef(0)
   const next = () => ++seq.current
@@ -127,7 +127,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
       setBrowserOpen({ url: request.url, seq: next() })
     } else if (request.kind === "browser") {
       open("browser")
-      setBrowserFocus({ owner: request.owner, full: request.full, seq: next() })
+      setBrowserFocus({ owner: request.owner, full: request.full, take: request.take, seq: next() })
     } else {
       open("terminal")
       setTerminalShow({ session: request.session, seq: next() })

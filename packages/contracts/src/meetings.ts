@@ -208,6 +208,13 @@ export const MeetingSettings = Schema.Struct({
 // A model of OpenRouter's catalog that takes audio in and gives text back. `audioPrice`: USD per million audio tokens.
 export const OpenRouterAudioModel = Schema.Struct({ id: Schema.String, name: Schema.String, audioPrice: Schema.NullOr(Schema.Number), recommended: Schema.optionalKey(Schema.Boolean) }).annotate({ identifier: "OpenRouterAudioModel" })
 export type OpenRouterAudioModel = typeof OpenRouterAudioModel.Type
+// Dictation in the message box: the speech models that run on this machine, the one it would use first. `canDownload`: an administrator.
+export const Dictation = Schema.Struct({ ready: Schema.Boolean, canDownload: Schema.Boolean, models: Schema.Array(MeetingSpeechModel) }).annotate({ identifier: "Dictation" })
+export type Dictation = typeof Dictation.Type
+export const DICTATION_MAX_SECONDS = 300
+// 16 kHz mono 16-bit PCM in base64: 32,000 bytes a second, four characters for every three.
+const DictationAudio = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(Math.ceil(((DICTATION_MAX_SECONDS + 5) * 32_000 * 4) / 3)))
+export const DictationText = Schema.Struct({ text: Schema.String }).annotate({ identifier: "DictationText" })
 export const MeetingBrowserCheck = Schema.Struct({
   status: Schema.Literals(["ready", "browser_unavailable", "sandbox_unavailable"])
 }).annotate({ identifier: "MeetingBrowserCheck" })
@@ -224,6 +231,8 @@ export const MeetingsGroup = HttpApiGroup.make("meetings")
   .add(HttpApiEndpoint.get("openRouterAudioModels", "/api/settings/meetings/openrouter-models", { success: Schema.Array(OpenRouterAudioModel), error: [HttpApiError.Forbidden, HttpApiError.ServiceUnavailable] }))
   .add(HttpApiEndpoint.post("downloadSpeechModel", "/api/settings/meetings/models/:id", { params: Schema.Struct({ id: MeetingSpeechModelId }), success: MeetingSettings, error: HttpApiError.Forbidden }))
   .add(HttpApiEndpoint.delete("removeSpeechModel", "/api/settings/meetings/models/:id", { params: Schema.Struct({ id: MeetingSpeechModelId }), error: [HttpApiError.Forbidden, HttpApiError.Conflict] }))
+  .add(HttpApiEndpoint.get("dictation", "/api/dictation", { success: Dictation }))
+  .add(HttpApiEndpoint.post("dictate", "/api/dictation", { payload: Schema.Struct({ audio: DictationAudio }), success: DictationText, error: [HttpApiError.Conflict, HttpApiError.ServiceUnavailable] })) // Conflict: no model downloaded
   .add(HttpApiEndpoint.post("checkBrowser", "/api/settings/meetings/browser", { success: MeetingBrowserCheck, error: HttpApiError.Forbidden }))
   .add(HttpApiEndpoint.get("list", "/api/meetings", { success: Schema.Array(Meeting) }))
   .add(HttpApiEndpoint.post("start", "/api/meetings", { payload: NewMeetingCall, success: Meeting, error: [HttpApiError.BadRequest, MeetingStartConflict] }))

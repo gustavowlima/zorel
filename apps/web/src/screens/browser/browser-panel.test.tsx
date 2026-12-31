@@ -68,3 +68,17 @@ test("a press that moves drags the page, one that doesn't is a click", () => {
   fireEvent.contextMenu(page, at(30))
   expect(wire.sent).toEqual([{ t: "click", x: 0.3, y: 0.5, button: "right", clicks: 1 }])
 })
+
+test("the control is one button: take it, then hand it back; Take over on a reply's card takes it at once", () => {
+  const tabs = [{ id: "t1", title: "Shop", url: "https://shop.com", active: true, owner: "a1" }]
+  render(<BrowserPanel chatId="c1" agentName={() => "Ana"} focus={{ owner: "a1", full: false, take: true, seq: 1 }} />)
+  wire.sent = []
+  told({ t: "state", tabs, userControl: false })
+  expect(wire.sent).toEqual([{ t: "take" }])
+  fireEvent.click(screen.getByRole("button", { name: "Take control" }))
+  expect(wire.sent).toEqual([{ t: "take" }, { t: "take" }])
+  told({ t: "state", tabs, userControl: true })
+  expect(screen.queryByRole("button", { name: "Take control" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Hand back" }))
+  expect(wire.sent.at(-1)).toEqual({ t: "release" })
+})

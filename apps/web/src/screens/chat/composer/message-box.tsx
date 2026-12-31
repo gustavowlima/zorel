@@ -11,6 +11,7 @@ import { ArrowUp, FileIcon, Diff, Layers, Collapse, Plus, Rectangle, Pencil, Ter
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import { touchScreen } from "../../../platform/web-app"
 import { useShortcut } from "../../../shell/shortcuts"
+import { Dictate } from "./dictate"
 import { MAX_FILES, admit, handleSpans, isPicture, rank, sigilOf, triggerAt, type Icon, type MenuOption, type Trigger } from "./rules"
 
 /** What the person sends: the text and the files chosen. */
@@ -113,6 +114,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const [text, setText] = useState(initialText)
   const [files, setFiles] = useState<Pending[]>(() => (initialFiles ?? []).map((file) => ({ key: `f${++counter}`, file, url: preview(file) })))
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [dictating, setDictating] = useState(false)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [dropping, setDropping] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -154,7 +157,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const focus = () => area.current?.focus()
   const typed = text.trim()
   const why = files.length > MAX_FILES ? t("home.suggestions.fileLimit", { max: MAX_FILES }) : blocked?.(typed) ?? null
-  const canSend = (typed !== "" || files.length > 0) && why === null
+  const canSend = (typed !== "" || files.length > 0) && why === null && !dictating
 
   /** Opens, narrows or closes the menu for what is under the cursor. */
   const follow = (value: string, cursor: number, previous: OpenMenu | null) => {
@@ -193,6 +196,16 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     focus()
   }
 
+  /** What was dictated goes where the cursor is, as its own words. */
+  const say = (words: string) => {
+    const now = area.current?.value ?? ""
+    const at = area.current?.selectionStart ?? now.length
+    const [head, tail] = [now.slice(0, at), now.slice(at)]
+    const said = `${/\S$/.test(head) ? " " : ""}${words}${/^\S/.test(tail) ? " " : ""}`
+    write(head + said + tail, at + said.length)
+    focus()
+  }
+
   const attach = (incoming: File[]) => {
     if (incoming.length === 0 || filesRef.current.length >= MAX_FILES) return
     const { accepted, tooBig } = admit(filesRef.current.map((p) => ({ name: p.file.name, size: p.file.size })), incoming.map((f) => ({ name: f.name, size: f.size })))
@@ -212,6 +225,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     const body = typed === "" ? t("composer.seeAttachments") : typed
     setFiles([])
     setError(null)
+    setNote(null)
     setMenu(null)
     forced.current = null
     write("", 0)
@@ -409,7 +423,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         </div>
                 <div className={cx("ml-auto flex flex-1 items-end gap-1", !large && "phone:contents")}>
           {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className={cx(SIDE, "ml-auto text-fg-muted [&_svg]:fill-current")} onPress={onStop} />}
-          <IconButton icon={ArrowUp} iconSize={20} label={queueing ? t("composer.queue") : t("composer.send")} className={cx(SIDE, !canSend && "bg-control", !onStop && "ml-auto")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
+          <Dictate className={SIDE} onText={say} onNote={setNote} onActive={setDictating} />
+          {!dictating && <IconButton icon={ArrowUp} iconSize={20} label={queueing ? t("composer.queue") : t("composer.send")} className={cx(SIDE, !canSend && "bg-control")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />}
         </div>
         </div>
         </div>
@@ -425,6 +440,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         {showDrop && <div className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-raised text-body text-fg-secondary">{t("composer.dropHere")}</div>}
       </div>
       {why && <p className="m-0 px-1 text-fg-muted">{why}</p>}
+      {note && <p className="m-0 px-1 text-fg-muted" role="status">{note}</p>}
       {error && <p className="m-0 px-1 text-danger" role="alert">{error}</p>}
     </div>
   )

@@ -3,6 +3,7 @@ import type { Memory } from "@zorel/contracts"
 import type { Approval, ChatEvent, ChatStatus } from "@zorel/contracts/events"
 import { Effect, PubSub } from "effect"
 import { notifyPerson, type PushReason } from "#server/devices/push"
+import { listsChanged } from "#server/lib/changes"
 import { WebPush } from "#server/devices/web-push"
 import type { RuntimeBase } from "./core"
 import { ev } from "./policy"
@@ -29,9 +30,9 @@ export const makeEvents = ({ store }: RuntimeBase) =>
     const notify = (chatId: string, reason: PushReason) => notifyPerson(store, chatId, reason).pipe(Effect.provideService(WebPush, webPush))
     // A card that waits for the person: shown in its chat, and their phone hears "needs you" (push.ts).
     const announce = (approval: Approval) => Effect.andThen(publish(approval.chatId, ev("approval", { approval })), notify(approval.chatId, "needs-you"))
-    // Memories kept or proposed from a chat: it shows them where they were learned (Keep / Discard, or Undo).
+    // Memories kept or proposed from a chat: it shows them where they were learned (Keep / Discard, or Undo), from the list, which is read again.
     const remembered = (chatId: string, saved: ReadonlyArray<Memory>) =>
-      publish(chatId, ev("remembered", { memories: saved.map((m) => ({ id: m.id, scope: m.scope, text: m.text })) }))
+      Effect.andThen(publish(chatId, ev("remembered", { memories: saved.map((m) => ({ id: m.id, scope: m.scope, text: m.text })) })), listsChanged("memories"))
     const statusHub = yield* PubSub.unbounded<ChatStatus>()
     const finishedHub = yield* PubSub.unbounded<FinishedTurn>()
     const statuses = new Map<string, ChatStatus>()

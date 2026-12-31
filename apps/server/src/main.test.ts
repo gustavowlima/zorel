@@ -1566,7 +1566,11 @@ test("zorel_remember: keeps at once; a correction replaces the old fact and Undo
   const remember = (text: string, about = "user") => send(chat.id, { text: `tool:zorel_remember ${JSON.stringify({ text, about })}` })
   const mine = async () => (await api((c) => c.memories.list())).filter((m) => m.chatId === chat.id)
 
+  const heard: string[] = []
+  const listening = Effect.runFork(Stream.runForEach(Stream.fromPubSub(changes), (e) => Effect.sync(() => void heard.push(e.list))))
   expect(dones((await remember("Drinks green tea")).events)[0]!.text).toContain("Kept")
+  await Effect.runPromise(Fiber.interrupt(listening))
+  expect(heard).toContain("memories") // the open chat reads them again: the notice shows at once
   expect((await mine()).find((m) => m.text === "Drinks green tea")).toMatchObject({ state: "active", agentId: agent.id, scope: "user" })
   expect(dones((await remember("Drinks green tea")).events)[0]!.text).toContain("Already kept") // a repeat confirms it
   expect(dones((await remember("Plays chess", "project")).events)[0]!.text).toContain("no project")
@@ -2388,4 +2392,13 @@ test("meeting speech and summary models are chosen and deleted in settings", asy
   } finally {
     await put({ speechModel: "parakeet-v3", summaryModel: null })
   }
+})
+
+test("dictation without a speech model says so and offers the ones that run here", async () => {
+  const state = await (await fetch(`${base}/api/dictation`)).json()
+  expect(state).toMatchObject({ ready: false, canDownload: true })
+  expect(state.models.map((m: { id: string }) => m.id)).not.toContain("openrouter")
+  const say = (audio: string) => fetch(`${base}/api/dictation`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ audio }) })
+  expect((await say("AAAA")).status).toBe(409)
+  expect((await say("")).status).toBe(400)
 })

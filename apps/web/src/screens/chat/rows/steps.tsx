@@ -21,7 +21,7 @@ import { DecidedCard } from "./request-card"
 type StepState = "ok" | "failed" | "refused" | "cut" | "waiting" | "running"
 
 const STATE_OF: Record<string, StepState> = { ok: "ok", error: "failed", refused: "refused", waiting: "waiting", running: "running" }
-const stateOf = (status: string, output: string): StepState => (output.startsWith(STEP_CUT) ? "cut" : STATE_OF[status] ?? "ok")
+export const stateOf = (status: string, output: string): StepState => (output.startsWith(STEP_CUT) ? "cut" : STATE_OF[status] ?? "ok")
 
 interface Result {
   text: string
@@ -64,7 +64,7 @@ function Mark({ state }: { state: StepState }) {
 }
 
 /** One action in the thread. `children` is what it ran or read; with it the row opens. */
-function StepRow({ stepKey, name: { words, about }, state, result, ms, current = false, className, children }: { stepKey: string; name: { words: string; about: string }; state: StepState; result?: Result | undefined; ms?: number | null | undefined; current?: boolean; className?: string; children?: ReactNode }) {
+export function StepRow({ stepKey, name: { words, about }, state, result, ms, current = false, className, children }: { stepKey: string; name: { words: string; about: string }; state: StepState; result?: Result | undefined; ms?: number | null | undefined; current?: boolean; className?: string; children?: ReactNode }) {
   const ctx = useChatCtx()
   const open = ctx.open.has(stepKey)
   const bodyId = `${stepKey}-body`

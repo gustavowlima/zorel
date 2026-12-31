@@ -95,16 +95,19 @@ export function wantedRows({ chat, chatId, summary, memories, handoffs = [], wor
   const underLive = cards.filter(isUnderLive)
   const left = waits.map((w) => ({ id: w.id, by: w.agentId, at: w.startedAt, ended: w.endedAt !== null })).filter((w) => !w.ended || !early(w))
   const waitOf = (w: { id: string }): Row => ({ kind: "wait", key: `wait-${w.id}`, id: w.id })
+  // Kept by a reply still being written: under it, where it stays once the reply is done.
+  const kept = memories.filter((memory) => keptHere(memory, chatId))
+  const isBeingKept = (memory: Memory) => chat.lives.some((live) => live.agentId === memory.agentId) && underReply(chat.messages, memory) === memory.createdAt
   const timed: { at: number; row: Row }[] = [
     ...chat.messages.flatMap((message, index) => (folded.has(foldable(message) ?? "") ? [] : [{ at: message.at, row: { kind: "message", key: message.id, index } as Row }])),
     ...cards.filter((w) => !underLive.includes(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: cardOf(w) })),
     ...left.filter((w) => !isUnderLive(w)).map((w) => ({ at: early(w) ? w.at : (afterSplit(chat.messages, w) ?? w.at), row: waitOf(w) })),
     ...chat.notes.map((note, index) => ({ at: note.at, row: { kind: "note", key: `note-${index}`, index } as Row })),
     ...handoffs.filter((h) => !folded.has(h.id)).map((h) => ({ at: h.createdAt, row: { kind: "handoff", key: `handoff-${h.id}`, id: h.id } as Row })),
-    ...memories.filter((memory) => keptHere(memory, chatId)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
+    ...kept.filter((memory) => !isBeingKept(memory)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
   ]
   timed.sort((a, b) => a.at - b.at)
-  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf), ...left.filter(isUnderLive).map(waitOf)]
+  const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId })), ...underLive.map(cardOf), ...left.filter(isUnderLive).map(waitOf), ...kept.filter(isBeingKept).map((memory): Row => ({ kind: "memory", key: `memory-${memory.id}`, id: memory.id }))]
   if (summary.trim()) rows.unshift({ kind: "summary", key: "summary" })
   for (const a of chat.approvals) if (!chat.lives.some((live) => live.turnId === a.turnId)) rows.push({ kind: "request", key: `request-${a.id}`, id: a.id })
   return rows.length === 0 ? [{ kind: "empty", key: "empty" }] : rows

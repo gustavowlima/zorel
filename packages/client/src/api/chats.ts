@@ -84,8 +84,6 @@ export const chatsApi = (client: Client) => ({
   /** Undo of what an agent kept on its own from a chat. */
   forgetMemory: (id: string) => client.patch(`/api/memories/${id}`, { state: "forgotten" }, Memory),
 
-  /** Gives a memory another owner (`user`, `project:<id>` or `agent:<id>`), as the chat's memory line offers. */
-  moveMemory: (id: string, scope: string) => client.patch(`/api/memories/${encodeURIComponent(id)}`, { scope }, Memory),
   /** The route an attachment's bytes come from (GET, behind the engine's secret: only the shell may fetch it). */
   attachmentPath,
 

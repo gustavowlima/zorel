@@ -154,7 +154,7 @@ const ABOUT: Partial<Record<BrowserToolName, (args: Record<string, unknown>) => 
 
 // The element's name as a person reads it: its label, placeholder, title or text.
 const nameOf = (el: Element) =>
-  (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("title") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80)
+  (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("title") || (el as HTMLInputElement).labels?.[0]?.textContent || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80)
 
 // The real names of what an action would commit to, read from the page (never the agent's own label): the element
 // a click lands on, the submit button of the form a typed Enter or a pressed Enter would send. browserRoute tests
@@ -196,7 +196,7 @@ const aim = Effect.fnUntraced(function* (b: Browsers, chatId: string, page: Page
   const fraction = (v: number, of: number) => Math.min(1, Math.max(0, v / of))
   b.act(chatId, { tool, target: name || undefined, ...(box && { x: fraction(box.x + box.width / 2, size.width), y: fraction(box.y + box.height / 2, size.height) }) })
   if (box && b.watched(chatId)) yield* Effect.sleep(AIM_MS)
-  return target
+  return { target, name: name ? ` "${name.replaceAll('"', "'")}"` : "" }
 })
 
 const HIDDEN = "[hidden]"
@@ -256,7 +256,7 @@ export const fillLogin = Effect.fn("browser.fillLogin")(function* (b: Browsers, 
   const type = Effect.gen(function* () {
     const page = yield* b.page(chatId, undefined, profile)
     const hold = Effect.fnUntraced(function* (ref: string, fits: (el: Node) => boolean, what: string) {
-      const target = yield* aim(b, chatId, page, ref, "browser_type")
+      const { target } = yield* aim(b, chatId, page, ref, "browser_type")
       const field = yield* quiet(() => target.elementHandle({ timeout: ACTION_MS }))
       if (!field || !(yield* use(() => field.evaluate(fits)))) return yield* new BrowserError({ message: `${ref} isn't a ${what} field. Read the page again.` })
       const frame = yield* use(() => field.ownerFrame())
@@ -294,7 +294,7 @@ interface Step {
   readonly page: Effect.Effect<Page, BrowserError | PageFailed> // the agent's tab, opened when it has none
 }
 type Do = (s: Step) => Effect.Effect<string, BrowserError | PageFailed>
-const aimed = (s: Step) => Effect.flatMap(s.page, (page) => Effect.map(aim(s.b, s.chatId, page, str(s.args.ref), s.name), (target) => ({ page, target })))
+const aimed = (s: Step) => Effect.flatMap(s.page, (page) => Effect.map(aim(s.b, s.chatId, page, str(s.args.ref), s.name), (aimedAt) => ({ page, ...aimedAt })))
 
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i
 // What each tool does on the page.
@@ -313,17 +313,17 @@ const STEPS: Record<BrowserToolName, Do> = {
     return `Page: ${yield* pageLine(page)}\n${snap}` // a long page is shortened for the agent like any large result (tools.ts compact)
   }),
   browser_click: Effect.fnUntraced(function* (s) {
-    const { page, target } = yield* aimed(s)
+    const { page, target, name } = yield* aimed(s)
     yield* use(() => target.click({ timeout: ACTION_MS }))
     yield* quiet(() => page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }))
-    return `Clicked. Now: ${yield* pageLine(page)}`
+    return `Clicked${name}. Now: ${yield* pageLine(page)}`
   }),
   browser_type: Effect.fnUntraced(function* (s) {
-    const { page, target } = yield* aimed(s)
+    const { page, target, name } = yield* aimed(s)
     yield* use(() => target.fill(str(s.args.text), { timeout: ACTION_MS }))
-    if (s.args.submit !== true) return "Typed."
+    if (s.args.submit !== true) return `Typed${name && ` in${name}`}.`
     yield* use(() => target.press("Enter", { timeout: ACTION_MS }))
-    return `Typed and submitted. Now: ${yield* pageLine(page)}`
+    return `Typed${name && ` in${name}`} and submitted. Now: ${yield* pageLine(page)}`
   }),
   browser_press: Effect.fnUntraced(function* (s) {
     const page = yield* s.page
@@ -358,9 +358,9 @@ const STEPS: Record<BrowserToolName, Do> = {
     return `Back. Now: ${yield* pageLine(page)}`
   }),
   browser_hover: Effect.fnUntraced(function* (s) {
-    const { target } = yield* aimed(s)
+    const { target, name } = yield* aimed(s)
     yield* use(() => target.hover({ timeout: ACTION_MS }))
-    return "Hovered."
+    return `Hovered${name}.`
   }),
   browser_select: Effect.fnUntraced(function* (s) {
     const values = Array.isArray(s.args.values) ? s.args.values.map(String) : [str(s.args.values)]
@@ -398,12 +398,14 @@ const STEPS: Record<BrowserToolName, Do> = {
     }),
   browser_run: Effect.fnUntraced(function* ({ b, chatId, args, root, profile }) {
     const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 20)
+    const did: string[] = []
     for (const [i, raw] of steps.entries()) {
       yield* b.guard(chatId) // the person may take over between two steps
       const step = stepOf((raw ?? {}) as Record<string, unknown>)
       if (!step || step.name === "browser_run") return yield* new BrowserError({ message: `Step ${i + 1} is not one of navigate, click, type, press, hover, select, scroll, wait.` })
-      yield* Effect.mapError(browserStep(b, chatId, step.name, step.args, root, profile), (e) => new BrowserError({ message: `Step ${i + 1} (${step.name.replace("browser_", "")}) failed: ${e.message}` }))
+      const said = yield* Effect.mapError(browserStep(b, chatId, step.name, step.args, root, profile), (e) => new BrowserError({ message: `Step ${i + 1} (${step.name.replace("browser_", "")}) failed: ${e.message}` }))
+      did.push(`${i + 1}. ${said.replace(/ Now: .*$/s, "")}`) // the page it is on now comes once, at the end
     }
-    return `Did ${steps.length} step${steps.length === 1 ? "" : "s"}.\n${yield* browserStep(b, chatId, "browser_snapshot", {}, root, profile)}`
+    return `${did.join("\n")}\n${yield* browserStep(b, chatId, "browser_snapshot", {}, root, profile)}`
   })
 }

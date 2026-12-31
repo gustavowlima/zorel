@@ -2,14 +2,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { setLocale } from "@zorel/i18n"
 import { afterEach, expect, test, vi } from "vitest"
 import { agent, approval, chat, Shell } from "../../shell/test-support"
-import { ApprovalCard } from "./approval-card"
+import { ApprovalCard, WaitingCard } from "./approval-card"
 
 setLocale("en")
 afterEach(cleanup)
 const data = { agents: [agent("a1", "Ana")], chats: [chat("c1", "Plan")] }
 const show = (a: ReturnType<typeof approval>, extra: Partial<Parameters<typeof ApprovalCard>[0]> = {}) => {
   const onDecide = vi.fn()
-  render(<Shell data={data}><ApprovalCard approval={a} onDecide={onDecide} {...extra} /></Shell>)
+  render(<Shell data={data}><ApprovalCard approval={a} agents={data.agents} onDecide={onDecide} {...extra} /></Shell>)
   return onDecide
 }
 
@@ -26,24 +26,52 @@ test("Approve is the solid button only on the card in focus, and Deny and Approv
 
 test("Always allow shows only when the request can be allowed for good", () => {
   show(approval("ap1"))
-  expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "More actions" })).toBeNull()
   cleanup()
   const onDecide = show(approval("ap2", { alwaysKey: "k" }))
-  fireEvent.click(screen.getByRole("button", { name: "Always allow" }))
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  fireEvent.click(screen.getByRole("menuitem", { name: "Always allow" }))
   expect(onDecide).toHaveBeenCalledWith("ap2", "always")
 })
 
-test("a command shows whole, anything else opens its arguments", () => {
+test("a command shows whole, anything else as its fields", () => {
   show(approval("c", { kind: "command", args: "cargo test --all", summary: "x" }))
   expect(screen.getByText("cargo test --all")).toBeTruthy()
   cleanup()
   show(approval("long", { kind: "command", args: `${"x".repeat(3000)}; rm -rf /`, summary: "x" }))
   expect(screen.getByText(/rm -rf \/$/)).toBeTruthy() // the end of a long one is there too
   cleanup()
-  show(approval("t", { args: '{"url":"x"}' }))
-  expect(screen.queryByText('{"url":"x"}')).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "Arguments" }))
-  expect(screen.getByText('{"url":"x"}')).toBeTruthy()
+  show(approval("t", { args: '{"to":"ana@example.com"}' }))
+  expect(screen.getByText("ana@example.com")).toBeTruthy()
+  expect(screen.queryByText(/[{}]/)).toBeNull()
+})
+
+test("a yes says what it does, and its button the server's verb", () => {
+  show(approval("w", { title: { key: "approval.titles.command" }, consequence: { key: "approval.consequences.command" }, actionLabel: { key: "approval.actions.run" }, kind: "command", args: "ls" }))
+  expect(screen.getByText(/^Wants to /)).toBeTruthy()
+  expect(screen.getByText(/^If you approve, /)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Run" })).toBeTruthy()
+})
+
+test("Ask for a change says no with the words of what should change; a routine's step, which nobody would hear, has none", () => {
+  const onDecide = show(approval("c", { turnId: "t1" }))
+  fireEvent.click(screen.getByRole("button", { name: "Ask for a change" }))
+  expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText("What should change?"), { target: { value: " Use the other subject " } })
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  expect(onDecide.mock.calls).toEqual([["c", "denied", "Use the other subject"]])
+  cleanup()
+  show(approval("r", { turnId: null, runStepId: "s1" }))
+  expect(screen.queryByRole("button", { name: "Ask for a change" })).toBeNull()
+})
+
+test("a service to connect is named, an address by its host, with the agent's reason", () => {
+  const onDecide = show(approval("s", { tool: "zorel_connect", summary: "https://demo.acme.com/mcp", args: "To read the calendar" }))
+  expect(screen.getByText("Needs demo.acme.com to go on")).toBeTruthy()
+  expect(screen.getByText("To read the calendar")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Ignore" }))
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }))
+  expect(onDecide.mock.calls).toEqual([["s", "denied"], ["s", "approved"]])
 })
 
 test("a question is answered by an option or by typing; an empty answer cannot be sent; Skip denies", () => {
@@ -72,11 +100,11 @@ test("a question's options are one native radio group (one Tab stop, the arrows 
 test("a question's draft can live with the caller: it comes back after the card is unmounted", () => {
   const q = approval("q", { kind: "question", summary: "Which folder?", args: '{"options":["src","docs"]}' })
   const onDraft = vi.fn()
-  const { unmount } = render(<Shell data={data}><ApprovalCard approval={q} onDecide={vi.fn()} draft={{ picked: null, typed: "" }} onDraft={onDraft} /></Shell>)
+  const { unmount } = render(<Shell data={data}><ApprovalCard approval={q} agents={data.agents} onDecide={vi.fn()} draft={{ picked: null, typed: "" }} onDraft={onDraft} /></Shell>)
   fireEvent.click(screen.getByRole("radio", { name: "docs" }))
   expect(onDraft).toHaveBeenLastCalledWith({ picked: "docs", typed: "" })
   unmount()
-  render(<Shell data={data}><ApprovalCard approval={q} onDecide={vi.fn()} draft={{ picked: null, typed: "my own" }} onDraft={onDraft} /></Shell>)
+  render(<Shell data={data}><ApprovalCard approval={q} agents={data.agents} onDecide={vi.fn()} draft={{ picked: null, typed: "my own" }} onDraft={onDraft} /></Shell>)
   expect((screen.getByLabelText("Your answer") as HTMLInputElement).value).toBe("my own")
 })
 
@@ -93,7 +121,7 @@ test("an Ask me step is edited first, then approved with its text", () => {
 
 test("with Open the chat the card says where it came from and opens it", () => {
   const onOpenChat = vi.fn()
-  show(approval("ap1"), { onOpenChat })
+  render(<Shell data={data}><WaitingCard approval={approval("ap1")} onDecide={vi.fn()} onOpenChat={onOpenChat} /></Shell>)
   expect(screen.getByText(/in chat Plan/)).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Open the chat" }))
   expect(onOpenChat).toHaveBeenCalledWith("c1")
@@ -102,7 +130,7 @@ test("with Open the chat the card says where it came from and opens it", () => {
 test("a card says what the reviewer decided, as the server recorded it, and says so when there was no verdict", () => {
   const data2 = { agents: [agent("a1", "Ana"), agent("a2", "Rex")], chats: [chat("c1", "Plan")] }
   const draw = (verdict: "approved" | "changes_requested" | "blocked" | null) =>
-    render(<Shell data={data2}><ApprovalCard approval={approval("ap1", { review: { by: "a2", verdict, round: 2, at: 1 } })} onDecide={vi.fn()} /></Shell>)
+    render(<Shell data={data2}><ApprovalCard agents={data2.agents} approval={approval("ap1", { review: { by: "a2", verdict, round: 2, at: 1 } })} onDecide={vi.fn()} /></Shell>)
   draw("approved")
   expect(screen.getByText("Reviewed by Rex: approved")).toBeTruthy()
   cleanup()

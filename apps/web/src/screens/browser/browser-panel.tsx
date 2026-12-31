@@ -5,12 +5,14 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action) and who holds it, a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, IconButton, Menu, Pill, Spinner, cx, fullWindowStyles } from "@zorel/ui"
-import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, More, Plus, RotateRight, Close } from "@zorel/icons"
+import { AgentFace, Button, EmptyState, IconButton, Menu, Spinner, cx, fullWindowStyles } from "@zorel/ui"
+import { ArrowLeft, ArrowRight, Globe, Maximize, Collapse, More, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { TabChip, TabLabel, TabStrip } from "../chat/panels/ui"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
+import { AgentCursor } from "./agent-cursor"
+import { TakeOver } from "./take-over"
 import { m as text } from "./messages"
 
 const IDLE_MS = 3000
@@ -63,8 +65,8 @@ interface BrowserPanelProps {
   agentColor?: (id: string | null) => { name: string; color?: string | null; position: number }
   /** Open a page in a new tab without taking the browser from the agents (a server, a Run); `seq` makes each ask new. */
   open?: { url: string; seq: number } | null
-  /** An agent's browser asked for from a reply's card ("Take over", full screen). */
-  focus?: { owner: string; full: boolean; seq: number } | null
+  /** An agent's browser asked for from a reply's card, full screen; `take`: with the control in the person's hands. */
+  focus?: { owner: string; full: boolean; take?: boolean; seq: number } | null
   /** The full screen was left (the chat closes a panel it opened only for the card). */
   onFullExit?: () => void
   /** Uses the owner's isolated Google sign-in socket in place of a chat browser. */
@@ -97,7 +99,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const [cards, setCards] = useState(true)
   const [address, setAddress] = useState("")
   const [full, setFull] = useState(false)
-  const [want, setWant] = useState<string | null>(null)
+  const [want, setWant] = useState<{ owner: string; take?: boolean } | null>(null)
   const [starting, setStarting] = useState<"now" | "slow" | null>(null)
   const typing = useRef(false)
   const page = useRef<HTMLDivElement>(null)
@@ -195,10 +197,11 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const activeTab = tabs.find((tab) => tab.active)
   const ownerLabel = (owner: string) => (isYours(owner) ? t("browser.yours") : agentName(agentOf(owner) === "assistant" ? null : agentOf(owner)))
 
-  const openOwner = (owner: string) => {
+  const openOwner = (owner: string, take = false) => {
     const mine = tabs.filter((tab) => tab.owner === owner)
     const tab = mine.find((each) => each.active) ?? mine.at(-1)
     if (tab && !tab.active) send({ t: "view", id: tab.id })
+    if (tab && take) send({ t: "take" })
     setCards(false)
   }
   const lastOpen = useRef(0)
@@ -213,12 +216,12 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     if (!focus || focus.seq === lastFocus.current) return
     lastFocus.current = focus.seq
     setFull(focus.full)
-    if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner)
-    else setWant(focus.owner)
+    if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner, focus.take)
+    else setWant(focus)
   }, [focus])
   useEffect(() => {
-    if (want && tabs.some((tab) => tab.owner === want)) {
-      openOwner(want)
+    if (want && tabs.some((tab) => tab.owner === want.owner)) {
+      openOwner(want.owner, want.take)
       setWant(null)
     }
   }, [tabs, want])
@@ -272,7 +275,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   const noPage = own.length === 0 || activeTab?.url === BLANK
   const opening = starting !== null || (noPage && activeTab?.loading === true)
   const doing = act ? t(doingKey(act.tool) as MessageKey, { name: agentName(act.agentId) }) + (act.target ? ` “${act.target}”` : "") : null
-  // Under the page: at the left who is there and what they do, at the right who has the control.
+  // Under the page: at the left who is there and what they do, at the right who else has the control. The person's own is on the page (a blue edge) and in the bar.
   const doer = act && agentColor?.(act.agentId)
   const activity = act ? (
     <>
@@ -280,7 +283,8 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       <span className="min-w-0 truncate text-body text-fg">{doing}</span>
     </>
   ) : null
-  const control = held && yours ? t("browser.youHold") : held ? t("browser.otherHolds") : !mayControl ? t("browser.watchOnly") : own.length > 0 ? text("takeOver") : null
+  const inHand = held && yours
+  const control = held && !yours ? text("otherHolds") : !mayControl ? text("watchOnly") : null
 
   const expanded = meetingAccount?.expanded ?? full
   const expand = meetingAccount?.onExpand ?? (() => (full ? leaveFull() : setFull(true)))
@@ -331,6 +335,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           onChange={(e) => setAddress(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && address.trim() !== "" && send({ t: "nav", url: address.trim() })}
         />
+        {inHand && own.length > 0 && <Button size="sm" className="mx-1 flex-none touch:h-11" onPress={() => send({ t: "release" })}>{t("browser.handBack")}</Button>}
         {expandButton}
         {owners.length > 1 && (
           <Menu trigger={<IconButton className={TOOL} icon={More} label={t("common.more")} />} items={[{ id: "all", label: t("browser.allBrowsers"), icon: Globe }]} onAction={() => setCards(true)} />
@@ -353,10 +358,10 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         ) : noPage ? (
           <EmptyState scene="browser" compact className="m-auto" title={t("browser.empty")} hint={t("browser.emptyHint")} />
         ) : (
+          <div className={cx("relative", signingIn ? "w-[min(100%,160cqh)]" : "w-full self-start")}>
           <div
             ref={page}
-            className={cx("relative aspect-[16/10] cursor-default touch-pan-y touch-pinch-zoom overflow-hidden bg-code outline-none",
-              signingIn ? "w-[min(100%,160cqh)]" : "w-full self-start rounded-card")}
+            className={cx("relative aspect-[16/10] w-full cursor-default touch-pan-y touch-pinch-zoom overflow-hidden bg-code outline-none", !signingIn && "rounded-card")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"
@@ -406,25 +411,18 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
               onError={signingIn ? () => connection.current?.send({ t: "meeting_frame_rendered" }) : undefined} />}
             {masked && <div className="absolute inset-0 flex items-center justify-center bg-canvas text-fg-muted">{t("browser.masked")}</div>}
             {act && !held && act.x !== undefined && act.y !== undefined && (
-              <div className="pointer-events-none absolute flex items-start gap-0.5" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
-                <Cursor size={20} aria-hidden />
-                <Pill>{agentName(act.agentId)}</Pill>
-              </div>
+              <AgentCursor name={agentName(act.agentId)} color={doer?.color} position={doer?.position ?? 0} x={act.x} y={act.y} />
             )}
+            {inHand && !signingIn && <div className="pointer-events-none absolute inset-0 rounded-card inset-ring-2 inset-ring-accent" aria-hidden />}
+          </div>
+          {!signingIn && !held && mayControl && <TakeOver label={text("take")} onPress={() => send({ t: "take" })} />}
           </div>
         )}
       </div>
       {!signingIn && (activity || control) && (
         <div className="flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-small text-fg-muted" role="status">
           <span className="flex min-w-0 items-center gap-3">{activity}</span>
-          <span className="ml-auto flex items-center gap-3 text-right">
-            {control}
-            {held && yours && (
-              <Button size="sm" className="touch:h-11" onPress={() => send({ t: "release" })}>
-                {t("browser.handBack")}
-              </Button>
-            )}
-          </span>
+          <span className="ml-auto">{control}</span>
         </div>
       )}
       {meetingAccount && (

@@ -4,6 +4,7 @@ import { knownNames } from "#server/memory/chat"
 import { grounded, mappedOf, scopesOf, similar } from "#server/memory/context"
 import { normalize } from "../db"
 import { asMemory, picked, readSkill } from "#server/memory/file-skills"
+import { listsChanged } from "#server/lib/changes"
 import { hasCredential } from "#server/lib/observability"
 import { MEMORY_TOOL, REMEMBER_TOOL, SKILL_TOOLS } from "#server/agents/team"
 import { str, textResult } from "#server/connectors/tools"
@@ -87,7 +88,7 @@ const skillCall = Effect.fnUntraced(function* ({ rt, chat, row, agent, mem, step
   const s = yield* step(target ? `Improve "${target.title}"` : `New skill: ${title}`, name)
   const kept = yield* mem.keep({ scope, kind: "skill", title, text: steps, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null, reason })
   yield* finish(s, kept ? "ok" : "refused", title)
-  if (kept && !target) (yield* remembered(chat.id, [kept]))
+  if (kept) yield* target ? listsChanged("memories") : remembered(chat.id, [kept])
   return kept
     ? textResult(target ? `Improved "${target.title}"; its old steps stay as a version the user can restore.` : "Kept: the user can undo it in this chat.")
     : textResult("The same skill is already there.")

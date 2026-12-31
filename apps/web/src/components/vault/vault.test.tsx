@@ -9,7 +9,7 @@ const agents = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock("../../engine", () => ({ engine: { vault, agents, changes: () => () => {} } }))
 
 import { LoginDialog, type VaultItem } from "./login-dialog"
-import { LoginRequestCard } from "./login-request"
+import { LoginRequestActions } from "./login-request"
 import Vault from "../../screens/settings/sections-b/vault"
 
 const item: VaultItem = { id: "v1", name: "Shop", origin: "https://shop.example", username: "ana", agentIds: ["a1"], unattended: false, hasPassword: true, createdAt: 1, updatedAt: 1 }
@@ -45,7 +45,7 @@ test("a request says yes only after the login is saved, with the agent on it", a
   let saved: (i: VaultItem) => void = () => {}
   vault.add.mockReturnValue(new Promise((done) => (saved = done)))
   const onDecide = vi.fn()
-  render(<LoginRequestCard approval={request} onDecide={onDecide} />)
+  render(<LoginRequestActions approval={request} focus onDecide={onDecide} />)
   fireEvent.click(screen.getByRole("button", { name: "Save login" }))
   await screen.findByLabelText("Password")
   type("Password", "long-enough")
@@ -60,7 +60,7 @@ test("a login already saved for the site opens to add the agent to it; Not now d
   vault.list.mockResolvedValue([item])
   vault.change.mockResolvedValue(item)
   const onDecide = vi.fn()
-  render(<LoginRequestCard approval={request} onDecide={onDecide} />)
+  render(<LoginRequestActions approval={request} focus onDecide={onDecide} />)
   fireEvent.click(screen.getByRole("button", { name: "Not now" }))
   expect(onDecide).toHaveBeenLastCalledWith("denied")
   fireEvent.click(screen.getByRole("button", { name: "Save login" }))

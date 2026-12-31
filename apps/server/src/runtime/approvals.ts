@@ -87,11 +87,14 @@ export const makeApprovals = (rt: RuntimeCore) => {
     a.title?.key === "approval.titles.accessFull" ||
     (a.proposal?.kind === "create" && a.proposal.agents.some((p, i) => effectiveAccess({ access: overrides[i]?.access ?? p.access, permissions: overrides[i]?.permissions ?? p.permissions }) === "full"))
 
-  const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) =>
+  const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string, personId?: string) =>
     Effect.gen(function* () {
-      const open = outcome === "denied" ? undefined : (yield* store.openApprovals()).find((x) => x.id === approvalId)
-      if (open) yield* mayGiveFull(givesFull(open, overrides))
-      const a = yield* store.resolveApproval(approvalId, outcome, reason ?? null, "user", actionHash)
+      const open = (yield* store.openApprovals()).find((x) => x.id === approvalId)
+      if (open && outcome !== "denied") yield* mayGiveFull(givesFull(open, overrides))
+      // A no with words is a change the person asks for: the agent hears them as their message, whatever tool or engine asked. A question's
+      // answer and a proposal's changes go with the decision instead, and a routine's step has no turn to hear them.
+      const change = outcome === "denied" && open?.turnId && open.kind !== "question" && !open.proposal ? reason?.trim() : undefined
+      const a = yield* store.resolveApproval(approvalId, outcome, change ? null : (reason ?? null), "user", actionHash)
       if (!a) return yield* new ApprovalNotFound({ approvalId })
       yield* audit.record(outcome === "denied" ? Actions.approvalDenied : Actions.approvalApproved, {
         target: { id: a.id, name: a.summary },
@@ -105,7 +108,19 @@ export const makeApprovals = (rt: RuntimeCore) => {
       }
       const d = waiting.get(approvalId)
       if (d) yield* Deferred.succeed(d, { outcome, reason: reason?.trim() || null, overrides: overrides ?? [] })
-      yield* rt.publish(a.chatId, ev("approval-resolved", { approvalId, outcome, reason: reason ?? null, by: "user" }))
+      yield* rt.publish(a.chatId, ev("approval-resolved", { approvalId, outcome, reason: change ? null : (reason ?? null), by: "user" }))
+      if (change) yield* hear(a, change, personId)
+    })
+
+  /** The person's words to the agent that asked: into its reply when the engine takes them, else as its next turn. */
+  const hear = (a: Approval, text: string, personId?: string) =>
+    Effect.gen(function* () {
+      const chat = yield* store.chat(a.chatId)
+      const who = a.agentId ? yield* store.agent(a.agentId) : undefined
+      if (!chat) return
+      const joined = yield* rt.steering.get(rt.steerKey(chat.id, a.agentId))?.steer(text) ?? Effect.succeed(false)
+      const messageId = yield* rt.addUserMessage(chat.id, text, undefined, false, personId ?? null)
+      yield* rt.enqueueRecipients(chat, { lead: who, targets: [who], calls: [] }, null, joined ? [a.agentId] : [], false, undefined, undefined, messageId)
     })
 
   const requestApproval = (req: RunStepApproval) =>

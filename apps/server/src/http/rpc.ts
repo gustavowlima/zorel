@@ -53,7 +53,7 @@ export const RpcHandlers = ZorelRpc.toLayer(
           const actor = yield* Actor
           // A device approves only signed (spec 014 FR-014).
           if (actor.device || !(yield* decidable(actor, p.approvalId))) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
-          yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides, p.actionHash)
+          yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides, p.actionHash, actor.id)
           yield* store.setApprovalDecider(p.approvalId, actor.id)
         }),
       subscribeChat: (p) => Stream.unwrap(reach(p.chatId).pipe(Effect.as(runtime.subscribeChat(p.chatId)))),

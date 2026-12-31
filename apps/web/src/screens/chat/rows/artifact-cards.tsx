@@ -47,9 +47,9 @@ function OneCard({ id, find }: { id: string; find: ReturnType<typeof useWho>["fi
 function Cards({ ids }: { ids: readonly string[] }) {
   const { find } = useWho()
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
+    <>
       {ids.map((id) => <OneCard key={id} id={id} find={find} />)}
-    </div>
+    </>
   )
 }
 
