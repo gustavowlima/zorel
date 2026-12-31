@@ -24,10 +24,12 @@ import { routinesApi } from "./api/routines"
 import { settingsApi } from "./api/settings"
 import { tasksApi } from "./api/tasks"
 import { usageApi } from "./api/usage"
+import { whatsappApi } from "./api/whatsapp"
 import { workspacesApi } from "./api/workspaces"
 
 export type * from "./types"
 export { agentDraftFailure } from "./api/agents"
+export { writtenByPerson, type WhatsAppContact, type WhatsAppConversation, type WhatsAppMessage, type WhatsAppNumber, type WhatsAppOverview, type WhatsAppProblem } from "./api/whatsapp"
 export { meetingNotesRevisionFailure } from "./api/meetings"
 export { meetingKey, meetingNotesModel, MEETING_NOTES_MAX, MEETING_TITLE_MAX, SEGMENT_PAGE, type Meeting, type MeetingDetail, type MeetingItem, type MeetingPending, type MeetingSpeechModelId, type MadeProgram, type Program, type Segment, type VaultBlock } from "@zorel/contracts"
 export { PROFILE_PHOTO_SIZE, type WebProfile } from "@zorel/contracts/routes"
@@ -94,6 +96,8 @@ export function createEngine(transport: Transport) {
     settingsB: settingsBApi(client),
     /** Spec 048: the saved logins agents may sign in with. */
     vault: vaultApi(client),
+    /** Spec 065: WhatsApp. */
+    whatsapp: whatsappApi(client),
     programs: programsApi(client),
     onboarding: onboardingApi(client),
     artifacts: artifactsApi(client),

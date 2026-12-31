@@ -22,7 +22,7 @@ import { ModelPicker, choiceOfAgent, defaultChoice, type ModelChoice } from "../
 import { personName } from "../onboarding/prefs"
 import { SetupNotice, useMissing } from "../../shell/setup-notice"
 import { KIND_ICON } from "../artifacts/kind-icons"
-import { useShell } from "../../shell/store"
+import { ownChats, useShell } from "../../shell/store"
 import { PhoneHomeBar } from "../../shell/phone-tabs"
 import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, Today } from "../../shell/types"
@@ -211,7 +211,7 @@ export default function Home() {
   const meeting = agenda.state.kind === "ready" ? upcomingMeeting(agenda.state.data.items, Date.now()) : undefined
   const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: RECENT_MAX }), ["artifacts"], "home.recent")
   const latestArtifacts = recent.state.kind === "ready" ? recent.state.data : []
-  const recentItems = useMemo(() => recentWork(shell.chats, shell.statuses, shell.tasks, shell.needsYou, RECENT_MAX), [shell.chats, shell.statuses, shell.tasks, shell.needsYou])
+  const recentItems = useMemo(() => recentWork(ownChats(shell.chats, shell.desk), shell.statuses, shell.tasks, shell.needsYou, RECENT_MAX), [shell.chats, shell.statuses, shell.tasks, shell.needsYou])
   const ideas = suggestionsFor({ agents: callableNow.filter((a) => !members.some((m) => m.id === a.id)), chats: shell.chats, meeting, brief, artifact: latestArtifacts[0], failed: recentItems.talks.find((c) => shell.statuses.get(c.id)?.state === "failed"), latest: recentItems.talks[0] })
   const shownAs = (id: "needsYou" | "working" | "brief") => (feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined)
   // The lists failed: one message with Try again stands for the sections made of them (they would say "loading" for good).

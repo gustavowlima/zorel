@@ -53,3 +53,7 @@ during `bun run desktop:build`) and placed in the engine's folder.
 - Claude Agent SDK (@anthropic-ai/claude-agent-sdk), Copyright Anthropic PBC, all rights reserved.
   Not covered by Zorel's license: its use is subject to Anthropic's legal agreements
   (https://code.claude.com/docs/en/legal-and-compliance).
+
+- zorel-whatsapp (native/whatsapp), GPL-3.0. A separate program that Zorel starts to keep a WhatsApp number linked, not covered
+  by Zorel's license: it links go.mau.fi/libsignal (GPL-3.0) through whatsmeow (https://github.com/tulir/whatsmeow, MPL-2.0).
+  Its license and the notices of everything inside it are beside its binary, as LICENSE and NOTICES.txt.

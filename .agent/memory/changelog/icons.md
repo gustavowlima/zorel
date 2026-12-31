@@ -6,3 +6,4 @@
 2026-12-07 | board tools redrawn (move, shapes, connector added; frame, embed, cursor, undo, redo redrawn); small glyphs scaled optically; chart/quote/house fixed; note fold ends on the diagonal | owner: toolbar icons not representative, some icons smaller than the rest
 2026-12-31 | mic drawn | dictation; ownPath reads no arcs (A): use box/open/line
 2026-12-31 | removed the migration tool (scripts/migrate.ts, lucide-map.ts, its test, MIGRATION.md) | no app imports the old icon package any more
+2026-12-31 | checks and headset drawn | WhatsApp delivery marks and the Customer chats place

@@ -46,14 +46,15 @@ export function Frame() {
   const pageControls = useMemo(() => ({ slot: controls, setSlot: setControls, over }), [controls, over])
   const screenScroll = useScreenScroll()
   const pause = usePaused()
-  // The column beside the rail: projects and channels beside a chat or a project, a screen's own menu in Settings, nothing elsewhere.
+  // The column beside the rail: projects and channels beside a chat or a project, a screen's own list in Settings and the customer chats, nothing elsewhere.
   const [side, setSide] = useState<HTMLElement | null>(null)
   const [peek, setPeek] = useState(false)
-  const inSettings = location.pathname.startsWith(paths.settings)
+  const here = placeOf(location.pathname, location.search)
+  const ownMenu = PLACES.some((p) => p.menu && p.id === here)
   // Kept open (or folded) by choice where there is room; elsewhere it opens for one visit.
-  const kept = !narrow && PLACES.some((p) => p.lists && p.id === placeOf(location.pathname, location.search))
+  const kept = !narrow && PLACES.some((p) => p.lists && p.id === here)
   const listsOpen = kept ? !prefs.sidebarFolded : peek
-  const column = !phone && (inSettings ? "menu" : listsOpen ? "lists" : undefined)
+  const column = !phone && (ownMenu ? "menu" : listsOpen ? "lists" : undefined)
   // Folding by hand slides the column behind the rail, so it stays until it is there; going to another screen changes it at once.
   const lists = useRef<HTMLDivElement>(null)
   const [sliding, setSliding] = useState(false)
@@ -92,11 +93,11 @@ export function Frame() {
   return (
     <ShellProvider>
       <div className="flex h-full flex-col bg-frame pad-safe phone:bg-canvas">
-        {!phone && <AppHeader onPalette={openPalette} column={{ open: listsOpen, toggle: inSettings ? undefined : toggleSidebar }} />}
+        {!phone && <AppHeader onPalette={openPalette} column={{ open: listsOpen, toggle: ownMenu ? undefined : toggleSidebar }} />}
         <div className="flex min-h-0 flex-1">
         {!phone && <Rail pause={pause} lists={{ open: listsOpen, toggle: toggleSidebar }} />}
         {column === "menu" && <aside className={COLUMN} ref={setSide} />}
-        {!phone && !inSettings && (listsOpen || sliding) && (
+        {!phone && !ownMenu && (listsOpen || sliding) && (
           <div ref={lists} className="flex w-62 flex-none justify-end overflow-hidden transition-[width,opacity] duration-240 ease-out data-[closed]:w-0 data-[closed]:opacity-0 data-[sliding]:starting:w-0 data-[sliding]:starting:opacity-0 motion-reduce:transition-none"
             data-closed={!listsOpen || undefined} data-sliding={sliding || undefined} inert={!listsOpen}>
             <aside className={COLUMN}><Sidebar /></aside>

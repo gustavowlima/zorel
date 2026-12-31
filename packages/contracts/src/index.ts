@@ -7,6 +7,7 @@ export { WorkspaceInvalid, MAX_FOLDERS, Folder, FolderListing, GitHubRepositorie
 export { TaskClosed, TaskOutcome, TaskCheck, Task, TasksQuery, TaskPatch, Wait, WaitOutput, NewTask, Suggestion, SuggestionStart, SuggestionsSetting, AgendaPerson, AgendaItem, Agenda, NewMeeting, MeetingPatch, AgendaQuery, MeetingConference, StartMeetingNow, GoogleClientInfo, GoogleClientInput, GoogleConnect, GoogleAccount, AgendaFailed, AccountLoginFailed, Api } from "./api"
 
 export { MadeProgram, NewProgram, Program } from "./programs"
+export { WhatsAppContact, WhatsAppConversation, WhatsAppMessage, WhatsAppNumber, WhatsAppNumberPatch, WhatsAppProblem, WhatsAppUnavailable } from "./whatsapp"
 export { loginOrigin, VAULT_PASSWORD_MIN, VaultItem, VaultUse, NewVaultItem, VaultBlock, VaultItemPatch } from "./vault"
 export * from "./agent-templates"
 export * from "./meetings"

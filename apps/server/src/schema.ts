@@ -801,9 +801,10 @@ export const programs = sqliteTable(
   (t) => [uniqueIndex("programs_by_token").on(t.tokenHash), index("programs_by_person").on(t.personId)]
 )
 
-// Spec 044/045: the artifacts and live-editing tables live in ./schema/ and are part of the one schema.
+// Spec 044/045 and 065: the artifacts, live-editing and WhatsApp tables live in ./schema/ and are part of the one schema.
 export * from "./schema/artifacts"
 export * from "./schema/live"
+export * from "./schema/whatsapp"
 
 // Spec 049: meetings the bot attends. The link is stored sealed (`urlSealed`) and only its hash is searchable (`keyHash`,
 // one bot per meeting per server, M14); the notes document, when there is one, belongs to the meeting until it is saved.

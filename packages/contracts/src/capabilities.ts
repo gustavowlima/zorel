@@ -56,6 +56,17 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   // A token for a program outside Zorel (spec 064): who may read or change the person's artifacts is a decision.
   ["POST", "/api/programs", "decide"],
   ["DELETE", "/api/programs/:id", "decide"],
+  // WhatsApp (spec 065): a linked number is the person's own voice, so linking it is the machine owner's; which agent answers whom is a decision.
+  ["POST", "/api/whatsapp/numbers", "global"],
+  ["POST", "/api/whatsapp/numbers/:id/link", "global"],
+  ["PATCH", "/api/whatsapp/numbers/:id", "global"],
+  ["DELETE", "/api/whatsapp/numbers/:id", "global"],
+  ["POST", "/api/whatsapp/numbers/:id/conversations", "decide"],
+  ["PUT", "/api/whatsapp/conversations/:id/agent", "decide"],
+  ["POST", "/api/whatsapp/conversations/:id/messages", "decide"],
+  ["POST", "/api/whatsapp/conversations/:id/pause", "decide"],
+  ["POST", "/api/whatsapp/conversations/:id/resume", "decide"],
+  ["POST", "/api/whatsapp/conversations/:id/seen", "work"], // only this person's own unread mark
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
   ["POST", "/api/meetings", "decide"], // sends a bot into a call: other people are listened to and transcribed (spec 049)
   ["DELETE", "/api/meetings/:id", "work"], // leaving a call
@@ -316,8 +327,8 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/settings/meetings/account-browser", "/api/settings/meetings/openrouter-models", "/api/audit", "/api/keys", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
-const ADMIN_WRITE = ["/api/settings/meetings", "/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/desktop", "/api/cli/", "/api/version/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
+const ADMIN_READ = ["/api/settings/meetings/account-browser", "/api/settings/meetings/openrouter-models", "/api/audit", "/api/keys", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version", "/api/whatsapp"]
+const ADMIN_WRITE = ["/api/settings/meetings", "/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/desktop", "/api/cli/", "/api/version/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase", "/api/whatsapp"]
 export const under = (path: string, prefixes: ReadonlyArray<string>) => {
   const lower = path.toLowerCase()
   return prefixes.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`))

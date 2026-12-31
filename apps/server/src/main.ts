@@ -25,6 +25,9 @@ import { PhoneRoutes } from "./devices/phone-routes"
 import { addCliDirsToPath } from "./cli/index"
 import { Computers } from "./computer/computer"
 import { TelegramChannel } from "./telegram/telegram"
+import { WhatsAppChannel } from "./whatsapp/handover"
+import { WhatsApp } from "./whatsapp/numbers"
+import { WhatsAppRoutes } from "./whatsapp/routes"
 import { Accounts } from "./accounts/accounts"
 import { Actor, People } from "./access/access"
 import { Audit } from "./access/audit"
@@ -71,14 +74,15 @@ export { keepsAnAgent } from "./http/agents"
 
 // `server`: server mode's guard and routes (server-routes.ts) in place of the local guard (LocalOnly). `phones`: this
 // computer's phone link, which only start() runs.
-export const AppLive = (server?: ReturnType<typeof serverRoutes<Agenda | MeetingBot | Store | Secrets | Runtime | Tools>>, phones: Layer.Layer<Phones, never, Store> = Phones.off) =>
+export const AppLive = (server?: ReturnType<typeof serverRoutes<Agenda | MeetingBot | Store | Secrets | Runtime | Tools | WhatsApp>>, phones: Layer.Layer<Phones, never, Store> = Phones.off) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
     // The scheduler provides RoutineFibers to the routines' routes (they run flows in the scheduler's scope).
-    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, ProgramsRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes, MeetingsRoutes])), RoutineScheduler),
+    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, VaultRoutes, ProgramsRoutes, WhatsAppRoutes, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes, MeetingsRoutes])), RoutineScheduler),
     SuggestionRunner,
     TelegramChannel,
+    WhatsAppChannel,
     RpcRoute,
     AttachmentUpload,
     AttachmentFile,
@@ -208,6 +212,7 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
     const agenda = yield* Agenda
     const store = yield* Store
     const runtime = yield* Runtime
+    const whatsapp = yield* WhatsApp
     const { hub } = yield* Tools
     // What they had started stops now: a turn waiting for their OK (or running with their connections) ends, and the
     // approval it waited on closes with it. Their connections to the team's connectors close too (the keys go in revokeOf).
@@ -217,7 +222,8 @@ const serverSetup = Effect.fn("server.setup")(function* (mode: ServerMode, dataD
     yield* Effect.all([
       revokeOf(personId),
       Effect.forEach(bot.live().filter((call) => call.personId === personId), (call) => bot.stop(call.meetingId), { discard: true }),
-      agenda.disconnectGoogle(personId).pipe(Effect.orDie)
+      agenda.disconnectGoogle(personId).pipe(Effect.orDie),
+      Effect.flatMap(store.whatsappNumbers(personId), (mine) => Effect.forEach(mine, (n) => whatsapp.remove(n.id), { discard: true }))
     ], { concurrency: "unbounded", discard: true })
   })
   return { routes: serverRoutes(mode, a, identity, onRemoved), people: directoryOf(a), push: webPush(identity), needsOwner: !hasOwner(a) }

@@ -18,7 +18,7 @@ import { getPrefs, updatePrefs, usePrefs } from "./prefs"
 import { ActiveMarker, DropSlot, RowDetail, RowEnd, RowText, RowTitle } from "./row-parts"
 import { rowStyles } from "./row-styles"
 import { DeleteChatDialog, DeleteProjectDialog, NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
-import { useShell } from "./store"
+import { ownChats, useShell } from "./store"
 import type { Agent, Chat, Project } from "./types"
 import { UsageRow, useUsageRows } from "./usage-row"
 import { type TreeItem, useNavTree } from "./use-nav-tree"
@@ -96,7 +96,7 @@ function FolderColorDialog({ project, onClose }: { project: Project; onClose: ()
 }
 
 export function Sidebar() {
-  const { loaded, failed, reload, chats, projects, agents, models, statuses } = useShell()
+  const { loaded, failed, reload, chats, desk, projects, agents, models, statuses } = useShell()
   const usage = useUsageRows()
   const prefs = usePrefs()
   const navigate = useNavigate()
@@ -108,7 +108,7 @@ export function Sidebar() {
   const openProject = chatting ?? projectOf(pathname)
 
   const status = useMemo(() => lifted(chats, statuses), [chats, statuses])
-  const top = useMemo(() => chats.filter((c) => !c.parentId), [chats])
+  const top = useMemo(() => ownChats(chats, desk), [chats, desk])
 
   const commit = useCallback((group: string, ids: string[]) => {
     const failed = (e: unknown) => console.warn(`the order of ${group} was not saved`, e)

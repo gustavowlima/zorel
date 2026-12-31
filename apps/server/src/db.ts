@@ -28,6 +28,7 @@ import { auditRepo } from "./repo/audit"
 import { programsRepo } from "./repo/programs"
 import { vaultRepo } from "./repo/vault"
 import { waitsRepo } from "./repo/waits"
+import { whatsappRepo } from "./repo/whatsapp"
 import { artifactsRepo } from "./artifacts/repo"
 import { foldersRepo } from "./artifacts/folders-repo"
 import { commentsRepo } from "./artifacts/comments/repo"
@@ -64,6 +65,7 @@ export const repository = (db: Db, pagesDir?: string) => {
     ...vaultRepo(d),
     ...programsRepo(d),
     ...waitsRepo(d),
+    ...whatsappRepo(d),
     ...artifactsRepo(d),
     ...foldersRepo(d),
     ...commentsRepo(d),

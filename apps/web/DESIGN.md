@@ -124,7 +124,7 @@ Focus shows as the hover wash, or a field's brighter edge. Keyboard use still ha
   Places reorder by drag. "More" holds the hidden places, Usage, Settings, pause.
 - **Column** (248px): Projects (each opens to its chats) and Channels, beside Chats and Projects.
   Pressing the open place's icon again, or `Mod+.`, folds it. Folded by itself below 900px.
-  A screen with its own menu puts it here with `SideColumn` (Settings).
+  A screen with its own menu puts it here with `SideColumn` (Settings, Customer chats).
 - **The header** (`shell/app-header.tsx`): one bar across the top of the window, the same on every screen: the mark, the column's button, back and forward;
   the search in the middle; notices and where you work at the end. The rail under it has only places. A screen never adds to the header.
 - **The bar** (`TopBar`): one 44px bar on every screen, under the header, from edge to edge, with a hairline under it. It never scrolls.

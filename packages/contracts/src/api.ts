@@ -8,6 +8,7 @@ import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInpu
 import { LIMITS } from "./limits"
 import { ProgramsGroup } from "./programs"
 import { VaultGroup } from "./vault"
+import { WhatsAppGroup } from "./whatsapp"
 import { MeetingsGroup } from "./meetings"
 import { FileDiff, FindQuery, FindResult, FolderListing, GitHubRepositories, ProjectRepository, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace"
 
@@ -447,6 +448,7 @@ export const Api = HttpApi.make("zorel")
   )
   .add(VaultGroup)
   .add(ProgramsGroup)
+  .add(WhatsAppGroup)
   .add(MeetingsGroup)
   .add(
     HttpApiGroup.make("accounts")

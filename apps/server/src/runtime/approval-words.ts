@@ -22,6 +22,7 @@ export type ApprovalAbout =
   | { readonly what: "task"; readonly target: string } // a teammate with wider access gets a task
   | { readonly what: "routine"; readonly action: "create" | "remove"; readonly clock?: RoutineClock | undefined }
   | { readonly what: "wait"; readonly network: boolean; readonly minutes: number } // a command left running (spec 063)
+  | { readonly what: "whatsapp"; readonly contact: string } // a message to someone, by name and the end of their number (spec 065)
   | { readonly what: "vault"; readonly ask: "use" | "add"; readonly login: string; readonly host: string } // a saved login, named by the person (spec 048)
 // When a proposed routine or reminder runs, read from its schedule: the card says it with the zone, so nobody has to read a cron.
 export type RoutineClock = { readonly runs: "daily" | "weekdays" | "first" | "reminder"; readonly date: string; readonly time: string; readonly zone: string }
@@ -98,6 +99,7 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
   if (about?.what === "zorel" && about.tool === "access" && about.change)
     return { title: phrase(about.change.key, about.change.params), consequence: phrase("approval.consequences.access"), actionLabel: phrase("approval.actions.allow") }
   if (about?.what === "vault") return VAULT_WORDS[about.ask](about.login, about.host)
+  if (about?.what === "whatsapp") return words("approval.titles.whatsapp", "approval.consequences.whatsapp", "approval.actions.send", { contact: about.contact })
   if (about?.what === "zorel") return zorelWords(about.tool, proposal)
   if (about?.what === "wait") return words(about.network ? "approval.titles.waitOnline" : "approval.titles.wait", "approval.consequences.wait", "approval.actions.run", { minutes: String(about.minutes) })
   // A connector (S9): it names its own tools and Zorel can't check what they do (name, description and hints all come

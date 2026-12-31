@@ -95,6 +95,9 @@ section is also the release's notes on GitHub.
 
 ### Added
 
+- **WhatsApp, with your agents answering.** Link a number in Settings › Channels and choose which conversations your agents answer; the others stay only on your
+  phone. "Customer chats" lists every connection in one place: approve what an agent wants to send, tell it what to change, or answer yourself. Each message says
+  who wrote it. Text only for now. WhatsApp does not support this kind of connection and can block a number: use one that is not your personal one. The installers do not carry its program (`native/whatsapp`, under GPL-3.0) yet.
 - **Speak instead of typing.** The message box has a microphone: say it, and your words come as text for you to read before sending. The first time, it offers
   the voice model to download. The audio is turned into text on the machine where Zorel runs and is not kept.
 - **Agents can make interactive pages:** a simulator, a calculator, a chart to explore. The page runs right under the reply, opens over the conversation, and keeps

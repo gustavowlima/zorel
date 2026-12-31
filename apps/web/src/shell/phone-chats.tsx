@@ -11,7 +11,7 @@ import { faceState, lifted, ordered } from "./order"
 import { usePhone } from "./phone-nav"
 import { PaletteOpener } from "./phone-tabs"
 import { DeleteChatDialog, RenameChatDialog } from "./shell-dialogs"
-import { useShell } from "./store"
+import { ownChats, useShell } from "./store"
 import { TopBar } from "./top-bar"
 import type { Agent, Chat, Statuses } from "./types"
 
@@ -32,13 +32,13 @@ function ChatMark({ chat, statuses, agents, size = 20 }: { chat: Chat; statuses:
 }
 
 export default function PhoneChats() {
-  const { chats, agents, models, statuses } = useShell()
+  const { chats, desk, agents, models, statuses } = useShell()
   const navigate = useNavigate()
   const phone = usePhone()
   const openPalette = useContext(PaletteOpener)
   const [dialog, setDialog] = useState<{ kind: "rename" | "delete"; chat: Chat } | { kind: "channel" }>()
   const status = lifted(chats, statuses)
-  const list = ordered(chats.filter((c) => !c.parentId), status)
+  const list = ordered(ownChats(chats, desk), status)
   const closeDialog = () => setDialog(undefined)
   // Where there is room, the chats are the column beside the rail.
   if (!phone) return <Navigate to={paths.home()} replace />

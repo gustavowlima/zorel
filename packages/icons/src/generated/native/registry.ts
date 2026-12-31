@@ -32,6 +32,7 @@ import { CalendarPlus } from "./calendar-plus"
 import { Chart } from "./chart"
 import { Check } from "./check"
 import { Checkbox } from "./checkbox"
+import { Checks } from "./checks"
 import { ChevronDown } from "./chevron-down"
 import { ChevronLeft } from "./chevron-left"
 import { ChevronRight } from "./chevron-right"
@@ -95,6 +96,7 @@ import { Hash } from "./hash"
 import { Heading1 } from "./heading-1"
 import { Heading2 } from "./heading-2"
 import { Heading3 } from "./heading-3"
+import { Headset } from "./headset"
 import { Help } from "./help"
 import { Highlighter } from "./highlighter"
 import { HistoryIcon } from "./history"
@@ -228,6 +230,7 @@ export const ICONS: Readonly<Record<IconName, ZNativeIcon>> = {
   "chart": Chart,
   "check": Check,
   "checkbox": Checkbox,
+  "checks": Checks,
   "chevron-down": ChevronDown,
   "chevron-left": ChevronLeft,
   "chevron-right": ChevronRight,
@@ -291,6 +294,7 @@ export const ICONS: Readonly<Record<IconName, ZNativeIcon>> = {
   "heading-1": Heading1,
   "heading-2": Heading2,
   "heading-3": Heading3,
+  "headset": Headset,
   "help": Help,
   "highlighter": Highlighter,
   "history": HistoryIcon,

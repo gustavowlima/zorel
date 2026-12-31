@@ -34,6 +34,7 @@ import { makeParts } from "./runtime/parts"
 import { makeWatch } from "./runtime/watch"
 import { makeWaits } from "./runtime/waits"
 import { makeWorker } from "./runtime/worker"
+import { WhatsApp } from "./whatsapp/numbers"
 
 /** How many of a chat's latest messages the opening snapshot carries; earlier ones come a page at a time. */
 const SNAPSHOT_MESSAGES = 200
@@ -238,8 +239,8 @@ const makeRuntime = Effect.gen(function* () {
 })
 
 export class Runtime extends Context.Service<Runtime, RuntimeService>()("Runtime") {
-  // It hands on the processes and the shells it was made with: the routes must see the same ones.
-  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provideMerge(Layer.mergeAll(Procs.layer, Terminals.layer)), Layer.provide([Git.layer, Computers.layer, BunServices.layer]))
+  // It hands on the processes, the shells and the WhatsApp numbers it was made with: the routes must see the same ones.
+  static layer = Layer.effect(Runtime, makeRuntime).pipe(Layer.provideMerge(Layer.mergeAll(Procs.layer, Terminals.layer, WhatsApp.layer)), Layer.provide([Git.layer, Computers.layer, BunServices.layer]))
 }
 
 export type { Turn }

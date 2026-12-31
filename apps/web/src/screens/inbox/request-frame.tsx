@@ -1,7 +1,7 @@
 // The one frame of everything that waits for the person (spec 021): its kind's icon in amber, what it asks, what it holds, what a yes
 // does, and the buttons at the end, whatever asked. In a chat it is a card with an amber ring, in Notifications a flat row, and in a dialog bare.
 import { cx } from "@zorel/ui"
-import { Clock, DocumentIcon, Globe, Help, Key, People, Plug, Terminal, Wrench, type ZIcon } from "@zorel/icons"
+import { Clock, CommentIcon, DocumentIcon, Globe, Help, Key, People, Plug, Terminal, Wrench, type ZIcon } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { isConnect, isLoginRequest, type RequestBody } from "../../shell/rules"
 import type { Approval } from "../../shell/types"
@@ -20,6 +20,7 @@ const BY_TITLE: readonly [RegExp, ZIcon][] = [
   [/\.connector$/, Plug],
   [/\.vault\w+$/, Key],
   [/\.browser$/, Globe],
+  [/\.whatsapp$/, CommentIcon],
   [/\.page$/, DocumentIcon]
 ]
 const BY_KIND: Record<Approval["kind"], ZIcon> = { command: Terminal, edit: DocumentIcon, network: Globe, question: Help, tool: Wrench }

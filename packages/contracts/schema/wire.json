@@ -3676,7 +3676,8 @@
             "tasks",
             "artifacts",
             "pause",
-            "agenda"
+            "agenda",
+            "whatsapp"
           ]
         },
         "id": {
@@ -14467,6 +14468,625 @@
     },
     "ProgramsCreatePayload": {
       "$ref": "#/$defs/NewProgram"
+    },
+    "WhatsAppNumber": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "connecting",
+            "linking",
+            "connected",
+            "stopped"
+          ]
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "logged_out",
+                "replaced",
+                "temp_banned",
+                "client_outdated",
+                "connect_failed",
+                "qr_timeout",
+                "pair_failed",
+                "passkey_needed",
+                "taken",
+                "crashed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "qr": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "expiresAt"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dailyMessages": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "dailyContacts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "pauseMinutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "messagesToday": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "contactsToday": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "phone",
+        "state",
+        "problem",
+        "qr",
+        "dailyMessages",
+        "dailyContacts",
+        "pauseMinutes",
+        "messagesToday",
+        "contactsToday",
+        "createdAt"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappNumbersSuccess": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WhatsAppNumber"
+          }
+        },
+        "chats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chatId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "chatId",
+              "conversationId"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "available",
+        "numbers",
+        "chats"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappCreateSuccess": {
+      "$ref": "#/$defs/WhatsAppNumber"
+    },
+    "WhatsappCreatePayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappLinkSuccess": {
+      "$ref": "#/$defs/WhatsAppNumber"
+    },
+    "WhatsappUpdateSuccess": {
+      "$ref": "#/$defs/WhatsAppNumber"
+    },
+    "WhatsAppNumberPatch": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dailyMessages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "dailyContacts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "pauseMinutes": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 1440
+        }
+      },
+      "additionalProperties": true
+    },
+    "WhatsappUpdatePayload": {
+      "$ref": "#/$defs/WhatsAppNumberPatch"
+    },
+    "WhatsappRemoveSuccess": {
+      "type": "object",
+      "properties": {
+        "told": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "told"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsAppMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "enum": [
+            "contact",
+            "agent",
+            "zorel",
+            "phone"
+          ]
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text",
+            "image",
+            "video",
+            "voice",
+            "audio",
+            "document",
+            "sticker",
+            "location",
+            "contact",
+            "poll"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "received",
+            "sending",
+            "sent",
+            "delivered",
+            "read",
+            "failed",
+            "unconfirmed"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "agentId",
+        "approved",
+        "kind",
+        "text",
+        "at",
+        "state"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsAppConversation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "alone": {
+          "type": "boolean"
+        },
+        "pausedUntil": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WhatsAppMessage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "phone",
+        "lastAt",
+        "agentId",
+        "chatId",
+        "alone",
+        "pausedUntil",
+        "last",
+        "unread"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappConversationsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WhatsAppConversation"
+      }
+    },
+    "WhatsAppContact": {
+      "type": "object",
+      "properties": {
+        "contact": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "contact",
+        "name",
+        "phone"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappContactsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WhatsAppContact"
+      }
+    },
+    "WhatsappStartSuccess": {
+      "$ref": "#/$defs/WhatsAppConversation"
+    },
+    "WhatsappStartPayload": {
+      "type": "object",
+      "properties": {
+        "contact": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contact"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappGiveSuccess": {
+      "$ref": "#/$defs/WhatsAppConversation"
+    },
+    "WhatsappGivePayload": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "alone": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agentId",
+        "alone"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappMessagesSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WhatsAppMessage"
+      }
+    },
+    "WhatsappWriteSuccess": {
+      "$ref": "#/$defs/WhatsAppMessage"
+    },
+    "WhatsappWritePayload": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "WhatsappSeenSuccess": {
+      "type": "null"
+    },
+    "WhatsappPauseSuccess": {
+      "$ref": "#/$defs/WhatsAppConversation"
+    },
+    "WhatsappResumeSuccess": {
+      "$ref": "#/$defs/WhatsAppConversation"
     },
     "MeetingSpeechModel": {
       "type": "object",

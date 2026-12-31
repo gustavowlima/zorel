@@ -1,6 +1,7 @@
 import type { FlowGraph, RoutineWatch } from "@zorel/contracts"
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
+import { NO_ACTOR } from "#server/access/access"
 import { routineRuns, routineRunSteps, routineVersions, routines, messages, turns } from "../schema"
 import { now, ROUTINE_DEFAULTS, defined, type RunRow, type StepRow, type RoutineSettings } from "./shared"
 import type { Core } from "./core"
@@ -55,8 +56,9 @@ export const routinesRepo = ({ db, first, chat, agent, addVersion, keep }: Core)
     Effect.orDie(db.select({ n: sql<number>`count(*)` }).from(routineRuns).where(and(eq(routineRuns.routineId, routineId), eq(routineRuns.state, "queued"))).pipe(Effect.map((r) => Number(r[0]?.n ?? 0)))),
   // Automatic turns of one agent started since `since` (the hourly cap's count): the turns flagged `automatic` when they
   // were queued (routine runs other than "Run now", and their flow steps). Read from the turns, so a restart keeps the count.
-  automaticTurnsSince: (agentId: string, since: number) =>
-    Effect.orDie(db.select({ n: sql<number>`count(*)` }).from(turns).where(and(eq(turns.agentId, agentId), eq(turns.automatic, true), gte(turns.createdAt, since))).pipe(Effect.map((r) => Number(r[0]?.n ?? 0)))),
+  // `contacts`: with the turns a WhatsApp contact started, which speak for nobody.
+  automaticTurnsSince: (agentId: string, since: number, contacts = false) =>
+    Effect.orDie(db.select({ n: sql<number>`count(*)` }).from(turns).where(and(eq(turns.agentId, agentId), eq(turns.automatic, true), gte(turns.createdAt, since), contacts ? undefined : or(isNull(turns.personId), ne(turns.personId, NO_ACTOR.id)))).pipe(Effect.map((r) => Number(r[0]?.n ?? 0)))),
   // The last finished run that reached the agent (its report is the next run's "what changed" baseline).
   lastReport: (routineId: string) =>
     Effect.orDie(

@@ -8,6 +8,7 @@ import { agents, entities, entityLinks, memoryEntities, memoryVersions, relation
 import { now, toMemory, seenBy, memoryRow, heard, defined, type Row } from "./shared"
 import { normalize, twins, ftsQuery } from "#server/lib/text"
 import type { Core } from "./core"
+import { contactChats } from "./whatsapp"
 
 export const entityMapRepo = ({ db, first, findEntity, chat, memory, project, agent, addMemory, keep }: Core) => ({
   // ---------- the memory's map (entities and relations) ----------
@@ -246,7 +247,8 @@ export const entityMapRepo = ({ db, first, findEntity, chat, memory, project, ag
   },
 
   // What was said in other chats of a project (or of chats without one), best match first, as an excerpt around the
-  // matching words, only from `chatIds` (the chats its readers may see). The chat's own messages after `exclude.after` are left out (they are in the turn's window).
+  // matching words, only from `chatIds` (the chats its readers may see). The chat's own messages after `exclude.after` are left out (they are in the turn's window),
+  // and so is what a WhatsApp contact's chat holds: a stranger's words would come back as the user's (spec 065).
   recallMessages: (projectId: string | null, query: string, exclude: { chatId: string; after: number }, limit: number, chatIds?: ReadonlyArray<string>) => {
     const match = ftsQuery(query)
     if (!match) return Effect.succeed([] as Array<{ id: string; chatId: string; chatTitle: string; role: "user" | "assistant"; agentId: string | null; at: number; text: string }>)
@@ -258,6 +260,7 @@ export const entityMapRepo = ({ db, first, findEntity, chat, memory, project, ag
               WHERE message_index MATCH ${match} AND ${projectId ? sql`c.project_id = ${projectId}` : sql`c.project_id IS NULL`}
                 ${chatIds ? sql`AND m.chat_id IN (SELECT value FROM json_each(${JSON.stringify(chatIds)}))` : sql``}
                 AND NOT (m.chat_id = ${exclude.chatId} AND m.at > ${exclude.after})
+                AND m.chat_id NOT IN (${contactChats})
               ORDER BY bm25(message_index) LIMIT ${limit}`
         )
         .pipe(Effect.map((rows) => rows.map((r) => ({ id: r.id, chatId: r.chat_id, chatTitle: r.title, role: r.role, agentId: r.agent_id, at: r.at, text: r.text.slice(0, 300) }))))
