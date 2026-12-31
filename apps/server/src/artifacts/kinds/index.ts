@@ -6,7 +6,6 @@ import type { EditableKind } from "@zorel/contracts/artifacts"
 import { boardAdapter } from "./board"
 import { docAdapter } from "./doc"
 import { sheetAdapter } from "./sheet"
-import { tableAdapter } from "./table"
 import type { KindAdapter } from "./types"
 
 export * from "./types"
@@ -14,6 +13,5 @@ export * from "./types"
 export const KIND_ADAPTERS: Readonly<{ [K in EditableKind]: KindAdapter<K> }> = {
   document: docAdapter,
   sheet: sheetAdapter,
-  board: boardAdapter,
-  table: tableAdapter
+  board: boardAdapter
 }

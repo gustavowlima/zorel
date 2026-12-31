@@ -15,7 +15,6 @@ import { makeCommentService } from "../artifacts/comments/service"
 import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index"
 import { readBoard } from "../artifacts/kinds/board"
 import { readWorkbook } from "@zorel/sheet-core/yjs"
-import { readTable } from "@zorel/table-core/yjs"
 import { Store } from "../db"
 import { commentsPort } from "../live/agent-tools"
 import type { ToolPorts, TurnToolCtx } from "./context"
@@ -46,7 +45,7 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { text: ((r.content ?? [])[0] as { text: string }).text, error: r.isError === true }
 }
 
-let w!: { store: typeof Store.Service; svc: ReturnType<typeof buildArtifactService>; agent: string; board: string; sheet: string; table: string; sheetRoom: Y.Doc; tableRoom: Y.Doc; doc: string; foreign: string; elementId: string }
+let w!: { store: typeof Store.Service; svc: ReturnType<typeof buildArtifactService>; agent: string; board: string; sheet: string; sheetRoom: Y.Doc; doc: string; foreign: string; elementId: string }
 beforeAll(async () => {
   const store = Context.get(await Effect.runPromise(Layer.buildWithScope(Store.layer(":memory:"), scope)), Store)
   const svc = buildArtifactService({ store, blobs: singleBackend(diskBlobStore(join(root, "artifacts"))), dataDir: root, chatRoot: () => Effect.succeed(undefined) })
@@ -61,20 +60,16 @@ beforeAll(async () => {
   await Effect.runPromise(KIND_ADAPTERS.board.apply(room, [{ op: "add", type: "note", text: "Launch" }], { type: "agent", id: agent } satisfies Author))
   const elementId = aliasesOf(readBoard(room)).toId.get("n1")!
   const sheet = (await svcRun(svc.writer.create(asAgent, { kind: "sheet", title: "Sheet" }))).id
-  const table = (await svcRun(svc.writer.create(asAgent, { kind: "table", title: "Table" }))).id
   const sheetRoom = new Y.Doc()
   Y.applyUpdate(sheetRoom, KIND_ADAPTERS.sheet.empty())
-  const tableRoom = new Y.Doc()
-  Y.applyUpdate(tableRoom, KIND_ADAPTERS.table.empty())
   const service = makeCommentService(store, svc.reader)
   wired.current = {
     comments: commentsPort(service),
     sheets: { open: (_c, id) => (id === sheet ? Effect.succeed({ doc: sheetRoom, working: () => {} }) : Effect.fail(new ToolRefusal({ message: "no" }))) },
-    tables: { open: (_c, id) => (id === table ? Effect.succeed({ doc: tableRoom, working: () => {} }) : Effect.fail(new ToolRefusal({ message: "no" }))) },
     boards: { open: (_c, id) => (id === board ? Effect.succeed({ doc: room }) : Effect.fail(new ToolRefusal({ message: "no" }))) }
   }
   ;(ctx as { agent: { id: string } }).agent.id = agent
-  w = { store, svc, agent, board, sheet, table, sheetRoom, tableRoom, doc, foreign, elementId }
+  w = { store, svc, agent, board, sheet, sheetRoom, doc, foreign, elementId }
 })
 
 test("without the port the tools say comments are not available", async () => {
@@ -149,7 +144,7 @@ test("a document takes a block anchor; a sheet-style anchor is not valid for it"
   expect(JSON.parse(r.text.slice(r.text.indexOf("[")))).toMatchObject([{ index: 0, code: "anchor_invalid" }])
 })
 
-test("a sheet cell or range given as A1 becomes row and column ids; a table field given by name becomes its id", async () => {
+test("a sheet cell or range given as A1 becomes row and column ids", async () => {
   const tab = readWorkbook(w.sheetRoom).tabs[readWorkbook(w.sheetRoom).tabOrder[0]!]!
   const added = await call("zorel_comment_add", { artifact: w.sheet, comments: [{ anchor: { kind: "sheet", cell: "B4" }, body: "check" }, { anchor: { kind: "sheet", range: "A1:B2", quote: "head" }, body: "range" }, { anchor: { kind: "sheet", cell: "ZZ9999" }, body: "far" }] })
   expect(added.text).toContain("Added 2:")
@@ -158,10 +153,4 @@ test("a sheet cell or range given as A1 becomes row and column ids; a table fiel
   expect(stored).toContainEqual({ kind: "sheet", v: 1, tab: tab.id, row: tab.rows[3], col: tab.cols[1] })
   expect(stored).toContainEqual({ kind: "sheet", v: 1, tab: tab.id, row: tab.rows[0], col: tab.cols[0], rowEnd: tab.rows[1], colEnd: tab.cols[1], quote: "head" })
   expect((await call("zorel_comments_read", { artifact: w.sheet, anchor: { kind: "sheet", cell: "B4" } })).text).toContain("check")
-  const field = readTable(w.tableRoom).fields[0]!
-  const record = readTable(w.tableRoom).records[0]?.id ?? "r1"
-  await call("zorel_comment_add", { artifact: w.table, comments: [{ anchor: { kind: "table", record, field: field.name }, body: "this cell" }, { anchor: { kind: "table", record }, body: "this record" }] })
-  const rows = (await Effect.runPromise(w.store.commentThreadsOf(w.table, { limit: 10 }))).map((t) => JSON.parse(t.anchor))
-  expect(rows).toContainEqual({ kind: "table", v: 1, record, field: field.id })
-  expect(rows).toContainEqual({ kind: "table", v: 1, record })
 })

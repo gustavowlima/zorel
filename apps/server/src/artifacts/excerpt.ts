@@ -6,7 +6,6 @@ import type { EditableKind } from "@zorel/contracts/artifacts"
 import { decodeDoc, pageMarkdown } from "@zorel/doc-core"
 import { Effect } from "effect"
 import type * as Y from "yjs"
-import { kindOf, parseTable } from "@zorel/table-core"
 import { KIND_ADAPTERS, type Snapshot } from "./kinds/index"
 import { previewOfSnapshot } from "./kinds/sheet"
 
@@ -36,30 +35,9 @@ export function sheetExcerpt(snap: Snapshot): string {
   return rows.length === 0 || json.length > SHEET_EXCERPT.chars ? "" : json
 }
 
-/**
- * The table's real header and first records as JSON: `{"cols":[{"n":name,"k":type}],"rows":[[cell]]}`, a cell being text, a tick
- * (`true`/`false`, a checkbox) or `[label, colour]` (a select option with its palette colour). Same words the editor shows.
- */
-export function tableExcerpt(snap: Snapshot): string {
-  const { fields, records } = parseTable(new TextDecoder().decode(snap.bytes)).table
-  const cols = fields.slice(0, SHEET_EXCERPT.cols)
-  const cut = (text: string) => text.replace(/\s+/g, " ").slice(0, SHEET_EXCERPT.cell)
-  const cell = (r: (typeof records)[number], f: (typeof cols)[number]): string | boolean | [string, string] => {
-    const v = r.cells[f.id]
-    if (v === undefined) return f.type === "checkbox" ? false : ""
-    if (f.type === "checkbox") return v === true
-    const option = f.type === "select" ? f.options?.find((o) => o.id === v) : undefined
-    return option ? [cut(option.label), option.color] : cut(kindOf(f)?.format(v, f) ?? String(v))
-  }
-  if (cols.length === 0) return ""
-  const json = JSON.stringify({ cols: cols.map((f) => ({ n: cut(f.name), k: f.type })), rows: records.slice(0, SHEET_EXCERPT.rows - 1).map((r) => cols.map((f) => cell(r, f))) })
-  return json.length > SHEET_EXCERPT.chars ? "" : json
-}
-
 const EXCERPTS: { readonly [K in EditableKind]: Make } = {
   document: (snap) => Effect.sync(() => docExcerpt(snap)),
   sheet: (snap) => Effect.sync(() => sheetExcerpt(snap)),
-  table: (snap) => Effect.sync(() => tableExcerpt(snap)),
   board: (_snap, doc) =>
     Effect.suspend(() => {
       // Each drawn element (all but a bare text or arrow) takes more than 40 characters, so past this many nothing fits.

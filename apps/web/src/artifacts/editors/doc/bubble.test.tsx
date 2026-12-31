@@ -39,7 +39,7 @@ afterEach(() => {
 test("the bar shows over a selection and hides when it collapses or the editor is read-only", async () => {
   const editor = setup()
   editor.commands.focus()
-  render(<SelectionBubble editor={editor} facts={() => ({})} wide={false} {...handlers()} />)
+  render(<SelectionBubble editor={editor} wide={false} {...handlers()} />)
   await select(editor, 1, 6)
   await waitFor(() => expect(shown()).toBe(true))
   await select(editor, 3, 3)
@@ -52,7 +52,7 @@ test("the bar shows over a selection and hides when it collapses or the editor i
 test("each mark button runs its command and shows its active state", async () => {
   const editor = setup()
   editor.commands.focus()
-  render(<SelectionBubble editor={editor} facts={() => ({})} wide={false} {...handlers()} />)
+  render(<SelectionBubble editor={editor} wide={false} {...handlers()} />)
   await select(editor, 1, 6)
   const bar = await screen.findByRole("toolbar", { name: "Selection tools" })
   const bold = within(bar).getByRole("button", { name: "Bold" })
@@ -68,7 +68,7 @@ test("ask the agent and link are in the bar; the block type shows what the caret
   const editor = setup("<h2>Title</h2>")
   editor.commands.focus()
   const h = handlers()
-  render(<SelectionBubble editor={editor} facts={() => ({})} wide={false} {...h} />)
+  render(<SelectionBubble editor={editor} wide={false} {...h} />)
   await select(editor, 1, 4)
   const bar = await screen.findByRole("toolbar", { name: "Selection tools" })
   fireEvent.click(within(bar).getByRole("button", { name: "Ask the agent" }))
@@ -82,28 +82,23 @@ test("the … menu shows live counts, runs its commands and flips the width labe
   const editor = setup()
   editor.commands.focus()
   const h = handlers()
-  const { rerender } = render(<SelectionBubble editor={editor} facts={() => ({ updatedAt: 0 })} wide={false} {...h} />)
+  const { rerender } = render(<SelectionBubble editor={editor} wide={false} {...h} />)
   await select(editor, 1, 12)
   fireEvent.click(await screen.findByRole("button", { name: "More options" }))
   const menu = await screen.findByRole("menu", { name: "More options" })
   expect(within(menu).getByText(/2 words · 11 characters \(Selection\)/)).toBeTruthy()
-  expect(within(menu).getByRole("menuitem", { name: "Last updated date" })).toBeTruthy()
-  fireEvent.click(within(menu).getByRole("menuitem", { name: "Bulleted list" }))
-  expect(editor.isActive("bulletList")).toBe(true)
-  fireEvent.click(await screen.findByRole("button", { name: "More options" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Widen the page" }))
   expect(h.onWide).toHaveBeenCalled()
-  rerender(<SelectionBubble editor={editor} facts={() => ({})} wide {...h} />)
+  rerender(<SelectionBubble editor={editor} wide {...h} />)
   fireEvent.click(await screen.findByRole("button", { name: "More options" }))
   expect(await screen.findByRole("menuitem", { name: "Narrow the page" })).toBeTruthy()
-  expect(screen.queryByRole("menuitem", { name: "Last updated date" })).toBeNull() // hidden without a value
 })
 
 test("counts: the whole document when nothing is selected, words and characters", () => {
   expect(counts("")).toEqual({ words: 0, chars: 0 })
   expect(counts("one  two\nthree")).toEqual({ words: 3, chars: 14 })
   const editor = setup("<p>a b</p><p>c</p>")
-  expect(moreEntries(editor, {}, false)[0]).toMatchObject({ type: "section", label: expect.stringContaining("3 words") })
+  expect(moreEntries(editor, false)[0]).toMatchObject({ type: "section", label: expect.stringContaining("3 words") })
 })
 
 test("the page width is remembered and applied to the editor", () => {
@@ -116,7 +111,7 @@ test("the page width is remembered and applied to the editor", () => {
 test("text colour and highlight: the picker applies a palette colour or a typed hex, never an invalid one, and lists the colours used and recents", async () => {
   const editor = setup("<p>hello brave world</p>")
   editor.commands.focus()
-  render(<SelectionBubble editor={editor} facts={() => ({})} wide={false} {...handlers()} />)
+  render(<SelectionBubble editor={editor} wide={false} {...handlers()} />)
   await select(editor, 1, 6)
   const bar = await screen.findByRole("toolbar", { name: "Selection tools" })
   fireEvent.click(within(bar).getByRole("button", { name: "Text color" }))

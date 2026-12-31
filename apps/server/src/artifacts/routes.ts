@@ -2,12 +2,9 @@
 // own the access check. The byte routes (upload, bytes, thumb) are raw, outside HttpApi, in raw-routes.ts; both are
 // registered through this one export so main.ts keeps a single line for artifacts.
 import { Api } from "@zorel/contracts"
-import type { NewArtifact } from "@zorel/contracts/artifacts"
-import { randomId, serialize, type StarterLocale, starterTable } from "@zorel/table-core"
 import { Effect, Layer } from "effect"
 import { Store } from "../db"
 import { HttpApiBuilder } from "effect/http-api"
-import { tableExcerpt } from "./excerpt"
 import { ArtifactServiceLive } from "./artifact-service"
 import { ArtifactFolders, ArtifactFoldersLive } from "./folders"
 import { bytesOf } from "./blob-store/blob-store"
@@ -59,21 +56,11 @@ const Group = HttpApiBuilder.group(Api, "artifacts", (h) =>
         if (bytes._tag === "Some") yield* rooms.restore(who, id, bytes.value).pipe(Effect.catch((e) => Effect.logWarning(`live restore of ${id} failed: ${String(e)}`)))
         return meta
       })
-    // A table made in another language than the stored default: its starter columns and view in the person's words, as the
-    // first version and the live state (the same steps as an imported sheet).
-    const starterOf = (who: Principal, payload: typeof NewArtifact.Type, locale: StarterLocale) =>
-      Effect.gen(function* () {
-        const meta = yield* writer.create(who, payload)
-        const bytes = new TextEncoder().encode(serialize(starterTable(randomId, locale)))
-        yield* writer.writeVersion(who, meta.id, { bytes, contentType: "application/json", author: { type: "person", id: who.id }, excerpt: tableExcerpt({ bytes, contentType: "application/json" }) }).pipe(Effect.catchTag("artifact.too_large", Effect.die)) // its card shows the real (empty) header at once
-        yield* rooms.restore(who, meta.id, bytes).pipe(Effect.catch((e) => Effect.logWarning(`live starter of ${meta.id} failed: ${String(e)}`)))
-        return yield* reader.get(who, meta.id)
-      })
     // Each handler: who asks, then one call. The service decides access and answers not-allowed as not-found.
     const as = <A, E>(f: (who: Principal) => Effect.Effect<A, E>) => Effect.flatMap(personOf, f)
     return h
       .handle("list", ({ query }) => as((who) => reader.list(who, filterOf(query))))
-      .handle("create", ({ payload }) => as((who) => (payload.kind === "table" && payload.locale ? starterOf(who, payload, payload.locale) : writer.create(who, payload))))
+      .handle("create", ({ payload }) => as((who) => writer.create(who, payload)))
       .handle("get", ({ params }) => as((who) => reader.get(who, params.id)))
       .handle("trash", ({ params }) => as((who) => writer.trash(who, params.id)))
       .handle("restore", ({ params }) => as((who) => writer.untrash(who, params.id)))

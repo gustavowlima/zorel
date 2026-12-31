@@ -3,7 +3,7 @@ import { expect, test } from "vitest"
 import { EDITORS } from "./registry"
 
 test("every editable kind loads a module with an Editor, menus and a Diff", async () => {
-  expect(Object.keys(EDITORS).sort()).toEqual(["board", "document", "sheet", "table"])
+  expect(Object.keys(EDITORS).sort()).toEqual(["board", "document", "sheet"])
   for (const load of Object.values(EDITORS)) {
     const { default: mod } = await load()
     expect(typeof mod.Editor).toBe("function")
@@ -32,8 +32,8 @@ test("a document opens an old version as a local room with its pages; a malforme
   expect(doc(bytes({ format: "zorel-doc", version: 1, pages: [] }))).toBeNull()
 })
 
-test("the table opens an old version as a local room; garbage gives none", async () => {
-  const table = (await EDITORS.table()).default.roomOfSnapshot!
+test("a sheet that was a data table still opens its old versions", async () => {
+  const table = (await EDITORS.sheet()).default.roomOfSnapshot!
   const saved = new TextEncoder().encode(JSON.stringify({ format: "zorel-table", version: 1, fields: [{ id: "f", name: "Title", type: "text" }], views: [{ id: "v", name: "Table", filter: [], sort: [], hidden: [] }], records: [] }))
   expect(table(saved)?.doc).toBeTruthy()
   expect(table(new TextEncoder().encode("nope"))).toBeNull()

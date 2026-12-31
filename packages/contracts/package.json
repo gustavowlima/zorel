@@ -19,7 +19,6 @@
     "./doc": "./src/doc.ts",
     "./live": "./src/live.ts",
     "./sheet": "./src/sheet.ts",
-    "./table": "./src/table.ts",
     "./chat-state": "./src/chat-state.ts",
     "./chat-text": "./src/chat-text.ts",
     "./budget": "./src/budget.ts",

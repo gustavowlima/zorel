@@ -3,7 +3,6 @@ import { defineMessages } from "../../../state/messages"
 
 export const m = defineMessages({
   en: {
-    find: "Find",
     options: "Find options",
     label: "Find in this artifact",
     placeholder: "Find",
@@ -17,11 +16,9 @@ export const m = defineMessages({
     replaceLabel: "Replace with",
     replacePlaceholder: "Replace with",
     replaceOne: "Replace",
-    replaceAll: "Replace all",
-    tools: "Search"
+    replaceAll: "Replace all"
   },
   "pt-BR": {
-    find: "Buscar",
     options: "Opções da busca",
     label: "Buscar neste artefato",
     placeholder: "Buscar",
@@ -35,7 +32,6 @@ export const m = defineMessages({
     replaceLabel: "Substituir por",
     replacePlaceholder: "Substituir por",
     replaceOne: "Substituir",
-    replaceAll: "Substituir tudo",
-    tools: "Busca"
+    replaceAll: "Substituir tudo"
   }
 })

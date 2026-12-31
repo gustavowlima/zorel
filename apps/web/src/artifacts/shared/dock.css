@@ -15,5 +15,6 @@
 /* Narrow: a tool's text never wraps (the dock folds or scrolls instead of growing taller), a dropdown's value is cut with an ellipsis, and the quiet counter gives way. */
 .fdock .zr-tool { white-space: nowrap; }
 .fdock .zr-button { white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
-.fdock[data-compact] [data-part="word-count"] { display: none; }
+/* a menu with an icon says its name in the tooltip */
+.fdock[data-compact] .fdock-menu > span:has(svg) + span { display: none; }
 @media (pointer: coarse) { .fdock .fdock-arrow { min-width: var(--control-h-lg); } }

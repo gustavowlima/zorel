@@ -114,7 +114,7 @@ const STEPS: Steps = {
   remove_data_table: (tree, op) => {
     const blocks = blocksOf(tree)
     const kept = blocks.filter((b) => !(b.type === "dataTable" && (b.attrs?.ref as { artifact?: string } | undefined)?.artifact === op.table))
-    if (kept.length === blocks.length) throw new Error(`No data table "${op.table}" on this page. Read the document again.`)
+    if (kept.length === blocks.length) throw new Error(`No sheet "${op.table}" on this page. Read the document again.`)
     return withBlocks(tree, kept)
   },
   append: (tree, op) => {

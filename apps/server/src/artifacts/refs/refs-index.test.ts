@@ -22,14 +22,14 @@ test("a document's embed nodes give their references, at any depth", () => {
   expect(refsOf("document", enc(""))).toEqual([])
 })
 
-test("an inline data table counts as a use of its table (stored without a mode: it follows its source)", () => {
+test("an inline sheet counts as a use of it (stored without a mode: it follows its source)", () => {
   const tree = { type: "doc", content: [{ type: "dataTable", attrs: { ref: { artifact: "t1" } } }, { type: "embed", attrs: { ref: refJson("a1") } }] }
   expect(treeRefs(tree).map((r) => [r.artifact, r.mode])).toEqual([["t1", "live"], ["a1", refJson("a1").mode]])
 })
 
 test("kinds without embeds hold none", () => {
   expect(holdsRefs("board") && holdsRefs("document")).toBe(true)
-  expect(holdsRefs("sheet") || holdsRefs("file") || holdsRefs("table")).toBe(false) // a table embeds nothing
+  expect(holdsRefs("sheet") || holdsRefs("file")).toBe(false) // a sheet embeds nothing
   expect(refsOf("sheet", boardWithEmbeds(refJson("a1")))).toEqual([])
 })
 

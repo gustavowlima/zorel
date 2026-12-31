@@ -65,6 +65,11 @@ export function cellAlign(kind: string | undefined, attrs: CellAttrs | undefined
 }
 
 const FILL = "bg-[color-mix(in_srgb,var(--sheet-fill)_30%,var(--color-bg-canvas))]"
+
+/** The value of a dropdown cell: a pill that takes the fill the cell would have, and its own text colour unless the style sets one. */
+export const PILL_LOOK = "flex h-5.5 max-h-full w-full min-w-0 items-center rounded-full bg-[color-mix(in_srgb,var(--sheet-fill,var(--palette-c-gray))_30%,var(--color-bg-canvas))] pl-2.5 whitespace-nowrap"
+export const PILL_TEXT = "text-[color-mix(in_srgb,var(--sheet-fill,var(--palette-c-gray))_45%,var(--color-text))]"
+
 const FIND: Readonly<Record<string, string>> = { hit: "bg-accent-soft", current: "bg-accent text-fg" }
 
 /** One background wins: a fill colour, else the find tint, else (in a frozen pane, which must hide what scrolls under it) the canvas. */

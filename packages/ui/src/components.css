@@ -122,7 +122,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 [data-kind="document"], [data-kind="html"] { --kind: var(--kind-document); }
 [data-kind="sheet"] { --kind: var(--kind-sheet); }
 [data-kind="board"], [data-kind="diagram"] { --kind: var(--kind-board); }
-[data-kind="table"] { --kind: var(--kind-table); }
 [data-kind="image"] { --kind: var(--kind-image); }
 [data-kind="pdf"] { --kind: var(--kind-pdf); }
 [data-kind="folder"] { --kind: var(--kind-folder); }

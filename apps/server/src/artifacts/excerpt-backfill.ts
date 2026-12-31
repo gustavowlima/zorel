@@ -10,7 +10,7 @@ import { excerptOf } from "./excerpt"
 import { KIND_ADAPTERS } from "./kinds/index"
 
 /** The format of the excerpts the server writes now. Stored as a preference; a lower stored value runs the backfill again. */
-export const EXCERPT_FORMAT = 2
+export const EXCERPT_FORMAT = 3
 const KEY = "artifacts.excerptFormat"
 const SYSTEM = { type: "person", id: "excerpt-backfill" } as const
 

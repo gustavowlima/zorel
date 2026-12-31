@@ -7,6 +7,7 @@ import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { artifactOf } from "../editor-module.contract"
 import { testRooms } from "../test-room"
+import { requestFind } from "../../shared/find/find-bus"
 import { DocEditor } from "./doc-editor"
 
 beforeEach(() => setLocale("en"))
@@ -36,9 +37,9 @@ test("Ctrl+F in the text opens the bar without the browser's find, then counts a
   expect(text.querySelectorAll(".doc-find-hit")).toHaveLength(0)
 })
 
-test("the dock's search button opens it too", async () => {
+test("the header's search button opens it too", async () => {
   mount(false)
-  fireEvent.click(screen.getByLabelText("Find"))
+  act(requestFind)
   expect(await screen.findByLabelText("Find in this artifact")).toBeTruthy()
 })
 

@@ -1,6 +1,6 @@
 // Anchors per kind (comments.md section 2): one dictionary, `ANCHORS[kind]`, never a chain on the kind. An anchor is an address:
 // it follows the content by ids (Yjs relative positions, element ids), is validated here so a client or an agent cannot
-// invent one, and says in words where it points. Documents, boards, sheets (row/col ids) and tables (record/field ids) are all anchored by ids.
+// invent one, and says in words where it points. Documents, boards and sheets (row/col ids) are all anchored by ids.
 import type { Anchor } from "@zorel/contracts/comments"
 import { MAX_QUOTE } from "@zorel/contracts/comments"
 import * as Y from "yjs"
@@ -72,14 +72,6 @@ export const ANCHORS: { readonly [K in AnchorKind]: AnchorKindRules<K> } = {
     },
     label: (a) => said(a, a.rowEnd !== undefined ? "a range of cells" : "a cell"),
     key: (a) => `${a.rowEnd !== undefined ? "range" : "cell"}:${a.tab}:${a.row}:${a.col}${a.rowEnd !== undefined ? `:${a.rowEnd}:${a.colEnd}` : ""}`
-  },
-  table: {
-    validate: (a) => {
-      if (!ID.test(a.record) || (a.field !== undefined && !ID.test(a.field))) return invalid("The record or field id is not valid.")
-      return { ok: true, anchor: { kind: "table", v: ANCHOR_VERSION, record: a.record, ...(a.field !== undefined && { field: a.field }), ...quoteOf(a) } }
-    },
-    label: (a) => said(a, a.field ? "a cell of a record" : "a record"),
-    key: (a) => `record:${a.record}${a.field ? `:${a.field}` : ""}`
   }
 }
 

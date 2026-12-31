@@ -14,7 +14,7 @@ export const artifacts = sqliteTable(
     ownerId: text("owner_id").notNull(),
     chatId: text("chat_id"), // no foreign key: an artifact outlives the chat it came from
     projectId: text("project_id"),
-    parentId: text("parent_id"), // the document that owns this artifact (an inline data table); null for every other artifact. No foreign key: the writer trashes and deletes the children
+    parentId: text("parent_id"), // the document that owns this artifact (an inline sheet); null for every other artifact. No foreign key: the writer trashes and deletes the children
     folderId: text("folder_id"), // the folder it is filed in (artifact_folders); null at the root. No foreign key: the folders service reparents on delete
     source: text({ enum: ["attachment", "page", "file", "own"] }).notNull(),
     ref: text().notNull().default(""), // the owner's id (attachment, page) or the chat-relative path; "" for own

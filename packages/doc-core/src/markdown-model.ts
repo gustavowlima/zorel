@@ -73,7 +73,7 @@ export type Block =
   | { kind: "table"; header: Run[][]; rows: Run[][][]; source: string; align?: Align[] }
   /** An embedded artifact (rich only): a reference, never content; written as one `<!--zref:{json}-->` comment line. */
   | { kind: "embed"; ref: Record<string, unknown> }
-  /** An inline data table (rich only): `ref` = `{ artifact, view? }` of a `table` artifact; the same comment line as an embed, marked `"as":"table"`. */
+  /** A sheet shown inline (rich only): `ref` = `{ artifact, view? }`; the same comment line as an embed, marked `"as":"table"`. */
   | { kind: "dataTable"; ref: Record<string, unknown> }
   /** Markdown the editor does not model (an HTML block, a footnote definition), kept as it was written. */
   | { kind: "raw"; source: string }

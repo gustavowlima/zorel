@@ -117,7 +117,7 @@ test("moving an artifact: needs edit on it and on the folder; an inline table ca
   expect((await run(w.writer.move(ana, d.id, f.id))).folderId).toBe(f.id)
   expect((await run(w.writer.move(caio, d.id, null))).folderId).toBeUndefined() // out to the root: nothing widens
   expect(await failure(w.writer.create(dora, { kind: "document", title: "x", folderId: f.id }))).toBe("folder.not_found")
-  const t = await run(w.writer.create(ana, { kind: "table", title: "t", parentId: d.id }))
+  const t = await run(w.writer.create(ana, { kind: "sheet", title: "t", parentId: d.id }))
   expect(await failure(w.writer.move(ana, t.id, f.id))).toBe("artifact.not_found")
 })
 

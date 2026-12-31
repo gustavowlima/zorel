@@ -1,12 +1,11 @@
 // The find bar of an editor: a field, the counter, previous and next, match case and, when the person may edit, replace.
 // It only draws and reports; the editor owns the query and does the matching (match.ts) and the highlighting. Enter and
-// Shift+Enter step, Escape closes. The search button for a dock is `FindButton`.
+// Shift+Enter step, Escape closes. Its button is the header's.
 import { Button, IconButton, SearchBar, SearchField, ToolButton } from "@zorel/ui"
-import { ChevronDown, ChevronUp, Search } from "@zorel/icons"
+import { ChevronDown, ChevronUp } from "@zorel/icons"
 import { useEffect, useState, type KeyboardEvent } from "react"
-import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
+import { useShortcut } from "../../../shell/shortcuts"
 import { onFindRequest } from "./find-bus"
-import { Dock } from "../dock"
 import { m } from "./messages"
 import "./find.css"
 
@@ -65,21 +64,6 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
         onClose={onClose}
       />
     </div>
-  )
-}
-
-/** The dock's search button; its tooltip carries the shortcut. */
-export function FindButton({ onPress }: { onPress: () => void }) {
-  const label = useShortcutLabel()
-  return <Dock.Button id="find" icon={Search} label={m("find")} shortcut={label("artifactFind")} onPress={onPress} />
-}
-
-/** A dock with the search button alone, for an editor whose own dock is not shown (a reader). */
-export function FindOnlyDock({ onPress }: { onPress: () => void }) {
-  return (
-    <Dock label={m("tools")} mode="sticky">
-      <Dock.Group id="find"><FindButton onPress={onPress} /></Dock.Group>
-    </Dock>
   )
 }
 

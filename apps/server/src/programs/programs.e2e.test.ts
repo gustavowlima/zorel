@@ -239,16 +239,16 @@ test("editing works on the live artifact, asks for the version read, and each ed
   expect((await call("zorel_board_add", { board, version: bv, items: [{ type: "note", text: "Oi" }] })).error).toBe(false)
   expect((await call("zorel_board_read", { board })).text).toContain("Oi")
 
-  // A table only inside a document.
-  expect((await call("zorel_artifact_create", { kind: "table", title: "Solta" })).error).toBe(true)
-  expect((await call("zorel_artifact_create", { kind: "table", title: "Dentro", document: id })).error).toBe(false)
+  // Only a sheet can live inside a document.
+  expect((await call("zorel_artifact_create", { kind: "board", title: "Solto", document: id })).error).toBe(true)
+  expect((await call("zorel_artifact_create", { kind: "sheet", title: "Dentro", document: id })).error).toBe(false)
 })
 
 test("a read-only token cannot change anything, not even with an address asked before", async () => {
   const made = await make(ana, { write: false })
   const { client, call } = await connect(made.token)
   const names = (await client.listTools()).tools.map((t) => t.name).sort()
-  expect(names).toEqual(["zorel_artifact_list", "zorel_artifact_read", "zorel_board_look", "zorel_board_read", "zorel_doc_read", "zorel_file_get", "zorel_sheet_read", "zorel_table_read"])
+  expect(names).toEqual(["zorel_artifact_list", "zorel_artifact_read", "zorel_board_look", "zorel_board_read", "zorel_doc_read", "zorel_file_get", "zorel_sheet_read"])
   expect((await call("zorel_file_send", { name: "a.md" })).error).toBe(true)
   expect((await call("zorel_artifact_create", { kind: "document", title: "x" })).error).toBe(true)
 

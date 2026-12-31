@@ -8,7 +8,6 @@
 import type { Anchor, Thread } from "@zorel/client"
 import { boardAnchorUi } from "../editors/board/comment-anchor-ui"
 import { sheetAnchorUi } from "../editors/sheet/comment-anchor-ui"
-import { tableAnchorUi } from "../editors/table/comment-anchor-ui"
 import { m } from "./messages"
 
 export type AnchorKind = Anchor["kind"]
@@ -19,8 +18,6 @@ export interface CommentHandle {
   selection?(): Anchor | null
   /** Move the view to the thread's target and select it. Returns false when the target cannot be found (the panel then shows it as orphaned). */
   locate?(thread: Thread): boolean
-  /** The target exists but the view hides it (a table filter): the panel says so; `reveal` lifts what hides it, when the person may. */
-  hidden?(thread: Thread): { readonly reveal?: () => void } | undefined
   /** The place of an anchor in the content, for "sort by position" (smaller = earlier); undefined when it cannot be found. */
   rank?(anchor: Anchor): number | undefined
   /** Where the anchor is now in words ("B4"), when the kind's place moves with the content; undefined when it is gone. */
@@ -53,8 +50,7 @@ const documentUi: AnchorUi = {
 export const ANCHOR_UI: Readonly<Partial<Record<AnchorKind, AnchorUi>>> = {
   document: documentUi,
   board: boardAnchorUi,
-  sheet: sheetAnchorUi,
-  table: tableAnchorUi
+  sheet: sheetAnchorUi
 }
 
 /** The kind's entry, or undefined for a kind that has no anchors yet. */

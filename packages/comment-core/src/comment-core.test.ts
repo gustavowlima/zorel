@@ -31,16 +31,13 @@ test("a board anchor needs one target, tolerates ids that may be gone, refuses a
   }
 })
 
-test("a sheet anchor is a cell or a range of ids, a table anchor a record with an optional field", () => {
+test("a sheet anchor is a cell or a range of ids", () => {
   expect(validateAnchor("sheet", { kind: "sheet", v: 1, tab: "t", row: "r", col: "c" }).ok).toBe(true)
   expect(validateAnchor("sheet", { kind: "sheet", v: 1, tab: "t", row: "r", col: "c", rowEnd: "r2", colEnd: "c2", quote: "  a  b " })).toMatchObject({ ok: true, anchor: { rowEnd: "r2", colEnd: "c2", quote: "a b" } })
   for (const bad of [{ kind: "sheet", v: 1, tab: "t", row: "r", col: "c", rowEnd: "r2" }, { kind: "sheet", v: 1, tab: "t", row: "<r>", col: "c" }] as Anchor[]) {
     expect(validateAnchor("sheet", bad)).toMatchObject({ ok: false, code: "anchor_invalid" })
   }
-  expect(validateAnchor("table", { kind: "table", v: 1, record: "r", field: "f" }).ok).toBe(true)
-  expect(validateAnchor("table", { kind: "table", v: 1, record: "r s" })).toMatchObject({ ok: false, code: "anchor_invalid" })
   expect(anchorKey({ kind: "sheet", v: 1, tab: "t", row: "r", col: "c" })).toBe("sheet/cell:t:r:c")
-  expect(anchorKey({ kind: "table", v: 1, record: "r", field: "f" })).toBe("table/record:r:f")
   expect(validateAnchor("board", { kind: "document", v: 1, block: "b" })).toMatchObject({ ok: false, code: "anchor_invalid" })
   expect(validateAnchor("image", { kind: "board", v: 1, element: "e" })).toMatchObject({ ok: false, code: "anchor_unsupported" })
   expect(validateAnchor("constructor", { kind: "board", v: 1, element: "e" })).toMatchObject({ ok: false, code: "anchor_unsupported" })
@@ -50,7 +47,7 @@ test("label and key say where an anchor points", () => {
   expect(anchorLabel({ kind: "board", v: 1, element: "e1", quote: "Launch" })).toBe('"Launch"')
   expect(anchorLabel({ kind: "board", v: 1, frame: "f1" })).toBe("frame f1")
   expect(anchorKey({ kind: "board", v: 1, element: "e1" })).toBe("board/element:e1")
-  expect(Object.keys(ANCHORS).sort()).toEqual(["board", "document", "sheet", "table"])
+  expect(Object.keys(ANCHORS).sort()).toEqual(["board", "document", "sheet"])
 })
 
 test("body: plain text, trimmed, at most 4000 characters, mention tokens read in order without repeats", () => {

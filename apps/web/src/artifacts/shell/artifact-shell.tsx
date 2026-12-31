@@ -9,7 +9,6 @@ import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { paths } from "../../shell/navigation"
 import { useResource } from "../../state/resource"
-import { HeaderTools } from "../shared/header-tools"
 import { ArtifactBody, isEditable } from "./artifact-body"
 import { downloadArtifact, downloadSheet } from "./bytes"
 import { ExportDialog } from "./export-dialog"
@@ -53,7 +52,6 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   const versions = useResource(() => engine.artifacts.versions(artifact.id), ["artifacts"])
   const share = useResource(() => engine.artifacts.share(artifact.id), ["artifacts"])
   const [history, setHistory] = useState(false)
-  const [tools, setTools] = useState<HTMLElement | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
   const [sharing, setSharing] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -112,7 +110,6 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   return (
     <section className="ash group/ash relative flex h-full min-h-0 min-w-0 flex-col" data-mode={mode} aria-label={artifact.title}>
       <ShellHeader
-        toolsRef={setTools}
         artifact={artifact}
         mode={mode}
         participants={participants}
@@ -133,9 +130,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
       )}
       <div className="@container/editor relative flex min-h-0 min-w-0 flex-1 overflow-x-clip">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto select-text">
-          <HeaderTools.Provider value={tools}>
-            <ArtifactBody artifact={artifact} facts={facts} focus={focus} versions={list} viewing={viewing} onSelection={setSelection} onAsk={(mode) => openChat(mode === "open" ? true : !chat)} chatOpen={chat} />
-          </HeaderTools.Provider>
+          <ArtifactBody artifact={artifact} facts={facts} focus={focus} versions={list} viewing={viewing} onSelection={setSelection} onAsk={(mode) => openChat(mode === "open" ? true : !chat)} chatOpen={chat} />
         </div>
         {comments?.draft && (
           <DraftBox

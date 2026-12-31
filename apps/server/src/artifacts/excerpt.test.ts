@@ -3,7 +3,7 @@ import { emptyBoard } from "@zorel/board-core"
 import { writeBoard } from "@zorel/board-core/yjs"
 import { Effect } from "effect"
 import * as Y from "yjs"
-import { DOC_EXCERPT_CHARS, docExcerpt, excerptOf, sheetExcerpt, tableExcerpt } from "./excerpt"
+import { DOC_EXCERPT_CHARS, docExcerpt, excerptOf, sheetExcerpt } from "./excerpt"
 import { KIND_ADAPTERS } from "./kinds/index"
 
 const bytes = (text: string) => ({ bytes: new TextEncoder().encode(text), contentType: "text/markdown" })
@@ -14,16 +14,6 @@ const fresh = (kind: "document" | "sheet" | "board") => {
 }
 
 describe("card excerpts", () => {
-  test("a table keeps its real field names, ticks and select options with their colours", () => {
-    const table = {
-      fields: [{ id: "a", name: "Task", type: "text" }, { id: "b", name: "State", type: "select", options: [{ id: "o1", label: "Doing", color: "blue" }] }, { id: "c", name: "Done", type: "checkbox" }],
-      records: [{ id: "r1", cells: { a: "Ship it", b: "o1", c: true }, createdAt: 0, createdBy: "x" }],
-      views: []
-    }
-    const out = JSON.parse(tableExcerpt(bytes(JSON.stringify({ format: "zorel-table", version: 1, ...table }))))
-    expect(out.cols.map((c: { n: string }) => c.n)).toEqual(["Task", "State", "Done"])
-    expect(out.rows).toEqual([["Ship it", ["Doing", "blue"], true]])
-  })
   test("a document keeps its first lines, without block ids, cut at a line end", () => {
     const long = `# Plan <!--zid:abcd1234-->\n\n${"word ".repeat(40)}\n\n${"more ".repeat(100)}\n`
     const out = docExcerpt(bytes(long))

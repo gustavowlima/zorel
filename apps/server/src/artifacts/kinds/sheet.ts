@@ -5,7 +5,7 @@ import { SHEET_LIMITS, type SheetPreview } from "@zorel/contracts/files"
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
 import {
   a1Of, applyOps, boundsOf, createWorkbook, Engine, findTab, formatCell, fromSnapshot, isError, outline, parseA1Range, parseStyle, styleId, SheetError, toDisplay,
-  toSnapshot, usedRange, type Area, type Tab, type Workbook
+  textRows, toSnapshot, usedRange, valuesOfFile, workbookOfFile, type Area, type Tab, type Workbook
 } from "@zorel/sheet-core"
 import { Effect } from "effect"
 import type * as Y from "yjs"
@@ -35,32 +35,19 @@ export function snapshotBytes(wb: Workbook): Uint8Array {
 }
 
 /** A saved version back into a workbook; null when the bytes are not one of ours (or are from a newer format). */
-export function workbookOfSnapshot(bytes: Uint8Array): Workbook | null {
-  try {
-    const file = JSON.parse(new TextDecoder().decode(bytes)) as Partial<SheetFile>
-    return file.format === SHEET_FORMAT && file.version === 1 && file.workbook ? file.workbook : null
-  } catch {
-    return null
-  }
-}
+export const workbookOfSnapshot = (bytes: Uint8Array): Workbook | null => workbookOfFile(new TextDecoder().decode(bytes))
 
 /** A saved version as the viewers' rows (cached values as text, capped like a file read); null when the bytes are not one of ours. */
 export function previewOfSnapshot(bytes: Uint8Array): SheetPreview | null {
-  try {
-    const file = JSON.parse(new TextDecoder().decode(bytes)) as Partial<SheetFile>
-    if (file.format !== SHEET_FORMAT || file.version !== 1 || !file.values) return null
-    const shown = (v: SheetSnapshot["tabs"][number]["rows"][number][number]) => (v === null ? "" : String(v))
-    return {
-      tabs: file.values.tabs.slice(0, SHEET_LIMITS.tabs).map((t) => ({
-        name: t.name,
-        rows: t.rows.slice(0, SHEET_LIMITS.rows).map((r) => r.slice(0, SHEET_LIMITS.cols).map(shown)),
-        truncatedRows: t.rows.length > SHEET_LIMITS.rows,
-        truncatedCols: t.rows.some((r) => r.length > SHEET_LIMITS.cols)
-      })),
-      truncatedTabs: file.values.tabs.length > SHEET_LIMITS.tabs
-    }
-  } catch {
-    return null
+  const values = valuesOfFile(new TextDecoder().decode(bytes))
+  return values && {
+    tabs: values.tabs.slice(0, SHEET_LIMITS.tabs).map((t) => ({
+      name: t.name,
+      rows: textRows(t, SHEET_LIMITS),
+      truncatedRows: t.rows.length > SHEET_LIMITS.rows,
+      truncatedCols: t.rows.some((r) => r.length > SHEET_LIMITS.cols)
+    })),
+    truncatedTabs: values.tabs.length > SHEET_LIMITS.tabs
   }
 }
 

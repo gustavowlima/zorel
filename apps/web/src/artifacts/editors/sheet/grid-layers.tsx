@@ -11,7 +11,7 @@ import { HEAD_H, HEAD_W, type Span, type Track } from "./layout"
 import { m } from "./messages"
 import type { Rect, SheetModel } from "./model"
 import type { Remote } from "./presence"
-import { CELL_LOOK, cellAlign, cellAttrs, cellBackground, customColors } from "./cell-style"
+import { CELL_LOOK, cellAlign, cellAttrs, cellBackground, customColors, PILL_LOOK, PILL_TEXT } from "./cell-style"
 import type { Marker } from "./comment-anchors"
 import { colName } from "./selection"
 import type { Editing } from "./use-sheet"
@@ -111,6 +111,11 @@ const CheckMark = ({ on, label }: { on: boolean; label: string }) => (
   </button>
 )
 
+/** Opens the options of a dropdown cell; the grid handles its press too. */
+const ListArrow = ({ className }: { className: string }) => (
+  <button type="button" tabIndex={-1} data-sheet-hook="list" className={cx("flex cursor-default items-center justify-center border-0 bg-transparent p-0", className)} aria-label={m("listShow")}><ChevronDown size={12} aria-hidden /></button>
+)
+
 /** One row of visible cells. Memoised: it redraws when its window or the workbook changes, not on every scroll tick. */
 export const CellRow = memo(function CellRow({ model, tab, r, d, top, height, cols, start, end, width, uid, fr, fc, finds }: RowProps) {
   const cells = []
@@ -119,10 +124,16 @@ export const CellRow = memo(function CellRow({ model, tab, r, d, top, height, co
     const view = model.view(tab, r, c)
     const attrs = cellAttrs(view?.s)
     const find = findMark(finds, r, c)
+    const pill = view?.list && view.text !== "" // its colour is on the pill, not on the cell
     cells.push(
-      <div key={c} id={cellId(uid, r, c)} role="gridcell" aria-colindex={c + 2} className={cx(CELL_LOOK, cellAlign(view?.kind, attrs), cellBackground(attrs, find, d < fr || c < fc))} data-kind={view?.kind} {...attrs} data-edge={c === fc - 1 ? "" : undefined} data-find={find} style={{ left: cols.pos(c), width: cols.size(c), ...customColors(view?.s) }}>
-        {view?.checked === undefined ? view?.text : <CheckMark on={view.checked} label={cellRef(r, c)} />}
-        {view?.list && <button type="button" tabIndex={-1} data-sheet-hook="list" data-at={`${r}:${c}`} className="absolute inset-y-0 right-0 flex w-5 cursor-default items-center justify-center border-0 bg-transparent p-0 text-fg-muted hover:text-fg" aria-label={m("listShow")}><ChevronDown size={12} aria-hidden /></button>}
+      <div key={c} id={cellId(uid, r, c)} role="gridcell" aria-colindex={c + 2} className={cx(CELL_LOOK, cellAlign(view?.kind, attrs), cellBackground(pill ? undefined : attrs, find, d < fr || c < fc), pill && "px-1")} data-kind={view?.kind} {...attrs} data-edge={c === fc - 1 ? "" : undefined} data-find={find} style={{ left: cols.pos(c), width: cols.size(c), ...customColors(view?.s) }}>
+        {view?.checked !== undefined ? <CheckMark on={view.checked} label={cellRef(r, c)} /> : pill ? (
+          <span className={cx(PILL_LOOK, !attrs?.["data-tc"] && PILL_TEXT)}>
+            <span className="min-w-0 flex-1 truncate">{view.text}</span>
+            <ListArrow className="h-full w-6 flex-none text-current" />
+          </span>
+        ) : view?.text}
+        {view?.list && !pill && <ListArrow className="absolute inset-y-0 right-0 w-7 text-fg-muted hover:text-fg" />}
       </div>
     )
   }

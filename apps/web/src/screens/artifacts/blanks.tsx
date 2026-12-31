@@ -28,13 +28,6 @@ const SHEET = (
   </>
 )
 
-const TABLE = (
-  <>
-    <rect x="0" y="0" width="100" height="11" fill={FAINT} />
-    {[22, 33, 44].map((y) => hair(y))}
-  </>
-)
-
 const BOARD = (
   <>
     <rect x="6" y="9" width="88" height="62" rx="4" fill="none" stroke={FAINT} strokeWidth=".9" strokeDasharray="3 3" />
@@ -72,7 +65,7 @@ const FILE = (
   </>
 )
 
-const BLANKS: Readonly<Record<ArtifactKind, ReactNode>> = { document: DOC, html: DOC, sheet: SHEET, board: BOARD, diagram: BOARD, table: TABLE, image: IMAGE, pdf: PDF, file: FILE }
+const BLANKS: Readonly<Record<ArtifactKind, ReactNode>> = { document: DOC, html: DOC, sheet: SHEET, board: BOARD, diagram: BOARD, image: IMAGE, pdf: PDF, file: FILE }
 
 export function Blank({ kind }: { kind: ArtifactKind }) {
   return (

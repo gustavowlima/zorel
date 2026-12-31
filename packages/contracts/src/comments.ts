@@ -34,10 +34,9 @@ export const BoardAnchor = Schema.Struct({
   point: Schema.optionalKey(Schema.Struct({ x: Schema.Number.check(Schema.isFinite()), y: Schema.Number.check(Schema.isFinite()) })),
   quote: Quote
 })
-/** A sheet cell (row, col) or a range of cells (to rowEnd, colEnd), by ids; a table record, or one field of it. */
+/** A sheet cell (row, col) or a range of cells (to rowEnd, colEnd), by ids. */
 export const SheetAnchor = Schema.Struct({ kind: Schema.Literal("sheet"), v: V, tab: Id, row: Id, col: Id, rowEnd: Schema.optionalKey(Id), colEnd: Schema.optionalKey(Id), quote: Quote })
-export const TableAnchor = Schema.Struct({ kind: Schema.Literal("table"), v: V, record: Id, field: Schema.optionalKey(Id), quote: Quote })
-export const Anchor = Schema.Union([DocAnchor, BoardAnchor, SheetAnchor, TableAnchor]).annotate({ identifier: "CommentAnchor" })
+export const Anchor = Schema.Union([DocAnchor, BoardAnchor, SheetAnchor]).annotate({ identifier: "CommentAnchor" })
 export type Anchor = typeof Anchor.Type
 
 export const MentionRef = Schema.Struct({ kind: Schema.Literals(["person", "agent"]), id: Id })

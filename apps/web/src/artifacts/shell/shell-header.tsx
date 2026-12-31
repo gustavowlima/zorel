@@ -12,6 +12,7 @@ import { headerMenu } from "./menus"
 import { m as cm } from "../comments/messages"
 import { m } from "./messages"
 import { requestFind } from "../shared/find/find-bus"
+import { HistoryButtons } from "../shared/history"
 import { m as findLabel } from "../shared/find/messages"
 import { useShortcutLabel } from "../../shell/shortcuts"
 
@@ -23,7 +24,6 @@ interface Props {
   onList: () => void
   onExpand?: (() => void) | undefined
   onClose?: (() => void) | undefined
-  /** Undo and redo of the open editor, when it has them. */
   onShare: () => void
   onAvatars: (x: number, y: number) => void
   /** Present only when a chat panel exists (W9); the button is absent otherwise. */
@@ -32,21 +32,19 @@ interface Props {
   /** Present for the kinds that have comments: the panel's button, with the number of open threads. */
   comments?: { open: boolean; count: number; onToggle: () => void } | undefined
   onMenu: (id: string) => void
-  /** The place for the editor's own tools, before the artifact's actions. */
-  toolsRef?: ((el: HTMLElement | null) => void) | undefined
 }
 
-/** The kinds whose editor has a find bar. */
+/** The kinds with an editor: it has a find bar and, for who can edit, its own button for the chat. */
 const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 
-export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu, toolsRef }: Props) {
+export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
   const phone = usePhone()
   const canShare = artifact.access === "edit"
   const findText = `${findLabel("label")} (${useShortcutLabel()("artifactFind")})`
   const pagesOpen = usePagesOpen()
   // Pages and Chat live in the "…" (their state is the check); the header keeps people, Comments, Share, the full page and Close.
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
-  const moreItems = headerMenu(artifact, { chat: onChat !== undefined, find: phone && SEARCHABLE.has(artifact.kind) }).map((entry) => (entry.type === "item" && checked[entry.id] ? { ...entry, checked: true } : entry))
+  const moreItems = headerMenu(artifact, { chat: onChat !== undefined && !(canShare && SEARCHABLE.has(artifact.kind)), find: phone && SEARCHABLE.has(artifact.kind) }).map((entry) => (entry.type === "item" && checked[entry.id] ? { ...entry, checked: true } : entry))
   const others = participants.length - 1
   const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} folderId={artifact.folderId} />
   const status = (
@@ -58,7 +56,7 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
   )
   const actions = (
     <>
-      <span ref={toolsRef} className="contents" />
+      {!phone && <HistoryButtons />}
       {!phone && SEARCHABLE.has(artifact.kind) && <Tooltip text={findText}><IconButton icon={Search} label={findLabel("label")} onPress={requestFind} /></Tooltip>}
       {participants.length > (phone ? 1 : 0) && (
         <button

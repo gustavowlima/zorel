@@ -17,6 +17,7 @@ import { ArtifactStorage } from "./storage"
 import { blobKey, type Deps, MAX_ARTIFACT_BYTES } from "./deps"
 import { artifactKindOf, indexAttachment, indexChatAttachments, indexChatFile } from "./lazy-index"
 import { levelFor, readsChat, worksIn } from "./levels"
+import { tablesToSheets } from "./tables-to-sheets"
 import { locate } from "./locate"
 import { holdsRefs, indexRefs, refsOf } from "./refs/refs-index"
 import type { ArtifactRow, ShareRowRecord, VersionRow } from "./repo"
@@ -227,9 +228,9 @@ export const buildArtifactService = (d: Deps) => {
       })
     )
 
-  /** The kinds that own artifacts: a document's inline tables, a board's pictures, the file a sheet came from (spec 064). */
+  /** The kinds that own artifacts: a document's inline sheets, a board's pictures, the file a sheet came from (spec 064). */
   const OWNERS: ReadonlySet<string> = new Set(["document", "board", "sheet"])
-  // A document's inline tables follow it into the trash and back, and go when it is deleted for good.
+  // A document's inline sheets follow it into the trash and back, and go when it is deleted for good.
   const patchChildren = (row: ArtifactRow, set: { trashedAt: number | null }) =>
     OWNERS.has(row.kind) ? Effect.flatMap(d.store.artifactChildren(row.id), (kids) => Effect.forEach(kids, (k) => d.store.patchArtifact(k.id, set), { discard: true })) : Effect.void
 
@@ -237,9 +238,9 @@ export const buildArtifactService = (d: Deps) => {
     create: (who, input) =>
       Effect.gen(function* () {
         yield* placeable(who, input.chatId, input.projectId, input.folderId)
-        // An owned artifact (an inline table) needs a document the caller edits, and lives where that document lives.
+        // An owned artifact (an inline sheet) needs a document the caller edits, and lives where that document lives.
         const parent = input.parentId === undefined ? undefined : (yield* edit(who, input.parentId)).row
-        if (parent && (parent.kind !== "document" || parent.trashedAt !== null || input.kind !== "table")) return yield* gone
+        if (parent && (parent.kind !== "document" || parent.trashedAt !== null || input.kind !== "sheet")) return yield* gone
         const row = newRow(who, parent ? { ...input, chatId: parent.chatId ?? undefined, projectId: parent.projectId ?? undefined, folderId: undefined } : input)
         yield* d.store.insertArtifact(row)
         yield* changed()
@@ -301,7 +302,7 @@ export const buildArtifactService = (d: Deps) => {
     move: (who, id, folderId, confirm) =>
       Effect.gen(function* () {
         const { row, level } = yield* edit(who, id)
-        if (row.parentId !== null) return yield* gone // an inline table moves with its document
+        if (row.parentId !== null) return yield* gone // an inline sheet moves with its document
         const seen = yield* foldersSeenBy(d, who)
         if (folderId !== null && !mayFileIn(seen, folderId)) return yield* Effect.fail(new FolderNotFound())
         // Filing under a folder shared with people who cannot read it today widens it: a person confirms who gains, an agent never does.
@@ -389,8 +390,8 @@ export const artifactDeps = Effect.gen(function* () {
   return { store, blobs, dataDir, chatRoot } satisfies Deps
 })
 
-/** Both tags from one build over the real store, blob store and data folder. */
+/** Both tags from one build over the real store, blob store and data folder. The rooms read through the reader, so none opens before the old tables are sheets. */
 export const ArtifactServiceLive = Layer.mergeAll(
-  Layer.effect(ArtifactReader, Effect.map(artifactDeps, (d) => buildArtifactService(d).reader)),
+  Layer.effect(ArtifactReader, Effect.flatMap(artifactDeps, (d) => Effect.as(tablesToSheets(d), buildArtifactService(d).reader))),
   Layer.effect(ArtifactWriter, Effect.map(artifactDeps, (d) => buildArtifactService(d).writer))
 )

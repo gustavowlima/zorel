@@ -80,5 +80,5 @@ test("data_table puts a table block after a section and remove_data_table takes 
   const removed = applyOps(first.doc, [{ op: "remove_data_table", table: "t1" }])
   expect(removed.ok && text(removed.doc)).not.toContain("zref")
   const missing = applyOps(first.doc, [{ op: "remove_data_table", table: "nope" }])
-  expect(!missing.ok && missing.error).toContain("No data table")
+  expect(!missing.ok && missing.error).toContain("No sheet")
 })

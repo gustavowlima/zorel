@@ -5,7 +5,7 @@ import { locale } from "@zorel/i18n"
 import { platform } from "../../platform"
 import { toBytes } from "../../platform/bytes"
 
-const EXTENSION: Readonly<Record<string, string>> = { image: "png", pdf: "pdf", html: "html", document: "md", sheet: "csv", board: "json", table: "json" }
+const EXTENSION: Readonly<Record<string, string>> = { image: "png", pdf: "pdf", html: "html", document: "md", sheet: "csv", board: "json" }
 
 export const viewerName = (a: Pick<ArtifactMeta, "title" | "kind">) => (kindOfFile(a.title).kind !== "unsupported" || !EXTENSION[a.kind] ? a.title : `${a.title}.${EXTENSION[a.kind]}`)
 

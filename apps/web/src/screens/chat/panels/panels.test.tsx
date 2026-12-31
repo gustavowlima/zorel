@@ -194,7 +194,7 @@ test("git is asked once the folder is known, and Diff shows what isn't committed
   const changes = await screen.findByRole("tab", { name: "Changes" })
   fireEvent.click(screen.getByRole("button", { name: "More actions" }))
   expect(await screen.findByRole("menuitem", { name: "Pull request" })).toBeTruthy()
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
   fireEvent.click(changes)
   expect(await screen.findByText("Not committed yet", {}, { timeout: 8000 })).toBeTruthy()
