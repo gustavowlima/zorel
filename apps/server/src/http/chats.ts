@@ -105,14 +105,14 @@ const ChatCore = Effect.gen(function* () {
     ,
     remove: ({ params }) =>
       Effect.gen(function* () {
-        // Its worktrees (its own and its agents', spec 016) go with it when nothing in them is uncommitted (else they
+        // Its worktrees (its own and its agents', spec 016) go with it when nothing in them would be lost (else they
         // stay on disk, with their branches).
         const chat = yield* store.chat(params.id)
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         const trees = chat && project?.path ? [...Object.values(chat.agentWorktrees).map((w) => w.path), ...(chat.worktree ? [chat.worktree] : [])] : []
         for (const dir of trees) {
           const removed = yield* Effect.orElseSucceed(git.removeWorktree(project!.path!, dir), () => false)
-          if (!removed) yield* Effect.logInfo("worktree kept: it has uncommitted changes", { chatId: params.id, worktree: dir })
+          if (!removed) yield* Effect.logInfo("worktree kept: it has uncommitted changes or ignored files of its own", { chatId: params.id, worktree: dir })
         }
       }).pipe(
         Effect.andThen(store.removeChat(params.id)),
