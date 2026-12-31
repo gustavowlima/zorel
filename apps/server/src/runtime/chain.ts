@@ -31,11 +31,11 @@ export const makeChaining = (rt: RuntimeCore) => {
   // depth and outside flag carry over: outside text and what it hands off run at "ask", spec 011). routeTeamId: an
   // @team call, routed among the team's members when it starts. roundOf / taskId: the round it answers in and the
   // task its hand-off opened.
-  const enqueueAgent = (chat: Chat, a: Agent, from: Pick<TurnRow, "depth" | "outside" | "requestId">, link: { routeTeamId?: string; roundOf?: string; taskId?: string } = {}) =>
+  const enqueueAgent = (chat: Chat, a: Agent, from: Pick<TurnRow, "depth" | "outside" | "requestId" | "personId">, link: { routeTeamId?: string; roundOf?: string; taskId?: string } = {}) =>
     Effect.gen(function* () {
       const setting = answerSetting(chat, a) // pinned: the chat's model; automatic: this agent's
       const t = yield* store.enqueueChained({
-        chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, depth: from.depth + 1, outside: from.outside, personId: rt.speaker.get(chat.id) ?? null,
+        chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, depth: from.depth + 1, outside: from.outside, personId: from.personId,
         ...(link.routeTeamId && { route: true, routeTeamId: link.routeTeamId }), roundOf: link.roundOf ?? null, taskId: link.taskId ?? null, requestId: from.requestId
       })
       yield* rt.publish(chat.id, ev("queued", { turn: store.toTurn(t) }))
@@ -348,7 +348,8 @@ export const makeChaining = (rt: RuntimeCore) => {
     Effect.gen(function* () {
       if ((yield* store.chainOf(chat.id)).spent >= MAX_CHAIN_TURNS) return yield* Effect.as(stopped(chat.id, turnId, who, "budget"), false)
       if (chat.resumeAt !== null) yield* Effect.andThen(store.setResumeAt(chat.id, null), listsChanged("chats")) // it goes on now: a try set for later isn't needed
-      const turn = yield* store.enqueueChained({ chatId: chat.id, agentId: who.id, depth: 1, personId: rt.speaker.get(chat.id) ?? null, ...input })
+      const from = yield* store.turnRow(turnId) // it goes on for whoever that turn spoke for, not whoever wrote here last
+      const turn = yield* store.enqueueChained({ chatId: chat.id, agentId: who.id, depth: 1, personId: from ? from.personId : (rt.speaker.get(chat.id) ?? null), ...input })
       yield* rt.publish(chat.id, ev("queued", { turn: store.toTurn(turn) }))
       yield* rt.ensureWorker(chat.id)
       return true

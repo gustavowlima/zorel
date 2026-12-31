@@ -30,7 +30,7 @@ import type { Secrets } from "#server/secrets"
 import { sayToPaired } from "#server/telegram/telegram"
 import { activeOn, briefFrom, profileOf } from "./time-profile"
 import { resultText, Tools } from "#server/connectors/tools"
-import { accountOwner } from "#server/access/visibility"
+import { accountOwner, runPerson } from "#server/access/visibility"
 
 const TICK = "30 seconds"
 const ONCE_RETRY_MS = 5 * 60_000
@@ -148,7 +148,7 @@ const start = (routine: RoutineRow, queued: RunRow) =>
     const zone = r.timezone ?? (yield* profileOf(store)).zone
     const when = previous ? new Date(previous.createdAt).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }) : ""
     const text = addressed(runText(r.name, r.prompt, run.payload ?? undefined, run.label ?? undefined, previous ? { at: when, report: previous.report } : undefined), run, yield* store.agent(r.agentId))
-    const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null, run: { automatic: run.trigger !== "now", quiet: true } }).pipe(
+    const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null, run: { automatic: run.trigger !== "now", quiet: true, personId: yield* runPerson(store, r) } }).pipe(
       Effect.map((s) => s.turnId),
       Effect.catchCause((c) => Effect.logWarning("routine run failed to start", { routineId: r.id, cause: String(c) }).pipe(Effect.as(undefined)))
     )

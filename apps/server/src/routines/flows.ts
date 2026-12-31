@@ -20,7 +20,7 @@ import { handleOf } from "#server/memory/context"
 import { cheapModel, type Engines } from "#server/engines"
 import { redact } from "#server/lib/observability"
 import { grantFor, mcpRoute, permissionsOf } from "#server/access/permissions"
-import { forRun, nextScheduled, outcomeOf } from "./routine-runs"
+import { forRun, type InRun, nextScheduled, outcomeOf } from "./routine-runs"
 import { profileOf } from "./time-profile"
 import type { RoutineFibers } from "./routine-fibers"
 import { type FinishedTurn, Runtime } from "#server/runtime"
@@ -29,7 +29,7 @@ import type { Secrets } from "#server/secrets"
 import { effectiveAccess } from "#server/agents/team"
 import { askOnTelegram } from "#server/telegram/telegram"
 import { Actor } from "#server/access/access"
-import { accountOwner } from "#server/access/visibility"
+import { routineOwner, runPerson } from "#server/access/visibility"
 import { type RemoteTool, resultText, Tools } from "#server/connectors/tools"
 
 const PREVIEW_MAX = 4000
@@ -136,7 +136,7 @@ export const addressed = (text: string, run: Pick<RunRow, "chatId">, agent: { re
   run.chatId && agent ? `@${handleOf(agent)} ${text}` : text
 
 interface Ctx {
-  readonly r: RoutineRow
+  readonly r: InRun<RoutineRow>
   readonly run: RunRow
   readonly graph: FlowGraph
   readonly outputs: Map<string, unknown>
@@ -177,13 +177,13 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
       const runtime = yield* Runtime
       const { hub } = yield* Tools
       const c = node.config
-      const owner = yield* accountOwner(store, ctx.r.chatId)
+      const owner = yield* routineOwner(store, ctx.r)
       const server = yield* store.mcpServerOf(c.serverId, owner) // the routine creator's: a connector of someone else reads as missing
       const agent = yield* store.agent(ctx.r.agentId)
       const chat = yield* store.chat(ctx.r.chatId)
       if (!server?.enabled) return { kind: "failed", error: "The connector is missing or turned off." } as const
       if (!agent || !chat) return { kind: "failed", error: "The routine's agent is missing." } as const
-      const connectors = hub.as(yield* accountOwner(store, ctx.r.chatId)) // the routine creator's own accounts (spec 030)
+      const connectors = hub.as(owner) // the routine creator's own accounts (spec 030)
       const args = resolveValue(c.args, ctx.outputs) as Record<string, unknown>
       const tries = 1 + (c.retries ?? 1)
       for (let attempt = step.attempt; ; attempt++) {
@@ -251,7 +251,7 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
       if (!sent) {
         const source = ctx.last === undefined || ctx.last === null ? undefined : ctx.last
         const text = addressed(runText(ctx.r.name, node.config.prompt, source, "From the step before", ctx.agentRan ? undefined : ctx.previous), ctx.run, yield* store.agent(ctx.r.agentId))
-        const ok = yield* runtime.send({ chatId: ctx.r.chatId, clientId, text }, { outside: ctx.outside, run: { automatic: ctx.run.trigger !== "now", quiet: false } }).pipe(
+        const ok = yield* runtime.send({ chatId: ctx.r.chatId, clientId, text }, { outside: ctx.outside, run: { automatic: ctx.run.trigger !== "now", quiet: false, personId: yield* runPerson(store, ctx.r) } }).pipe(
           Effect.as(true),
           Effect.catchCause((c) => Effect.logWarning("flow agent step failed to start", { routineId: ctx.r.id, cause: String(c) }).pipe(Effect.as(false)))
         )
@@ -459,10 +459,11 @@ export const testToolStep = (r: RoutineRow, node: Extract<FlowNode, { kind: "too
   Effect.gen(function* () {
     const store = yield* Store
     const { hub } = yield* Tools
-    const server = yield* store.mcpServerOf(node.config.serverId, yield* accountOwner(store, r.chatId))
+    const me = (yield* Actor).id // whoever tests it, with their own accounts
+    const server = yield* store.mcpServerOf(node.config.serverId, me)
     const agent = yield* store.agent(r.agentId)
     if (!server?.enabled || !agent) return { output: "", dry: false, error: "The connector is missing or turned off." }
-    const connectors = hub.as(yield* accountOwner(store, r.chatId))
+    const connectors = hub.as(me)
     const listed = yield* Effect.result(connectors.tools(server))
     if (listed._tag === "Failure") return { output: "", dry: false, error: `Didn't connect to ${server.name}: ${messageOf(listed.failure)}` }
     const tool = listed.success.find((t) => t.name === node.config.tool)
@@ -552,7 +553,7 @@ export const deliverToConnector = (routine: RoutineRow, run: RunRow, index: numb
     if (!dest || run.outcome === "nothing") return
     const args: Record<string, unknown> = { ...dest.args, [dest.textField]: run.report || run.summary }
     if (dest.inThread) {
-      const owner = yield* accountOwner(store, r.chatId)
+      const owner = yield* routineOwner(store, r)
       const server = yield* store.mcpServerOf(dest.serverId, owner)
       const listed = server
         ? yield* hub.tools(server, owner).pipe(Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer; the result goes outside the thread", { server: server.name, error: e.message }), [])))

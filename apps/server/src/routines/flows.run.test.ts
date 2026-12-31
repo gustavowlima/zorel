@@ -12,6 +12,7 @@ import { join } from "node:path"
 import { DataDir } from "#server/storage/data-dir"
 import { type Repository, type RoutineRow, Store } from "#server/db"
 import { Engines } from "#server/engines"
+import { Actor } from "#server/access/access"
 import { flowTiming, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow, testTrigger } from "./flows"
 import { RoutineFibers } from "./routine-fibers"
 import { createReminder } from "./reminders"
@@ -48,7 +49,7 @@ const mcp = Bun.serve({
 })
 
 // ---------- stub runtime ----------
-const sent: Array<{ text: string; outside: boolean }> = []
+const sent: Array<{ text: string; outside: boolean; person: string | null | undefined }> = []
 const approvals: RunStepApproval[] = []
 let approvalAnswer: "approved" | "denied" | "expired" = "approved"
 let approvalReason: string | null = null
@@ -58,9 +59,9 @@ const StubRuntime = Layer.effect(
   Effect.gen(function* () {
     const store = yield* Store
     return {
-      send: (input: { chatId: string; clientId: string; text: string }, opts?: { outside?: boolean }) =>
+      send: (input: { chatId: string; clientId: string; text: string }, opts?: { outside?: boolean; run?: { personId: string | null } }) =>
         Effect.gen(function* () {
-          sent.push({ text: input.text, outside: !!opts?.outside })
+          sent.push({ text: input.text, outside: !!opts?.outside, person: opts?.run?.personId })
           const m = yield* store.addMessage({ chatId: input.chatId, role: "assistant", agentId: null, text: reply, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
           yield* Effect.forkDetach(Effect.andThen(Effect.sleep("5 millis"), onFlowTurn({ turnId: "t", chatId: input.chatId, clientId: input.clientId, state: "completed", messageId: m.id, error: null, cost: null, quiet: false })))
           return { turnId: "t" }
@@ -341,6 +342,28 @@ test("send to a connector: the result is posted in its text field; nothing new p
   expect((await go(withStore((s) => s.runStep(half.id))))!.state).toBe("uncertain")
   expect(calls).toEqual([])
   expect(await go(resolveStep(run.id, half.id, "skip"))).toBe(true)
+})
+
+test("a routine that runs in someone else's channel keeps its creator's accounts, and its creator decides", async () => {
+  const [mine, elsewhere] = await go(withStore((s) => Effect.all([
+    s.createMcpServer({ projectId: null, ownerId: "ana", name: "Ana's", command: "", args: [], url: `http://127.0.0.1:${mcp.port}`, envKeys: [], mode: "auto", auth: "none" }),
+    s.createChat({ projectId: null, agentIds: [agent.id], model: "x/y", ownerId: "bia" })
+  ])))
+  await go(withStore((s) => s.updateAgent(agent.id, { permissions: { ...agent.permissions, grants: { [server.id]: "write", [mine.id]: "write" } } })))
+  const write = (text: string): FlowNode => ({ id: "post", kind: "tool", ...at, config: { serverId: mine.id, tool: "post_message", args: { channel: "C1", text }, retries: 1 } })
+  const r = await go(Effect.gen(function* () {
+    const store = yield* Store
+    const made = yield* createRoutineFor(store, agent, { name: "Ana's", prompt: "x", cron: null, webhook: true, runIn: "chat", runChatId: elsewhere.id }).pipe(Effect.orDie)
+    yield* store.addVersion(made.id, { nodes: [trigger(), think, write("hi")], edges: [{ id: "a", from: "t", to: "think" }, { id: "b", from: "think", to: "post" }] })
+    return yield* store.updateRoutine(made.id, { delivery: { channels: [], connectors: [{ serverId: mine.id, tool: "post_message", args: { channel: "C9" }, textField: "text" }] } })
+  }).pipe(Effect.provideService(Actor, { id: "ana", role: "member" })))
+  await go(runRoutine(r!.id, `now-${Date.now()}`))
+  const run = await settled(r!.id)
+  expect([run.chatId, sent.map((x) => x.person)]).toEqual([elsewhere.id, ["ana"]])
+  await waitFor(async () => calls.length === 2) // the step and the delivery, both on Ana's connector
+  const step = (await stepsOf(run.id)).find((s) => s.nodeId === "post")!
+  await go(withStore((s) => s.addApproval({ chatId: elsewhere.id, turnId: null, runStepId: step.id, stepId: null, agentId: agent.id, kind: "tool", tool: "post_message", summary: "", args: "", cwd: null, alwaysKey: null, expiresAt: Date.now() + 1000, actionHash: null })))
+  expect((await go(withStore((s) => s.openApprovals(elsewhere.id)))).map((a) => a.personId)).toEqual(["ana"])
 })
 
 test("a condition takes its path; when the small model can't answer, the default one", async () => {

@@ -21,7 +21,7 @@ export interface SendInput {
 // What a routine run's message marks on its turn (routines.ts): `automatic` counts the turn against the hourly cap; `quiet`
 // ends the turn without a message when its reply is NOTHING_TO_REPORT, and then `promptId` (the run's prompt, the message
 // that started it) is hidden from the chat. Null promptId: not a quiet run.
-export type TurnMark = { readonly automatic: boolean; readonly quiet: boolean; readonly promptId: string | null }
+export type TurnMark = { readonly automatic: boolean; readonly quiet: boolean; readonly promptId: string | null; readonly personId: string | null }
 
 // A turn that ended. messageId is null only for a quiet turn (no reply was saved).
 export type FinishedTurn = { readonly turnId: string; readonly chatId: string; readonly clientId: string | null; readonly state: "completed" | "failed" | "interrupted"; readonly messageId: string | null; readonly error: string | null; readonly cost: number | null; readonly quiet: boolean }
