@@ -444,7 +444,7 @@ export class Rooms {
       room.dirtySince = undefined
       return this.barrier(room).pipe(
         Effect.andThen(this.deps.cut(room.id, room.kind, room.doc, by, runId, keep)),
-        Effect.tapError(() => Effect.sync(() => { room.dirty = true }))
+        Effect.onError(() => Effect.sync(() => { room.dirty = true }))
       )
     })
   }

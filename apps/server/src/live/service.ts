@@ -2,7 +2,7 @@
 // versions through the kind adapter. `LiveRooms` is the one instance of the rooms; the socket route (routes.ts) and the
 // agent tools (W9: `rooms.agent(...)`) both take it from here.
 import type { EditableKind } from "@zorel/contracts/artifacts"
-import { Context, Effect, Layer, Option, Stream } from "effect"
+import { Cause, Context, Effect, Layer, Option, Stream } from "effect"
 import * as Y from "yjs"
 import { Store } from "../db"
 import { changes } from "#server/lib/changes"
@@ -30,8 +30,9 @@ const COMPACT_EVERY = 200
 const HISTORY_WINDOW_MS = 5 * 60_000
 const windowOf = (at: number) => Math.floor(at / HISTORY_WINDOW_MS)
 
-/** What the store, the writer or an adapter failed with becomes the room's one failure; the cause goes to the log only. */
-const io = <A, E>(work: Effect.Effect<A, E>) => Effect.mapError(work, (cause) => new LiveIo({ cause }))
+/** What the store, the writer or an adapter failed or broke with (they die on a database or a disk error) becomes the room's one failure; the cause goes to the log only. */
+const io = <A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, LiveIo> =>
+  Effect.catchCause(work, (cause) => (Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(new LiveIo({ cause: Cause.squash(cause) }))))
 
 export const LiveRoomsLive = Layer.effect(
   LiveRooms,
