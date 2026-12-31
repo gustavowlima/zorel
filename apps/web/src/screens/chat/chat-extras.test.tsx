@@ -253,3 +253,18 @@ test("a picture in your bubble opens the viewer, whose Open original hands the f
   fireEvent.click(screen.getByRole("button", { name: "notes.pdf" }))
   await waitFor(() => expect(ctl.invokes).toContainEqual(["open_attachment", { id: "doc1", name: "notes.pdf" }]))
 })
+
+// ---------- the browser an agent used ----------
+
+test("the newest reply that opened a page shows its picture, an older one only its line, and looking at the tabs shows nothing", async () => {
+  const page = { tool: "browser_navigate", args: '{"url":"https://shop.example/x"}', status: "ok", result: "" }
+  await open()
+  await push(snapshot([
+    message("m1", { role: "assistant", agentId: "a1", text: "First", steps: [page], turnId: "t1" }),
+    message("m2", { role: "assistant", agentId: "a1", text: "Second", steps: [page], turnId: "t2", at: 2000 }),
+    message("m3", { role: "assistant", agentId: "a1", text: "Third", steps: [{ ...page, tool: "browser_tabs", args: "{}" }], turnId: "t3", at: 3000 })
+  ]))
+  await waitFor(() => expect(screen.getAllByAltText("The browser now")).toHaveLength(1))
+  expect(screen.getAllByRole("region", { name: "Ana's browser" })).toHaveLength(2)
+  expect(ctl.invokes.filter(([, a]) => String((a as { path?: string }).path).startsWith("/api/browser/picture"))).toEqual([["engine_download", { path: "/api/browser/picture?chat=c1&owner=a1" }]])
+})

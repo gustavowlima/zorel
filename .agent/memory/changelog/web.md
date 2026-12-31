@@ -203,3 +203,4 @@
 2026-12-31 | the browser panel tells a drag from a click (4px), moves at most every 30ms, a finger drags sideways only | take over could only click
 2026-12-31 | failure card: signed-out text (reply-ending `signedOut`), Connect in place of Try again, OtherModel is ModelPicker with `label`; provider links use the path, not ?provider= | the raw CLI text named /login, and the plain menu was a second picker
 2026-12-31 | ReplyFrame: the face in the name line on every size; request, wait and hand-off rows lose the indent | owner: like on the phone
+2026-12-31 | BrowserCard: the newest reply that opened a page shows its picture (GET /api/browser/picture, every 4s while the agent works, last one kept in the page); the reply being written has the card too; browserUse skips browser_tabs without an address | owner: a line saying only "used the tabs" told nothing

@@ -9,7 +9,8 @@ import { paths } from "../../../shell/navigation"
 import { isConnect, isLoginRequest, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
 import { cx, IconButton } from "@zorel/ui"
-import { SHIMMER } from "./parts"
+import { BrowserCard } from "./browser-card"
+import { FRAME, SHIMMER } from "./parts"
 import { Rectangle } from "@zorel/icons"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
@@ -113,10 +114,15 @@ export function LiveReply({ turnId }: { turnId: string }) {
       </Work>
     </div>
   )
+  // A running step carries no arguments: the address it opens is in its title ("Open https://…", browser-tools.ts).
+  const browsed = live.steps.flatMap((s) => (s.tool ? [{ tool: s.tool, args: JSON.stringify({ url: /^Open (\S+)$/.exec(s.title)?.[1] }) }] : []))
   const column = (
     <>
       {line}
       {body}
+      <div className={cx(FRAME, "text-body-sm leading-5 empty:hidden")}>
+        <BrowserCard agentId={live.agentId} steps={browsed} />
+      </div>
       {/* The agent's reason says why, in its own voice, when it wrote nothing else first. */}
       {text.trim() === "" && (connect ?? login)?.args.trim() ? <Markdown text={(connect ?? login)!.args} /> : null}
       {requests.map((a) => <RequestCard key={a.id} approval={a} />)}

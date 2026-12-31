@@ -122,24 +122,30 @@ export function shownCopies(worktrees: Readonly<Record<string, { branch: string;
 
 // ---------- the browser an agent used in a reply ----------
 
-const DID = ["navigate", "read", "click", "type", "press", "hover", "select", "scroll", "wait", "tabs", "back", "upload", "dialog"]
+const DID = ["navigate", "read", "click", "type", "press", "hover", "select", "scroll", "wait", "back", "upload", "dialog"]
 const didOf = (tool: string): string => {
   const did = tool.replace(/^browser_/, "").replace(/^snapshot$/, "read")
   return DID.includes(did) ? did : "steps"
 }
+/** The address a step opened; undefined when it says none (a step recovered after a restart keeps its args cut short). */
+const urlOf = (args: string): string | undefined => {
+  try {
+    const url = (JSON.parse(args) as { url?: unknown } | null)?.url
+    return typeof url === "string" && url ? url : undefined
+  } catch {
+    return undefined
+  }
+}
 
-/** Its last action (a key of `browser.card.did`) and the address it ended on, when a step says it; undefined: no browser in this reply. */
+/** Its last action (a key of `browser.card.did`) and the address it ended on, when a step says it; undefined: no page in this reply. */
 export function browserUse(steps: ReadonlyArray<Pick<Step, "tool" | "args">>): { did: string; host: string | undefined } | undefined {
-  const used = steps.filter((s) => s.tool.startsWith("browser_")).reverse()
+  // The tabs themselves (listed, changed, closed) are no page: only one opened at an address counts.
+  const used = steps
+    .filter((s) => s.tool.startsWith("browser_"))
+    .map((s) => ({ did: s.tool === "browser_tabs" ? "navigate" : didOf(s.tool), url: urlOf(s.args), tabs: s.tool === "browser_tabs" }))
+    .filter((s) => !s.tabs || s.url)
+    .reverse()
   if (!used[0]) return undefined
-  const hosts = used.flatMap((s) => {
-    if (didOf(s.tool) !== "navigate") return []
-    try {
-      const url = (JSON.parse(s.args) as { url?: unknown } | null)?.url
-      return typeof url === "string" && url ? [/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url] : []
-    } catch {
-      return [] // a step recovered after a restart keeps its args cut short
-    }
-  })
-  return { did: didOf(used[0].tool), host: hosts[0] }
+  const url = used.find((s) => s.did === "navigate" && s.url)?.url
+  return { did: used[0].did, host: url && (/^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url) }
 }

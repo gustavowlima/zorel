@@ -143,7 +143,7 @@ export function ReplyRow({ index }: { index: number }) {
       {/* What it touched, a line each, in one frame (none: it isn't drawn). */}
       <div className={cx(FRAME, "flex flex-col divide-y divide-border text-body-sm leading-5 empty:hidden")}>
         <TurnChanges message={message} />
-        <BrowserCard message={message} />
+        <BrowserCard agentId={message.agentId} steps={message.steps} messageId={message.id} />
       </div>
       <Ending message={message} last={last} />
     </>
