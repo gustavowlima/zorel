@@ -453,6 +453,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
               >
                 {phone ? (
                   <>
+                    {plan ? <Button size="sm" variant="ghost" className="px-2 text-small text-fg-muted tabular-nums phone:order-2!" aria-label={`${plan.title} · ${planCount}`} onPress={showPlan}>{planCount}</Button> : null}
                     <IconButton icon={Search} iconSize={20} label={m("findLabel")} className="ml-auto phone:order-2!" onPress={() => setFinding(true)} />
                     {moreMenu([...(peopleButton ? [{ id: "people", label: m("people"), icon: People }] : []), { id: "panels", label: m("panels"), icon: PanelRight }, ...processItem], <>{processButton}{peopleButton}</>)}
                   </>
@@ -476,13 +477,6 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
                 )}
               </TopBar>
             )}
-            {phone && plan && !embedded ? (
-              <button type="button" className="flex min-h-11 flex-none items-center gap-2 border-0 border-b border-solid border-border bg-transparent px-5 text-left text-small text-fg-muted [font-family:inherit] active:bg-hover" onClick={showPlan}>
-                <span className="min-w-0 truncate">{plan.title}</span>
-                <span className="mr-auto flex-none tabular-nums">{planCount}</span>
-                <ChevronRight size={16} aria-hidden className="flex-none" />
-              </button>
-            ) : null}
             {finding ? <FindBar messages={chat.messages} onMatch={(i) => { const id = i === undefined ? undefined : chat.messages[i]?.id; if (id) mark(id) }} onClose={() => (setFinding(false), setMarked(undefined))} /> : null}
             {failure ? <p className={cx(NOTE, TONE.danger)} role="alert">{failure}</p> : null}
             {record?.parentId && !embedded ? (
@@ -495,7 +489,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
             <div data-testid="chat-bottom" className="mx-auto flex w-full max-w-(--chat-w) flex-col gap-2 px-6 pb-(--inset-card) phone:px-3">
               {record?.resumeAt ? <ResumeNotice at={record.resumeAt} onCancel={() => void engine.chats.patch(chatId, { resumeAt: null }).catch(report("resume"))} /> : null}
               <Waits />
-              <WorkLine hidden={hiddenWorks} onShow={(id) => setReveal({ key: workKey(id), nonce: ++nonce.current })} />
+              <WorkLine hidden={hiddenWorks} inHeader={embedded ? undefined : plan?.id} onShow={(id) => setReveal({ key: workKey(id), nonce: ++nonce.current })} />
               {refused ? <p className={cx(NOTE, "text-small leading-small", TONE.muted)} role="status">{t(refused)}</p> : null}
               {record ? <Copies chatId={chatId} copies={shownCopies(record.agentWorktrees, engine.chats.logic.workingAgents(chat.status), (id) => agentName(data.agents, id))} /> : null}
               {record ? (

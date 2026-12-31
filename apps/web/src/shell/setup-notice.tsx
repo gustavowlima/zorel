@@ -22,6 +22,7 @@ export function useMissing(): Missing | null {
   return loaded && callable(agents, null).length === 0 ? "agent" : null
 }
 
+/** One line for the message box's `notice`. */
 export function SetupNotice({ missing }: { missing: Missing }) {
   const navigate = useNavigate()
   const openNewAgent = useOpenNewAgent()
@@ -29,5 +30,5 @@ export function SetupNotice({ missing }: { missing: Missing }) {
     ai: { icon: Plug, text: t("setupNotice.ai"), action: t("setupNotice.connectAi"), go: () => navigate("/settings/providers") },
     agent: { icon: Agent, text: t("setupNotice.agent"), action: t("setupNotice.createAgent"), go: () => openNewAgent() }
   }[missing]
-  return <Banner action={step.action} actionVariant="primary" onAction={step.go} card icon={step.icon}>{step.text}</Banner>
+  return <Banner action={step.action} onAction={step.go} icon={step.icon} className="min-w-0 flex-1 border-0 bg-transparent p-0 phone:flex-nowrap touch:min-h-9">{step.text}</Banner>
 }

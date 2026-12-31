@@ -43,8 +43,7 @@ export function DraftChat({ context, bar, create, onSent }: DraftChatProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-2 px-3 pb-3">
       {bar}
-      {missing && <SetupNotice missing={missing} />}
-      <MessageBox ref={box} autoFocus placeholder={m("draftPlaceholder")} blocked={() => (missing ? "" : null)} onSubmit={submit} />
+      <MessageBox ref={box} autoFocus placeholder={m("draftPlaceholder")} blocked={() => (missing ? "" : null)} onSubmit={submit} notice={missing && <SetupNotice missing={missing} />} />
       {busy && <Spinner label={m("sending")} />}
     </div>
   )

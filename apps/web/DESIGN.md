@@ -149,6 +149,10 @@ Focus shows as the hover wash, or a field's brighter edge. Keyboard use still ha
 - Side panels cover the screen. Tabs that do not fit scroll and fade at the edge.
 - Targets at least 44px. No sideways scroll of the page at 360px.
 - Keep clear of the notch and home bar (`pad-safe`). The tabs hide while the keyboard is up.
+- A chat gives the screen to the conversation: a header of one short bar (the open request is its count, beside the search), replies the
+  full width with the face in the name line, and a message box of one line. Who answers and the model show while the box is in use. The
+  thread fades under the header and over the box.
+- What is missing before anyone can answer (`SetupNotice`) is a line inside the message box, on every size, never a card of its own.
 - A new screen slides in from the right and Back slides it away. Back keeps the scroll position.
 
 ## 4. Components and patterns

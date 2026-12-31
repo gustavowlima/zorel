@@ -26,7 +26,7 @@ export function HandOffRow({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-2.5">
       {line}
-      <div className="flex flex-col gap-2.5 pl-10.5 phone:pl-10">{asks.map((a) => <RequestCard key={a.id} approval={a} who />)}</div>
+      <div className="flex flex-col gap-2.5 pl-10.5 phone:pl-0">{asks.map((a) => <RequestCard key={a.id} approval={a} who />)}</div>
     </div>
   )
 }

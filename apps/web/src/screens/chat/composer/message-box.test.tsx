@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { createRef } from "react"
+import { createRef, type ReactNode } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import { ShortcutsProvider } from "../../../shell/shortcuts"
 import { MessageBox, type MessageBoxHandle } from "./message-box"
@@ -175,4 +175,13 @@ test("Mod+U in the box opens the file picker; the other platform's modifier and 
   expect(click).not.toHaveBeenCalled()
   key("u", { ctrlKey: true })
   expect(click).toHaveBeenCalledTimes(1)
+})
+
+test("what is missing takes the tools' place, always in sight", () => {
+  const view = (notice: ReactNode) => <MessageBox placeholder="Message" sources={sources} onSubmit={() => {}} tools={<button type="button">Model</button>} notice={notice} />
+  const { rerender } = render(view(false))
+  expect(screen.getByRole("button", { name: "Model" })).toBeTruthy()
+  rerender(view(<p>No AI connected</p>))
+  expect(screen.getByText("No AI connected")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Model" })).toBeNull()
 })

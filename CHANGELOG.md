@@ -43,6 +43,8 @@ section is also the release's notes on GitHub.
 - **Sharing, version history, comments and embedding follow one design,** and colours are picked the same way in documents, sheets and boards.
 - **Inviting someone to the team** is a button at the top, and the invite shows each link with its own Copy.
 - **Zorel Notes must be signed in to Google before it joins your meetings.** Members' own bots still join as guests.
+- **On a phone the conversation takes most of the screen.** The header and the message box are slimmer, replies use the full width, and who answers and
+  the model show when you tap the box. On an iPhone text is a little smaller and still follows the size you chose in the system.
 - **A search for a word finds it with or without accents** in conversations.
 - **The Agenda and Routines calendars fill the window,** and the task board scrolls without bars.
 - **In a conversation, an agent's work sits inside its reply.** One line says what it is doing now, or how long it worked, and opens to

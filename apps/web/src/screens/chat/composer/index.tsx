@@ -360,7 +360,6 @@ function ChatComposer(props: ComposerProps) {
         onRemove={drop}
       />
       {note && <p className="m-0 px-3 text-small text-fg-dim" role="status">{note}</p>}
-      {noAi && <div className="mb-2"><SetupNotice missing="ai" /></div>}
       <MessageBox
         ref={box}
         placeholder={placeholder}
@@ -382,6 +381,7 @@ function ChatComposer(props: ComposerProps) {
         onDraftChange={(draft) => holdDraft(chat.id, draft)}
         autoFocus
         bar={bar}
+        notice={noAi && <SetupNotice missing="ai" />}
         tools={
           <>
             {who}
