@@ -12,7 +12,7 @@ import type { TurnRow } from "../db"
 import { reachOf } from "#server/access/permissions"
 import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "./router"
 import type { RuntimeCore } from "./core"
-import { CUT_MIDWAY, cutMidway, ev, keptSteps, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, WAITING_SLOT } from "./policy"
+import { CUT_MIDWAY, cutMidway, ev, keptSteps, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, totalOf, WAITING_SLOT } from "./policy"
 
 const PAUSED_KEY = "paused"
 
@@ -341,10 +341,11 @@ export const makeWorker = (rt: RuntimeCore) =>
     // Stop on a reply the pause holds: it ends here, with what it had written and done.
     const stopHeld = (row: TurnRow) =>
       Effect.gen(function* () {
-        const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.interrupted, steps: keptSteps(yield* store.stepRowsOf(row.id), row.partialText.length), turnId: row.id, outside: row.outside, roundOf: row.roundOf, inputTokens: 0, outputTokens: 0 })
-        const turn = yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.interrupted, messageId: message.id })
+        const { cost, ...usage } = totalOf(yield* store.modelCallsOf([row.id])) // what it had spent when it was cut
+        const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.interrupted, steps: keptSteps(yield* store.stepRowsOf(row.id), row.partialText.length), turnId: row.id, outside: row.outside, roundOf: row.roundOf, cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens })
+        const turn = yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.interrupted, messageId: message.id, usage, cost })
         yield* rt.publish(row.chatId, ev("interrupted", { turn, message }))
-        yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId: row.chatId, clientId: row.clientId, state: "interrupted", messageId: message.id, error: ErrorCode.interrupted, cost: null, quiet: false })
+        yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId: row.chatId, clientId: row.clientId, state: "interrupted", messageId: message.id, error: ErrorCode.interrupted, cost, quiet: false })
         yield* rt.chain(row, undefined)
         if (!workers.has(row.chatId) && !(yield* store.queuedTurns(row.chatId)).length) yield* rt.reportTask(row.chatId, undefined)
       })
