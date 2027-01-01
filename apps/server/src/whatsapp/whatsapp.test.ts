@@ -459,6 +459,8 @@ test("a voice message is turned into words on the way: the agent waits for them,
       w.fake.on.reply = (r) => (r.method === "audio" ? { result: { data: VOICE } } : undefined)
       w.program().hears(MARIA, "", { kind: "voice", id: "V1", audio: AUDIO })
       yield* until(() => Effect.sync(() => w.whatsapp.voiceOf(c.id, "V1") === "now"))
+      for (const id of ["V2", "V3", "V4", "V5", "V6"]) w.program().hears(MARIA, "", { kind: "voice", id, audio: AUDIO })
+      yield* until(() => Effect.sync(() => w.whatsapp.voiceOf(c.id, "V6") === "failed")) // five at once: it says so, to be asked for later
       w.program().hears(MARIA, "did you hear it?")
       yield* Effect.sleep("600 millis") // past the quiet time and the longest burst
       expect(heard).toEqual([])
@@ -467,7 +469,7 @@ test("a voice message is turned into words on the way: the agent waits for them,
       expect(heard[0]).toContain("a voice message turned into text by this computer, which may get words wrong:\n> do you open\n> on Sunday?")
       expect(heard[0]).toContain("> did you hear it?")
       expect(w.whatsapp.voiceOf(c.id, "V1")).toBeNull()
-      expect(w.program().asked.filter((r) => r.method === "audio").map((r) => r.params)).toEqual([{ ref: "sealed" }])
+      expect(w.program().asked.filter((r) => r.method === "audio").map((r) => r.params)).toEqual(Array(5).fill({ ref: "sealed" }))
     }), speech(() => Effect.promise(() => words.promise)))
 })
 

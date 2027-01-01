@@ -191,6 +191,6 @@ person's choice.
 - Each side has its own draft, and words that failed return to their own side. A note while the agent's message waits for an answer is the
   "no" to it, with what to change: queued, it would be read only after the wrong message went.
 - It opens on the conversation that waits for the person, else on the latest. Notes in a row share one card.
-- A voice message is a player: play, the wave to move in, the length. Its words are folded under it, showing the first line. One without
+- A voice message is a player: play, the wave to move in, the length, and 1×, 1.5× or 2× once it plays (kept for the next ones). Its words are folded under it, showing the first line. One without
   words has a quiet "Transcribe", never a solid button; with no speech model it offers the download, the same as dictation's.
-- Not yet: playing faster, photos and files, quoting, a team on one number, groups, a "read only" agent, notes about a contact, the phone app.
+- Not yet: photos and files, quoting, a team on one number, groups, a "read only" agent, notes about a contact, the phone app.

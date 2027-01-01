@@ -33,8 +33,10 @@ export const makeVoice = (store: Repository, root: string, moved: (numberId: str
           const model = yield* speech.ready(store, root)
           if (!model) return false
           const mine = states.get(conversationId) ?? new Map<string, "now" | "failed">()
-          if (mine.get(id) === "now" || waiting(conversationId) >= WAITING) return true
-          states.set(conversationId, mine.set(id, "now"))
+          if (mine.get(id) === "now") return true
+          const full = waiting(conversationId) >= WAITING
+          states.set(conversationId, mine.set(id, full ? "failed" : "now"))
+          if (full) return true // the person can ask for it again
           yield* Effect.gen(function* () {
             const samples = yield* opened(yield* link.audio(ref))
             const text = (yield* speech.hear(root, model, samples)).slice(0, TEXT_MAX)

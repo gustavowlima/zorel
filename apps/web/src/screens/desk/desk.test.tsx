@@ -162,8 +162,9 @@ test("a voice message plays from WhatsApp, one at a time, and says when it can't
   URL.createObjectURL = vi.fn(() => "blob:voice")
   URL.revokeObjectURL = vi.fn()
   const paused: HTMLMediaElement[] = []
+  const playing: HTMLMediaElement[] = []
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined)
-  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { this.onplay?.(new Event("play")); return Promise.resolve() })
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { playing.push(this); this.onplay?.(new Event("play")); return Promise.resolve() })
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) { paused.push(this); this.onpause?.(new Event("pause")) })
   engine.whatsapp.messages.mockResolvedValue([message("v1", "contact", { kind: "voice", text: "", audio: sound }), message("v2", "contact", { kind: "voice", text: "", audio: sound })])
   download.mockResolvedValue(new Uint8Array([0x52]).buffer)
@@ -171,10 +172,15 @@ test("a voice message plays from WhatsApp, one at a time, and says when it can't
   expect(await screen.findAllByText("1:05")).toHaveLength(2)
   fireEvent.click(screen.getAllByRole("button", { name: "Play" })[0]!)
   await screen.findByRole("button", { name: "Pause" })
+  for (const next of ["1.5×", "2×", "1×", "1.5×"]) {
+    fireEvent.click(screen.getByRole("button", { name: /^Speed/ }))
+    expect(screen.getByRole("button", { name: `Speed ${next}` })).toBeTruthy()
+  }
   expect(download).toHaveBeenCalledWith("engine_download", { path: "/api/Marta/v1" })
   fireEvent.click(screen.getByRole("button", { name: "Play" }))
   await waitFor(() => expect(paused).toHaveLength(1))
   expect(screen.getAllByRole("button", { name: "Pause" })).toHaveLength(1)
+  expect(playing.at(-1)?.playbackRate).toBe(1.5) // the next one keeps it
   download.mockRejectedValue(new Error("gone"))
   cleanup()
   open()

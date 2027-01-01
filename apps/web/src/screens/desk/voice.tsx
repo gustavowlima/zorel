@@ -2,7 +2,8 @@
 // from the speech model dictation uses, on Zorel's computer.
 import type { WhatsAppMessage } from "@zorel/client"
 import { ChevronDown, Pause, Play } from "@zorel/icons"
-import { Button, Collapse, IconButton, Spinner, cx } from "@zorel/ui"
+import { formatNumber } from "@zorel/i18n"
+import { Button, Collapse, Spinner, cx } from "@zorel/ui"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { platform } from "../../platform"
@@ -15,10 +16,13 @@ const barsOf = (wave: readonly number[]) => Array.from({ length: BARS }, (_, i) 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
 
 let playing: HTMLAudioElement | undefined // one at a time, in the whole app
+const SPEEDS = [1, 1.5, 2]
+let chosen = 1 // for the next ones too, until the app is opened again
 
-function usePlayer(load: () => Promise<ArrayBuffer | number[]>) {
+function usePlayer(load: () => Promise<ArrayBuffer | number[]>, seconds: number) {
   const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle")
   const [at, setAt] = useState(0)
+  const [speed, setSpeed] = useState(chosen)
   const audio = useRef<HTMLAudioElement>(undefined)
   const gone = useRef(false)
   useEffect(() => {
@@ -49,16 +53,19 @@ function usePlayer(load: () => Promise<ArrayBuffer | number[]>) {
       audio.current.onended = () => setAt(0)
     }
     const el = audio.current
+    if (playing !== el) playing?.pause()
+    playing = el
     try {
       if (!el.src) {
         el.load() // Safari lets it play after the wait only if the press itself touched it
         setState("loading")
         const bytes = new Uint8Array(await load())
         if (gone.current) return
+        if (playing !== el) return setState("idle") // another was pressed meanwhile
         el.src = URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 0x52 ? "audio/wav" : "" })) // R of RIFF; else the browser finds out
       }
-      if (playing !== el) playing?.pause()
-      playing = el
+      setSpeed(chosen)
+      el.playbackRate = chosen
       await el.play()
     } catch {
       if (!gone.current) setState("failed")
@@ -68,19 +75,28 @@ function usePlayer(load: () => Promise<ArrayBuffer | number[]>) {
     if (audio.current?.src) audio.current.currentTime = to
     setAt(to)
   }
-  return { state, at, toggle, seek, ready: !!audio.current?.src }
+  const faster = () => {
+    chosen = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!
+    setSpeed(chosen)
+    if (audio.current) audio.current.playbackRate = chosen
+  }
+  // What the sender says it lasts may be missing or wrong: once the sound is here, its own length counts.
+  const real = audio.current?.duration
+  return { state, at, toggle, seek, speed, faster, ready: !!audio.current?.src, length: real && Number.isFinite(real) ? real : Math.max(seconds, 1) }
 }
 
 /** `end`: what goes under the wave's far end, as the time it was sent. */
 function Player({ audio, load, end }: { audio: NonNullable<WhatsAppMessage["audio"]>; load: () => Promise<ArrayBuffer | number[]>; end: ReactNode }) {
-  const { state, at, toggle, seek, ready } = usePlayer(load)
+  const { state, at, toggle, seek, speed, faster, ready, length } = usePlayer(load, audio.seconds)
   const on = state === "playing"
-  const length = Math.max(audio.seconds, 1)
+  const loading = state === "loading"
+  const Icon = on ? Pause : Play
+  const times = `${formatNumber(speed)}×`
   return (
     <div className="flex items-center gap-3">
-      {state === "loading"
-        ? <span className="flex size-(--control-h) flex-none items-center justify-center"><Spinner label={m("loadingVoice")} /></span>
-        : <IconButton icon={on ? Pause : Play} size="md" variant="secondary" label={m(on ? "pause" : "play")} className="rounded-full" onPress={() => void toggle()} />}
+      <Button aria-label={m(on ? "pause" : "play")} isPending={loading} className="w-(--control-h) flex-none rounded-full p-0" onPress={() => void toggle()}>
+        {loading ? <Spinner label={m("loadingVoice")} /> : <Icon size={20} aria-hidden />}
+      </Button>
       <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
         <div className="relative flex h-6 items-center justify-between">
           {/* biome-ignore lint/suspicious/noArrayIndexKey: bars in fixed places. */}
@@ -89,7 +105,14 @@ function Player({ audio, load, end }: { audio: NonNullable<WhatsAppMessage["audi
             aria-label={m("position")} aria-valuetext={clock(at)} className="absolute inset-0 m-0 w-full cursor-pointer opacity-0 disabled:cursor-default" />
         </div>
         <div className="flex items-center justify-between gap-3 text-label leading-label text-fg-dim tabular-nums">
-          {state === "failed" ? <span className="text-fg-muted">{m("notPlayed")}</span> : <span>{clock(at || audio.seconds)}</span>}
+          {state === "failed" ? <span className="text-fg-muted">{m("notPlayed")}</span> : (
+            <span className="flex items-center gap-2">
+              {clock(at || (ready ? length : audio.seconds))}
+              {(on || at > 0) && (
+                <Button aria-label={m("speed", { times })} className="relative h-4 rounded-full px-1.5 text-label leading-none touch:after:absolute touch:after:-inset-x-3 touch:after:-inset-y-2" onPress={faster}>{times}</Button>
+              )}
+            </span>
+          )}
           {end}
         </div>
       </div>
